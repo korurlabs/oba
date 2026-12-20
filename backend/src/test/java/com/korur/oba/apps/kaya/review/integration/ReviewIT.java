@@ -20,6 +20,7 @@ import java.util.UUID;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
+import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -99,6 +100,18 @@ class ReviewIT extends AbstractVersionIT {
         return currentVersionOf(setId);
     }
 
+    private String adminName() {
+        return UserDisplayNameHelper.displayNameOf(tenant.admin().getUser());
+    }
+
+    private String ownerName() {
+        return UserDisplayNameHelper.displayNameOf(tenant.owner().getUser());
+    }
+
+    private String packName() {
+        return jdbcTemplate.queryForObject("SELECT name FROM kaya.packs WHERE id = ?", String.class, setId);
+    }
+
     private String statusOf(UUID version) {
         return jdbcTemplate.queryForObject("SELECT status::text FROM kaya.versions WHERE id = ?", String.class, version);
     }
@@ -115,7 +128,24 @@ class ReviewIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.review.reviewerId").value(tenant.admin().getUser().getId().toString()))
                 .andExpect(jsonPath("$.data.version.status").value("APPROVED"))
                 .andExpect(jsonPath("$.data.releases.length()").value(1))
-                .andExpect(jsonPath("$.data.releases[0].number").value(1));
+                .andExpect(jsonPath("$.data.releases[0].number").value(1))
+                // Who did what: the reviewer is named, the approval names the approver, and the release
+                // names the pack, number and proposer of the version behind it.
+                .andExpect(jsonPath("$.data.review.reviewerName").value(adminName()))
+                .andExpect(jsonPath("$.data.version.approvedBy").value(tenant.admin().getUser().getId().toString()))
+                .andExpect(jsonPath("$.data.version.approvedByName").value(adminName()))
+                .andExpect(jsonPath("$.data.version.proposedByName").value(ownerName()))
+                .andExpect(jsonPath("$.data.version.baseVersionNumber").value(1))
+                .andExpect(jsonPath("$.data.releases[0].causePackId").value(setId.toString()))
+                .andExpect(jsonPath("$.data.releases[0].causePackName").value(packName()))
+                .andExpect(jsonPath("$.data.releases[0].causeVersionNumber").value(2))
+                .andExpect(jsonPath("$.data.releases[0].causeVersionProposedBy").value(proposer.toString()))
+                .andExpect(jsonPath("$.data.releases[0].causeVersionProposedByName").value(ownerName()));
+
+        mockMvc.perform(in(tenant, get("/kaya/changes/" + draft), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version.approvedByName").value(adminName()))
+                .andExpect(jsonPath("$.data.reviews[0].reviewerName").value(adminName()));
 
         assertEquals(draft, currentVersion());
         assertEquals("SUPERSEDED", statusOf(v1));
@@ -290,6 +320,11 @@ class ReviewIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data[0].version.packId").value(setId.toString()))
                 .andExpect(jsonPath("$.data[0].requiredRole").value("ADMIN"))
                 .andExpect(jsonPath("$.data[0].reviews[0].comment").value("Reads well"))
+                .andExpect(jsonPath("$.data[0].reviews[0].reviewerName").value(adminName()))
+                .andExpect(jsonPath("$.data[0].version.proposedByName").value(ownerName()))
+                .andExpect(jsonPath("$.data[0].version.baseVersionNumber").value(1))
+                .andExpect(jsonPath("$.data[0].version.approvedBy").doesNotExist())
+                .andExpect(jsonPath("$.data[0].repositoryCount").value(1))
                 .andReturn();
         assertEquals(List.of(draft.toString()), list(inReview, "$.data[*].version.id"));
 

@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.review.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.List;
@@ -16,6 +17,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 /**
  * A change for its review screen: the change, the rules it breaks now and what the caller may do.
  */
+@Builder
 @Schema(description = "A change for its review screen: the change, the rules it breaks now and what the caller may do")
 public record ChangeDetailResponse(
         @Schema(description = "The version, with its pack or project, status, source, proposer and reason")

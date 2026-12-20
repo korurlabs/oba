@@ -24,6 +24,10 @@ public final class VersionServiceLogConstant {
     public static final String READING_FILE_HISTORY = "Reading the history of {} from version {} of organization {} for user {}";
     public static final String FILE_HISTORY_READ = "Found {} of {} versions changing {} on page {} of owner {}";
     public static final String DIFFING = "Diffing version {} against {}, path {}, in organization {}";
+    public static final String BUILDING_VERSION_RESPONSES = "Building {} version responses in organization {}";
+    public static final String VERSION_RESPONSES_BUILT = "Built {} version responses with {} proposer names and {} base numbers";
+    public static final String READING_BASE_NUMBERS = "Reading the numbers of {} base versions in organization {}";
+    public static final String BASE_NUMBERS_READ = "Read {} base version numbers in organization {}";
 
     // --- Drafts ---
     public static final String DRAFT_CREATED = "Created draft {} number {} of owner {} from base {} for user {}";

@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.FileEncoding;
@@ -73,6 +75,7 @@ public class VersionQueryServiceImpl implements VersionQueryService {
     private final VersionRepository versionRepository;
     private final RenderQueryService renderQueryService;
     private final PackQueryService packQueryService;
+    private final KayaUserQueryService kayaUserQueryService;
     private final VersionMapper versionMapper;
     private final LoggingService loggingService;
     private final SortResolver sortResolver;
@@ -86,8 +89,143 @@ public class VersionQueryServiceImpl implements VersionQueryService {
     public Page<VersionResponse> getVersions(UUID organizationId, VersionQueryRequest filter, QueryRequest page) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.LISTING_VERSIONS, organizationId, filter);
         Pageable pageable = sortResolver.toPageable(page);
-        return versionRepository.findAll(VersionSpecification.filterBy(organizationId, filter), pageable)
-                .map(versionMapper::toResponse);
+        Page<Version> versions = versionRepository.findAll(VersionSpecification.filterBy(organizationId, filter), pageable);
+        // The names and base numbers of the page are read once for the whole page.
+        List<VersionResponse> responses = getVersionResponses(organizationId, versions.getContent());
+        return new PageImpl<>(responses, versions.getPageable(), versions.getTotalElements());
+    }
+
+    @Override
+    public List<VersionResponse> getVersionResponses(UUID organizationId, List<Version> versions) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.BUILDING_VERSION_RESPONSES,
+                versions.size(), organizationId);
+        // Who proposed each version, read for all the versions in one lookup.
+        Map<UUID, String> proposerNames = kayaUserQueryService.getDisplayNames(organizationId, selectProposers(versions));
+        // The number of each version's base, read for all the versions in one query.
+        Map<UUID, Integer> baseVersionNumbers = findBaseVersionNumbers(organizationId, versions);
+        // Put each version together with its proposer's name and its base number, in the order given.
+        List<VersionResponse> responses = buildVersionResponses(versions, proposerNames, baseVersionNumbers);
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.VERSION_RESPONSES_BUILT,
+                responses.size(), proposerNames.size(), baseVersionNumbers.size());
+        return responses;
+    }
+
+    @Override
+    public VersionResponse getVersionResponse(UUID organizationId, Version version) {
+        // One version is a page of one: the same lookups give the same fields as in a list.
+        return getVersionResponses(organizationId, List.of(version)).getFirst();
+    }
+
+    @Override
+    public Map<UUID, VersionResponse> getVersionResponsesByIds(UUID organizationId, Collection<UUID> versionIds) {
+        // The versions asked for, read in one query within the organization.
+        List<Version> versions = getEntitiesByIds(organizationId, versionIds);
+        // Their proposers' names and base numbers, read once for all of them.
+        List<VersionResponse> responses = getVersionResponses(organizationId, versions);
+        // File each response under its version, so a caller finds the version of each of its rows.
+        return buildResponsesByVersion(responses);
+    }
+
+    /**
+     * Picks the proposer of every version, each person once, so their names are read in one lookup.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param versions the versions of the page
+     * @return the proposers, in the order they first appear
+     */
+    private Set<UUID> selectProposers(List<Version> versions) {
+        Set<UUID> proposers = new LinkedHashSet<>();
+        // Every version has exactly one proposer.
+        for (Version version : versions) {
+            proposers.add(version.getProposedBy());
+        }
+        return proposers;
+    }
+
+    /**
+     * Reads the number of every base version of the page in one query. The base is a lazy
+     * relation, so reading its number row by row would load one version per row.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the versions
+     * @param versions       the versions of the page
+     * @return the number per base version id; empty when no version has a base
+     */
+    private Map<UUID, Integer> findBaseVersionNumbers(UUID organizationId, List<Version> versions) {
+        Set<UUID> baseVersions = new LinkedHashSet<>();
+        // Look at every version; reading the id of a lazy base loads nothing.
+        for (Version version : versions) {
+            // A first version has no base to note.
+            if (version.getBaseVersion() != null) {
+                baseVersions.add(version.getBaseVersion().getId());
+            }
+        }
+        Map<UUID, Integer> numbers = new HashMap<>();
+        // A page of first versions has no base to read.
+        if (baseVersions.isEmpty()) {
+            return numbers;
+        }
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.READING_BASE_NUMBERS,
+                baseVersions.size(), organizationId);
+        // Keep the number of every base the organization holds.
+        for (Version base : versionRepository.findByOrganizationIdAndIdIn(organizationId, baseVersions)) {
+            numbers.put(base.getId(), base.getNumber());
+        }
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.BASE_NUMBERS_READ,
+                numbers.size(), organizationId);
+        return numbers;
+    }
+
+    /**
+     * Maps every version with its proposer's name and its base number.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param versions           the versions of the page
+     * @param proposerNames      the display name per proposer
+     * @param baseVersionNumbers the number per base version id
+     * @return one response per version, in the order given
+     */
+    private List<VersionResponse> buildVersionResponses(List<Version> versions, Map<UUID, String> proposerNames,
+                                                        Map<UUID, Integer> baseVersionNumbers) {
+        List<VersionResponse> responses = new ArrayList<>();
+        // Describe every version, in the order given.
+        for (Version version : versions) {
+            Integer baseVersionNumber = null;
+            // A first version has no base and so no base number.
+            if (version.getBaseVersion() != null) {
+                baseVersionNumber = baseVersionNumbers.get(version.getBaseVersion().getId());
+            }
+            responses.add(versionMapper.toResponse(version, proposerNames.get(version.getProposedBy()), baseVersionNumber));
+        }
+        return responses;
+    }
+
+    /**
+     * Files every version response under the id of its version.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param responses the version responses
+     * @return the response per version id
+     */
+    private Map<UUID, VersionResponse> buildResponsesByVersion(List<VersionResponse> responses) {
+        Map<UUID, VersionResponse> responsesByVersion = new HashMap<>();
+        // Every response describes exactly one version.
+        for (VersionResponse response : responses) {
+            responsesByVersion.put(response.id(), response);
+        }
+        return responsesByVersion;
     }
 
     @Override

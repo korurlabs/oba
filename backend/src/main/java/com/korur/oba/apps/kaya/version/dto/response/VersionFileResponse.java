@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.version.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 
@@ -13,6 +14,7 @@ import com.korur.oba.apps.kaya.render.enums.FileMode;
 /**
  * One rendered file of a version without its content, as the version detail lists it.
  */
+@Builder
 @Schema(description = "A file of a version, without its content")
 public record VersionFileResponse(
         @Schema(description = "Path relative to the repository root", example = ".agents/rules/core.md")

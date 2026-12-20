@@ -1,10 +1,9 @@
 package com.korur.oba.apps.kaya.review.mapper;
 
 // 1. Framework-level
+import org.springframework.stereotype.Component;
 
 // 2. Third-party
-import org.mapstruct.Mapper;
-import org.mapstruct.Mapping;
 
 // 3. Java SDK
 import java.util.List;
@@ -25,56 +24,172 @@ import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * Maps {@link Review}s and the changes list. A change is a version with the role its approval
- * needs and its reviews, which the caller loads for a whole page at once.
+ * Purpose:
+ * Builds a {@link Review} from a reviewer's decision and the responses of the changes pages: a
+ * review, a change, one opened change, the history of a file and the result of a review.
+ *
+ * Bigger picture:
+ * A change is a version with the role its approval needs and its reviews. The calling service reads
+ * the reviews, the reviewers' names and the repository counts for a whole page at once and passes
+ * them in, so nothing here reads the database.
+ *
+ * @docType STANDARD
+ * @author Kadir Kara
+ * @since 2026-12-20
+ * @updated 2026-12-20
  */
-@Mapper(componentModel = "spring")
-public interface ReviewMapper {
+@Component
+public class ReviewMapper {
 
-    @Mapping(target = "id", ignore = true)
-    @Mapping(target = "createdAt", ignore = true)
-    @Mapping(target = "updatedAt", ignore = true)
-    @Mapping(target = "versionId", source = "versionId")
-    @Mapping(target = "reviewerId", source = "reviewerId")
-    @Mapping(target = "decision", source = "request.decision")
-    @Mapping(target = "comment", source = "request.comment")
-    Review toEntity(UUID versionId, UUID reviewerId, ReviewRequest request);
+    /**
+     * Purpose:
+     * Builds the review a reviewer leaves on a version. The id and the timestamps are set when it
+     * is saved.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param versionId  the reviewed version
+     * @param reviewerId the reviewer
+     * @param request    the decision and comment
+     * @return the review, not saved yet
+     */
+    public Review toEntity(UUID versionId, UUID reviewerId, ReviewRequest request) {
+        return Review.builder()
+                .versionId(versionId)
+                .reviewerId(reviewerId)
+                .decision(request.decision())
+                .comment(request.comment())
+                .build();
+    }
 
-    ReviewResponse toResponse(Review review);
+    /**
+     * Purpose:
+     * Maps a review with its reviewer's display name.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param review       the review
+     * @param reviewerName the reviewer's display name; null when the user no longer exists
+     * @return the review
+     */
+    public ReviewResponse toResponse(Review review, String reviewerName) {
+        return ReviewResponse.builder()
+                .id(review.getId())
+                .versionId(review.getVersionId())
+                .reviewerId(review.getReviewerId())
+                .decision(review.getDecision())
+                .comment(review.getComment())
+                .createdAt(review.getCreatedAt())
+                .reviewerName(reviewerName)
+                .build();
+    }
 
-    List<ReviewResponse> toResponses(List<Review> reviews);
+    /**
+     * Purpose:
+     * Maps one row of the changes list.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param version         the version, with its approver when it has one
+     * @param requiredRole    the least role that may approve it
+     * @param reviews         its reviews, oldest first
+     * @param repositoryCount the repositories that compose its pack now
+     * @return the change
+     */
+    public ChangeResponse toChangeResponse(VersionResponse version, OrganizationMemberRole requiredRole,
+                                           List<ReviewResponse> reviews, int repositoryCount) {
+        return ChangeResponse.builder()
+                .version(version)
+                .requiredRole(requiredRole)
+                .reviews(reviews)
+                .repositoryCount(repositoryCount)
+                .build();
+    }
 
-    @Mapping(target = "version", source = "version")
-    @Mapping(target = "requiredRole", source = "requiredRole")
-    @Mapping(target = "reviews", source = "reviews")
-    ChangeResponse toChangeResponse(VersionResponse version, OrganizationMemberRole requiredRole, List<ReviewResponse> reviews);
+    /**
+     * Purpose:
+     * Maps one opened change with what the reader may do with it.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param version      the version, with its approver when it has one
+     * @param requiredRole the least role that may approve it
+     * @param reviews      its reviews, oldest first
+     * @param violations   what a submit or an approval would refuse; null when not checked
+     * @param canApprove   whether the reader may approve it now
+     * @param canReview    whether the reader may comment on it or request changes now
+     * @return the opened change
+     */
+    public ChangeDetailResponse toDetailResponse(VersionResponse version, OrganizationMemberRole requiredRole,
+                                                 List<ReviewResponse> reviews, List<Violation> violations,
+                                                 Boolean canApprove, Boolean canReview) {
+        return ChangeDetailResponse.builder()
+                .version(version)
+                .requiredRole(requiredRole)
+                .reviews(reviews)
+                .violations(violations)
+                .canApprove(canApprove)
+                .canReview(canReview)
+                .build();
+    }
 
-    @Mapping(target = "version", source = "version")
-    @Mapping(target = "requiredRole", source = "requiredRole")
-    @Mapping(target = "reviews", source = "reviews")
-    @Mapping(target = "violations", source = "violations")
-    @Mapping(target = "canApprove", source = "canApprove")
-    @Mapping(target = "canReview", source = "canReview")
-    ChangeDetailResponse toDetailResponse(VersionResponse version, OrganizationMemberRole requiredRole,
-                                          List<ReviewResponse> reviews, List<Violation> violations,
-                                          Boolean canApprove, Boolean canReview);
+    /**
+     * Purpose:
+     * Maps one entry of a file's history with the reviews of its version.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param entry   the history entry
+     * @param reviews the reviews of its version, oldest first
+     * @return the history row
+     */
+    public FileHistoryResponse toHistoryResponse(FileHistoryEntry entry, List<ReviewResponse> reviews) {
+        return FileHistoryResponse.builder()
+                .versionId(entry.versionId())
+                .number(entry.number())
+                .status(entry.status())
+                .source(entry.source())
+                .change(entry.change())
+                .sha256(entry.sha256())
+                .current(entry.current())
+                .proposedBy(entry.proposedBy())
+                .reason(entry.reason())
+                .submittedAt(entry.submittedAt())
+                .decidedAt(entry.decidedAt())
+                .reviews(reviews)
+                .build();
+    }
 
-    @Mapping(target = "versionId", source = "entry.versionId")
-    @Mapping(target = "number", source = "entry.number")
-    @Mapping(target = "status", source = "entry.status")
-    @Mapping(target = "source", source = "entry.source")
-    @Mapping(target = "change", source = "entry.change")
-    @Mapping(target = "sha256", source = "entry.sha256")
-    @Mapping(target = "current", source = "entry.current")
-    @Mapping(target = "proposedBy", source = "entry.proposedBy")
-    @Mapping(target = "reason", source = "entry.reason")
-    @Mapping(target = "submittedAt", source = "entry.submittedAt")
-    @Mapping(target = "decidedAt", source = "entry.decidedAt")
-    @Mapping(target = "reviews", source = "reviews")
-    FileHistoryResponse toHistoryResponse(FileHistoryEntry entry, List<ReviewResponse> reviews);
-
-    @Mapping(target = "review", source = "review")
-    @Mapping(target = "version", source = "version")
-    @Mapping(target = "releases", source = "releases")
-    ReviewResultResponse toResultResponse(ReviewResponse review, VersionResponse version, List<ReleaseResponse> releases);
+    /**
+     * Purpose:
+     * Maps the result of a review: the review, the version after it and the releases an approval
+     * made.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param review   the review just left
+     * @param version  the version after the review
+     * @param releases the releases the approval made; empty for any other decision
+     * @return the review result
+     */
+    public ReviewResultResponse toResultResponse(ReviewResponse review, VersionResponse version,
+                                                 List<ReleaseResponse> releases) {
+        return ReviewResultResponse.builder()
+                .review(review)
+                .version(version)
+                .releases(releases)
+                .build();
+    }
 }

@@ -44,6 +44,8 @@ import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
+import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
+import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 
 /**
  * Implements {@link RepositoryPackQueryService} over the repository-pack table, limited to the
@@ -59,6 +61,7 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
     private final RepositoryPackRepository repositoryPackRepository;
     private final ReleaseRepository releaseRepository;
     private final PackQueryService packQueryService;
+    private final VersionQueryService versionQueryService;
     private final ReleaseQueryService releaseQueryService;
     private final RepositoryQueryService repositoryQueryService;
     private final ReleaseMapper releaseMapper;
@@ -67,6 +70,7 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
 
     @Override
     public List<PackResponse> getPacksWithMountPaths(UUID organizationId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.LISTING_PACKS_WITH_MOUNTS, organizationId);
         List<UUID> repositoryIds = repositoryQueryService.getRepositories(organizationId).stream()
                 .map(RepositoryResponse::id)
                 .toList();
@@ -76,9 +80,74 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
                 folders.computeIfAbsent(row.getPackId(), packId -> new TreeSet<>()).add(row.getRootPath());
             }
         }
-        return packQueryService.getPacks(organizationId).stream()
-                .map(pack -> folders.containsKey(pack.id()) ? pack.withMountPaths(new ArrayList<>(folders.get(pack.id()))) : pack)
-                .toList();
+        List<PackResponse> packs = new ArrayList<>();
+        // A pack that no repository mounts keeps its empty mount paths.
+        for (PackResponse pack : packQueryService.getPacks(organizationId)) {
+            if (folders.containsKey(pack.id())) {
+                packs.add(pack.withMountPaths(new ArrayList<>(folders.get(pack.id()))));
+            } else {
+                packs.add(pack);
+            }
+        }
+        // The current version of every pack with its proposer's name, read once for the list: its
+        // decision is the pack's last change.
+        Map<UUID, VersionResponse> currentVersions = versionQueryService.getVersionResponsesByIds(organizationId,
+                selectCurrentVersions(packs));
+        // Add to every pack when its current version was decided and who proposed it.
+        List<PackResponse> packsWithLastChange = buildPacksWithLastChange(packs, currentVersions);
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACKS_WITH_MOUNTS_LISTED,
+                packsWithLastChange.size(), organizationId, currentVersions.size());
+        return packsWithLastChange;
+    }
+
+    /**
+     * Picks the current version of every pack that has one.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param packs the packs of the list
+     * @return the current version ids
+     */
+    private Set<UUID> selectCurrentVersions(List<PackResponse> packs) {
+        Set<UUID> currentVersions = new LinkedHashSet<>();
+        // Look at every pack of the list.
+        for (PackResponse pack : packs) {
+            // A pack without an approved version has no current version yet.
+            if (pack.currentVersionId() != null) {
+                currentVersions.add(pack.currentVersionId());
+            }
+        }
+        return currentVersions;
+    }
+
+    /**
+     * Adds to every pack with a current version when that version was decided and who proposed it.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param packs           the packs of the list
+     * @param currentVersions their current versions per version id, with their proposers' names
+     * @return the packs in the same order
+     */
+    private List<PackResponse> buildPacksWithLastChange(List<PackResponse> packs,
+                                                        Map<UUID, VersionResponse> currentVersions) {
+        List<PackResponse> packsWithLastChange = new ArrayList<>();
+        // Describe every pack of the list, in the same order.
+        for (PackResponse pack : packs) {
+            VersionResponse current = currentVersions.get(pack.currentVersionId());
+            // A pack without a current version keeps its last change empty.
+            if (current == null) {
+                packsWithLastChange.add(pack);
+            } else {
+                packsWithLastChange.add(pack.withLastChange(current.decidedAt(), current.proposedBy(),
+                        current.proposedByName()));
+            }
+        }
+        return packsWithLastChange;
     }
 
     @Override

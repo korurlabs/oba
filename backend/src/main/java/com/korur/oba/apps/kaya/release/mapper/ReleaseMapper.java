@@ -41,7 +41,14 @@ import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifestFile;
 @Mapper(componentModel = "spring", uses = PackMapper.class)
 public interface ReleaseMapper {
 
+    // The cause version's pack, number and proposer live in other tables; the release list adds
+    // them for a whole page with ReleaseResponse.withCause.
     @Mapping(target = "fileCount", source = "manifest", qualifiedByName = "fileCount")
+    @Mapping(target = "causePackId", ignore = true)
+    @Mapping(target = "causePackName", ignore = true)
+    @Mapping(target = "causeVersionNumber", ignore = true)
+    @Mapping(target = "causeVersionProposedBy", ignore = true)
+    @Mapping(target = "causeVersionProposedByName", ignore = true)
     ReleaseResponse toResponse(Release release);
 
     List<ReleaseResponse> toResponses(List<Release> releases);

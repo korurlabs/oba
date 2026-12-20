@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
@@ -71,6 +72,7 @@ class PackIT extends AbstractVersionIT {
         UUID village = insertPack(tenant.organization(), "village");
         UUID org = insertPack(tenant.organization(), "org");
         UUID current = approvedVersion(org, 1);
+        jdbcTemplate.update("UPDATE kaya.versions SET decided_at = '2026-12-18T14:02:00Z' WHERE id = ?", current);
         insertPack(newTenant().organization(), "foreign");
 
         mockMvc.perform(in(tenant, get("/kaya/packs"), member, null))
@@ -81,7 +83,13 @@ class PackIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data[0].name").value("org"))
                 .andExpect(jsonPath("$.data[0].currentVersionId").value(current.toString()))
                 .andExpect(jsonPath("$.data[1].id").value(village.toString()))
-                .andExpect(jsonPath("$.data[1].currentVersionId").doesNotExist());
+                .andExpect(jsonPath("$.data[1].currentVersionId").doesNotExist())
+                // The last change is the current version's decision and its proposer.
+                .andExpect(jsonPath("$.data[0].lastChangedAt").value("2026-12-18T14:02:00Z"))
+                .andExpect(jsonPath("$.data[0].lastChangedBy").value(proposer.toString()))
+                .andExpect(jsonPath("$.data[0].lastChangedByName")
+                        .value(UserDisplayNameHelper.displayNameOf(tenant.owner().getUser())))
+                .andExpect(jsonPath("$.data[1].lastChangedAt").doesNotExist());
     }
 
     @Test

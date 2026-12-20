@@ -32,7 +32,9 @@ public interface RepositoryPackQueryService {
 
     /**
      * The organization's packs by name, each with the distinct folders it is mounted in across the
-     * organization's repositories.
+     * organization's repositories, and its last change: when its current version was decided and
+     * who proposed it. The current versions and their proposers' names are each read once for the
+     * whole list.
      *
      * @param organizationId the organization of the request
      * @return the packs

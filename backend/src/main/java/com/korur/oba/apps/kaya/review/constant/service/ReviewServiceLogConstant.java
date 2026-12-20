@@ -35,4 +35,9 @@ public final class ReviewServiceLogConstant {
     public static final String LISTING_CHANGES = "Listing changes of organization {}, pack {}, status {}";
     public static final String READING_HISTORY = "Reading the history of {} from version {} of organization {} for user {}";
     public static final String READING_CHANGE = "Reading change {} of organization {} for user {}";
+    public static final String CHANGES_LISTED = "Listed {} changes of {} in organization {}";
+    public static final String LISTING_VERSIONS_WITH_APPROVERS = "Listing versions with their approvers in organization {} with {}";
+    public static final String VERSIONS_WITH_APPROVERS_LISTED = "Listed {} versions with their approvers in organization {}";
+    public static final String READING_REVIEWS = "Reading the reviews of {} versions";
+    public static final String REVIEWS_READ = "Read {} reviews of {} versions";
 }

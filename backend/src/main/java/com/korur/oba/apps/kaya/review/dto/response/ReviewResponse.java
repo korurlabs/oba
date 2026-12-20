@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.review.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -15,6 +16,7 @@ import com.korur.oba.apps.kaya.review.enums.ReviewDecision;
 /**
  * One recorded review of a change.
  */
+@Builder
 @Schema(description = "One decision or comment of a reviewer on a version")
 public record ReviewResponse(
         @Schema(description = "Review id", example = "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d")
@@ -33,6 +35,20 @@ public record ReviewResponse(
         String comment,
 
         @Schema(description = "When the review was recorded")
-        Instant createdAt
+        Instant createdAt,
+
+        /**
+         * The display name of {@link #reviewerId}, so the changes and history pages name the
+         * reviewer without a lookup of their own. The reviewers of a whole page are read at once by
+         * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService}.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Schema(description = "Display name of the reviewer: first and last name, or the email while the profile has "
+                + "no name; null when the user no longer exists", nullable = true, example = "Grace Hopper")
+        String reviewerName
 ) {
 }

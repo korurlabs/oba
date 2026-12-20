@@ -47,6 +47,19 @@ public interface RepositoryPackRepository extends JpaRepository<RepositoryPack, 
     List<UUID> findRepositoryIdsByPackIdIn(@Param("packIds") Collection<UUID> packIds);
 
     /**
+     * The rows that list any of the packs, so the repositories of several packs are told apart
+     * in one query, such as for a page of changes that counts each pack's repositories.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param packIds the packs, not empty
+     * @return the rows, in no particular order
+     */
+    List<RepositoryPack> findByPackIdIn(Collection<UUID> packIds);
+
+    /**
      * The folders a pack is mounted at across all repositories, each once, in order. A pack
      * belongs to one organization, so these are folders of that organization's repositories.
      *

@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.version.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -16,6 +17,7 @@ import com.korur.oba.apps.kaya.render.enums.FileMode;
  * One rendered file of a version with its content, sent as text when it is valid UTF-8 and as
  * base64 otherwise.
  */
+@Builder
 @Schema(description = "One file of a version with its content")
 public record VersionFileContentResponse(
         @Schema(description = "Version the file belongs to", example = "6b0e2f4a-1c3d-4e5f-8a9b-0c1d2e3f4a5b")

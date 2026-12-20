@@ -24,15 +24,16 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.release.entity.Release;
-import com.korur.oba.apps.kaya.release.mapper.ReleaseMapper;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseService;
 import com.korur.oba.apps.kaya.review.constant.ReviewConstant;
 import com.korur.oba.apps.kaya.review.constant.service.ReviewServiceLogConstant;
 import com.korur.oba.apps.kaya.review.dto.request.ChangeSubmitRequest;
 import com.korur.oba.apps.kaya.review.dto.request.ReviewRequest;
+import com.korur.oba.apps.kaya.review.dto.response.ReviewResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ReviewResultResponse;
 import com.korur.oba.apps.kaya.review.entity.Review;
 import com.korur.oba.apps.kaya.review.enums.ReviewDecision;
@@ -45,7 +46,6 @@ import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.enums.VersionStatus;
-import com.korur.oba.apps.kaya.version.mapper.VersionMapper;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 import com.korur.oba.apps.kaya.version.service.VersionService;
 
@@ -69,8 +69,6 @@ public class ReviewServiceImpl implements ReviewService {
     private final ReviewRepository reviewRepository;
     private final ReviewAccessHelper reviewAccessHelper;
     private final ReviewMapper reviewMapper;
-    private final VersionMapper versionMapper;
-    private final ReleaseMapper releaseMapper;
     private final LoggingService loggingService;
 
     @Override
@@ -90,7 +88,7 @@ public class ReviewServiceImpl implements ReviewService {
         validationQueryService.requireValid(violations);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.SUBMITTED,
                 versionId, submitted.getPackId(), submitted.getExecutableChange());
-        return versionMapper.toResponse(submitted);
+        return versionQueryService.getVersionResponse(organizationId, submitted);
     }
 
     @Override
@@ -124,8 +122,32 @@ public class ReviewServiceImpl implements ReviewService {
         Review review = reviewRepository.save(reviewMapper.toEntity(versionId, user.getId(), request));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.REVIEW_RECORDED,
                 user.getId(), request.decision(), versionId, after.getPackId());
-        return reviewMapper.toResultResponse(reviewMapper.toResponse(review), versionMapper.toResponse(after),
-                releases.stream().map(releaseMapper::toResponse).toList());
+        // The caller is the reviewer, so their name needs no lookup.
+        ReviewResponse reviewResponse = reviewMapper.toResponse(review, UserDisplayNameHelper.displayNameOf(user));
+        return reviewMapper.toResultResponse(reviewResponse, buildReviewedVersion(organizationId, after, reviewResponse),
+                releaseQueryService.getReleaseResponses(organizationId, releases));
+    }
+
+    /**
+     * Builds the version as the review left it. An approval names its reviewer as the approver,
+     * because the version records no approver of its own; a reject or a comment leaves it unapproved.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the version
+     * @param version        the version after the review
+     * @param review         the review just recorded, with its reviewer's name
+     * @return the version with its proposer's name, its base number and, once approved, its approver
+     */
+    private VersionResponse buildReviewedVersion(UUID organizationId, Version version, ReviewResponse review) {
+        VersionResponse response = versionQueryService.getVersionResponse(organizationId, version);
+        // Only an approval names an approver; a comment or a change request leaves it empty.
+        if (review.decision() != ReviewDecision.APPROVE) {
+            return response;
+        }
+        return response.withApprover(review.reviewerId(), review.reviewerName());
     }
 
     private void requireInReview(User user, Version version) {

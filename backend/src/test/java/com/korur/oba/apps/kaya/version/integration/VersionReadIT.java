@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.version.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 // 2. Third-party
@@ -15,6 +16,8 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
@@ -87,6 +90,33 @@ class VersionReadIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].id").value(first.toString()))
                 .andExpect(jsonPath("$.data[0].baseVersionId").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("each version names its proposer, its approver from the APPROVE review, and its base number")
+    void getVersions_namesProposerApproverAndBaseNumber() throws Exception {
+        // Arrange
+        UUID pack = insertPack(tenant.organization(), "org");
+        UUID first = insertVersion(pack, 1, "SUPERSEDED", null);
+        UUID second = insertVersion(pack, 2, "APPROVED", first);
+        User approver = tenant.admin().getUser();
+        jdbcTemplate.update("""
+                INSERT INTO kaya.reviews (version_id, reviewer_id, decision)
+                VALUES (?, ?, 'APPROVE'::review_review_decision_enum)
+                """, second, approver.getId());
+
+        // Act and assert
+        mockMvc.perform(in(tenant, get("/kaya/versions").param("packId", pack.toString()), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(second.toString()))
+                .andExpect(jsonPath("$.data[0].proposedByName")
+                        .value(UserDisplayNameHelper.displayNameOf(tenant.owner().getUser())))
+                .andExpect(jsonPath("$.data[0].approvedBy").value(approver.getId().toString()))
+                .andExpect(jsonPath("$.data[0].approvedByName").value(UserDisplayNameHelper.displayNameOf(approver)))
+                .andExpect(jsonPath("$.data[0].baseVersionNumber").value(1))
+                .andExpect(jsonPath("$.data[1].id").value(first.toString()))
+                .andExpect(jsonPath("$.data[1].approvedBy").doesNotExist())
+                .andExpect(jsonPath("$.data[1].baseVersionNumber").doesNotExist());
     }
 
     @Test

@@ -8,6 +8,7 @@ import org.springframework.data.domain.Page;
 // 3. Java SDK
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -55,6 +56,51 @@ public interface VersionQueryService {
      * @return one page of versions
      */
     Page<VersionResponse> getVersions(UUID organizationId, VersionQueryRequest filter, QueryRequest page);
+
+    /**
+     * Builds the responses of versions with what their pages show next to each: the proposer's
+     * display name and the number of the base version. Both are read once for all the versions,
+     * never once per version, so a page of versions costs the same few queries at any size. The
+     * approver stays null; the review domain adds it with {@link VersionResponse#withApprover}.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the versions
+     * @param versions       the versions, already loaded within the organization; may be empty
+     * @return one response per version, in the order given
+     */
+    List<VersionResponse> getVersionResponses(UUID organizationId, List<Version> versions);
+
+    /**
+     * Builds the response of one version as {@link #getVersionResponses} does, for the endpoints
+     * that answer with a single version, such as a new draft or a submit.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the version
+     * @param version        the version, already loaded within the organization
+     * @return the version with its proposer's name and its base number
+     */
+    VersionResponse getVersionResponse(UUID organizationId, Version version);
+
+    /**
+     * Reads versions by id and builds their responses as {@link #getVersionResponses} does, for a
+     * list of another kind whose rows each point at a version, such as a release and the version
+     * that caused it or a pack and its current version.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the versions
+     * @param versionIds     the versions to read; may be empty
+     * @return the response per version id; an id the organization does not hold has no entry
+     */
+    Map<UUID, VersionResponse> getVersionResponsesByIds(UUID organizationId, Collection<UUID> versionIds);
 
     /**
      * Reads one version with its rendered file list.

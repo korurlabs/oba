@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.release.service.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +34,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.apps.kaya.pack.dto.response.PackResponse;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.release.constant.ReleaseConstant;
@@ -43,6 +46,7 @@ import com.korur.oba.apps.kaya.release.dto.response.EffectiveOverrideResponse;
 import com.korur.oba.apps.kaya.release.dto.response.ReleaseDetailResponse;
 import com.korur.oba.apps.kaya.release.dto.response.ReleaseResponse;
 import com.korur.oba.apps.kaya.release.entity.Release;
+import com.korur.oba.apps.kaya.release.entity.RepositoryPack;
 import com.korur.oba.apps.kaya.release.enums.ItemLock;
 import com.korur.oba.apps.kaya.release.enums.OverrideStatus;
 import com.korur.oba.apps.kaya.release.helper.Composer;
@@ -65,6 +69,7 @@ import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 import com.korur.oba.apps.kaya.validation.helper.PathRules;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
 import com.korur.oba.apps.kaya.version.dto.embedded.ItemSource;
+import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 import com.korur.oba.apps.kaya.version.entity.ItemOverride;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.service.ItemOverrideQueryService;
@@ -99,7 +104,28 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
                 repositoryId, organizationId, request);
         repositoryQueryService.getEntityById(organizationId, repositoryId);
         Pageable pageable = sortResolver.toPageable(request);
-        return releaseRepository.findByRepositoryId(repositoryId, pageable).map(releaseMapper::toResponse);
+        Page<Release> releases = releaseRepository.findByRepositoryId(repositoryId, pageable);
+        // The cause of every release of the page, read once for the whole page.
+        List<ReleaseResponse> responses = getReleaseResponses(organizationId, releases.getContent());
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.RELEASES_LISTED,
+                responses.size(), releases.getTotalElements(), repositoryId, organizationId);
+        return new PageImpl<>(responses, releases.getPageable(), releases.getTotalElements());
+    }
+
+    @Override
+    public List<ReleaseResponse> getReleaseResponses(UUID organizationId, List<Release> releases) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.BUILDING_RELEASE_RESPONSES,
+                releases.size(), organizationId);
+        // The cause version of every release with its proposer's name, read once for the page.
+        Map<UUID, VersionResponse> causeVersions = versionQueryService.getVersionResponsesByIds(organizationId,
+                selectCauseVersions(releases));
+        // The packs of those versions, deleted ones included so an old release still names its pack.
+        List<Pack> causePacks = packQueryService.getEntitiesByIds(organizationId, selectCausePacks(causeVersions.values()));
+        // Put each release together with its cause.
+        List<ReleaseResponse> responses = buildReleaseResponses(releases, causeVersions, causePacks);
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.RELEASE_RESPONSES_BUILT,
+                responses.size(), causeVersions.size(), causePacks.size());
+        return responses;
     }
 
     @Override
@@ -181,6 +207,30 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
             return getActiveRepositoryIds(organizationId);
         }
         return repositoryPackRepository.findRepositoryIdsByPackIdIn(reaching);
+    }
+
+    @Override
+    public Map<UUID, Integer> countComposingRepositories(UUID organizationId, Collection<UUID> packIds) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.COUNTING_COMPOSING_REPOSITORIES,
+                packIds.size(), organizationId);
+        // The packs asked about, deleted ones included, as the count of a single pack reads them.
+        List<Pack> packs = packQueryService.getEntitiesByIds(organizationId, packIds);
+        // Every live pack of the organization in one query, so the descendants are walked in memory.
+        List<PackResponse> livePacks = packQueryService.getPacks(organizationId);
+        // Which packs each pack reaches: itself and every live pack below it.
+        Map<UUID, Set<UUID>> reachedPacks = buildReachedPacks(packs, livePacks);
+        // The packs that reach a required pack, which every active repository composes.
+        Set<UUID> packsReachingRequired = selectPacksReachingRequired(packs, livePacks, reachedPacks);
+        // The repositories that list each reached pack, read for all the packs in one query.
+        Map<UUID, Set<UUID>> repositoriesByPack = findRepositoriesByPack(reachedPacks);
+        // The active repositories, read only when some pack reaches a required one.
+        int activeRepositoryCount = countActiveRepositories(organizationId, packsReachingRequired);
+        // Count the repositories of each pack.
+        Map<UUID, Integer> counts = buildRepositoryCounts(reachedPacks, packsReachingRequired, repositoriesByPack,
+                activeRepositoryCount);
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.COMPOSING_REPOSITORIES_COUNTED,
+                counts.size(), organizationId, packsReachingRequired.size());
+        return counts;
     }
 
     @Override
@@ -432,5 +482,272 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
 
     private List<UUID> repositoryIdsOf(UUID organizationId) {
         return repositoryQueryService.getRepositories(organizationId).stream().map(RepositoryResponse::id).toList();
+    }
+
+    /**
+     * Picks the cause version of every release, each once, so they are read in one query.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param releases the releases of the page
+     * @return the cause version ids
+     */
+    private Set<UUID> selectCauseVersions(List<Release> releases) {
+        Set<UUID> causeVersions = new LinkedHashSet<>();
+        // Every release rests on exactly one cause version.
+        for (Release release : releases) {
+            causeVersions.add(release.getCauseVersionId());
+        }
+        return causeVersions;
+    }
+
+    /**
+     * Picks the pack of every cause version, each once, so they are read in one query.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param causeVersions the cause versions of the page
+     * @return the pack ids
+     */
+    private Set<UUID> selectCausePacks(Collection<VersionResponse> causeVersions) {
+        Set<UUID> causePacks = new LinkedHashSet<>();
+        // Every version belongs to exactly one pack.
+        for (VersionResponse version : causeVersions) {
+            causePacks.add(version.packId());
+        }
+        return causePacks;
+    }
+
+    /**
+     * Maps every release and adds what its cause version records.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param releases      the releases of the page
+     * @param causeVersions their cause versions per version id, with their proposers' names
+     * @param causePacks    the packs of those versions
+     * @return one response per release, in the order given
+     */
+    private List<ReleaseResponse> buildReleaseResponses(List<Release> releases, Map<UUID, VersionResponse> causeVersions,
+                                                        List<Pack> causePacks) {
+        Map<UUID, String> packNames = new HashMap<>();
+        // Note the name of every cause pack, so each release finds its pack's name.
+        for (Pack pack : causePacks) {
+            packNames.put(pack.getId(), pack.getName());
+        }
+        List<ReleaseResponse> responses = new ArrayList<>();
+        // Describe every release of the page, in the same order.
+        for (Release release : releases) {
+            ReleaseResponse response = releaseMapper.toResponse(release);
+            VersionResponse cause = causeVersions.get(release.getCauseVersionId());
+            // The cause version always exists, since a version is never deleted; the check keeps a
+            // missing one from failing the whole page.
+            if (cause != null) {
+                response = response.withCause(cause.packId(), packNames.get(cause.packId()), cause.number(),
+                        cause.proposedBy(), cause.proposedByName());
+            }
+            responses.add(response);
+        }
+        return responses;
+    }
+
+    /**
+     * Works out, for every pack asked about, the packs it reaches: itself and every live pack
+     * below it, walked as {@link PackQueryService#getDescendantIds} walks them but over packs
+     * already in memory.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param packs     the packs asked about
+     * @param livePacks every live pack of the organization
+     * @return the reached pack ids per pack id
+     */
+    private Map<UUID, Set<UUID>> buildReachedPacks(List<Pack> packs, List<PackResponse> livePacks) {
+        Map<UUID, List<UUID>> childrenByParent = new HashMap<>();
+        // File every live pack under its parent.
+        for (PackResponse livePack : livePacks) {
+            // A pack without a parent is a top pack and sits under no other pack.
+            if (livePack.parentPackId() != null) {
+                List<UUID> children = childrenByParent.get(livePack.parentPackId());
+                // The first child of a parent opens that parent's list.
+                if (children == null) {
+                    children = new ArrayList<>();
+                    childrenByParent.put(livePack.parentPackId(), children);
+                }
+                children.add(livePack.id());
+            }
+        }
+        Map<UUID, Set<UUID>> reachedPacks = new HashMap<>();
+        // Walk down level by level; a pack already reached is not walked again, so a loop in
+        // the parent links cannot keep the walk going.
+        for (Pack pack : packs) {
+            Set<UUID> reached = new LinkedHashSet<>();
+            reached.add(pack.getId());
+            List<UUID> level = List.of(pack.getId());
+            // Go one level deeper until a level has no children left.
+            while (!level.isEmpty()) {
+                List<UUID> next = new ArrayList<>();
+                // Look at the children of every pack on this level.
+                for (UUID parent : level) {
+                    List<UUID> children = childrenByParent.get(parent);
+                    // A pack without children ends its branch here.
+                    if (children != null) {
+                        // A child is walked further only the first time it is reached.
+                        for (UUID child : children) {
+                            if (reached.add(child)) {
+                                next.add(child);
+                            }
+                        }
+                    }
+                }
+                level = next;
+            }
+            reachedPacks.put(pack.getId(), reached);
+        }
+        return reachedPacks;
+    }
+
+    /**
+     * Picks the packs whose reach holds a required pack: every active repository composes those.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param packs        the packs asked about, whose own flag counts even when deleted
+     * @param livePacks    every live pack of the organization
+     * @param reachedPacks the reached pack ids per pack id
+     * @return the ids of the packs that reach a required pack
+     */
+    private Set<UUID> selectPacksReachingRequired(List<Pack> packs, List<PackResponse> livePacks,
+                                                  Map<UUID, Set<UUID>> reachedPacks) {
+        Set<UUID> requiredPacks = new HashSet<>();
+        // Note every live pack that is required.
+        for (PackResponse livePack : livePacks) {
+            if (livePack.required()) {
+                requiredPacks.add(livePack.id());
+            }
+        }
+        // A pack asked about counts too, since a deleted one is missing from the live packs.
+        for (Pack pack : packs) {
+            if (pack.isRequired()) {
+                requiredPacks.add(pack.getId());
+            }
+        }
+        Set<UUID> packsReachingRequired = new HashSet<>();
+        // Look at the reach of every pack asked about.
+        for (Map.Entry<UUID, Set<UUID>> entry : reachedPacks.entrySet()) {
+            // One required pack anywhere in the reach is enough.
+            for (UUID reached : entry.getValue()) {
+                if (requiredPacks.contains(reached)) {
+                    packsReachingRequired.add(entry.getKey());
+                }
+            }
+        }
+        return packsReachingRequired;
+    }
+
+    /**
+     * Reads, in one query, which repositories list each reached pack.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param reachedPacks the reached pack ids per pack id
+     * @return the repository ids per listed pack id; a pack no repository lists has no entry
+     */
+    private Map<UUID, Set<UUID>> findRepositoriesByPack(Map<UUID, Set<UUID>> reachedPacks) {
+        Set<UUID> allReached = new HashSet<>();
+        // Gather every reached pack once, so their rows are read in one query.
+        for (Set<UUID> reached : reachedPacks.values()) {
+            allReached.addAll(reached);
+        }
+        Map<UUID, Set<UUID>> repositoriesByPack = new HashMap<>();
+        // No pack asked about means no row to read.
+        if (allReached.isEmpty()) {
+            return repositoriesByPack;
+        }
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.READING_PACK_MOUNTS, allReached.size());
+        List<RepositoryPack> rows = repositoryPackRepository.findByPackIdIn(allReached);
+        // File each repository under the pack its row lists.
+        for (RepositoryPack row : rows) {
+            Set<UUID> repositories = repositoriesByPack.get(row.getPackId());
+            // The first row of a pack opens that pack's set.
+            if (repositories == null) {
+                repositories = new HashSet<>();
+                repositoriesByPack.put(row.getPackId(), repositories);
+            }
+            repositories.add(row.getRepositoryId());
+        }
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACK_MOUNTS_READ, rows.size(),
+                allReached.size());
+        return repositoriesByPack;
+    }
+
+    /**
+     * Counts the active repositories, which compose every pack that reaches a required pack.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId        the organization
+     * @param packsReachingRequired the packs that reach a required pack
+     * @return the number of active repositories; 0 without reading when no pack reaches a required one
+     */
+    private int countActiveRepositories(UUID organizationId, Set<UUID> packsReachingRequired) {
+        // Without a pack that reaches a required one, the count is never used.
+        if (packsReachingRequired.isEmpty()) {
+            return 0;
+        }
+        return getActiveRepositoryIds(organizationId).size();
+    }
+
+    /**
+     * Counts the repositories of each pack: every active repository for a pack that reaches a
+     * required pack, otherwise each repository that lists the pack or a pack below it, once.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param reachedPacks          the reached pack ids per pack id
+     * @param packsReachingRequired the packs that reach a required pack
+     * @param repositoriesByPack    the repository ids per listed pack id
+     * @param activeRepositoryCount the number of active repositories
+     * @return the number of composing repositories per pack id
+     */
+    private Map<UUID, Integer> buildRepositoryCounts(Map<UUID, Set<UUID>> reachedPacks, Set<UUID> packsReachingRequired,
+                                                     Map<UUID, Set<UUID>> repositoriesByPack, int activeRepositoryCount) {
+        Map<UUID, Integer> counts = new HashMap<>();
+        // Count the repositories of every pack asked about.
+        for (Map.Entry<UUID, Set<UUID>> entry : reachedPacks.entrySet()) {
+            // Every active repository composes a pack that reaches a required one; any other
+            // pack counts the repositories that list it or a pack below it.
+            if (packsReachingRequired.contains(entry.getKey())) {
+                counts.put(entry.getKey(), activeRepositoryCount);
+            } else {
+                // A repository that lists two reached packs composes the pack once.
+                Set<UUID> repositories = new HashSet<>();
+                for (UUID reached : entry.getValue()) {
+                    Set<UUID> listing = repositoriesByPack.get(reached);
+                    // A reached pack that no repository lists adds nobody.
+                    if (listing != null) {
+                        repositories.addAll(listing);
+                    }
+                }
+                counts.put(entry.getKey(), repositories.size());
+            }
+        }
+        return counts;
     }
 }

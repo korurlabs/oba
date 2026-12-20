@@ -58,6 +58,21 @@ public interface ReleaseQueryService {
     Page<ReleaseResponse> getReleases(UUID organizationId, UUID repositoryId, ReleaseQueryRequest request);
 
     /**
+     * Builds the responses of releases with what their cause versions record: the pack and its
+     * name, the version number, and the proposer with their display name. The versions, the packs
+     * and the names are each read once for all the releases, never once per release.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the releases
+     * @param releases       the releases, already loaded within the organization; may be empty
+     * @return one response per release, in the order given
+     */
+    List<ReleaseResponse> getReleaseResponses(UUID organizationId, List<Release> releases);
+
+    /**
      * Reads one release with its signature and delivered paths.
      *
      * @param organizationId the organization of the request
@@ -173,6 +188,23 @@ public interface ReleaseQueryService {
      *         organization has no such pack
      */
     List<UUID> getComposingRepositoryIds(UUID organizationId, UUID packId);
+
+    /**
+     * Counts, for several packs at once, the repositories that compose each pack as
+     * {@link #getComposingRepositoryIds(UUID, UUID)} finds them, for a page that shows how far
+     * each change reaches. The packs, the repository pack rows and, when a pack reaches a required
+     * one, the active repositories are each read once for all the packs, so the cost does not grow
+     * with the number of packs.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the packs
+     * @param packIds        the packs; an id the organization does not have is left out
+     * @return the number of composing repositories per pack id found
+     */
+    Map<UUID, Integer> countComposingRepositories(UUID organizationId, Collection<UUID> packIds);
 
     /**
      * Checks a pack and its descendants against their ancestor chains as they stand, as a move to

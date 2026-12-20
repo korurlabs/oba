@@ -2,8 +2,10 @@ package com.korur.oba.apps.kaya.review.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -28,11 +30,11 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.release.entity.Release;
-import com.korur.oba.apps.kaya.release.mapper.ReleaseMapper;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseService;
 import com.korur.oba.apps.kaya.review.dto.request.ChangeSubmitRequest;
 import com.korur.oba.apps.kaya.review.dto.request.ReviewRequest;
+import com.korur.oba.apps.kaya.review.dto.response.ReviewResponse;
 import com.korur.oba.apps.kaya.review.entity.Review;
 import com.korur.oba.apps.kaya.review.enums.ReviewDecision;
 import com.korur.oba.apps.kaya.review.helper.ReviewAccessHelper;
@@ -41,21 +43,22 @@ import com.korur.oba.apps.kaya.review.repository.ReviewRepository;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
+import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.enums.VersionSource;
 import com.korur.oba.apps.kaya.version.enums.VersionStatus;
-import com.korur.oba.apps.kaya.version.mapper.VersionMapper;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 import com.korur.oba.apps.kaya.version.service.VersionService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -80,10 +83,6 @@ class ReviewServiceImplUnitTest {
     @Mock
     private ReviewMapper reviewMapper;
     @Mock
-    private VersionMapper versionMapper;
-    @Mock
-    private ReleaseMapper releaseMapper;
-    @Mock
     private LoggingService loggingService;
 
     private ReviewServiceImpl service;
@@ -98,13 +97,19 @@ class ReviewServiceImplUnitTest {
     void setUp() {
         service = new ReviewServiceImpl(organizationAccessQueryService, versionService, versionQueryService,
                 releaseService, releaseQueryService, validationQueryService, reviewRepository, new ReviewAccessHelper(),
-                reviewMapper, versionMapper, releaseMapper, loggingService);
-        reviewer = User.builder().id(UUID.randomUUID()).build();
+                reviewMapper, loggingService);
+        reviewer = User.builder().id(UUID.randomUUID()).email("grace@example.com").build();
         version = Version.builder().id(versionId).organizationId(organizationId).packId(UUID.randomUUID())
                 .proposedBy(proposerId).status(VersionStatus.IN_REVIEW).source(VersionSource.MANUAL)
                 .executableChange(false).build();
         when(versionQueryService.getEntityById(organizationId, versionId)).thenReturn(version);
         when(reviewRepository.save(any(Review.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(reviewMapper.toEntity(any(), any(), any())).thenAnswer(invocation -> review(invocation.getArgument(0),
+                invocation.getArgument(1), invocation.getArgument(2)));
+        when(reviewMapper.toResponse(any(Review.class), any())).thenAnswer(invocation -> reviewResponse(
+                invocation.getArgument(0), invocation.getArgument(1)));
+        when(versionQueryService.getVersionResponse(eq(organizationId), any(Version.class)))
+                .thenAnswer(invocation -> versionResponse(invocation.getArgument(1)));
         role(OrganizationMemberRole.ADMIN);
     }
 
@@ -120,7 +125,7 @@ class ReviewServiceImplUnitTest {
         order.verify(versionService).submit(proposer, organizationId, versionId, "Allow git status everywhere");
         order.verify(releaseQueryService).validateVersion(organizationId, version);
         order.verify(validationQueryService).requireValid(List.of());
-        verify(versionMapper).toResponse(version);
+        verify(versionQueryService).getVersionResponse(organizationId, version);
     }
 
     @Test
@@ -137,7 +142,7 @@ class ReviewServiceImplUnitTest {
                 () -> service.submit(proposer, organizationId, versionId, new ChangeSubmitRequest("Add a long rule")));
 
         assertEquals("KAY_CFG_001", exception.getErrorCode());
-        verify(versionMapper, never()).toResponse(any(Version.class));
+        verify(versionQueryService, never()).getVersionResponse(any(), any());
     }
 
     @Test
@@ -154,7 +159,43 @@ class ReviewServiceImplUnitTest {
         order.verify(releaseService).releaseVersion(organizationId, approved);
         order.verify(reviewRepository).save(any());
         verify(reviewMapper).toResultResponse(any(), any(), anyList());
-        verify(releaseMapper, times(2)).toResponse(release);
+        verify(releaseQueryService).getReleaseResponses(organizationId, List.of(release, release));
+    }
+
+    @Test
+    @DisplayName("an approval names its reviewer as the approver, without a name lookup")
+    void review_approve_versionNamesTheReviewerAsApprover() {
+        // Arrange
+        Version approved = Version.builder().id(versionId).packId(version.getPackId()).proposedBy(proposerId)
+                .status(VersionStatus.APPROVED).build();
+        when(versionService.approve(organizationId, versionId)).thenReturn(approved);
+        when(releaseService.releaseVersion(organizationId, approved)).thenReturn(List.of());
+        ArgumentCaptor<ReviewResponse> reviewCaptor = ArgumentCaptor.forClass(ReviewResponse.class);
+        ArgumentCaptor<VersionResponse> versionCaptor = ArgumentCaptor.forClass(VersionResponse.class);
+
+        // Act
+        service.review(reviewer, organizationId, versionId, new ReviewRequest(ReviewDecision.APPROVE, null));
+
+        // Assert
+        verify(reviewMapper).toResultResponse(reviewCaptor.capture(), versionCaptor.capture(), anyList());
+        assertEquals("grace@example.com", reviewCaptor.getValue().reviewerName());
+        assertEquals(reviewer.getId(), versionCaptor.getValue().approvedBy());
+        assertEquals("grace@example.com", versionCaptor.getValue().approvedByName());
+    }
+
+    @Test
+    @DisplayName("a comment leaves the version without an approver")
+    void review_comment_versionHasNoApprover() {
+        // Arrange
+        ArgumentCaptor<VersionResponse> versionCaptor = ArgumentCaptor.forClass(VersionResponse.class);
+
+        // Act
+        service.review(reviewer, organizationId, versionId, new ReviewRequest(ReviewDecision.COMMENT, "Why this rule?"));
+
+        // Assert
+        verify(reviewMapper).toResultResponse(any(), versionCaptor.capture(), anyList());
+        assertNull(versionCaptor.getValue().approvedBy());
+        assertNull(versionCaptor.getValue().approvedByName());
     }
 
     @Test
@@ -229,6 +270,22 @@ class ReviewServiceImplUnitTest {
 
         assertEquals("KAY_CFG_017", exception.getErrorCode());
         verify(versionService, never()).approve(any(), any());
+    }
+
+    private static Review review(UUID reviewedVersionId, UUID reviewerId, ReviewRequest request) {
+        return Review.builder().id(UUID.randomUUID()).versionId(reviewedVersionId).reviewerId(reviewerId)
+                .decision(request.decision()).comment(request.comment()).build();
+    }
+
+    private static ReviewResponse reviewResponse(Review review, String reviewerName) {
+        return new ReviewResponse(review.getId(), review.getVersionId(), review.getReviewerId(), review.getDecision(),
+                review.getComment(), review.getCreatedAt(), reviewerName);
+    }
+
+    private static VersionResponse versionResponse(Version source) {
+        return new VersionResponse(source.getId(), source.getPackId(), source.getNumber(), source.getStatus(), null,
+                source.getProposedBy(), source.getSource(), source.getReason(), source.getExecutableChange(), null,
+                null, null, null, null, null, null, null, null);
     }
 
     private void role(OrganizationMemberRole role) {

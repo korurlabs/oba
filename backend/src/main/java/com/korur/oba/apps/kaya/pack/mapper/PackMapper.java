@@ -28,6 +28,9 @@ import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 public interface PackMapper {
 
     @Mapping(target = "mountPaths", expression = "java(java.util.List.of())")
+    @Mapping(target = "lastChangedAt", ignore = true)
+    @Mapping(target = "lastChangedBy", ignore = true)
+    @Mapping(target = "lastChangedByName", ignore = true)
     PackResponse toResponse(Pack pack);
 
     List<PackResponse> toResponses(List<Pack> packs);

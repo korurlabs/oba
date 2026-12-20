@@ -199,7 +199,7 @@ public class VersionServiceImpl implements VersionService {
         copyOverrides(organizationId, current, draft);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.DRAFT_CREATED,
                 draft.getId(), draft.getNumber(), owner.id(), owner.currentVersionId(), user.getId());
-        return versionMapper.toResponse(draft);
+        return versionQueryService.getVersionResponse(organizationId, draft);
     }
 
     @Override
@@ -300,7 +300,7 @@ public class VersionServiceImpl implements VersionService {
         UUID baseId = base == null ? null : base.getId();
         if (Objects.equals(baseId, owner.currentVersionId())) {
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.REBASE_NOT_NEEDED, draftId, baseId);
-            return versionMapper.toResponse(draft);
+            return versionQueryService.getVersionResponse(organizationId, draft);
         }
 
         Set<String> keepDraft = pathsOf(request == null ? null : request.keepDraft());
@@ -353,7 +353,7 @@ public class VersionServiceImpl implements VersionService {
         syncOverrides(organizationId, draft, owner);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.REBASED,
                 draftId, baseId, owner.currentVersionId(), taken.size());
-        return versionMapper.toResponse(draft);
+        return versionQueryService.getVersionResponse(organizationId, draft);
     }
 
     @Override
@@ -384,7 +384,7 @@ public class VersionServiceImpl implements VersionService {
         versionRepository.saveAndFlush(draft);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.RESTORE_CREATED,
                 draft.getId(), draft.getNumber(), versionId, owner.id(), user.getId());
-        return versionMapper.toResponse(draft);
+        return versionQueryService.getVersionResponse(organizationId, draft);
     }
 
     @Override
@@ -472,7 +472,7 @@ public class VersionServiceImpl implements VersionService {
         versionRepository.saveAndFlush(draft);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.PROPOSED, draft.getId(), draft.getNumber(),
                 owner.id(), owner.currentVersionId(), proposed.size(), draft.getExecutableChange(), proposerId);
-        return versionMapper.toResponse(draft);
+        return versionQueryService.getVersionResponse(organizationId, draft);
     }
 
     @Override
