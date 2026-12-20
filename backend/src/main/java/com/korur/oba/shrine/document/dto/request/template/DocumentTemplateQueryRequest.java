@@ -6,9 +6,6 @@ import org.springframework.data.domain.Sort;
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Size;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -37,9 +34,6 @@ import com.korur.oba.shrine.document.enums.common.DocumentType;
  * {@link com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService#list}.
  */
 @Schema(description = "Paging and filters of the document template list; sortBy and sortDirection are ignored")
-@Getter
-@Setter
-@NoArgsConstructor
 public class DocumentTemplateQueryRequest extends QueryRequest {
 
     /**
@@ -71,6 +65,38 @@ public class DocumentTemplateQueryRequest extends QueryRequest {
     @Schema(description = "Only templates this legal entity may use: its own and those without a legal entity; "
             + "null for every template", nullable = true, example = "2c4e6a8b-1d3f-4a5b-8c7d-9e0f1a2b3c4d")
     private UUID legalEntityId;
+
+    public String getSearch() {
+        return search;
+    }
+
+    public void setSearch(String search) {
+        this.search = search;
+    }
+
+    public DocumentType getType() {
+        return type;
+    }
+
+    public void setType(DocumentType type) {
+        this.type = type;
+    }
+
+    public DocumentLanguage getLanguage() {
+        return language;
+    }
+
+    public void setLanguage(DocumentLanguage language) {
+        this.language = language;
+    }
+
+    public UUID getLegalEntityId() {
+        return legalEntityId;
+    }
+
+    public void setLegalEntityId(UUID legalEntityId) {
+        this.legalEntityId = legalEntityId;
+    }
 
     @Override
     protected Class<?> getSortEntityClass() {

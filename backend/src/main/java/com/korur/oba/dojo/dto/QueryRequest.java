@@ -8,9 +8,6 @@ import org.springframework.data.domain.Pageable;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 // 4. Internal
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -23,9 +20,6 @@ import com.korur.oba.dojo.constant.CommonConstant;
  * public class UserQueryRequest extends QueryRequest { ... }
  */
 @Schema(description = "Base query parameters for paginated requests")
-@Getter
-@Setter
-@NoArgsConstructor
 public abstract class QueryRequest extends QuerySortRequest {
 
     @Schema(description = "Page number (1-based)", example = "1", nullable = true)
@@ -36,6 +30,22 @@ public abstract class QueryRequest extends QuerySortRequest {
     @Min(value = 1, message = CommonConstant.AMOUNT_MIN_MESSAGE)
     @Max(value = 50, message = CommonConstant.AMOUNT_MAX_MESSAGE)
     private int amount = 25;
+
+    public int getPage() {
+        return page;
+    }
+
+    public void setPage(int page) {
+        this.page = page;
+    }
+
+    public int getAmount() {
+        return amount;
+    }
+
+    public void setAmount(int amount) {
+        this.amount = amount;
+    }
 
     /**
      * Builds the Pageable of this request from page, amount and toSort(). It reads page and amount
