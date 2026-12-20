@@ -22,13 +22,13 @@ const messages: Messages = en;
 const t = createTranslator({ locale: "en", messages, namespace: "lessons" });
 
 describe("the lesson list's filter categories", () => {
-  /** The status filter comes first, calls proposed lessons To approve and reports each choice. */
-  test("Status comes first and offers To approve for the proposed lessons", () => {
+  /** The status filter comes first, calls proposed lessons Awaiting approval and reports each choice. */
+  test("Status comes first and offers Awaiting approval for the proposed lessons", () => {
     const changes: unknown[] = [];
     const [status] = lessonFilterCategories(t, DEFAULTS, (change) => changes.push(change), OPTIONS);
     expect(status?.key).toBe("status");
     expect(status?.options).toEqual([
-      { value: "PROPOSED", label: "To approve" },
+      { value: "PROPOSED", label: "Awaiting approval" },
       { value: "APPROVED", label: "Approved" },
       { value: "REJECTED", label: "Rejected" },
       { value: "RETIRED", label: "Retired" },

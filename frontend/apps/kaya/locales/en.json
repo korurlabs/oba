@@ -1674,7 +1674,7 @@
   "lessons": {
     "list": {
       "title": "Lessons",
-      "description": "Shared rules: agents see approved ones by title at session start. Retire or delete one that is wrong or obsolete.",
+      "description": "Rules agents read at the start of every session. Agents and members propose them, and an admin approves each one before agents see it.",
       "newLesson": "New lesson",
       "searchLabel": "Search lessons",
       "searchPlaceholder": "Title or text",
@@ -1690,22 +1690,30 @@
       "title": "Title",
       "status": "Status",
       "repository": "Repository",
-      "session": "Session",
-      "user": "User",
+      "session": "Recorded in",
+      "user": "Author",
       "created": "Created",
       "updated": "Updated",
-      "decided": "Decided",
-      "recurrences": "Recurrences"
+      "decided": "Last decision",
+      "recurrences": "Repeated since last decision",
+      "repeats": "Repeats"
     },
     "status": {
-      "PROPOSED": "To approve",
+      "PROPOSED": "Awaiting approval",
       "APPROVED": "Approved",
       "REJECTED": "Rejected",
       "RETIRED": "Retired"
     },
     "cancel": "Cancel",
-    "allRepositories": "All",
     "organizationWide": "Organization-wide",
+    "organizationWideHint": "Applies to every repository",
+    "deletedRepository": "A deleted repository",
+    "formerMember": "A former member",
+    "repeatsHint": "Times the same mistake happened again since the last decision",
+    "noSession": "No session to show",
+    "noSessionHint": "Recorded outside a session, or in a session you cannot open",
+    "unknownSession": "Session not in Kaya",
+    "unknownSessionHint": "The session that recorded it never reported to Kaya",
     "loading": "Loading the lessons",
     "reloadFailed": "The latest reload failed, showing the previous data: {reason}",
     "sessionLoadFailed": "The lessons of this session could not be loaded: {reason}",
@@ -1715,10 +1723,14 @@
       "edit": "Edit",
       "delete": "Delete",
       "deleteTitle": "Delete this lesson",
-      "deleteDescription": "It is deleted for everyone in the organization and agents no longer see it. This cannot be undone.",
+      "deleteDescription": "It is deleted for everyone in the organization, with its evidence, and agents no longer see it. This cannot be undone. To keep the history, retire it instead.",
       "decisionReason": "Reason for the decision",
+      "decidedBy": "<who></who>, <when></when>",
+      "bodyTitle": "Text agents receive",
+      "bodyHint": "Sessions see the title at start and read this text when they need it.",
       "evidence": "Evidence",
       "noEvidence": "No evidence recorded.",
+      "evidenceSession": "Open session",
       "notFound": "This lesson does not exist",
       "loadError": "Could not load the lesson",
       "loading": "Loading the lesson"
@@ -1741,9 +1753,9 @@
         "reasonLabel": "Reason (optional)"
       },
       "approveAgain": {
-        "button": "Approve again",
-        "title": "Approve this lesson again",
-        "description": "It stays approved and its recurrence count starts again from zero.",
+        "button": "Reset repeat count",
+        "title": "Reset the repeat count",
+        "description": "The lesson stays approved and its repeat count starts again from zero.",
         "reasonLabel": "Reason (optional)"
       },
       "reject": {
