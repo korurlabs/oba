@@ -1,0 +1,21 @@
+{
+  "devices" : [ {
+    "serial_number" : "C02TESTSER02",
+    "model" : "MacBook Air",
+    "os" : "OSX",
+    "device_family" : "Mac",
+    "profile_status" : "pushed",
+    "profile_uuid" : "PROFILE0000000000000000000000001",
+    "profile_assign_time" : "2026-12-02T10:00:00Z",
+    "profile_push_time" : "2026-12-03T08:12:45Z",
+    "op_type" : "modified",
+    "op_date" : "2026-12-03T08:12:45Z"
+  }, {
+    "serial_number" : "C02TESTSER01",
+    "op_type" : "deleted",
+    "op_date" : "2026-12-04T15:00:00Z"
+  } ],
+  "more_to_follow" : false,
+  "cursor" : "sync-cursor",
+  "fetched_until" : "2026-12-04T15:00:00Z"
+}

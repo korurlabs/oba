@@ -1,0 +1,29 @@
+{
+  "devices" : [ {
+    "serial_number" : "C02TESTSER01",
+    "model" : "MacBook Pro",
+    "description" : "MBP 14.2 SPG 18C CPU 20C GPU 48GB 1TB",
+    "color" : "SPACE GRAY",
+    "asset_tag" : "KOR-0001",
+    "os" : "OSX",
+    "device_family" : "Mac",
+    "profile_status" : "empty",
+    "device_assigned_date" : "2026-12-01T09:30:00Z",
+    "device_assigned_by" : "it-admin@example.com"
+  }, {
+    "serial_number" : "C02TESTSER02",
+    "model" : "MacBook Air",
+    "description" : "MBA 13.6 MDN 10C CPU 10C GPU 24GB 512GB",
+    "color" : "MIDNIGHT",
+    "os" : "OSX",
+    "device_family" : "Mac",
+    "profile_status" : "assigned",
+    "profile_uuid" : "PROFILE0000000000000000000000001",
+    "profile_assign_time" : "2026-12-02T10:00:00Z",
+    "device_assigned_date" : "2026-12-01T09:30:00Z",
+    "device_assigned_by" : "it-admin@example.com"
+  } ],
+  "more_to_follow" : true,
+  "cursor" : "first-page-cursor",
+  "fetched_until" : "2026-12-02T10:00:00Z"
+}

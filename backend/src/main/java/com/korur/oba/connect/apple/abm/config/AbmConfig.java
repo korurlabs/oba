@@ -23,7 +23,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Builds the client of Apple's device enrollment service with a REST client of its own: its own
  * timeouts and no redirect, because a redirect would carry the session value to another host. The
- * REST client is not a bean, so no other code picks it up by type.
+ * REST client is not a bean, so no other code picks it up by type. A retry waits on the calling
+ * thread, at most the bounded Retry-After.
  */
 @Configuration
 public class AbmConfig {
@@ -42,6 +43,6 @@ public class AbmConfig {
                 .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))
                 .build();
         AbmHttpTransport transport = new AbmHttpTransport(restClient, objectMapper, clock, loggingService);
-        return new AbmClient(transport, objectMapper, loggingService);
+        return new AbmClient(transport, objectMapper, clock, wait -> Thread.sleep(wait), loggingService);
     }
 }
