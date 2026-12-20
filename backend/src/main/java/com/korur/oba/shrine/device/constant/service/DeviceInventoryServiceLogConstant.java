@@ -1,0 +1,23 @@
+package com.korur.oba.shrine.device.constant.service;
+
+/**
+ * Purpose:
+ * Log messages of the device inventory. They name ids, kinds and counts, never a reported value or
+ * the recovery key.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+public final class DeviceInventoryServiceLogConstant {
+
+    private DeviceInventoryServiceLogConstant() {
+        // Private constructor to prevent instantiation
+    }
+
+    public static final String INVENTORY_RECORDING = "Recording device inventory: deviceId={}, kind={}";
+    public static final String INVENTORY_RECORDED = "Recorded device inventory: deviceId={}, kind={}, fields={}";
+    public static final String SERIAL_NUMBER_MISMATCH =
+            "Mac reported another serial number than it enrolled with; the stored one is kept: deviceId={}";
+}
