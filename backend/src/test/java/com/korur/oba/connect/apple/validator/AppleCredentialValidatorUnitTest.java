@@ -30,6 +30,8 @@ class AppleCredentialValidatorUnitTest {
 
     private static final String KEY_LABEL = "ABM token key";
     private static final String CERTIFICATE_LABEL = "ABM token certificate";
+    private static final String ENV_KEY = "ULAK_MDM_VENDOR_KEY";
+    private static final String ENV_CERTIFICATE = "ULAK_MDM_VENDOR_CERTIFICATE";
 
     @Mock
     private LoggingService loggingService;
@@ -73,6 +75,24 @@ class AppleCredentialValidatorUnitTest {
                     eq(AppleCredentialValidatorLogConstant.STORED_CREDENTIAL_UNREADABLE), eq(KEY_LABEL),
                     eq(uploadError.getCode()));
         }
+
+        @Test
+        @DisplayName("A configured credential that was not read stops startup, naming its key and the code")
+        void configuredUnread_stopsStartup() {
+            // Arrange
+            ExceptionDomainAppleError uploadError = ExceptionDomainAppleError.API_APPLE_PRIVATE_KEY_UNREADABLE;
+
+            // Act
+            IllegalStateException exception = catchThrowableOfType(IllegalStateException.class,
+                    () -> validator.ensureCredentialRead(null, AppleCredentialSource.CONFIGURATION, ENV_KEY,
+                            uploadError));
+
+            // Assert
+            assertThat(exception.getMessage()).startsWith(ENV_KEY).contains(uploadError.getCode());
+            verify(loggingService).error(any(), eq(LogLayer.VALIDATOR),
+                    eq(AppleCredentialValidatorLogConstant.CONFIGURED_CREDENTIAL_UNUSABLE), eq(ENV_KEY),
+                    eq(uploadError.getCode()));
+        }
     }
 
     @Nested
@@ -101,6 +121,21 @@ class AppleCredentialValidatorUnitTest {
             verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
                     eq(AppleCredentialValidatorLogConstant.UPLOADED_KEY_MISMATCH), eq(KEY_LABEL),
                     eq(CERTIFICATE_LABEL));
+        }
+
+        @Test
+        @DisplayName("A configured key that does not match stops startup, naming both keys")
+        void configuredMismatch_stopsStartup() {
+            // Act
+            IllegalStateException exception = catchThrowableOfType(IllegalStateException.class,
+                    () -> validator.ensureKeyMatchesCertificate(false, AppleCredentialSource.CONFIGURATION, ENV_KEY,
+                            ENV_CERTIFICATE));
+
+            // Assert
+            assertThat(exception.getMessage()).contains(ENV_KEY).contains(ENV_CERTIFICATE);
+            verify(loggingService).error(any(), eq(LogLayer.VALIDATOR),
+                    eq(AppleCredentialValidatorLogConstant.CONFIGURED_KEY_MISMATCH), eq(ENV_KEY),
+                    eq(ENV_CERTIFICATE));
         }
     }
 }
