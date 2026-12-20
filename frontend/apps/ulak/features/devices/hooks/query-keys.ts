@@ -1,4 +1,4 @@
-import type { DeviceQueryRequest } from "../schemas";
+import type { DeviceCommandQueryRequest, DeviceQueryRequest } from "../schemas";
 
 /**
  * Query-key factories for the organization's devices.
@@ -8,11 +8,17 @@ import type { DeviceQueryRequest } from "../schemas";
  * uses (see `features/organizations/hooks/query-keys.ts`).
  *
  * Keys start with the organization id, so that `organization(orgId)` matches
- * every page of the list of that organization.
+ * every list, device and command page of that organization, and `lists(orgId)`
+ * every page of the list.
  */
 export const DEVICE_KEYS = {
   all: ["devices"] as const,
   organization: (orgId: string) => [...DEVICE_KEYS.all, orgId] as const,
+  lists: (orgId: string) => [...DEVICE_KEYS.organization(orgId), "list"] as const,
   list: (orgId: string, params: DeviceQueryRequest) =>
-    [...DEVICE_KEYS.organization(orgId), "list", params] as const,
+    [...DEVICE_KEYS.lists(orgId), params] as const,
+  detail: (orgId: string, deviceId: string) =>
+    [...DEVICE_KEYS.organization(orgId), "detail", deviceId] as const,
+  commands: (orgId: string, deviceId: string, params: DeviceCommandQueryRequest) =>
+    [...DEVICE_KEYS.organization(orgId), "commands", deviceId, params] as const,
 };
