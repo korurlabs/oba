@@ -32,7 +32,7 @@ import { ReachOutButton } from "./reach-out-button";
  * The organization's reach-outs, newest first, with a search, channel,
  * status, sender and campaign filters and paging in the URL. Each row links
  * to its relation. An admin reaches out from here by picking a relation
- * first, or from a lead's own page.
+ * first, or from the relation's own page.
  */
 export function OutreachesView() {
   const t = useTranslations("outreaches");

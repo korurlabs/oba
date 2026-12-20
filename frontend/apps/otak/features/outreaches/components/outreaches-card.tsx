@@ -17,7 +17,7 @@ import { useOutreachRowActions } from "./outreach-row-actions";
  * A relation's reach-outs, newest first: to whom, their status, when and
  * from which mailbox they went. Every member lists and views them; an admin
  * also edits, sends and deletes the ones not sent yet. New ones start from
- * the Reach out button of a lead.
+ * the Reach out button of the relation.
  */
 export function OutreachesCard({ relationId }: { relationId: string }) {
   const t = useTranslations("outreaches");
