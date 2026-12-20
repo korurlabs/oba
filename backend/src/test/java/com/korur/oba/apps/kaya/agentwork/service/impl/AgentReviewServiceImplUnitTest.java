@@ -408,6 +408,34 @@ class AgentReviewServiceImplUnitTest {
         }
 
         /**
+         * The post runs outside a transaction, where a plain read answers the copy of the row the first read put in
+         * the call's persistence context; only a read in a transaction of its own sees what the head check stored.
+         */
+        @Test
+        @DisplayName("After reading the head, the approval reads the row again in a transaction of its own")
+        void approvalBeforeTheSweep_readsTheRowAgainInATransactionOfItsOwn() {
+            // Arrange: the row still waits for its head to be checked; the read clears it.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            AgentPullRequest notCheckedYet = anAgentPullRequestNotCheckedYet();
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.of(notCheckedYet), Optional.of(agentPullRequest));
+            when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.of(openingRun));
+            when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
+                    LISTED_REPOSITORY, openingAgentId)).thenReturn(true);
+
+            // Act: the agent posts its approval.
+            service.post(agent, request);
+
+            // Assert: after the head check a transaction opens, the row is read in it, and the transaction ends.
+            InOrder order = inOrder(agentPullRequestService, transactionManager, agentPullRequestRepository);
+            order.verify(agentPullRequestService).reconcile(notCheckedYet.getId());
+            order.verify(transactionManager).getTransaction(any());
+            order.verify(agentPullRequestRepository).findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY,
+                    NUMBER);
+            order.verify(transactionManager).commit(any());
+        }
+
+        /**
          * The client fails the same way for a GraphQL answer with errors and for a server error, so one failure
          * stands for both; the review already posted must not be reported as failed.
          */

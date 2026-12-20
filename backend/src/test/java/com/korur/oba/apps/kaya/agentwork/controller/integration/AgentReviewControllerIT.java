@@ -9,8 +9,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -31,8 +33,11 @@ import java.util.concurrent.ThreadLocalRandom;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.dto.GithubComparisonPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -41,7 +46,9 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
  * The reviewer agent posts its review over HTTP with its machine token, and the backend posts it to GitHub as the
  * reviewer account only after every check passed. GitHub is played by the GitHub client spies: the tenant's
  * organization stands for the one that owns the GitHub integration, the pull request is stubbed and the reviewer
- * client's post is stubbed and counted. Every refusal is checked to post nothing.
+ * client's post is stubbed and counted. Every refusal is checked to post nothing. An approval of a pull request an
+ * agent run opened reads the head Kaya has not checked yet with the real pull request loop and the real database,
+ * with GitHub's comparison stubbed on the approvals client spy, before it asks for auto-merge.
  */
 class AgentReviewControllerIT extends AbstractAgentRunIT {
 
@@ -49,11 +56,14 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
     private static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
     private static final String OLDER_HEAD_SHA = "89abcdef0123456789abcdef0123456789abcdef";
     private static final String REVIEW_URL = "https://github.com/korurlabs/approval-it/pull/1#pullrequestreview-80";
+    private static final String NODE_ID = "PR_kwDOAgentReview";
 
     @Autowired
     private GithubClient githubClient;
     @Autowired
     private GithubReviewerClient githubReviewerClient;
+    @Autowired
+    private GithubApprovalsClient githubApprovalsClient;
     @Autowired
     private AgentReviewProperties agentReviewProperties;
 
@@ -232,5 +242,52 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_048"));
         assertNothingPosted();
+    }
+
+    /**
+     * A build run links its pull request with the head it finished on recorded as not checked, and only a read of
+     * that head on GitHub clears the record. The approval reads it before it judges the pull request, so an approval
+     * that comes before the sweep still hands the pull request to GitHub's auto-merge.
+     */
+    @Test
+    @DisplayName("The approval of an agent run's pull request whose finish head was not read yet reads that head and "
+            + "turns on auto-merge for the approved head")
+    void post_approvalOfAgentPullRequestWithItsFinishHeadNotRead_readsTheHeadAndEnablesAutoMerge() throws Exception {
+        // Arrange: another agent's build run finished and linked the pull request as the finish links it, at the head
+        // it finished on, which Kaya has not read yet.
+        BuildRun build = queuedBuildRun(fireableAgent());
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", build.runId());
+        String url = "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number;
+        UUID pullRequestId = jdbcTemplate.queryForObject("""
+                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                                                      repository_full_name, number, url, head_branch, head_sha,
+                                                      not_checked_head_sha, author_login)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?, ?, ?)
+                RETURNING id
+                """, UUID.class, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY,
+                number, url, HEAD_SHA, HEAD_SHA, memberLogin);
+        // GitHub shows the pull request open at that head, small, into the default branch; the head changes one
+        // application file and no agent configuration, and no workflow ran on it yet.
+        doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, memberLogin,
+                "MEMBER", Instant.parse("2026-12-10T08:00:00Z"), url, "claude/review", "main", HEAD_SHA,
+                APPROVAL_REPOSITORY, null, "main", NODE_ID, 40, 10)))
+                .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+        doReturn(Optional.of(new GithubComparisonPayload("ahead",
+                List.of(new GithubPullRequestFilePayload("src/main/java/App.java", null, "modified")), true)))
+                .when(githubApprovalsClient).compareCommits(APPROVAL_REPOSITORY, "main", HEAD_SHA);
+        doReturn(List.of()).when(githubClient).listWorkflowRuns(APPROVAL_REPOSITORY, HEAD_SHA);
+        doNothing().when(githubReviewerClient).enableAutoMerge(any(), anyInt(), any(), any());
+
+        // Act: the reviewer agent's session posts its approval of that head.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("APPROVE", HEAD_SHA)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.autoMerge").value("ENABLED"));
+
+        // Assert: the head was read and its record cleared, and auto-merge was asked for on the approved head.
+        assertNull(jdbcTemplate.queryForObject(
+                "SELECT not_checked_head_sha FROM kaya.agent_pull_requests WHERE id = ?", String.class,
+                pullRequestId));
+        verify(githubReviewerClient).enableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID, HEAD_SHA);
     }
 }

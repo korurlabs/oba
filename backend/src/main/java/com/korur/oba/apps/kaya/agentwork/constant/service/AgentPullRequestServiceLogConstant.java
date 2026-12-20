@@ -60,4 +60,15 @@ public final class AgentPullRequestServiceLogConstant {
             "Build run no longer waits for the ticket of an ended pull request: runId={}, waitingForTicketId={}";
     public static final String PULL_REQUEST_GONE_ON_GITHUB =
             "Agent pull request not found on GitHub, left as it is: pullRequestId={}, repository={}, number={}";
+    public static final String RECONCILE_SKIPPED_NOT_FOUND =
+            "Agent pull request not read on GitHub, Kaya has no such row: pullRequestId={}";
+    public static final String RECONCILE_SKIPPED_NOT_OPEN =
+            "Agent pull request not read on GitHub, it is no longer open in Kaya: pullRequestId={}, number={}, "
+                    + "state={}";
+    public static final String RECONCILE_SKIPPED_GITHUB_NOT_ENABLED =
+            "Agent pull request not read on GitHub, the integration is not enabled for its organization: "
+                    + "pullRequestId={}, number={}, organizationId={}";
+    public static final String AGENT_CONFIGURATION_CHECK_DROPPED =
+            "Agent configuration check of a head dropped, the pull request is no longer open or its head moved "
+                    + "while GitHub was read: pullRequestId={}, number={}, headSha={}";
 }

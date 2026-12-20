@@ -376,7 +376,8 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      * {@link AgentReviewValidator#isClearedForAutoMerge} decides all of that. Any other pull request waits for a
      * person.
      * A head Kaya has not checked yet is read on GitHub first through {@link AgentPullRequestService#reconcile},
-     * the pass the sweep runs, so an approval that comes before the sweep is not withheld for good.
+     * the pass the sweep runs, so an approval that comes before the sweep is not withheld for good. The row is then
+     * read again in a short transaction, so the decision sees what that pass stored and not the copy read before it.
      *
      * The review is already posted when this runs, so a failure, also of the lookup, never fails the post: it is
      * logged at error and answered as {@link AgentReviewAutoMerge#FAILED}, and a person merges as before.
@@ -392,11 +393,15 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             Optional<AgentPullRequest> agentPullRequest = agentPullRequestRepository.findByRepositoryAndNumber(
                     organizationId, repository, request.number());
             // The sweep may not have read the head the run finished on yet, so the approval reads it now through
-            // the same guards instead of waiting, and judges the row as that read left it.
+            // the same guards instead of waiting, and judges the row as that read left it. The row is read again
+            // in a transaction of its own: outside a transaction, Spring keeps one persistence context for this
+            // whole call, and a plain read would answer the copy the first read put there, with the head still
+            // on record as not checked, instead of what the head check stored.
             if (agentPullRequest.isPresent() && agentPullRequest.get().getNotCheckedHeadSha() != null) {
                 agentPullRequestService.reconcile(agentPullRequest.get().getId());
-                agentPullRequest = agentPullRequestRepository.findByRepositoryAndNumber(organizationId, repository,
-                        request.number());
+                agentPullRequest = transactionTemplate.execute((TransactionStatus status) ->
+                        agentPullRequestRepository.findByRepositoryAndNumber(organizationId, repository,
+                                request.number()));
             }
             // A pull request no agent run opened stays for a person to merge.
             if (agentPullRequest.isEmpty()) {
