@@ -980,6 +980,21 @@
         "label": "Command pages",
         "summary": "Page {page} of {pages} · {total} commands"
       }
+    },
+    "appleCredentials": {
+      "endingTitle": "An Apple credential ends soon",
+      "endedTitle": "An Apple credential has ended",
+      "ending": "{credential} ends on {date}",
+      "ended": "{credential} ended on {date}",
+      "renewLink": "Renew under Integrations > Apple",
+      "names": {
+        "abmCertificateNotAfter": "Apple Business certificate",
+        "abmTokenNotAfter": "Server token",
+        "apnsCertificateNotAfter": "Push certificate",
+        "deviceCaNotAfter": "Device CA",
+        "profileSigningNotAfter": "Profile signing certificate",
+        "filevaultEscrowNotAfter": "FileVault escrow certificate"
+      }
     }
   }
 }

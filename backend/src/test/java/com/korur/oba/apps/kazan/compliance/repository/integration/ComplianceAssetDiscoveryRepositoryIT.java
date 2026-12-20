@@ -229,6 +229,28 @@ class ComplianceAssetDiscoveryRepositoryIT extends ObaIntegrationTest {
         }
 
         @Test
+        @DisplayName("A Mac found through Ulak is stored as hardware with its owner, before any review")
+        void newMacFind_isStoredWithItsOwner() {
+            // Arrange: a Mac find of the Ulak source, owned by the Mac's assigned member.
+            UUID macOwner = UUID.randomUUID();
+            ComplianceAsset saved = save(ComplianceAsset.builder().organizationId(organizationId).name("MacBook")
+                    .category(ComplianceAssetCategory.HARDWARE).location("Ulak").source(ComplianceAssetSource.ULAK)
+                    .resourceType(ComplianceAssetResourceType.ULAK_DEVICE).externalId("C02XK1ABJG5H")
+                    .resourceName("MacBook").detail("MacBook Pro").ownerId(macOwner)
+                    .discoveryStatus(ComplianceAssetDiscoveryStatus.NEW).firstSeenAt(SEEN_AT).lastSeenAt(SEEN_AT));
+
+            // Act: the find is read back by its source.
+            List<ComplianceAsset> ulakFinds = assetRepository.findByOrganizationIdAndSource(organizationId,
+                    ComplianceAssetSource.ULAK);
+
+            // Assert: the native enums hold the new values and the owner is kept.
+            assertEquals(1, ulakFinds.size());
+            assertEquals(saved.getId(), ulakFinds.get(0).getId());
+            assertEquals(ComplianceAssetResourceType.ULAK_DEVICE, ulakFinds.get(0).getResourceType());
+            assertEquals(macOwner, ulakFinds.get(0).getOwnerId());
+        }
+
+        @Test
         @DisplayName("A manual asset must carry a key")
         void manualAssetWithoutKey_isRefused() {
             // Act and Assert: a manual laptop without a key is refused.

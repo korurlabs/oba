@@ -23,6 +23,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceServiceLogConstant;
+import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
@@ -69,6 +70,35 @@ public class DeviceMapper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.LIST_MAPPED, rows.size(),
                 ownersById.size());
         return rows;
+    }
+
+    /**
+     * Purpose:
+     * Builds the entries another domain reads about the organization's enrolled Macs.
+     *
+     * Bigger picture:
+     * Only the serial, name, model and owner id leave the device domain; no owner is looked up, since
+     * the reader keeps the id.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param devices the Macs, in the order to keep
+     * @return one entry per Mac, in the same order
+     */
+    public List<DeviceAssetEntry> toAssetEntries(List<Device> devices) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.MAPPING_ASSET_ENTRIES,
+                devices.size());
+        List<DeviceAssetEntry> entries = new ArrayList<>();
+        // One entry per Mac, field by field.
+        for (Device device : devices) {
+            entries.add(new DeviceAssetEntry(device.getSerialNumber(), device.getName(), device.getModel(),
+                    device.getOwnerUserId()));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.ASSET_ENTRIES_MAPPED,
+                entries.size());
+        return entries;
     }
 
     /**

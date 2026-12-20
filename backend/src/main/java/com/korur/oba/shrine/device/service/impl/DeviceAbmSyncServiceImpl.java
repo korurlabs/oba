@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -94,11 +95,16 @@ public class DeviceAbmSyncServiceImpl implements DeviceAbmSyncService {
      * Reads pages of the device list until Apple has no more or the run's bound is reached, and stores
      * each page's Macs and then its cursor. Until the first full read is complete the cursor continues that
      * read; afterwards it reads the changes. A cursor Apple no longer accepts is dropped and the full read
-     * starts again; the restart counts as a page, so a run never loops.
+     * starts again; the restart counts as a page, so a run never loops. A full read from the beginning
+     * stores when it started, so the Macs it did not name can be marked removed once it completes.
      */
     private int readDeviceList(AbmSession session, AbmSyncState state) {
         String cursor = state.deviceCursor();
         boolean devicesFetched = state.devicesFetched();
+        Instant fullReadStartedAt = state.fullReadStartedAt();
+        if (!devicesFetched && cursor == null) {
+            fullReadStartedAt = startFullRead(state);
+        }
         boolean moreToRead = true;
         int pagesRead = 0;
         while (moreToRead && pagesRead < DeviceAbmConstant.MAX_PAGES_PER_RUN) {
@@ -121,8 +127,7 @@ public class DeviceAbmSyncServiceImpl implements DeviceAbmSyncService {
                         state.connectionId());
                 cursor = null;
                 devicesFetched = false;
-                appleConnectionService.recordAbmDevicePosition(state.organizationId(), state.connectionId(), null,
-                        false);
+                fullReadStartedAt = startFullRead(state);
                 continue;
             }
             // iPhones, iPads and Apple TVs on the server are not Ulak's; only their count is reported.
@@ -139,8 +144,12 @@ public class DeviceAbmSyncServiceImpl implements DeviceAbmSyncService {
             if (page.cursor() != null) {
                 cursor = page.cursor();
             }
-            // The last page of a full read completes it; from then on the cursor reads changes.
+            // The last page of a full read completes it; from then on the cursor reads changes. The Macs it
+            // did not name are marked removed before the completion is stored, so a stopped run repeats it.
             if (!page.moreToFollow()) {
+                if (!devicesFetched) {
+                    markUnlistedRemoved(state, fullReadStartedAt);
+                }
                 devicesFetched = true;
                 moreToRead = false;
             }
@@ -149,6 +158,41 @@ public class DeviceAbmSyncServiceImpl implements DeviceAbmSyncService {
                     devicesFetched);
         }
         return pagesRead;
+    }
+
+    /**
+     * Drops the cursor and stores the start of a full read from the beginning of the list.
+     */
+    private Instant startFullRead(AbmSyncState state) {
+        Instant startedAt = clock.instant();
+        appleConnectionService.recordAbmFullReadStarted(state.organizationId(), state.connectionId(), startedAt);
+        return startedAt;
+    }
+
+    /**
+     * Marks removed the Macs a completed full read did not name, the way a removal in the change list is
+     * stored. Only a read whose start is known is trusted: a read that began before the start was stored
+     * could have named a Mac without recording it, and that Mac must not be taken for removed.
+     */
+    private void markUnlistedRemoved(AbmSyncState state, Instant fullReadStartedAt) {
+        if (fullReadStartedAt == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceAbmSyncServiceLogConstant.UNLISTED_NOT_CHECKED,
+                    state.connectionId());
+            return;
+        }
+        List<String> serialNumbers = deviceAbmQueryService.listSerialNumbersNotListedSince(state.organizationId(),
+                fullReadStartedAt);
+        if (serialNumbers.isEmpty()) {
+            return;
+        }
+        Instant removedAt = clock.instant();
+        // Each Mac in its own short transaction under its row lock, as a removal of the change list.
+        for (String serialNumber : serialNumbers) {
+            DeviceAbmEntry removal = new DeviceAbmEntry(serialNumber, null, removedAt, null, null);
+            deviceAbmService.applyAbmEntry(state.organizationId(), removal);
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceAbmSyncServiceLogConstant.UNLISTED_MARKED_REMOVED,
+                state.connectionId(), serialNumbers.size());
     }
 
     /**

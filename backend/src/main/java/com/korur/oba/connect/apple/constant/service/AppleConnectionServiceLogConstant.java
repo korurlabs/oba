@@ -36,6 +36,8 @@ public final class AppleConnectionServiceLogConstant {
             "Daily check result not recorded, the Apple connection no longer exists: connectionId={}";
     public static final String ABM_DEVICE_POSITION_RECORDING =
             "Recording the Apple Business device list position: connectionId={}, devicesFetched={}";
+    public static final String ABM_FULL_READ_STARTING =
+            "Starting a full read of the Apple Business device list: connectionId={}, startedAt={}";
     public static final String ABM_PROFILE_RECORDING =
             "Recording the Apple Business enrollment profile: connectionId={}, profileUuid={}";
     public static final String ABM_SYNC_OUTCOME_RECORDING =

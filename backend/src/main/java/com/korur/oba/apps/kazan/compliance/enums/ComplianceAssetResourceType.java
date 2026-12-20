@@ -42,7 +42,10 @@ public enum ComplianceAssetResourceType {
     GITHUB_ORGANIZATION(ComplianceAssetSource.GITHUB, null, ComplianceAssetCategory.THIRD_PARTY_SERVICE),
 
     // A repository the GitHub App can read.
-    GITHUB_REPOSITORY(ComplianceAssetSource.GITHUB, null, ComplianceAssetCategory.SOFTWARE);
+    GITHUB_REPOSITORY(ComplianceAssetSource.GITHUB, null, ComplianceAssetCategory.SOFTWARE),
+
+    // A Mac that Ulak manages, matched by its serial number.
+    ULAK_DEVICE(ComplianceAssetSource.ULAK, null, ComplianceAssetCategory.HARDWARE);
 
     // The source whose collector finds this type.
     private final ComplianceAssetSource source;

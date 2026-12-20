@@ -88,9 +88,10 @@ public class DeviceAbmServiceImpl implements DeviceAbmService {
         } else {
             device = Device.builder().organizationId(organizationId).serialNumber(entry.serialNumber()).build();
         }
-        // A removal keeps when the Mac was assigned; a listed Mac clears an earlier removal.
+        // A removal keeps when the Mac was assigned and last listed; a listed Mac clears an earlier removal.
         if (entry.removedAt() == null) {
             device.setAbmAssignedAt(entry.assignedAt());
+            device.setAbmListedAt(entry.listedAt());
         }
         device.setAbmRemovedAt(entry.removedAt());
         device.setAbmProfileUuid(entry.profileUuid());

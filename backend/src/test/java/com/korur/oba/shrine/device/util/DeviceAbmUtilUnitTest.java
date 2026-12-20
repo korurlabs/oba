@@ -59,7 +59,7 @@ class DeviceAbmUtilUnitTest {
 
             // Assert: one entry, removed at the time of the latest change.
             assertThat(entries).containsExactly(new DeviceAbmEntry("C02A", ASSIGNED,
-                    Instant.parse("2026-12-04T15:00:00Z"), "profile-1"));
+                    Instant.parse("2026-12-04T15:00:00Z"), "profile-1", null));
         }
 
         @Test
@@ -71,8 +71,8 @@ class DeviceAbmUtilUnitTest {
             // Act: build the entries.
             List<DeviceAbmEntry> entries = DeviceAbmUtil.buildEntries(page, NOW);
 
-            // Assert: listed, not removed, without a profile.
-            assertThat(entries).containsExactly(new DeviceAbmEntry("C02B", ASSIGNED, null, null));
+            // Assert: listed at the time of the read, not removed, without a profile.
+            assertThat(entries).containsExactly(new DeviceAbmEntry("C02B", ASSIGNED, null, null, NOW));
         }
 
         @Test
@@ -90,7 +90,7 @@ class DeviceAbmUtilUnitTest {
             List<DeviceAbmEntry> entries = DeviceAbmUtil.buildEntries(page, NOW);
 
             // Assert: only the Mac is kept.
-            assertThat(entries).containsExactly(new DeviceAbmEntry("C02E", ASSIGNED, null, null));
+            assertThat(entries).containsExactly(new DeviceAbmEntry("C02E", ASSIGNED, null, null, NOW));
         }
 
         @Test

@@ -1113,6 +1113,27 @@ class AppleConnectionServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A full read drops the cursor and stores when it started")
+        void fullReadStart_isStored() {
+            // Arrange: the row is locked and read again, with a completed read.
+            AppleConnection connection = aStoredConnection();
+            connection.setAbmDeviceCursor("cursor-2");
+            connection.setAbmDevicesFetched(true);
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            Instant startedAt = Instant.parse("2026-12-20T10:00:00Z");
+
+            // Act: start a full read.
+            service.recordAbmFullReadStarted(organizationId, connectionId, startedAt);
+
+            // Assert: no cursor, the read open, its start saved.
+            verify(appleConnectionRepository).save(connection);
+            assertThat(connection.getAbmDeviceCursor()).isNull();
+            assertThat(connection.isAbmDevicesFetched()).isFalse();
+            assertThat(connection.getAbmFullReadStartedAt()).isEqualTo(startedAt);
+        }
+
+        @Test
         @DisplayName("The defined enrollment profile is stored")
         void profile_isStored() {
             // Arrange: the row is locked and read again.

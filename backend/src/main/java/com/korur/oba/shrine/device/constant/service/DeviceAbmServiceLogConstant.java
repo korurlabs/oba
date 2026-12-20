@@ -25,4 +25,8 @@ public final class DeviceAbmServiceLogConstant {
     public static final String AWAITING_PROFILE_LISTING = "Listing Macs awaiting the enrollment profile: organizationId={}";
     public static final String AWAITING_PROFILE_LISTED =
             "Listed Macs awaiting the enrollment profile: organizationId={}, count={}";
+    public static final String NOT_LISTED_LISTING =
+            "Listing Macs the device list has not named since: organizationId={}, listedSince={}";
+    public static final String NOT_LISTED_LISTED =
+            "Listed Macs the device list has not named: organizationId={}, count={}";
 }

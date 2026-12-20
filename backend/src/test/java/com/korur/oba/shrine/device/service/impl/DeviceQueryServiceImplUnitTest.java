@@ -32,10 +32,12 @@ import java.util.UUID;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
@@ -206,6 +208,59 @@ class DeviceQueryServiceImplUnitTest {
             assertThatThrownBy(() -> service.getDevice(organizationId, deviceId))
                     .isInstanceOf(NotFoundException.class);
             verifyNoInteractions(deviceMapper);
+        }
+    }
+
+    @Nested
+    @DisplayName("listEnrolledDevices")
+    class ListEnrolledDevices {
+
+        @Test
+        @DisplayName("Only the organization's enrolled Macs are read and answered as the mapper builds them")
+        void enrolledMacs_returnsMappedEntries() {
+            // Arrange: the organization has one enrolled Mac.
+            Device device = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0001").build();
+            DeviceAssetEntry entry = new DeviceAssetEntry("C02TEST0001", null, null, null);
+            when(deviceRepository.findByOrganizationIdAndStatusOrderBySerialNumberAsc(organizationId,
+                    DeviceStatus.ENROLLED)).thenReturn(List.of(device));
+            when(deviceMapper.toAssetEntries(List.of(device))).thenReturn(List.of(entry));
+
+            // Act: another domain asks for the managed Macs.
+            List<DeviceAssetEntry> entries = service.listEnrolledDevices(organizationId);
+
+            // Assert: the mapped entry is answered.
+            assertThat(entries).containsExactly(entry);
+        }
+    }
+
+    @Nested
+    @DisplayName("hasEverHadDevices")
+    class HasEverHadDevices {
+
+        @Test
+        @DisplayName("The answer counts deleted devices, as the repository reports")
+        void deviceHistory_isAnsweredFromTheRepository() {
+            // Arrange: the organization has only a deleted device.
+            when(deviceRepository.existsAnyDeviceIncludingDeleted(organizationId)).thenReturn(true);
+
+            // Act and Assert: the organization counts as having had devices.
+            assertThat(service.hasEverHadDevices(organizationId)).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("listOrganizationIdsThatEverHadDevices")
+    class ListOrganizationIdsThatEverHadDevices {
+
+        @Test
+        @DisplayName("Every organization the repository names is answered")
+        void organizationsWithDevices_areAnswered() {
+            // Arrange: one organization has devices.
+            when(deviceRepository.findOrganizationIdsWithAnyDeviceIncludingDeleted())
+                    .thenReturn(List.of(organizationId));
+
+            // Act and Assert: that organization is answered.
+            assertThat(service.listOrganizationIdsThatEverHadDevices()).containsExactly(organizationId);
         }
     }
 }

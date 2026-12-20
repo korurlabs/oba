@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Pagination } from "@oba/shared/schema";
 import type { DeviceListItem, DeviceQueryRequest } from "../schemas";
 
-// The list hook, the members hook, the columns and the table are replaced: the table prints
+// The list hook, the members hook, the Apple credential banner, the columns and the table are replaced: the table prints
 // its rows or its empty state, and the query the tab built is recorded.
 type ListResult = {
   data?: { data: DeviceListItem[]; pagination?: Pagination };
@@ -26,6 +26,7 @@ const actualMembers = {
 };
 const actualFilterPopover = { ...(await import("@oba/ui/sky/filter-popover")) };
 const actualTable = { ...(await import("@/components/data-table")) };
+const actualBanner = { ...(await import("./apple-credential-banner")) };
 const actualLoadError = {
   ...(await import("@/features/organizations/components/organization-load-error")),
 };
@@ -83,7 +84,13 @@ mock.module("@/features/organizations/components/organization-load-error", () =>
   OrganizationLoadError: () => <p>load-error</p>,
 }));
 
+mock.module("./apple-credential-banner", () => ({
+  ...actualBanner,
+  AppleCredentialBanner: () => null,
+}));
+
 afterAll(() => {
+  mock.module("./apple-credential-banner", () => actualBanner);
   mock.module("next-intl", () => actualIntl);
   mock.module("../hooks/use-devices", () => actualDevices);
   mock.module("../hooks/use-device-columns", () => actualColumns);

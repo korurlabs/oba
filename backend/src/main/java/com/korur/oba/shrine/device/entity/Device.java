@@ -147,6 +147,12 @@ public class Device extends SoftDeleteBaseEntity {
     private Instant abmRemovedAt;
 
     /**
+     * When the device list last named the Mac as listed; a full read marks a Mac it did not name removed.
+     */
+    @Column(name = "abm_listed_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = true)
+    private Instant abmListedAt;
+
+    /**
      * The enrollment profile Apple reports for the Mac; null while none is assigned.
      */
     @Column(name = "abm_profile_uuid", length = 64, nullable = true)

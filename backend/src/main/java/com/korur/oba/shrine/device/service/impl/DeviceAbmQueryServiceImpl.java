@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -53,6 +54,19 @@ public class DeviceAbmQueryServiceImpl implements DeviceAbmQueryService {
                 comparedProfile, PageRequest.of(0, limit));
         // Record how many wait.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceAbmServiceLogConstant.AWAITING_PROFILE_LISTED,
+                organizationId, serialNumbers.size());
+        return serialNumbers;
+    }
+
+    @Override
+    public List<String> listSerialNumbersNotListedSince(UUID organizationId, Instant listedSince) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceAbmServiceLogConstant.NOT_LISTED_LISTING,
+                organizationId, listedSince);
+        // The assigned, not removed Macs the full read did not name.
+        List<String> serialNumbers = deviceRepository.findSerialNumbersNotListedSince(organizationId, listedSince);
+        // Record how many were not named.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceAbmServiceLogConstant.NOT_LISTED_LISTED,
                 organizationId, serialNumbers.size());
         return serialNumbers;
     }
