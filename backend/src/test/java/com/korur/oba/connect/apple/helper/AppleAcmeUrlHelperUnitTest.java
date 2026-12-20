@@ -133,6 +133,20 @@ class AppleAcmeUrlHelperUnitTest {
             assertThat(helper.isSameUrl("https://api example", expected)).isFalse();
             assertThat(helper.isSameUrl("/ulak/acme/x/new-order", expected)).isFalse();
         }
+
+        @Test
+        @DisplayName("A percent-encoded variant of the decoded request path never matches")
+        void encodedPath_neverMatches() {
+            // Act & Assert
+            assertThat(helper.isSameUrl(expected.replace("new-order", "new%2Dorder"), expected)).isFalse();
+        }
+
+        @Test
+        @DisplayName("A decoded request path that is no valid URL matches nothing")
+        void unparsableExpectedUrl_matchesNothing() {
+            // Act & Assert
+            assertThat(helper.isSameUrl(expected, expected.replace("new-order", "new order"))).isFalse();
+        }
     }
 
     @Nested

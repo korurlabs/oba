@@ -28,8 +28,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.dto.AppleAcmeJwsVerification;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
-import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
+import com.korur.oba.connect.apple.enums.AppleAcmeProblemType;
 import com.korur.oba.connect.apple.fixture.AppleAcmeJwsTestData;
 import com.korur.oba.connect.apple.helper.AppleAcmeUrlHelper;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
@@ -82,14 +83,14 @@ class AppleAcmeJwsValidatorUnitTest {
             when(appleAcmeNonceService.spendNonce(connectionId, NONCE)).thenReturn(true);
 
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, path("new-account"), body);
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, path("new-account"), body);
 
             // Assert
-            assertThat(principal).isPresent();
-            assertThat(principal.get().organizationId()).isEqualTo(organizationId);
-            assertThat(principal.get().accountId()).isNull();
-            assertThat(principal.get().accountKey()).isEqualTo(key.toPublicJWK().toJSONString());
-            assertThat(principal.get().payload()).isEqualTo("{\"termsOfServiceAgreed\":true}");
+            assertThat(verification.principal()).isNotNull();
+            assertThat(verification.principal().organizationId()).isEqualTo(organizationId);
+            assertThat(verification.principal().accountId()).isNull();
+            assertThat(verification.principal().accountKey()).isEqualTo(key.toPublicJWK().toJSONString());
+            assertThat(verification.principal().payload()).isEqualTo("{\"termsOfServiceAgreed\":true}");
         }
 
         @Test
@@ -102,11 +103,43 @@ class AppleAcmeJwsValidatorUnitTest {
             byte[] body = AppleAcmeJwsTestData.aSignedBody(header, "{}", key);
 
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, path("new-account"), body);
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, path("new-account"), body);
 
             // Assert
-            assertThat(principal).isEmpty();
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.BAD_SIGNATURE_ALGORITHM);
             verify(appleAcmeNonceService, never()).spendNonce(eq(connectionId), anyString());
+        }
+
+        @Test
+        @DisplayName("A header without a nonce is refused as badNonce")
+        void missingNonce_refusedAsBadNonce() {
+            // Arrange
+            ECKey key = AppleAcmeJwsTestData.anEcKey();
+            String headerJson = "{\"alg\":\"ES256\",\"jwk\":" + key.toPublicJWK().toJSONString()
+                    + ",\"url\":\"" + ORIGIN + path("new-account") + "\"}";
+            byte[] body = AppleAcmeJwsTestData.aSignedBodyWithRawHeader(JWSAlgorithm.ES256, headerJson, "{}", key);
+
+            // Act
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, path("new-account"), body);
+
+            // Assert
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.BAD_NONCE);
+        }
+
+        @Test
+        @DisplayName("A header without a url is refused as malformed")
+        void missingUrl_refusedAsMalformed() {
+            // Arrange
+            ECKey key = AppleAcmeJwsTestData.anEcKey();
+            String headerJson = "{\"alg\":\"ES256\",\"jwk\":" + key.toPublicJWK().toJSONString()
+                    + ",\"nonce\":\"" + NONCE + "\"}";
+            byte[] body = AppleAcmeJwsTestData.aSignedBodyWithRawHeader(JWSAlgorithm.ES256, headerJson, "{}", key);
+
+            // Act
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, path("new-account"), body);
+
+            // Assert
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.MALFORMED);
         }
 
         @Test
@@ -119,10 +152,10 @@ class AppleAcmeJwsValidatorUnitTest {
             byte[] body = AppleAcmeJwsTestData.aSignedBodyWithRawHeader(JWSAlgorithm.ES256, headerJson, "{}", key);
 
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, path("new-account"), body);
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, path("new-account"), body);
 
             // Assert
-            assertThat(principal).isEmpty();
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.MALFORMED);
         }
 
         @Test
@@ -135,10 +168,10 @@ class AppleAcmeJwsValidatorUnitTest {
             byte[] body = AppleAcmeJwsTestData.aSignedBody(header, "{}", key);
 
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, path("new-account"), body);
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, path("new-account"), body);
 
             // Assert
-            assertThat(principal).isEmpty();
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.MALFORMED);
         }
 
         @Test
@@ -152,10 +185,10 @@ class AppleAcmeJwsValidatorUnitTest {
             byte[] body = AppleAcmeJwsTestData.aSignedBody(header, "{}", key);
 
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(closed, path("new-account"), body);
+            AppleAcmeJwsVerification verification = validator().authenticate(closed, path("new-account"), body);
 
             // Assert
-            assertThat(principal).isEmpty();
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.ENROLLMENT_CLOSED);
             verify(appleAcmeNonceService, never()).spendNonce(eq(connectionId), anyString());
         }
     }
@@ -183,12 +216,12 @@ class AppleAcmeJwsValidatorUnitTest {
             when(appleAcmeNonceService.spendNonce(connectionId, NONCE)).thenReturn(true);
 
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, orderPath, body);
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, orderPath, body);
 
             // Assert
-            assertThat(principal).isPresent();
-            assertThat(principal.get().accountId()).isEqualTo(accountId);
-            assertThat(principal.get().payload()).isEmpty();
+            assertThat(verification.principal()).isNotNull();
+            assertThat(verification.principal().accountId()).isEqualTo(accountId);
+            assertThat(verification.principal().payload()).isEmpty();
         }
 
         @Test
@@ -203,14 +236,14 @@ class AppleAcmeJwsValidatorUnitTest {
             when(appleAcmeNonceService.spendNonce(connectionId, NONCE)).thenReturn(true);
 
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, orderPath, body);
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, orderPath, body);
 
             // Assert
-            assertThat(principal).isPresent();
+            assertThat(verification.principal()).isNotNull();
         }
 
         @Test
-        @DisplayName("A url of another path is refused")
+        @DisplayName("A url of another path is refused as unauthorized")
         void otherUrl_refused() {
             // Arrange
             String orderPath = path("order/" + UUID.randomUUID());
@@ -218,10 +251,10 @@ class AppleAcmeJwsValidatorUnitTest {
                     ORIGIN + path("order/" + UUID.randomUUID()), key);
 
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, orderPath, body);
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, orderPath, body);
 
             // Assert
-            assertThat(principal).isEmpty();
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.URL_MISMATCH);
         }
 
         @Test
@@ -233,10 +266,10 @@ class AppleAcmeJwsValidatorUnitTest {
             when(appleAcmeAccountService.findAccountKey(connectionId, accountId)).thenReturn(Optional.empty());
 
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, orderPath, body);
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, orderPath, body);
 
             // Assert
-            assertThat(principal).isEmpty();
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.ACCOUNT_DOES_NOT_EXIST);
             verify(appleAcmeNonceService, never()).spendNonce(eq(connectionId), anyString());
         }
 
@@ -249,10 +282,10 @@ class AppleAcmeJwsValidatorUnitTest {
             byte[] body = signedOrderGet(foreignKid, ORIGIN + orderPath, key);
 
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, orderPath, body);
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, orderPath, body);
 
             // Assert
-            assertThat(principal).isEmpty();
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.ACCOUNT_DOES_NOT_EXIST);
             verify(appleAcmeAccountService, never()).findAccountKey(connectionId, accountId);
         }
 
@@ -267,10 +300,10 @@ class AppleAcmeJwsValidatorUnitTest {
                     .thenReturn(Optional.of(key.toPublicJWK().toJSONString()));
 
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, orderPath, body);
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, orderPath, body);
 
             // Assert
-            assertThat(principal).isEmpty();
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.UNAUTHORIZED);
             verify(appleAcmeNonceService, never()).spendNonce(eq(connectionId), anyString());
         }
 
@@ -285,14 +318,14 @@ class AppleAcmeJwsValidatorUnitTest {
             when(appleAcmeNonceService.spendNonce(connectionId, NONCE)).thenReturn(false);
 
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, orderPath, body);
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, orderPath, body);
 
             // Assert
-            assertThat(principal).isEmpty();
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.BAD_NONCE);
         }
 
         @Test
-        @DisplayName("An algorithm outside ES256 and ES384 is refused")
+        @DisplayName("An algorithm outside ES256 and ES384 is refused as badSignatureAlgorithm")
         void otherAlgorithm_refused() {
             // Arrange
             String orderPath = path("order/" + UUID.randomUUID());
@@ -301,10 +334,10 @@ class AppleAcmeJwsValidatorUnitTest {
             byte[] body = AppleAcmeJwsTestData.aSignedBody(header, "", AppleAcmeJwsTestData.anRsaKey(2048));
 
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, orderPath, body);
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, orderPath, body);
 
             // Assert
-            assertThat(principal).isEmpty();
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.BAD_SIGNATURE_ALGORITHM);
         }
     }
 
@@ -316,23 +349,23 @@ class AppleAcmeJwsValidatorUnitTest {
         @DisplayName("A body that is no JSON is refused")
         void notJson_refused() {
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, path("new-order"),
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, path("new-order"),
                     "not a jws".getBytes(StandardCharsets.UTF_8));
 
             // Assert
-            assertThat(principal).isEmpty();
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.MALFORMED);
         }
 
         @Test
         @DisplayName("A JWS with an unprotected header is refused")
         void unprotectedHeader_refused() {
             // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, path("new-order"),
+            AppleAcmeJwsVerification verification = validator().authenticate(openConnection, path("new-order"),
                     "{\"protected\":\"e30\",\"header\":{},\"payload\":\"\",\"signature\":\"\"}"
                             .getBytes(StandardCharsets.UTF_8));
 
             // Assert
-            assertThat(principal).isEmpty();
+            assertThat(verification.refusal()).isEqualTo(AppleAcmeProblemType.MALFORMED);
         }
     }
 }

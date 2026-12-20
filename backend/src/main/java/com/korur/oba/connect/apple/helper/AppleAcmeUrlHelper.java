@@ -125,7 +125,10 @@ public class AppleAcmeUrlHelper {
     /**
      * Purpose:
      * Tells whether a URL a Mac signed names the expected URL. Scheme and host compare without case, as
-     * RFC 3986 allows; port and path compare exactly, and a query or fragment never matches.
+     * RFC 3986 allows; port and path compare exactly, and a query or fragment never matches. The expected URL
+     * is built from the decoded request path the routing serves, so the signed URL must name that same
+     * canonical path: a percent-encoded variant of it never matches, and an expected URL that does not
+     * parse matches nothing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -138,8 +141,10 @@ public class AppleAcmeUrlHelper {
     public boolean isSameUrl(String signedUrl, String expectedUrl) {
         // Read the signed URL; one that does not parse names nothing.
         Optional<URI> signed = parseUrl(signedUrl);
-        // Compare it part by part with the expected URL.
-        return isSameResource(signed, URI.create(expectedUrl));
+        // Read the expected URL the same way; a decoded path that is no valid URL names nothing.
+        Optional<URI> expected = parseUrl(expectedUrl);
+        // Compare them part by part.
+        return isSameResource(signed, expected);
     }
 
     private static Optional<URI> parseUrl(String url) {
@@ -149,16 +154,18 @@ public class AppleAcmeUrlHelper {
         try {
             return Optional.of(new URI(url));
         } catch (URISyntaxException e) {
-            // rule-10-no-op -- reason: an unparsable signed URL is a refused request, which the chain answers 401
+            // rule-10-no-op -- reason: an unparsable URL names no resource, so the request is refused with 401
             return Optional.empty();
         }
     }
 
-    private static boolean isSameResource(Optional<URI> signed, URI expected) {
-        if (signed.isEmpty() || signed.get().getScheme() == null || signed.get().getHost() == null) {
+    private static boolean isSameResource(Optional<URI> signed, Optional<URI> expectedUrl) {
+        if (signed.isEmpty() || expectedUrl.isEmpty() || signed.get().getScheme() == null
+                || signed.get().getHost() == null) {
             return false;
         }
         URI actual = signed.get();
+        URI expected = expectedUrl.get();
         return actual.getScheme().toLowerCase(Locale.ROOT).equals(expected.getScheme().toLowerCase(Locale.ROOT))
                 && actual.getHost().toLowerCase(Locale.ROOT).equals(expected.getHost().toLowerCase(Locale.ROOT))
                 && actual.getPort() == expected.getPort()

@@ -2,6 +2,7 @@ package com.korur.oba.connect.apple.constant;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.util.List;
 
 /**
  * Constants of the ACME server of an Apple connection (RFC 8555 with device-attest-01).
@@ -32,6 +33,11 @@ public final class AppleAcmeConstant {
     public static final String HEADER_LINK = "Link";
     // Every ACME response points back at the directory, as RFC 8555 section 7.1 asks.
     public static final String LINK_INDEX_FORMAT = "<%s>;rel=\"index\"";
+
+    // ── Signatures ──────────────────────────────────────────────────────────
+    // The JWS algorithms a Mac's Secure Enclave key signs with, and the only ones accepted; a refused
+    // algorithm names them in its badSignatureAlgorithm problem.
+    public static final List<String> SIGNATURE_ALGORITHMS = List.of("ES256", "ES384");
 
     // ── Nonces ──────────────────────────────────────────────────────────────
     // A Mac uses a nonce in its next request, seconds later; a short life keeps the table small and a
