@@ -1,0 +1,23 @@
+package com.korur.oba.shrine.device.constant.service;
+
+/**
+ * Purpose:
+ * Log messages of the FileVault recovery key escrow. They name ids only, never the key or its CMS.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+public final class DeviceFileVaultKeyServiceLogConstant {
+
+    private DeviceFileVaultKeyServiceLogConstant() {
+        // Private constructor to prevent instantiation
+    }
+
+    public static final String RECOVERY_KEY_ESCROWING = "Escrowing FileVault recovery key: deviceId={}";
+    public static final String RECOVERY_KEY_UNCHANGED =
+            "FileVault recovery key unchanged, nothing stored: deviceId={}, keyId={}";
+    public static final String RECOVERY_KEY_ESCROWED =
+            "Escrowed FileVault recovery key: deviceId={}, keyId={}, supersededKeyId={}";
+}

@@ -1,0 +1,49 @@
+package com.korur.oba.shrine.device.repository;
+
+// 1. Framework-level
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.stereotype.Repository;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.shrine.device.entity.DeviceFileVaultKey;
+
+/**
+ * Purpose:
+ * Reads and writes the FileVault recovery keys the organization's Macs escrowed. Reads are scoped by
+ * the organization, so another organization's key reads as missing.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@Repository
+public interface DeviceFileVaultKeyRepository
+        extends JpaRepository<DeviceFileVaultKey, UUID>, JpaSpecificationExecutor<DeviceFileVaultKey> {
+
+    /**
+     * Purpose:
+     * Finds the current escrowed key of a device of the organization.
+     *
+     * Bigger picture:
+     * The current key is the one no newer key replaced; a partial unique index keeps it to one per
+     * device.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param deviceId       the device ID
+     * @param organizationId the organization of the request
+     * @return the current key; empty when the device has none in the organization
+     */
+    Optional<DeviceFileVaultKey> findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(UUID deviceId,
+            UUID organizationId);
+}
