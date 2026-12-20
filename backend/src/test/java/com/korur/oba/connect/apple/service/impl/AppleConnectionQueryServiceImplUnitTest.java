@@ -20,8 +20,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
+import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
@@ -173,6 +175,75 @@ class AppleConnectionQueryServiceImplUnitTest {
                     .isInstanceOf(NotFoundException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("findDeviceConnection")
+    class FindDeviceConnection {
+
+        private AppleConnection aConnectedConnection() {
+            AppleConnection connection = aConnection();
+            connection.setStatus(AppleConnectionStatus.CONNECTED);
+            connection.setAbmServerTokenEncrypted("encrypted-server-token");
+            connection.setAbmTokenNotAfter(Instant.now().plusSeconds(86_400));
+            connection.setApnsKeyEncrypted("encrypted-push-key");
+            connection.setApnsCertificateNotAfter(Instant.now().plusSeconds(86_400));
+            return connection;
+        }
+
+        @Test
+        @DisplayName("A connected connection with unexpired Apple values is open for enrollment")
+        void connectedConnection_isOpenForEnrollment() {
+            // Arrange
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(aConnectedConnection()));
+
+            // Act
+            Optional<AppleDeviceConnection> found = service.findDeviceConnection(connectionId);
+
+            // Assert: the organization comes from the row and enrollment is open.
+            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, true));
+        }
+
+        @Test
+        @DisplayName("A connection whose push certificate expired is found but closed for enrollment")
+        void expiredPushCertificate_closesEnrollment() {
+            // Arrange
+            AppleConnection connection = aConnectedConnection();
+            connection.setApnsCertificateNotAfter(Instant.now().minusSeconds(60));
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(connection));
+
+            // Act
+            Optional<AppleDeviceConnection> found = service.findDeviceConnection(connectionId);
+
+            // Assert
+            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, false));
+        }
+
+        @Test
+        @DisplayName("A PENDING connection is found but closed for enrollment")
+        void pendingConnection_closesEnrollment() {
+            // Arrange
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(aConnection()));
+
+            // Act
+            Optional<AppleDeviceConnection> found = service.findDeviceConnection(connectionId);
+
+            // Assert
+            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, false));
+        }
+
+        @Test
+        @DisplayName("An unknown connection is not found")
+        void unknownConnection_isNotFound() {
+            // Arrange
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.empty());
+
+            // Act
+            Optional<AppleDeviceConnection> found = service.findDeviceConnection(connectionId);
+
+            // Assert
+            assertThat(found).isEmpty();
         }
     }
 }
