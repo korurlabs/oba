@@ -21,4 +21,8 @@ public final class AbmConstant {
     public static final Pattern MIME_HEADER_END = Pattern.compile("\\r?\\n\\r?\\n");
     public static final String MIME_HEADER_MARKER = "Content-Type:";
     public static final Pattern WHITESPACE = Pattern.compile("\\s");
+    // Apple's decrypted token part holds the JSON between these marker lines, wrapped at 76 characters.
+    public static final String MESSAGE_BEGIN_MARKER = "-----BEGIN MESSAGE-----";
+    public static final String MESSAGE_END_MARKER = "-----END MESSAGE-----";
+    public static final Pattern LINE_BREAK = Pattern.compile("\\r?\\n|\\r");
 }

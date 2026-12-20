@@ -136,6 +136,7 @@ public class AbmServerTokenDecryptor {
         if (text.startsWith(AbmConstant.MIME_HEADER_MARKER) && headerEnd.find()) {
             json = text.substring(headerEnd.end());
         }
+        json = unwrapJson(json);
         AbmServerToken serverToken;
         try {
             serverToken = objectMapper.readValue(json, AbmServerToken.class);
@@ -151,5 +152,21 @@ public class AbmServerTokenDecryptor {
             return null;
         }
         return serverToken;
+    }
+
+    /**
+     * Apple puts the JSON between message marker lines and wraps it at 76 characters, breaking lines
+     * inside string values. Line breaks are never part of a token value, so the marker lines are dropped
+     * and the remaining lines joined without them.
+     */
+    private String unwrapJson(String body) {
+        StringBuilder json = new StringBuilder(body.length());
+        for (String line : AbmConstant.LINE_BREAK.split(body)) {
+            if (line.startsWith(AbmConstant.MESSAGE_BEGIN_MARKER) || line.startsWith(AbmConstant.MESSAGE_END_MARKER)) {
+                continue;
+            }
+            json.append(line);
+        }
+        return json.toString();
     }
 }

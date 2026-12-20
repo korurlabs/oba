@@ -86,6 +86,35 @@ class AbmServerTokenDecryptorUnitTest {
         }
 
         @Test
+        @DisplayName("Apple's token part, its JSON wrapped at 76 characters inside the values, is decrypted")
+        void wrappedJson_isDecrypted() {
+            // Arrange: the JSON cut into lines that break inside the secrets, as Apple writes it.
+            String wrapped = AbmTestData.appleWrapped(AbmTestData.TOKEN_JSON, "\n", false);
+            assertThat(wrapped).doesNotContain(AbmTestData.ACCESS_TOKEN, AbmTestData.ACCESS_SECRET);
+            byte[] file = AbmTestData.p7mFile(AbmTestData.envelope(AbmTestData.tokenPart(wrapped), ABM.certificate()));
+
+            // Act: decrypt it.
+            AbmServerToken token = decryptor.decrypt(file, abmCertificate, abmKey);
+
+            // Assert: every field is read whole.
+            assertThat(token).isEqualTo(AbmTestData.serverToken());
+        }
+
+        @Test
+        @DisplayName("Apple's token part with BEGIN and END MESSAGE lines around the wrapped JSON is decrypted")
+        void markerWrappedJson_isDecrypted() {
+            // Arrange: the wrapped JSON between the message marker lines, with CRLF line ends.
+            String wrapped = AbmTestData.appleWrapped(AbmTestData.TOKEN_JSON, "\r\n", true);
+            byte[] file = AbmTestData.p7mFile(AbmTestData.envelope(AbmTestData.tokenPart(wrapped), ABM.certificate()));
+
+            // Act: decrypt it.
+            AbmServerToken token = decryptor.decrypt(file, abmCertificate, abmKey);
+
+            // Assert: the marker lines are no part of the token and every field is read whole.
+            assertThat(token).isEqualTo(AbmTestData.serverToken());
+        }
+
+        @Test
         @DisplayName("A bare envelope, as DER or base64, and a part without MIME headers are decrypted")
         void bareEnvelope_isDecrypted() {
             // Arrange: the envelope without S/MIME headers, holding the JSON without part headers.

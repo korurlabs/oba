@@ -65,6 +65,24 @@ public final class AbmTestData {
     }
 
     /**
+     * The JSON as Apple writes it into the token part: cut into lines of 76 characters, so that line
+     * breaks fall inside string values, and with the message marker lines around it when asked.
+     */
+    public static String appleWrapped(String json, String lineBreak, boolean withMarkers) {
+        StringBuilder wrapped = new StringBuilder();
+        if (withMarkers) {
+            wrapped.append("-----BEGIN MESSAGE-----").append(lineBreak);
+        }
+        for (int start = 0; start < json.length(); start += 76) {
+            wrapped.append(json, start, Math.min(start + 76, json.length())).append(lineBreak);
+        }
+        if (withMarkers) {
+            wrapped.append("-----END MESSAGE-----").append(lineBreak);
+        }
+        return wrapped.toString();
+    }
+
+    /**
      * A CMS EnvelopedData of the content, encrypted to the certificate, as DER.
      */
     public static byte[] envelope(byte[] content, X509Certificate recipient) {
