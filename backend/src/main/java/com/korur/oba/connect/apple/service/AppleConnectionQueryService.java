@@ -80,4 +80,16 @@ public interface AppleConnectionQueryService {
      * @return the connection, empty when no connection has that id
      */
     Optional<AppleDeviceConnection> findDeviceConnection(UUID connectionId);
+
+    /**
+     * Purpose:
+     * Lists the IDs of every organization's connection, for the daily check.
+     *
+     * Bigger picture:
+     * Not scoped to an organization: only the scheduler calls it, and it hands each ID to a check that
+     * reads the row on its own.
+     *
+     * @return IDs of all connections, in ID order
+     */
+    List<UUID> listConnectionIds();
 }

@@ -247,4 +247,23 @@ class AppleConnectionQueryServiceImplUnitTest {
             assertThat(found).isEmpty();
         }
     }
+
+    @Nested
+    @DisplayName("listConnectionIds")
+    class ListConnectionIds {
+
+        @Test
+        @DisplayName("Every organization's connection is listed by ID, in the order the store gives")
+        void connectionsOfAllOrganizations_areListed() {
+            // Arrange: two organizations each have a connection.
+            UUID otherConnectionId = UUID.randomUUID();
+            when(appleConnectionRepository.findAllIds()).thenReturn(List.of(connectionId, otherConnectionId));
+
+            // Act: the IDs are listed for the daily check.
+            List<UUID> connectionIds = service.listConnectionIds();
+
+            // Assert: both IDs, unchanged.
+            assertThat(connectionIds).containsExactly(connectionId, otherConnectionId);
+        }
+    }
 }

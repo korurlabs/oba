@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -83,4 +84,21 @@ public interface AppleConnectionRepository extends JpaRepository<AppleConnection
     @Query("SELECT c FROM AppleConnection c WHERE c.id = :id AND c.organizationId = :organizationId")
     Optional<AppleConnection> findByIdAndOrganizationIdForUpdate(@Param("id") UUID id,
             @Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
+     * Lists the IDs of every organization's connection, in ID order.
+     *
+     * Bigger picture:
+     * The daily check reads each connection by its ID in a step of its own, so one broken row cannot stop
+     * the check of the others; the IDs alone keep the list small.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @return IDs of all connections
+     */
+    @Query("SELECT c.id FROM AppleConnection c ORDER BY c.id")
+    List<UUID> findAllIds();
 }
