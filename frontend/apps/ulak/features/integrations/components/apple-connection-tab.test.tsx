@@ -4,8 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import en from "@/locales/en.json";
 import type { AppleConnection } from "../schemas";
 
-// The messages, the status section, the Apple Business step and the date
-// display are real. The hooks are fixed values, so each render shows one state
+// The messages, the status section, the Apple Business and Apple Push steps,
+// the delete section and the date display are real. The hooks are fixed values, so each render shows one state
 // of the page.
 type ListResult = {
   data?: { data: AppleConnection[] };
@@ -27,6 +27,9 @@ mock.module("../hooks/use-apple-connections", () => ({
   useCreateAppleConnection: () => ({ isPending: creating, mutate: () => undefined }),
   useDownloadAbmCertificate: () => idle,
   useUploadAbmToken: () => idle,
+  useDownloadApnsRequest: () => idle,
+  useUploadApnsCertificate: () => idle,
+  useDeleteAppleConnection: () => idle,
 }));
 
 afterAll(() => {
@@ -81,6 +84,8 @@ describe("AppleConnectionTab: create step", () => {
     expect(html).toContain(texts.emptyTitle);
     expect(html).toContain(texts.create);
     expect(html).not.toContain(texts.business.download);
+    expect(html).not.toContain(texts.push.download);
+    expect(html).not.toContain(texts.delete.delete);
   });
 
   test("while the connection is created the button says so and waits", () => {
@@ -113,6 +118,18 @@ describe("AppleConnectionTab: status", () => {
     expect(html).toContain(texts.expiries.abmTokenNotAfter);
     expect(html).toContain(`<dd>${texts.notUploaded}</dd>`);
     expect(html).toContain(texts.business.title);
+  });
+
+  test("a connection shows the steps in setup order, with delete last", () => {
+    list = withConnection(connection());
+    const html = render();
+
+    const business = html.indexOf(texts.business.title);
+    const push = html.indexOf(texts.push.title);
+    const remove = html.indexOf(texts.delete.title);
+    expect(business).toBeGreaterThan(-1);
+    expect(push).toBeGreaterThan(business);
+    expect(remove).toBeGreaterThan(push);
   });
 
   test("a failed check explains its known code and names an unknown one", () => {

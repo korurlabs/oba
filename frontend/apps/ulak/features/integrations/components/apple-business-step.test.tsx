@@ -65,13 +65,15 @@ describe("AppleBusinessStep", () => {
     expect(upload).toBeGreaterThan(download);
     expect(html).toContain(texts.noToken);
     expect(html).toContain('accept=".p7m"');
+    expect(html).not.toContain(texts.renewHint);
   });
 
-  test("with a token it shows the expiry and offers a new token", () => {
+  test("with a token it shows the expiry and offers the renewal", () => {
     const html = render({ ...connection, abmTokenNotAfter: "2027-12-20T09:30:00Z" });
 
     expect(html).toContain("The current token expires on Dec 20, 2027.");
-    expect(html).toContain(texts.replace);
+    expect(html).toContain(texts.renew);
+    expect(html).toContain(texts.renewHint);
     expect(html).not.toContain(texts.noToken);
   });
 

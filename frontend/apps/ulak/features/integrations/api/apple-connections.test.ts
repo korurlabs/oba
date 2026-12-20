@@ -30,6 +30,10 @@ mock.module("@/lib/api/client", () => ({
       calls.push({ method: "PUT", url, body, config });
       return reply;
     },
+    delete: async (url: string, config?: Call["config"]) => {
+      calls.push({ method: "DELETE", url, config });
+      return reply;
+    },
   },
 }));
 
@@ -54,20 +58,34 @@ describe("Apple connection API", () => {
     await api.createAppleConnection(ORG);
     await api.getAbmCertificate(ORG, "c-1");
     await api.uploadAbmToken(ORG, "c-1", file);
+    await api.createApnsRequest(ORG, "c-1");
+    await api.uploadApnsCertificate(ORG, "c-1", file);
+    await api.deleteAppleConnection(ORG, "c-1");
 
     expect(calls.map((call) => [call.method, call.url])).toEqual([
       ["GET", "/apple/connections"],
       ["POST", "/apple/connections"],
       ["GET", "/apple/connections/c-1/abm-certificate"],
       ["PUT", "/apple/connections/c-1/abm-token"],
+      ["POST", "/apple/connections/c-1/apns-request"],
+      ["PUT", "/apple/connections/c-1/apns-certificate"],
+      ["DELETE", "/apple/connections/c-1"],
     ]);
     expect(calls.every((call) => call.config?.headers?.["X-Organization-ID"] === ORG)).toBe(true);
   });
 
-  test("create sends no body", async () => {
+  test("create and the push certificate request send no body", async () => {
     await api.createAppleConnection(ORG);
+    await api.createApnsRequest(ORG, "c-1");
 
     expect(calls[0]?.body).toBeUndefined();
+    expect(calls[1]?.body).toBeUndefined();
+  });
+
+  test("the push certificate request returns the base64 text as the API sent it", async () => {
+    reply = { data: "UGxpc3Q=" };
+
+    expect(await api.createApnsRequest(ORG, "c-1")).toBe("UGxpc3Q=");
   });
 
   test("the certificate download returns the PEM text as the API sent it", async () => {
@@ -86,6 +104,19 @@ describe("Apple connection API", () => {
     const part = (body as FormData).get("file");
     expect(part).toBeInstanceOf(File);
     expect((part as File).name).toBe("server-token.p7m");
+    expect(calls[0]?.config?.headers?.["Content-Type"]).toBe("multipart/form-data");
+  });
+});
+
+describe("Apple push certificate upload", () => {
+  test("sends the file as the multipart part `file`", async () => {
+    const file = new File(["certificate"], "MDM_Certificate.pem");
+
+    await api.uploadApnsCertificate(ORG, "c-1", file);
+
+    const part = (calls[0]?.body as FormData).get("file");
+    expect(part).toBeInstanceOf(File);
+    expect((part as File).name).toBe("MDM_Certificate.pem");
     expect(calls[0]?.config?.headers?.["Content-Type"]).toBe("multipart/form-data");
   });
 });

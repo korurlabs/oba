@@ -60,6 +60,9 @@ export const API_ROUTES = {
     detail: (connectionId: string) => `/apple/connections/${connectionId}`,
     abmCertificate: (connectionId: string) => `/apple/connections/${connectionId}/abm-certificate`,
     abmToken: (connectionId: string) => `/apple/connections/${connectionId}/abm-token`,
+    apnsRequest: (connectionId: string) => `/apple/connections/${connectionId}/apns-request`,
+    apnsCertificate: (connectionId: string) =>
+      `/apple/connections/${connectionId}/apns-certificate`,
   },
   organizationKeySequences: {
     list: (orgId: string) => `/organizations/${orgId}/key-sequences`,
