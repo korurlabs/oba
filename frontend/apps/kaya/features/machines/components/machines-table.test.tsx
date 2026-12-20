@@ -75,7 +75,7 @@ describe("the machines table owner", () => {
     const html = render({ ...MACHINE, memberStatus: "DISABLED" });
     expect(html).toContain(`>${appMessages.machines.owner.disabled}<`);
     expect(html).toContain(
-      `title="${appMessages.machines.owner.disabledHint.replace("'", "&#x27;")}"`
+      `title="${appMessages.machines.owner.disabledHint.replaceAll("'", "&#x27;")}"`
     );
   });
 
