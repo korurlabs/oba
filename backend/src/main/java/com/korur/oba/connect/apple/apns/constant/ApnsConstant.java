@@ -30,11 +30,8 @@ public final class ApnsConstant {
     public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     public static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
-    // ── Retries ─────────────────────────────────────────────────────────────
-    // Apple asks providers to retry a busy or failing service later; a short bounded retry here, and the
-    // outbox retries after minutes when all of them fail.
-    public static final int MAX_ATTEMPTS = 3;
-    public static final long FIRST_BACKOFF_MILLIS = 500L;
+    // ── Busy or failing service ─────────────────────────────────────────────
+    // Apple asks providers to retry these later; the client answers UNAVAILABLE and the outbox waits.
     public static final int STATUS_TOO_MANY_REQUESTS = 429;
     public static final int STATUS_FIRST_SERVER_ERROR = 500;
 
@@ -64,6 +61,8 @@ public final class ApnsConstant {
     public static final String KEY_ENTRY_ALIAS = "apns";
     public static final String TLS_PROTOCOL = "TLS";
     public static final String FINGERPRINT_ALGORITHM = "SHA-256";
+    // A connection that pushed nothing for this long loses its client; the next push builds a new one.
+    public static final Duration CLIENT_IDLE_EVICTION = Duration.ofHours(1);
 
     // ── Stored credentials ──────────────────────────────────────────────────
     public static final String CERTIFICATE_LABEL = "APNs certificate";

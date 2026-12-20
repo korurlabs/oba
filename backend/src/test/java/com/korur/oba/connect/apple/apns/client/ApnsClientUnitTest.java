@@ -30,7 +30,9 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -38,7 +40,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Flow;
-import javax.net.ssl.SSLContext;
 
 // 4. Internal
 import com.korur.oba.connect.apple.apns.dto.ApnsCredentials;
@@ -52,8 +53,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  *
  * Bigger picture:
  * A wrong header or payload means a Mac that never wakes for a lock or an erase; a misread answer means
- * a valid token cleared, a certificate failure missed, or a busy service hammered. The certificate and
- * key are generated per run, and the token and push magic are random, so no test holds a credential.
+ * a valid token cleared, a certificate failure missed, or a busy service holding the outbox thread. The
+ * certificate and key are generated per run, and the token and push magic are random, so no test holds a
+ * credential.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -75,9 +77,9 @@ class ApnsClientUnitTest {
     private String hexToken;
     private String pushMagic;
 
-    // Builds the HTTP/2 client; answers the stubbed one.
+    // Keeps the HTTP/2 client per connection; answers the stubbed one.
     @Mock
-    private ApnsHttpClientFactory apnsHttpClientFactory;
+    private ApnsHttpClientPool apnsHttpClientPool;
 
     // Stands in for APNs.
     @Mock
@@ -101,7 +103,7 @@ class ApnsClientUnitTest {
      */
     @BeforeEach
     void setUp() {
-        apnsClient = new ApnsClient(apnsHttpClientFactory, loggingService);
+        apnsClient = new ApnsClient(apnsHttpClientPool, Clock.fixed(Instant.now(), ZoneOffset.UTC), loggingService);
         byte[] tokenBytes = new byte[32];
         new SecureRandom().nextBytes(tokenBytes);
         hexToken = HexFormat.of().formatHex(tokenBytes);
@@ -135,9 +137,9 @@ class ApnsClientUnitTest {
      */
     @SuppressWarnings("unchecked")
     private void apnsAnswers(Object... answers) throws IOException, InterruptedException {
-        when(apnsHttpClientFactory.create(any(SSLContext.class))).thenReturn(httpClient);
+        when(apnsHttpClientPool.clientFor(any(ApnsCredentials.class))).thenReturn(httpClient);
         List<HttpResponse<String>> responses = new ArrayList<>();
-        for (int index = 0; index < answers.length; index += 2) {
+        for (int index = 0; index + 1 < answers.length; index += 2) {
             HttpResponse<String> response = mock(HttpResponse.class);
             when(response.statusCode()).thenReturn((Integer) answers[index]);
             when(response.body()).thenReturn((String) answers[index + 1]);
@@ -322,7 +324,7 @@ class ApnsClientUnitTest {
 
             // Assert
             assertThat(outcome).isEqualTo(ApnsPushOutcome.CERTIFICATE_REJECTED);
-            verify(apnsHttpClientFactory, never()).create(any(SSLContext.class));
+            verify(apnsHttpClientPool, never()).clientFor(any(ApnsCredentials.class));
         }
 
         @Test
@@ -341,23 +343,23 @@ class ApnsClientUnitTest {
         }
 
         @Test
-        @DisplayName("A busy service is retried and the push delivered once it answers")
-        void serviceUnavailableOnce_isRetriedAndDelivered() throws Exception {
-            // Arrange: APNs is unavailable, then takes the push.
-            apnsAnswers(503, "{\"reason\":\"ServiceUnavailable\"}", 200, "");
+        @DisplayName("A failing service answers unavailable after one attempt, so the outbox waits before the next")
+        void serviceUnavailable_isUnavailableAfterOneAttempt() throws Exception {
+            // Arrange
+            apnsAnswers(503, "{\"reason\":\"ServiceUnavailable\"}");
 
             // Act
             ApnsPushOutcome outcome = apnsClient.push(credentialsOf(PUSH_CERTIFICATE), hexToken, pushMagic);
 
             // Assert
-            assertThat(outcome).isEqualTo(ApnsPushOutcome.DELIVERED);
-            verify(httpClient, times(2)).send(any(HttpRequest.class),
+            assertThat(outcome).isEqualTo(ApnsPushOutcome.UNAVAILABLE);
+            verify(httpClient, times(1)).send(any(HttpRequest.class),
                     ArgumentMatchers.<HttpResponse.BodyHandler<String>>any());
         }
 
         @Test
-        @DisplayName("Too many requests on every attempt ends unavailable after three attempts")
-        void tooManyRequestsEveryTime_isUnavailableAfterThreeAttempts() throws Exception {
+        @DisplayName("Too many requests answers unavailable after one attempt")
+        void tooManyRequests_isUnavailableAfterOneAttempt() throws Exception {
             // Arrange
             apnsAnswers(429, "{\"reason\":\"TooManyRequests\"}");
 
@@ -366,15 +368,15 @@ class ApnsClientUnitTest {
 
             // Assert
             assertThat(outcome).isEqualTo(ApnsPushOutcome.UNAVAILABLE);
-            verify(httpClient, times(3)).send(any(HttpRequest.class),
+            verify(httpClient, times(1)).send(any(HttpRequest.class),
                     ArgumentMatchers.<HttpResponse.BodyHandler<String>>any());
         }
 
         @Test
-        @DisplayName("A network failure on every attempt ends unavailable")
-        void networkFailureEveryTime_isUnavailable() throws Exception {
-            // Arrange: the connection to APNs fails each time.
-            when(apnsHttpClientFactory.create(any(SSLContext.class))).thenReturn(httpClient);
+        @DisplayName("A network failure answers unavailable after one attempt")
+        void networkFailure_isUnavailableAfterOneAttempt() throws Exception {
+            // Arrange: the connection to APNs fails.
+            when(apnsHttpClientPool.clientFor(any(ApnsCredentials.class))).thenReturn(httpClient);
             when(httpClient.send(any(HttpRequest.class), ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
                     .thenThrow(new IOException("connection reset"));
 
@@ -383,48 +385,29 @@ class ApnsClientUnitTest {
 
             // Assert
             assertThat(outcome).isEqualTo(ApnsPushOutcome.UNAVAILABLE);
-            verify(httpClient, times(3)).send(any(HttpRequest.class),
+            verify(httpClient, times(1)).send(any(HttpRequest.class),
                     ArgumentMatchers.<HttpResponse.BodyHandler<String>>any());
         }
 
         @Test
-        @DisplayName("The connection's client is reused while its certificate is unchanged")
-        void sameCertificate_reusesTheClient() throws Exception {
-            // Arrange
-            apnsAnswers(200, "", 200, "");
-
-            // Act: two pushes with the same certificate.
-            apnsClient.push(credentialsOf(PUSH_CERTIFICATE), hexToken, pushMagic);
-            apnsClient.push(credentialsOf(PUSH_CERTIFICATE), hexToken, pushMagic);
-
-            // Assert: one client was built.
-            verify(apnsHttpClientFactory, times(1)).create(any(SSLContext.class));
-        }
-
-        @Test
-        @DisplayName("A renewed certificate gets a new client and the old one is shut down")
-        void renewedCertificate_replacesTheClient() throws Exception {
-            // Arrange: APNs takes both pushes; the renewed certificate has another key.
-            apnsAnswers(200, "", 200, "");
-            AppleCredentialTestData.Credential renewed =
-                    AppleCredentialTestData.rsa(TOPIC, Instant.now().plus(365, ChronoUnit.DAYS));
-
+        @DisplayName("A token that is neither hex nor base64 is rejected without contacting Apple")
+        void unusableToken_isRejectedWithoutACall() {
             // Act
-            apnsClient.push(credentialsOf(PUSH_CERTIFICATE), hexToken, pushMagic);
-            apnsClient.push(credentialsOf(renewed), hexToken, pushMagic);
+            ApnsPushOutcome outcome = apnsClient.push(credentialsOf(PUSH_CERTIFICATE), "not a token!", pushMagic);
 
             // Assert
-            verify(apnsHttpClientFactory, times(2)).create(any(SSLContext.class));
-            verify(httpClient).shutdown();
+            assertThat(outcome).isEqualTo(ApnsPushOutcome.TOKEN_REJECTED);
+            verify(apnsHttpClientPool, never()).clientFor(any(ApnsCredentials.class));
         }
 
         @Test
         @DisplayName("No log line holds the token or the push magic")
         void tokenAndMagic_areNeverLogged() throws Exception {
-            // Arrange: a failed attempt, then a delivered push, so every log path runs.
+            // Arrange: a failed push, then a delivered one, so every log path runs.
             apnsAnswers(500, "{\"reason\":\"InternalServerError\"}", 200, "");
 
             // Act
+            apnsClient.push(credentialsOf(PUSH_CERTIFICATE), hexToken, pushMagic);
             apnsClient.push(credentialsOf(PUSH_CERTIFICATE), hexToken, pushMagic);
 
             // Assert: the logs show at most the token's first six characters.

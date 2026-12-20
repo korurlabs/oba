@@ -14,6 +14,6 @@ public enum ApnsPushOutcome {
     CERTIFICATE_REJECTED,
     // Apple refused this push for another reason, which a retry does not change.
     REFUSED,
-    // Apple could not be reached or stayed busy through every attempt; a later retry may succeed.
+    // Apple could not be reached, was busy or failed; a later retry may succeed.
     UNAVAILABLE
 }
