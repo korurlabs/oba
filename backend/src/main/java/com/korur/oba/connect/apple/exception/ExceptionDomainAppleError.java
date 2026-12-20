@@ -9,8 +9,8 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
  *
  * The API codes answer an administrator who uploaded a key or certificate Ulak cannot use, so the
  * upload can be fixed. The internal codes mark a stored or generated credential that no longer
- * reads, which only a server fault explains. No code names the value, and the log line before each
- * refusal names which credential was read.
+ * reads, which only a server fault explains. The upstream codes mark a call to Apple that failed. No
+ * code names the value, and the log line before each refusal names which credential was read.
  */
 public enum ExceptionDomainAppleError implements ExceptionDomainError {
 
@@ -25,6 +25,11 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
             "The private key is neither an RSA nor an EC key.", ExceptionCategory.API),
     API_APPLE_KEY_CERTIFICATE_MISMATCH("APL_API_004",
             "The private key does not belong to the certificate.", ExceptionCategory.API),
+
+    // ── Upstream (APL_UPS) ──────────────────────────────────────────────────
+    UPS_APPLE_UNREACHABLE("APL_UPS_001", "Apple could not be reached.", ExceptionCategory.UPS),
+    UPS_APPLE_REFUSED("APL_UPS_002", "Apple refused the request.", ExceptionCategory.UPS),
+    UPS_APPLE_ANSWER_UNREADABLE("APL_UPS_003", "Apple's answer could not be read.", ExceptionCategory.UPS),
 
     // ── Internal (APL_INT) ──────────────────────────────────────────────────
     INT_APPLE_STORED_CREDENTIAL_UNREADABLE("APL_INT_001",
