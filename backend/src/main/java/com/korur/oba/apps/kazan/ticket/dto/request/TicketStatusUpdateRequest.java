@@ -13,7 +13,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 
 /**
  * A ticket's new status alone, the body of PUT /kazan/boards/{boardId}/tickets/{ticketId}/status.
- * <p>
+ *
  * A drag on the board or a checkbox on a sub-ticket changes only the status. It carries no version, like a move or
  * a reorder, so it never fails on an unrelated edit someone saved meanwhile.
  *

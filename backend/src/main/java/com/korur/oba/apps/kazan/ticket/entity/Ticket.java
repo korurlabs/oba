@@ -134,7 +134,7 @@ public class Ticket extends SoftDeleteBaseEntity {
      */
     @Version
     @Column(name = "version", nullable = false)
-    private Long version;
+    private long version;
 
     // -------------Enums-----------//
 
