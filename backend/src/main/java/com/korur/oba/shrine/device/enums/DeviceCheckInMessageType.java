@@ -14,7 +14,7 @@ package com.korur.oba.shrine.device.enums;
  * @since 2026-12-20
  * @updated 2026-12-20
  */
-public enum DeviceCheckInMessageType {
+public enum DeviceCheckInMessageType implements DeviceMessageKind {
 
     // The Mac presents its serial number and UDID before it sends its push token.
     AUTHENTICATE("Authenticate"),

@@ -4,6 +4,7 @@ package com.korur.oba.connect.apple.helper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
+import com.dd.plist.NSArray;
 import com.dd.plist.NSData;
 import com.dd.plist.NSDictionary;
 import com.dd.plist.NSNumber;
@@ -28,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
+import java.util.UUID;
 import java.util.HexFormat;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
@@ -44,7 +46,10 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
+import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
+import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
+import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 
 /**
  * Purpose:
@@ -99,6 +104,13 @@ public class AppleMdmPlistHelper {
     private static final String KEY_AWAITING_CONFIGURATION = "AwaitingConfiguration";
     private static final String KEY_USER_ID = "UserID";
     private static final String KEY_USER_SHORT_NAME = "UserShortName";
+    private static final String KEY_STATUS = "Status";
+    private static final String KEY_COMMAND_UUID = "CommandUUID";
+    private static final String KEY_ERROR_CHAIN = "ErrorChain";
+    private static final String KEY_COMMAND = "Command";
+    // A real ErrorChain is a few entries of under 1 KiB each; 64 KiB keeps a crafted one out of the
+    // unencrypted column.
+    private static final int MAX_ERROR_CHAIN_LENGTH = 64 * 1024;
 
     private final AppleMdmRequestValidator appleMdmRequestValidator;
     private final LoggingService loggingService;
@@ -189,6 +201,147 @@ public class AppleMdmPlistHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.CHECK_IN_READ,
                 messageType);
         return checkIn;
+    }
+
+    /**
+     * Purpose:
+     * Reads a Mac's connect body as the message the device domain handles, or refuses it with 400.
+     *
+     * Bigger picture:
+     * Only the statuses Ulak acts on are read. A CommandUUID that is missing or no UUID is passed on as
+     * null, so the device domain refuses the report as one on an unknown command. The whole body is kept
+     * as the result of an Acknowledged, which the device domain stores only encrypted; its size is bounded
+     * by the connect body limit.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param body the raw request body
+     * @return the connect message
+     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException APL_API_017 when the body
+     *         is unreadable, has a status Ulak does not handle, or an ErrorChain that is no array or too long
+     */
+    public DeviceConnectMessage readConnect(byte[] body) {
+        NSDictionary message = readMessage(body);
+        // The status decides what the message carries.
+        DeviceConnectStatus status = findConnectStatus(readString(message, KEY_STATUS, MAX_NAME_LENGTH));
+        appleMdmRequestValidator.ensureMessageReadable(status != null,
+                AppleMdmRequestValidatorLogConstant.REASON_UNSUPPORTED_TYPE);
+        UUID commandUuid = parseCommandUuid(readString(message, KEY_COMMAND_UUID, MAX_IDENTIFIER_LENGTH));
+        String errorChain = readErrorChain(message);
+        // Only an Acknowledged carries a result to keep.
+        String resultPlist = selectResult(status, body);
+        return new DeviceConnectMessage(status, commandUuid, resultPlist, errorChain);
+    }
+
+    /**
+     * Purpose:
+     * Writes the command a Mac receives: its CommandUUID and its Command dictionary, as an XML property
+     * list.
+     *
+     * Bigger picture:
+     * The Command dictionary was stored at queueing, before its CommandUUID existed, so the two are put
+     * together here. It is read with the same locked-down parser as a Mac's body. A stored payload that is
+     * not a dictionary is a fault of Ulak, answered 500 and never quoted in the log.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param delivery the command to hand out
+     * @return the response body
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException when the
+     *         stored Command dictionary cannot be read
+     */
+    public byte[] writeCommand(DeviceCommandDelivery delivery) {
+        // Record what is written, by ids only: the Command dictionary can carry a secret.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.COMMAND_WRITING,
+                delivery.commandUuid(), delivery.requestType());
+        // Read the stored Command dictionary with the same locked-down parser.
+        Document document = parseDocument(delivery.commandPlist().getBytes(StandardCharsets.UTF_8));
+        NSDictionary command = convertToDictionary(document);
+        appleMdmRequestValidator.ensureStoredCommandReadable(command != null, delivery.commandUuid(),
+                delivery.requestType());
+        // The Mac answers with the CommandUUID, so it travels beside the Command dictionary.
+        NSDictionary root = new NSDictionary();
+        root.put(KEY_COMMAND_UUID, delivery.commandUuid().toString());
+        root.put(KEY_COMMAND, command);
+        byte[] responseBody = root.toXMLPropertyList().getBytes(StandardCharsets.UTF_8);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.COMMAND_WRITTEN,
+                delivery.commandUuid(), responseBody.length);
+        return responseBody;
+    }
+
+    /**
+     * Purpose:
+     * Finds the connect status a Status value names.
+     *
+     * @param status the Status value, or null
+     * @return the status, or null when Ulak does not handle it
+     */
+    private static DeviceConnectStatus findConnectStatus(String status) {
+        for (DeviceConnectStatus candidate : DeviceConnectStatus.values()) {
+            if (candidate.getStatus().equals(status)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Purpose:
+     * Keeps the whole body as the result of an Acknowledged.
+     *
+     * @param status the reported status
+     * @param body   the raw request body
+     * @return the body as text for an Acknowledged, else null
+     */
+    private static String selectResult(DeviceConnectStatus status, byte[] body) {
+        if (status == DeviceConnectStatus.ACKNOWLEDGED) {
+            return new String(body, StandardCharsets.UTF_8);
+        }
+        return null;
+    }
+
+    /**
+     * Purpose:
+     * Parses a CommandUUID; every command Ulak queues has a UUID, so any other value names none of them.
+     *
+     * @param commandUuid the CommandUUID value, or null
+     * @return the UUID, or null when the value is absent or no UUID
+     */
+    private static UUID parseCommandUuid(String commandUuid) {
+        if (commandUuid == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(commandUuid);
+        } catch (IllegalArgumentException e) {
+            // rule-10-no-op -- reason: a CommandUUID that is no UUID names no command of Ulak, which the device
+            // domain refuses with 401 as an unknown command
+            return null;
+        }
+    }
+
+    /**
+     * Purpose:
+     * Reads an optional ErrorChain as an XML property list, refusing one that is no array or too long.
+     *
+     * @param message the message dictionary
+     * @return the ErrorChain as XML, or null when the key is absent
+     */
+    private String readErrorChain(NSDictionary message) {
+        NSObject value = message.objectForKey(KEY_ERROR_CHAIN);
+        if (value == null) {
+            return null;
+        }
+        appleMdmRequestValidator.ensureMessageReadable(value instanceof NSArray,
+                AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE);
+        String errorChain = value.toXMLPropertyList();
+        appleMdmRequestValidator.ensureMessageReadable(errorChain.length() <= MAX_ERROR_CHAIN_LENGTH,
+                AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE);
+        return errorChain;
     }
 
     /**
@@ -370,9 +523,12 @@ public class AppleMdmPlistHelper {
      * Turns the document into the property list dictionary at its top.
      *
      * @param document the parsed document
-     * @return the dictionary, or null when the document is not a property list dictionary
+     * @return the dictionary, or null when the document is missing or not a property list dictionary
      */
     private NSDictionary convertToDictionary(Document document) {
+        if (document == null) {
+            return null;
+        }
         try {
             NSObject root = XMLPropertyListParser.parse(document);
             if (root instanceof NSDictionary dictionary) {

@@ -42,7 +42,8 @@ public interface DeviceCommandService {
      * @param organizationId the organization that manages the Mac
      * @param deviceId       the device ID
      * @param requestType    the kind of command
-     * @param payloadPlist   the command plist to send to the Mac, in clear
+     * @param payloadPlist   the Command dictionary (RequestType and its fields) as an XML property list, in
+     *                       clear; the CommandUUID is added when the Mac fetches it
      * @return the stored QUEUED command, with the CommandUUID the Mac will answer with
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
      *         organization has no live device with the ID

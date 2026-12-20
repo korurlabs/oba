@@ -1,6 +1,7 @@
 package com.korur.oba.dojo.security.filter;
 
 // 1. Framework-level
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
@@ -8,6 +9,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 // 2. Third-party
@@ -43,12 +46,13 @@ import com.korur.oba.dojo.security.helper.RequestPathHelper;
 
 /**
  * Purpose:
- * Authenticates a managed Mac's check-in on the CMS signature of its body.
+ * Authenticates a managed Mac's check-in and connect on the CMS signature of its body.
  *
  * Bigger picture:
  * The connection in the path fixes the organization; an unknown one reads no body. The body is read here,
- * within {@link SecurityConstant#ULAK_MDM_CHECKIN_MAX_BODY_BYTES}, because the signature covers it, and a
- * larger body answers 413 before any certificate is parsed. Only a verified request becomes a
+ * within {@link SecurityConstant#ULAK_MDM_CHECKIN_MAX_BODY_BYTES}, or
+ * {@link SecurityConstant#ULAK_MDM_CONNECT_MAX_BODY_BYTES} on the connect path whose bodies carry command
+ * results, because the signature covers it, and a larger body answers 413 before any certificate is parsed. Only a verified request becomes a
  * {@link UlakDevicePrincipal}; every other request goes on unauthenticated and the chain answers 401, also
  * for an unknown connection, so the paths never reveal which connections exist. The log line names the
  * method, the path and the outcome, never the body or the signature. The filter is created by its chain
@@ -64,6 +68,8 @@ public class UlakMdmSignatureFilter extends OncePerRequestFilter {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(UlakMdmSignatureFilter.class);
     private static final String FIELD_LIMIT_BYTES = "limitBytes";
+    private static final RequestMatcher CONNECT_MATCHER = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.PUT, SecurityConstant.ULAK_MDM_CONNECT_PATH);
 
     private final AppleMdmRequestValidator appleMdmRequestValidator;
     private final AppleMdmSignatureValidator appleMdmSignatureValidator;
@@ -90,10 +96,11 @@ public class UlakMdmSignatureFilter extends OncePerRequestFilter {
             pass(request, response, filterChain, SecurityLogConstant.OUTCOME_SIGNATURE_MISSING);
             return;
         }
-        // Read the signed body within the limit, before anything parses it.
-        byte[] body = readBodyWithinLimit(request);
+        // Read the signed body within the limit of its path, before anything parses it.
+        int maxBytes = selectBodyLimit(request);
+        byte[] body = readBodyWithinLimit(request, maxBytes);
         if (body == null) {
-            refuseTooLarge(request, response);
+            refuseTooLarge(request, response, maxBytes);
             return;
         }
         // Verify the signature against the path connection.
@@ -123,13 +130,20 @@ public class UlakMdmSignatureFilter extends OncePerRequestFilter {
         SecurityContextHolder.setContext(securityContext);
     }
 
+    /** The body limit of the request's path: connect carries command results, check-in only small messages. */
+    private static int selectBodyLimit(HttpServletRequest request) {
+        if (CONNECT_MATCHER.matches(request)) {
+            return SecurityConstant.ULAK_MDM_CONNECT_MAX_BODY_BYTES;
+        }
+        return SecurityConstant.ULAK_MDM_CHECKIN_MAX_BODY_BYTES;
+    }
+
     /**
      * Reads the body when it fits the limit, refusing a declared length above it before reading.
      *
      * @return the body, or null when it is larger than the limit
      */
-    private static byte[] readBodyWithinLimit(HttpServletRequest request) throws IOException {
-        int maxBytes = SecurityConstant.ULAK_MDM_CHECKIN_MAX_BODY_BYTES;
+    private static byte[] readBodyWithinLimit(HttpServletRequest request, int maxBytes) throws IOException {
         if (request.getContentLengthLong() > maxBytes) {
             return null;
         }
@@ -142,15 +156,16 @@ public class UlakMdmSignatureFilter extends OncePerRequestFilter {
         }
     }
 
-    private void refuseTooLarge(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    private void refuseTooLarge(HttpServletRequest request, HttpServletResponse response, int maxBytes)
+            throws IOException {
         // Name the limit and the declared length only, never a byte of the body.
         loggingService.info(LOG_PREFIX, LogLayer.FILTER, SecurityLogConstant.ULAK_MDM_BODY_TOO_LARGE,
                 request.getMethod(), request.getRequestURI(), request.getContentLengthLong(),
-                SecurityConstant.ULAK_MDM_CHECKIN_MAX_BODY_BYTES);
+                maxBytes);
         ExceptionDomainAppleError error = ExceptionDomainAppleError.API_APPLE_MDM_BODY_TOO_LARGE;
         CustomResponse<Void> body = new CustomResponse<>(false, error.getMessage(), null, null,
                 new ErrorResponse(error.getCode(), error.getMessage(),
-                        Map.of(FIELD_LIMIT_BYTES, SecurityConstant.ULAK_MDM_CHECKIN_MAX_BODY_BYTES)));
+                        Map.of(FIELD_LIMIT_BYTES, maxBytes)));
         response.setStatus(HttpStatus.PAYLOAD_TOO_LARGE.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         try {

@@ -18,9 +18,12 @@ import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 
 /**
  * Purpose:
@@ -151,6 +154,31 @@ public class AppleMdmRequestValidator {
         if (messageType == DeviceCheckInMessageType.TOKEN_UPDATE) {
             ensureMessageReadable(topic != null && pushToken != null && pushMagic != null,
                     AppleMdmRequestValidatorLogConstant.REASON_MISSING_KEY);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Fails with 500 when a command's stored payload is no readable Command dictionary.
+     *
+     * Bigger picture:
+     * The payload is written by Ulak at queueing, so an unreadable one is a fault of Ulak, not of the Mac.
+     * The log line names the command, never the payload, which can carry a secret.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param readable    whether the payload was read as a dictionary
+     * @param commandUuid the command's CommandUUID
+     * @param requestType the kind of command
+     * @throws InternalServerErrorException when the payload is unreadable
+     */
+    public void ensureStoredCommandReadable(boolean readable, UUID commandUuid, DeviceCommandRequestType requestType) {
+        if (!readable) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AppleMdmRequestValidatorLogConstant.STORED_COMMAND_UNREADABLE, commandUuid, requestType);
+            throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
         }
     }
 }

@@ -1,10 +1,12 @@
 package com.korur.oba.connect.apple.helper;
 
 // 2. Third-party
+import com.dd.plist.NSArray;
 import com.dd.plist.NSData;
 import com.dd.plist.NSDictionary;
 import com.dd.plist.NSNumber;
 import com.dd.plist.NSString;
+import com.dd.plist.PropertyListParser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -20,6 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,6 +35,7 @@ import static org.mockito.Mockito.verify;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.validator.AppleMdmRequestValidatorLogConstant;
@@ -41,10 +45,15 @@ import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.connect.apple.validator.AppleMdmRequestValidator;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
+import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
+import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 
 /**
@@ -242,6 +251,158 @@ class AppleMdmPlistHelperUnitTest {
             assertEquals(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE.getCode(), refusal.getErrorCode());
             verify(loggingService).info(any(LogPrefix.class), eq(LogLayer.VALIDATOR),
                     eq(AppleMdmRequestValidatorLogConstant.MESSAGE_REFUSED), eq(reason));
+        }
+    }
+
+    /** A connect message with the given Status and key and value pairs after it. */
+    private static byte[] connectBody(String status, Object... keysAndValues) {
+        NSDictionary message = new NSDictionary();
+        message.put("Status", status);
+        message.put("UDID", "udid-of-the-test-mac");
+        for (int index = 0; index < keysAndValues.length; index += 2) {
+            message.put((String) keysAndValues[index], keysAndValues[index + 1]);
+        }
+        return UlakMdmPlistTestData.body(message);
+    }
+
+    /** An ErrorChain of one entry, as a Mac reports a failed command. */
+    private static NSArray errorChain() {
+        NSDictionary entry = new NSDictionary();
+        entry.put("ErrorCode", 12021);
+        entry.put("ErrorDomain", "MCMDMErrorDomain");
+        entry.put("USEnglishDescription", "The command could not be run.");
+        NSArray chain = new NSArray(1);
+        chain.setValue(0, entry);
+        return chain;
+    }
+
+    @Nested
+    @DisplayName("readConnect")
+    class ReadConnect {
+
+        @Test
+        @DisplayName("An Idle is read without a command or result")
+        void idle_returnsMessageWithoutCommand() {
+            // Act
+            DeviceConnectMessage message = helper.readConnect(connectBody("Idle"));
+
+            // Assert
+            assertEquals(DeviceConnectStatus.IDLE, message.status());
+            assertNull(message.commandUuid());
+            assertNull(message.resultPlist());
+        }
+
+        @Test
+        @DisplayName("An Acknowledged keeps the whole body as its result")
+        void acknowledged_keepsBodyAsResult() {
+            // Arrange
+            UUID commandUuid = UUID.randomUUID();
+            byte[] body = connectBody("Acknowledged", "CommandUUID", commandUuid.toString(), "QueryResponses",
+                    new NSDictionary());
+
+            // Act
+            DeviceConnectMessage message = helper.readConnect(body);
+
+            // Assert
+            assertEquals(DeviceConnectStatus.ACKNOWLEDGED, message.status());
+            assertEquals(commandUuid, message.commandUuid());
+            assertEquals(new String(body, StandardCharsets.UTF_8), message.resultPlist());
+        }
+
+        @Test
+        @DisplayName("An Error keeps its ErrorChain and no result")
+        void error_keepsErrorChain() {
+            // Arrange
+            byte[] body = connectBody("Error", "CommandUUID", UUID.randomUUID().toString(), "ErrorChain",
+                    errorChain());
+
+            // Act
+            DeviceConnectMessage message = helper.readConnect(body);
+
+            // Assert
+            assertEquals(DeviceConnectStatus.ERROR, message.status());
+            assertThat(message.errorChain()).contains("MCMDMErrorDomain");
+            assertNull(message.resultPlist());
+        }
+
+        @Test
+        @DisplayName("A CommandUUID that is no UUID names no command and is passed on as null")
+        void commandUuidNotUuid_returnsNullCommand() {
+            // Act
+            DeviceConnectMessage message = helper.readConnect(connectBody("NotNow", "CommandUUID", "not-a-uuid"));
+
+            // Assert
+            assertEquals(DeviceConnectStatus.NOT_NOW, message.status());
+            assertNull(message.commandUuid());
+        }
+
+        @Test
+        @DisplayName("A status Ulak does not handle is refused with 400")
+        void unknownStatus_throwsBadRequest() {
+            // Act
+            BadRequestException refusal = assertThrows(BadRequestException.class,
+                    () -> helper.readConnect(connectBody("Unknown")));
+
+            // Assert
+            assertEquals(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE.getCode(), refusal.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("An ErrorChain that is no array is refused with 400")
+        void errorChainNotArray_throwsBadRequest() {
+            // Arrange
+            byte[] body = connectBody("Error", "CommandUUID", UUID.randomUUID().toString(), "ErrorChain", "text");
+
+            // Act
+            BadRequestException refusal = assertThrows(BadRequestException.class, () -> helper.readConnect(body));
+
+            // Assert
+            assertEquals(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE.getCode(), refusal.getErrorCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("writeCommand")
+    class WriteCommand {
+
+        @Test
+        @DisplayName("The command is the CommandUUID beside the stored Command dictionary")
+        void storedCommand_wrapsWithCommandUuid() throws Exception {
+            // Arrange
+            UUID commandUuid = UUID.randomUUID();
+            NSDictionary command = new NSDictionary();
+            command.put("RequestType", "DeviceInformation");
+            DeviceCommandDelivery delivery = new DeviceCommandDelivery(commandUuid,
+                    DeviceCommandRequestType.DEVICE_INFORMATION, command.toXMLPropertyList());
+
+            // Act
+            byte[] body = helper.writeCommand(delivery);
+
+            // Assert
+            NSDictionary written = (NSDictionary) PropertyListParser.parse(body);
+            assertEquals(commandUuid.toString(), written.objectForKey("CommandUUID").toJavaObject());
+            NSDictionary writtenCommand = (NSDictionary) written.objectForKey("Command");
+            assertEquals("DeviceInformation", writtenCommand.objectForKey("RequestType").toJavaObject());
+        }
+
+        @Test
+        @DisplayName("A stored payload that is no dictionary fails with 500 without logging it")
+        void unreadablePayload_throwsInternalServerError() {
+            // Arrange
+            DeviceCommandDelivery delivery = new DeviceCommandDelivery(UUID.randomUUID(),
+                    DeviceCommandRequestType.DEVICE_LOCK, "not a plist " + SECRET_MARKER);
+
+            // Act
+            assertThrows(InternalServerErrorException.class, () -> helper.writeCommand(delivery));
+
+            // Assert
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.VALIDATOR),
+                    eq(AppleMdmRequestValidatorLogConstant.STORED_COMMAND_UNREADABLE), eq(delivery.commandUuid()),
+                    eq(DeviceCommandRequestType.DEVICE_LOCK));
+            ArgumentCaptor<Object> logArguments = ArgumentCaptor.forClass(Object.class);
+            verify(loggingService, atLeastOnce()).info(any(LogPrefix.class), any(LogLayer.class), anyString(),
+                    logArguments.capture());
+            assertThat(logArguments.getAllValues().toString()).doesNotContain(SECRET_MARKER);
         }
     }
 }

@@ -10,6 +10,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
@@ -27,12 +28,12 @@ import com.korur.oba.dojo.security.filter.UlakMdmSignatureFilter;
 
 /**
  * Purpose:
- * The security chain of a managed Mac's check-in.
+ * The security chain of a managed Mac's check-in and connect.
  *
  * Bigger picture:
- * A Mac has no user session: each check-in is admitted only when its Mdm-Signature verifies against an
- * enrollment of the Apple connection in its path. The matcher names the exact method and path with one
- * wildcard for the connection segment. The RequiredUserAccess check lets this chain's authentication
+ * A Mac has no user session: each check-in and connect is admitted only when its Mdm-Signature verifies
+ * against an enrollment of the Apple connection in its path. The matchers name the exact method and paths
+ * with one wildcard for the connection segment. The RequiredUserAccess check lets this chain's authentication
  * through only on the integration chain paths.
  *
  * @docType STANDARD
@@ -71,8 +72,11 @@ public class UlakMdmSecurityConfig {
             ObjectMapper objectMapper,
             LoggingService loggingService) throws Exception {
         http
-                .securityMatcher(PathPatternRequestMatcher.withDefaults()
-                        .matcher(HttpMethod.PUT, SecurityConstant.ULAK_MDM_CHECKIN_PATH))
+                .securityMatcher(new OrRequestMatcher(
+                        PathPatternRequestMatcher.withDefaults()
+                                .matcher(HttpMethod.PUT, SecurityConstant.ULAK_MDM_CHECKIN_PATH),
+                        PathPatternRequestMatcher.withDefaults()
+                                .matcher(HttpMethod.PUT, SecurityConstant.ULAK_MDM_CONNECT_PATH)))
                 .csrf(csrf -> {
                     csrf.disable();
                 })
