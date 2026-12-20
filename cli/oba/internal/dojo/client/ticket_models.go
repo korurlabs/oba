@@ -1,5 +1,7 @@
 package client
 
+import "encoding/json"
+
 // TicketPerson is a user on a ticket: an assignee, a reviewer or its creator. An assignee may be
 // an agent; the API sends the kind fields on assignees only, so they are empty on the others.
 type TicketPerson struct {
@@ -101,6 +103,28 @@ type TicketDetail struct {
 	PlaybookTitle *string `json:"playbookTitle"`
 	// Drill is set on a DRILL ticket only. The control a drill proves is Control.
 	Drill *TicketDrill `json:"drill"`
+	// ParentTicketID is the ticket this one is a sub-ticket of, nil for a top-level ticket.
+	ParentTicketID *string `json:"parentTicketId"`
+	// Version is what a full update sends back, so that a change saved meanwhile is refused
+	// instead of overwritten.
+	Version int64 `json:"version"`
+	// Values keeps every property as the API sent it, so that a full update writes back each
+	// field the update request names, including one this type does not know yet.
+	Values map[string]json.RawMessage `json:"-"`
+}
+
+// UnmarshalJSON reads the typed fields and keeps every property in Values.
+func (d *TicketDetail) UnmarshalJSON(data []byte) error {
+	type plain TicketDetail
+	var typed plain
+	if err := json.Unmarshal(data, &typed); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, &typed.Values); err != nil {
+		return err
+	}
+	*d = TicketDetail(typed)
+	return nil
 }
 
 // TicketDrill is the drill of a DRILL ticket (TicketDrillResponse). The runbook fields are set on
