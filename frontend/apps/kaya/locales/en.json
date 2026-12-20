@@ -2000,6 +2000,17 @@
     "passed": "Passed",
     "done": "Done"
   },
+  "entityLinks": {
+    "unknownUser": "Unknown user",
+    "unknownRepository": "Unknown repository",
+    "unknownAccount": "Unknown account",
+    "unknownMachine": "Unknown machine",
+    "unknownPack": "Unknown pack",
+    "untitledSession": "Untitled session",
+    "sessionOf": "Session of {date}",
+    "personSessions": "Sessions of {name}",
+    "agentRuns": "Runs of {name}"
+  },
   "skillChip": {
     "preloaded": "Preloaded",
     "inUse": "In use",
