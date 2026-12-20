@@ -1,0 +1,144 @@
+package com.korur.oba.shrine.device.service.impl;
+
+// 1. Framework-level
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.service.AESEncryptionService;
+import com.korur.oba.shrine.device.constant.service.DeviceFileVaultKeyServiceLogConstant;
+import com.korur.oba.shrine.device.entity.DeviceFileVaultKey;
+import com.korur.oba.shrine.device.repository.DeviceFileVaultKeyRepository;
+import com.korur.oba.shrine.device.service.DeviceFileVaultKeyService;
+import com.korur.oba.shrine.device.validator.DeviceValidator;
+
+/**
+ * Purpose:
+ * Stores the FileVault recovery keys the organization's Macs escrow; see
+ * {@link DeviceFileVaultKeyService}. A changed key becomes the current one under the device-row lock and
+ * the previous one is kept as history.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@Service
+@RequiredArgsConstructor
+public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceFileVaultKeyServiceImpl.class);
+
+    private final DeviceFileVaultKeyRepository deviceFileVaultKeyRepository;
+    private final DeviceValidator deviceValidator;
+    private final AESEncryptionService aesEncryptionService;
+    private final LoggingService loggingService;
+    private final Clock clock;
+
+    @Override
+    @Transactional
+    public void escrow(UUID organizationId, UUID deviceId, String recoveryKeyCms) {
+        // Record what was asked; the key is never logged.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceFileVaultKeyServiceLogConstant.RECOVERY_KEY_ESCROWING, deviceId);
+        // Lock the device first, so two reports of one Mac never both become its current key.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        // The key the Mac escrowed before, if it has one.
+        Optional<DeviceFileVaultKey> currentKey = deviceFileVaultKeyRepository
+                .findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId, organizationId);
+        // The Mac reports its key at every security check; only a different key is stored.
+        boolean recoveryKeyChanged = isRecoveryKeyChanged(currentKey, recoveryKeyCms);
+        // A different key becomes the current one, and the previous key is kept as history.
+        storeChangedRecoveryKey(recoveryKeyChanged, currentKey, organizationId, deviceId, recoveryKeyCms);
+    }
+
+    /**
+     * Purpose:
+     * Answers whether the reported key differs from the device's current key.
+     *
+     * Bigger picture:
+     * Only the storage wrapping of the current key is removed for the comparison; the recovery key
+     * inside stays encrypted to the escrow certificate, so this never sees the key itself. The bytes
+     * are compared in constant time.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param currentKey     the device's current key, if it has one
+     * @param recoveryKeyCms the CMS the Mac reported
+     * @return true when the device has no key yet or the reported CMS differs from the stored one
+     */
+    private boolean isRecoveryKeyChanged(Optional<DeviceFileVaultKey> currentKey, String recoveryKeyCms) {
+        // A Mac escrowing its first key always has a new key.
+        if (currentKey.isEmpty()) {
+            return true;
+        }
+        // Compare the reported CMS with the stored one, as received from the Mac.
+        String storedCms = aesEncryptionService.decrypt(currentKey.get().getRecoveryKeyCmsEncrypted());
+        boolean sameCms = MessageDigest.isEqual(storedCms.getBytes(StandardCharsets.UTF_8),
+                recoveryKeyCms.getBytes(StandardCharsets.UTF_8));
+        return !sameCms;
+    }
+
+    /**
+     * Purpose:
+     * Stores a changed key as the device's current key and marks the previous key superseded.
+     *
+     * Bigger picture:
+     * The previous key is written first, because one device may have only one current key at a time
+     * and the database holds that rule. The new CMS is stored only wrapped with the application
+     * encryption key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param recoveryKeyChanged whether the reported key differs from the current one
+     * @param currentKey         the device's current key, if it has one
+     * @param organizationId     the organization that manages the Mac
+     * @param deviceId           the device ID
+     * @param recoveryKeyCms     the CMS the Mac reported
+     */
+    private void storeChangedRecoveryKey(boolean recoveryKeyChanged, Optional<DeviceFileVaultKey> currentKey,
+            UUID organizationId, UUID deviceId, String recoveryKeyCms) {
+        // The same key reported again changes nothing.
+        if (!recoveryKeyChanged) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceFileVaultKeyServiceLogConstant.RECOVERY_KEY_UNCHANGED, deviceId, currentKey.get().getId());
+            return;
+        }
+        Instant escrowedAt = Instant.now(clock);
+        // The previous key stops being current but stays as history.
+        UUID supersededKeyId = null;
+        if (currentKey.isPresent()) {
+            DeviceFileVaultKey previousKey = currentKey.get();
+            previousKey.setSupersededAt(escrowedAt);
+            deviceFileVaultKeyRepository.saveAndFlush(previousKey);
+            supersededKeyId = previousKey.getId();
+        }
+        // The new key is stored as received, wrapped again for storage.
+        DeviceFileVaultKey escrowedKey = deviceFileVaultKeyRepository.save(DeviceFileVaultKey.builder()
+                .organizationId(organizationId)
+                .deviceId(deviceId)
+                .recoveryKeyCmsEncrypted(aesEncryptionService.encrypt(recoveryKeyCms))
+                .escrowedAt(escrowedAt)
+                .build());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceFileVaultKeyServiceLogConstant.RECOVERY_KEY_ESCROWED,
+                deviceId, escrowedKey.getId(), supersededKeyId);
+    }
+}

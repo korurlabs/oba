@@ -1,0 +1,386 @@
+package com.korur.oba.shrine.device.service.impl;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.AdditionalAnswers;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.Mockito;
+import org.mockito.invocation.Invocation;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.service.AESEncryptionService;
+import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceFileVaultKey;
+import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceFileVaultKeyRepository;
+import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.device.validator.DeviceValidator;
+
+/**
+ * Purpose:
+ * Pins how a Mac's escrowed FileVault recovery key is stored: as received, wrapped again, never
+ * logged, one current key per device, and a rotated key kept as history.
+ *
+ * Bigger picture:
+ * The recovery key unlocks the Mac's disk. A key stored in clear, filed under another tenant's device
+ * or lost on rotation would either leak the disk or lock its user out for good.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Escrowing FileVault recovery keys")
+class DeviceFileVaultKeyServiceImplUnitTest {
+
+    // Stands for the CMS a Mac sends; plain words, so a leak into a log or the store is easy to spot.
+    private static final String REPORTED_CMS = "recovery-key-cms-that-must-never-be-printed";
+    private static final String ROTATED_CMS = "rotated-recovery-key-cms-that-must-never-be-printed";
+
+    // The moment the key arrives.
+    private static final Instant NOW = Instant.parse("2026-12-20T10:00:00Z");
+
+    // The organization the Mac belongs to.
+    private final UUID organizationId = UUID.randomUUID();
+
+    // The Mac that escrows its key.
+    private final UUID deviceId = UUID.randomUUID();
+
+    // Answers and locks the device.
+    @Mock
+    private DeviceRepository deviceRepository;
+
+    // Not read by escrow; the validator needs it.
+    @Mock
+    private DeviceEnrollmentRepository deviceEnrollmentRepository;
+
+    // Holds the escrowed keys.
+    @Mock
+    private DeviceFileVaultKeyRepository deviceFileVaultKeyRepository;
+
+    // Takes the logs; one test checks that the key never reaches them.
+    @Mock
+    private LoggingService loggingService;
+
+    // Encrypts with a fixed test key, so a test can unwrap what was stored.
+    private final AESEncryptionService aesEncryptionService =
+            new AESEncryptionService("unit-test-encryption-secret-0123");
+
+    // The service under test.
+    private DeviceFileVaultKeyServiceImpl service;
+
+    /**
+     * Purpose:
+     * Builds the service with the real validator over the mocked repositories and a fixed clock.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @BeforeEach
+    void setUp() {
+        DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
+                loggingService);
+        service = new DeviceFileVaultKeyServiceImpl(deviceFileVaultKeyRepository, deviceValidator,
+                aesEncryptionService, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    /**
+     * Purpose:
+     * Arranges a live Mac of the organization whose current key is the given one, with the store
+     * returning what it is given.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param currentKey the device's current key, if it has one
+     */
+    private void aMacWithCurrentKey(Optional<DeviceFileVaultKey> currentKey) {
+        when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                .thenReturn(Optional.of(Device.builder().id(deviceId).organizationId(organizationId)
+                        .serialNumber("C02TEST0001").build()));
+        when(deviceFileVaultKeyRepository.findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId,
+                organizationId)).thenReturn(currentKey);
+    }
+
+    /**
+     * Purpose:
+     * A stored current key of the device holding the given CMS.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param cms the CMS the Mac sent earlier
+     * @return the stored key
+     */
+    private DeviceFileVaultKey aStoredKey(String cms) {
+        return DeviceFileVaultKey.builder()
+                .id(UUID.randomUUID())
+                .organizationId(organizationId)
+                .deviceId(deviceId)
+                .recoveryKeyCmsEncrypted(aesEncryptionService.encrypt(cms))
+                .escrowedAt(Instant.parse("2026-12-01T10:00:00Z"))
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * The new key the service stored.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @return the key passed to save
+     */
+    private DeviceFileVaultKey storedNewKey() {
+        ArgumentCaptor<DeviceFileVaultKey> saved = ArgumentCaptor.forClass(DeviceFileVaultKey.class);
+        verify(deviceFileVaultKeyRepository).save(saved.capture());
+        return saved.getValue();
+    }
+
+    /**
+     * Purpose:
+     * Escrowing the key a Mac of the organization reported.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Escrowing a reported recovery key")
+    class Escrow {
+
+        /**
+         * Purpose:
+         * A Mac's first key is stored as its current key, as received and wrapped again.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A first key is stored current, wrapped, and unwraps to the CMS the Mac sent")
+        void firstKey_isStoredCurrentAndWrapped() {
+            // Arrange: the Mac has no key yet.
+            aMacWithCurrentKey(Optional.empty());
+            when(deviceFileVaultKeyRepository.save(any(DeviceFileVaultKey.class)))
+                    .thenAnswer(AdditionalAnswers.returnsFirstArg());
+
+            // Act: the Mac reports its key.
+            service.escrow(organizationId, deviceId, REPORTED_CMS);
+
+            // Assert
+            DeviceFileVaultKey stored = storedNewKey();
+            // It is the current key of this device and organization, escrowed now.
+            assertThat(stored.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(stored.getDeviceId()).isEqualTo(deviceId);
+            assertThat(stored.getEscrowedAt()).isEqualTo(NOW);
+            assertThat(stored.getSupersededAt()).isNull();
+            // The stored value is not the CMS, and unwraps to exactly what the Mac sent.
+            assertThat(stored.getRecoveryKeyCmsEncrypted()).doesNotContain(REPORTED_CMS);
+            assertThat(aesEncryptionService.decrypt(stored.getRecoveryKeyCmsEncrypted())).isEqualTo(REPORTED_CMS);
+            // Nothing was superseded.
+            verify(deviceFileVaultKeyRepository, never()).saveAndFlush(any(DeviceFileVaultKey.class));
+        }
+
+        /**
+         * Purpose:
+         * A rotated key replaces the current one, which is kept with its superseded time.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A rotated key becomes current and the previous key is kept, superseded first")
+        void rotatedKey_supersedesAndKeepsThePreviousKey() {
+            // Arrange: the Mac escrowed a key before.
+            DeviceFileVaultKey previousKey = aStoredKey(REPORTED_CMS);
+            aMacWithCurrentKey(Optional.of(previousKey));
+            when(deviceFileVaultKeyRepository.save(any(DeviceFileVaultKey.class)))
+                    .thenAnswer(AdditionalAnswers.returnsFirstArg());
+
+            // Act: the Mac reports a rotated key.
+            service.escrow(organizationId, deviceId, ROTATED_CMS);
+
+            // Assert
+            // The previous key is superseded now and written before the new key, never deleted.
+            assertThat(previousKey.getSupersededAt()).isEqualTo(NOW);
+            InOrder order = inOrder(deviceFileVaultKeyRepository);
+            order.verify(deviceFileVaultKeyRepository).saveAndFlush(previousKey);
+            order.verify(deviceFileVaultKeyRepository).save(any(DeviceFileVaultKey.class));
+            verify(deviceFileVaultKeyRepository, never()).delete(any(DeviceFileVaultKey.class));
+            // The new key is current and holds the rotated CMS.
+            DeviceFileVaultKey stored = storedNewKey();
+            assertThat(stored.getSupersededAt()).isNull();
+            assertThat(aesEncryptionService.decrypt(stored.getRecoveryKeyCmsEncrypted())).isEqualTo(ROTATED_CMS);
+        }
+
+        /**
+         * Purpose:
+         * A Mac reports its key at every security check, so the same key stores nothing.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The same key reported again stores nothing")
+        void sameKeyReportedAgain_storesNothing() {
+            // Arrange: the Mac escrowed this key before.
+            DeviceFileVaultKey currentKey = aStoredKey(REPORTED_CMS);
+            aMacWithCurrentKey(Optional.of(currentKey));
+
+            // Act: the Mac reports the same key.
+            service.escrow(organizationId, deviceId, REPORTED_CMS);
+
+            // Assert: the current key stays current and nothing is written.
+            assertThat(currentKey.getSupersededAt()).isNull();
+            verify(deviceFileVaultKeyRepository, never()).save(any(DeviceFileVaultKey.class));
+            verify(deviceFileVaultKeyRepository, never()).saveAndFlush(any(DeviceFileVaultKey.class));
+        }
+
+        /**
+         * Purpose:
+         * The device row is locked before the current key is read, so two reports of one Mac never
+         * both become its current key.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("The device is locked before its current key is read")
+        void device_isLockedBeforeItsCurrentKeyIsRead() {
+            // Arrange: the Mac has no key yet.
+            aMacWithCurrentKey(Optional.empty());
+            when(deviceFileVaultKeyRepository.save(any(DeviceFileVaultKey.class)))
+                    .thenAnswer(AdditionalAnswers.returnsFirstArg());
+
+            // Act: the Mac reports its key.
+            service.escrow(organizationId, deviceId, REPORTED_CMS);
+
+            // Assert: the lock came first, then the key read.
+            InOrder order = inOrder(deviceRepository, deviceFileVaultKeyRepository);
+            order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
+            order.verify(deviceFileVaultKeyRepository).findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId,
+                    organizationId);
+        }
+
+        /**
+         * Purpose:
+         * A device of another organization reads as missing, so no key is filed under it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A device of another organization is refused as not found and nothing is stored")
+        void deviceOfAnotherOrganization_isRefusedAsNotFound() {
+            // Arrange: the organization has no device with the id.
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert: escrow is refused as a missing device.
+            assertThatThrownBy(() -> service.escrow(organizationId, deviceId, REPORTED_CMS))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ExceptionDomainDeviceError.NOT_DEVICE_FOUND.getCode());
+            // Assert: no key was read or stored.
+            verifyNoInteractions(deviceFileVaultKeyRepository);
+        }
+
+        /**
+         * Purpose:
+         * The recovery key never reaches a log line, not even encrypted.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("Neither the reported nor the stored key reaches a log line")
+        void key_isNeverLogged() {
+            // Arrange: the Mac escrowed a key before.
+            DeviceFileVaultKey previousKey = aStoredKey(REPORTED_CMS);
+            aMacWithCurrentKey(Optional.of(previousKey));
+            when(deviceFileVaultKeyRepository.save(any(DeviceFileVaultKey.class)))
+                    .thenAnswer(AdditionalAnswers.returnsFirstArg());
+
+            // Act: the Mac reports a rotated key.
+            service.escrow(organizationId, deviceId, ROTATED_CMS);
+
+            // Assert: no argument of any log call holds either CMS or a stored value.
+            String storedValue = storedNewKey().getRecoveryKeyCmsEncrypted();
+            List<String> loggedArguments = loggedArguments();
+            assertThat(loggedArguments).isNotEmpty();
+            for (String loggedArgument : loggedArguments) {
+                assertThat(loggedArgument).doesNotContain("must-never-be-printed")
+                        .doesNotContain(storedValue)
+                        .doesNotContain(previousKey.getRecoveryKeyCmsEncrypted());
+            }
+        }
+    }
+
+    /**
+     * Purpose:
+     * Every argument passed to the logging service, as text.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @return the arguments of every log call, the message constant included
+     */
+    private List<String> loggedArguments() {
+        List<String> loggedArguments = new ArrayList<>();
+        // Look at every call made to the logging service.
+        for (Invocation invocation : Mockito.mockingDetails(loggingService).getInvocations()) {
+            // Keep each argument, flattening the varargs the service receives.
+            for (Object argument : invocation.getArguments()) {
+                loggedArguments.add(String.valueOf(argument));
+            }
+        }
+        return loggedArguments;
+    }
+}
