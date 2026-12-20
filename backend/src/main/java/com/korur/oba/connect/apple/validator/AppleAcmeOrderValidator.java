@@ -16,8 +16,11 @@ import com.korur.oba.connect.apple.constant.AppleAcmeConstant;
 import com.korur.oba.connect.apple.constant.validator.AppleAcmeOrderValidatorLogConstant;
 import com.korur.oba.connect.apple.dto.AppleAcmeIdentifier;
 import com.korur.oba.connect.apple.dto.request.AppleAcmeNewOrderRequest;
+import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
+import com.korur.oba.connect.apple.repository.AppleAcmeOrderRepository;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -25,11 +28,12 @@ import com.korur.oba.shrine.device.dto.LiveEnrollmentRequest;
 
 /**
  * Purpose:
- * Checks what a new ACME order may name.
+ * Checks ACME orders: what a new order may name, and who may read an order.
  *
  * Bigger picture:
  * An order binds one Mac to one live enrollment request of the connection's organization, so it names
- * exactly one permanent-identifier, the ClientIdentifier.
+ * exactly one permanent-identifier, the ClientIdentifier. Every order resource is looked up by its id and
+ * the kid account together, so an order of another account answers 404 like a missing one.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -42,6 +46,7 @@ public class AppleAcmeOrderValidator {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AppleAcmeOrderValidator.class);
 
+    private final AppleAcmeOrderRepository appleAcmeOrderRepository;
     private final LoggingService loggingService;
 
     /**
@@ -91,6 +96,29 @@ public class AppleAcmeOrderValidator {
             throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_IDENTIFIER_REJECTED);
         }
         return request.get();
+    }
+
+    /**
+     * Purpose:
+     * Loads an order of the kid account.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param orderId   the order, authorization or challenge id of the path
+     * @param accountId the kid account
+     * @return the order
+     * @throws NotFoundException NOT_APPLE_ACME_ORDER_FOUND when the account has no such order
+     */
+    public AppleAcmeOrder ensureOrderOfAccount(UUID orderId, UUID accountId) {
+        Optional<AppleAcmeOrder> order = appleAcmeOrderRepository.findByIdAndAccountId(orderId, accountId);
+        if (order.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeOrderValidatorLogConstant.ORDER_NOT_FOUND,
+                    orderId, accountId);
+            throw new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_ACME_ORDER_FOUND);
+        }
+        return order.get();
     }
 
     private static boolean isClientIdentifier(AppleAcmeIdentifier identifier) {

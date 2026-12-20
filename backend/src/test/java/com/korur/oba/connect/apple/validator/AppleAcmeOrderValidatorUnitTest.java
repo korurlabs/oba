@@ -1,12 +1,17 @@
 package com.korur.oba.connect.apple.validator;
 
 // 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
@@ -16,15 +21,28 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.dto.AppleAcmeIdentifier;
 import com.korur.oba.connect.apple.dto.request.AppleAcmeNewOrderRequest;
+import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
+import com.korur.oba.connect.apple.repository.AppleAcmeOrderRepository;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.LiveEnrollmentRequest;
 
+@ExtendWith(MockitoExtension.class)
 @DisplayName("Checking ACME orders")
 class AppleAcmeOrderValidatorUnitTest {
 
     private final UUID accountId = UUID.randomUUID();
-    private final AppleAcmeOrderValidator validator = new AppleAcmeOrderValidator(new LoggingService());
+
+    @Mock
+    private AppleAcmeOrderRepository appleAcmeOrderRepository;
+
+    private AppleAcmeOrderValidator validator;
+
+    @BeforeEach
+    void setUp() {
+        validator = new AppleAcmeOrderValidator(appleAcmeOrderRepository, new LoggingService());
+    }
 
     @Nested
     @DisplayName("ensureSingleClientIdentifier")
@@ -83,6 +101,36 @@ class AppleAcmeOrderValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensureLiveRequest(accountId, Optional.empty()))
                     .isInstanceOf(BadRequestException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "APL_API_011");
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureOrderOfAccount")
+    class EnsureOrderOfAccount {
+
+        private final UUID orderId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("An order of the account is answered")
+        void orderOfAccount_isAnswered() {
+            // Arrange
+            AppleAcmeOrder order = new AppleAcmeOrder();
+            when(appleAcmeOrderRepository.findByIdAndAccountId(orderId, accountId)).thenReturn(Optional.of(order));
+
+            // Act & Assert
+            assertThat(validator.ensureOrderOfAccount(orderId, accountId)).isSameAs(order);
+        }
+
+        @Test
+        @DisplayName("An order of another account answers 404 APL_NOT_002 like a missing one")
+        void orderOfOtherAccount_isNotFound() {
+            // Arrange
+            when(appleAcmeOrderRepository.findByIdAndAccountId(orderId, accountId)).thenReturn(Optional.empty());
+
+            // Act & Assert
+            assertThatThrownBy(() -> validator.ensureOrderOfAccount(orderId, accountId))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_NOT_002");
         }
     }
 }
