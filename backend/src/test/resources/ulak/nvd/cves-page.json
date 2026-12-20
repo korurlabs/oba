@@ -1,0 +1,284 @@
+{
+  "resultsPerPage": 8,
+  "startIndex": 0,
+  "totalResults": 1208,
+  "format": "NVD_CVE",
+  "version": "2.0",
+  "timestamp": "2026-12-20T00:41:50.147",
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2026-17720",
+        "sourceIdentifier": "chrome-cve-admin@google.com",
+        "published": "2026-07-30T01:16:34.587",
+        "lastModified": "2026-10-24T13:10:00.147",
+        "vulnStatus": "Analyzed",
+        "descriptions": [
+          {
+            "lang": "es",
+            "value": "Texto en espanol."
+          },
+          {
+            "lang": "en",
+            "value": "Insufficient policy enforcement in Passwords in Google Chrome prior to 151.0.7922.72 allowed a remote attacker who had compromised the renderer process to leak cross-origin data via a crafted HTML page. (Chromium security severity: High)"
+          }
+        ],
+        "metrics": {
+          "cvssMetricV31": [
+            {
+              "source": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+              "type": "Secondary",
+              "cvssData": {
+                "version": "3.1",
+                "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N",
+                "baseScore": 3.1,
+                "baseSeverity": "LOW"
+              },
+              "exploitabilityScore": 1.6,
+              "impactScore": 1.4
+            }
+          ]
+        },
+        "configurations": [
+          {
+            "nodes": [
+              {
+                "operator": "OR",
+                "negate": false,
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:*",
+                    "versionEndExcluding": "151.0.7922.72",
+                    "matchCriteriaId": "5306E563-AFD7-43CB-AFC8-CE1F449BA94C"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:*",
+                    "versionEndExcluding": "151.0.7922.72",
+                    "matchCriteriaId": "5306E563-AFD7-43CB-AFC8-CE1F449BA94C"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "cve": {
+        "id": "CVE-2026-20001",
+        "published": "2026-11-02T18:15:44.120",
+        "lastModified": "2026-11-20T09:02:11.003",
+        "vulnStatus": "Modified",
+        "descriptions": [
+          {
+            "lang": "en",
+            "value": "Use after free in Media in Google Chrome 150.0.7871.12 allowed a remote attacker to execute arbitrary code via a crafted HTML page."
+          }
+        ],
+        "metrics": {
+          "cvssMetricV40": [
+            {
+              "source": "chrome-cve-admin@google.com",
+              "type": "Secondary",
+              "cvssData": {
+                "version": "4.0",
+                "baseScore": 9.3,
+                "baseSeverity": "CRITICAL"
+              }
+            }
+          ],
+          "cvssMetricV30": [
+            {
+              "source": "nvd@nist.gov",
+              "type": "Primary",
+              "cvssData": {
+                "version": "3.0",
+                "baseScore": 8.8,
+                "baseSeverity": "HIGH"
+              }
+            }
+          ]
+        },
+        "configurations": [
+          {
+            "operator": "AND",
+            "nodes": [
+              {
+                "operator": "OR",
+                "negate": false,
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:google:chrome:150.0.7871.12:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "0F7E4A11-7B44-4C1C-9C2B-5A1E0D2B1E01"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:microsoft:edge_chromium:*:*:*:*:*:*:*:*",
+                    "versionEndExcluding": "150.0.3500.9",
+                    "matchCriteriaId": "0F7E4A11-7B44-4C1C-9C2B-5A1E0D2B1E02"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:google:chrome_os:*:*:*:*:*:*:*:*",
+                    "versionEndExcluding": "150.0",
+                    "matchCriteriaId": "0F7E4A11-7B44-4C1C-9C2B-5A1E0D2B1E03"
+                  }
+                ]
+              },
+              {
+                "operator": "OR",
+                "negate": false,
+                "cpeMatch": [
+                  {
+                    "vulnerable": false,
+                    "criteria": "cpe:2.3:o:apple:macos:-:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "0F7E4A11-7B44-4C1C-9C2B-5A1E0D2B1E04"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "cve": {
+        "id": "CVE-2026-20002",
+        "published": "2026-11-05T10:00:00.000",
+        "lastModified": "2026-11-06T10:00:00",
+        "vulnStatus": "Analyzed",
+        "descriptions": [],
+        "metrics": {
+          "cvssMetricV31": [
+            {
+              "source": "chrome-cve-admin@google.com",
+              "type": "Secondary",
+              "cvssData": {
+                "version": "3.1",
+                "baseScore": 6.5,
+                "baseSeverity": "MEDIUM"
+              }
+            },
+            {
+              "source": "nvd@nist.gov",
+              "type": "Primary",
+              "cvssData": {
+                "version": "3.1",
+                "baseScore": 7.5,
+                "baseSeverity": "HIGH"
+              }
+            }
+          ]
+        },
+        "configurations": [
+          {
+            "nodes": [
+              {
+                "operator": "OR",
+                "negate": false,
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:*",
+                    "versionStartIncluding": "149.0",
+                    "versionEndIncluding": "150.0.7871.99",
+                    "matchCriteriaId": "0F7E4A11-7B44-4C1C-9C2B-5A1E0D2B1E05"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:google:chrome:-:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "0F7E4A11-7B44-4C1C-9C2B-5A1E0D2B1E06"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "cve": {
+        "id": "CVE-2026-20003",
+        "published": "2026-11-07T10:00:00.000",
+        "lastModified": "2026-11-08T10:00:00.000",
+        "vulnStatus": "Rejected",
+        "descriptions": [
+          {
+            "lang": "en",
+            "value": "Rejected reason: This candidate was withdrawn by its CNA."
+          }
+        ],
+        "metrics": {}
+      }
+    },
+    {
+      "cve": {
+        "id": "CVE-2026-20004",
+        "published": "2026-13-45T10:00:00.000",
+        "lastModified": "2026-11-08T10:00:00.000",
+        "vulnStatus": "Analyzed",
+        "metrics": {}
+      }
+    },
+    {
+      "cve": {
+        "id": "CVE-26-1",
+        "published": "2026-11-07T10:00:00.000",
+        "lastModified": "2026-11-08T10:00:00.000",
+        "vulnStatus": "Analyzed",
+        "metrics": {}
+      }
+    },
+    {
+      "cve": {
+        "id": "CVE-2026-20005",
+        "published": "2026-11-07T10:00:00.000",
+        "lastModified": "2026-11-08T10:00:00.000",
+        "vulnStatus": "Analyzed",
+        "metrics": {
+          "cvssMetricV31": [
+            {
+              "type": "Primary",
+              "cvssData": {
+                "version": "3.1",
+                "baseScore": 7.5,
+                "baseSeverity": "SEVERE"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "cve": {
+        "id": "CVE-2026-20006",
+        "published": "2026-11-07T10:00:00.000",
+        "lastModified": "2026-11-08T10:00:00.000",
+        "vulnStatus": "Analyzed",
+        "metrics": {},
+        "configurations": [
+          {
+            "nodes": [
+              {
+                "operator": "OR",
+                "negate": false,
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:*",
+                    "versionStartIncluding": "1.0",
+                    "versionStartExcluding": "1.1",
+                    "matchCriteriaId": "0F7E4A11-7B44-4C1C-9C2B-5A1E0D2B1E07"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

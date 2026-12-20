@@ -15,6 +15,7 @@ import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.intelligence.exception.ExceptionDomainIntelligenceError;
 import com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError;
+import com.korur.oba.connect.nvd.exception.ExceptionDomainNvdError;
 import com.korur.oba.connect.oidc.exception.ExceptionDomainOidcError;
 import com.korur.oba.connect.outbox.exception.ExceptionDomainOutboxError;
 import com.korur.oba.connect.push.exception.ExceptionDomainPushError;
@@ -69,6 +70,7 @@ class ExceptionErrorConsistencyUnitTest {
         addAll(all, ExceptionDomainAppleError.values());
         addAll(all, ExceptionDomainAzureError.values());
         addAll(all, ExceptionDomainGithubError.values());
+        addAll(all, ExceptionDomainNvdError.values());
         addAll(all, ExceptionDomainIntelligenceError.values());
         addAll(all, ExceptionDomainNotificationError.values());
         addAll(all, ExceptionDomainOidcError.values());
