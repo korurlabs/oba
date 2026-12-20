@@ -2,13 +2,19 @@ package com.korur.oba.apps.kaya.session.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 // 3. Java SDK
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.support.AbstractSessionIT;
@@ -39,6 +45,10 @@ class SessionStreamIT extends AbstractSessionIT {
 
     @LocalServerPort
     private int port;
+
+    @Autowired
+    @Qualifier(ScheduledAnnotationBeanPostProcessor.DEFAULT_TASK_SCHEDULER_BEAN_NAME)
+    private ThreadPoolTaskScheduler defaultScheduler;
 
     private SseTestClient open(Tenant tenant, Person person) {
         return SseTestClient.open(port, "/kaya/stream", Map.of(
@@ -90,6 +100,38 @@ class SessionStreamIT extends AbstractSessionIT {
             await().atMost(WAIT).until(() -> stream.framesNamed("heartbeat").size() >= 3);
 
             assertTrue(stream.framesNamed("session-updated").isEmpty());
+        }
+    }
+
+    // A slow job holds the one thread of the default scheduler; the heartbeat must not wait behind it,
+    // or a proxy could close an idle stream.
+    @Test
+    void heartbeat_continuesWhileTheDefaultSchedulerIsBusy() throws Exception {
+        Tenant tenant = newTenant();
+        Person ada = signIn(tenant, "ada");
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+
+        try (SseTestClient stream = open(tenant, ada)) {
+            defaultScheduler.submit(() -> {
+                started.countDown();
+                try {
+                    release.await(WAIT.multipliedBy(2).toMillis(), TimeUnit.MILLISECONDS);
+                } catch (InterruptedException interrupted) {
+                    // rule-10-no-op -- reason: only a scheduler shutdown interrupts the blocker; the flag is restored so the pool can stop, and there is no result to report.
+                    Thread.currentThread().interrupt();
+                }
+            });
+            try {
+                assertTrue(started.await(WAIT.toMillis(), TimeUnit.MILLISECONDS), "the default scheduler never ran the blocker");
+                int heartbeatsAtStart = stream.framesNamed("heartbeat").size();
+
+                await().atMost(WAIT).until(() -> stream.framesNamed("heartbeat").size() >= heartbeatsAtStart + 3);
+
+                assertTrue(stream.framesNamed("heartbeat").size() >= heartbeatsAtStart + 3, stream.frames().toString());
+            } finally {
+                release.countDown();
+            }
         }
     }
 
