@@ -13,15 +13,17 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.constant.validator.AppleMdmRequestValidatorLogConstant;
 import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Resolves the Apple connection a device path names.
+ * Resolves the Apple connection a device path names and refuses a device message it cannot read.
  *
  * Bigger picture:
  * A Mac sends no organization: the connection segment of its path is the only source of it. Without the
@@ -92,5 +94,29 @@ public class AppleMdmRequestValidator {
             return Optional.empty();
         }
         return appleConnectionQueryService.findMdmConnection(connectionId);
+    }
+
+    /**
+     * Purpose:
+     * Refuses with 400 a device message that failed one of the reading checks.
+     *
+     * Bigger picture:
+     * The reason names the check, never a part of the body, because a body can carry push tokens and
+     * the bootstrap token of the Mac.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param readable whether the check passed
+     * @param reason   the check, from {@link AppleMdmRequestValidatorLogConstant}
+     * @throws BadRequestException APL_API_017 when the check failed
+     */
+    public void ensureMessageReadable(boolean readable, String reason) {
+        if (!readable) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleMdmRequestValidatorLogConstant.MESSAGE_REFUSED,
+                    reason);
+            throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE);
+        }
     }
 }

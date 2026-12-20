@@ -9,7 +9,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -22,9 +24,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.constant.validator.AppleMdmRequestValidatorLogConstant;
 import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
+import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
@@ -118,4 +123,28 @@ class AppleMdmRequestValidatorUnitTest {
         }
     }
 
+
+    @Nested
+    @DisplayName("ensureMessageReadable")
+    class EnsureMessageReadable {
+
+        @Test
+        @DisplayName("A message that passed the check goes on")
+        void readable_passes() {
+            // Act and Assert
+            assertDoesNotThrow(() -> validator.ensureMessageReadable(true,
+                    AppleMdmRequestValidatorLogConstant.REASON_MALFORMED_XML));
+        }
+
+        @Test
+        @DisplayName("A message that failed a check is refused with the unreadable message code")
+        void unreadable_throwsBadRequest() {
+            // Act
+            BadRequestException refusal = assertThrows(BadRequestException.class,
+                    () -> validator.ensureMessageReadable(false, AppleMdmRequestValidatorLogConstant.REASON_MALFORMED_XML));
+
+            // Assert
+            assertEquals(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE.getCode(), refusal.getErrorCode());
+        }
+    }
 }

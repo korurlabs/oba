@@ -83,6 +83,9 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     // Answered with 413: a Mac's message is refused above its limit before the signature is checked.
     API_APPLE_MDM_BODY_TOO_LARGE("APL_API_016", "The device message is larger than allowed.",
             ExceptionCategory.API),
+    // A Mac's message is an XML property list; anything else, or one with its own entity declarations, is refused.
+    API_APPLE_MDM_MESSAGE_UNREADABLE("APL_API_017", "The device message could not be read.",
+            ExceptionCategory.API),
 
     // ── State (APL_STA) ─────────────────────────────────────────────────────
     STA_APPLE_APNS_CERTIFICATE_MISSING("APL_STA_005",
