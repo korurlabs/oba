@@ -71,11 +71,3 @@ export function unusedDays(lastSeenAt: string | null | undefined, now: number): 
   const days = Math.floor((now - then) / DAY_MS);
   return days >= UNUSED_AFTER_DAYS ? days : null;
 }
-
-/** The seat tier, else the billing type, else "Not reported". */
-export function tierText(
-  t: AccountsTranslator,
-  account: ClaudePlanFields
-): string {
-  return account.seatTier || account.billingType || t("notReported");
-}
