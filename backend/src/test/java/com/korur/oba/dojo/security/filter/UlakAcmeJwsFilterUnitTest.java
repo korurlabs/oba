@@ -38,8 +38,10 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.validator.AppleAcmeJwsValidatorLogConstant;
+import com.korur.oba.connect.apple.dto.AppleAcmeJwsVerification;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
+import com.korur.oba.connect.apple.enums.AppleAcmeProblemType;
 import com.korur.oba.connect.apple.fixture.AppleAcmeJwsTestData;
 import com.korur.oba.connect.apple.helper.AppleAcmeUrlHelper;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
@@ -55,6 +57,9 @@ import com.korur.oba.dojo.security.constant.SecurityConstant;
 class UlakAcmeJwsFilterUnitTest {
 
     private static final String PATH = "/ulak/acme/0b7c5a52-5f43-4a4e-9d64-0c8b1f2a3d4e/new-order";
+
+    private static final AppleAcmeJwsVerification BAD_NONCE =
+            new AppleAcmeJwsVerification(null, AppleAcmeProblemType.BAD_NONCE);
 
     private final ObjectMapper objectMapper = JsonMapper.builder().build();
     private final AppleDeviceConnection connection =
@@ -102,7 +107,8 @@ class UlakAcmeJwsFilterUnitTest {
             UlakAcmePrincipal principal = new UlakAcmePrincipal(connection.organizationId(), connection.id(),
                     UUID.randomUUID(), "{}", "{}");
             when(appleAcmeRequestValidator.resolveConnection(PATH)).thenReturn(Optional.of(connection));
-            when(appleAcmeJwsValidator.authenticate(eq(connection), eq(PATH), any())).thenReturn(Optional.of(principal));
+            when(appleAcmeJwsValidator.authenticate(eq(connection), eq(PATH), any()))
+                    .thenReturn(new AppleAcmeJwsVerification(principal, null));
             MockFilterChain chain = new MockFilterChain();
 
             // Act
@@ -121,7 +127,7 @@ class UlakAcmeJwsFilterUnitTest {
         void refusedJws_continuesUnauthenticated() throws Exception {
             // Arrange
             when(appleAcmeRequestValidator.resolveConnection(PATH)).thenReturn(Optional.of(connection));
-            when(appleAcmeJwsValidator.authenticate(eq(connection), eq(PATH), any())).thenReturn(Optional.empty());
+            when(appleAcmeJwsValidator.authenticate(eq(connection), eq(PATH), any())).thenReturn(BAD_NONCE);
             MockFilterChain chain = new MockFilterChain();
 
             // Act
@@ -154,7 +160,7 @@ class UlakAcmeJwsFilterUnitTest {
             byte[] body = new byte[SecurityConstant.ULAK_ACME_MAX_BODY_BYTES];
             Arrays.fill(body, (byte) 'a');
             when(appleAcmeRequestValidator.resolveConnection(PATH)).thenReturn(Optional.of(connection));
-            when(appleAcmeJwsValidator.authenticate(connection, PATH, body)).thenReturn(Optional.empty());
+            when(appleAcmeJwsValidator.authenticate(connection, PATH, body)).thenReturn(BAD_NONCE);
             MockHttpServletResponse response = new MockHttpServletResponse();
 
             // Act
@@ -241,7 +247,7 @@ class UlakAcmeJwsFilterUnitTest {
             // Assert
             assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
             verify(loggingService).warn(any(), any(), eq(AppleAcmeJwsValidatorLogConstant.JWS_REFUSED),
-                    eq(closed.id()), eq(decodedPath), eq(AppleAcmeJwsValidatorLogConstant.REASON_ENROLLMENT_CLOSED));
+                    eq(closed.id()), eq(decodedPath), eq(AppleAcmeProblemType.ENROLLMENT_CLOSED));
             verify(appleAcmeNonceService, never()).spendNonce(eq(closed.id()), anyString());
         }
     }

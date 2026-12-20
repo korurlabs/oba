@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 
 // 4. Internal
+import com.korur.oba.connect.apple.dto.AppleAcmeJwsVerification;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
@@ -92,14 +93,14 @@ public class UlakAcmeJwsFilter extends OncePerRequestFilter {
             return;
         }
         // Verify the JWS against the path connection.
-        Optional<UlakAcmePrincipal> principal =
+        AppleAcmeJwsVerification verification =
                 appleAcmeJwsValidator.authenticate(connection.get(), requestPath, body);
-        if (principal.isEmpty()) {
+        if (verification.principal() == null) {
             pass(request, response, filterChain, SecurityLogConstant.OUTCOME_JWS_REFUSED);
             return;
         }
         // Authenticate for this chain only and hand the same bytes on.
-        authenticate(principal.get());
+        authenticate(verification.principal());
         pass(new CachedBodyRequest(request, body), response, filterChain, SecurityLogConstant.OUTCOME_AUTHENTICATED);
     }
 
