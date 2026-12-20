@@ -93,27 +93,10 @@ class AppleAcmeJwsValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("An RS256 request with a 2048-bit key authenticates")
-        void rs256_authenticates() {
+        @DisplayName("An RS256 request is refused even with a 2048-bit key, and its nonce is kept")
+        void rs256_refused() {
             // Arrange
             RSAKey key = AppleAcmeJwsTestData.anRsaKey(2048);
-            JWSHeader header = AppleAcmeJwsTestData.aJwkHeader(JWSAlgorithm.RS256, key, NONCE,
-                    ORIGIN + path("new-account"));
-            byte[] body = AppleAcmeJwsTestData.aSignedBody(header, "{}", key);
-            when(appleAcmeNonceService.spendNonce(connectionId, NONCE)).thenReturn(true);
-
-            // Act
-            Optional<UlakAcmePrincipal> principal = validator().authenticate(openConnection, path("new-account"), body);
-
-            // Assert
-            assertThat(principal).isPresent();
-        }
-
-        @Test
-        @DisplayName("An RSA key below 2048 bits is refused")
-        void shortRsaKey_refused() {
-            // Arrange
-            RSAKey key = AppleAcmeJwsTestData.anRsaKey(1024);
             JWSHeader header = AppleAcmeJwsTestData.aJwkHeader(JWSAlgorithm.RS256, key, NONCE,
                     ORIGIN + path("new-account"));
             byte[] body = AppleAcmeJwsTestData.aSignedBody(header, "{}", key);
@@ -309,7 +292,7 @@ class AppleAcmeJwsValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("An algorithm outside ES256, ES384 and RS256 is refused")
+        @DisplayName("An algorithm outside ES256 and ES384 is refused")
         void otherAlgorithm_refused() {
             // Arrange
             String orderPath = path("order/" + UUID.randomUUID());

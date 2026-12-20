@@ -10,10 +10,8 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.JWSObject;
 import com.nimbusds.jose.JWSVerifier;
 import com.nimbusds.jose.crypto.ECDSAVerifier;
-import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWK;
-import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jose.util.JSONObjectUtils;
 import lombok.RequiredArgsConstructor;
@@ -48,8 +46,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * api sees an internal URL behind the proxy. new-account carries the new key as jwk; every other request
  * names its account as kid, which must be an account of the path connection, so a key of one connection
  * never signs for another. The nonce is spent last, after the signature verified, so a forged request
- * cannot burn a Mac's nonce. The algorithms are the ones RFC 8555 clients use: ES256 and ES384 for a
- * Secure Enclave key, RS256 for an RSA key of at least 2048 bits.
+ * cannot burn a Mac's nonce. The algorithms are ES256 and ES384 only, the ones a Mac's Secure Enclave
+ * key signs with, so no weaker or unexpected key type ever reaches verification.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -61,9 +59,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 public class AppleAcmeJwsValidator {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AppleAcmeJwsValidator.class);
-    private static final Set<JWSAlgorithm> ALLOWED_ALGORITHMS = Set.of(JWSAlgorithm.ES256, JWSAlgorithm.ES384,
-            JWSAlgorithm.RS256);
-    private static final int MIN_RSA_KEY_BITS = 2048;
+    private static final Set<JWSAlgorithm> ALLOWED_ALGORITHMS = Set.of(JWSAlgorithm.ES256, JWSAlgorithm.ES384);
     // A flattened JWS has these members only; RFC 8555 forbids an unprotected header.
     private static final Set<String> JWS_MEMBERS = Set.of("protected", "payload", "signature");
     private static final String HEADER_NONCE = "nonce";
@@ -103,8 +99,10 @@ public class AppleAcmeJwsValidator {
                 appleAcmeUrlHelper.buildRequestUrl(requestPath));
         // Find the key that must have signed it: the new key, or the kid account of this connection.
         Optional<AcmeSigner> signer = findSigner(wellFormed, newAccount, connection.id());
-        // Verify the signature with that key.
-        boolean signed = isSignedBy(wellFormed, signer);
+        // Build the verifier of that key, only for an elliptic curve key.
+        Optional<JWSVerifier> verifier = buildVerifier(signer);
+        // Verify the signature with that verifier.
+        boolean signed = isSignedBy(wellFormed, verifier);
         // A new account or order needs a connection that can enroll Macs right now.
         boolean enrollmentAllowed = isEnrollmentAllowed(connection, requestPath);
         // Spend the nonce last, so only a verified request uses it up.
@@ -195,35 +193,29 @@ public class AppleAcmeJwsValidator {
         }
     }
 
-    private static boolean isSignedBy(Optional<JWSObject> wellFormed, Optional<AcmeSigner> signer) {
-        if (wellFormed.isEmpty() || signer.isEmpty()) {
+    private static Optional<JWSVerifier> buildVerifier(Optional<AcmeSigner> signer) {
+        // Only an elliptic curve key fits the allowed algorithms, so any other key type never verifies.
+        if (signer.isEmpty() || !(signer.get().key() instanceof ECKey)) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(new ECDSAVerifier((ECKey) signer.get().key()));
+        } catch (JOSEException e) {
+            // rule-10-no-op -- reason: a key on an unsupported curve is a refused request, which the chain answers 401
+            return Optional.empty();
+        }
+    }
+
+    private static boolean isSignedBy(Optional<JWSObject> wellFormed, Optional<JWSVerifier> verifier) {
+        if (wellFormed.isEmpty() || verifier.isEmpty()) {
             return false;
         }
         try {
-            Optional<JWSVerifier> verifier = buildVerifier(wellFormed.get().getHeader().getAlgorithm(),
-                    signer.get().key());
-            if (verifier.isEmpty()) {
-                return false;
-            }
             return wellFormed.get().verify(verifier.get());
         } catch (JOSEException e) {
             // rule-10-no-op -- reason: a key that cannot check this algorithm is a refused request, answered 401
             return false;
         }
-    }
-
-    private static Optional<JWSVerifier> buildVerifier(JWSAlgorithm algorithm, JWK key) throws JOSEException {
-        // The key type must fit the algorithm, so an RSA key never checks an ES256 header or the reverse.
-        if (JWSAlgorithm.RS256.equals(algorithm)) {
-            if (!(key instanceof RSAKey) || key.size() < MIN_RSA_KEY_BITS) {
-                return Optional.empty();
-            }
-            return Optional.of(new RSASSAVerifier((RSAKey) key));
-        }
-        if (!(key instanceof ECKey)) {
-            return Optional.empty();
-        }
-        return Optional.of(new ECDSAVerifier((ECKey) key));
     }
 
     private static boolean isEnrollmentAllowed(AppleDeviceConnection connection, String requestPath) {
