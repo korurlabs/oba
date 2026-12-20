@@ -11,6 +11,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.mock.web.MockMultipartFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,6 +21,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -29,8 +31,13 @@ import static org.mockito.Mockito.when;
 import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
 
@@ -38,15 +45,21 @@ import java.util.UUID;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
+import com.korur.oba.connect.apple.enums.AppleCredentialSource;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
+import com.korur.oba.connect.apple.fixture.AppleCredentialTestData;
+import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
 import com.korur.oba.connect.apple.helper.ApnsCsrSigner;
 import com.korur.oba.connect.apple.helper.AppleConnectionKeyGenerator;
+import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.connect.apple.validator.AppleConnectionValidator;
+import com.korur.oba.connect.apple.validator.AppleCredentialValidator;
 import com.korur.oba.dojo.audit.dto.request.AuditLogRequest;
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
+import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -59,8 +72,8 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * Purpose:
  * Pins the admin's writes of an organization's Apple connection: the keys are generated inside the
  * create, a second connection and a connection with enrolled Macs are refused, a push request keeps its
- * key pending beside the active one, and each write records exactly one audit row in its own
- * transaction.
+ * key pending beside the active one, only a matching push certificate moves it to active, and each write
+ * records exactly one audit row in its own transaction.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -72,7 +85,11 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
 class AppleConnectionServiceImplUnitTest {
 
     private static final String ORGANIZATION_NAME = "Korur B.V.";
-    // Stand-in for AES output: the mocked encryption marks a value instead of encrypting it.
+    private static final Instant NOW = Instant.parse("2026-12-20T09:30:00Z");
+    private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+    private static final String TOPIC = "com.apple.mgmt.External.0f3c";
+    // Stand-ins for AES output: the mocked encryption marks a value instead of encrypting it.
+    private static final String ENCRYPTED_PREFIX = "encrypted:";
     private static final String ACTIVE_KEY_ENCRYPTED = "encrypted:active-push-key";
 
     private final UUID organizationId = UUID.randomUUID();
@@ -105,6 +122,7 @@ class AppleConnectionServiceImplUnitTest {
     @Mock
     private AESEncryptionService aesEncryptionService;
 
+    private AppleCredentialHelper appleCredentialHelper;
     private User actor;
     private AppleConnectionServiceImpl service;
 
@@ -112,9 +130,12 @@ class AppleConnectionServiceImplUnitTest {
     void setUp() {
         actor = User.builder().build();
         actor.setId(UUID.randomUUID());
+        appleCredentialHelper = new AppleCredentialHelper(new AppleCredentialValidator(loggingService),
+                loggingService);
         service = new AppleConnectionServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
-                appleConnectionValidator, appleConnectionKeyGenerator, apnsCsrSigner, aesEncryptionService,
-                organizationQueryService, auditService, auditLogMapper, loggingService);
+                appleConnectionValidator, appleConnectionKeyGenerator, apnsCsrSigner, appleCredentialHelper,
+                aesEncryptionService, CLOCK, organizationQueryService, auditService, auditLogMapper,
+                loggingService);
     }
 
     // A stored connection of the organization, as create left it.
@@ -306,6 +327,21 @@ class AppleConnectionServiceImplUnitTest {
         }
     }
 
+    // A pending push key as the request stored it, "encrypted" by the mocked encryption.
+    private String storePendingKey(AppleConnection connection, KeyPair pendingKey) {
+        Credential holder = new Credential(pendingKey, AppleCredentialTestData.rsa("unused",
+                NOW.plus(365, ChronoUnit.DAYS)).certificate());
+        String pendingKeyPem = holder.pkcs8KeyPem();
+        connection.setApnsPendingKeyEncrypted(ENCRYPTED_PREFIX + pendingKeyPem);
+        lenient().when(aesEncryptionService.decrypt(ENCRYPTED_PREFIX + pendingKeyPem)).thenReturn(pendingKeyPem);
+        return ENCRYPTED_PREFIX + pendingKeyPem;
+    }
+
+    private static MockMultipartFile aCertificateFile(String content) {
+        return new MockMultipartFile("file", "push.pem", "application/x-pem-file",
+                content.getBytes(StandardCharsets.UTF_8));
+    }
+
     @Nested
     @DisplayName("createApnsRequest")
     class CreateApnsRequest {
@@ -374,6 +410,227 @@ class AppleConnectionServiceImplUnitTest {
             assertThatThrownBy(() -> service.createApnsRequest(actor, organizationId, connectionId))
                     .isInstanceOf(NotFoundException.class);
             verifyNoInteractions(apnsCsrSigner, appleConnectionRepository, auditService);
+        }
+    }
+
+    @Nested
+    @DisplayName("uploadApnsCertificate")
+    class UploadApnsCertificate {
+
+        @Test
+        @DisplayName("A matching certificate makes the pending key active, sets expiry and topic, and audits once")
+        void matchingCertificate_movesPendingToActive() {
+            // Arrange: a request is pending and the admin uploads its certificate.
+            AppleConnection connection = aStoredConnection();
+            connection.setApnsKeyEncrypted(ACTIVE_KEY_ENCRYPTED);
+            KeyPair pendingKey = AppleCredentialTestData.rsaKeyPair();
+            String pendingEncrypted = storePendingKey(connection, pendingKey);
+            Instant notAfter = NOW.plus(365, ChronoUnit.DAYS);
+            Credential push = AppleCredentialTestData.pushCertificate(pendingKey, TOPIC, notAfter);
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            when(appleConnectionRepository.save(connection)).thenReturn(connection);
+            AuditLogRequest auditRequest = anAuditRequest();
+            when(auditLogMapper.toRequest(eq(organizationId), eq(actor.getId()),
+                    eq("APPLE_APNS_CERTIFICATE_UPLOADED"), eq("AppleConnection"), eq(connectionId), anyMap(),
+                    anyMap())).thenReturn(auditRequest);
+
+            // Act: the admin uploads the push certificate.
+            AppleConnectionResponse response = service.uploadApnsCertificate(actor, organizationId, connectionId,
+                    aCertificateFile(push.certificatePem()));
+
+            // Assert: the pending key is now the active one, the pending slot is empty.
+            assertThat(connection.getApnsKeyEncrypted()).isEqualTo(pendingEncrypted);
+            assertThat(connection.getApnsPendingKeyEncrypted()).isNull();
+            assertThat(appleCredentialHelper.readCertificate(AppleCredentialSource.STORED, "stored",
+                    connection.getApnsCertificate())).isEqualTo(push.certificate());
+            assertThat(connection.getApnsCertificateNotAfter()).isEqualTo(notAfter.truncatedTo(ChronoUnit.SECONDS));
+            assertThat(connection.getApnsTopic()).isEqualTo(TOPIC);
+            assertThat(response.apnsTopic()).isEqualTo(TOPIC);
+            assertThat(response.apnsRenewalPending()).isFalse();
+            // Assert: the topic was checked, one audit row written.
+            verify(appleConnectionValidator).ensureApnsTopic(TOPIC);
+            verify(appleConnectionValidator).ensureApnsTopicUnchanged(connection, TOPIC);
+            verify(auditService).logInCurrentTransaction(auditRequest);
+        }
+
+        @Test
+        @DisplayName("Only the certificate is stored, never anything else the uploaded file held")
+        void uploadWithExtraBlocks_storesCertificateAlone() {
+            // Arrange: the admin uploads the certificate followed by its key.
+            AppleConnection connection = aStoredConnection();
+            KeyPair pendingKey = AppleCredentialTestData.rsaKeyPair();
+            storePendingKey(connection, pendingKey);
+            Credential push = AppleCredentialTestData.pushCertificate(pendingKey, TOPIC, NOW.plus(365, ChronoUnit.DAYS));
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            when(appleConnectionRepository.save(connection)).thenReturn(connection);
+
+            // Act: the file holds the certificate and the key.
+            service.uploadApnsCertificate(actor, organizationId, connectionId,
+                    aCertificateFile(push.certificatePem() + push.pkcs8KeyPem()));
+
+            // Assert: the stored certificate holds no key.
+            assertThat(connection.getApnsCertificate()).doesNotContain("PRIVATE KEY")
+                    .doesNotContain(AppleCredentialTestData.pemBody(push.pkcs8KeyPem()));
+        }
+
+        @Test
+        @DisplayName("With an unexpired Apple Business token the connection becomes CONNECTED and its error clears")
+        void abmTokenPresent_marksConnected() {
+            // Arrange: a FAILING connection with a valid token; a request is pending.
+            AppleConnection connection = aStoredConnection();
+            connection.setStatus(AppleConnectionStatus.FAILING);
+            connection.setLastError("APL_UPS_001");
+            connection.setAbmServerTokenEncrypted("encrypted:token");
+            connection.setAbmTokenNotAfter(NOW.plus(200, ChronoUnit.DAYS));
+            KeyPair pendingKey = AppleCredentialTestData.rsaKeyPair();
+            storePendingKey(connection, pendingKey);
+            Credential push = AppleCredentialTestData.pushCertificate(pendingKey, TOPIC, NOW.plus(365, ChronoUnit.DAYS));
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            when(appleConnectionRepository.save(connection)).thenReturn(connection);
+
+            // Act: the admin uploads the push certificate.
+            AppleConnectionResponse response = service.uploadApnsCertificate(actor, organizationId, connectionId,
+                    aCertificateFile(push.certificatePem()));
+
+            // Assert: CONNECTED, no error.
+            assertThat(response.status()).isEqualTo(AppleConnectionStatus.CONNECTED);
+            assertThat(connection.getLastError()).isNull();
+        }
+
+        @Test
+        @DisplayName("Without an Apple Business token the connection stays PENDING")
+        void noAbmToken_staysPending() {
+            // Arrange: a new connection, no token, a request pending.
+            AppleConnection connection = aStoredConnection();
+            KeyPair pendingKey = AppleCredentialTestData.rsaKeyPair();
+            storePendingKey(connection, pendingKey);
+            Credential push = AppleCredentialTestData.pushCertificate(pendingKey, TOPIC, NOW.plus(365, ChronoUnit.DAYS));
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            when(appleConnectionRepository.save(connection)).thenReturn(connection);
+
+            // Act
+            AppleConnectionResponse response = service.uploadApnsCertificate(actor, organizationId, connectionId,
+                    aCertificateFile(push.certificatePem()));
+
+            // Assert
+            assertThat(response.status()).isEqualTo(AppleConnectionStatus.PENDING);
+        }
+
+        @Test
+        @DisplayName("With an expired Apple Business token a FAILING connection stays FAILING")
+        void expiredAbmToken_staysFailing() {
+            // Arrange: the token expired yesterday.
+            AppleConnection connection = aStoredConnection();
+            connection.setStatus(AppleConnectionStatus.FAILING);
+            connection.setAbmServerTokenEncrypted("encrypted:token");
+            connection.setAbmTokenNotAfter(NOW.minus(1, ChronoUnit.DAYS));
+            KeyPair pendingKey = AppleCredentialTestData.rsaKeyPair();
+            storePendingKey(connection, pendingKey);
+            Credential push = AppleCredentialTestData.pushCertificate(pendingKey, TOPIC, NOW.plus(365, ChronoUnit.DAYS));
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            when(appleConnectionRepository.save(connection)).thenReturn(connection);
+
+            // Act
+            AppleConnectionResponse response = service.uploadApnsCertificate(actor, organizationId, connectionId,
+                    aCertificateFile(push.certificatePem()));
+
+            // Assert
+            assertThat(response.status()).isEqualTo(AppleConnectionStatus.FAILING);
+        }
+
+        @Test
+        @DisplayName("A certificate of another key answers APL_API_004 and the pending and active keys stay")
+        void certificateOfAnotherKey_isRefusedAndNothingChanges() {
+            // Arrange: the certificate belongs to a key that is not the pending one.
+            AppleConnection connection = aStoredConnection();
+            connection.setApnsKeyEncrypted(ACTIVE_KEY_ENCRYPTED);
+            String pendingEncrypted = storePendingKey(connection, AppleCredentialTestData.rsaKeyPair());
+            Credential push = AppleCredentialTestData.pushCertificate(AppleCredentialTestData.rsaKeyPair(), TOPIC,
+                    NOW.plus(365, ChronoUnit.DAYS));
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+
+            // Act and Assert: APL_API_004.
+            assertThatThrownBy(() -> service.uploadApnsCertificate(actor, organizationId, connectionId,
+                    aCertificateFile(push.certificatePem())))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.API_APPLE_KEY_CERTIFICATE_MISMATCH.getCode());
+            // Assert: nothing replaced, nothing written.
+            assertThat(connection.getApnsKeyEncrypted()).isEqualTo(ACTIVE_KEY_ENCRYPTED);
+            assertThat(connection.getApnsPendingKeyEncrypted()).isEqualTo(pendingEncrypted);
+            assertThat(connection.getApnsCertificate()).isNull();
+            verifyNoInteractions(appleConnectionRepository, auditService);
+        }
+
+        @Test
+        @DisplayName("An unreadable file answers APL_API_002 and nothing changes")
+        void unreadableFile_isRefused() {
+            // Arrange: a request is pending; the file is no certificate.
+            AppleConnection connection = aStoredConnection();
+            String pendingEncrypted = storePendingKey(connection, AppleCredentialTestData.rsaKeyPair());
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+
+            // Act and Assert: APL_API_002.
+            assertThatThrownBy(() -> service.uploadApnsCertificate(actor, organizationId, connectionId,
+                    aCertificateFile("plain-text-that-must-never-be-printed")))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.API_APPLE_CERTIFICATE_UNREADABLE.getCode());
+            assertThat(connection.getApnsPendingKeyEncrypted()).isEqualTo(pendingEncrypted);
+            verifyNoInteractions(appleConnectionRepository, auditService);
+        }
+
+        @Test
+        @DisplayName("A certificate of another topic answers APL_API_006 and nothing changes")
+        void otherTopic_isRefusedAndNothingChanges() {
+            // Arrange: the connection has its topic; the certificate names another one.
+            AppleConnection connection = aStoredConnection();
+            connection.setApnsTopic(TOPIC);
+            connection.setApnsKeyEncrypted(ACTIVE_KEY_ENCRYPTED);
+            KeyPair pendingKey = AppleCredentialTestData.rsaKeyPair();
+            String pendingEncrypted = storePendingKey(connection, pendingKey);
+            Credential push = AppleCredentialTestData.pushCertificate(pendingKey, "com.apple.mgmt.External.other",
+                    NOW.plus(365, ChronoUnit.DAYS));
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            doThrow(new BadRequestException(ExceptionDomainAppleError.API_APPLE_APNS_TOPIC_CHANGED))
+                    .when(appleConnectionValidator).ensureApnsTopicUnchanged(connection, "com.apple.mgmt.External.other");
+
+            // Act and Assert: APL_API_006.
+            assertThatThrownBy(() -> service.uploadApnsCertificate(actor, organizationId, connectionId,
+                    aCertificateFile(push.certificatePem())))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.API_APPLE_APNS_TOPIC_CHANGED.getCode());
+            // Assert: nothing replaced.
+            assertThat(connection.getApnsTopic()).isEqualTo(TOPIC);
+            assertThat(connection.getApnsKeyEncrypted()).isEqualTo(ACTIVE_KEY_ENCRYPTED);
+            assertThat(connection.getApnsPendingKeyEncrypted()).isEqualTo(pendingEncrypted);
+            verifyNoInteractions(appleConnectionRepository, auditService);
+        }
+
+        @Test
+        @DisplayName("With no request pending the upload answers APL_STA_004 before the file is read")
+        void noPendingRequest_isRefused() {
+            // Arrange: no request waits.
+            AppleConnection connection = aStoredConnection();
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            doThrow(new ConflictException(ExceptionDomainAppleError.STA_APPLE_APNS_REQUEST_MISSING))
+                    .when(appleConnectionValidator).ensureApnsRequestPending(connection);
+
+            // Act and Assert: APL_STA_004.
+            assertThatThrownBy(() -> service.uploadApnsCertificate(actor, organizationId, connectionId,
+                    aCertificateFile("plain-text-that-must-never-be-printed")))
+                    .isInstanceOf(ConflictException.class);
+            verifyNoInteractions(aesEncryptionService, appleConnectionRepository, auditService);
         }
     }
 }

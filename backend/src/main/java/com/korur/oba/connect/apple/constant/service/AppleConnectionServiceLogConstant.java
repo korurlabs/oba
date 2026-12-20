@@ -18,6 +18,10 @@ public final class AppleConnectionServiceLogConstant {
     public static final String CONNECTION_CREATE_RACE_LOST =
             "Apple connection not created, a concurrent request created the organization's connection first";
     public static final String APNS_REQUEST_CREATING = "Creating an APNs request: connectionId={}";
-    public static final String APNS_REQUEST_CREATED =
-            "APNs request created, its key waits for the certificate: connectionId={}";
+    public static final String APNS_REQUEST_CREATED = "APNs request created, its key waits for the certificate: connectionId={}";
+    public static final String APNS_CERTIFICATE_UPLOADING = "Uploading an APNs certificate: connectionId={}";
+    public static final String APNS_CERTIFICATE_UPLOADED =
+            "APNs certificate stored: connectionId={}, notAfter={}, status={}";
+    public static final String APNS_CERTIFICATE_FILE_UNREADABLE =
+            "APNs certificate upload could not be read from the request: connectionId={}";
 }

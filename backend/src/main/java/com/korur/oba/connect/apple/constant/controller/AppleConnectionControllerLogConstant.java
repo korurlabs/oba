@@ -31,4 +31,8 @@ public final class AppleConnectionControllerLogConstant {
             "Received request to create an APNs request for Apple connection {}";
     public static final String APNS_REQUEST_COMPLETED = "Create APNs request for Apple connection {} completed";
 
+    public static final String APNS_CERTIFICATE_REQUEST =
+            "Received request to upload the APNs certificate of Apple connection {}";
+    public static final String APNS_CERTIFICATE_COMPLETED =
+            "Upload of the APNs certificate of Apple connection {} completed";
 }

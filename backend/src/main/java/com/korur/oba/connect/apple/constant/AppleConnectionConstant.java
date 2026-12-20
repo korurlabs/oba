@@ -16,6 +16,7 @@ public final class AppleConnectionConstant {
     public static final String CONNECTION_PATH = "/{connectionId}";
     public static final String ABM_CERTIFICATE_PATH = CONNECTION_PATH + "/abm-certificate";
     public static final String APNS_REQUEST_PATH = CONNECTION_PATH + "/apns-request";
+    public static final String APNS_CERTIFICATE_PATH = CONNECTION_PATH + "/apns-certificate";
 
     // ── Downloads ───────────────────────────────────────────────────────────
     // Apple Business asks for a public key file in PEM; the name tells the admin which upload it is for.
@@ -29,6 +30,7 @@ public final class AppleConnectionConstant {
     public static final String AUDIT_ACTION_CONNECTION_CREATED = "APPLE_CONNECTION_CREATED";
     public static final String AUDIT_ACTION_CONNECTION_DELETED = "APPLE_CONNECTION_DELETED";
     public static final String AUDIT_ACTION_APNS_REQUEST_CREATED = "APPLE_APNS_REQUEST_CREATED";
+    public static final String AUDIT_ACTION_APNS_CERTIFICATE_UPLOADED = "APPLE_APNS_CERTIFICATE_UPLOADED";
     // Audit values name the step's public facts: the status and the expiry of each certificate, never a key.
     public static final String AUDIT_FIELD_STATUS = "status";
     public static final String AUDIT_FIELD_DEVICE_CA_NOT_AFTER = "deviceCaNotAfter";

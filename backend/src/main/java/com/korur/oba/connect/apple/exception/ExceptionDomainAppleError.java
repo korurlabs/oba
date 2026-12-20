@@ -27,6 +27,9 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     STA_APPLE_MDM_VENDOR_NOT_CONFIGURED("APL_STA_003",
             "Ulak has no MDM vendor certificate yet, so no push certificate request can be signed.",
             ExceptionCategory.STA),
+    STA_APPLE_APNS_REQUEST_MISSING("APL_STA_004",
+            "No push certificate request is waiting. Download a new request, upload it at Apple, then upload its "
+                    + "certificate.", ExceptionCategory.STA),
 
     // ── API (APL_API) ───────────────────────────────────────────────────────
     API_APPLE_PRIVATE_KEY_UNREADABLE("APL_API_001",
@@ -42,6 +45,12 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     API_APPLE_ABM_SERVER_TOKEN_UNREADABLE("APL_API_005",
             "The server token could not be read. Upload the .p7m file Apple Business gave for this connection's "
                     + "certificate, as downloaded.",
+            ExceptionCategory.API),
+    API_APPLE_APNS_TOPIC_CHANGED("APL_API_006",
+            "The push certificate is for another topic than this connection's. Renew the certificate with the "
+                    + "Apple Account that created the first one.", ExceptionCategory.API),
+    API_APPLE_APNS_TOPIC_MISSING("APL_API_007",
+            "The certificate is not an MDM push certificate: its subject has no com.apple.mgmt. topic.",
             ExceptionCategory.API),
 
     // ── Upstream (APL_UPS) ──────────────────────────────────────────────────

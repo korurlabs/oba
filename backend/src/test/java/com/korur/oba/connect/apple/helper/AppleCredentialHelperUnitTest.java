@@ -373,4 +373,51 @@ class AppleCredentialHelperUnitTest {
                     .isEqualTo(ExceptionDomainAppleError.API_APPLE_KEY_ALGORITHM_UNSUPPORTED.getCode());
         }
     }
+
+    @Nested
+    @DisplayName("Reading the subject UID")
+    class FindSubjectUid {
+
+        @Test
+        @DisplayName("The push topic in the subject UID is read as written")
+        void subjectUid_isRead() {
+            // Arrange: a push certificate naming its topic.
+            Credential push = AppleCredentialTestData.pushCertificate(AppleCredentialTestData.rsaKeyPair(),
+                    "com.apple.mgmt.External.0f3c-11aa", Instant.now().plus(30, ChronoUnit.DAYS));
+
+            // Act and Assert
+            assertThat(helper.findSubjectUid(push.certificate())).isEqualTo("com.apple.mgmt.External.0f3c-11aa");
+        }
+
+        @Test
+        @DisplayName("A subject without a UID reads as none")
+        void noSubjectUid_isNull() {
+            // Arrange
+            Credential plain = AppleCredentialTestData.rsa("No UID", Instant.now().plus(30, ChronoUnit.DAYS));
+
+            // Act and Assert
+            assertThat(helper.findSubjectUid(plain.certificate())).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Writing a certificate as PEM")
+    class WriteCertificatePem {
+
+        @Test
+        @DisplayName("The PEM holds the certificate alone and reads back to it")
+        void certificate_isWrittenAlone() {
+            // Arrange
+            Credential credential = AppleCredentialTestData.rsa("Written", Instant.now().plus(30, ChronoUnit.DAYS));
+
+            // Act
+            String pem = helper.writeCertificatePem(AppleCredentialSource.UPLOAD, "certificate",
+                    credential.certificate());
+
+            // Assert
+            assertThat(pem).startsWith("-----BEGIN CERTIFICATE-----").doesNotContain("PRIVATE KEY");
+            assertThat(helper.readCertificate(AppleCredentialSource.STORED, "certificate", pem))
+                    .isEqualTo(credential.certificate());
+        }
+    }
 }

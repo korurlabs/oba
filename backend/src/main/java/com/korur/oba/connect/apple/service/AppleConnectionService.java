@@ -1,6 +1,7 @@
 package com.korur.oba.connect.apple.service;
 
 // 1. Framework-level
+import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 
@@ -13,8 +14,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Writes to an organization's Apple connection: the admin's create, delete and push certificate request,
- * each in one transaction with its audit row.
+ * Writes to an organization's Apple connection: the admin's create, delete, push certificate request and
+ * push certificate upload, each in one transaction with its audit row.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -70,4 +71,29 @@ public interface AppleConnectionService {
      *         STA_APPLE_MDM_VENDOR_NOT_CONFIGURED when the vendor pair is not configured
      */
     String createApnsRequest(User actor, UUID organizationId, UUID connectionId);
+
+    /**
+     * Purpose:
+     * Stores the push certificate Apple issued for the pending request and makes its key the active push
+     * key.
+     *
+     * Bigger picture:
+     * The certificate must belong to the pending key and name an MDM push topic, the same topic as the
+     * stored one once a topic is set; otherwise nothing changes. The connection becomes CONNECTED when it
+     * also holds an unexpired Apple Business token.
+     *
+     * @param actor          the admin uploading it, the audit actor
+     * @param organizationId organization of the request
+     * @param connectionId   ID of the connection
+     * @param file           the push certificate PEM as uploaded
+     * @return the connection after the upload
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_APPLE_CONNECTION_FOUND
+     *         when the organization has no such connection
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
+     *         STA_APPLE_APNS_REQUEST_MISSING when no request waits for its certificate
+     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException when the file is no
+     *         readable certificate, belongs to another key, names no push topic or another topic
+     */
+    AppleConnectionResponse uploadApnsCertificate(User actor, UUID organizationId, UUID connectionId,
+                                                  MultipartFile file);
 }

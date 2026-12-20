@@ -47,7 +47,18 @@ public final class ApnsConstant {
     public static final String CERTIFICATE_TYPE = "X.509";
     public static final String APPLE_CA_UNREADABLE = "The bundled Apple certificate %s could not be read";
 
+    // ── Push certificate ────────────────────────────────────────────────────
+    // An MDM push certificate names its topic in the subject UID; nothing else may be used as a topic.
+    public static final String TOPIC_PREFIX = "com.apple.mgmt.";
+    // Maximum size of the uploaded push certificate PEM; Apple's is about 2 KB, the rest is headroom for a
+    // PEM that carries its chain.
+    public static final long CERTIFICATE_UPLOAD_MAX_BYTES = 64L * 1024;
+    public static final String PART_FILE = "file";
+    public static final String FILE_REQUIRED_MESSAGE = "The file part must be a non-empty push certificate PEM";
+    public static final String FIELD_LIMIT_BYTES = "limitBytes";
+
     // ── Labels ──────────────────────────────────────────────────────────────
     // Names of the push credentials in log lines and refusals; never their values.
+    public static final String CERTIFICATE_LABEL = "APNs certificate";
     public static final String PENDING_PRIVATE_KEY_LABEL = "pending APNs private key";
 }
