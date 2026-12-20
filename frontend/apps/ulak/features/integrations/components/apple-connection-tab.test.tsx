@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import en from "@/locales/en.json";
 import type { AppleConnection } from "../schemas";
 
-// The messages, the status section and the date display are real. The hooks are fixed values, so each render shows one state
+// The messages, the status section, the Apple Business step and the date
+// display are real. The hooks are fixed values, so each render shows one state
 // of the page.
 type ListResult = {
   data?: { data: AppleConnection[] };
@@ -12,16 +13,20 @@ type ListResult = {
   isError: boolean;
   refetch: () => void;
 };
+type MutationResult = { isPending: boolean; mutate: () => void };
 
 let list: ListResult;
 let creating: boolean;
 
 const actualHooks = { ...(await import("../hooks/use-apple-connections")) };
+const idle: MutationResult = { isPending: false, mutate: () => undefined };
 
 mock.module("../hooks/use-apple-connections", () => ({
   ...actualHooks,
   useAppleConnections: () => list,
   useCreateAppleConnection: () => ({ isPending: creating, mutate: () => undefined }),
+  useDownloadAbmCertificate: () => idle,
+  useUploadAbmToken: () => idle,
 }));
 
 afterAll(() => {
@@ -75,7 +80,7 @@ describe("AppleConnectionTab: create step", () => {
 
     expect(html).toContain(texts.emptyTitle);
     expect(html).toContain(texts.create);
-    expect(html).not.toContain(texts.statusTitle);
+    expect(html).not.toContain(texts.business.download);
   });
 
   test("while the connection is created the button says so and waits", () => {
@@ -107,6 +112,7 @@ describe("AppleConnectionTab: status", () => {
     expect(html).toContain(texts.noError);
     expect(html).toContain(texts.expiries.abmTokenNotAfter);
     expect(html).toContain(`<dd>${texts.notUploaded}</dd>`);
+    expect(html).toContain(texts.business.title);
   });
 
   test("a failed check explains its known code and names an unknown one", () => {

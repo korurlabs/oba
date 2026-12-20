@@ -89,3 +89,34 @@ export async function createAppleConnection(organizationId: string) {
   );
   return res.data;
 }
+
+/**
+ * The public certificate to upload in Apple Business, as PEM text. The API
+ * answers the file itself, not the JSON envelope. The response type is left
+ * at its default on purpose: the PEM is not JSON and arrives as text, while a
+ * refusal still arrives as the parsed error envelope, so its code is readable.
+ */
+export async function getAbmCertificate(organizationId: string, connectionId: string) {
+  const res = await api.get<string>(
+    API_ROUTES.appleConnections.abmCertificate(connectionId),
+    organizationHeader(organizationId)
+  );
+  return res.data;
+}
+
+/**
+ * Uploads the server token (`.p7m`) as Apple Business downloaded it. The API
+ * stores it only after Apple accepted it, and answers the updated connection.
+ */
+export async function uploadAbmToken(organizationId: string, connectionId: string, file: File) {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await api.put<ApiResponse<AppleConnection>>(
+    API_ROUTES.appleConnections.abmToken(connectionId),
+    formData,
+    {
+      headers: { "X-Organization-ID": organizationId, "Content-Type": "multipart/form-data" },
+    }
+  );
+  return res.data;
+}

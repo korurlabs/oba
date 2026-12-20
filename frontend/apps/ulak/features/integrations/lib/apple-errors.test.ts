@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
 import en from "@/locales/en.json";
-import { KNOWN_APPLE_ERRORS, isKnownAppleError, knownAppleErrorOf } from "./apple-errors";
+import {
+  ABM_TOKEN_MAX_BYTES,
+  KNOWN_APPLE_ERRORS,
+  isAbmTokenTooLarge,
+  isKnownAppleError,
+  knownAppleErrorOf,
+} from "./apple-errors";
 
 describe("Apple connection errors", () => {
   test("every known code has its own sentence", () => {
@@ -19,5 +25,10 @@ describe("Apple connection errors", () => {
     );
     expect(knownAppleErrorOf(new Error("APL_UPS_002"))).toBe(null);
     expect(isKnownAppleError(null)).toBe(false);
+  });
+
+  test("a server token above 64 KiB is too large, one at the limit is not", () => {
+    expect(isAbmTokenTooLarge({ size: ABM_TOKEN_MAX_BYTES })).toBe(false);
+    expect(isAbmTokenTooLarge({ size: ABM_TOKEN_MAX_BYTES + 1 })).toBe(true);
   });
 });
