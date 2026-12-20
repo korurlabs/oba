@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.device.repository;
 
 // 1. Framework-level
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -11,12 +12,16 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 
 /**
@@ -136,4 +141,36 @@ public interface DeviceEnrollmentRepository
             + "WHERE e.id = :id AND e.organizationId = :organizationId AND e.pushToken = :pushToken")
     int clearPushToken(@Param("id") UUID id, @Param("organizationId") UUID organizationId,
             @Param("pushToken") String pushToken);
+
+    /**
+     * Purpose:
+     * Lists the ACTIVE enrollments due for an inventory command, newest enrollment first.
+     *
+     * Bigger picture:
+     * An enrollment is due when it has no command of the type queued after the cut-off and none still
+     * open, so a new enrollment is due at once and an offline Mac, whose command still waits, never
+     * takes a place in the batch. The limit bounds one run; a Mac left out is due again in the next.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param active       the ACTIVE status
+     * @param requestType  the inventory command that sets the rhythm
+     * @param askedBefore  the cut-off: a command queued after it counts as recent
+     * @param openStatuses the statuses of a command still waiting for the Mac
+     * @param limit        the most enrollments to return
+     * @return the due enrollments of every organization
+     */
+    @Query("""
+            SELECT e FROM DeviceEnrollment e
+            WHERE e.status = :active
+              AND NOT EXISTS (SELECT c.id FROM DeviceCommand c
+                              WHERE c.enrollmentId = e.id AND c.requestType = :requestType
+                                AND (c.createdAt > :askedBefore OR c.status IN :openStatuses))
+            ORDER BY e.enrolledAt DESC, e.id ASC
+            """)
+    List<DeviceEnrollment> findDueForInventory(@Param("active") DeviceEnrollmentStatus active,
+            @Param("requestType") DeviceCommandRequestType requestType, @Param("askedBefore") Instant askedBefore,
+            @Param("openStatuses") Collection<DeviceCommandStatus> openStatuses, Limit limit);
 }

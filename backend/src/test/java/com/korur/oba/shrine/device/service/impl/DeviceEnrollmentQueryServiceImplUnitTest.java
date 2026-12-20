@@ -17,13 +17,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import org.springframework.data.domain.Limit;
+
+import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 
@@ -112,6 +118,33 @@ class DeviceEnrollmentQueryServiceImplUnitTest {
 
             // Assert: the store's enrollment comes back.
             assertThat(found).containsSame(active);
+        }
+    }
+
+    @Nested
+    @DisplayName("listDueForInventory")
+    class ListDueForInventory {
+
+        @Test
+        @DisplayName("Due enrollments are ACTIVE ones not asked for DeviceInformation since the cut-off, none waiting")
+        void dueEnrollments_areAskedOfTheStoreWithTheRhythmCommand() {
+            // Arrange: the store has one due enrollment.
+            Instant askedBefore = Instant.parse("2026-12-19T10:00:00Z");
+            DeviceEnrollment due = DeviceEnrollment.builder().id(UUID.randomUUID()).build();
+            when(deviceEnrollmentRepository.findDueForInventory(eq(DeviceEnrollmentStatus.ACTIVE),
+                    eq(DeviceCommandRequestType.DEVICE_INFORMATION), eq(askedBefore), any(), eq(Limit.of(200))))
+                    .thenReturn(List.of(due));
+
+            // Act
+            List<DeviceEnrollment> dueEnrollments = service.listDueForInventory(askedBefore, 200);
+
+            // Assert: the store's answer, asked with every status of a command still waiting.
+            assertThat(dueEnrollments).containsExactly(due);
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Collection<DeviceCommandStatus>> statuses = ArgumentCaptor.forClass(Collection.class);
+            verify(deviceEnrollmentRepository).findDueForInventory(any(), any(), any(), statuses.capture(), any());
+            assertThat(statuses.getValue()).containsExactlyInAnyOrder(DeviceCommandStatus.QUEUED,
+                    DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
         }
     }
 }

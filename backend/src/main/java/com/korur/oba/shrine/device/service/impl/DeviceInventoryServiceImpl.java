@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -24,17 +25,26 @@ import com.korur.oba.shrine.device.constant.service.DeviceInventoryServiceLogCon
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
+import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
+import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DeviceFileVaultKeyService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
 
 /**
  * Purpose:
- * Stores the inventory answers of the organization's Macs; see {@link DeviceInventoryService}. One
- * row per device and kind holds the latest allowlisted answer and the time it was read.
+ * Queues the inventory commands of the organization's Macs and stores their answers; see
+ * {@link DeviceInventoryService}. One row per device and kind holds the latest allowlisted answer and
+ * the time it was read.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -46,12 +56,34 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
 public class DeviceInventoryServiceImpl implements DeviceInventoryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceInventoryServiceImpl.class);
+    // A command still waiting for the Mac's answer.
+    private static final List<DeviceCommandStatus> OPEN_COMMAND_STATUSES =
+            List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
 
+    private final DeviceRepository deviceRepository;
+    private final DeviceEnrollmentRepository deviceEnrollmentRepository;
+    private final DeviceCommandRepository deviceCommandRepository;
+    private final DeviceCommandService deviceCommandService;
     private final DeviceInventoryRepository deviceInventoryRepository;
     private final DeviceValidator deviceValidator;
     private final DeviceFileVaultKeyService deviceFileVaultKeyService;
     private final LoggingService loggingService;
     private final Clock clock;
+
+    @Override
+    @Transactional
+    public int queueInventory(UUID organizationId, UUID deviceId) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_QUEUEING,
+                deviceId);
+        // Lock the device first, so two runs never both queue the same command.
+        Optional<Device> lockedDevice = deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
+        // A Mac deleted or out of management since it was listed has no enrollment to ask.
+        Optional<DeviceEnrollment> activeEnrollment = findActiveEnrollment(lockedDevice, organizationId, deviceId);
+        // Each inventory command is queued unless one of its kind is still waiting for the Mac.
+        int queuedCommands = queueMissingCommands(activeEnrollment, organizationId, deviceId);
+        return queuedCommands;
+    }
 
     @Override
     @Transactional
@@ -89,6 +121,43 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
         // Record the outcome by ids and a count only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_RECORDED,
                 deviceId, DeviceInventoryKind.SECURITY_INFO, securityFields.size());
+    }
+
+    /** The device's ACTIVE enrollment, read under the device-row lock; none when the device is gone. */
+    private Optional<DeviceEnrollment> findActiveEnrollment(Optional<Device> lockedDevice, UUID organizationId,
+            UUID deviceId) {
+        if (lockedDevice.isEmpty()) {
+            return Optional.empty();
+        }
+        return deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId,
+                DeviceEnrollmentStatus.ACTIVE);
+    }
+
+    /**
+     * Queues each inventory command the enrollment has none of waiting, so an offline Mac keeps one
+     * command of each kind instead of one more every day.
+     */
+    private int queueMissingCommands(Optional<DeviceEnrollment> activeEnrollment, UUID organizationId,
+            UUID deviceId) {
+        if (activeEnrollment.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_SKIPPED,
+                    deviceId);
+            return 0;
+        }
+        UUID enrollmentId = activeEnrollment.get().getId();
+        int queuedCommands = 0;
+        for (DeviceCommandRequestType requestType : DeviceInventoryConstant.INVENTORY_REQUEST_TYPES) {
+            boolean commandWaiting = deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndStatusIn(
+                    enrollmentId, requestType, OPEN_COMMAND_STATUSES);
+            if (!commandWaiting) {
+                deviceCommandService.enqueue(organizationId, deviceId, requestType,
+                        DeviceInventoryConstant.INVENTORY_COMMANDS.get(requestType));
+                queuedCommands++;
+            }
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_QUEUED,
+                deviceId, enrollmentId, queuedCommands);
+        return queuedCommands;
     }
 
     /**

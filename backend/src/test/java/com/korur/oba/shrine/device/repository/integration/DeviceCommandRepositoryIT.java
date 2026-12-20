@@ -3,6 +3,7 @@ package com.korur.oba.shrine.device.repository.integration;
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 // 3. Java SDK
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -30,6 +32,7 @@ import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -405,6 +408,173 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
             // Assert: no command of it is left.
             assertEquals(0L, count("SELECT count(*) FROM shrine.device_commands WHERE organization_id = ?",
                     organization.getId()));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Whether an enrollment has an inventory command still waiting.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("existsByEnrollmentIdAndRequestTypeAndStatusIn")
+    class ExistsByEnrollmentIdAndRequestTypeAndStatusIn {
+
+        /**
+         * Purpose:
+         * Only a command of the type in one of the statuses counts.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("Only a command of the type in one of the given statuses counts as waiting")
+        void commandOfTypeInStatus_counts() {
+            // Arrange: a QUEUED SecurityInfo and an acknowledged DeviceInformation.
+            deviceCommandRepository.saveAndFlush(aCommand(organization, device, enrollment));
+            DeviceCommand answered = aCommand(organization, device, enrollment);
+            answered.setRequestType(DeviceCommandRequestType.DEVICE_INFORMATION);
+            answered.setStatus(DeviceCommandStatus.ACKNOWLEDGED);
+            deviceCommandRepository.saveAndFlush(answered);
+            List<DeviceCommandStatus> open = List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT,
+                    DeviceCommandStatus.NOT_NOW);
+
+            // Act
+            boolean securityInfoWaiting = deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndStatusIn(
+                    enrollment.getId(), DeviceCommandRequestType.SECURITY_INFO, open);
+            boolean deviceInformationWaiting = deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndStatusIn(
+                    enrollment.getId(), DeviceCommandRequestType.DEVICE_INFORMATION, open);
+
+            // Assert
+            assertTrue(securityInfoWaiting);
+            assertFalse(deviceInformationWaiting);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Which ACTIVE enrollments are due for their inventory.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("DeviceEnrollmentRepository.findDueForInventory")
+    class FindDueForInventory {
+
+        private static final List<DeviceCommandStatus> OPEN = List.of(DeviceCommandStatus.QUEUED,
+                DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
+
+        /**
+         * Purpose:
+         * The enrollments the query finds due, with a cut-off and a limit large enough for a shared database.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         * @param askedBefore the cut-off
+         * @return the ids of the due enrollments
+         */
+        private List<UUID> findDueIds(Instant askedBefore) {
+            List<DeviceEnrollment> due = deviceEnrollmentRepository.findDueForInventory(DeviceEnrollmentStatus.ACTIVE,
+                    DeviceCommandRequestType.DEVICE_INFORMATION, askedBefore, OPEN, Limit.of(100_000));
+            List<UUID> dueIds = new ArrayList<>();
+            for (DeviceEnrollment dueEnrollment : due) {
+                dueIds.add(dueEnrollment.getId());
+            }
+            return dueIds;
+        }
+
+        /**
+         * Purpose:
+         * A new ACTIVE enrollment is due at once.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("An ACTIVE enrollment never asked is due, an INACTIVE one never")
+        void neverAsked_isDue() {
+            // Arrange: a second Mac whose enrollment ended.
+            Device retiredDevice = saveDevice(organization);
+            DeviceEnrollment ended = saveActiveEnrollment(organization, retiredDevice);
+            ended.setStatus(DeviceEnrollmentStatus.INACTIVE);
+            deviceEnrollmentRepository.saveAndFlush(ended);
+
+            // Act
+            List<UUID> dueIds = findDueIds(Instant.now().minusSeconds(86_400));
+
+            // Assert
+            assertTrue(dueIds.contains(enrollment.getId()));
+            assertFalse(dueIds.contains(ended.getId()));
+        }
+
+        /**
+         * Purpose:
+         * A Mac asked after the cut-off, or with a command still waiting, is not due.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A Mac asked since the cut-off, or whose old command still waits, is not due")
+        void recentOrWaiting_isNotDue() {
+            // Arrange: an answered command queued an hour ago, and a second Mac whose old command still waits.
+            DeviceCommand recent = aCommand(organization, device, enrollment);
+            recent.setRequestType(DeviceCommandRequestType.DEVICE_INFORMATION);
+            recent.setStatus(DeviceCommandStatus.ACKNOWLEDGED);
+            saveQueuedAt(recent, Instant.now().minusSeconds(3_600));
+            Device offlineDevice = saveDevice(organization);
+            DeviceEnrollment offline = saveActiveEnrollment(organization, offlineDevice);
+            DeviceCommand waiting = aCommand(organization, offlineDevice, offline);
+            waiting.setRequestType(DeviceCommandRequestType.DEVICE_INFORMATION);
+            saveQueuedAt(waiting, Instant.now().minusSeconds(5 * 86_400));
+
+            // Act
+            List<UUID> dueIds = findDueIds(Instant.now().minusSeconds(86_400));
+
+            // Assert
+            assertFalse(dueIds.contains(enrollment.getId()));
+            assertFalse(dueIds.contains(offline.getId()));
+        }
+
+        /**
+         * Purpose:
+         * A Mac whose last answered command is older than the cut-off is due again.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A Mac whose last answered DeviceInformation is older than the cut-off is due again")
+        void answeredBeforeCutOff_isDueAgain() {
+            // Arrange: DeviceInformation answered two days ago, SecurityInfo queued now.
+            DeviceCommand old = aCommand(organization, device, enrollment);
+            old.setRequestType(DeviceCommandRequestType.DEVICE_INFORMATION);
+            old.setStatus(DeviceCommandStatus.ACKNOWLEDGED);
+            saveQueuedAt(old, Instant.now().minusSeconds(2 * 86_400));
+            deviceCommandRepository.saveAndFlush(aCommand(organization, device, enrollment));
+
+            // Act
+            List<UUID> dueIds = findDueIds(Instant.now().minusSeconds(86_400));
+
+            // Assert
+            assertTrue(dueIds.contains(enrollment.getId()));
         }
     }
 }

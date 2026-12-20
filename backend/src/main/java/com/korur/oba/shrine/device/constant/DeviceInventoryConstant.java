@@ -5,14 +5,18 @@ package com.korur.oba.shrine.device.constant;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 // 4. Internal
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 
 /**
  * Purpose:
- * The fields of a Mac's inventory answers that may be stored in shrine.device_inventory, and the
- * bounds a reported value must keep to be stored.
+ * The inventory commands Ulak queues for a Mac, how often, the fields of their answers that may be
+ * stored in shrine.device_inventory, and the bounds a reported value must keep to be stored.
  *
  * Bigger picture:
  * A SecurityInfo answer carries secrets beside the security state: the escrowed FileVault recovery key
@@ -54,4 +58,53 @@ public final class DeviceInventoryConstant {
 
     // The longest text value kept from a SecurityInfo field; the allowlisted fields are flags and short states.
     public static final int SECURITY_VALUE_MAX_LENGTH = 255;
+
+    // A Mac reports its inventory once a day, as Kazan's device rule reads it daily.
+    public static final Duration INVENTORY_INTERVAL = Duration.ofHours(24);
+
+    // The most Macs one scheduler run queues for; the hourly run reaches the rest in the next runs, so a
+    // large fleet never holds the scheduler thread for long.
+    public static final int INVENTORY_BATCH_SIZE = 200;
+
+    // The inventory commands, in the order the Mac runs them; DeviceInformation sets the daily rhythm.
+    public static final List<DeviceCommandRequestType> INVENTORY_REQUEST_TYPES =
+            List.of(DeviceCommandRequestType.DEVICE_INFORMATION, DeviceCommandRequestType.SECURITY_INFO);
+
+    // DeviceInformation asks only for the fields the inventory keeps.
+    public static final String DEVICE_INFORMATION_COMMAND = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+                <key>RequestType</key>
+                <string>DeviceInformation</string>
+                <key>Queries</key>
+                <array>
+                    <string>SerialNumber</string>
+                    <string>UDID</string>
+                    <string>Model</string>
+                    <string>OSVersion</string>
+                    <string>BuildVersion</string>
+                    <string>DeviceName</string>
+                </array>
+            </dict>
+            </plist>
+            """;
+
+    // SecurityInfo takes no parameters; the Mac answers with its whole security state.
+    public static final String SECURITY_INFO_COMMAND = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+                <key>RequestType</key>
+                <string>SecurityInfo</string>
+            </dict>
+            </plist>
+            """;
+
+    // The Command dictionary of each inventory command.
+    public static final Map<DeviceCommandRequestType, String> INVENTORY_COMMANDS = Map.of(
+            DeviceCommandRequestType.DEVICE_INFORMATION, DEVICE_INFORMATION_COMMAND,
+            DeviceCommandRequestType.SECURITY_INFO, SECURITY_INFO_COMMAND);
 }
