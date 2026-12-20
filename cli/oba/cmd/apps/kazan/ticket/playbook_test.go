@@ -165,55 +165,59 @@ func TestCreateUnknownPlaybookExits2(t *testing.T) {
 func TestUpdateProcedureTestToResponseExerciseDropsTheRunbook(t *testing.T) {
 	api := updateDrillAPI(t, procedureDetail())
 	playbookLookup(t, api)
-	if _, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--drill-type", "RESPONSE_EXERCISE",
-		"--playbook", "KPBK-01"); err != nil {
+	if _, _, err := updateTicket(t, `{"drill": {"type": "RESPONSE_EXERCISE"}}`, "--playbook", "KPBK-01"); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"type": "RESPONSE_EXERCISE", "playbookId": idPlaybook1, "intervalMonths": float64(6)}
+	want := procedureDrill(map[string]any{"type": "RESPONSE_EXERCISE", "runbookId": nil, "playbookId": idPlaybook1})
 	if got := updatedDrill(t, api); !reflect.DeepEqual(got, want) {
 		t.Errorf("drill = %v\nwant    %v", got, want)
 	}
 }
 
 func TestUpdateDrillKeepsOrDropsTheStoredPlaybook(t *testing.T) {
-	chaosFields := func(want map[string]any) map[string]any {
-		for k, v := range chaosBody {
-			want[k] = v
+	drill := func(typ string, playbook, interval any, chaos bool) map[string]any {
+		want := map[string]any{"type": typ, "runbookId": nil, "playbookId": playbook, "intervalMonths": interval}
+		for _, k := range chaosKeys {
+			want[k] = nil
+			if chaos {
+				want[k] = chaosBody[k]
+			}
 		}
 		return want
 	}
 	tests := []struct {
 		name   string
 		detail string
-		args   []string
+		object string
+		flags  []string
 		want   map[string]any
 	}{
-		{"chaos interval keeps it", chaosWithPlaybook, []string{"--interval-months", "3"},
-			chaosFields(map[string]any{"type": "CHAOS_EXPERIMENT", "playbookId": idPlaybook1, "intervalMonths": float64(3)})},
-		{"chaos clear drops it", chaosWithPlaybook, []string{"--clear-playbook"},
-			chaosFields(map[string]any{"type": "CHAOS_EXPERIMENT", "intervalMonths": nil})},
-		{"chaos new one replaces it", chaosWithPlaybook, []string{"--playbook", idPlaybook2},
-			chaosFields(map[string]any{"type": "CHAOS_EXPERIMENT", "playbookId": idPlaybook2, "intervalMonths": nil})},
-		{"response exercise interval keeps it", responseDrill, []string{"--interval-months", "6"},
-			map[string]any{"type": "RESPONSE_EXERCISE", "playbookId": idPlaybook1, "intervalMonths": float64(6)}},
-		{"response exercise to chaos keeps it", responseDrill, append([]string{"--drill-type", "CHAOS_EXPERIMENT"}, chaosArgs...),
-			chaosFields(map[string]any{"type": "CHAOS_EXPERIMENT", "playbookId": idPlaybook1, "intervalMonths": float64(12)})},
-		{"chaos to response exercise keeps it", chaosWithPlaybook, []string{"--drill-type", "RESPONSE_EXERCISE"},
-			map[string]any{"type": "RESPONSE_EXERCISE", "playbookId": idPlaybook1, "intervalMonths": nil}},
-		{"response exercise to procedure test drops it", responseDrill, []string{"--drill-type", "PROCEDURE_TEST", "--runbook", idRunbook4},
-			map[string]any{"type": "PROCEDURE_TEST", "runbookId": idRunbook4, "intervalMonths": float64(12)}},
+		{"chaos interval keeps it", chaosWithPlaybook, `{"drill": {"intervalMonths": 3}}`, nil,
+			drill("CHAOS_EXPERIMENT", idPlaybook1, float64(3), true)},
+		{"chaos null drops it", chaosWithPlaybook, `{"drill": {"playbookId": null}}`, nil,
+			drill("CHAOS_EXPERIMENT", nil, nil, true)},
+		{"chaos new one replaces it", chaosWithPlaybook, `{}`, []string{"--playbook", idPlaybook2},
+			drill("CHAOS_EXPERIMENT", idPlaybook2, nil, true)},
+		{"response exercise interval keeps it", responseDrill, `{"drill": {"intervalMonths": 6}}`, nil,
+			drill("RESPONSE_EXERCISE", idPlaybook1, float64(6), false)},
+		{"response exercise to chaos keeps it", responseDrill, `{"drill": ` + chaosDrill("", "") + `}`, nil,
+			drill("CHAOS_EXPERIMENT", idPlaybook1, float64(12), true)},
+		{"chaos to response exercise keeps it", chaosWithPlaybook, `{"drill": {"type": "RESPONSE_EXERCISE"}}`, nil,
+			drill("RESPONSE_EXERCISE", idPlaybook1, nil, false)},
+		{"response exercise to procedure test drops it", responseDrill, `{"drill": {"type": "PROCEDURE_TEST"}}`,
+			[]string{"--runbook", idRunbook4}, procedureDrill(map[string]any{"runbookId": idRunbook4, "intervalMonths": float64(12)})},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			api := playbookUpdateAPI(t, "DRILL", drillDetail(tt.detail))
-			if _, _, err := runCLI(t, "", append([]string{"kazan", "ticket", "update", "OPS-42"}, tt.args...)...); err != nil {
+			if _, _, err := updateTicket(t, tt.object, tt.flags...); err != nil {
 				t.Fatal(err)
 			}
-			body := bodyOf(t, api, "PUT "+ticketURL)
+			body := sentBody(t, api)
 			if got := body["drill"]; !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("drill = %v\nwant    %v", got, tt.want)
 			}
-			if _, ok := body["playbookId"]; ok {
+			if body["playbookId"] != nil {
 				t.Errorf("a drill's playbook was sent as the incident's: %v", body)
 			}
 		})
@@ -224,24 +228,25 @@ func TestUpdateDrillPlaybookRefusalsSendNoUpdate(t *testing.T) {
 	tests := []struct {
 		name   string
 		detail string
-		args   []string
+		object string
+		flags  []string
 		want   string
 	}{
-		{"move to response exercise without playbook", procedureDetail(), []string{"--drill-type", "RESPONSE_EXERCISE"},
-			"a RESPONSE_EXERCISE drill needs drill.playbookId or --playbook, the playbook whose response it rehearses: ticket OPS-42 has none"},
-		{"playbook on a stored procedure test", procedureDetail(), []string{"--playbook", idPlaybook1},
+		{"move to response exercise without playbook", procedureDetail(), `{"drill": {"type": "RESPONSE_EXERCISE"}}`, nil,
+			"a RESPONSE_EXERCISE drill needs drill.playbookId or --playbook, the playbook whose response it rehearses"},
+		{"playbook on a stored procedure test", procedureDetail(), `{}`, []string{"--playbook", idPlaybook1},
 			"drill.playbookId and --playbook do not apply to a PROCEDURE_TEST drill"},
-		{"clear on a stored response exercise", drillDetail(responseDrill), []string{"--clear-playbook"},
-			"--clear-playbook cannot be used on a RESPONSE_EXERCISE drill"},
-		{"runbook on a stored response exercise", drillDetail(responseDrill), []string{"--runbook", idRunbook4},
+		{"null on a stored response exercise", drillDetail(responseDrill), `{"drill": {"playbookId": null}}`, nil,
+			"a RESPONSE_EXERCISE drill needs drill.playbookId or --playbook"},
+		{"runbook on a stored response exercise", drillDetail(responseDrill), `{}`, []string{"--runbook", idRunbook4},
 			"drill.runbookId and --runbook apply only to a PROCEDURE_TEST drill"},
-		{"chaos field on a stored response exercise", drillDetail(responseDrill), []string{"--rollback", "r"},
-			"--rollback applies only to a CHAOS_EXPERIMENT drill"},
+		{"chaos field on a stored response exercise", drillDetail(responseDrill), `{"drill": {"rollback": "r"}}`, nil,
+			"drill.rollback applies only to a CHAOS_EXPERIMENT drill"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			api := playbookUpdateAPI(t, "DRILL", tt.detail)
-			_, _, err := runCLI(t, "", append([]string{"kazan", "ticket", "update", "OPS-42"}, tt.args...)...)
+			_, _, err := updateTicket(t, tt.object, tt.flags...)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v, want %q", err, tt.want)
 			}
@@ -252,25 +257,22 @@ func TestUpdateDrillPlaybookRefusalsSendNoUpdate(t *testing.T) {
 
 func TestUpdatePlaybookRefusalsBeforeAnyCall(t *testing.T) {
 	tests := []struct {
-		name string
-		args []string
-		want string
+		name   string
+		object string
+		flags  []string
+		want   string
 	}{
-		{"playbook and clear", []string{"--playbook", "KPBK-01", "--clear-playbook"}, "--playbook and --clear-playbook cannot be used together"},
-		{"empty playbook", []string{"--playbook", " "}, "--playbook needs a playbook key or id; use --clear-playbook"},
-		{"bare playbook number", []string{"--playbook", "2"}, "KPBK-02"},
-		{"another ticket type", []string{"--type", "BUG", "--playbook", "KPBK-01"}, "apply only to an INCIDENT or a DRILL ticket"},
-		{"clear on a response exercise", []string{"--drill-type", "RESPONSE_EXERCISE", "--clear-playbook"},
-			"--clear-playbook cannot be used on a RESPONSE_EXERCISE drill"},
-		{"playbook on a procedure test", []string{"--drill-type", "PROCEDURE_TEST", "--playbook", "KPBK-01"},
-			"drill.playbookId and --playbook do not apply to a PROCEDURE_TEST drill"},
-		{"runbook and playbook without a type", []string{"--runbook", "KRBK-03", "--playbook", "KPBK-01"},
-			"--runbook and --playbook cannot be used together"},
+		{"empty playbook", `{}`, []string{"--playbook", " "}, `--playbook is empty; give a value, or clear the playbook with "playbookId": null`},
+		{"bare playbook number", `{}`, []string{"--playbook", "2"}, "KPBK-02"},
+		{"playbook beside its key", `{"playbookId": null}`, []string{"--playbook", "KPBK-01"},
+			"give the playbook either as --playbook or as playbookId, not both"},
+		{"playbook beside the drill's key", `{"drill": {"playbookId": null}}`, []string{"--playbook", "KPBK-01"},
+			"give the playbook either as --playbook or as drill.playbookId, not both"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			api := newTicketAPI(t)
-			_, _, err := runCLI(t, "", append([]string{"kazan", "ticket", "update", "OPS-42"}, tt.args...)...)
+			_, _, err := updateTicket(t, tt.object, tt.flags...)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v, want %q", err, tt.want)
 			}
@@ -283,49 +285,46 @@ func TestUpdatePlaybookRefusalsBeforeAnyCall(t *testing.T) {
 
 func TestUpdateIncidentPlaybook(t *testing.T) {
 	tests := []struct {
-		name string
-		args []string
-		want string
+		name   string
+		stored string
+		object string
+		flags  []string
+		want   any
 	}{
-		{"set by key", []string{"--playbook", "KPBK-01"}, `{"playbookId":"` + idPlaybook1 + `"}`},
-		{"clear", []string{"--clear-playbook"}, `{"clearPlaybook":true}`},
-		{"set with the type", []string{"--type", "incident", "--playbook", idPlaybook2},
-			`{"type":"INCIDENT","playbookId":"` + idPlaybook2 + `"}`},
+		{"set by key", `,"playbookId":null`, `{}`, []string{"--playbook", "KPBK-01"}, idPlaybook1},
+		{"clear", "", `{"playbookId": null}`, nil, nil},
+		{"replace by id", "", `{}`, []string{"--playbook", idPlaybook2}, idPlaybook2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			api := playbookUpdateAPI(t, "INCIDENT", incidentDetail())
+			api := playbookUpdateAPI(t, "INCIDENT", strings.Replace(incidentDetail(), "}}", tt.stored+"}}", 1))
 			playbookLookup(t, api)
-			if _, _, err := runCLI(t, "", append([]string{"kazan", "ticket", "update", "OPS-42"}, tt.args...)...); err != nil {
+			if _, _, err := updateTicket(t, tt.object, tt.flags...); err != nil {
 				t.Fatal(err)
 			}
-			if got := api.Request("PUT " + ticketURL).Body; got != tt.want {
-				t.Errorf("body = %s, want %s", got, tt.want)
-			}
-			for _, call := range api.Calls() {
-				if call == "GET "+ticketURL {
-					t.Errorf("the ticket was read although its key lookup gave the type: %v", api.Calls())
-				}
+			body := sentBody(t, api)
+			if body["playbookId"] != tt.want || body["drill"] != nil || body["type"] != "INCIDENT" {
+				t.Errorf("body = %v", body)
 			}
 		})
 	}
 }
 
-func TestUpdatePlaybookByIDReadsTheTicketType(t *testing.T) {
-	api := updateDrillAPI(t, incidentDetail())
+func TestUpdatePlaybookByIDTakesTheTypeOfTheDetail(t *testing.T) {
+	api := updateDrillAPI(t, strings.Replace(incidentDetail(), "}}", `,"playbookId":null}}`, 1))
 	playbookLookup(t, api)
-	if _, _, err := runCLI(t, "", "kazan", "ticket", "update", idT42, "--playbook", "KPBK-01"); err != nil {
+	if _, _, err := runCLI(t, `{}`, "kazan", "ticket", "update", idT42, "--playbook", "KPBK-01"); err != nil {
 		t.Fatal(err)
 	}
-	if got := api.Request("PUT " + ticketURL).Body; got != `{"playbookId":"`+idPlaybook1+`"}` {
-		t.Errorf("body = %s", got)
+	if got := sentBody(t, api)["playbookId"]; got != idPlaybook1 {
+		t.Errorf("playbookId = %v", got)
 	}
 }
 
 func TestUpdatePlaybookOnAnotherTypeIsRefused(t *testing.T) {
-	api := updateDrillAPI(t, `{"data":`+ticketJSON(idT42, "OPS-42", "Login crash", idOps, "OPS")+`}`)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--playbook", "KPBK-01")
-	if err == nil || !strings.Contains(err.Error(), "ticket OPS-42 is a BUG: --playbook and --clear-playbook apply only to") {
+	api := updateDrillAPI(t, plainDetail(""))
+	_, _, err := updateTicket(t, `{}`, "--playbook", "KPBK-01")
+	if err == nil || !strings.Contains(err.Error(), "ticket OPS-42 is a BUG: --playbook applies only to") {
 		t.Fatalf("err = %v", err)
 	}
 	noWrite(t, api)

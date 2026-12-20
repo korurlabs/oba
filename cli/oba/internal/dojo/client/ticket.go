@@ -106,13 +106,25 @@ func (c *Client) CreateTicket(boardID string, req map[string]json.RawMessage) (T
 	return created, resp.Data, nil
 }
 
-// UpdateTicket changes the given fields of ticket ticketID and returns the ticket.
-func (c *Client) UpdateTicket(boardID, ticketID string, req TicketUpdateRequest) (Ticket, error) {
-	body, err := c.Put(boardTicketPath(boardID, ticketID), req)
+// UpdateTicket replaces ticket ticketID with the whole ticket in body, every field of the update
+// request with the version it is based on, and returns the ticket. The body is built from the
+// live update schema, so it is a map of the request's field names.
+func (c *Client) UpdateTicket(boardID, ticketID string, body map[string]json.RawMessage) (Ticket, error) {
+	resp, err := c.Put(boardTicketPath(boardID, ticketID), body)
 	if err != nil {
 		return Ticket{}, err
 	}
-	return parseData[Ticket](body, "the updated ticket")
+	return parseData[Ticket](resp, "the updated ticket")
+}
+
+// UpdateTicketStatus changes only the status of ticket ticketID and returns the ticket. It takes
+// no version, so it never fails on an unrelated change saved meanwhile.
+func (c *Client) UpdateTicketStatus(boardID, ticketID, status string) (Ticket, error) {
+	resp, err := c.Put(boardTicketPath(boardID, ticketID)+"/status", ticketStatusRequest{Status: status})
+	if err != nil {
+		return Ticket{}, err
+	}
+	return parseData[Ticket](resp, "the updated ticket")
 }
 
 // DeleteTicket deletes ticket ticketID of board boardID; it can be restored.

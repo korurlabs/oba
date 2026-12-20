@@ -18,14 +18,7 @@ const (
 	controlsURL = "/kazan/compliance/controls"
 )
 
-// chaosArgs are the five experiment flags of a chaos experiment, each with a value.
-var chaosArgs = []string{
-	"--hypothesis", " Writes resume within 60 seconds ", "--chaos-scope", "Staging database cluster",
-	"--allowed-faults", "Stop the primary node", "--abort-conditions", "Errors above 5% for 2 minutes",
-	"--rollback", "Start the primary node again",
-}
-
-// chaosBody is the five experiment fields as the request sends them for chaosArgs, trimmed.
+// chaosBody is the five experiment fields of a chaos experiment as the request sends them.
 var chaosBody = map[string]any{
 	"hypothesis": "Writes resume within 60 seconds", "scope": "Staging database cluster",
 	"allowedFaults": "Stop the primary node", "abortConditions": "Errors above 5% for 2 minutes",
@@ -256,60 +249,73 @@ func TestCreateDrillUnknownRunbookExits2(t *testing.T) {
 
 // procedureDetail is OPS-42 as a procedure test of KRBK-03, every 6 months.
 func procedureDetail() string {
-	return `{"data":` + strings.TrimSuffix(ticketJSON(idT42, "OPS-42", "Restore drill", idOps, "OPS"), "}") +
+	return `{"data":` + strings.TrimSuffix(ofType("DRILL", "Restore drill"), "}") +
 		`,"drill":{"type":"PROCEDURE_TEST","runbookId":"` + idRunbook3 + `","runbookKey":"KRBK-03",` +
-		`"runbookTitle":"Backup restore","intervalMonths":6,"previousTicketId":"p1","previousTicketKey":"OPS-41",` +
-		`"nextTicketId":null,"nextTicketKey":null,"hypothesis":null,"scope":null,"allowedFaults":null,` +
-		`"abortConditions":null,"rollback":null}}}`
+		`"runbookTitle":"Backup restore","playbookId":null,"intervalMonths":6,"previousTicketId":"p1",` +
+		`"previousTicketKey":"OPS-41","nextTicketId":null,"nextTicketKey":null,"hypothesis":null,"scope":null,` +
+		`"allowedFaults":null,"abortConditions":null,"rollback":null}}}`
 }
 
 // chaosDetail is OPS-42 as a one-off chaos experiment with its five fields.
 func chaosDetail() string {
-	return `{"data":` + strings.TrimSuffix(ticketJSON(idT42, "OPS-42", "Failover drill", idOps, "OPS"), "}") +
-		`,"drill":{"type":"CHAOS_EXPERIMENT","runbookId":null,"runbookKey":null,"runbookTitle":null,` +
+	return `{"data":` + strings.TrimSuffix(ofType("DRILL", "Failover drill"), "}") +
+		`,"drill":{"type":"CHAOS_EXPERIMENT","runbookId":null,"runbookKey":null,"runbookTitle":null,"playbookId":null,` +
 		`"intervalMonths":null,"previousTicketId":null,"previousTicketKey":null,"nextTicketId":null,"nextTicketKey":null,` +
 		`"hypothesis":"Writes resume within 60 seconds","scope":"Staging database cluster",` +
 		`"allowedFaults":"Stop the primary node","abortConditions":"Errors above 5% for 2 minutes",` +
 		`"rollback":"Start the primary node again\nand check replication"}}}`
 }
 
-// updateDrillAPI serves OPS-42 with detail and answers its update.
+// updateDrillAPI serves OPS-42 with detail, completed by detailFields, and answers its update.
 func updateDrillAPI(t *testing.T, detail string) *clitest.MockAPI {
 	t.Helper()
 	api := newTicketAPI(t)
-	api.Respond("GET /kazan/boards/"+idOps+"/tickets/"+idT42, http.StatusOK, detail)
+	serveDetail(api, detail)
 	api.Respond("PUT /kazan/boards/"+idOps+"/tickets/"+idT42, http.StatusOK,
 		`{"data":`+ticketJSON(idT42, "OPS-42", "Restore drill", idOps, "OPS")+`}`)
 	return api
 }
 
+// serveDetail answers the read of OPS-42 with detail, completed by detailFields.
+func serveDetail(api *clitest.MockAPI, detail string) {
+	api.Respond("GET "+ticketURL, http.StatusOK, strings.Replace(detail, `{"data":{`, `{"data":{`+detailFields+`,`, 1))
+}
+
 // updatedDrill returns the drill the update of OPS-42 sent.
 func updatedDrill(t *testing.T, api *clitest.MockAPI) any {
 	t.Helper()
-	return bodyOf(t, api, "PUT /kazan/boards/"+idOps+"/tickets/"+idT42)["drill"]
+	return sentBody(t, api)["drill"]
+}
+
+// procedureDrill is the drill of procedureDetail as an update sends it, with the given keys laid
+// over it.
+func procedureDrill(over map[string]any) map[string]any {
+	drill := map[string]any{"type": "PROCEDURE_TEST", "runbookId": idRunbook3, "playbookId": nil, "intervalMonths": float64(6),
+		"hypothesis": nil, "scope": nil, "allowedFaults": nil, "abortConditions": nil, "rollback": nil}
+	for k, v := range over {
+		drill[k] = v
+	}
+	return drill
 }
 
 func TestUpdateIntervalKeepsTheStoredRunbook(t *testing.T) {
 	api := updateDrillAPI(t, procedureDetail())
-	if _, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--interval-months", "0"); err != nil {
+	if _, _, err := updateTicket(t, `{"drill": {"intervalMonths": null}}`); err != nil {
 		t.Fatal(err)
 	}
-	body := api.Request("PUT /kazan/boards/" + idOps + "/tickets/" + idT42).Body
-	want := `{"drill":{"type":"PROCEDURE_TEST","runbookId":"` + idRunbook3 + `","intervalMonths":null}}`
-	if body != want {
-		t.Errorf("body = %s, want %s", body, want)
+	if got, want := updatedDrill(t, api), procedureDrill(map[string]any{"intervalMonths": nil}); !reflect.DeepEqual(got, want) {
+		t.Errorf("drill = %v\nwant    %v", got, want)
 	}
 }
 
 func TestUpdateKeepsTheStoredExperimentFields(t *testing.T) {
 	api := updateDrillAPI(t, chaosDetail())
-	if _, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--interval-months", "3",
-		"--hypothesis", "Writes resume within 30 seconds"); err != nil {
+	if _, _, err := updateTicket(t, `{"drill": {"intervalMonths": 3, "hypothesis": "Writes resume within 30 seconds"}}`); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]any{
-		"type": "CHAOS_EXPERIMENT", "intervalMonths": float64(3), "hypothesis": "Writes resume within 30 seconds",
-		"scope": "Staging database cluster", "allowedFaults": "Stop the primary node",
+		"type": "CHAOS_EXPERIMENT", "runbookId": nil, "playbookId": nil, "intervalMonths": float64(3),
+		"hypothesis": "Writes resume within 30 seconds", "scope": "Staging database cluster", "allowedFaults": "Stop the primary node",
 		"abortConditions": "Errors above 5% for 2 minutes", "rollback": "Start the primary node again\nand check replication",
 	}
 	if got := updatedDrill(t, api); !reflect.DeepEqual(got, want) {
@@ -320,26 +326,21 @@ func TestUpdateKeepsTheStoredExperimentFields(t *testing.T) {
 func TestUpdateMoveOffChaosDropsTheExperimentFields(t *testing.T) {
 	api := updateDrillAPI(t, chaosDetail())
 	runbookLookup(t, api)
-	if _, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--drill-type", "PROCEDURE_TEST",
-		"--runbook", "KRBK-03"); err != nil {
+	if _, _, err := updateTicket(t, `{"drill": {"type": "PROCEDURE_TEST"}}`, "--runbook", "KRBK-03"); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"type": "PROCEDURE_TEST", "runbookId": idRunbook3, "intervalMonths": nil}
-	if got := updatedDrill(t, api); !reflect.DeepEqual(got, want) {
+	if got, want := updatedDrill(t, api), procedureDrill(map[string]any{"intervalMonths": nil}); !reflect.DeepEqual(got, want) {
 		t.Errorf("drill = %v\nwant    %v", got, want)
 	}
 }
 
 func TestUpdateMoveToChaosDropsTheRunbook(t *testing.T) {
 	api := updateDrillAPI(t, procedureDetail())
-	args := append([]string{"kazan", "ticket", "update", "OPS-42", "--drill-type", "CHAOS_EXPERIMENT"}, chaosArgs...)
-	if _, _, err := runCLI(t, "", args...); err != nil {
+	if _, _, err := updateTicket(t, `{"drill": `+chaosDrill("", "")+`}`); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"type": "CHAOS_EXPERIMENT", "intervalMonths": float64(6)}
-	for k, v := range chaosBody {
-		want[k] = v
-	}
+	want := procedureDrill(chaosBody)
+	want["type"], want["runbookId"] = "CHAOS_EXPERIMENT", nil
 	if got := updatedDrill(t, api); !reflect.DeepEqual(got, want) {
 		t.Errorf("drill = %v\nwant    %v", got, want)
 	}
@@ -349,27 +350,31 @@ func TestUpdateDrillRefusalsSendNoUpdate(t *testing.T) {
 	tests := []struct {
 		name   string
 		detail string
-		args   []string
+		object string
+		flags  []string
 		want   string
 	}{
-		{"move to procedure test without runbook", chaosDetail(), []string{"--drill-type", "PROCEDURE_TEST"},
-			"a PROCEDURE_TEST drill needs drill.runbookId or --runbook, the runbook whose steps it tests: ticket OPS-42 has none"},
-		{"move to chaos without fields", procedureDetail(), []string{"--drill-type", "CHAOS_EXPERIMENT"},
-			"needs --hypothesis, --chaos-scope, --allowed-faults, --abort-conditions and --rollback"},
-		{"move to chaos missing one field", procedureDetail(),
-			[]string{"--drill-type", "CHAOS_EXPERIMENT", "--hypothesis", "h", "--chaos-scope", "s", "--allowed-faults", "f",
-				"--abort-conditions", "a"}, "a CHAOS_EXPERIMENT drill needs --rollback (a blank"},
-		{"experiment field on a stored procedure test", procedureDetail(), []string{"--hypothesis", "h"},
-			"--hypothesis applies only to a CHAOS_EXPERIMENT drill"},
-		{"runbook on a stored chaos experiment", chaosDetail(), []string{"--runbook", idRunbook4},
+		{"move to procedure test without runbook", chaosDetail(), `{"drill": {"type": "PROCEDURE_TEST"}}`, nil,
+			"a PROCEDURE_TEST drill needs drill.runbookId or --runbook, the runbook whose steps it tests"},
+		{"move to chaos without fields", procedureDetail(), `{"drill": {"type": "CHAOS_EXPERIMENT"}}`, nil,
+			"needs drill.hypothesis, drill.scope, drill.allowedFaults, drill.abortConditions and drill.rollback"},
+		{"move to chaos missing one field", procedureDetail(), `{"drill": ` + chaosDrill("rollback", "") + `}`, nil,
+			"a CHAOS_EXPERIMENT drill needs drill.rollback (a blank"},
+		{"blank experiment field", chaosDetail(), `{"drill": {"hypothesis": " "}}`, nil, "needs drill.hypothesis (a blank"},
+		{"experiment field on a stored procedure test", procedureDetail(), `{"drill": {"hypothesis": "h"}}`, nil,
+			"drill.hypothesis applies only to a CHAOS_EXPERIMENT drill"},
+		{"runbook on a stored chaos experiment", chaosDetail(), `{}`, []string{"--runbook", idRunbook4},
 			"drill.runbookId and --runbook apply only to a PROCEDURE_TEST drill"},
-		{"no drill yet", `{"data":` + ticketJSON(idT42, "OPS-42", "Login crash", idOps, "OPS") + `}`,
-			[]string{"--interval-months", "6"}, "ticket OPS-42 has no drill yet: give --drill-type and the flags of that type"},
+		{"interval out of range", procedureDetail(), `{"drill": {"intervalMonths": 37}}`, nil,
+			"drill.intervalMonths must be 1 to 36, or null for a one-off drill, got 37"},
+		{"drill on another type", plainDetail(""), `{"drill": {"intervalMonths": 6}}`, nil,
+			`"drill" and --runbook apply only to "type": "DRILL"`},
+		{"drill dropped from a drill ticket", procedureDetail(), `{"drill": null}`, nil, `a DRILL ticket needs "drill" with its "type"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			api := updateDrillAPI(t, tt.detail)
-			_, _, err := runCLI(t, "", append([]string{"kazan", "ticket", "update", "OPS-42"}, tt.args...)...)
+			_, _, err := updateTicket(t, tt.object, tt.flags...)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v, want %q", err, tt.want)
 			}
@@ -380,22 +385,21 @@ func TestUpdateDrillRefusalsSendNoUpdate(t *testing.T) {
 
 func TestUpdateDrillRefusalsBeforeAnyCall(t *testing.T) {
 	tests := []struct {
-		name string
-		args []string
-		want string
+		name   string
+		object string
+		flags  []string
+		want   string
 	}{
-		{"runbook with experiment flag", []string{"--runbook", "KRBK-03", "--rollback", "r"},
-			"--runbook and --rollback cannot be used together"},
-		{"blank experiment field", []string{"--hypothesis", " "}, "needs --hypothesis (a blank"},
-		{"chaos flag with procedure test", []string{"--drill-type", "PROCEDURE_TEST", "--chaos-scope", "s"},
-			"--chaos-scope applies only to a CHAOS_EXPERIMENT drill"},
-		{"runbook with chaos", []string{"--drill-type", "CHAOS_EXPERIMENT", "--runbook", "KRBK-03"},
-			"drill.runbookId and --runbook apply only to a PROCEDURE_TEST drill"},
+		{"unknown drill key", `{"drill": {"hypothesys": "h"}}`, nil, "drill: "},
+		{"runbook beside its key", `{"drill": {"runbookId": "` + idRunbook3 + `"}}`, []string{"--runbook", "KRBK-03"},
+			"give the runbook either as --runbook or as drill.runbookId, not both"},
+		{"bare runbook number", `{}`, []string{"--runbook", "3"}, "KRBK-03"},
+		{"wrong JSON type", `{"drill": {"intervalMonths": "six"}}`, nil, `"drill.intervalMonths" holds a JSON string`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			api := newTicketAPI(t)
-			_, _, err := runCLI(t, "", append([]string{"kazan", "ticket", "update", "OPS-42"}, tt.args...)...)
+			_, _, err := updateTicket(t, tt.object, tt.flags...)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v, want %q", err, tt.want)
 			}

@@ -2,9 +2,11 @@ package ticket
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -406,20 +408,91 @@ func TestCreateUploadFailureSaysTheTicketExists(t *testing.T) {
 	}
 }
 
-func TestUpdateSendsOnlyGivenFields(t *testing.T) {
-	api := newTicketAPI(t)
-	api.Respond("PUT /kazan/boards/"+idOps+"/tickets/"+idT42, http.StatusOK,
-		`{"data":`+ticketJSON(idT42, "OPS-42", "Crash", idOps, "OPS")+`}`)
-	out, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--title", "Crash", "--milestone", "", "--parent", "")
+func TestUpdateSendsTheWholeTicketWithTheGivenKeysAndTheReadVersion(t *testing.T) {
+	api := updateDrillAPI(t, plainDetail(`,"milestone":{"id":"ms1","name":"M1"},"parentTicketId":"`+idT43+`","labels":[{"id":"l1"}]`))
+	out, _, err := updateTicket(t, `{"title": "Crash", "milestoneId": null, "parentTicketId": null, "weight": 3}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out != "Updated ticket OPS-42: Crash\n" {
+	if out != "Updated ticket OPS-42: Restore drill\n" {
 		t.Errorf("out = %q", out)
 	}
-	got := bodyOf(t, api, "PUT /kazan/boards/"+idOps+"/tickets/"+idT42)
-	if len(got) != 3 || got["title"] != "Crash" || got["clearMilestone"] != true || got["clearParent"] != true {
-		t.Errorf("body = %v", got)
+	got := sentBody(t, api)
+	want := map[string]any{"title": "Crash", "description": nil, "type": "BUG", "status": "TODO", "priority": "HIGH",
+		"projectId": nil, "milestoneId": nil, "controlId": nil, "vulnerabilityId": nil, "playbookId": nil, "parentTicketId": nil,
+		"percentage": float64(0), "weight": float64(3), "missionRank": "S", "rca": nil, "lessonsLearned": nil, "dueDate": nil,
+		"assigneeIds": []any{"u1"}, "reviewerIds": []any{}, "labelIds": []any{"l1"}, "drill": nil, "version": float64(3)}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("body = %v\nwant   %v", got, want)
+	}
+}
+
+func TestUpdateStatusAloneGoesToTheStatusEndpoint(t *testing.T) {
+	api := newTicketAPI(t)
+	api.Respond("PUT "+ticketURL+"/status", http.StatusOK, `{"data":`+ticketJSON(idT42, "OPS-42", "Login crash", idOps, "OPS")+`}`)
+	if _, _, err := updateTicket(t, `{"status": "IN_REVIEW"}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := api.Request("PUT " + ticketURL + "/status").Body; got != `{"status":"IN_REVIEW"}` {
+		t.Errorf("body = %s", got)
+	}
+	if calls := api.Calls(); !reflect.DeepEqual(calls, []string{"GET /kazan/boards", "GET /kazan/tickets", "PUT " + ticketURL + "/status"}) {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestUpdateThatChangesNothingSendsNothing(t *testing.T) {
+	for _, object := range []string{`{"title": "Login crash"}`, `{"status": "TODO"}`, `{}`} {
+		api := updateDrillAPI(t, plainDetail(""))
+		if _, _, err := updateTicket(t, object); !errors.Is(err, terminal.ErrNothingToUpdate) {
+			t.Errorf("%s: err = %v", object, err)
+		}
+		noWrite(t, api)
+	}
+}
+
+func TestUpdateChangedMeanwhileSaysToRunAgain(t *testing.T) {
+	api := newTicketAPI(t)
+	serveDetail(api, plainDetail(""))
+	api.Respond("PUT "+ticketURL, http.StatusConflict,
+		`{"error":{"code":"KAZ_STA_043","message":"The ticket was changed meanwhile; reload it and apply your change again."}}`)
+	_, _, err := updateTicket(t, `{"title": "Crash"}`)
+	if err == nil || !strings.Contains(err.Error(), "ticket OPS-42 was changed by someone else since it was read, so nothing "+
+		"was written; run the command again: KAZ_STA_043") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestUpdateRefusalsBeforeAnyCall(t *testing.T) {
+	tests := []struct{ object, want string }{
+		{`{"title": null}`, `"title" cannot be cleared; give its new value`},
+		{`{"status": "done"}`, `invalid "status" value "done"`},
+		{`{"type": "TASK"}`, `"type" TASK is now FEATURE`},
+		{`{"clearControl": true}`, `clearControl`},
+		{`{"sprintId": "` + idSprint3 + `"}`, `sprintId`},
+		{`{"title": 5}`, `"title" holds a JSON number`},
+	}
+	for _, tt := range tests {
+		api := newTicketAPI(t)
+		_, _, err := updateTicket(t, tt.object)
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: err = %v, want %q", tt.object, err, tt.want)
+		}
+		if calls := api.Calls(); len(calls) != 0 {
+			t.Errorf("%s: calls = %v", tt.object, calls)
+		}
+	}
+}
+
+func TestUpdateRefusesATerminalOnStdin(t *testing.T) {
+	api := newTicketAPI(t)
+	clitest.FakeTerminal(t, &stdinIsTerminal, true)
+	_, _, err := updateTicket(t, "")
+	if err == nil || !strings.Contains(err.Error(), "no JSON on stdin") {
+		t.Fatalf("err = %v", err)
+	}
+	if calls := api.Calls(); len(calls) != 0 {
+		t.Errorf("calls = %v", calls)
 	}
 }
 
@@ -442,8 +515,9 @@ func withAgentAssignee(id, key, title string) string {
 
 func TestUpdateWithAgentReviewerSaysWhatToDo(t *testing.T) {
 	api := newTicketAPI(t)
+	serveDetail(api, plainDetail(""))
 	api.Respond("PUT /kazan/boards/"+idOps+"/tickets/"+idT42, http.StatusUnprocessableEntity, agentReviewerRefused)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--reviewer", idAgent)
+	_, _, err := updateTicket(t, `{}`, "--reviewer", idAgent)
 	if err == nil {
 		t.Fatal("update with an agent reviewer succeeded")
 	}
@@ -517,11 +591,12 @@ const (
 
 func TestUpdateAssignsAnAgentByNameNextToAPerson(t *testing.T) {
 	api := newTicketAPI(t)
+	serveDetail(api, plainDetail(""))
 	api.Respond("GET /organizations/"+clitest.OrgIDAcme+"/members", http.StatusOK,
 		`{"data":[{"id":"m1","userId":"u-ada","email":"ada@example.com","role":"MEMBER","status":"ACTIVE"}]}`)
 	api.Respond("GET /kazan/boards/"+idOps+"/members", http.StatusOK, opsBoardMembers)
 	api.Respond("PUT /kazan/boards/"+idOps+"/tickets/"+idT42, http.StatusOK, `{"data":`+withAgentAssignee(idT42, "OPS-42", "Crash")+`}`)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--assignee", "scout,ADA@example.com")
+	_, _, err := updateTicket(t, `{}`, "--assignee", "scout,ADA@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -534,8 +609,9 @@ func TestUpdateAssignsAnAgentByNameNextToAPerson(t *testing.T) {
 
 func TestUpdateAssigneeByUserIDReadsNoBoardMembers(t *testing.T) {
 	api := newTicketAPI(t)
+	serveDetail(api, plainDetail(""))
 	api.Respond("PUT /kazan/boards/"+idOps+"/tickets/"+idT42, http.StatusOK, `{"data":`+ticketJSON(idT42, "OPS-42", "Crash", idOps, "OPS")+`}`)
-	if _, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--assignee", idAgent); err != nil {
+	if _, _, err := updateTicket(t, `{}`, "--assignee", idAgent); err != nil {
 		t.Fatal(err)
 	}
 	for _, call := range api.Calls() {
@@ -551,11 +627,12 @@ func TestUpdateAssigneeByUserIDReadsNoBoardMembers(t *testing.T) {
 
 func TestUpdateAssignsAnAgentByEmailNextToAPerson(t *testing.T) {
 	api := newTicketAPI(t)
+	serveDetail(api, plainDetail(""))
 	api.Respond("GET /organizations/"+clitest.OrgIDAcme+"/members", http.StatusOK,
 		`{"data":[{"id":"m1","userId":"u-ada","email":"ada@example.com","role":"MEMBER","status":"ACTIVE"}]}`)
 	api.Respond("GET /kazan/boards/"+idOps+"/members", http.StatusOK, opsBoardMembers)
 	api.Respond("PUT /kazan/boards/"+idOps+"/tickets/"+idT42, http.StatusOK, `{"data":`+withAgentAssignee(idT42, "OPS-42", "Crash")+`}`)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--assignee",
+	_, _, err := updateTicket(t, `{}`, "--assignee",
 		"AGENT-"+idAgent+"@Agents.Oba.Invalid,ada@example.com")
 	if err != nil {
 		t.Fatal(err)
@@ -587,8 +664,9 @@ func TestCreateAssignsAnAgentByEmailWithoutTheOrganizationLookup(t *testing.T) {
 
 func TestUpdateUnknownAgentNameListsTheAgentsAndSendsNothing(t *testing.T) {
 	api := newTicketAPI(t)
+	serveDetail(api, plainDetail(""))
 	api.Respond("GET /kazan/boards/"+idOps+"/members", http.StatusOK, opsBoardMembers)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--assignee", "Ada Lovelace")
+	_, _, err := updateTicket(t, `{}`, "--assignee", "Ada Lovelace")
 	if err == nil {
 		t.Fatal("update with an unknown agent name succeeded")
 	}
@@ -639,7 +717,8 @@ func TestCreateAssignsAnAgentByName(t *testing.T) {
 
 func TestUpdateRefusesParentOfAnotherBoard(t *testing.T) {
 	api := newTicketAPI(t)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--parent", "KAGI-7")
+	serveDetail(api, plainDetail(""))
+	_, _, err := updateTicket(t, `{}`, "--parent", "KAGI-7")
 	if err == nil || !strings.Contains(err.Error(), "on another board") {
 		t.Fatalf("err = %v", err)
 	}
@@ -652,11 +731,11 @@ func TestUpdateRefusesParentOfAnotherBoard(t *testing.T) {
 
 func TestUpdateWithoutChangesMakesNoCall(t *testing.T) {
 	api := newTicketAPI(t)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "update", "OPS-42")
+	_, _, err := updateTicket(t, `{}`)
 	if err != terminal.ErrNothingToUpdate {
 		t.Fatalf("err = %v", err)
 	}
-	_, _, err = runCLI(t, "", "kazan", "ticket", "update", "OPS-42", "--sprint", "x")
+	_, _, err = updateTicket(t, `{}`, "--sprint", "x")
 	if err == nil || !strings.Contains(err.Error(), "ticket update cannot change the sprint or backlog") {
 		t.Fatalf("err = %v", err)
 	}
