@@ -248,7 +248,7 @@ class AppleConnectionKeyGeneratorUnitTest {
 
     /**
      * Purpose:
-     * The expected algorithm, key size, validity and key usage of each role.
+     * The expected key algorithm and size of each role.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -256,16 +256,48 @@ class AppleConnectionKeyGeneratorUnitTest {
      * @updated 2026-12-20
      * @return one row per role
      */
-    static List<Arguments> rolesWithTheirKeys() {
+    static List<Arguments> rolesWithTheirKeySizes() {
         return List.of(
-                Arguments.of(AppleConnectionKeyRole.DEVICE_CA, "EC", 384, 10,
-                        List.of(KEY_USAGE_KEY_CERT_SIGN, KEY_USAGE_CRL_SIGN)),
-                Arguments.of(AppleConnectionKeyRole.PROFILE_SIGNER, "RSA", 3072, 5,
-                        List.of(KEY_USAGE_DIGITAL_SIGNATURE)),
-                Arguments.of(AppleConnectionKeyRole.FILEVAULT_ESCROW, "RSA", 3072, 10,
-                        List.of(KEY_USAGE_KEY_ENCIPHERMENT)),
-                Arguments.of(AppleConnectionKeyRole.ABM_TOKEN, "RSA", 2048, 5,
-                        List.of(KEY_USAGE_KEY_ENCIPHERMENT)));
+                Arguments.of(AppleConnectionKeyRole.DEVICE_CA, "EC", 384),
+                Arguments.of(AppleConnectionKeyRole.PROFILE_SIGNER, "RSA", 3072),
+                Arguments.of(AppleConnectionKeyRole.FILEVAULT_ESCROW, "RSA", 3072),
+                Arguments.of(AppleConnectionKeyRole.ABM_TOKEN, "RSA", 2048));
+    }
+
+    /**
+     * Purpose:
+     * The validity in years each role's certificate must have.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @return one row per role
+     */
+    static List<Arguments> rolesWithTheirValidity() {
+        return List.of(
+                Arguments.of(AppleConnectionKeyRole.DEVICE_CA, 10),
+                Arguments.of(AppleConnectionKeyRole.PROFILE_SIGNER, 5),
+                Arguments.of(AppleConnectionKeyRole.FILEVAULT_ESCROW, 10),
+                Arguments.of(AppleConnectionKeyRole.ABM_TOKEN, 5));
+    }
+
+    /**
+     * Purpose:
+     * The key usages each role's certificate must allow.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @return one row per role
+     */
+    static List<Arguments> rolesWithTheirKeyUsages() {
+        return List.of(
+                Arguments.of(AppleConnectionKeyRole.DEVICE_CA, List.of(KEY_USAGE_KEY_CERT_SIGN, KEY_USAGE_CRL_SIGN)),
+                Arguments.of(AppleConnectionKeyRole.PROFILE_SIGNER, List.of(KEY_USAGE_DIGITAL_SIGNATURE)),
+                Arguments.of(AppleConnectionKeyRole.FILEVAULT_ESCROW, List.of(KEY_USAGE_KEY_ENCIPHERMENT)),
+                Arguments.of(AppleConnectionKeyRole.ABM_TOKEN, List.of(KEY_USAGE_KEY_ENCIPHERMENT)));
     }
 
     /**
@@ -292,14 +324,11 @@ class AppleConnectionKeyGeneratorUnitTest {
          * @param role          the role of the pair
          * @param algorithm     the expected key algorithm
          * @param keySize       the expected key size in bits
-         * @param validityYears unused here
-         * @param keyUsages     unused here
          */
         @ParameterizedTest(name = "{0}")
-        @MethodSource("com.korur.oba.connect.apple.helper.AppleConnectionKeyGeneratorUnitTest#rolesWithTheirKeys")
+        @MethodSource("com.korur.oba.connect.apple.helper.AppleConnectionKeyGeneratorUnitTest#rolesWithTheirKeySizes")
         @DisplayName("Each pair has the algorithm and key size of its role")
-        void eachPair_hasTheAlgorithmAndSizeOfItsRole(AppleConnectionKeyRole role, String algorithm, int keySize,
-                                                      int validityYears, List<String> keyUsages) {
+        void eachPair_hasTheAlgorithmAndSizeOfItsRole(AppleConnectionKeyRole role, String algorithm, int keySize) {
             // Arrange: the pair was generated for the class.
 
             // Act: the pair's certificate is read back.
@@ -327,16 +356,12 @@ class AppleConnectionKeyGeneratorUnitTest {
          * @since 2026-12-20
          * @updated 2026-12-20
          * @param role          the role of the pair
-         * @param algorithm     unused here
-         * @param keySize       unused here
          * @param validityYears the expected validity in years
-         * @param keyUsages     unused here
          */
         @ParameterizedTest(name = "{0}")
-        @MethodSource("com.korur.oba.connect.apple.helper.AppleConnectionKeyGeneratorUnitTest#rolesWithTheirKeys")
+        @MethodSource("com.korur.oba.connect.apple.helper.AppleConnectionKeyGeneratorUnitTest#rolesWithTheirValidity")
         @DisplayName("Each certificate is valid from the creation for the years of its role")
-        void eachCertificate_isValidForTheYearsOfItsRole(AppleConnectionKeyRole role, String algorithm, int keySize,
-                                                        int validityYears, List<String> keyUsages) {
+        void eachCertificate_isValidForTheYearsOfItsRole(AppleConnectionKeyRole role, int validityYears) {
             // Arrange: the pairs were generated at the fixed clock's instant.
             Instant expectedNotAfter = NOW.atZone(ZoneOffset.UTC).plusYears(validityYears).toInstant();
 
@@ -358,16 +383,12 @@ class AppleConnectionKeyGeneratorUnitTest {
          * @since 2026-12-20
          * @updated 2026-12-20
          * @param role          the role of the pair
-         * @param algorithm     unused here
-         * @param keySize       unused here
-         * @param validityYears unused here
          * @param keyUsages     the expected key usages
          */
         @ParameterizedTest(name = "{0}")
-        @MethodSource("com.korur.oba.connect.apple.helper.AppleConnectionKeyGeneratorUnitTest#rolesWithTheirKeys")
+        @MethodSource("com.korur.oba.connect.apple.helper.AppleConnectionKeyGeneratorUnitTest#rolesWithTheirKeyUsages")
         @DisplayName("Each certificate allows only the key usage of its role")
-        void eachCertificate_allowsOnlyTheKeyUsageOfItsRole(AppleConnectionKeyRole role, String algorithm,
-                                                           int keySize, int validityYears, List<String> keyUsages) {
+        void eachCertificate_allowsOnlyTheKeyUsageOfItsRole(AppleConnectionKeyRole role, List<String> keyUsages) {
             // Arrange: the pair was generated for the class.
 
             // Act: the pair's certificate is read back.
