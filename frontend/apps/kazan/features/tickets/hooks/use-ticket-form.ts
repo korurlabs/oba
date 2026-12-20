@@ -32,7 +32,7 @@ import {
   ticketDrillRequestFields,
 } from "../lib/ticket-drill-form";
 import { TICKET_KIND_TYPE, ticketKindOf, type TicketKind } from "../lib/ticket-kind";
-import { useForm } from "react-hook-form";
+import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   useTicket,
@@ -45,7 +45,9 @@ import {
   useUpdateTicketOrder,
   useUpdateTicketStatus,
   resyncTicketAction,
+  TICKET_VERSION_OUTDATED_CODE,
 } from "./use-tickets";
+import { isApiError } from "@oba/shared/api/axios";
 import { TICKET_KEYS } from "./query-keys";
 import { getTicketById } from "../api";
 import { toTicketUpdateRequest } from "../lib/ticket-update-payload";
@@ -135,6 +137,55 @@ export function toPlacementValue(
 ): string | undefined {
   if (placed?.sprint?.id) return placed.sprint.id;
   return placed?.backlog?.id ? TICKET_BACKLOG_SPRINT_VALUE : undefined;
+}
+
+/**
+ * The edit form's values for a ticket, every field of `ticketFormSchema`
+ * read from its detail. A reset that omits a field keeps the previous value,
+ * so this covers them all.
+ */
+export function ticketEditFormValues(ticket: TicketDetailResponse): TicketFormValues {
+  return {
+    title: ticket.title ?? "",
+    description: ticket.description ?? "",
+    type: ticket.type,
+    priority: ticket.priority,
+    status: ticket.status,
+    assigneeIds: ticket.assignees?.map((a) => a.userId) ?? [],
+    reviewerIds: ticket.reviewers?.map((r) => r.userId) ?? [],
+    labelIds: ticket.labels?.map((l) => l.id) ?? [],
+    // Clamped because the field is still validated (0-100) when it is
+    // hidden on a ticket with sub-tickets, and the backend does not bound
+    // the stored value -- an out-of-range one would block every save with
+    // no visible message.
+    percentage: Math.min(100, Math.max(0, ticket.percentage ?? 0)),
+    weight: ticket.weight ?? 1,
+    // A ticket from a cache older than the required rank may have none.
+    missionRank: ticket.missionRank ?? MissionRank.M,
+    dueDate: ticket.dueDate ? parseISO(ticket.dueDate) : null,
+    projectId: ticket.project?.id ?? undefined,
+    milestoneId: ticket.milestone?.id ?? TICKET_NO_MILESTONE_VALUE,
+    controlId: ticket.control?.id ?? TICKET_NO_CONTROL_VALUE,
+    vulnerabilityId: ticket.vulnerability?.id ?? TICKET_NO_VULNERABILITY_VALUE,
+    playbookId: ticket.playbookId ?? TICKET_NO_PLAYBOOK_VALUE,
+    parentId: ticket.parentTicketId ?? "none",
+    sprintId: toPlacementValue(ticket),
+    ...ticketDrillFormValues(ticket),
+  };
+}
+
+/**
+ * Lays a fresh detail under the form after the server refused a save because
+ * someone else changed the ticket since it loaded. The fields the user edited
+ * keep their values; every other field takes the server's, so the next save
+ * carries the new version and replaces only what the user changed, instead
+ * of writing the stale values back over the other change.
+ */
+export function reloadTicketFormAfterConflict(
+  form: UseFormReturn<TicketFormValues>,
+  fresh: TicketDetailResponse,
+): void {
+  form.reset(ticketEditFormValues(fresh), { keepDirtyValues: true });
 }
 
 /**
@@ -753,33 +804,7 @@ export function useTicketForm({
   // create-after-create stale-data bug.
   const formValues = useMemo<TicketFormValues>(() => {
     if (ticket && mode === "edit") {
-      return {
-        title: ticket.title ?? "",
-        description: ticket.description ?? "",
-        type: ticket.type,
-        priority: ticket.priority,
-        status: ticket.status,
-        assigneeIds: ticket.assignees?.map((a) => a.userId) ?? [],
-        reviewerIds: ticket.reviewers?.map((r) => r.userId) ?? [],
-        labelIds: ticket.labels?.map((l) => l.id) ?? [],
-        // Clamped because the field is still validated (0-100) when it is
-        // hidden on a ticket with sub-tickets, and the backend does not bound
-        // the stored value -- an out-of-range one would block every save with
-        // no visible message.
-        percentage: Math.min(100, Math.max(0, ticket.percentage ?? 0)),
-        weight: ticket.weight ?? 1,
-        // A ticket from a cache older than the required rank may have none.
-        missionRank: ticket.missionRank ?? MissionRank.M,
-        dueDate: ticket.dueDate ? parseISO(ticket.dueDate) : null,
-        projectId: ticket.project?.id ?? undefined,
-        milestoneId: ticket.milestone?.id ?? TICKET_NO_MILESTONE_VALUE,
-        controlId: ticket.control?.id ?? TICKET_NO_CONTROL_VALUE,
-        vulnerabilityId: ticket.vulnerability?.id ?? TICKET_NO_VULNERABILITY_VALUE,
-        playbookId: ticket.playbookId ?? TICKET_NO_PLAYBOOK_VALUE,
-        parentId: ticket.parentTicketId ?? "none",
-        sprintId: currentPlacement,
-        ...ticketDrillFormValues(ticket),
-      };
+      return ticketEditFormValues(ticket);
     }
     return {
       title: "",
@@ -808,7 +833,7 @@ export function useTicketForm({
       sprintId: sprintId ?? TICKET_BACKLOG_SPRINT_VALUE,
       ...EMPTY_TICKET_DRILL_FORM_VALUES,
     };
-  }, [ticket, mode, kind, initialStatus, activeParentId, currentPlacement, sprintId]);
+  }, [ticket, mode, kind, initialStatus, activeParentId, sprintId]);
 
   // Note: we intentionally do NOT pass `values: formValues` to useForm.
   // RHF's `values` prop is gated by an internal deep-equality check
@@ -1269,6 +1294,9 @@ export function useTicketForm({
     // resyncs. The save shows one result toast itself, and resyncs once in
     // the `finally` below if it sent any ticket request.
     let sentTicketRequest = false;
+    // The board the full update went to, so a refusal for an outdated
+    // version can read the ticket back from there.
+    let updatedOnBoardId: string | null = null;
     try {
       if (mode === "create") {
         // ── Attachment pre-flight ──────────────────────────────────
@@ -1763,6 +1791,7 @@ export function useTicketForm({
           baseDetail = ticket;
         }
         sentTicketRequest = true;
+        updatedOnBoardId = savedBoardId;
         const updateResponse = await updateTicketMutation.mutateAsync({
           boardId: savedBoardId,
           ticketId: activeTicketId,
@@ -1906,6 +1935,19 @@ export function useTicketForm({
       // playbook, also marks the field here, so the user sees what to fix. A
       // drill names its playbook in the drill section, an incident in its own field.
       devError("Failed to save ticket:", error);
+      // Someone else saved the ticket after it loaded. `useUpdateTicket` has
+      // toasted that it is reloaded; the form takes the fresh detail under the
+      // user's own edits, so saving again does not overwrite the other change.
+      if (updatedOnBoardId && activeTicketId && isApiError(error, TICKET_VERSION_OUTDATED_CODE)) {
+        try {
+          const fresh = await fetchTicketDetail(updatedOnBoardId, activeTicketId);
+          reloadTicketFormAfterConflict(form, fresh);
+          prevDescriptionRef.current = fresh.description ?? "";
+        } catch (reloadError) {
+          devError("Reloading the ticket after a version conflict failed:", reloadError);
+          toast.error(t("kazan.tickets.messages.ticketLoadFailed"));
+        }
+      }
       if (mode === "create" && isMissionRankRejected(error)) {
         form.setError("missionRank", { message: "ticket.fields.missionRankRequired" }, { shouldFocus: true });
       }
