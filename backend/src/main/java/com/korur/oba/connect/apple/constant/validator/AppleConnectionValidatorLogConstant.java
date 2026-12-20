@@ -17,4 +17,13 @@ public final class AppleConnectionValidatorLogConstant {
             "Apple connection not deleted, Macs of the organization are still enrolled: connectionId={}";
     public static final String MDM_VENDOR_NOT_CONFIGURED =
             "APNs request refused, the MDM vendor certificate and key are not configured";
+    public static final String APNS_REQUEST_MISSING =
+            "APNs certificate refused, no APNs request is waiting: connectionId={}";
+    public static final String CERTIFICATE_FILE_MISSING = "APNs certificate refused, the file part is missing or empty";
+    public static final String CERTIFICATE_FILE_TOO_LARGE =
+            "APNs certificate refused, the file is too large: sizeBytes={}, limitBytes={}";
+    public static final String APNS_TOPIC_MISSING =
+            "APNs certificate refused, its subject names no com.apple.mgmt. topic";
+    public static final String APNS_TOPIC_CHANGED =
+            "APNs certificate refused, its topic differs from the stored one: connectionId={}, stored={}, uploaded={}";
 }

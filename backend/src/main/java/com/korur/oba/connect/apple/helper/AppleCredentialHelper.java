@@ -5,17 +5,24 @@ import org.springframework.stereotype.Component;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import org.bouncycastle.asn1.ASN1Encodable;
+import org.bouncycastle.asn1.ASN1String;
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
+import org.bouncycastle.asn1.x500.RDN;
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.asn1.x500.style.BCStyle;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.openssl.PEMKeyPair;
 import org.bouncycastle.openssl.PEMParser;
+import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
 
 // 3. Java SDK
 import java.io.IOException;
 import java.io.StringReader;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.PrivateKey;
@@ -129,6 +136,54 @@ public class AppleCredentialHelper {
         appleCredentialValidator.ensureKeyMatchesCertificate(keyMatches, source, keyLabel, certificateLabel);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleCredentialHelperLogConstant.KEY_MATCH_CHECKED,
                 keyLabel, certificateLabel);
+    }
+
+    /**
+     * Writes a certificate alone as PEM, the form a connection stores, so whatever else an uploaded file
+     * held (a chain, a key, attributes) is never stored with it.
+     *
+     * @param source      where the certificate comes from
+     * @param label       what the certificate is, such as "APNs certificate"
+     * @param certificate the certificate
+     * @return the certificate as PEM
+     */
+    public String writeCertificatePem(AppleCredentialSource source, String label, X509Certificate certificate) {
+        String pem = encodeCertificatePem(certificate);
+        appleCredentialValidator.ensureCredentialRead(pem, source, label,
+                ExceptionDomainAppleError.API_APPLE_CERTIFICATE_UNREADABLE);
+        return pem;
+    }
+
+    /**
+     * Reads the UID attribute of a certificate's subject, where an MDM push certificate names its topic.
+     *
+     * @param certificate the certificate
+     * @return the first subject UID as text, or null when the subject has none or it is not a string
+     */
+    public String findSubjectUid(X509Certificate certificate) {
+        X500Name subject = X500Name.getInstance(certificate.getSubjectX500Principal().getEncoded());
+        RDN[] uids = subject.getRDNs(BCStyle.UID);
+        if (uids.length == 0) {
+            return null;
+        }
+        // The raw string value, never the escaped form of a printed distinguished name.
+        ASN1Encodable uid = uids[0].getFirst().getValue();
+        if (uid instanceof ASN1String text) {
+            return text.getString();
+        }
+        return null;
+    }
+
+    private String encodeCertificatePem(X509Certificate certificate) {
+        StringWriter text = new StringWriter();
+        try (JcaPEMWriter writer = new JcaPEMWriter(text)) {
+            writer.writeObject(certificate);
+        } catch (IOException | RuntimeException exception) {
+            // rule-10-no-op -- reason: null makes the caller's validator refuse the certificate by its label;
+            // the encoder's message may quote the value, so it is not kept.
+            return null;
+        }
+        return text.toString();
     }
 
     private String decodePem(String value) {

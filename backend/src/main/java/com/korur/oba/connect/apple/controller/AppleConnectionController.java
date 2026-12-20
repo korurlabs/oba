@@ -9,9 +9,12 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.Operation;
@@ -280,5 +283,45 @@ public class AppleConnectionController {
                 .contentLength(content.length)
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .body(content);
+    }
+
+    /**
+     * Stores the push certificate Apple issued for the pending request.
+     */
+    @PutMapping(value = AppleConnectionConstant.APNS_CERTIFICATE_PATH, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Upload the push certificate", description = "Takes the PEM downloaded from "
+            + "identity.apple.com in the file part (at most 64 KiB), checks it belongs to the pending push key and "
+            + "keeps the connection's topic, then makes it the active push certificate; organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, "
+                    + "missing or empty file part (GEN_VAL_001), unreadable certificate (APL_API_002), "
+                    + "certificate of another key (APL_API_004), another topic than the connection's "
+                    + "(APL_API_006) or no MDM push topic (APL_API_007)"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Connection not found or of another organization "
+                    + "(APL_NOT_001)"),
+            @ApiResponse(responseCode = "409", description = "No push certificate request is waiting "
+                    + "(APL_STA_004)"),
+            @ApiResponse(responseCode = "413", description = "File above 64 KiB (GEN_API_008)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<AppleConnectionResponse>> uploadApnsCertificate(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID connectionId,
+            @RequestPart(ApnsConstant.PART_FILE) MultipartFile file) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                AppleConnectionControllerLogConstant.APNS_CERTIFICATE_REQUEST, connectionId);
+
+        AppleConnectionResponse response = appleConnectionService.uploadApnsCertificate(user, organizationId,
+                connectionId, file);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                AppleConnectionControllerLogConstant.APNS_CERTIFICATE_COMPLETED, connectionId);
+
+        return ResponseUtil.ok(AppleConnectionControllerResponseConstant.RESPONSE_APNS_CERTIFICATE_UPLOADED, response);
     }
 }

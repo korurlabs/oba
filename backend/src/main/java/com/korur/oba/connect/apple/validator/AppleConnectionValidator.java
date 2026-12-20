@@ -1,23 +1,32 @@
 package com.korur.oba.connect.apple.validator;
 
 // 1. Framework-level
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.constant.ApnsConstant;
 import com.korur.oba.connect.apple.constant.validator.AppleConnectionValidatorLogConstant;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
+import com.korur.oba.dojo.exception.enums.ExceptionApiError;
+import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
+import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -26,8 +35,9 @@ import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 /**
  * Purpose:
  * Checks the rules of an organization's Apple connection that a request annotation cannot express: the
- * connection's organization, one connection per organization, no enrolled Mac before a delete, and a
- * configured vendor identity before a push certificate request.
+ * connection's organization, one connection per organization, no enrolled Mac before a delete, and the
+ * push certificate steps: a configured vendor identity, a waiting request, an uploaded file within its
+ * limit and a push topic that never changes.
  *
  * Bigger picture:
  * Each refusal logs why with the ids and throws, so the services call these methods first and never
@@ -144,6 +154,92 @@ public class AppleConnectionValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     AppleConnectionValidatorLogConstant.MDM_VENDOR_NOT_CONFIGURED);
             throw new ConflictException(ExceptionDomainAppleError.STA_APPLE_MDM_VENDOR_NOT_CONFIGURED);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures a push certificate request of the connection is waiting for its certificate.
+     *
+     * Bigger picture:
+     * A push certificate is accepted only for the key of the latest request, so an upload with no request
+     * waiting has no key to belong to.
+     *
+     * @param connection the connection
+     * @throws ConflictException STA_APPLE_APNS_REQUEST_MISSING if no request is waiting
+     */
+    public void ensureApnsRequestPending(AppleConnection connection) {
+        if (connection.getApnsPendingKeyEncrypted() == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AppleConnectionValidatorLogConstant.APNS_REQUEST_MISSING, connection.getId());
+            throw new ConflictException(ExceptionDomainAppleError.STA_APPLE_APNS_REQUEST_MISSING);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures the uploaded push certificate file is present, not empty and within its size limit.
+     *
+     * Bigger picture:
+     * A push certificate PEM is about 2 KB, so the limit is far below the default multipart limit; the
+     * file is read into memory only after this check. Neither the content nor the file name is logged.
+     *
+     * @param file the uploaded file part
+     * @throws ValidationException  when the part is missing or empty
+     * @throws ApplicationException 413 FILE_TOO_LARGE when the file is above the limit
+     */
+    public void ensureCertificateUploadable(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AppleConnectionValidatorLogConstant.CERTIFICATE_FILE_MISSING);
+            throw new ValidationException(ExceptionValidationError.VALIDATION,
+                    Map.of(ApnsConstant.PART_FILE, ApnsConstant.FILE_REQUIRED_MESSAGE));
+        }
+        if (file.getSize() > ApnsConstant.CERTIFICATE_UPLOAD_MAX_BYTES) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AppleConnectionValidatorLogConstant.CERTIFICATE_FILE_TOO_LARGE, file.getSize(),
+                    ApnsConstant.CERTIFICATE_UPLOAD_MAX_BYTES);
+            throw new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionApiError.FILE_TOO_LARGE,
+                    Map.of(ApnsConstant.FIELD_LIMIT_BYTES, ApnsConstant.CERTIFICATE_UPLOAD_MAX_BYTES));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures the push certificate names an MDM push topic.
+     *
+     * Bigger picture:
+     * Apple's MDM push certificates carry the topic in the subject UID, starting with com.apple.mgmt.; any
+     * other certificate, even one of the right key, cannot push to a Mac.
+     *
+     * @param topic the subject UID of the uploaded certificate, or null when it has none
+     * @throws BadRequestException API_APPLE_APNS_TOPIC_MISSING if it is no MDM push topic
+     */
+    public void ensureApnsTopic(String topic) {
+        if (topic == null || !topic.startsWith(ApnsConstant.TOPIC_PREFIX)
+                || topic.length() == ApnsConstant.TOPIC_PREFIX.length()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleConnectionValidatorLogConstant.APNS_TOPIC_MISSING);
+            throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_APNS_TOPIC_MISSING);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures a renewed push certificate keeps the connection's topic.
+     *
+     * Bigger picture:
+     * Every enrolled Mac is bound to the topic it enrolled with; a certificate of another topic comes from
+     * another Apple Account and would silently stop every push. The first certificate sets the topic.
+     *
+     * @param connection the connection
+     * @param topic      the topic of the uploaded certificate
+     * @throws BadRequestException API_APPLE_APNS_TOPIC_CHANGED if a stored topic differs
+     */
+    public void ensureApnsTopicUnchanged(AppleConnection connection, String topic) {
+        if (connection.getApnsTopic() != null && !connection.getApnsTopic().equals(topic)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleConnectionValidatorLogConstant.APNS_TOPIC_CHANGED,
+                    connection.getId(), connection.getApnsTopic(), topic);
+            throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_APNS_TOPIC_CHANGED);
         }
     }
 }

@@ -6,23 +6,30 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
+import org.springframework.web.multipart.MultipartFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -32,6 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // 3. Java SDK
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -44,6 +52,7 @@ import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.connect.apple.service.AppleConnectionService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler;
+import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -135,7 +144,7 @@ class AppleConnectionControllerUnitTest {
             assertThat(access.value()).as(method.getName()).isEqualTo(OrganizationMemberRole.ADMIN);
             handlers++;
         }
-        assertThat(handlers).isEqualTo(6);
+        assertThat(handlers).isEqualTo(7);
     }
 
     @Nested
@@ -323,6 +332,45 @@ class AppleConnectionControllerUnitTest {
                             .header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.error.code").value("APL_STA_003"));
+        }
+    }
+
+    @Nested
+    @DisplayName("uploadApnsCertificate")
+    class UploadApnsCertificate {
+
+        private final MockMultipartFile file = new MockMultipartFile("file", "push.pem", "application/x-pem-file",
+                "push-certificate".getBytes(StandardCharsets.UTF_8));
+
+        @Test
+        @DisplayName("The file part is handed to the service and the connection is answered")
+        void upload_answersConnection() throws Exception {
+            // Arrange
+            ArgumentCaptor<MultipartFile> uploaded =
+                    ArgumentCaptor.forClass(MultipartFile.class);
+            when(appleConnectionService.uploadApnsCertificate(eq(user), eq(organizationId), eq(connectionId),
+                    uploaded.capture())).thenReturn(aResponse());
+
+            // Act and Assert: 200 with the connection.
+            mockMvc.perform(multipart(HttpMethod.PUT, PATH + "/" + connectionId + "/apns-certificate").file(file)
+                            .header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id").value(connectionId.toString()));
+            assertThat(uploaded.getValue().getBytes()).isEqualTo(file.getBytes());
+        }
+
+        @Test
+        @DisplayName("A certificate of another topic answers 400 APL_API_006")
+        void otherTopic_answersBadRequest() throws Exception {
+            // Arrange
+            when(appleConnectionService.uploadApnsCertificate(eq(user), eq(organizationId), eq(connectionId),
+                    any())).thenThrow(new BadRequestException(ExceptionDomainAppleError.API_APPLE_APNS_TOPIC_CHANGED));
+
+            // Act and Assert
+            mockMvc.perform(multipart(HttpMethod.PUT, PATH + "/" + connectionId + "/apns-certificate").file(file)
+                            .header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("APL_API_006"));
         }
     }
 }

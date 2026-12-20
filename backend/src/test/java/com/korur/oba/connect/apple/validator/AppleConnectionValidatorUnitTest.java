@@ -1,6 +1,8 @@
 package com.korur.oba.connect.apple.validator;
 
 // 1. Framework-level
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockMultipartFile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -27,16 +29,19 @@ import com.korur.oba.connect.apple.fixture.AppleCredentialTestData;
 import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
+import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 
 /**
  * Purpose:
  * Pins the rules of an organization's Apple connection: another organization's connection reads as
- * missing, an organization has one connection, an enrolled Mac blocks the delete, and a push request needs
- * the vendor pair.
+ * missing, an organization has one connection, an enrolled Mac blocks the delete, and the push steps need
+ * the vendor pair, a waiting request, a small file and an unchanged MDM push topic.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -222,6 +227,126 @@ class AppleConnectionValidatorUnitTest {
 
             // Act and Assert
             assertThatCode(configured::ensureMdmVendorConfigured).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureApnsRequestPending")
+    class EnsureApnsRequestPending {
+
+        @Test
+        @DisplayName("A connection with no waiting request answers APL_STA_004")
+        void noPendingKey_isConflict() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureApnsRequestPending(aConnection()))
+                    .isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.STA_APPLE_APNS_REQUEST_MISSING.getCode());
+        }
+
+        @Test
+        @DisplayName("A connection with a waiting request passes")
+        void pendingKey_passes() {
+            // Arrange
+            AppleConnection connection = aConnection();
+            connection.setApnsPendingKeyEncrypted("encrypted:pending");
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensureApnsRequestPending(connection)).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureCertificateUploadable")
+    class EnsureCertificateUploadable {
+
+        private MockMultipartFile aFileOf(int bytes) {
+            return new MockMultipartFile("file", "push.pem", "application/x-pem-file", new byte[bytes]);
+        }
+
+        @Test
+        @DisplayName("A missing file part is a validation error")
+        void missingFile_isValidationError() {
+            assertThatThrownBy(() -> validator.ensureCertificateUploadable(null))
+                    .isInstanceOf(ValidationException.class);
+        }
+
+        @Test
+        @DisplayName("An empty file is a validation error")
+        void emptyFile_isValidationError() {
+            assertThatThrownBy(() -> validator.ensureCertificateUploadable(aFileOf(0)))
+                    .isInstanceOf(ValidationException.class);
+        }
+
+        @Test
+        @DisplayName("A file of exactly 64 KiB passes")
+        void fileAtLimit_passes() {
+            assertThatCode(() -> validator.ensureCertificateUploadable(aFileOf(64 * 1024)))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A file one byte above 64 KiB answers 413")
+        void fileAboveLimit_isTooLarge() {
+            assertThatThrownBy(() -> validator.ensureCertificateUploadable(aFileOf(64 * 1024 + 1)))
+                    .isInstanceOf(ApplicationException.class)
+                    .hasFieldOrPropertyWithValue("statusCode", HttpStatus.PAYLOAD_TOO_LARGE);
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureApnsTopic")
+    class EnsureApnsTopic {
+
+        @Test
+        @DisplayName("An MDM push topic passes")
+        void mdmTopic_passes() {
+            assertThatCode(() -> validator.ensureApnsTopic("com.apple.mgmt.External.0f3c"))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("No topic, another kind of topic or the bare prefix answers APL_API_007")
+        void otherTopics_areRefused() {
+            assertThatThrownBy(() -> validator.ensureApnsTopic(null))
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.API_APPLE_APNS_TOPIC_MISSING.getCode());
+            assertThatThrownBy(() -> validator.ensureApnsTopic("com.example.app"))
+                    .isInstanceOf(BadRequestException.class);
+            assertThatThrownBy(() -> validator.ensureApnsTopic("com.apple.mgmt."))
+                    .isInstanceOf(BadRequestException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureApnsTopicUnchanged")
+    class EnsureApnsTopicUnchanged {
+
+        @Test
+        @DisplayName("The first certificate sets the topic")
+        void noStoredTopic_passes() {
+            assertThatCode(() -> validator.ensureApnsTopicUnchanged(aConnection(), "com.apple.mgmt.External.a"))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A renewal with the stored topic passes")
+        void sameTopic_passes() {
+            AppleConnection connection = aConnection();
+            connection.setApnsTopic("com.apple.mgmt.External.a");
+            assertThatCode(() -> validator.ensureApnsTopicUnchanged(connection, "com.apple.mgmt.External.a"))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("Another topic answers APL_API_006")
+        void otherTopic_isRefused() {
+            AppleConnection connection = aConnection();
+            connection.setApnsTopic("com.apple.mgmt.External.a");
+            assertThatThrownBy(() -> validator.ensureApnsTopicUnchanged(connection, "com.apple.mgmt.External.b"))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.API_APPLE_APNS_TOPIC_CHANGED.getCode());
         }
     }
 }
