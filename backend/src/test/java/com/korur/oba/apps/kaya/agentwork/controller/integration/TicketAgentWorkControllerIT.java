@@ -343,7 +343,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     @Test
     void startPlanRun_ticketNotInTodo_answers409AndQueuesNothing() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
-        assertEquals(200, updateTicket(ticketId, "{\"status\":\"IN_PROGRESS\"}").getResponse().getStatus());
+        assertEquals(200, updateTicketStatus(ticketId, "IN_PROGRESS").getResponse().getStatus());
 
         mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/start"), ownerJwt(tenant),
                         "{\"agentUserId\":\"" + agentId + "\"}"))

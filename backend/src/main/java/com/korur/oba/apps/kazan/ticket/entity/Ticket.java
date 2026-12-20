@@ -15,6 +15,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 // 2. Third-party
 import lombok.AllArgsConstructor;
@@ -126,6 +127,14 @@ public class Ticket extends SoftDeleteBaseEntity {
      */
     @Column(name = "completed_at", nullable = true)
     private Instant completedAt;
+
+    /**
+     * Optimistic locking counter, bumped by every write of the ticket. A full update names the version it read,
+     * so a client that edits an older version is refused instead of overwriting a newer change.
+     */
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
 
     // -------------Enums-----------//
 

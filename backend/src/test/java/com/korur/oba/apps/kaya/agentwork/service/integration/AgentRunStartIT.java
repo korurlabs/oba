@@ -213,7 +213,7 @@ class AgentRunStartIT extends AbstractAgentRunIT {
                     "SELECT id FROM kazan.tickets WHERE id = ?::uuid FOR UPDATE", ticketId), false);
             Future<AgentRun> start = executor.submit(
                     () -> agentRunService.start(agent, UUID.fromString(runId), "session-locks", null, null));
-            Future<MvcResult> moveToDone = executor.submit(() -> updateTicket(ticketId, "{\"status\":\"DONE\"}"));
+            Future<MvcResult> moveToDone = executor.submit(() -> updateTicketStatus(ticketId, "DONE"));
             awaitBlockedSessions(2);
             ticketRow.end();
             startOutcome = outcomeOf(start);

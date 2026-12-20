@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.support.TicketFullPutBody;
 import com.korur.oba.shrine.agent.support.AbstractAgentIT;
 
 /**
@@ -72,9 +73,12 @@ class TicketIncidentPlaybookIT extends AbstractAgentIT {
                 .andReturn(), "$.data.id");
     }
 
-    private ResultActions putTicket(String ticketId, String body) throws Exception {
-        return mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId), ownerJwt(tenant),
-                body));
+    /** Reads the ticket, sends every field back with the given request fields replaced, and answers the update. */
+    private ResultActions putTicket(String ticketId, String changes) throws Exception {
+        String path = "/kazan/boards/" + boardId + "/tickets/" + ticketId;
+        String stored = mockMvc.perform(in(tenant, get(path), ownerJwt(tenant), null))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return mockMvc.perform(in(tenant, put(path), ownerJwt(tenant), TicketFullPutBody.of(stored, changes)));
     }
 
     private ResultActions getTicket(String ticketId) throws Exception {

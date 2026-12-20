@@ -98,7 +98,7 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         try {
             Holder ticketRow = hold(executor, () -> jdbcTemplate.queryForList(
                     "SELECT id FROM kazan.tickets WHERE id = ?::uuid FOR UPDATE", ticketId), false);
-            Future<MvcResult> moveToDone = executor.submit(() -> updateTicket(ticketId, "{\"status\":\"DONE\"}"));
+            Future<MvcResult> moveToDone = executor.submit(() -> updateTicketStatus(ticketId, "DONE"));
             awaitBlockedSessions(1);
             Future<Integer> sweep = executor.submit(() -> agentRunSweepService.endOverdueRuns());
             awaitBlockedSessions(2);

@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 // 4. Internal
@@ -165,6 +166,46 @@ public class TicketDrillValidator {
                 drill.playbookId(), organizationId);
         throw new ValidationException(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND,
                 Map.of(TicketConstant.FIELD_PLAYBOOK_ID, drill.playbookId()));
+    }
+
+    /**
+     * Refuses a runbook an update names in place of the stored one when it is no live runbook of the organization.
+     *
+     * A full update sends the drill details back every time, so the runbook the ticket already follows stays
+     * without a check, also once it is no longer live.
+     *
+     * @param organizationId the organization of the ticket
+     * @param drill          the drill details the update sends; null, or without a runbook, needs no check
+     * @param storedDrill    the drill details stored on the ticket; null when it has none
+     * @throws ValidationException 422 KAZ_VAL_081 naming the runbook ID
+     */
+    public void ensureChangedRunbookUsable(UUID organizationId, TicketDrillRequest drill, TicketDrill storedDrill) {
+        // The update keeps the runbook the ticket already follows.
+        if (drill != null && storedDrill != null && Objects.equals(drill.runbookId(), storedDrill.getRunbookId())) {
+            return;
+        }
+        ensureRunbookUsable(organizationId, drill);
+    }
+
+    /**
+     * Refuses a playbook an update names in place of the stored one when it is no live playbook of the
+     * organization.
+     *
+     * A full update sends the drill details back every time, so the playbook the drill already works stays
+     * without a check, also once it is no longer live.
+     *
+     * @param organizationId the organization of the ticket
+     * @param drill          the drill details the update sends; null, or without a playbook, needs no check
+     * @param storedDrill    the drill details stored on the ticket; null when it has none
+     * @throws ValidationException 422 KAZ_VAL_095 naming the playbook ID
+     */
+    public void ensureChangedPlaybookUsable(UUID organizationId, TicketDrillRequest drill, TicketDrill storedDrill) {
+        // The update keeps the playbook the drill already works.
+        if (drill != null && storedDrill != null
+                && Objects.equals(drill.playbookId(), storedDrill.getPlaybookId())) {
+            return;
+        }
+        ensurePlaybookUsable(organizationId, drill);
     }
 
     /**

@@ -34,6 +34,7 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketStatusUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketBulkMoveResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
@@ -235,6 +236,45 @@ public class TicketController {
 
         // Return a 200 OK response with updated payload.
         return ResponseUtil.ok(TicketControllerResponseConstant.RESPONSE_TICKET_UPDATED, response);
+    }
+
+    /**
+     * Changes only a ticket's status, for a drag on the board or a sub-ticket checkbox. It carries no version, so
+     * it never fails on an unrelated edit saved meanwhile.
+     */
+    @PutMapping("/{ticketId}/status")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Update ticket status", description = "Changes only the status; no version, like a move")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Board role too low (KAZ_SEC_002), GUEST role in the "
+                    + "organization (ORG_SEC_003), not a member of it, or membership or organization "
+                    + "disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005); AGT_SEC_002: the caller is an agent that "
+                    + "sets DONE"),
+            @ApiResponse(responseCode = "404", description = "Board not found or of another organization, or "
+                    + "the caller is not a member of it, or ticket not found (KAZ_NOT_001, KAZ_NOT_002, "
+                    + "KAZ_NOT_004)"),
+            @ApiResponse(responseCode = "422", description = "Missing status (GEN_VAL_001), a top-level backlog "
+                    + "ticket that is not TODO, or an incident closed without its RCA and lessons learned"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<TicketDetailResponse>> updateTicketStatus(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID boardId,
+            @PathVariable UUID ticketId,
+            @RequestBody @Valid TicketStatusUpdateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                TicketControllerLogConstant.TICKET_STATUS_UPDATE_REQUEST);
+
+        TicketDetailResponse response = ticketService.updateTicketStatus(user, organizationId, boardId, ticketId,
+                request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                TicketControllerLogConstant.TICKET_STATUS_UPDATE_COMPLETED);
+
+        return ResponseUtil.ok(TicketControllerResponseConstant.RESPONSE_TICKET_STATUS_UPDATED, response);
     }
 
     /**

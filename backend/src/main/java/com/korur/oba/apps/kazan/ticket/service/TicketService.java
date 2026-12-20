@@ -17,6 +17,7 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketBulkMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketStatusUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketBulkMoveResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
@@ -45,6 +46,16 @@ public interface TicketService {
      *         sets DONE, changes the title or description, or assigns another agent
      */
     TicketDetailResponse updateTicket(User user, UUID organizationId, UUID boardId, UUID ticketId, TicketUpdateRequest request);
+
+    /**
+     * Changes only a ticket's status, for a drag on the board or a sub-ticket checkbox. It carries no version, like
+     * a move, so it never fails on an unrelated edit saved meanwhile. The status rules of a full update apply: an
+     * agent may not set DONE, a top-level backlog ticket stays TODO and an incident closes only with its review.
+     *
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when an agent sets DONE
+     */
+    TicketDetailResponse updateTicketStatus(User user, UUID organizationId, UUID boardId, UUID ticketId,
+            TicketStatusUpdateRequest request);
 
     /**
      * Deletes a ticket.

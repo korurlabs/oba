@@ -107,8 +107,8 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
     }
 
     private void moveAsOwner(String ticketId, String ticketStatus) throws Exception {
-        mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId), ownerJwt(tenant),
-                        "{\"status\":\"" + ticketStatus + "\"}"))
+        mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId + "/status"),
+                        ownerJwt(tenant), "{\"status\":\"" + ticketStatus + "\"}"))
                 .andExpect(status().is2xxSuccessful());
     }
 

@@ -71,6 +71,7 @@ import com.korur.oba.apps.kazan.ticket.specification.TicketSpecification;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.connect.azure.service.BlobUrlRewriter;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -705,6 +706,7 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
                     new TicketStatusNormalizer(loggingService),
                     new TicketTypeNormalizer(loggingService),
                     mock(UserQueryService.class),
+                    mock(BlobUrlRewriter.class),
                     loggingService,
                     entityManager,
                     mock(ApplicationEventPublisher.class));

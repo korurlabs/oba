@@ -16,6 +16,7 @@ import org.springframework.context.ApplicationEventPublisher;
 // 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
@@ -82,6 +83,7 @@ import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.connect.azure.service.BlobUrlRewriter;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -163,6 +165,7 @@ class TicketServiceImplUnitAgentTest {
                 new TicketStatusNormalizer(loggingService),
                 new TicketTypeNormalizer(loggingService),
                 userQueryService,
+                mock(BlobUrlRewriter.class, returnsFirstArg()),
                 loggingService,
                 mock(EntityManager.class),
                 applicationEventPublisher);
@@ -419,7 +422,6 @@ class TicketServiceImplUnitAgentTest {
         User kept = user(UserKind.HUMAN);
         ticket.getAssignees().add(TicketAssignee.builder()
                 .ticket(ticket).user(kept).build());
-        when(userQueryService.getUserEntityById(kept.getId())).thenReturn(kept);
         when(userQueryService.getUserEntityById(agent.getId())).thenReturn(agent);
 
         ticketService.updateTicket(person, organizationId, boardId, ticket.getId(),

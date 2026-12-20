@@ -493,4 +493,126 @@ class TicketDrillValidatorUnitTest {
             verifyNoInteractions(playbookQueryService);
         }
     }
+
+    @Nested
+    @DisplayName("Checking the runbook an update changes")
+    class EnsureChangedRunbookUsable {
+
+        @Test
+        @DisplayName("The stored runbook sent back is not checked, also when it is no longer live")
+        void sameRunbook_readsNoRunbook() {
+            // Arrange: the update sends the runbook the drill already follows.
+            TicketDrillRequest drill = procedureTest();
+            TicketDrill stored = TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST)
+                    .runbookId(drill.runbookId()).build();
+
+            // Act
+            ticketDrillValidator.ensureChangedRunbookUsable(organizationId, drill, stored);
+
+            // Assert
+            verifyNoInteractions(runbookQueryService);
+        }
+
+        @Test
+        @DisplayName("Another runbook than the stored one is checked and refused when it is not live")
+        void otherRunbookNotLive_throwsRunbookNotFound() {
+            // Arrange: the drill follows one runbook and the update names another that is not live.
+            TicketDrillRequest drill = procedureTest();
+            TicketDrill stored = TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST)
+                    .runbookId(UUID.randomUUID()).build();
+            when(runbookQueryService.getKeysByIds(organizationId, List.of(drill.runbookId()))).thenReturn(Map.of());
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureChangedRunbookUsable(organizationId, drill, stored))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.VAL_RUNBOOK_NOT_FOUND.getCode()));
+        }
+
+        @Test
+        @DisplayName("A ticket that stores no drill yet has its runbook checked")
+        void noStoredDrill_checksTheRunbook() {
+            // Arrange: no stored drill, and the runbook is live.
+            TicketDrillRequest drill = procedureTest();
+            when(runbookQueryService.getKeysByIds(organizationId, List.of(drill.runbookId())))
+                    .thenReturn(Map.of(drill.runbookId(), "KRBK-01"));
+
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensureChangedRunbookUsable(organizationId, drill, null))
+                    .doesNotThrowAnyException();
+            verify(runbookQueryService).getKeysByIds(organizationId, List.of(drill.runbookId()));
+        }
+
+        @Test
+        @DisplayName("An update without drill details reads no runbook")
+        void noDrill_readsNoRunbook() {
+            // Act
+            ticketDrillValidator.ensureChangedRunbookUsable(organizationId, null,
+                    TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(UUID.randomUUID()).build());
+
+            // Assert
+            verifyNoInteractions(runbookQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking the playbook an update changes")
+    class EnsureChangedPlaybookUsable {
+
+        @Test
+        @DisplayName("The stored playbook sent back is not checked, also when it is no longer live")
+        void samePlaybook_readsNoPlaybook() {
+            // Arrange: the update sends the playbook the drill already works.
+            UUID playbookId = UUID.randomUUID();
+            TicketDrill stored = TicketDrill.builder().type(TicketDrillType.RESPONSE_EXERCISE)
+                    .playbookId(playbookId).build();
+
+            // Act
+            ticketDrillValidator.ensureChangedPlaybookUsable(organizationId, responseExercise(playbookId), stored);
+
+            // Assert
+            verifyNoInteractions(playbookQueryService);
+        }
+
+        @Test
+        @DisplayName("Another playbook than the stored one is checked and refused when it is not live")
+        void otherPlaybookNotLive_throwsPlaybookNotFound() {
+            // Arrange: the drill works one playbook and the update names another that is not live.
+            UUID playbookId = UUID.randomUUID();
+            TicketDrill stored = TicketDrill.builder().type(TicketDrillType.RESPONSE_EXERCISE)
+                    .playbookId(UUID.randomUUID()).build();
+            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId))).thenReturn(Map.of());
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketDrillValidator.ensureChangedPlaybookUsable(organizationId,
+                    responseExercise(playbookId), stored))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.VAL_PLAYBOOK_NOT_FOUND.getCode()));
+        }
+
+        @Test
+        @DisplayName("A ticket that stores no drill yet has its playbook checked")
+        void noStoredDrill_checksThePlaybook() {
+            // Arrange: no stored drill, and the playbook is live.
+            UUID playbookId = UUID.randomUUID();
+            when(playbookQueryService.getKeysByIds(organizationId, List.of(playbookId)))
+                    .thenReturn(Map.of(playbookId, "KPBK-01"));
+
+            // Act and Assert
+            assertThatCode(() -> ticketDrillValidator.ensureChangedPlaybookUsable(organizationId,
+                    responseExercise(playbookId), null)).doesNotThrowAnyException();
+            verify(playbookQueryService).getKeysByIds(organizationId, List.of(playbookId));
+        }
+
+        @Test
+        @DisplayName("An update without drill details reads no playbook")
+        void noDrill_readsNoPlaybook() {
+            // Act
+            ticketDrillValidator.ensureChangedPlaybookUsable(organizationId, null,
+                    TicketDrill.builder().type(TicketDrillType.RESPONSE_EXERCISE).playbookId(UUID.randomUUID())
+                            .build());
+
+            // Assert
+            verifyNoInteractions(playbookQueryService);
+        }
+    }
 }

@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.support.TicketFullPutBody;
 import com.korur.oba.connect.routine.anthropic.client.AnthropicRoutineClient;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
@@ -113,9 +114,12 @@ class TicketDrillIT extends AbstractAgentIT {
                 "$.data.id");
     }
 
-    private ResultActions putTicket(String ticketId, String body) throws Exception {
-        return mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId), ownerJwt(tenant),
-                body));
+    /** Reads the ticket, sends every field back with the given request fields replaced, and answers the update. */
+    private ResultActions putTicket(String ticketId, String changes) throws Exception {
+        String path = "/kazan/boards/" + boardId + "/tickets/" + ticketId;
+        String stored = mockMvc.perform(in(tenant, get(path), ownerJwt(tenant), null))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return mockMvc.perform(in(tenant, put(path), ownerJwt(tenant), TicketFullPutBody.of(stored, changes)));
     }
 
     private long fiveExperimentFieldsNull(String ticketId) {
@@ -250,9 +254,7 @@ class TicketDrillIT extends AbstractAgentIT {
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
 
         // Act: the owner sends the experiment as the new drill details.
-        mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId), ownerJwt(tenant),
-                        "{\"drill\":" + CHAOS_DRILL + "}"))
-                .andExpect(status().is2xxSuccessful());
+        putTicket(ticketId, "{\"drill\":" + CHAOS_DRILL + "}").andExpect(status().is2xxSuccessful());
 
         // Assert: the runbook and the old interval are gone; the experiment and the control are stored.
         assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid "
@@ -376,8 +378,8 @@ class TicketDrillIT extends AbstractAgentIT {
     }
 
     @Test
-    @DisplayName("An update without drill keeps the stored experiment fields")
-    void updateWithoutDrill_keepsTheExperimentFields() throws Exception {
+    @DisplayName("An update that sends the drill back unchanged keeps the stored experiment fields")
+    void updateWithDrillSentBack_keepsTheExperimentFields() throws Exception {
         // Arrange
         String ticketId = createdChaosTicket();
 
@@ -556,13 +558,13 @@ class TicketDrillIT extends AbstractAgentIT {
 
     @Test
     @DisplayName("An update that sends the chaos drill without its playbook drops the playbook, and an update "
-            + "without drill keeps it")
-    void updateChaosWithPlaybook_withoutPlaybookDropsIt_withoutDrillKeepsIt() throws Exception {
+            + "that sends the drill back keeps it")
+    void updateChaosWithPlaybook_withoutPlaybookDropsIt_drillSentBackKeepsIt() throws Exception {
         // Arrange
         String ticketId = read(postDrill(drillBody(chaosUnder(playbookId), ""))
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
 
-        // Act and Assert: an update without drill keeps the playbook.
+        // Act and Assert: an update that sends the drill back keeps the playbook.
         putTicket(ticketId, "{\"title\":\"Renamed\"}").andExpect(status().isOk());
         assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND drill_playbook_id = ?::uuid",
                 ticketId, playbookId)).isEqualTo(1L);
