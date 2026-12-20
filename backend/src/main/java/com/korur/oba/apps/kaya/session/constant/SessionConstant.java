@@ -121,4 +121,6 @@ public final class SessionConstant {
     public static final String STREAM_EVENT_SESSION_UPDATED = "session-updated";
     public static final String STREAM_EVENT_HEARTBEAT = "heartbeat";
     public static final String STREAM_FIELD_AT = "at";
+    public static final String STREAM_HEARTBEAT_SCHEDULER_BEAN_NAME = "sessionStreamHeartbeatTaskScheduler";
+    public static final String STREAM_HEARTBEAT_THREAD_PREFIX = "session-heartbeat-";
 }
