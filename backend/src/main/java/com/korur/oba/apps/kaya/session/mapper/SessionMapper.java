@@ -47,11 +47,14 @@ import com.korur.oba.apps.kaya.session.helper.HandoffStatusParser;
 import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
- * Maps sessions and their child rows to responses, field by field. A session names its repository, its
- * user, the holder of a conflicting identity and the release it shipped in, which this mapper reads through
- * {@link RepositoryQueryService}, {@link KayaUserQueryService} and {@link ReleaseQueryService}, once for a
- * whole page. The machine names, the account each session ran under and the session's own child rows come
- * from the caller, for the reasons given on {@link #toListResponses}.
+ * Purpose:
+ * Maps sessions and their child rows to responses, field by field.
+ *
+ * Bigger picture:
+ * A session names its repository, its user, the holder of a conflicting identity and the release it shipped in, which
+ * this mapper reads through {@link RepositoryQueryService}, {@link KayaUserQueryService} and
+ * {@link ReleaseQueryService}, once for a whole page. The machine names, the account each session ran under and the
+ * session's own child rows come from the caller, for the reasons given on {@link #toListResponses}.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -111,12 +114,12 @@ public class SessionMapper {
         Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
         Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
 
-        // The links of each session, in the order the caller read them
-        Map<UUID, List<SessionLink>> linksBySession = selectLinksBySession(links);
+        // The links each tile shows, in the order the caller read them; a session without links shows none
+        Map<UUID, List<SessionLinkResponse>> linksOnEachSession = buildLinksOnEachSession(sessions, links);
 
         // One tile per session, in the page's order
         return buildListRows(sessions, repositoryNames, userNames, userKinds, machineNames, accountOfEachSession,
-                linksBySession, waitingSessionIds);
+                linksOnEachSession, waitingSessionIds);
     }
 
     /**
@@ -388,19 +391,22 @@ public class SessionMapper {
         return repositoryNames;
     }
 
-    private Map<UUID, List<SessionLink>> selectLinksBySession(List<SessionLink> links) {
-        Map<UUID, List<SessionLink>> linksBySession = new HashMap<>();
+    private Map<UUID, List<SessionLinkResponse>> buildLinksOnEachSession(List<Session> sessions,
+            List<SessionLink> links) {
+        Map<UUID, List<SessionLinkResponse>> linksOnEachSession = new HashMap<>();
+        // Every session of the page gets its list of links, an empty one while it has none
+        for (Session session : sessions) {
+            linksOnEachSession.put(session.getId(), new ArrayList<>());
+        }
         // Each link joins the list of its session, keeping the order the caller read them in
         for (SessionLink link : links) {
-            UUID sessionRowId = link.getSession().getId();
-            List<SessionLink> sessionLinks = linksBySession.get(sessionRowId);
-            if (sessionLinks == null) {
-                sessionLinks = new ArrayList<>();
-                linksBySession.put(sessionRowId, sessionLinks);
+            List<SessionLinkResponse> sessionLinks = linksOnEachSession.get(link.getSession().getId());
+            // A link of a session that is not on the page has no tile to show it
+            if (sessionLinks != null) {
+                sessionLinks.add(toLinkResponse(link));
             }
-            sessionLinks.add(link);
         }
-        return linksBySession;
+        return linksOnEachSession;
     }
 
     private Integer findReleaseNumber(Session session) {
@@ -413,68 +419,60 @@ public class SessionMapper {
 
     private List<SessionListResponse> buildListRows(List<Session> sessions, Map<UUID, String> repositoryNames,
             Map<UUID, String> userNames, Map<UUID, UserKind> userKinds, Map<UUID, String> machineNames,
-            Map<UUID, UUID> accountOfEachSession, Map<UUID, List<SessionLink>> linksBySession,
+            Map<UUID, UUID> accountOfEachSession, Map<UUID, List<SessionLinkResponse>> linksOnEachSession,
             Set<String> waitingSessionIds) {
         List<SessionListResponse> rows = new ArrayList<>();
         // One tile per session, with the names, links and states read for the page
         for (Session session : sessions) {
-            rows.add(buildListRow(session, repositoryNames, userNames, userKinds, machineNames,
-                    accountOfEachSession.get(session.getId()), selectSessionLinks(session, linksBySession),
-                    waitingSessionIds.contains(session.getSessionId())));
+            String repositoryName = null;
+            // A session outside a known repository names none; a map read for the page may refuse a null key
+            if (session.getRepositoryId() != null) {
+                repositoryName = repositoryNames.get(session.getRepositoryId());
+            }
+            String identityConflictUserDisplayName = null;
+            UserKind identityConflictUserKind = null;
+            // Only a session whose git email another user holds names that user; a map read for the page may
+            // refuse a null key
+            if (session.getIdentityConflictUserId() != null) {
+                identityConflictUserDisplayName = userNames.get(session.getIdentityConflictUserId());
+                identityConflictUserKind = userKinds.get(session.getIdentityConflictUserId());
+            }
+            // The features are copied out of the session row, so the response no longer refers to the entity
+            List<String> features = new ArrayList<>(session.getFeatures());
+            rows.add(SessionListResponse.builder()
+                    .id(session.getId())
+                    .sessionId(session.getSessionId())
+                    .title(session.getTitle())
+                    .repositoryId(session.getRepositoryId())
+                    .repositoryName(repositoryName)
+                    .userId(session.getUserId())
+                    .userDisplayName(userNames.get(session.getUserId()))
+                    .userKind(userKinds.get(session.getUserId()))
+                    .machineId(session.getMachineId())
+                    .machineName(machineNames.get(session.getMachineId()))
+                    .identityConflictUserId(session.getIdentityConflictUserId())
+                    .identityConflictUserDisplayName(identityConflictUserDisplayName)
+                    .identityConflictUserKind(identityConflictUserKind)
+                    .branch(session.getBranch())
+                    .model(session.getModel())
+                    .claudeCodeVersion(session.getClaudeCodeVersion())
+                    .accountEmail(session.getAccountEmail())
+                    .accountOrganizationUuid(session.getAccountOrganizationUuid())
+                    .accountId(accountOfEachSession.get(session.getId()))
+                    .accountOrganizationName(session.getAccountOrganizationName())
+                    .billingType(session.getBillingType())
+                    .seatTier(session.getSeatTier())
+                    .startedAt(session.getStartedAt())
+                    .lastEventAt(session.getLastEventAt())
+                    .ended(session.isEnded())
+                    .waiting(waitingSessionIds.contains(session.getSessionId()))
+                    .eventCount(session.getEventCount())
+                    .features(features)
+                    .links(linksOnEachSession.get(session.getId()))
+                    .createdAt(session.getCreatedAt())
+                    .build());
         }
         return rows;
-    }
-
-    private SessionListResponse buildListRow(Session session, Map<UUID, String> repositoryNames,
-            Map<UUID, String> userNames, Map<UUID, UserKind> userKinds, Map<UUID, String> machineNames,
-            UUID accountId, List<SessionLink> links, boolean waiting) {
-        // The pull requests and tickets linked to the session
-        List<SessionLinkResponse> linkResponses = buildLinkResponses(links);
-
-        // The features are copied out of the session row, so the response no longer refers to the entity
-        List<String> features = new ArrayList<>(session.getFeatures());
-
-        return SessionListResponse.builder()
-                .id(session.getId())
-                .sessionId(session.getSessionId())
-                .title(session.getTitle())
-                .repositoryId(session.getRepositoryId())
-                .repositoryName(selectName(session.getRepositoryId(), repositoryNames))
-                .userId(session.getUserId())
-                .userDisplayName(selectName(session.getUserId(), userNames))
-                .userKind(selectKind(session.getUserId(), userKinds))
-                .machineId(session.getMachineId())
-                .machineName(selectName(session.getMachineId(), machineNames))
-                .identityConflictUserId(session.getIdentityConflictUserId())
-                .identityConflictUserDisplayName(selectName(session.getIdentityConflictUserId(), userNames))
-                .identityConflictUserKind(selectKind(session.getIdentityConflictUserId(), userKinds))
-                .branch(session.getBranch())
-                .model(session.getModel())
-                .claudeCodeVersion(session.getClaudeCodeVersion())
-                .accountEmail(session.getAccountEmail())
-                .accountOrganizationUuid(session.getAccountOrganizationUuid())
-                .accountId(accountId)
-                .accountOrganizationName(session.getAccountOrganizationName())
-                .billingType(session.getBillingType())
-                .seatTier(session.getSeatTier())
-                .startedAt(session.getStartedAt())
-                .lastEventAt(session.getLastEventAt())
-                .ended(session.isEnded())
-                .waiting(waiting)
-                .eventCount(session.getEventCount())
-                .features(features)
-                .links(linkResponses)
-                .createdAt(session.getCreatedAt())
-                .build();
-    }
-
-    private List<SessionLink> selectSessionLinks(Session session, Map<UUID, List<SessionLink>> linksBySession) {
-        // A session without links shows an empty list
-        List<SessionLink> links = linksBySession.get(session.getId());
-        if (links == null) {
-            return List.of();
-        }
-        return links;
     }
 
     private String selectName(UUID id, Map<UUID, String> names) {

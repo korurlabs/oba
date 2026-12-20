@@ -135,8 +135,12 @@ public interface KayaUserQueryService {
     Map<UUID, User> getHumanEntitiesByIds(Collection<UUID> userIds);
 
     /**
-     * Resolves whether each user is a person or an agent, as a {@link UserKind}, in one query, so a list of
-     * another domain can mark the agents among the users it names next to {@link #getDisplayNames}.
+     * Purpose:
+     * Resolves whether each user is a person or an agent, as a {@link UserKind}, in one query.
+     *
+     * Bigger picture:
+     * A list of another domain, such as the session wall, the plans or the lessons, marks the agents among the users
+     * it names next to {@link #getDisplayNames}, so a reader tells agents' work from people's.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -148,8 +152,13 @@ public interface KayaUserQueryService {
     Map<UUID, UserKind> getKinds(Collection<UUID> userIds);
 
     /**
-     * Resolves the {@link OrganizationMemberStatus} each user has in the organization, in one query, for a response
-     * that shows whether the person behind a row is still a member here.
+     * Purpose:
+     * Resolves the {@link OrganizationMemberStatus} each user has in the organization, in one query.
+     *
+     * Bigger picture:
+     * A response such as the machine list shows whether the person behind a row is still a member here. It reads the
+     * membership of this organization only, never the user's platform-wide status, which would tell members about the
+     * user's other organizations.
      *
      * @docType STANDARD
      * @author Kadir Kara

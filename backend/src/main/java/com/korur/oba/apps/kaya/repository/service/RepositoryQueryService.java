@@ -34,8 +34,12 @@ public interface RepositoryQueryService {
     List<RepositoryResponse> getRepositories(UUID organizationId);
 
     /**
-     * Reads one repository of the organization, in the same shape {@link #getRepositories} lists it, for the
-     * repository page.
+     * Purpose:
+     * Reads one repository of the organization, in the same shape {@link #getRepositories} lists it.
+     *
+     * Bigger picture:
+     * Serves the repository page through {@link com.korur.oba.apps.kaya.repository.controller.RepositoryController}.
+     * An ARCHIVED repository is answered too, as the list shows it.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -62,8 +66,12 @@ public interface RepositoryQueryService {
     Repository getEntityById(UUID organizationId, UUID repositoryId);
 
     /**
-     * Loads the repositories of the organization among the given ids, ARCHIVED ones included, so a list
-     * reads the names of the repositories on its page in one query.
+     * Purpose:
+     * Loads the repositories of the organization among the given ids, ARCHIVED ones included, in one query.
+     *
+     * Bigger picture:
+     * A list of another domain, such as the session wall, the plans or the lessons, names the repositories on its
+     * page without one query per row. An archived repository keeps its name on the rows that refer to it.
      *
      * @docType STANDARD
      * @author Kadir Kara

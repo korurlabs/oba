@@ -34,9 +34,13 @@ public record MachineResponse(
         UserKind userKind,
 
         /**
-         * The {@link OrganizationMemberStatus} of the owning user in this organization, so the machine list can mark
-         * a machine of a disabled or removed member. It is never the user's platform-wide status, which would tell
-         * members about the user's other organizations.
+         * Purpose:
+         * The {@link OrganizationMemberStatus} of the owning user in this organization; null when the user is no
+         * longer a member.
+         *
+         * Bigger picture:
+         * The machine list marks a machine of a disabled or removed member. It is never the user's platform-wide
+         * status, which would tell members about the user's other organizations.
          *
          * @docType STANDARD
          * @author Kadir Kara

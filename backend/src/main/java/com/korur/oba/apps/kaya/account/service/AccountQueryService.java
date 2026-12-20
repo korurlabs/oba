@@ -57,8 +57,12 @@ public interface AccountQueryService {
     Map<UUID, List<AccountUser>> getUserAccounts(UUID organizationId, Collection<UUID> userIds);
 
     /**
-     * Looks up an account of the organization, for a list of another domain that filters by it. An
-     * account of another organization is not found, the same as an unknown id.
+     * Purpose:
+     * Looks up an account of the organization by its id.
+     *
+     * Bigger picture:
+     * The session list filters by an account through this method. An account of another organization is not found,
+     * the same as an unknown id, so the filter then matches no session and reveals nothing about other organizations.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -71,8 +75,12 @@ public interface AccountQueryService {
     Optional<Account> findEntityById(UUID organizationId, UUID accountId);
 
     /**
-     * Reads the {@link AccountProvider#CLAUDE} accounts of the organization with one of the emails in one
-     * query, so a list of sessions can name the account each session ran under.
+     * Purpose:
+     * Reads the {@link AccountProvider#CLAUDE} accounts of the organization with one of the emails, in one query.
+     *
+     * Bigger picture:
+     * A list of sessions names the account each session ran under. Sessions copy the email of the Claude account they
+     * ran on, so only Claude accounts can match one, and a page without emails asks nothing.
      *
      * @docType STANDARD
      * @author Kadir Kara

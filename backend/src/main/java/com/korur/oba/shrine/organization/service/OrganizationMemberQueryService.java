@@ -82,9 +82,11 @@ public interface OrganizationMemberQueryService {
     Map<UUID, List<OrganizationMemberPosition>> findPositionsByUserIds(UUID organizationId, Collection<UUID> userIds);
 
     /**
+     * Purpose:
      * Finds the {@link OrganizationMemberStatus} each given user has in the organization. One query for any number of
      * users, none for an empty collection. Only live memberships count, so a removed member is absent.
      *
+     * Bigger picture:
      * Performs no access check. Used by other domains that show whether the person behind a row is still an active
      * member of this organization, such as the machine list, without revealing the person's platform-wide status.
      *

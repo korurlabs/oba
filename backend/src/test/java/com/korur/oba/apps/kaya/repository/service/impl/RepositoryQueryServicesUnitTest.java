@@ -99,56 +99,56 @@ class RepositoryQueryServicesUnitTest {
                     .thenReturn(List.of(repository));
 
             // Act: the repositories are read.
-            List<Repository> result = repositoryQuery.getEntitiesByIds(organizationId, repositoryIds);
+            List<Repository> repositories = repositoryQuery.getEntitiesByIds(organizationId, repositoryIds);
 
             // Assert: the repository is returned.
-            assertEquals(List.of(repository), result);
+            assertEquals(List.of(repository), repositories);
         }
 
         @Test
-        @DisplayName("No ids read no repositories")
+        @DisplayName("A page without repositories reads none")
         void noIds_readNoRepositories() {
             // Act: an empty page asks for no repositories.
-            List<Repository> result = repositoryQuery.getEntitiesByIds(organizationId, Set.of());
+            List<Repository> repositories = repositoryQuery.getEntitiesByIds(organizationId, Set.of());
 
             // Assert: nothing is read or returned.
-            assertTrue(result.isEmpty());
+            assertTrue(repositories.isEmpty());
             verifyNoInteractions(repositoryRepository);
         }
     }
 
     @Nested
-    @DisplayName("getRepository")
+    @DisplayName("Reading one repository of the organization for the repository page")
     class GetRepository {
 
         @Test
-        @DisplayName("answers the repository of the organization in the shape of the list")
-        void foundInOrganization_returnsResponse() {
-            // Arrange
+        @DisplayName("A repository of the organization is answered in the shape of the list")
+        void repositoryOfTheOrganization_isAnsweredLikeTheList() {
+            // Arrange: the organization has the repository.
             when(repositoryRepository.findByIdAndOrganizationId(repository.getId(), organizationId))
                     .thenReturn(Optional.of(repository));
 
-            // Act
-            RepositoryResponse result = repositoryQuery.getRepository(organizationId, repository.getId());
+            // Act: the repository page asks for it.
+            RepositoryResponse repositoryResponse = repositoryQuery.getRepository(organizationId, repository.getId());
 
-            // Assert
-            assertEquals(repository.getId(), result.id());
-            assertEquals("github.com/o/r", result.remoteUrl());
-            assertEquals(RepositoryStatus.ACTIVE, result.status());
+            // Assert: the response carries the repository's id, remote and status.
+            assertEquals(repository.getId(), repositoryResponse.id());
+            assertEquals("github.com/o/r", repositoryResponse.remoteUrl());
+            assertEquals(RepositoryStatus.ACTIVE, repositoryResponse.status());
         }
 
         @Test
-        @DisplayName("answers KAY_NF_001 with repositoryId for an id outside the organization")
-        void notInOrganization_throwsNotFound() {
-            // Arrange
+        @DisplayName("An id outside the organization answers KAY_NF_001 naming the repository id")
+        void repositoryOutsideTheOrganization_answersNotFound() {
+            // Arrange: the organization has no repository of that id.
             UUID id = UUID.randomUUID();
             when(repositoryRepository.findByIdAndOrganizationId(id, organizationId)).thenReturn(Optional.empty());
 
-            // Act
+            // Act: the repository page asks for it.
             NotFoundException exception = assertThrows(NotFoundException.class,
                     () -> repositoryQuery.getRepository(organizationId, id));
 
-            // Assert
+            // Assert: the refusal names the code and the repository id.
             assertEquals("KAY_NF_001", exception.getErrorCode());
             assertEquals(id.toString(), exception.getErrorValues().get("repositoryId"));
         }

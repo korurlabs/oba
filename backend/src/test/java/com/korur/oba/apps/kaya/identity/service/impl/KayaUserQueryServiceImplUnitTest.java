@@ -22,6 +22,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -56,8 +57,8 @@ class KayaUserQueryServiceImplUnitTest {
 
     @Test
     void getHumanEntitiesByIds_personAgentAndUnknownId_returnsOnlyThePerson() {
-        User person = user(UserKind.HUMAN);
-        User agent = user(UserKind.AGENT);
+        User person = aUser(UserKind.HUMAN);
+        User agent = aUser(UserKind.AGENT);
         UUID unknownId = UUID.randomUUID();
         List<UUID> ids = List.of(person.getId(), agent.getId(), unknownId);
         when(userQueryService.getUserEntitiesByIds(ids)).thenReturn(List.of(person, agent));
@@ -125,35 +126,68 @@ class KayaUserQueryServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("getKinds")
+    @DisplayName("Telling the people from the agents among the users a list names")
     class GetKinds {
 
         @Test
-        @DisplayName("names each live user as a person or an agent and leaves an unknown id out")
+        @DisplayName("Each live user is named a person or an agent, and an unknown id is left out")
         void personAgentAndUnknownId_returnsTheKindOfEachLiveUser() {
-            // Arrange
-            User person = user(UserKind.HUMAN);
-            User agent = user(UserKind.AGENT);
+            // Arrange: a page names a person, an agent and an id with no live user.
+            User person = aUser(UserKind.HUMAN);
+            User agent = aUser(UserKind.AGENT);
             List<UUID> ids = List.of(person.getId(), agent.getId(), UUID.randomUUID());
             when(userQueryService.getUserEntitiesByIds(ids)).thenReturn(List.of(person, agent));
 
-            // Act
+            // Act: the kinds of the page's users are read.
             Map<UUID, UserKind> kinds = service.getKinds(ids);
 
-            // Assert
+            // Assert: the person and the agent have their kind; the unknown id has no entry.
             assertEquals(Map.of(person.getId(), UserKind.HUMAN, agent.getId(), UserKind.AGENT), kinds);
         }
 
         @Test
-        @DisplayName("asks nothing for an empty page")
+        @DisplayName("A page without users asks nothing")
         void noIds_returnsEmptyWithoutQuerying() {
-            // Act and Assert
-            assertTrue(service.getKinds(List.of()).isEmpty());
+            // Arrange: a page that names no user.
+            List<UUID> ids = List.of();
+
+            // Act: the kinds of nobody are read.
+            Map<UUID, UserKind> kinds = service.getKinds(ids);
+
+            // Assert: no kinds, and no user was read.
+            assertTrue(kinds.isEmpty());
             verifyNoInteractions(userQueryService);
         }
     }
 
-    private static User user(UserKind kind) {
+    @Nested
+    @DisplayName("Showing whether the person behind a row is still a member of the organization")
+    class GetMemberStatuses {
+
+        @Test
+        @DisplayName("The statuses are read from the memberships of the request's organization only")
+        void users_readTheirStatusInTheRequestsOrganization() {
+            // Arrange: an active and a disabled member; a removed member has no live membership and no entry.
+            UUID organizationId = UUID.randomUUID();
+            UUID activeMember = UUID.randomUUID();
+            UUID disabledMember = UUID.randomUUID();
+            UUID removedMember = UUID.randomUUID();
+            List<UUID> userIds = List.of(activeMember, disabledMember, removedMember);
+            when(organizationMemberQueryService.findStatusesByUserIds(organizationId, userIds)).thenReturn(Map.of(
+                    activeMember, OrganizationMemberStatus.ACTIVE, disabledMember, OrganizationMemberStatus.DISABLED));
+
+            // Act: the machine list asks whether its users are still members.
+            Map<UUID, OrganizationMemberStatus> memberStatuses = service.getMemberStatuses(organizationId, userIds);
+
+            // Assert: the statuses come from the request's organization, and the removed member has none.
+            assertEquals(Map.of(activeMember, OrganizationMemberStatus.ACTIVE,
+                    disabledMember, OrganizationMemberStatus.DISABLED), memberStatuses);
+            verify(organizationMemberQueryService).findStatusesByUserIds(organizationId, userIds);
+        }
+
+    }
+
+    private static User aUser(UserKind kind) {
         return User.builder().id(UUID.randomUUID()).kind(kind).build();
     }
 }

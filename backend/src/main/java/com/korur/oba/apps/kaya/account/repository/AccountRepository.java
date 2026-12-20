@@ -23,8 +23,12 @@ public interface AccountRepository extends JpaRepository<Account, UUID>, JpaSpec
     Optional<Account> findByIdAndOrganizationId(UUID id, UUID organizationId);
 
     /**
-     * Reads the accounts of one provider in the organization that have one of the emails, for
-     * {@link com.korur.oba.apps.kaya.account.service.AccountQueryService#findEntitiesByEmails}.
+     * Purpose:
+     * Reads the accounts of one provider in the organization that have one of the emails, in one statement.
+     *
+     * Bigger picture:
+     * Backs {@link com.korur.oba.apps.kaya.account.service.AccountQueryService#findEntitiesByEmails}, which the
+     * session list uses to name the account every session on a page ran under without one query per session.
      *
      * @docType STANDARD
      * @author Kadir Kara

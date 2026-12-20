@@ -24,7 +24,12 @@ public record AccountUserEmbeddedResponse(
         String displayName,
 
         /**
-         * Whether the user is a person or an agent, as a {@link UserKind}, so the account page can mark agents.
+         * Purpose:
+         * Whether the user is a person or an agent, as a {@link UserKind}.
+         *
+         * Bigger picture:
+         * The account list and the account page mark the agents among the users of an account, so a reader sees which
+         * subscriptions agents run on next to the people who use them.
          *
          * @docType STANDARD
          * @author Kadir Kara

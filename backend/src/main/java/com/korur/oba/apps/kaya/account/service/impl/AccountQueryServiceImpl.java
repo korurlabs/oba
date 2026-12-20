@@ -9,8 +9,6 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.time.Clock;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -41,10 +39,6 @@ import com.korur.oba.apps.kaya.account.repository.AccountUserRepository;
 import com.korur.oba.apps.kaya.account.service.AccountQueryService;
 import com.korur.oba.apps.kaya.account.specification.AccountSpecification;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
-import com.korur.oba.apps.kaya.machine.dto.response.MachineAccountSummaryResponse;
-import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineUsageResponse;
-import com.korur.oba.apps.kaya.machine.service.MachineQueryService;
-import com.korur.oba.apps.kaya.machine.service.MachineUsageQueryService;
 
 /**
  * Reads accounts. User names come through the links' user relation rather than the user query
@@ -59,10 +53,7 @@ public class AccountQueryServiceImpl implements AccountQueryService {
 
     private final AccountRepository accountRepository;
     private final AccountUserRepository accountUserRepository;
-    private final MachineQueryService machineQueryService;
-    private final MachineUsageQueryService machineUsageQueryService;
     private final AccountMapper accountMapper;
-    private final Clock clock;
     private final LoggingService loggingService;
 
     @Override
@@ -74,19 +65,11 @@ public class AccountQueryServiceImpl implements AccountQueryService {
                 .and(Sort.by(CommonConstant.ID));
         List<Account> accounts = accountRepository.findAll(AccountSpecification.filterBy(organizationId, request), sort);
 
-        // The users, machine counts and usage of the whole list come in three queries instead of three per account.
+        // The users of the whole list come in one query instead of one per account.
         List<UUID> accountIds = accounts.stream().map(Account::getId).toList();
         Map<UUID, List<AccountUser>> usersByAccount = linksByAccount(organizationId, accountIds);
-        Map<UUID, MachineAccountSummaryResponse> machinesByAccount = machineQueryService.getAccountSummaries(organizationId, accountIds);
-        Map<UUID, MachineUsageResponse> usageByAccount =
-                machineUsageQueryService.usageForAccounts(organizationId, accountIds, Instant.now(clock));
-
-        return accounts.stream()
-                .map(account -> accountMapper.toListResponse(account,
-                        usersByAccount.getOrDefault(account.getId(), List.of()),
-                        machinesByAccount.get(account.getId()),
-                        usageByAccount.get(account.getId())))
-                .toList();
+        // The mapper reads the machine counts and the usage of the whole list, one query each.
+        return accountMapper.toListResponses(accounts, usersByAccount);
     }
 
     @Override
@@ -99,11 +82,10 @@ public class AccountQueryServiceImpl implements AccountQueryService {
             return new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
                     Map.of(AccountConstant.FIELD_ACCOUNT_ID, accountId.toString()));
         });
-        List<UUID> accountIds = List.of(accountId);
-        return accountMapper.toDetailResponse(account,
-                linksByAccount(organizationId, accountIds).getOrDefault(accountId, List.of()),
-                machineQueryService.getAccountSummaries(organizationId, accountIds).get(accountId),
-                machineUsageQueryService.usageForAccounts(organizationId, accountIds, Instant.now(clock)).get(accountId));
+        // The users of the account, in the order the account page shows them.
+        List<AccountUser> users = linksByAccount(organizationId, List.of(accountId)).getOrDefault(accountId, List.of());
+        // The mapper reads the account's machine counts and usage.
+        return accountMapper.toDetailResponse(account, users);
     }
 
     @Override

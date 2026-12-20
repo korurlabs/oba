@@ -59,13 +59,18 @@ public class SessionQueryRequest extends QueryRequest {
     private String accountOrganizationUuid;
 
     /**
-     * The Kaya account to narrow the list to, matched through
-     * {@link com.korur.oba.apps.kaya.session.specification.SessionSpecification#filterBy}.
+     * Purpose:
+     * The Kaya account to narrow the list to.
      *
-    * @docType STANDARD
-    * @author Kadir Kara
-    * @since 2026-12-20
-    * @updated 2026-12-20
+     * Bigger picture:
+     * Sessions hold no account id, so
+     * {@link com.korur.oba.apps.kaya.session.specification.SessionSpecification#filterBy} matches them by the
+     * account's email and provider organization. An account the organization does not have matches no session.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
     @Schema(description = "Only sessions that ran under this Kaya account (its email and Claude organization); an "
             + "account the organization does not have matches no session", nullable = true)

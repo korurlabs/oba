@@ -103,7 +103,7 @@ class MachineMapperUnitTest {
                     Set.of(machine.getUser().getId())))
                     .thenReturn(Map.of(machine.getUser().getId(), OrganizationMemberStatus.ACTIVE));
 
-            // Act
+            // Act: the machine list shows the machine.
             List<MachineResponse> responses = machineMapper.toResponses(List.of(machine),
                     Map.of(machine.getId(), usage), Map.of(machine.getId(), 4L));
 
@@ -157,7 +157,7 @@ class MachineMapperUnitTest {
             when(kayaUserQueryService.getMemberStatuses(organizationId, Set.of(ada.getId(), bo.getId())))
                     .thenReturn(Map.of(ada.getId(), OrganizationMemberStatus.ACTIVE));
 
-            // Act
+            // Act: the machine list shows the three machines.
             List<MachineResponse> responses = machineMapper.toResponses(List.of(first, second, third), Map.of(),
                     Map.of());
 
@@ -175,13 +175,13 @@ class MachineMapperUnitTest {
         @Test
         @DisplayName("An empty list asks nothing about tokens")
         void emptyList_readsNoTokens() {
-            // Arrange
+            // Arrange: an organization without machines names no organization and no users to the membership lookup.
             when(kayaUserQueryService.getMemberStatuses(null, Set.of())).thenReturn(Map.of());
 
-            // Act
+            // Act: the machine list shows no machines.
             List<MachineResponse> responses = machineMapper.toResponses(List.of(), Map.of(), Map.of());
 
-            // Assert
+            // Assert: no rows, and no token was read.
             assertTrue(responses.isEmpty());
             verifyNoInteractions(apiTokenQueryService);
         }
@@ -192,10 +192,15 @@ class MachineMapperUnitTest {
     class ToResponse {
 
         @Test
-        @DisplayName("The live token and membership are looked up; usage and session count come from the caller")
-        void machineWithToken_carriesTokenMembershipAndCallerValues() {
-            // Arrange
+        @DisplayName("Every field comes from the machine, its account and user, the lookups or the caller's values")
+        void machineWithEveryField_carriesEveryField() {
+            // Arrange: a person's machine with an account, a live token, usage and a session count.
             Machine machine = aMachine(aPerson(), "ada-macbook");
+            Account account = anAccount();
+            machine.setAccount(account);
+            machine.setClaudeCodeVersion("2.1.0");
+            machine.setStatus(MachineStatus.ACTIVE);
+            machine.setLastSeenAt(Instant.parse("2026-12-01T09:00:00Z"));
             ApiToken token = aToken(machine);
             MachineUsageResponse usage = MachineUsageResponse.builder().state(MachineUsageState.NO_SNAPSHOT).build();
             when(apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(machine.getId())))
@@ -204,12 +209,36 @@ class MachineMapperUnitTest {
                     List.of(machine.getUser().getId())))
                     .thenReturn(Map.of(machine.getUser().getId(), OrganizationMemberStatus.ACTIVE));
 
-            // Act
+            // Act: the machine page shows the machine.
             MachineResponse response = machineMapper.toResponse(machine, usage, 2L);
 
-            // Assert
+            // Assert: the machine and its user.
             assertEquals(machine.getId(), response.id());
+            assertEquals(machine.getUser().getId(), response.userId());
+            assertEquals("Ada Lovelace", response.userDisplayName());
+            assertEquals(UserKind.HUMAN, response.userKind());
+            assertEquals("ada-macbook", response.machineName());
+            assertEquals("2.1.0", response.claudeCodeVersion());
+            assertEquals(MachineStatus.ACTIVE, response.status());
+            assertEquals(Instant.parse("2026-12-01T09:00:00Z"), response.lastSeenAt());
+            assertEquals(CREATED_AT, response.createdAt());
+            assertEquals(UPDATED_AT, response.updatedAt());
+            // Assert: the account, field by field.
+            assertEquals(account.getId(), response.account().id());
+            assertEquals(AccountProvider.CLAUDE, response.account().provider());
+            assertEquals("ada@example.com", response.account().accountEmail());
+            assertEquals("org-uuid-1", response.account().accountOrganizationUuid());
+            assertEquals("Korur", response.account().accountOrganizationName());
+            assertEquals("stripe_subscription", response.account().billingType());
+            assertEquals("claude_team", response.account().organizationType());
+            assertEquals("team", response.account().seatTier());
+            // Assert: the token, without its secret.
             assertEquals(token.getId(), response.token().id());
+            assertEquals("oba_kaya_ab12", response.token().tokenPrefix());
+            assertEquals(CREATED_AT, response.token().createdAt());
+            assertEquals(Instant.parse("2026-12-01T08:40:00Z"), response.token().lastUsedAt());
+            assertEquals(Instant.parse("2027-12-01T08:00:00Z"), response.token().expiresAt());
+            // Assert: the caller's values and the membership looked up.
             assertSame(usage, response.usage());
             assertEquals(2L, response.sessionCount());
             assertEquals(OrganizationMemberStatus.ACTIVE, response.memberStatus());
@@ -218,14 +247,14 @@ class MachineMapperUnitTest {
         @Test
         @DisplayName("A machine without an account or a live token shows neither")
         void machineWithoutAccountOrToken_showsNeither() {
-            // Arrange
+            // Arrange: a machine that never reported an account and whose token was revoked.
             Machine machine = aMachine(aPerson(), "ada-macbook");
-            whenNoTokenAndStatus(machine, OrganizationMemberStatus.ACTIVE);
+            theMachineHasNoTokenAndItsUserIs(machine, OrganizationMemberStatus.ACTIVE);
 
-            // Act
+            // Act: the machine page shows the machine to a reader who may not see its sessions.
             MachineResponse response = machineMapper.toResponse(machine, null, null);
 
-            // Assert
+            // Assert: no account, no token and no session count.
             assertNull(response.account());
             assertNull(response.token());
             assertNull(response.sessionCount());
@@ -234,7 +263,7 @@ class MachineMapperUnitTest {
         @Test
         @DisplayName("An agent's machine is marked as an agent's and shows the agent's name")
         void agentsMachine_isAgentWithTheAgentsName() {
-            // Arrange
+            // Arrange: a machine of an agent named Scout.
             User agent = User.builder()
                     .email("agent@agents.oba.invalid")
                     .kind(UserKind.AGENT)
@@ -248,12 +277,12 @@ class MachineMapperUnitTest {
                     .build();
             agent.setId(UUID.randomUUID());
             Machine machine = aMachine(agent, "cloud");
-            whenNoTokenAndStatus(machine, OrganizationMemberStatus.ACTIVE);
+            theMachineHasNoTokenAndItsUserIs(machine, OrganizationMemberStatus.ACTIVE);
 
-            // Act
+            // Act: the machine page shows the machine.
             MachineResponse response = machineMapper.toResponse(machine, null, null);
 
-            // Assert
+            // Assert: the machine names the agent, its kind and its name.
             assertEquals(agent.getId(), response.userId());
             assertEquals(UserKind.AGENT, response.userKind());
             assertEquals("Scout", response.userDisplayName());
@@ -266,19 +295,19 @@ class MachineMapperUnitTest {
             User person = User.builder().email("bo@example.com").status(UserStatus.ACTIVE).build();
             person.setId(UUID.randomUUID());
             Machine machine = aMachine(person, "bo-laptop");
-            whenNoTokenAndStatus(machine, OrganizationMemberStatus.DISABLED);
+            theMachineHasNoTokenAndItsUserIs(machine, OrganizationMemberStatus.DISABLED);
 
-            // Act
+            // Act: the machine page shows the machine.
             MachineResponse response = machineMapper.toResponse(machine, null, null);
 
-            // Assert
+            // Assert: the disabled membership shows.
             assertEquals(OrganizationMemberStatus.DISABLED, response.memberStatus());
         }
 
         @Test
         @DisplayName("A user who is no longer a member has no membership status")
         void removedMember_hasNoMemberStatus() {
-            // Arrange
+            // Arrange: the machine's user left the organization, so the membership lookup finds nothing.
             User person = User.builder().email("cy@example.com").build();
             person.setId(UUID.randomUUID());
             Machine machine = aMachine(person, "cy-laptop");
@@ -287,14 +316,15 @@ class MachineMapperUnitTest {
             when(kayaUserQueryService.getMemberStatuses(machine.getOrganizationId(), List.of(person.getId())))
                     .thenReturn(Map.of());
 
-            // Act
+            // Act: the machine page shows the machine.
             MachineResponse response = machineMapper.toResponse(machine, null, null);
 
-            // Assert
+            // Assert: no membership status.
             assertNull(response.memberStatus());
         }
 
-        private void whenNoTokenAndStatus(Machine machine, OrganizationMemberStatus status) {
+        /** The machine has no live token, and its user holds this membership status in the organization. */
+        private void theMachineHasNoTokenAndItsUserIs(Machine machine, OrganizationMemberStatus status) {
             when(apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(machine.getId())))
                     .thenReturn(List.of());
             when(kayaUserQueryService.getMemberStatuses(machine.getOrganizationId(),

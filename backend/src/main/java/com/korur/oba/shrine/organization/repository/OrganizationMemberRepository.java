@@ -125,8 +125,13 @@ public interface OrganizationMemberRepository extends SoftDeleteRepository<Organ
                                                                      @Param("userIds") Collection<UUID> userIds);
 
     /**
-     * Finds the membership status of the given users in an organization, in one statement. Only live memberships
-     * count; a removed member has no row. JPQL for the same flush reason as {@link #findPositionsByUserIds}.
+     * Purpose:
+     * Finds the membership status of the given users in an organization, in one statement.
+     *
+     * Bigger picture:
+     * Backs {@link com.korur.oba.shrine.organization.service.OrganizationMemberQueryService#findStatusesByUserIds}.
+     * Only live memberships count; a removed member has no row. JPQL for the same flush reason as
+     * {@link #findPositionsByUserIds}.
      *
      * @docType STANDARD
      * @author Kadir Kara

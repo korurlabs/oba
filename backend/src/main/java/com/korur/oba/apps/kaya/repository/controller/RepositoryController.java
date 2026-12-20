@@ -92,8 +92,13 @@ public class RepositoryController {
     }
 
     /**
-     * Reads one repository of the organization for the repository page, in the shape
-     * {@link #getRepositories} lists it.
+     * Purpose:
+     * Reads one repository of the organization, in the shape {@link #getRepositories} lists it.
+     *
+     * Bigger picture:
+     * Serves the repository page to every member who may read the list. An ARCHIVED repository is answered too, as
+     * the list shows it, and a repository of another organization answers KAY_NF_001 like an unknown id, so its
+     * existence is not revealed.
      *
      * @docType STANDARD
      * @author Kadir Kara

@@ -88,10 +88,14 @@ public final class SessionSpecification {
     }
 
     /**
-     * The sessions that ran under one {@link Account}: the account email and provider organization the session
-     * copied when it started equal the account's, null matching null. Sessions hold no account id, and the
-     * unique key of an account makes this at most one account per session. Without an account filter every
-     * session passes; an account filter whose account the organization does not have matches none.
+     * Purpose:
+     * The sessions that ran under one {@link Account}: the account email and provider organization the session copied
+     * when it started equal the account's, null matching null.
+     *
+     * Bigger picture:
+     * Sessions hold no account id, and the unique key of an account makes this at most one account per session.
+     * Without an account filter every session passes; an account filter whose account the organization does not have
+     * matches none.
      *
      * @docType STANDARD
      * @author Kadir Kara

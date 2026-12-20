@@ -98,50 +98,40 @@ public class MachineQueryServiceImpl implements MachineQueryService {
             return new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
                     Map.of(MachineConstant.FIELD_MACHINE_ID, machineId.toString()));
         });
-        // The mapper reads the machine's live token and whether its user is still a member here.
-        return machineMapper.toResponse(machine,
-                machineUsageQueryService.usageFor(machine, Instant.now(clock)),
-                readableSessionCount(reader, machine,
-                        sessionCountQueryService.countByMachines(organizationId, List.of(machineId)).get(machineId)));
+        MachineUsageResponse usage = machineUsageQueryService.usageFor(machine, Instant.now(clock));
+        Map<UUID, SessionCountSummaryResponse> sessionsByMachine = sessionCountQueryService.countByMachines(organizationId,
+                List.of(machineId));
+        // The count only where the reader may see it; the mapper reads the machine's live token and whether its
+        // user is still a member here.
+        Map<UUID, Long> sessionCounts = selectReadableSessionCounts(reader, List.of(machine), sessionsByMachine);
+        return machineMapper.toResponse(machine, usage, sessionCounts.get(machineId));
     }
 
     /**
-     * The session count of each listed machine whose count the reader may see, by machine id; a machine whose
-     * count is hidden has no entry, by the rule of {@link #readableSessionCount}.
+     * The session count of each machine whose count the reader may see, by machine id, 0 for a machine without
+     * sessions. The count of another member's machine tells how much that member works, so it shows only where
+     * the reader may read the sessions of the machine's user; a machine whose count is hidden has no entry.
      */
     private Map<UUID, Long> selectReadableSessionCounts(SessionReaderInternal reader, List<Machine> machines,
             Map<UUID, SessionCountSummaryResponse> sessionsByMachine) {
         Map<UUID, Long> sessionCounts = new HashMap<>();
-        // Every listed machine is judged on its own, since its user decides whether the count shows.
+        // Every machine is judged on its own, since its user decides whether the count shows.
         for (Machine machine : machines) {
-            Long sessionCount = readableSessionCount(reader, machine, sessionsByMachine.get(machine.getId()));
             // A hidden count stays out of the map, so the machine shows none.
-            if (sessionCount != null) {
-                sessionCounts.put(machine.getId(), sessionCount);
+            if (!reader.canRead(machine.getUser().getId())) {
+                loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.SESSION_COUNT_HIDDEN,
+                        machine.getId());
+                continue;
             }
+            SessionCountSummaryResponse sessionSummary = sessionsByMachine.get(machine.getId());
+            // A machine that recorded no session has no summary and counts 0.
+            if (sessionSummary == null) {
+                sessionCounts.put(machine.getId(), 0L);
+                continue;
+            }
+            sessionCounts.put(machine.getId(), sessionSummary.sessions());
         }
         return sessionCounts;
-    }
-
-    /**
-     * Decides the session count a reader sees for a machine. The count of another member's machine tells how
-     * much that member works, so it is shown only where the reader may read the sessions of the machine's user.
-     *
-     * @param reader         whose sessions the caller may read
-     * @param machine        the machine
-     * @param sessionSummary the machine's recorded sessions; null when it recorded none
-     * @return the count, 0 for a machine without sessions, or null when the reader may not read its user's sessions
-     */
-    private Long readableSessionCount(SessionReaderInternal reader, Machine machine, SessionCountSummaryResponse sessionSummary) {
-        if (!reader.canRead(machine.getUser().getId())) {
-            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.SESSION_COUNT_HIDDEN,
-                    machine.getId());
-            return null;
-        }
-        if (sessionSummary == null) {
-            return 0L;
-        }
-        return sessionSummary.sessions();
     }
 
     @Override

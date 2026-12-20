@@ -39,7 +39,12 @@ public record SessionListResponse(
         String userDisplayName,
 
         /**
-         * Whether {@link #userId()} is a person or an agent, as a {@link UserKind}, so the session pages can mark agents.
+         * Purpose:
+         * Whether {@link #userId()} is a person or an agent, as a {@link UserKind}; null when the user is no longer
+         * known.
+         *
+         * Bigger picture:
+         * The session pages mark the sessions agents ran, so a reader tells them from people's sessions.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -64,7 +69,12 @@ public record SessionListResponse(
         String identityConflictUserDisplayName,
 
         /**
-         * The {@link UserKind} of {@link #identityConflictUserId()}, so the conflict banner can say whether an agent is involved.
+         * Purpose:
+         * The {@link UserKind} of {@link #identityConflictUserId()}; null without a conflict.
+         *
+         * Bigger picture:
+         * The conflict banner names the user who holds the conflicting git email and says whether that user is an
+         * agent, the same way the session pages mark the session's own user.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -91,7 +101,14 @@ public record SessionListResponse(
         String accountOrganizationUuid,
 
         /**
-         * The Kaya account the session ran under: the one whose email and provider organization equal {@link #accountEmail()} and {@link #accountOrganizationUuid()}.
+         * Purpose:
+         * The Kaya account the session ran under; null when the session reported no account or the account was
+         * removed.
+         *
+         * Bigger picture:
+         * Sessions hold no account id, so the account is the one whose email and provider organization equal
+         * {@link #accountEmail()} and {@link #accountOrganizationUuid()}; the unique key of an account makes that at
+         * most one.
          *
          * @docType STANDARD
          * @author Kadir Kara
@@ -121,7 +138,13 @@ public record SessionListResponse(
         boolean ended,
 
         /**
-         * Whether the session waits for its user's next prompt, by the rule of {@link com.korur.oba.apps.kaya.session.repository.SessionRepository#findWaitingSessionIds}.
+         * Purpose:
+         * Whether the session waits for its user's next prompt.
+         *
+         * Bigger picture:
+         * The session wall shows which running sessions wait for a person, by the rule of
+         * {@link com.korur.oba.apps.kaya.session.repository.SessionRepository#findWaitingSessionIds}, read for the
+         * whole page at once.
          *
          * @docType STANDARD
          * @author Kadir Kara

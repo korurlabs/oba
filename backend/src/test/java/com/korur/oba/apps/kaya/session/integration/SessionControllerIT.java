@@ -104,9 +104,9 @@ class SessionControllerIT extends AbstractSessionIT {
     class ListSessions {
 
         @Test
-        @DisplayName("a row names its user's kind, the account it ran under and whether it waits for a prompt")
+        @DisplayName("A tile names its user's kind, the account it ran under and whether it waits for a prompt")
         void session_namesUserKindAccountAndWhetherItWaits() throws Exception {
-            // Arrange
+            // Arrange: Ada's session ran under her Claude account and stopped after a prompt; Cy's is still busy.
             Team team = newTeam();
             String email = "ada.claude@" + team.tenant().domain();
             String waiting = ingestSession(team.adaLaptop(), remote(), 2, batch -> {
@@ -117,10 +117,10 @@ class SessionControllerIT extends AbstractSessionIT {
             String waitingRow = "$.data[?(@.sessionId=='" + waiting + "')]";
             String busyRow = "$.data[?(@.sessionId=='" + busy + "')]";
 
-            // Act
+            // Act: the session wall is listed.
             String content = list(team, "").getResponse().getContentAsString();
 
-            // Assert
+            // Assert: Ada's tile is a person's, names her account and waits; Cy's names no account and does not wait.
             assertEquals(List.of("HUMAN"), JsonPath.read(content, waitingRow + ".userKind"));
             assertEquals(List.of(accountIdOf(team, email)), JsonPath.read(content, waitingRow + ".accountId"));
             assertEquals(List.of(true), JsonPath.read(content, waitingRow + ".waiting"));
@@ -476,9 +476,9 @@ class SessionControllerIT extends AbstractSessionIT {
         }
 
         @Test
-        @DisplayName("accountId keeps the sessions that ran under that account; an unknown account matches none")
+        @DisplayName("Filtering by account keeps the sessions that ran under it; an unknown account matches none")
         void accountId_returnsOnlySessionsOfThatAccount() throws Exception {
-            // Arrange
+            // Arrange: Ada's session ran under her account, Cy's under his, and one of Cy's under none.
             Team team = newTeam();
             String remote = remote();
             String adaEmail = "ada.claude@" + team.tenant().domain();
@@ -488,9 +488,13 @@ class SessionControllerIT extends AbstractSessionIT {
                     batch -> section(batch, "machine").put("account", account("cy.claude@" + team.tenant().domain())));
             ingestSession(team.cyDesktop(), remote, 1);
 
-            // Act and Assert
-            assertEquals(List.of(withAccount), sessionsOf(list(team, "?accountId=" + accountIdOf(team, adaEmail))));
-            assertEquals(List.of(), sessionsOf(list(team, "?accountId=" + UUID.randomUUID())));
+            // Act: the wall is filtered by Ada's account and by an account nobody has.
+            List<String> sessionsUnderAdasAccount = sessionsOf(list(team, "?accountId=" + accountIdOf(team, adaEmail)));
+            List<String> sessionsUnderAnUnknownAccount = sessionsOf(list(team, "?accountId=" + UUID.randomUUID()));
+
+            // Assert: only Ada's session ran under her account, and the unknown account matches none.
+            assertEquals(List.of(withAccount), sessionsUnderAdasAccount);
+            assertEquals(List.of(), sessionsUnderAnUnknownAccount);
         }
 
         @Test
@@ -562,17 +566,20 @@ class SessionControllerIT extends AbstractSessionIT {
     class Detail {
 
         @Test
-        @DisplayName("the detail names the user's kind and the account the session ran under")
+        @DisplayName("The detail names the user's kind and the account the session ran under")
         void session_namesUserKindAndAccount() throws Exception {
-            // Arrange
+            // Arrange: Ada's session ran under her Claude account.
             Team team = newTeam();
             String email = "ada.claude@" + team.tenant().domain();
             String session = ingestSession(team.adaLaptop(), remote(), 1,
                     batch -> section(batch, "machine").put("account", account(email)));
 
-            // Act and Assert
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session), team.ada().jwt(), null))
-                    .andExpect(status().isOk())
+            // Act: Ada opens the session's detail.
+            ResultActions detail = mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session),
+                    team.ada().jwt(), null));
+
+            // Assert: the detail is a person's and names her account.
+            detail.andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.userKind").value("HUMAN"))
                     .andExpect(jsonPath("$.data.accountId").value(accountIdOf(team, email)));
         }

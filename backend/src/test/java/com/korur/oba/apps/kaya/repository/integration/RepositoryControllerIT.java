@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
@@ -283,19 +284,21 @@ class RepositoryControllerIT extends ObaIntegrationTest {
     }
 
     @Nested
-    @DisplayName("GET /kaya/repositories/{id}")
+    @DisplayName("Reading one repository of the organization for the repository page")
     class GetRepository {
 
         @Test
-        @DisplayName("a member reads an archived repository of the organization in the shape of the list")
+        @DisplayName("A member reads an archived repository of the organization in the shape of the list")
         void asMember_answersRepository() throws Exception {
-            // Arrange
+            // Arrange: the organization has an archived repository.
             Repository repository = saveRepository(organization, "Village", RepositoryStatus.ARCHIVED);
 
-            // Act and Assert
-            mockMvc.perform(get("/kaya/repositories/{id}", repository.getId()).with(as(member))
-                            .header(ORGANIZATION_HEADER, organization.getId()))
-                    .andExpect(status().isOk())
+            // Act: a member opens the repository page.
+            ResultActions repositoryPage = mockMvc.perform(get("/kaya/repositories/{id}", repository.getId())
+                    .with(as(member)).header(ORGANIZATION_HEADER, organization.getId()));
+
+            // Assert: the repository is answered with its id, name, remote and status.
+            repositoryPage.andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.id").value(repository.getId().toString()))
                     .andExpect(jsonPath("$.data.name").value("Village"))
                     .andExpect(jsonPath("$.data.remoteUrl").value(repository.getRemoteUrl()))
@@ -303,27 +306,31 @@ class RepositoryControllerIT extends ObaIntegrationTest {
         }
 
         @Test
-        @DisplayName("a repository of another organization answers KAY_NF_001 like an unknown id")
+        @DisplayName("A repository of another organization answers KAY_NF_001 like an unknown id")
         void repositoryOfAnotherOrganization_answers404() throws Exception {
-            // Arrange
+            // Arrange: another organization has a repository.
             Repository foreign = saveRepository(createOrganization(OrganizationStatus.ACTIVE), "Foreign",
                     RepositoryStatus.ACTIVE);
 
-            // Act and Assert
-            mockMvc.perform(get("/kaya/repositories/{id}", foreign.getId()).with(as(member))
-                            .header(ORGANIZATION_HEADER, organization.getId()))
-                    .andExpect(status().isNotFound())
+            // Act: a member asks for that repository in their own organization.
+            ResultActions repositoryPage = mockMvc.perform(get("/kaya/repositories/{id}", foreign.getId())
+                    .with(as(member)).header(ORGANIZATION_HEADER, organization.getId()));
+
+            // Assert: the refusal names the code and the repository id, as for an unknown id.
+            repositoryPage.andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
                     .andExpect(jsonPath("$.error.errorValues.repositoryId").value(foreign.getId().toString()));
         }
 
         @Test
-        @DisplayName("an unknown id answers KAY_NF_001")
+        @DisplayName("An unknown id answers KAY_NF_001")
         void unknownId_answers404() throws Exception {
-            // Act and Assert
-            mockMvc.perform(get("/kaya/repositories/{id}", UUID.randomUUID()).with(as(member))
-                            .header(ORGANIZATION_HEADER, organization.getId()))
-                    .andExpect(status().isNotFound())
+            // Act: a member asks for a repository that does not exist.
+            ResultActions repositoryPage = mockMvc.perform(get("/kaya/repositories/{id}", UUID.randomUUID())
+                    .with(as(member)).header(ORGANIZATION_HEADER, organization.getId()));
+
+            // Assert: the repository is not found.
+            repositoryPage.andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
         }
     }
