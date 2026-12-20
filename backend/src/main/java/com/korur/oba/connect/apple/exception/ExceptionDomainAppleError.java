@@ -32,6 +32,11 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     STA_APPLE_APNS_REQUEST_MISSING("APL_STA_004",
             "No push certificate request is waiting. Download a new request, upload it at Apple, then upload its "
                     + "certificate.", ExceptionCategory.STA),
+    STA_APPLE_ACME_NOT_CONFIGURED("APL_STA_006",
+            "Ulak has no public device address yet, so no enrollment profile can be made.", ExceptionCategory.STA),
+    STA_APPLE_APNS_TOPIC_MISSING("APL_STA_007",
+            "The Apple connection has no push certificate yet, so no enrollment profile can be made.",
+            ExceptionCategory.STA),
     // The expired codes are stored as the connection's last error by the daily check; each names the
     // credential, so the admin knows which renewal brings the connection back.
     STA_APPLE_APNS_CERTIFICATE_EXPIRED("APL_STA_008",
@@ -95,7 +100,9 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     INT_APPLE_KEY_GENERATION_FAILED("APL_INT_003",
             "The key pairs of the Apple connection could not be generated.", ExceptionCategory.INT),
     INT_APPLE_APNS_REQUEST_FAILED("APL_INT_004",
-            "The push certificate request could not be created.", ExceptionCategory.INT);
+            "The push certificate request could not be created.", ExceptionCategory.INT),
+    INT_APPLE_ENROLLMENT_PROFILE_FAILED("APL_INT_005",
+            "The enrollment profile could not be built or signed.", ExceptionCategory.INT);
 
     private final String code;
     private final String message;
