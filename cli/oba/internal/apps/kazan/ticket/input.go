@@ -215,49 +215,119 @@ func DecodeChecked(obj map[string]json.RawMessage) (Checked, error) {
 	return checked, nil
 }
 
-// fullUpdateRequest is the update that leaves the ticket as read: every field from the detail,
-// links as their ids, and the version the write is checked against. The API replaces every field
-// on update, so the given keys are laid over this request and nothing is cleared unasked.
-func fullUpdateRequest(d client.TicketDetail) client.TicketFullUpdateRequest {
-	percentage := d.Percentage
-	req := client.TicketFullUpdateRequest{
-		Title:          d.Title,
-		Description:    d.Description,
-		Type:           d.Type,
-		Status:         d.Status,
-		Priority:       d.Priority,
-		PlaybookID:     d.PlaybookID,
-		ParentTicketID: d.ParentTicketID,
-		Percentage:     &percentage,
-		Weight:         d.Weight,
-		RCA:            d.RCA,
-		LessonsLearned: d.LessonsLearned,
-		DueDate:        d.DueDate,
-		AssigneeIDs:    personIDs(d.Assignees),
-		ReviewerIDs:    personIDs(d.Reviewers),
-		LabelIDs:       make([]string, 0, len(d.Labels)),
-		Drill:          drillRequest(d.Drill),
-		Version:        d.Version,
+// updateBody builds the PUT body of a ticket update: every field of the live update schema with
+// its value in the detail as read, and the given keys laid over it, null included. The keys of a
+// given drill object are laid over the stored drill the same way, and a given null drill drops
+// it. The API replaces every field on update, so a field the detail does not carry and that was
+// not given is refused: sending it empty would clear it without the user asking. Building the
+// body from the live schema, not from a fixed list, means a field the API adds later is kept or
+// refused, never silently cleared.
+func updateBody(d client.TicketDetail, given map[string]json.RawMessage, fields InputFields) (map[string]json.RawMessage, error) {
+	stored := keptValues(d)
+	body := make(map[string]json.RawMessage, len(fields.Body))
+	for _, field := range fields.Body {
+		if field.Name == keyDrill {
+			drill, err := drillBody(stored[keyDrill], given, fields.Drill)
+			if err != nil {
+				return nil, err
+			}
+			body[keyDrill] = drill
+			continue
+		}
+		if value, ok := given[field.Name]; ok {
+			body[field.Name] = value
+			continue
+		}
+		value, ok := stored[field.Name]
+		if !ok {
+			return nil, fmt.Errorf("cannot keep field %q: the ticket as read has no such field; give its value", field.Name)
+		}
+		body[field.Name] = value
 	}
-	if d.MissionRank != nil {
-		req.MissionRank = *d.MissionRank
+	return body, nil
+}
+
+// keptValues is the ticket as read under the names of the update request. Most fields carry the
+// same name and shape in both; links, people and labels are read as summaries and go back as
+// their ids.
+func keptValues(d client.TicketDetail) map[string]json.RawMessage {
+	values := make(map[string]json.RawMessage, len(d.Values)+7)
+	for name, value := range d.Values {
+		values[name] = value
 	}
+	var projectID, milestoneID, controlID, vulnerabilityID *string
 	if d.Project != nil {
-		req.ProjectID = &d.Project.ID
+		projectID = &d.Project.ID
 	}
 	if d.Milestone != nil {
-		req.MilestoneID = &d.Milestone.ID
+		milestoneID = &d.Milestone.ID
 	}
 	if d.Control != nil {
-		req.ControlID = &d.Control.ID
+		controlID = &d.Control.ID
 	}
 	if d.Vulnerability != nil {
-		req.VulnerabilityID = &d.Vulnerability.ID
+		vulnerabilityID = &d.Vulnerability.ID
 	}
+	values["projectId"] = rawJSON(projectID)
+	values["milestoneId"] = rawJSON(milestoneID)
+	values["controlId"] = rawJSON(controlID)
+	values["vulnerabilityId"] = rawJSON(vulnerabilityID)
+	values["assigneeIds"] = rawJSON(personIDs(d.Assignees))
+	values["reviewerIds"] = rawJSON(personIDs(d.Reviewers))
+	labelIDs := make([]string, 0, len(d.Labels))
 	for _, label := range d.Labels {
-		req.LabelIDs = append(req.LabelIDs, label.ID)
+		labelIDs = append(labelIDs, label.ID)
 	}
-	return req
+	values["labelIds"] = rawJSON(labelIDs)
+	return values
+}
+
+// drillBody is the drill of the update body. A given null or non-object drill goes as given, the
+// latter for the API to refuse. Otherwise every drill field comes from the stored drill with the
+// given drill keys laid over it; a ticket without a stored drill sends only the given keys, since
+// a new drill has nothing to keep. A stored drill that lacks a drill field not given is refused,
+// as on the top level.
+func drillBody(stored json.RawMessage, given map[string]json.RawMessage, fields []apidocs.Field) (json.RawMessage, error) {
+	givenDrill, isGiven := given[keyDrill]
+	var givenKeys map[string]json.RawMessage
+	if isGiven && json.Unmarshal(givenDrill, &givenKeys) != nil {
+		return givenDrill, nil
+	}
+	if isGiven && givenKeys == nil {
+		return givenDrill, nil
+	}
+	var storedKeys map[string]json.RawMessage
+	if len(stored) > 0 {
+		if err := json.Unmarshal(stored, &storedKeys); err != nil {
+			return nil, fmt.Errorf("read the stored drill: %w", err)
+		}
+	}
+	if storedKeys == nil && !isGiven {
+		return json.RawMessage("null"), nil
+	}
+	drill := make(map[string]json.RawMessage, len(fields))
+	for _, field := range fields {
+		if value, ok := givenKeys[field.Name]; ok {
+			drill[field.Name] = value
+			continue
+		}
+		if storedKeys == nil {
+			continue
+		}
+		value, ok := storedKeys[field.Name]
+		if !ok {
+			return nil, fmt.Errorf("cannot keep field %q: the ticket as read has no such field; give its value", keyDrill+"."+field.Name)
+		}
+		drill[field.Name] = value
+	}
+	return rawJSON(drill), nil
+}
+
+// rawJSON encodes a value built here from strings, lists and raw messages, which always encodes,
+// so the error is not read.
+func rawJSON(v any) json.RawMessage {
+	data, _ := json.Marshal(v)
+	return data
 }
 
 // personIDs is the user ids of people, never nil, since the API takes [] for none.
@@ -267,22 +337,4 @@ func personIDs(people []client.TicketPerson) []string {
 		ids = append(ids, p.UserID)
 	}
 	return ids
-}
-
-// drillRequest is the stored drill in the shape of the request, or nil for a ticket without one.
-func drillRequest(d *client.TicketDrill) *client.TicketDrillRequest {
-	if d == nil {
-		return nil
-	}
-	return &client.TicketDrillRequest{
-		Type:            d.Type,
-		RunbookID:       d.RunbookID,
-		PlaybookID:      d.PlaybookID,
-		IntervalMonths:  d.IntervalMonths,
-		Hypothesis:      d.Hypothesis,
-		Scope:           d.Scope,
-		AllowedFaults:   d.AllowedFaults,
-		AbortConditions: d.AbortConditions,
-		Rollback:        d.Rollback,
-	}
 }

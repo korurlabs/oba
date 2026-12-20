@@ -3,9 +3,11 @@ package ticket
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/korurlabs/oba-cli/internal/dojo/apidocs"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
@@ -205,42 +207,160 @@ func TestDecodeCheckedNamesTheKeyOfAWrongType(t *testing.T) {
 	}
 }
 
-func TestFullUpdateRequestKeepsEveryFieldOfTheDetail(t *testing.T) {
+// updateFields is the live update schema of the full-replacement PUT, with the drill schema.
+func updateFields(extra ...string) InputFields {
+	names := append([]string{"title", "description", "type", "status", "priority", "projectId", "milestoneId",
+		"controlId", "vulnerabilityId", "playbookId", "parentTicketId", "percentage", "weight", "missionRank", "rca",
+		"lessonsLearned", "dueDate", "assigneeIds", "reviewerIds", "labelIds", "drill", "version"}, extra...)
+	return InputFields{Body: namedFields(names...), Drill: namedFields("type", "runbookId", "playbookId",
+		"intervalMonths", "hypothesis", "scope", "allowedFaults", "abortConditions", "rollback")}
+}
+
+func namedFields(names ...string) []apidocs.Field {
+	fields := make([]apidocs.Field, 0, len(names))
+	for _, name := range names {
+		fields = append(fields, apidocs.Field{Name: name})
+	}
+	return fields
+}
+
+func decodeDetail(t *testing.T, data string) client.TicketDetail {
+	t.Helper()
 	var detail client.TicketDetail
-	if err := json.Unmarshal([]byte(`{"id":"t1","key":"OPS-12","title":"Restore drill","description":"<p>Why</p>",
-		"type":"DRILL","status":"IN_PROGRESS","priority":"HIGH","missionRank":"M","percentage":40,"weight":5,
-		"dueDate":"2027-01-31T23:59:59Z","rca":null,"lessonsLearned":"Keep backups","playbookId":null,
-		"project":{"id":"pr1","name":"Infra"},"milestone":{"id":"m1","name":"Q1"},"control":{"id":"c1","key":"KCTL-01"},
-		"vulnerability":{"id":"v1","key":"KVE-07"},"parentTicketId":"t0",
-		"assignees":[{"id":"a1","userId":"u1"},{"id":"a2","userId":"u2"}],"reviewers":[{"id":"r1","userId":"u3"}],
-		"labels":[{"id":"l1","name":"ops"}],"version":7,
-		"drill":{"type":"PROCEDURE_TEST","runbookId":"rb1","runbookKey":"KRBK-01","intervalMonths":6,"nextTicketKey":"OPS-13"}}`),
-		&detail); err != nil {
+	if err := json.Unmarshal([]byte(data), &detail); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := json.Marshal(fullUpdateRequest(detail))
-	want := `{"title":"Restore drill","description":"\u003cp\u003eWhy\u003c/p\u003e","type":"DRILL","status":"IN_PROGRESS",` +
-		`"priority":"HIGH","projectId":"pr1","milestoneId":"m1","controlId":"c1","vulnerabilityId":"v1","playbookId":null,` +
-		`"parentTicketId":"t0","percentage":40,"weight":5,"missionRank":"M","rca":null,"lessonsLearned":"Keep backups",` +
-		`"dueDate":"2027-01-31T23:59:59Z","assigneeIds":["u1","u2"],"reviewerIds":["u3"],"labelIds":["l1"],` +
-		`"drill":{"type":"PROCEDURE_TEST","runbookId":"rb1","intervalMonths":6},"version":7}`
-	if string(got) != want {
-		t.Errorf("request =\n%s\nwant\n%s", got, want)
+	return detail
+}
+
+func equalJSON(t *testing.T, got map[string]json.RawMessage, want string) {
+	t.Helper()
+	gotData, _ := json.Marshal(got)
+	var gotValue, wantValue any
+	if err := json.Unmarshal(gotData, &gotValue); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(want), &wantValue); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(gotValue, wantValue) {
+		t.Errorf("body =\n%s\nwant\n%s", gotData, want)
 	}
 }
 
-func TestFullUpdateRequestSendsNullsAndEmptyListsForATicketWithoutLinks(t *testing.T) {
-	var detail client.TicketDetail
-	if err := json.Unmarshal([]byte(`{"title":"Login crash","type":"BUG","status":"TODO","priority":"LOW",`+
-		`"missionRank":"S","percentage":0,"version":0}`), &detail); err != nil {
+const fullDetail = `{"id":"t1","key":"OPS-12","title":"Restore drill","description":"<p>Why</p>",
+	"type":"DRILL","status":"IN_PROGRESS","priority":"HIGH","missionRank":"M","percentage":40,"weight":5,
+	"dueDate":"2027-01-31T23:59:59Z","rca":null,"lessonsLearned":"Keep backups","playbookId":null,
+	"project":{"id":"pr1","name":"Infra"},"milestone":{"id":"m1","name":"Q1"},"control":{"id":"c1","key":"KCTL-01"},
+	"vulnerability":{"id":"v1","key":"KVE-07"},"parentTicketId":"t0",
+	"assignees":[{"id":"a1","userId":"u1"},{"id":"a2","userId":"u2"}],"reviewers":[{"id":"r1","userId":"u3"}],
+	"labels":[{"id":"l1","name":"ops"}],"version":7,
+	"drill":{"type":"PROCEDURE_TEST","runbookId":"rb1","runbookKey":"KRBK-01","playbookId":null,"intervalMonths":6,
+	"hypothesis":null,"scope":null,"allowedFaults":null,"abortConditions":null,"rollback":null,"nextTicketKey":"OPS-13"}}`
+
+func TestUpdateBodyKeepsEveryFieldOfTheDetail(t *testing.T) {
+	body, err := updateBody(decodeDetail(t, fullDetail), map[string]json.RawMessage{}, updateFields())
+	if err != nil {
 		t.Fatal(err)
 	}
-	got, _ := json.Marshal(fullUpdateRequest(detail))
-	want := `{"title":"Login crash","description":null,"type":"BUG","status":"TODO","priority":"LOW","projectId":null,` +
-		`"milestoneId":null,"controlId":null,"vulnerabilityId":null,"playbookId":null,"parentTicketId":null,` +
-		`"percentage":0,"weight":null,"missionRank":"S","rca":null,"lessonsLearned":null,"dueDate":null,` +
-		`"assigneeIds":[],"reviewerIds":[],"labelIds":[],"drill":null,"version":0}`
-	if string(got) != want {
-		t.Errorf("request =\n%s\nwant\n%s", got, want)
+	equalJSON(t, body, `{"title":"Restore drill","description":"<p>Why</p>","type":"DRILL","status":"IN_PROGRESS",
+		"priority":"HIGH","projectId":"pr1","milestoneId":"m1","controlId":"c1","vulnerabilityId":"v1","playbookId":null,
+		"parentTicketId":"t0","percentage":40,"weight":5,"missionRank":"M","rca":null,"lessonsLearned":"Keep backups",
+		"dueDate":"2027-01-31T23:59:59Z","assigneeIds":["u1","u2"],"reviewerIds":["u3"],"labelIds":["l1"],
+		"drill":{"type":"PROCEDURE_TEST","runbookId":"rb1","playbookId":null,"intervalMonths":6,"hypothesis":null,
+		"scope":null,"allowedFaults":null,"abortConditions":null,"rollback":null},"version":7}`)
+}
+
+func TestUpdateBodySendsNullsAndEmptyListsForATicketWithoutLinks(t *testing.T) {
+	detail := decodeDetail(t, `{"title":"Login crash","description":null,"type":"BUG","status":"TODO",
+		"priority":"LOW","playbookId":null,"parentTicketId":null,"percentage":0,"weight":null,"missionRank":"S",
+		"rca":null,"lessonsLearned":null,"dueDate":null,"drill":null,"version":0}`)
+	body, err := updateBody(detail, map[string]json.RawMessage{}, updateFields())
+	if err != nil {
+		t.Fatal(err)
+	}
+	equalJSON(t, body, `{"title":"Login crash","description":null,"type":"BUG","status":"TODO","priority":"LOW",
+		"projectId":null,"milestoneId":null,"controlId":null,"vulnerabilityId":null,"playbookId":null,
+		"parentTicketId":null,"percentage":0,"weight":null,"missionRank":"S","rca":null,"lessonsLearned":null,
+		"dueDate":null,"assigneeIds":[],"reviewerIds":[],"labelIds":[],"drill":null,"version":0}`)
+}
+
+func TestUpdateBodyLaysGivenKeysOverTheDetail(t *testing.T) {
+	given := map[string]json.RawMessage{"title": json.RawMessage(`"Restore drill v2"`),
+		"controlId": json.RawMessage(`null`), "drill": json.RawMessage(`{"intervalMonths":12}`)}
+	body, err := updateBody(decodeDetail(t, fullDetail), given, updateFields())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(body["title"]) != `"Restore drill v2"` || string(body["controlId"]) != "null" {
+		t.Errorf("title = %s, controlId = %s; want the given values", body["title"], body["controlId"])
+	}
+	var drill map[string]json.RawMessage
+	if err := json.Unmarshal(body["drill"], &drill); err != nil {
+		t.Fatal(err)
+	}
+	if string(drill["intervalMonths"]) != "12" || string(drill["runbookId"]) != `"rb1"` {
+		t.Errorf("drill = %s; want intervalMonths 12 laid over the stored runbook", body["drill"])
+	}
+}
+
+func TestUpdateBodyDropsTheDrillGivenAsNull(t *testing.T) {
+	body, err := updateBody(decodeDetail(t, fullDetail), map[string]json.RawMessage{"drill": json.RawMessage(`null`)},
+		updateFields())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(body["drill"]) != "null" {
+		t.Errorf("drill = %s, want null", body["drill"])
+	}
+}
+
+func TestUpdateBodySendsOnlyTheGivenKeysOfANewDrill(t *testing.T) {
+	detail := decodeDetail(t, `{"title":"Restore","drill":null,"version":1}`)
+	given := map[string]json.RawMessage{"drill": json.RawMessage(`{"type":"PROCEDURE_TEST","runbookId":"rb1"}`)}
+	fields := InputFields{Body: namedFields("title", "drill", "version"), Drill: updateFields().Drill}
+	body, err := updateBody(detail, given, fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	equalJSON(t, body, `{"title":"Restore","drill":{"type":"PROCEDURE_TEST","runbookId":"rb1"},"version":1}`)
+}
+
+func TestUpdateBodyRefusesAFieldTheDetailDoesNotCarry(t *testing.T) {
+	_, err := updateBody(decodeDetail(t, fullDetail), map[string]json.RawMessage{}, updateFields("expiresAt"))
+	want := `cannot keep field "expiresAt": the ticket as read has no such field; give its value`
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+}
+
+func TestUpdateBodySendsAFieldTheDetailDoesNotCarryWhenGiven(t *testing.T) {
+	given := map[string]json.RawMessage{"expiresAt": json.RawMessage(`"2027-06-30T00:00:00Z"`)}
+	body, err := updateBody(decodeDetail(t, fullDetail), given, updateFields("expiresAt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(body["expiresAt"]) != `"2027-06-30T00:00:00Z"` {
+		t.Errorf("expiresAt = %s, want the given value", body["expiresAt"])
+	}
+}
+
+func TestUpdateBodyKeepsAFieldTheDetailCarriesUnderTheSameName(t *testing.T) {
+	detail := decodeDetail(t, `{"title":"Renew","startsAt":"2027-01-01T00:00:00Z","drill":null,"version":2}`)
+	fields := InputFields{Body: namedFields("title", "startsAt", "version"), Drill: updateFields().Drill}
+	body, err := updateBody(detail, map[string]json.RawMessage{}, fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	equalJSON(t, body, `{"title":"Renew","startsAt":"2027-01-01T00:00:00Z","version":2}`)
+}
+
+func TestUpdateBodyRefusesADrillFieldTheStoredDrillDoesNotCarry(t *testing.T) {
+	fields := updateFields()
+	fields.Drill = append(fields.Drill, apidocs.Field{Name: "window"})
+	_, err := updateBody(decodeDetail(t, fullDetail), map[string]json.RawMessage{}, fields)
+	want := `cannot keep field "drill.window": the ticket as read has no such field; give its value`
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
 	}
 }

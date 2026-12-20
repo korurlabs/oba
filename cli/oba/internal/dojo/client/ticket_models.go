@@ -1,5 +1,7 @@
 package client
 
+import "encoding/json"
+
 // TicketPerson is a user on a ticket: an assignee, a reviewer or its creator. An assignee may be
 // an agent; the API sends the kind fields on assignees only, so they are empty on the others.
 type TicketPerson struct {
@@ -106,6 +108,23 @@ type TicketDetail struct {
 	// Version is what a full update sends back, so that a change saved meanwhile is refused
 	// instead of overwritten.
 	Version int64 `json:"version"`
+	// Values keeps every property as the API sent it, so that a full update writes back each
+	// field the update request names, including one this type does not know yet.
+	Values map[string]json.RawMessage `json:"-"`
+}
+
+// UnmarshalJSON reads the typed fields and keeps every property in Values.
+func (d *TicketDetail) UnmarshalJSON(data []byte) error {
+	type plain TicketDetail
+	var typed plain
+	if err := json.Unmarshal(data, &typed); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, &typed.Values); err != nil {
+		return err
+	}
+	*d = TicketDetail(typed)
+	return nil
 }
 
 // TicketDrill is the drill of a DRILL ticket (TicketDrillResponse). The runbook fields are set on
@@ -219,36 +238,6 @@ type TicketUpdateRequest struct {
 	// wins over the id.
 	VulnerabilityID    *string `json:"vulnerabilityId,omitempty"`
 	ClearVulnerability *bool   `json:"clearVulnerability,omitempty"`
-}
-
-// TicketFullUpdateRequest is the body of PUT /kazan/boards/{boardId}/tickets/{id} as a full
-// replacement: the API writes every field as sent, so nothing is omitted. A nil link or text
-// clears it, an empty list clears the set, and Version is the version read, so that a change
-// saved meanwhile is refused with 409. Drill is the whole drill of a DRILL ticket and nil on any
-// other type. Sprint and backlog are not in it: placement changes go through the moves.
-type TicketFullUpdateRequest struct {
-	Title           string              `json:"title"`
-	Description     *string             `json:"description"`
-	Type            string              `json:"type"`
-	Status          string              `json:"status"`
-	Priority        string              `json:"priority"`
-	ProjectID       *string             `json:"projectId"`
-	MilestoneID     *string             `json:"milestoneId"`
-	ControlID       *string             `json:"controlId"`
-	VulnerabilityID *string             `json:"vulnerabilityId"`
-	PlaybookID      *string             `json:"playbookId"`
-	ParentTicketID  *string             `json:"parentTicketId"`
-	Percentage      *int                `json:"percentage"`
-	Weight          *int                `json:"weight"`
-	MissionRank     string              `json:"missionRank"`
-	RCA             *string             `json:"rca"`
-	LessonsLearned  *string             `json:"lessonsLearned"`
-	DueDate         *string             `json:"dueDate"`
-	AssigneeIDs     []string            `json:"assigneeIds"`
-	ReviewerIDs     []string            `json:"reviewerIds"`
-	LabelIDs        []string            `json:"labelIds"`
-	Drill           *TicketDrillRequest `json:"drill"`
-	Version         int64               `json:"version"`
 }
 
 // TicketMoveRequest is the body of a move of one ticket within its own board: exactly one of
