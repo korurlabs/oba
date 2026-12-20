@@ -1,10 +1,12 @@
 package com.korur.oba.apps.kaya.agentwork.controller.integration;
 
 // 1. Framework-level
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
@@ -102,7 +104,41 @@ class AgentRunListIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data[0].finishedAt").doesNotExist())
                 .andExpect(jsonPath("$.data[0].kayaSessionId").doesNotExist())
                 .andExpect(jsonPath("$.data[0].waiting").value(false))
-                .andExpect(jsonPath("$.data[0].pullRequestUrl").doesNotExist());
+                .andExpect(jsonPath("$.data[0].pullRequestUrl").doesNotExist())
+                .andExpect(jsonPath("$.data[0].ticketTitle").value(ticketTitle(memberTicketId)))
+                .andExpect(jsonPath("$.data[0].failureReason").doesNotExist())
+                .andExpect(jsonPath("$.data[0].pullRequestNumber").doesNotExist())
+                .andExpect(jsonPath("$.data[0].pullRequestState").doesNotExist())
+                .andExpect(jsonPath("$.data[0].pullRequestCiState").doesNotExist());
+    }
+
+    private String ticketTitle(String ticketId) {
+        return jdbcTemplate.queryForObject("SELECT title FROM kazan.tickets WHERE id = ?::uuid", String.class,
+                ticketId);
+    }
+
+    /**
+     * A run that failed shows its reason code in the list, but never the free text detail its session gave, which
+     * only the ticket's runs show to a reader of that session.
+     */
+    @Test
+    @DisplayName("A failed run in the list shows its reason code but not the detail its session gave")
+    void getRuns_failedRun_showsTheReasonButNotTheDetail() throws Exception {
+        // Arrange: the member's agent run failed with a reason code and a free text detail.
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'FAILED'::kaya_agent_run_state_enum, "
+                + "failure_reason = 'VERIFICATION_FAILED', failure_detail = 'mvn clean verify failed', "
+                + "finished_at = now() WHERE id = ?::uuid", memberRunId);
+
+        // Act: the OWNER lists the runs of that agent.
+        ResultActions list = mockMvc.perform(in(tenant, get(RUNS).param("agentUserId", memberAgentId),
+                ownerJwt(tenant), null));
+
+        // Assert: the row has the reason code and no detail.
+        list.andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(memberRunId))
+                .andExpect(jsonPath("$.data[0].state").value("FAILED"))
+                .andExpect(jsonPath("$.data[0].failureReason").value("VERIFICATION_FAILED"))
+                .andExpect(jsonPath("$.data[0].failureDetail").doesNotExist());
     }
 
     /**

@@ -1625,7 +1625,7 @@ class AgentRunServiceImplUnitTest {
                     AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, null, AgentRunKind.BUILD,
-                    AgentRunState.SUCCEEDED, planId, null, null, false, null, run.getCreatedAt(), null, null, NOW, null, null);
+                    AgentRunState.SUCCEEDED, planId, null, null, false, null, run.getCreatedAt(), null, null, NOW, null, null, null);
             when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(response);
 
             AgentRunResponse result = service.finish(agent(), run.getId(),
@@ -1858,7 +1858,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
                     agentId, null, AgentRunKind.BUILD, AgentRunState.SUCCEEDED, planId, null, null, false, null,
-                    run.getCreatedAt(), null, null, NOW, null, null));
+                    run.getCreatedAt(), null, null, NOW, null, null, null));
 
             service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL));
 
@@ -1883,7 +1883,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
                     agentId, null, AgentRunKind.BUILD, AgentRunState.SUCCEEDED, planId, null, null, false, null,
-                    run.getCreatedAt(), null, null, NOW, null, null));
+                    run.getCreatedAt(), null, null, NOW, null, null, null));
 
             // Act
             service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL));
@@ -2106,7 +2106,7 @@ class AgentRunServiceImplUnitTest {
             when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, null, AgentRunKind.BUILD,
-                    AgentRunState.FAILED, null, null, null, false, REASON, run.getCreatedAt(), null, null, NOW, null, null);
+                    AgentRunState.FAILED, null, null, null, false, REASON, run.getCreatedAt(), null, null, NOW, null, null, null);
             when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(response);
 
             AgentRunResponse result = service.fail(agent, run.getId(), new AgentRunFailRequest(REASON, DETAIL));
@@ -2199,7 +2199,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
                     agentId, null, AgentRunKind.BUILD, AgentRunState.FAILED, null, SESSION_URL, null, false, REASON,
-                    run.getCreatedAt(), null, null, NOW, null, null));
+                    run.getCreatedAt(), null, null, NOW, null, null, null));
 
             service.fail(agent, run.getId(), new AgentRunFailRequest(REASON, DETAIL));
 
@@ -2479,7 +2479,7 @@ class AgentRunServiceImplUnitTest {
             endsAsCancelled(run, 1);
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, null, AgentRunKind.BUILD,
-                    AgentRunState.CANCELLED, null, null, null, false, null, run.getCreatedAt(), null, null, NOW, null, null);
+                    AgentRunState.CANCELLED, null, null, null, false, null, run.getCreatedAt(), null, null, NOW, null, null, null);
             when(agentRunMapper.toResponse(run, null, null)).thenReturn(response);
 
             AgentRunResponse result = service.cancelByUser(person, organizationId, boardId, ticketId, run.getId());
@@ -2506,7 +2506,7 @@ class AgentRunServiceImplUnitTest {
             endsAsCancelled(run, 1);
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, null, AgentRunKind.BUILD,
-                    AgentRunState.CANCELLED, null, null, null, false, null, run.getCreatedAt(), null, null, NOW, null, null);
+                    AgentRunState.CANCELLED, null, null, null, false, null, run.getCreatedAt(), null, null, NOW, null, null, null);
             when(agentRunMapper.toResponse(run, null, null)).thenReturn(response);
 
             AgentRunResponse result = service.cancelByUser(person(), organizationId, boardId, ticketId, run.getId());
@@ -2527,7 +2527,7 @@ class AgentRunServiceImplUnitTest {
             when(runAgentReader.agentNameOf(run)).thenReturn("Builder");
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, "Builder",
                     AgentRunKind.BUILD, AgentRunState.CANCELLED, null, null, null, false, null, run.getCreatedAt(), null,
-                    null, NOW, null, null);
+                    null, NOW, null, null, null);
             when(agentRunMapper.toResponse(run, "Builder", null)).thenReturn(response);
 
             AgentRunResponse result = service.cancelByUser(person(), organizationId, boardId, ticketId, run.getId());

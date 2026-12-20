@@ -8,6 +8,7 @@ import {
   AgentRunKind,
   AgentRunState,
   type AgentPullRequestCiState,
+  type AgentPullRequestResponse,
   type AgentRunResponse,
 } from "../schemas";
 
@@ -109,6 +110,31 @@ export function pullRequestLabel(url: string): string | null {
 export function repositoryUrlOf(pullRequestUrl: string | null): string | null {
   if (pullRequestUrl === null) return null;
   return /^(https:\/\/[^/]+\/[^/]+\/[^/]+)\/pull\/\d+\/?$/.exec(pullRequestUrl)?.[1] ?? null;
+}
+
+/**
+ * A commit's page on GitHub, in the repository of a pull request's GitHub
+ * URL; null when the URL names no repository or the SHA is not hexadecimal,
+ * so no other text reaches the link.
+ */
+export function commitUrlOf(pullRequestUrl: string | null, sha: string): string | null {
+  const repositoryUrl = repositoryUrlOf(pullRequestUrl);
+  if (repositoryUrl === null || !/^[0-9a-f]{7,64}$/i.test(sha)) return null;
+  return `${repositoryUrl}/commit/${sha}`;
+}
+
+/**
+ * Where Kaya's last merge conflict report stands: on the pull request's
+ * current head, on an earlier head (a push came in since, which may or may
+ * not have resolved it), or never made.
+ */
+export function pullRequestConflict(
+  pullRequest: Pick<AgentPullRequestResponse, "headSha" | "conflictHeadSha">
+): "head" | "earlier" | null {
+  if (!pullRequest.conflictHeadSha) return null;
+  return pullRequest.headSha?.toLowerCase() === pullRequest.conflictHeadSha.toLowerCase()
+    ? "head"
+    : "earlier";
 }
 
 /**

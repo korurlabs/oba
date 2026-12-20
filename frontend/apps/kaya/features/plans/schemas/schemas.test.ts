@@ -175,6 +175,23 @@ describe("responses as built", () => {
     });
   });
 
+  /** An agent plan's row names its ticket by key and board; the other kinds leave both out. */
+  test("an agent plan names its ticket's key and board, the other kinds neither", () => {
+    const row = planListResponseSchema.parse({
+      ...LIST_ROW,
+      kind: "AGENT",
+      path: null,
+      ticketId: "t-1",
+      ticketKey: "KZN-311",
+      ticketBoardId: "b-1",
+    });
+    expect(row.ticketKey).toBe("KZN-311");
+    expect(row.ticketBoardId).toBe("b-1");
+    const spec = planListResponseSchema.parse(LIST_ROW);
+    expect(spec.ticketKey).toBeUndefined();
+    expect(spec.ticketBoardId).toBeUndefined();
+  });
+
   test("an unknown review state is refused", () => {
     expect(planListResponseSchema.safeParse({ ...LIST_ROW, reviewState: "REJECTED" }).success).toBe(
       false

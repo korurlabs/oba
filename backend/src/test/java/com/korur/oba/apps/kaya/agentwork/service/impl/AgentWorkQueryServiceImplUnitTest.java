@@ -676,6 +676,71 @@ class AgentWorkQueryServiceImplUnitTest {
         }
 
         /**
+         * The page heads the ticket's runs with the ticket's current title and status, from the live ticket view the
+         * page already reads, so no second read of the ticket is made.
+         */
+        @Test
+        @DisplayName("The ticket's runs show the ticket's current title and status")
+        void anyTicket_showsItsTitleAndStatus() {
+            // Arrange: the ticket has no runs; its live view carries the title "Title" and the stage IN_PROGRESS.
+
+            // Act: the reader opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: the response carries the title and the status, and the ticket was read once.
+            assertThat(response.ticketTitle()).isEqualTo("Title");
+            assertThat(response.ticketStatus()).isEqualTo(AgentTicketStage.IN_PROGRESS);
+            verify(agentTicketReader).findLiveOnBoard(organizationId, boardId, ticketId);
+        }
+
+        /**
+         * The failure detail is free text the agent's session wrote, so a member who may not read that agent's
+         * sessions sees the run's reason code but not its detail.
+         */
+        @Test
+        @DisplayName("A failed run of an agent the member does not own shows its reason but not its detail")
+        void failedRunOfAgentTheMemberDoesNotOwn_hidesTheDetail() {
+            // Arrange: one failed run with a reason and a detail; the reader reads only their own sessions.
+            AgentRun run = run(AgentRunKind.BUILD, AgentRunState.FAILED, AT);
+            run.setFailureReason("VERIFICATION_FAILED");
+            run.setFailureDetail("mvn clean verify failed");
+            when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(List.of(run));
+            when(sessionQueryService.getReader(caller, organizationId))
+                    .thenReturn(new SessionReaderInternal(false, Set.of(callerId)));
+
+            // Act: the member opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: the reason is shown and the detail is not.
+            AgentRunResponse row = response.runs().getFirst();
+            assertThat(row.failureReason()).isEqualTo("VERIFICATION_FAILED");
+            assertThat(row.failureDetail()).isNull();
+        }
+
+        /**
+         * A member who owns the run's agent may read its sessions, so the failed run shows its detail as well.
+         */
+        @Test
+        @DisplayName("A failed run of an agent the member owns shows its reason and its detail")
+        void failedRunOfAgentTheMemberOwns_showsTheDetail() {
+            // Arrange: the same failed run, and a reader whose readable users include the agent.
+            AgentRun run = run(AgentRunKind.BUILD, AgentRunState.FAILED, AT);
+            run.setFailureReason("VERIFICATION_FAILED");
+            run.setFailureDetail("mvn clean verify failed");
+            when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(List.of(run));
+            when(sessionQueryService.getReader(caller, organizationId))
+                    .thenReturn(new SessionReaderInternal(false, Set.of(callerId, agentId)));
+
+            // Act: the member opens the ticket's runs.
+            AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+            // Assert: both the reason and the detail are shown.
+            AgentRunResponse row = response.runs().getFirst();
+            assertThat(row.failureReason()).isEqualTo("VERIFICATION_FAILED");
+            assertThat(row.failureDetail()).isEqualTo("mvn clean verify failed");
+        }
+
+        /**
          * The pull request shows the pushes it got and the configured limit of ten, so a person sees how close the
          * agent is to handing the ticket back.
          */
@@ -847,6 +912,63 @@ class AgentWorkQueryServiceImplUnitTest {
 
             // Assert: the row has no queue.
             assertThat(page.getContent().getFirst().queue()).isNull();
+        }
+
+        /**
+         * A failed build run that opened a pull request shows its reason code, its ticket's title and the number,
+         * state and check verdict of that pull request, from the one read of the page's pull requests.
+         */
+        @Test
+        @DisplayName("A failed build run in the list shows its reason, ticket title and pull request")
+        void failedBuildWithPullRequest_showsReasonTitleAndPullRequest() {
+            // Arrange: an ADMIN lists a page with one failed build that opened a pull request with failed checks.
+            callerHasRole(OrganizationMemberRole.ADMIN);
+            AgentRun run = run(AgentRunKind.BUILD, AgentRunState.FAILED, AT);
+            run.setFailureReason("VERIFICATION_FAILED");
+            givenRunsPage(List.of(run));
+            when(agentTicketReader.findAllByIds(organizationId, Set.of(ticketId)))
+                    .thenReturn(Map.of(ticketId, ticket()));
+            AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(organizationId, ticketId, run.getId());
+            pullRequest.setCiState(AgentPullRequestCiState.RED);
+            when(agentPullRequestRepository.findAllByTicketIdIn(Set.of(ticketId))).thenReturn(List.of(pullRequest));
+
+            // Act: the ADMIN opens the runs list.
+            Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
+
+            // Assert: the row shows the reason, the ticket's title and the pull request.
+            AgentRunListResponse row = page.getContent().getFirst();
+            assertThat(row.failureReason()).isEqualTo("VERIFICATION_FAILED");
+            assertThat(row.ticketTitle()).isEqualTo("Title");
+            assertThat(row.pullRequestNumber()).isEqualTo(7);
+            assertThat(row.pullRequestState()).isEqualTo(AgentPullRequestState.OPEN);
+            assertThat(row.pullRequestCiState()).isEqualTo(AgentPullRequestCiState.RED);
+            verify(agentPullRequestRepository).findAllByTicketIdIn(Set.of(ticketId));
+        }
+
+        /**
+         * A plan run of a ticket whose pull request another run opened shows no pull request, so the number,
+         * state and check verdict of a row always describe the pull request its URL links.
+         */
+        @Test
+        @DisplayName("A run that opened no pull request shows none, even when its ticket has one")
+        void runThatOpenedNoPullRequest_showsNoneEvenWhenItsTicketHasOne() {
+            // Arrange: an ADMIN lists a page with an ended plan run; a later build of the ticket opened a pull request.
+            callerHasRole(OrganizationMemberRole.ADMIN);
+            AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT);
+            givenRunsPage(List.of(planRun));
+            AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(organizationId, ticketId,
+                    UUID.randomUUID());
+            when(agentPullRequestRepository.findAllByTicketIdIn(Set.of(ticketId))).thenReturn(List.of(pullRequest));
+
+            // Act: the ADMIN opens the runs list.
+            Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
+
+            // Assert: the plan run's row names no pull request.
+            AgentRunListResponse row = page.getContent().getFirst();
+            assertThat(row.pullRequestUrl()).isNull();
+            assertThat(row.pullRequestNumber()).isNull();
+            assertThat(row.pullRequestState()).isNull();
+            assertThat(row.pullRequestCiState()).isNull();
         }
     }
 }

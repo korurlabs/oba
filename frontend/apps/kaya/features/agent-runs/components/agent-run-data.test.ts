@@ -4,7 +4,9 @@ import { createTranslator, type Messages } from "next-intl";
 import en from "@/locales/en.json";
 
 import {
+  commitUrlOf,
   failureReasonText,
+  pullRequestConflict,
   pullRequestLabel,
   repositoryUrlOf,
   runStateLabel,
@@ -52,5 +54,27 @@ describe("pull request links", () => {
     );
     expect(repositoryUrlOf("https://github.com/acme/api")).toBeNull();
     expect(repositoryUrlOf(null)).toBeNull();
+  });
+});
+
+describe("merge conflicts", () => {
+  const HEAD = "89abcdef0123456789abcdef0123456789abcdef";
+
+  test("commitUrlOf links a hexadecimal SHA in the pull request's repository", () => {
+    expect(commitUrlOf("https://github.com/acme/api/pull/7", HEAD)).toBe(
+      `https://github.com/acme/api/commit/${HEAD}`
+    );
+    expect(commitUrlOf(null, HEAD)).toBeNull();
+    expect(commitUrlOf("https://github.com/acme/api/pull/7", "../../evil")).toBeNull();
+  });
+
+  test("pullRequestConflict tells a conflict on the head from one on an earlier head", () => {
+    expect(pullRequestConflict({ headSha: HEAD, conflictHeadSha: HEAD.toUpperCase() })).toBe(
+      "head"
+    );
+    expect(pullRequestConflict({ headSha: "0".repeat(40), conflictHeadSha: HEAD })).toBe("earlier");
+    expect(pullRequestConflict({ headSha: null, conflictHeadSha: HEAD })).toBe("earlier");
+    expect(pullRequestConflict({ headSha: HEAD, conflictHeadSha: null })).toBeNull();
+    expect(pullRequestConflict({ headSha: HEAD })).toBeNull();
   });
 });

@@ -100,7 +100,8 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         // Record which ticket's agent work is asked for, so a surprising answer can be traced to its request.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentWorkServiceLogConstant.READING_AGENT_WORK,
                 ticketId, boardId, organizationId);
-        // Only a live ticket on the board the request names is read; its view also gives the key the page shows.
+        // Only a live ticket on the board the request names is read; its view also gives the key, title and status
+        // the page shows.
         AgentTicketView ticket = agentRunValidator.ensureTicketOnBoard(
                 agentTicketReader.findLiveOnBoard(organizationId, boardId, ticketId), boardId, ticketId);
         // The ticket's runs, newest first.
@@ -138,7 +139,8 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentWorkServiceLogConstant.AGENT_WORK_READ,
                 ticketId, runResponses.size(), plans.size());
         return new AgentWorkResponse(runResponses, plans, pullRequestResponse, callerCanDecide,
-                startableAgents(user, organizationId, assignedAgentIds, callerCanDecide), queue, ticket.key());
+                startableAgents(user, organizationId, assignedAgentIds, callerCanDecide), queue, ticket.key(),
+                ticket.title(), ticket.stage());
     }
 
     @Override
@@ -178,15 +180,15 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
             List<AgentPullRequest> ticketPullRequests = ticketId == null ? List.of()
                     : pullRequestsByTicket.getOrDefault(ticketId, List.of());
             return agentRunMapper.toListResponse(run, agentNames.get(run.getAgentUserId()), ticket,
-                    sessions.get(run.getId()), pullRequestUrlOf(run, ticketPullRequests),
+                    sessions.get(run.getId()), selectPullRequestTheRunOpened(run, ticketPullRequests),
                     buildQueue(run, ticketsById));
         });
     }
 
     /**
      * Maps the ticket's runs for the caller. A run of an agent whose sessions the caller may not read is mapped
-     * without its Kaya session, waiting state and session URL, since each of those opens or describes that
-     * agent's session.
+     * without its Kaya session, waiting state, session URL and failure detail, since each of those opens,
+     * describes or was written by that agent's session.
      *
      * @param reader     whose sessions the caller may read
      * @param runs       the ticket's runs, newest first
@@ -276,12 +278,25 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     }
 
     /**
-     * The pull request a run opened. A plan run opens none, and a build run that opened none has none.
+     * Picks the pull request a run opened from its ticket's pull requests, so its row in the runs list shows that
+     * pull request's URL, number, state and check verdict together. A pull request is linked to the run that
+     * opened it by {@link AgentPullRequest#getAgentRunId()}. A plan run opens none, and a build run that opened
+     * none has none.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param run                the run of the row
+     * @param ticketPullRequests the pull requests of the run's ticket, read for the whole page at once
+     * @return the pull request the run opened, or null when it opened none
      */
-    private static String pullRequestUrlOf(AgentRun run, List<AgentPullRequest> ticketPullRequests) {
+    private static AgentPullRequest selectPullRequestTheRunOpened(AgentRun run,
+            List<AgentPullRequest> ticketPullRequests) {
+        // A ticket can hold the pull requests of several runs, and only the one this run opened belongs on its row.
         for (AgentPullRequest pullRequest : ticketPullRequests) {
             if (run.getId().equals(pullRequest.getAgentRunId())) {
-                return pullRequest.getUrl();
+                return pullRequest;
             }
         }
         return null;

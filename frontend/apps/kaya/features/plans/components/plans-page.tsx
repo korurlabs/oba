@@ -11,6 +11,7 @@ import { SearchInput } from "@oba/ui/sky/search-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 import { RelativeTime, RepositoryLink, UserLink } from "@/components/common";
 import { filterLabels, ListPagination } from "@/components/common/list-parts";
+import { TicketCell } from "@/features/agent-runs/components/runs-page";
 import { describeError } from "@/lib/api/error-text";
 import { useNow } from "@/lib/use-now";
 
@@ -58,6 +59,18 @@ export function PlanRows({ plans, now }: PlanRowsProps) {
                 {plan.path && (
                   <div className="text-muted-foreground font-mono text-xs break-all">
                     {plan.path}
+                  </div>
+                )}
+                {/* An agent plan's ticket opens that ticket's agent runs. */}
+                {plan.ticketKey && plan.ticketBoardId && plan.ticketId && (
+                  <div>
+                    <TicketCell
+                      run={{
+                        ticketKey: plan.ticketKey,
+                        ticketId: plan.ticketId,
+                        boardId: plan.ticketBoardId,
+                      }}
+                    />
                   </div>
                 )}
               </TableCell>

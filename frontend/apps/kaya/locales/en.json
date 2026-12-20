@@ -2,6 +2,14 @@
   "agentRuns": {
     "ticketRemoved": "Ticket removed",
     "ticketInKazan": "Ticket <link>{ticket}</link> in Kazan",
+    "ticketStatusTitle": "The ticket's status in Kazan",
+    "ticketStatus": {
+      "TODO": "To do",
+      "IN_PROGRESS": "In progress",
+      "WAITING_FOR_THIRD_PARTY": "Waiting for a third party",
+      "IN_REVIEW": "In review",
+      "DONE": "Done"
+    },
     "fixPushes": "Pushes: {used} of {max} allowed. At {max}, the ticket goes back to TODO for a person.",
     "planApproved": "The plan is approved, so no new plan run starts.",
     "planApprovedRetry": "The plan is approved, so no new plan run starts. Use Retry when the build failed.",
@@ -118,6 +126,7 @@
       "release": "Release {number}",
       "releaseNotReported": "Release not reported",
       "reason": "Why:",
+      "detail": "Details from the agent:",
       "cancelFailed": "The run was not cancelled.",
       "retryFailed": "The run was not started again.",
       "queued": "Queued",
@@ -151,7 +160,9 @@
       "openOnGitHub": "Open on GitHub",
       "branch": "Branch <code>{branch}</code>.",
       "reviewOnGitHub": "Review it on GitHub: the agent's session watches the pull request and acts on new review comments and failed checks.",
-      "openRepository": "Open the repository on GitHub"
+      "openRepository": "Open the repository on GitHub",
+      "conflictAtHead": "Merge conflict at commit <commit>{sha}</commit>, the head of the pull request. Kaya reported it to the agent.",
+      "conflictEarlier": "Kaya reported a merge conflict to the agent at commit <commit>{sha}</commit>. The pull request's head has changed since."
     },
     "succeeded": {
       "PLAN": "Plan submitted",

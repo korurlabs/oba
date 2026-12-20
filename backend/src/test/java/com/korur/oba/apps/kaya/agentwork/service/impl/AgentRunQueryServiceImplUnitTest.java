@@ -213,7 +213,7 @@ class AgentRunQueryServiceImplUnitTest {
                         organizationId, agentId, AgentRunState.QUEUED))
                 .thenReturn(Optional.of(run));
         AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, "Builder", AgentRunKind.PLAN,
-                AgentRunState.QUEUED, null, null, null, false, null, null, null, null, null, null, null);
+                AgentRunState.QUEUED, null, null, null, false, null, null, null, null, null, null, null, null);
         when(agentRunMapper.toNextResponse(run, "Builder", null)).thenReturn(response);
 
         assertThat(service.findNext(agent)).contains(response);

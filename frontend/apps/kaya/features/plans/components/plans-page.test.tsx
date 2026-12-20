@@ -52,6 +52,24 @@ describe("PlanRows", () => {
     expect(html).toContain(appMessages.plans.list.agentFeedbackHint.replace(/'/g, "&#x27;"));
   });
 
+  test("an agent plan's ticket key opens that ticket's agent runs", () => {
+    const html = render([
+      plan({ kind: "AGENT", ticketId: "t-1", ticketKey: "KZN-311", ticketBoardId: "b-1" }),
+    ]);
+    expect(html).toContain('href="/runs/boards/b-1/tickets/t-1"');
+    expect(html).toContain(">KZN-311<");
+  });
+
+  test("a plan without a ticket key and board shows no ticket", () => {
+    const html = render([
+      plan({}),
+      plan({ id: "p-2", kind: "AGENT", ticketId: "t-1", ticketKey: null, ticketBoardId: null }),
+    ]);
+    expect(html).not.toContain('href="/runs/boards/');
+    expect(html).not.toContain("Ticket removed");
+    expect(html).not.toMatch(/null|undefined/);
+  });
+
   test("a plan nobody decided before its session ended reads as not reviewed", () => {
     expect(render([plan({ reviewState: "CLOSED" })])).toContain(">Not reviewed<");
   });

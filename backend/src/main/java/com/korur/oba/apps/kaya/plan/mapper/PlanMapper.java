@@ -51,12 +51,31 @@ public interface PlanMapper {
 
     PlanReferenceResponse toReferenceResponse(UUID id, String name);
 
+    /**
+     * Maps a plan to its row in the plans list, with the names of its repository, pack and user and, for an agent
+     * plan, the key and board of its ticket, which the caller reads for the whole page at once.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param plan       the plan
+     * @param repository the plan's repository with its name
+     * @param pack       the pack a spec is about with its name; null when it is about none
+     * @param user       the user of the latest version with their name
+     * @param ticket     the ticket of an agent plan, also a deleted one; null for the other kinds and when the
+     *                   ticket row was removed
+     * @return the row
+     */
     @Mapping(target = "id", source = "plan.id")
     @Mapping(target = "repository", source = "repository")
     @Mapping(target = "pack", source = "pack")
     @Mapping(target = "user", source = "user")
+    @Mapping(target = "title", source = "plan.title")
+    @Mapping(target = "ticketKey", source = "ticket.key")
+    @Mapping(target = "ticketBoardId", source = "ticket.boardId")
     PlanListResponse toListResponse(Plan plan, PlanReferenceResponse repository, PlanReferenceResponse pack,
-            PlanReferenceResponse user);
+            PlanReferenceResponse user, AgentTicketView ticket);
 
     @Mapping(target = "id", source = "plan.id")
     @Mapping(target = "repository", source = "repository")

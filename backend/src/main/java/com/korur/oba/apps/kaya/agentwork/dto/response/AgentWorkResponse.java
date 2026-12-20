@@ -9,12 +9,18 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 
 /**
  * Everything the ticket's runs in Kaya show: the runs, the plan versions, the pull request, whether the
  * reader may decide a plan, and which of the ticket's agents the reader may start, so a person who may not
  * list the organization's agents can still pick their own. It also names the ticket by its key and says why
  * a queued run has not started yet.
+ *
+ * The ticket's current title and status come from
+ * {@link com.korur.oba.shrine.agent.dto.AgentTicketView}, which the ticket app builds through
+ * {@link com.korur.oba.shrine.agent.service.AgentTicketReader}, so the page heads its runs with the ticket as it
+ * is now without a second request to the ticket app.
  */
 @Schema(description = "Agent work of a ticket")
 public record AgentWorkResponse(
@@ -37,6 +43,10 @@ public record AgentWorkResponse(
                 + "QUEUED", nullable = true)
         AgentRunQueueResponse queue,
         @Schema(description = "Key of the ticket", example = "KZN-311")
-        String ticketKey
+        String ticketKey,
+        @Schema(description = "Current title of the ticket", example = "Show why an agent run failed")
+        String ticketTitle,
+        @Schema(description = "Current status of the ticket, named as the ticket app names it", example = "IN_PROGRESS")
+        AgentTicketStage ticketStatus
 ) {
 }

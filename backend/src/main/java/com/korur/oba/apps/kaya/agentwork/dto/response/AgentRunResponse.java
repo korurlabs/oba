@@ -17,6 +17,10 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
  * One agent run as a session or the ticket's runs in Kaya see it: its agent by name, its kind and state, its session
  * on the web, the Kaya session that recorded it, whether it waits for a person there, and how it ended. The ticket
  * text it served and the fire bookkeeping stay on the server.
+ *
+ * How it ended is the reason code and the free text detail of
+ * {@link com.korur.oba.apps.kaya.agentwork.entity.AgentRun}. The detail is written by the agent's session, so it is
+ * shown only to a reader who may read that session, the same rule as the session URL.
  */
 @Schema(description = "Agent run")
 public record AgentRunResponse(
@@ -70,6 +74,11 @@ public record AgentRunResponse(
         @Schema(description = "Number of the verified release the session printed the workflow from, as its CLI "
                 + "reported it at the start; a record, not a gate; null until reported", nullable = true,
                 example = "12")
-        Integer releaseNumber
+        Integer releaseNumber,
+        @Schema(description = "Free text the run's agent session gave with the failure, up to 2000 characters, "
+                + "to say what went wrong beyond the reason code; null when none was given, for a run that did not "
+                + "fail, and when the session is not yours to read", nullable = true,
+                example = "mvn clean verify failed: 3 tests in AgentRunMapperUnitTest")
+        String failureDetail
 ) {
 }

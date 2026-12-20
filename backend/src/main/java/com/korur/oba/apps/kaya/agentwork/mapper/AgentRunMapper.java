@@ -74,6 +74,7 @@ public interface AgentRunMapper {
     @Mapping(target = "workflowPath",
             expression = "java(AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind()))")
     @Mapping(target = "releaseNumber", source = "run.releaseNumber")
+    @Mapping(target = "failureDetail", source = "run.failureDetail")
     AgentRunResponse toResponse(AgentRun run, String agentName, AgentRunSession session);
 
     /**
@@ -82,25 +83,31 @@ public interface AgentRunMapper {
      * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator} lets start the run and push as it, and
      * every session of the agent may ask for the next run or end a running one with the same machine token.
      *
+     * The ticket's runs in Kaya use it too, for a run of an agent whose sessions the reader may not read. The
+     * failure detail is left out for the same reason as the link: it is free text the agent's session wrote, see
+     * {@link AgentRun#getFailureDetail()}, and the session that failed the run already knows it.
+     *
      * @param run       the run
      * @param agentName the display name of the run's agent
      * @param session   the Kaya session that recorded the run's session on the web; null when none did
      */
     @InheritConfiguration(name = "toResponse")
     @Mapping(target = "sessionUrl", ignore = true)
+    @Mapping(target = "failureDetail", ignore = true)
     AgentRunResponse toNextResponse(AgentRun run, String agentName, AgentRunSession session);
 
     /**
-     * Maps a run to its row in the runs list.
+     * Maps a run to its row in the runs list, with why it failed, its ticket's key and title, and the URL,
+     * number, state and check verdict of the pull request it opened.
      *
-     * @param run            the run
-     * @param agentName      the display name of the run's agent; null when the agent was deleted
-     * @param ticket         the run's ticket row, also a deleted one; null when the row was removed
-     * @param session        the Kaya session that recorded the run's session on the web, and whether the run
-     *                       waits there; null when none did
-     * @param pullRequestUrl the pull request the run opened or fixes; null when none
-     * @param queue          why the run has not started yet, from {@link #toQueueResponse}; null unless the run is
-     *                       QUEUED
+     * @param run         the run
+     * @param agentName   the display name of the run's agent; null when the agent was deleted
+     * @param ticket      the run's ticket row, also a deleted one; null when the row was removed
+     * @param session     the Kaya session that recorded the run's session on the web, and whether the run
+     *                    waits there; null when none did
+     * @param pullRequest the pull request the run opened; null when none
+     * @param queue       why the run has not started yet, from {@link #toQueueResponse}; null unless the run is
+     *                    QUEUED
      */
     @Mapping(target = "id", source = "run.id")
     @Mapping(target = "kind", source = "run.kind")
@@ -115,10 +122,15 @@ public interface AgentRunMapper {
     @Mapping(target = "finishedAt", source = "run.finishedAt")
     @Mapping(target = "kayaSessionId", source = "session.kayaSessionId")
     @Mapping(target = "waiting", source = "session.waiting")
-    @Mapping(target = "pullRequestUrl", source = "pullRequestUrl")
+    @Mapping(target = "pullRequestUrl", source = "pullRequest.url")
     @Mapping(target = "queue", source = "queue")
+    @Mapping(target = "failureReason", source = "run.failureReason")
+    @Mapping(target = "ticketTitle", source = "ticket.title")
+    @Mapping(target = "pullRequestNumber", source = "pullRequest.number")
+    @Mapping(target = "pullRequestState", source = "pullRequest.state")
+    @Mapping(target = "pullRequestCiState", source = "pullRequest.ciState")
     AgentRunListResponse toListResponse(AgentRun run, String agentName, AgentTicketView ticket, AgentRunSession session,
-            String pullRequestUrl, AgentRunQueueResponse queue);
+            AgentPullRequest pullRequest, AgentRunQueueResponse queue);
 
     /**
      * Maps why a QUEUED run has not started yet: the answer to its latest fire, the fires that count against
@@ -187,7 +199,8 @@ public interface AgentRunMapper {
     AgentPlanResponse toPlanResponse(AgentPlanVersionView plan, User decider, AgentRun planRun, boolean ticketChanged);
 
     /**
-     * Maps a pull request of the ticket's agent runs as the ticket's runs in Kaya show it.
+     * Maps a pull request of the ticket's agent runs as the ticket's runs in Kaya show it. The review comments of a
+     * pending send and the head that changed agent configuration are left out: the page shows neither.
      *
      * @param pullRequest the pull request
      * @param maxFixRuns  the pushes a pull request may get before a person takes over, as configured in
@@ -203,6 +216,7 @@ public interface AgentRunMapper {
     @Mapping(target = "ciState", source = "pullRequest.ciState")
     @Mapping(target = "fixRunsUsed", source = "pullRequest.fixRunsUsed")
     @Mapping(target = "maxFixRuns", source = "maxFixRuns")
+    @Mapping(target = "conflictHeadSha", source = "pullRequest.conflictHeadSha")
     AgentPullRequestResponse toPullRequestResponse(AgentPullRequest pullRequest, int maxFixRuns);
 
     // -------------Brief parts-----------//

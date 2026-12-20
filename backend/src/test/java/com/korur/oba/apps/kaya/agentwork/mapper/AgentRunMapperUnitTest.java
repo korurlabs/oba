@@ -25,6 +25,8 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
@@ -185,8 +187,11 @@ class AgentRunMapperUnitTest {
 
         AgentRunQueueResponse queue = new AgentRunQueueResponse(RoutineFireStatus.FIRED, 1, null, null);
 
+        AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(run.getOrganizationId(),
+                run.getTicketId(), run.getId());
+
         AgentRunListResponse response = agentRunMapper.toListResponse(run, "Builder", ticket,
-                new AgentRunSession("kaya-session", true), "https://github.com/acme/app/pull/7", queue);
+                new AgentRunSession("kaya-session", true), pullRequest, queue);
 
         assertThat(response.id()).isEqualTo(run.getId());
         assertThat(response.agentName()).isEqualTo("Builder");
@@ -195,7 +200,7 @@ class AgentRunMapperUnitTest {
         assertThat(response.boardId()).isEqualTo(ticket.boardId());
         assertThat(response.kayaSessionId()).isEqualTo("kaya-session");
         assertThat(response.waiting()).isTrue();
-        assertThat(response.pullRequestUrl()).isEqualTo("https://github.com/acme/app/pull/7");
+        assertThat(response.pullRequestUrl()).isEqualTo("https://github.com/korurlabs/loop-it/pull/7");
         assertThat(response.createdAt()).isEqualTo(run.getCreatedAt());
         assertThat(response.queue()).isEqualTo(queue);
     }
@@ -273,6 +278,133 @@ class AgentRunMapperUnitTest {
 
         assertThat(ref.reviewState()).isNull();
         assertThat(ref.feedback()).containsExactly(approval);
+    }
+
+    /**
+     * How a run ended reaches its row in the runs list: the reason code of a failed run, the title of its ticket,
+     * and the number, state and check verdict of the pull request it opened, so the list shows why a run stopped
+     * and where its pull request stands.
+     */
+    @Nested
+    @DisplayName("Mapping a run to its row in the runs list")
+    class ToListResponse {
+
+        /**
+         * A failed build run that opened a pull request carries its reason code, its ticket's title and the pull
+         * request's number, state and check verdict next to the pull request's URL.
+         */
+        @Test
+        @DisplayName("A failed build run with a pull request shows its reason, ticket title and pull request")
+        void failedBuildWithPullRequest_showsReasonTitleAndPullRequest() {
+            // Arrange: a build run failed after it opened a pull request whose checks failed.
+            AgentRun run = run(UUID.randomUUID());
+            run.setState(AgentRunState.FAILED);
+            run.setFailureReason("VERIFICATION_FAILED");
+            run.setFailureDetail("mvn clean verify failed");
+            AgentTicketView ticket = new AgentTicketView(run.getTicketId(), "KZN-311", "Show why a run failed", null,
+                    AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), run.getOrganizationId(), false);
+            AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(run.getOrganizationId(),
+                    run.getTicketId(), run.getId());
+            pullRequest.setCiState(AgentPullRequestCiState.RED);
+
+            // Act: the run is mapped to its row with its ticket and its pull request.
+            AgentRunListResponse row = agentRunMapper.toListResponse(run, "Builder", ticket, null, pullRequest, null);
+
+            // Assert: the row names the reason, the ticket's title and the pull request.
+            assertThat(row.failureReason()).isEqualTo("VERIFICATION_FAILED");
+            assertThat(row.ticketTitle()).isEqualTo("Show why a run failed");
+            assertThat(row.pullRequestUrl()).isEqualTo(pullRequest.getUrl());
+            assertThat(row.pullRequestNumber()).isEqualTo(7);
+            assertThat(row.pullRequestState()).isEqualTo(AgentPullRequestState.OPEN);
+            assertThat(row.pullRequestCiState()).isEqualTo(AgentPullRequestCiState.RED);
+        }
+
+        /**
+         * A queued build run of a ticket whose row was removed has no reason, title or pull request, so its row
+         * names none of them.
+         */
+        @Test
+        @DisplayName("A queued build run without ticket or pull request names no reason, title or pull request")
+        void queuedRunWithoutTicketOrPullRequest_namesNoReasonTitleOrPullRequest() {
+            // Arrange: a queued build run that has not failed and opened no pull request.
+            AgentRun run = run(UUID.randomUUID());
+
+            // Act: the run is mapped without a ticket and without a pull request.
+            AgentRunListResponse row = agentRunMapper.toListResponse(run, null, null, null, null, null);
+
+            // Assert: nothing is named for the run's end, ticket title or pull request.
+            assertThat(row.failureReason()).isNull();
+            assertThat(row.ticketTitle()).isNull();
+            assertThat(row.pullRequestUrl()).isNull();
+            assertThat(row.pullRequestNumber()).isNull();
+            assertThat(row.pullRequestState()).isNull();
+            assertThat(row.pullRequestCiState()).isNull();
+        }
+    }
+
+    /**
+     * A build run that failed with a reason code and a free text detail its agent session wrote.
+     *
+     * @return the failed run
+     */
+    private static AgentRun failedRun() {
+        AgentRun run = run(UUID.randomUUID());
+        run.setState(AgentRunState.FAILED);
+        run.setFailureReason("VERIFICATION_FAILED");
+        run.setFailureDetail("mvn clean verify failed: 3 tests");
+        return run;
+    }
+
+    /**
+     * The full response of a run, the one a reader who may read the run's agent session gets on the ticket's runs.
+     */
+    @Nested
+    @DisplayName("Mapping a run to the full response a reader of its session gets")
+    class ToResponse {
+
+        /**
+         * The full response of a failed run carries both its reason code and its free text detail.
+         */
+        @Test
+        @DisplayName("The full response of a failed run carries its reason and its detail")
+        void failedRun_carriesTheReasonAndTheDetail() {
+            // Arrange: a run that failed with a reason and a detail.
+            AgentRun run = failedRun();
+
+            // Act: the run is mapped as a reader of its session sees it.
+            AgentRunResponse response = agentRunMapper.toResponse(run, "Builder", null);
+
+            // Assert: both the reason and the detail are shown.
+            assertThat(response.failureReason()).isEqualTo("VERIFICATION_FAILED");
+            assertThat(response.failureDetail()).isEqualTo("mvn clean verify failed: 3 tests");
+        }
+    }
+
+    /**
+     * The response of a run without its session link, the one a reader who may not read the run's agent session gets.
+     * The failure detail is free text that session wrote, so it is left out.
+     */
+    @Nested
+    @DisplayName("Mapping a run to the response without its session link")
+    class ToNextResponse {
+
+        /**
+         * The response without the session link also leaves the detail out, but keeps the reason code, which is a
+         * fixed code and not session text.
+         */
+        @Test
+        @DisplayName("The response without the session link keeps the reason and leaves the detail out")
+        void failedRun_keepsTheReasonAndLeavesTheDetailOut() {
+            // Arrange: a run that failed with a reason and a detail.
+            AgentRun run = failedRun();
+
+            // Act: the run is mapped as a reader who may not read its session sees it.
+            AgentRunResponse response = agentRunMapper.toNextResponse(run, "Builder", null);
+
+            // Assert: the reason is shown and the detail is not.
+            assertThat(response.failureReason()).isEqualTo("VERIFICATION_FAILED");
+            assertThat(response.failureDetail()).isNull();
+        }
     }
 
     /**
@@ -355,6 +487,42 @@ class AgentRunMapperUnitTest {
             assertThat(shown.fixRunsUsed()).isEqualTo(3);
             assertThat(shown.maxFixRuns()).isEqualTo(10);
             assertThat(shown.number()).isEqualTo(7);
+        }
+
+        /**
+         * The pull request shows the head on which Kaya last reported merge conflicts, so a person sees that the
+         * agent was told about them.
+         */
+        @Test
+        @DisplayName("The pull request shows the head on which Kaya last reported merge conflicts")
+        void pullRequestWithReportedConflict_showsTheConflictHead() {
+            // Arrange: a pull request on whose head Kaya reported merge conflicts.
+            AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(UUID.randomUUID(), UUID.randomUUID(),
+                    UUID.randomUUID());
+            pullRequest.setConflictHeadSha(AgentPullRequestMocks.OTHER_SHA);
+
+            // Act: the pull request is mapped.
+            AgentPullRequestResponse shown = agentRunMapper.toPullRequestResponse(pullRequest, 10);
+
+            // Assert: the conflict head is shown.
+            assertThat(shown.conflictHeadSha()).isEqualTo(AgentPullRequestMocks.OTHER_SHA);
+        }
+
+        /**
+         * A pull request on which Kaya never reported merge conflicts shows no conflict head.
+         */
+        @Test
+        @DisplayName("A pull request without a conflict report shows no conflict head")
+        void pullRequestWithoutConflict_showsNoConflictHead() {
+            // Arrange: a freshly linked pull request.
+            AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(UUID.randomUUID(), UUID.randomUUID(),
+                    UUID.randomUUID());
+
+            // Act: the pull request is mapped.
+            AgentPullRequestResponse shown = agentRunMapper.toPullRequestResponse(pullRequest, 10);
+
+            // Assert: no conflict head is shown.
+            assertThat(shown.conflictHeadSha()).isNull();
         }
     }
 }

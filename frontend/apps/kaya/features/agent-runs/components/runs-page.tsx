@@ -29,7 +29,9 @@ import { runSpan } from "../lib/agent-flow-status";
 import { queueReasonText, runSessionLink, safeHttpsUrl } from "../lib/agent-run-state";
 import { AGENT_RUN_ERROR_CODES, type AgentRunListResponse } from "../schemas";
 import {
+  CI_VARIANTS,
   RUN_STATE_VARIANTS,
+  failureReasonText,
   kazanTicketUrl,
   pullRequestLabel,
   runStateLabel,
@@ -101,6 +103,41 @@ export function TicketCell({
   );
 }
 
+/**
+ * The pull request the run opened, linked to GitHub, with its state and CI
+ * verdict. A URL that is not https gets no link, so only the number shows.
+ */
+function PullRequestCell({ run }: { run: AgentRunListResponse }) {
+  const t = useTranslations("agentRuns");
+  const url = safeHttpsUrl(run.pullRequestUrl);
+  const number = run.pullRequestNumber == null ? null : `#${run.pullRequestNumber}`;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {url !== null ? (
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary inline-flex items-center gap-1 text-xs font-medium hover:underline"
+        >
+          {pullRequestLabel(url) ?? number ?? t("columns.pullRequest")}
+          <ExternalLink className="size-3" aria-hidden />
+        </a>
+      ) : (
+        number !== null && <span className="text-xs font-medium">{number}</span>
+      )}
+      {run.pullRequestState && (
+        <Badge variant="outline">{t(`pullRequestState.${run.pullRequestState}`)}</Badge>
+      )}
+      {run.pullRequestCiState && (
+        <Badge variant={CI_VARIANTS[run.pullRequestCiState]}>
+          {t(`ci.${run.pullRequestCiState}`)}
+        </Badge>
+      )}
+    </div>
+  );
+}
+
 export type RunRowsProps = {
   runs: readonly AgentRunListResponse[];
   now: number;
@@ -127,13 +164,21 @@ export function RunRows({ runs, now }: RunRowsProps) {
       <TableBody>
         {runs.map((run: AgentRunListResponse) => {
           const session = runSessionLink(run);
-          const pullRequest = safeHttpsUrl(run.pullRequestUrl);
           return (
             <TableRow key={run.id} className="align-top">
               <TableCell className="whitespace-nowrap">
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex max-w-sm items-center gap-1.5">
                   <TicketCell run={run} />
                   {run.ticketKey && <KazanTicketLink ticketKey={run.ticketKey} />}
+                  {/* A long title is cut to one line; the whole title shows on hover. */}
+                  {run.ticketTitle && (
+                    <span
+                      className="text-muted-foreground min-w-0 truncate text-xs"
+                      title={run.ticketTitle}
+                    >
+                      {run.ticketTitle}
+                    </span>
+                  )}
                 </span>
               </TableCell>
               <TableCell className="whitespace-nowrap">{t(`kind.${run.kind}`)}</TableCell>
@@ -145,6 +190,14 @@ export function RunRows({ runs, now }: RunRowsProps) {
                 {run.queue && (
                   <span className="text-muted-foreground block text-xs">
                     {queueReasonText(tQueue, run.queue)}
+                  </span>
+                )}
+                {run.failureReason && (
+                  <span
+                    className="text-muted-foreground block max-w-xs text-xs break-words"
+                    title={run.failureReason}
+                  >
+                    {failureReasonText(t, run.failureReason)}
                   </span>
                 )}
               </TableCell>
@@ -162,17 +215,7 @@ export function RunRows({ runs, now }: RunRowsProps) {
                 )}
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                {pullRequest !== null && (
-                  <a
-                    href={pullRequest}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-primary inline-flex items-center gap-1 text-xs font-medium hover:underline"
-                  >
-                    {pullRequestLabel(pullRequest) ?? t("columns.pullRequest")}
-                    <ExternalLink className="size-3" aria-hidden />
-                  </a>
-                )}
+                <PullRequestCell run={run} />
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 <RelativeTime value={run.createdAt} now={now} />

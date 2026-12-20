@@ -138,11 +138,58 @@ public class PlanQueryServiceImpl implements PlanQueryService {
                 content.stream().map(Plan::getPackId).filter(Objects::nonNull).collect(Collectors.toSet()));
         Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId,
                 content.stream().map(Plan::getUserId).collect(Collectors.toSet()));
+        // The tickets of the page's agent plans, read in one query, so each row names its ticket by key and board.
+        Map<UUID, AgentTicketView> ticketsById = agentTicketReader.findAllByIds(organizationId,
+                selectAgentPlanTickets(content));
 
         return plans.map(plan -> planMapper.toListResponse(plan,
                 reference(plan.getRepositoryId(), repositoryNames),
                 reference(plan.getPackId(), packNames),
-                reference(plan.getUserId(), userNames)));
+                reference(plan.getUserId(), userNames),
+                selectPlanTicket(plan, ticketsById)));
+    }
+
+    /**
+     * Collects the tickets of the agent plans on a page, so the list reads them in one query. Only an agent plan
+     * has a ticket.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param plans the plans on the page
+     * @return the ticket ids of the page's agent plans; empty when the page has none
+     */
+    private static Set<UUID> selectAgentPlanTickets(List<Plan> plans) {
+        Set<UUID> ticketIds = new HashSet<>();
+        // Every plan on the page is looked at, so one query names the tickets of all its rows.
+        for (Plan plan : plans) {
+            // Only an agent plan has a ticket; the other kinds leave the ticket id empty.
+            if (plan.getTicketId() != null) {
+                ticketIds.add(plan.getTicketId());
+            }
+        }
+        return ticketIds;
+    }
+
+    /**
+     * Picks the ticket of a plan from the tickets read for its page.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param plan        the plan of the row
+     * @param ticketsById the tickets of the page's agent plans, by id
+     * @return the ticket of an agent plan; null for the other kinds, which have no ticket, and when the ticket
+     *         row was removed
+     */
+    private static AgentTicketView selectPlanTicket(Plan plan, Map<UUID, AgentTicketView> ticketsById) {
+        // The map read for the page may be immutable, and an immutable map refuses a null key.
+        if (plan.getTicketId() == null) {
+            return null;
+        }
+        return ticketsById.get(plan.getTicketId());
     }
 
     @Override
