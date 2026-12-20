@@ -179,6 +179,12 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
         return mockMvc.perform(in(tenant, put(path), ownerJwt(tenant), body)).andReturn();
     }
 
+    /** Moves the ticket to the status as the OWNER through the status endpoint and returns the answer. */
+    protected MvcResult updateTicketStatus(String ticketId, String ticketStatus) throws Exception {
+        return mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId + "/status"),
+                ownerJwt(tenant), "{\"status\":\"" + ticketStatus + "\"}")).andReturn();
+    }
+
     /** Replaces the ticket's assignees as the OWNER and returns the answer, whatever it is. */
     protected MvcResult assign(String ticketId, String... assigneeIds) throws Exception {
         return updateTicket(ticketId, "{\"assigneeIds\":" + jsonIds(assigneeIds) + "}");

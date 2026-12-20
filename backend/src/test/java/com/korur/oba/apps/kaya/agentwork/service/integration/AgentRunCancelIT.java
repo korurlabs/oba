@@ -65,7 +65,7 @@ class AgentRunCancelIT extends AbstractAgentRunIT {
         String runId = runIdOf(ticketId, agentId);
         awaitFired(runId);
 
-        assertEquals(200, updateTicket(ticketId, "{\"status\":\"DONE\"}").getResponse().getStatus());
+        assertEquals(200, updateTicketStatus(ticketId, "DONE").getResponse().getStatus());
 
         assertCancelled(runId, "TICKET_DONE");
         assertEquals("DONE", ticketStatus(ticketId));

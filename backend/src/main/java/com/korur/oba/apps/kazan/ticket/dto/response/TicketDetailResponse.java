@@ -172,6 +172,11 @@ public record TicketDetailResponse(
         // Whether agents ever ran on the ticket, so it links to its runs in Kaya after its agents are unassigned.
         @Schema(description = "True when an agent run of any kind or state was ever stored for the ticket",
                 example = "false")
-        boolean hasAgentRuns
+        boolean hasAgentRuns,
+
+        // The version a full update sends back, so a change saved meanwhile is refused instead of overwritten.
+        @Schema(description = "Ticket version; a full update sends it back", requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "3")
+        long version
 ) {
 }

@@ -200,6 +200,7 @@ public interface TicketMapper {
     @Mapping(source = "ticket.vulnerabilityId", target = "vulnerability", qualifiedByName = "toLinkedVulnerability")
     @Mapping(source = "drill", target = "drill")
     @Mapping(source = "hasAgentRuns", target = "hasAgentRuns")
+    @Mapping(source = "ticket.version", target = "version")
     TicketDetailResponse toDetailResponse(Ticket ticket, TicketDrillResponse drill, Playbook incidentPlaybook,
                                           boolean hasAgentRuns,
                                           @Context TicketComplianceLinksInternal complianceLinks);

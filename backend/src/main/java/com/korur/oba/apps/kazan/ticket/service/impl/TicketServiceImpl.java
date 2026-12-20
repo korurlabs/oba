@@ -52,6 +52,7 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketStatusUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketBulkMoveResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
@@ -576,6 +577,48 @@ public class TicketServiceImpl implements TicketService {
 
     @Override
     @Transactional
+    public TicketDetailResponse updateTicketStatus(User user, UUID organizationId, UUID boardId, UUID ticketId,
+            TicketStatusUpdateRequest request) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_STATUS_UPDATING, ticketId,
+                request.status());
+
+        // Only a contributor of the board changes a ticket's status.
+        boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
+
+        // Lock the ticket's row first, as agent work does, so the version loaded below is current and no agent
+        // write moves it before the commit. No version is checked, so a drag never fails on an unrelated edit.
+        ticketRepository.lockByIdAndOrganizationId(ticketId, organizationId);
+
+        // The ticket must be on the board.
+        Ticket ticket = ticketValidator.ensureTicketExists(boardId, ticketId);
+
+        // The status and urgency before the change decide which events it raises.
+        TicketStatus previousStatus = ticket.getStatus();
+        boolean wasUrgentOpenIncident = isUrgentOpenIncident(
+                ticket.getType(), ticket.getStatus(), ticket.getPriority());
+
+        // The status rules of a full update apply: DONE is a person's decision, a top-level backlog ticket stays
+        // TODO and an incident closes only with its review.
+        applyStatusChange(ticket, request.status(), user);
+
+        ticket = ticketRepository.save(ticket);
+        // The answer carries the raised version, which Hibernate sets only when it flushes.
+        ticketRepository.flush();
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_STATUS_UPDATED,
+                ticket.getId(), previousStatus, ticket.getStatus());
+
+        // A move to DONE ends an agent's run on the ticket.
+        publishMovedToDoneWhenClosed(ticket, organizationId, user, previousStatus);
+
+        // Reopening an urgent incident alerts the board members again, as a full update does.
+        publishIncidentOpenedWhenReopened(ticket, organizationId, user, wasUrgentOpenIncident);
+
+        return buildDetailResponse(organizationId, user, ticket);
+    }
+
+    @Override
+    @Transactional
     public void deleteTicket(User user, UUID organizationId, UUID boardId, UUID ticketId) {
         // An agent never removes work, so a steered run cannot erase a ticket.
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_DELETE);
@@ -897,6 +940,58 @@ public class TicketServiceImpl implements TicketService {
         publishIncidentOpened(ticket, organizationId, null);
 
         return IncidentOutcome.CREATED;
+    }
+
+    /**
+     * Moves a ticket to the status a write asks for, with the rules every status change follows. The same status
+     * sent back changes nothing and checks nothing, since a full update resends it on every save. DONE stays a
+     * person's decision, a top-level backlog ticket may only be TODO, and an incident closes only with its root
+     * cause analysis and lessons learned. The caller sets the parent and the incident review first and saves the
+     * ticket.
+     */
+    private void applyStatusChange(Ticket ticket, TicketStatus targetStatus, User actor) {
+        TicketStatus previousStatus = ticket.getStatus();
+        // An unchanged status fires no check.
+        if (targetStatus == previousStatus) {
+            return;
+        }
+        // DONE stays a person's decision. A ticket already DONE can still be edited by an agent.
+        if (targetStatus == TicketStatus.DONE) {
+            agentValidator.ensureCallerIsNotAgent(actor, AgentConstant.ACTION_TICKET_DONE);
+        }
+        ticket.setStatus(targetStatus);
+        // Top-level backlog tickets may only be TODO.
+        ticketValidator.ensureBacklogTicketStatusAllowed(ticket);
+        // Closing an incident needs its RCA and lessons learned.
+        if (ticket.getType() == TicketType.INCIDENT) {
+            ticketValidator.ensureIncidentCanBeClosed(ticket, previousStatus);
+        }
+    }
+
+    /**
+     * Alerts the board members when a status change makes a ticket an urgent open incident that it was not
+     * before, so a reopened urgent incident is announced again. Any other status change stays quiet.
+     */
+    private void publishIncidentOpenedWhenReopened(Ticket ticket, UUID organizationId, User actor,
+            boolean wasUrgentOpenIncident) {
+        if (wasUrgentOpenIncident
+                || !isUrgentOpenIncident(ticket.getType(), ticket.getStatus(), ticket.getPriority())) {
+            return;
+        }
+        publishIncidentOpened(ticket, organizationId, actor.getId());
+    }
+
+    /**
+     * Announces that a ticket reached DONE, so an agent's run on it ends after the commit. A ticket that was DONE
+     * already, or is not DONE now, announces nothing.
+     */
+    private void publishMovedToDoneWhenClosed(Ticket ticket, UUID organizationId, User actor,
+            TicketStatus previousStatus) {
+        if (previousStatus == TicketStatus.DONE || ticket.getStatus() != TicketStatus.DONE) {
+            return;
+        }
+        applicationEventPublisher.publishEvent(new TicketMovedToDoneEvent(organizationId, ticket.getId(),
+                actor.getId()));
     }
 
     /**
