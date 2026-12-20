@@ -120,6 +120,62 @@ class AppleMdmSignatureValidatorUnitTest {
         }
 
         @Test
+        @DisplayName("A signature whose SignerInfos are malformed is refused as unreadable, not a server fault")
+        void malformedSignerInfos_returnsEmpty() {
+            // Arrange
+            String signature = UlakMdmSignatureTestData.signWithMalformedSigners(IDENTITY, BODY);
+
+            // Act
+            Optional<UlakDevicePrincipal> principal = validator.authenticate(connection, signature, BODY);
+
+            // Assert
+            assertTrue(principal.isEmpty());
+            verify(deviceEnrollmentQueryService, never()).findSignerEnrollment(any());
+        }
+
+        @Test
+        @DisplayName("A signature with a digest outside the allow-list, such as SHA-224, is refused")
+        void digestNotAllowed_returnsEmpty() {
+            // Arrange
+            String signature = UlakMdmSignatureTestData.signWithAlgorithm(IDENTITY, BODY, "SHA224withECDSA");
+
+            // Act
+            Optional<UlakDevicePrincipal> principal = validator.authenticate(connection, signature, BODY);
+
+            // Assert
+            assertTrue(principal.isEmpty());
+            verify(deviceEnrollmentQueryService, never()).findSignerEnrollment(any());
+        }
+
+        @Test
+        @DisplayName("A SHA-1 signature is admitted, because Macs sign the Mdm-Signature with SHA-1")
+        void sha1Signature_returnsPrincipal() {
+            // Arrange
+            givenEnrollment(organizationId, DeviceEnrollmentStatus.ACTIVE);
+            String signature = UlakMdmSignatureTestData.signWithAlgorithm(IDENTITY, BODY, "SHA1withECDSA");
+
+            // Act
+            Optional<UlakDevicePrincipal> principal = validator.authenticate(connection, signature, BODY);
+
+            // Assert
+            assertTrue(principal.isPresent());
+        }
+
+        @Test
+        @DisplayName("A SHA-512 signature is admitted")
+        void sha512Signature_returnsPrincipal() {
+            // Arrange
+            givenEnrollment(organizationId, DeviceEnrollmentStatus.ACTIVE);
+            String signature = UlakMdmSignatureTestData.signWithAlgorithm(IDENTITY, BODY, "SHA512withECDSA");
+
+            // Act
+            Optional<UlakDevicePrincipal> principal = validator.authenticate(connection, signature, BODY);
+
+            // Assert
+            assertTrue(principal.isPresent());
+        }
+
+        @Test
         @DisplayName("A signature over another body is refused")
         void bodyChanged_returnsEmpty() {
             // Arrange

@@ -5,6 +5,11 @@ import org.springframework.stereotype.Component;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
+import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
+import org.bouncycastle.asn1.oiw.OIWObjectIdentifiers;
+import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers;
+import org.bouncycastle.asn1.x9.X9ObjectIdentifiers;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cms.CMSException;
 import org.bouncycastle.cms.CMSProcessableByteArray;
@@ -29,6 +34,7 @@ import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.validator.AppleMdmSignatureValidatorLogConstant;
@@ -48,7 +54,8 @@ import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
  * Bigger picture:
  * TLS ends at the proxy, so the Mdm-Signature header is the only proof of the Mac: base64 of a detached
  * CMS signature over the exact body. It must hold exactly one SignerInfo whose SID names exactly one
- * certificate of the bag, so no other certificate of the bag is ever trusted. That certificate must be
+ * certificate of the bag, so no other certificate of the bag is ever trusted. Its digest and signature
+ * algorithm must be on the allow-list (SHA-1 or SHA-2 with RSA or ECDSA). That certificate must be
  * issued by the path connection's device CA, the only trust anchor, be valid and allow digitalSignature.
  * Its fingerprint selects the enrollment, which must belong to the connection's organization and not be
  * INACTIVE. Every refusal is an unauthenticated request, never an error, so the chain answers 401 and the
@@ -73,6 +80,23 @@ public class AppleMdmSignatureValidator {
     private static final String REASON_SIGNER_CERTIFICATE = "signer certificate not exactly once in the bag";
     private static final String REASON_UNTRUSTED = "signer not issued by the connection's device CA";
     private static final String REASON_SIGNATURE_MISMATCH = "signature does not match the body";
+    private static final String REASON_ALGORITHM = "signature algorithm not allowed";
+    /*
+     * The digests a Mac's signature may use. SHA-1 stays allowed because Macs sign the Mdm-Signature with
+     * SHA-1 and RSA: the headers that the open-source NanoMDM server keeps as captured device samples carry
+     * the digest OID 1.3.14.3.2.26 with sha1WithRSAEncryption. Refusing SHA-1 would lock those Macs out.
+     * The trust in the signer does not rest on this digest alone: the certificate must still be issued by
+     * the connection's device CA and match an enrollment. MD5, SHA-224 and every other digest are refused.
+     */
+    private static final Set<ASN1ObjectIdentifier> ALLOWED_DIGESTS = Set.of(OIWObjectIdentifiers.idSHA1,
+            NISTObjectIdentifiers.id_sha256, NISTObjectIdentifiers.id_sha384, NISTObjectIdentifiers.id_sha512);
+    // The signature algorithms of a Mac identity: RSA with PKCS#1 v1.5 or PSS, or ECDSA, over an allowed digest.
+    private static final Set<ASN1ObjectIdentifier> ALLOWED_SIGNATURES = Set.of(PKCSObjectIdentifiers.rsaEncryption,
+            PKCSObjectIdentifiers.sha1WithRSAEncryption, PKCSObjectIdentifiers.sha256WithRSAEncryption,
+            PKCSObjectIdentifiers.sha384WithRSAEncryption, PKCSObjectIdentifiers.sha512WithRSAEncryption,
+            PKCSObjectIdentifiers.id_RSASSA_PSS, X9ObjectIdentifiers.ecdsa_with_SHA1,
+            X9ObjectIdentifiers.ecdsa_with_SHA256, X9ObjectIdentifiers.ecdsa_with_SHA384,
+            X9ObjectIdentifiers.ecdsa_with_SHA512);
 
     private final DeviceEnrollmentQueryService deviceEnrollmentQueryService;
     private final LoggingService loggingService;
@@ -98,12 +122,15 @@ public class AppleMdmSignatureValidator {
         CMSSignedData signedData = readSignedData(connection, signature, body);
         // Take its only signer.
         SignerInformation signer = selectSingleSigner(connection, signedData);
+        // The signer must use a digest and signature algorithm a Mac uses, never a broken one such as MD5.
+        SignerInformation allowedSigner = selectSignerWithAllowedAlgorithms(connection, signer);
         // Take the one certificate the signer's SID names, never another of the bag.
-        X509Certificate signerCertificate = findSignerCertificate(connection, signedData, signer);
+        X509Certificate signerCertificate = findSignerCertificate(connection, signedData, allowedSigner);
         // The certificate must be a valid signing identity issued by this connection's device CA.
         boolean issuedByConnection = isIssuedByConnection(connection, signerCertificate);
         // The signature must match the body under that certificate.
-        boolean signatureMatches = isSignatureMatching(connection, signer, signerCertificate, issuedByConnection);
+        boolean signatureMatches = isSignatureMatching(connection, allowedSigner, signerCertificate,
+                issuedByConnection);
         // The certificate's fingerprint selects the enrollment it was issued for.
         Optional<DeviceSignerEnrollment> enrollment = findEnrollment(signerCertificate, signatureMatches);
         // The enrollment must belong to the connection's organization and still be in use.
@@ -117,8 +144,13 @@ public class AppleMdmSignatureValidator {
     private CMSSignedData readSignedData(AppleMdmConnection connection, String signature, byte[] body) {
         try {
             byte[] encoded = Base64.getDecoder().decode(signature.replaceAll("\\s", ""));
-            return new CMSSignedData(new CMSProcessableByteArray(body), encoded);
-        } catch (IllegalArgumentException | CMSException e) {
+            CMSSignedData signedData = new CMSSignedData(new CMSProcessableByteArray(body), encoded);
+            // Bouncy Castle parses the signers and the certificate bag only when first asked; a malformed
+            // set must be refused here as unreadable, never escape later as a server fault.
+            signedData.getSignerInfos();
+            signedData.getCertificates();
+            return signedData;
+        } catch (IllegalArgumentException | IllegalStateException | CMSException e) {
             // A parser's message may quote the header, so only the reason is logged.
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleMdmSignatureValidatorLogConstant.SIGNATURE_REFUSED,
                     connection.id(), REASON_UNREADABLE);
@@ -137,6 +169,22 @@ public class AppleMdmSignatureValidator {
             return null;
         }
         return signers.iterator().next();
+    }
+
+    private SignerInformation selectSignerWithAllowedAlgorithms(AppleMdmConnection connection,
+                                                                SignerInformation signer) {
+        if (signer == null) {
+            return null;
+        }
+        boolean digestAllowed = ALLOWED_DIGESTS.contains(new ASN1ObjectIdentifier(signer.getDigestAlgOID()));
+        boolean signatureAllowed = ALLOWED_SIGNATURES.contains(new ASN1ObjectIdentifier(signer.getEncryptionAlgOID()));
+        // Refuse any other digest or signature algorithm before the signature is verified with it.
+        if (!digestAllowed || !signatureAllowed) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleMdmSignatureValidatorLogConstant.SIGNATURE_REFUSED,
+                    connection.id(), REASON_ALGORITHM);
+            return null;
+        }
+        return signer;
     }
 
     @SuppressWarnings("unchecked")
