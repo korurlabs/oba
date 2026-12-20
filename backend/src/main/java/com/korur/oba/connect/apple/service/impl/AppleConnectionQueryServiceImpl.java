@@ -1,0 +1,106 @@
+package com.korur.oba.connect.apple.service.impl;
+
+// 1. Framework-level
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.connect.apple.constant.service.AppleConnectionQueryServiceLogConstant;
+import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
+import com.korur.oba.connect.apple.entity.AppleConnection;
+import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
+import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
+import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
+import com.korur.oba.connect.apple.validator.AppleConnectionValidator;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+/**
+ * Purpose:
+ * Reads an organization's Apple connection; see {@link AppleConnectionQueryService}.
+ *
+ * Bigger picture:
+ * Every read by id goes through {@link AppleConnectionValidator#ensureConnectionExists}, which loads the
+ * connection by id and organization, so another organization's connection answers 404.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AppleConnectionQueryServiceImpl.class);
+
+    private final AppleConnectionRepository appleConnectionRepository;
+    private final AppleConnectionMapper appleConnectionMapper;
+    private final AppleConnectionValidator appleConnectionValidator;
+    private final LoggingService loggingService;
+
+    @Override
+    public List<AppleConnectionResponse> listConnections(UUID organizationId) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.CONNECTIONS_LISTING);
+        // The organization has at most one connection.
+        Optional<AppleConnection> connection = appleConnectionRepository.findByOrganizationId(organizationId);
+        // The list holds that one connection, or nothing.
+        List<AppleConnection> connections = selectConnections(connection);
+        // Build the responses.
+        List<AppleConnectionResponse> responses = appleConnectionMapper.toListResponses(connections);
+        // Record how many came back.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.CONNECTIONS_LISTED,
+                responses.size());
+        return responses;
+    }
+
+    @Override
+    public AppleConnectionResponse getConnection(UUID organizationId, UUID connectionId) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.CONNECTION_READING,
+                connectionId);
+        // A connection of another organization answers like a missing one.
+        AppleConnection connection = appleConnectionValidator.ensureConnectionExists(organizationId, connectionId);
+        // Build the response.
+        AppleConnectionResponse response = appleConnectionMapper.toResponse(connection);
+        // Record the state read.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.CONNECTION_READ,
+                connectionId, response.status());
+        return response;
+    }
+
+    @Override
+    public String getAbmCertificate(UUID organizationId, UUID connectionId) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.ABM_CERTIFICATE_READING, connectionId);
+        // A connection of another organization answers like a missing one.
+        AppleConnection connection = appleConnectionValidator.ensureConnectionExists(organizationId, connectionId);
+        // Only the public certificate leaves; its key stays encrypted in the row.
+        String abmCertificate = connection.getAbmCertificate();
+        // Record the download.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.ABM_CERTIFICATE_READ, connectionId);
+        return abmCertificate;
+    }
+
+    private static List<AppleConnection> selectConnections(Optional<AppleConnection> connection) {
+        List<AppleConnection> connections = new ArrayList<>();
+        if (connection.isPresent()) {
+            connections.add(connection.get());
+        }
+        return connections;
+    }
+}

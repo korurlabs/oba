@@ -7,12 +7,16 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
 /**
  * Domain-specific error codes for the Apple connect domain (APL).
  *
- * The API codes answer an administrator who uploaded a key or certificate Ulak cannot use, so the
+ * The not found code answers the administrator's requests on the organization's one
+ * connection. The API codes answer an administrator who uploaded a key or certificate Ulak cannot use, so the
  * upload can be fixed. The internal codes mark a stored or generated credential that no longer
  * reads, which only a server fault explains. No code names the value, and the log line before each
  * refusal names which credential was read.
  */
 public enum ExceptionDomainAppleError implements ExceptionDomainError {
+
+    // ── Not found (APL_NOT) ─────────────────────────────────────────────────
+    NOT_APPLE_CONNECTION_FOUND("APL_NOT_001", "Apple connection not found.", ExceptionCategory.NOT),
 
     // ── API (APL_API) ───────────────────────────────────────────────────────
     API_APPLE_PRIVATE_KEY_UNREADABLE("APL_API_001",

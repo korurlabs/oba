@@ -1,0 +1,22 @@
+package com.korur.oba.connect.apple.constant.service;
+
+/**
+ * Log message constants for the reads of Apple connections. They name ids and counts, never a key, a
+ * certificate or a token.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class AppleConnectionQueryServiceLogConstant {
+
+    private AppleConnectionQueryServiceLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String CONNECTIONS_LISTING = "Listing Apple connections";
+    public static final String CONNECTIONS_LISTED = "Listed Apple connections: count={}";
+    public static final String CONNECTION_READING = "Reading Apple connection: connectionId={}";
+    public static final String CONNECTION_READ = "Read Apple connection: connectionId={}, status={}";
+    public static final String ABM_CERTIFICATE_READING =
+            "Reading the Apple Business certificate of Apple connection: connectionId={}";
+    public static final String ABM_CERTIFICATE_READ =
+            "Read the Apple Business certificate of Apple connection: connectionId={}";
+}
