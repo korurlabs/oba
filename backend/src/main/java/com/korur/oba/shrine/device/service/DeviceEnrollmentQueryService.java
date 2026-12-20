@@ -100,4 +100,22 @@ public interface DeviceEnrollmentQueryService {
      * @return the request, empty when none is live for that organization
      */
     Optional<LiveEnrollmentRequest> findLiveRequest(UUID organizationId, String clientIdentifierSha256);
+
+    /**
+     * Purpose:
+     * Lists the ACTIVE enrollments of every organization whose identity certificate ends before a time
+     * while no renewal is under way.
+     *
+     * Bigger picture:
+     * Read by the daily run over identity certificates, which raises one ticket per Mac that would drop
+     * out of management. Each enrollment carries its own organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param endsBefore the end of the window
+     * @return the enrollments, soonest end first
+     */
+    List<DeviceEnrollment> listEndingWithoutRenewal(Instant endsBefore);
 }
