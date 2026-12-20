@@ -16,4 +16,6 @@ public final class AppleAcmeAccountServiceLogConstant {
     public static final String ACCOUNT_REGISTERED = "Registered ACME account {}: created={}";
     public static final String ACCOUNT_KEY_THUMBPRINT_FAILED =
             "Computing the thumbprint of a verified ACME account key on connection {} failed";
+    public static final String ACCOUNT_RACE_LOST =
+            "A concurrent new-account stored the same key first on connection {}; answering its account";
 }

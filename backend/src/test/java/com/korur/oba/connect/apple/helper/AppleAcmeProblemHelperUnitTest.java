@@ -1,0 +1,176 @@
+package com.korur.oba.connect.apple.helper;
+
+// 1. Framework-level
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+// 2. Third-party
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.json.JsonMapper;
+
+// 3. Java SDK
+import java.net.URI;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.connect.apple.dto.response.AppleAcmeProblemResponse;
+import com.korur.oba.connect.apple.enums.AppleAcmeProblemType;
+import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
+import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
+import com.korur.oba.connect.apple.service.AppleAcmeNonceService;
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.business.BadRequestException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+/**
+ * Purpose:
+ * The RFC 8555 problem answers of refused ACME requests.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Apple ACME problem answers")
+class AppleAcmeProblemHelperUnitTest {
+
+    private static final String ORIGIN = "https://api.example.test";
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final UUID connectionId = UUID.randomUUID();
+
+    @Mock
+    private AppleAcmeNonceService appleAcmeNonceService;
+
+    private AppleAcmeProblemHelper helper() {
+        AppleAcmeUrlHelper urlHelper = new AppleAcmeUrlHelper(
+                new ApplePlatformSettings(null, null, URI.create(ORIGIN)));
+        return new AppleAcmeProblemHelper(appleAcmeNonceService, urlHelper, JsonMapper.builder().build(),
+                new LoggingService());
+    }
+
+    @Nested
+    @DisplayName("buildAnswer")
+    class BuildAnswer {
+
+        @Test
+        @DisplayName("badNonce answers 400 problem+json with a fresh nonce, the index link and no-store")
+        void badNonce_carriesFreshNonce() {
+            // Arrange
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act
+            ResponseEntity<AppleAcmeProblemResponse> answer = helper().buildAnswer(organizationId, connectionId,
+                    AppleAcmeProblemType.BAD_NONCE, AppleAcmeProblemType.BAD_NONCE.getDetail());
+
+            // Assert
+            assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(answer.getHeaders().getFirst("Content-Type")).isEqualTo("application/problem+json");
+            assertThat(answer.getHeaders().getFirst("Replay-Nonce")).isEqualTo("next-nonce");
+            assertThat(answer.getHeaders().getFirst("Link"))
+                    .isEqualTo("<" + ORIGIN + "/ulak/acme/" + connectionId + "/directory>;rel=\"index\"");
+            assertThat(answer.getHeaders().getCacheControl()).isEqualTo("no-store");
+            assertThat(answer.getBody().type()).isEqualTo("urn:ietf:params:acme:error:badNonce");
+            assertThat(answer.getBody().status()).isEqualTo(400);
+        }
+
+        @Test
+        @DisplayName("A refused connection keeps 401 with the unauthorized type")
+        void enrollmentClosed_keeps401() {
+            // Arrange
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act
+            ResponseEntity<AppleAcmeProblemResponse> answer = helper().buildAnswer(organizationId, connectionId,
+                    AppleAcmeProblemType.ENROLLMENT_CLOSED, AppleAcmeProblemType.ENROLLMENT_CLOSED.getDetail());
+
+            // Assert
+            assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(answer.getBody().type()).isEqualTo("urn:ietf:params:acme:error:unauthorized");
+        }
+    }
+
+    @Nested
+    @DisplayName("writeAnswer")
+    class WriteAnswer {
+
+        @Test
+        @DisplayName("The filter's answer carries the status, headers and problem document")
+        void unauthorized_writtenToResponse() throws Exception {
+            // Arrange
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            // Act
+            helper().writeAnswer(response, organizationId, connectionId, AppleAcmeProblemType.UNAUTHORIZED,
+                    AppleAcmeProblemType.UNAUTHORIZED.getDetail());
+
+            // Assert
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.getContentType()).isEqualTo("application/problem+json");
+            assertThat(response.getHeader("Replay-Nonce")).isEqualTo("next-nonce");
+            assertThat(response.getContentAsString()).contains("urn:ietf:params:acme:error:unauthorized");
+        }
+    }
+
+    @Nested
+    @DisplayName("selectProblemType")
+    class SelectProblemType {
+
+        @Test
+        @DisplayName("A known ACME refusal answers its ACME type")
+        void knownCode_answersItsType() {
+            // Act
+            AppleAcmeProblemType type = helper().selectProblemType(
+                    new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_IDENTIFIER_REJECTED));
+
+            // Assert
+            assertThat(type).isEqualTo(AppleAcmeProblemType.REJECTED_IDENTIFIER);
+        }
+
+        @Test
+        @DisplayName("Another account's order answers 404 malformed")
+        void orderNotFound_answersNotFound() {
+            // Act
+            AppleAcmeProblemType type = helper().selectProblemType(
+                    new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_ACME_ORDER_FOUND));
+
+            // Assert
+            assertThat(type).isEqualTo(AppleAcmeProblemType.NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("An unknown client refusal answers malformed")
+        void unknownClientCode_answersMalformed() {
+            // Act
+            AppleAcmeProblemType type = helper().selectProblemType(
+                    new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_BODY_TOO_LARGE));
+
+            // Assert
+            assertThat(type).isEqualTo(AppleAcmeProblemType.MALFORMED);
+        }
+
+        @Test
+        @DisplayName("A server fault answers serverInternal")
+        void serverFault_answersServerInternal() {
+            // Act
+            AppleAcmeProblemType type = helper().selectProblemType(
+                    new InternalServerErrorException(ExceptionInternalError.UNEXPECTED));
+
+            // Assert
+            assertThat(type).isEqualTo(AppleAcmeProblemType.SERVER_INTERNAL);
+        }
+    }
+}

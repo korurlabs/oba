@@ -44,6 +44,10 @@ public final class AppleAcmeConstant {
     public static final String STATUS_VALID = "valid";
     public static final String STATUS_INVALID = "invalid";
 
+    // ── Accounts ────────────────────────────────────────────────────────────
+    // One account per key and connection; a concurrent new-account with the same key hits it.
+    public static final String ACCOUNT_KEY_UNIQUE_CONSTRAINT = "apple_acme_accounts_connection_id_jwk_thumbprint_uk";
+
     // ── Orders ──────────────────────────────────────────────────────────────
     // Apple's ACME client sends the profile's ClientIdentifier as the value of this identifier type.
     public static final String IDENTIFIER_PERMANENT = "permanent-identifier";

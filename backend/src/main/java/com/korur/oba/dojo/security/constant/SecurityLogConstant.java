@@ -73,7 +73,6 @@ public final class SecurityLogConstant {
     public static final String OUTCOME_CONNECTION_UNKNOWN = "REJECTED_CONNECTION_UNKNOWN";
     public static final String OUTCOME_JWS_REFUSED = "REJECTED_JWS";
     public static final String ULAK_ACME_BODY_TOO_LARGE = "Ulak ACME {} {}: body above {} bytes, declared {}";
-    public static final String ULAK_ACME_ERROR_WRITE_FAILED = "Ulak ACME {} {}: the 413 answer could not be written";
 
     // --- Euro Office editor filter: one line per request with the method, the URI, the remote address and
     // the outcome; neither the secret nor the token is part of it ---
