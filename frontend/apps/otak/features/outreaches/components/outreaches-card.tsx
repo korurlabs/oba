@@ -26,7 +26,7 @@ export function OutreachesCard({ relationId }: { relationId: string }) {
   const [page, setPage] = useState(1);
   const outreaches = useOutreaches(relationOutreachesPageQuery(relationId, page));
   const actions = useOutreachRowActions();
-  const columns = useOutreachColumns({ showLead: false, ...actions });
+  const columns = useOutreachColumns({ showRelation: false, ...actions });
 
   const rows = outreaches.data?.data ?? [];
   const pagination = outreaches.data?.pagination;
