@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,17 +21,23 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 // 4. Internal
+import com.korur.oba.connect.nvd.dto.NvdAffectedVersion;
+import com.korur.oba.connect.nvd.dto.NvdCveEntry;
+import com.korur.oba.connect.nvd.dto.NvdCvssScore;
 import com.korur.oba.connect.nvd.entity.NvdCpeProduct;
 import com.korur.oba.connect.nvd.entity.NvdCve;
 import com.korur.oba.connect.nvd.entity.NvdCveAffectedVersion;
+import com.korur.oba.connect.nvd.enums.NvdCvssSeverity;
 import com.korur.oba.connect.nvd.repository.NvdCpeProductRepository;
 import com.korur.oba.connect.nvd.repository.NvdCveAffectedVersionRepository;
 import com.korur.oba.connect.nvd.repository.NvdCveRepository;
+import com.korur.oba.connect.nvd.service.NvdCveService;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * Runs the NVD CVE tables against the Flyway-migrated PostgreSQL schema. The seeded applications and the
- * constraints that keep a CVE and an affected version once are database behaviour a mock cannot show. The tables are global,
+ * Runs the NVD CVE tables against the Flyway-migrated PostgreSQL schema. The seeded applications, the
+ * constraints that keep a CVE and an affected version once, and the upsert that replaces an
+ * application's versions on re-import are database behaviour a mock cannot show. The tables are global,
  * so each test makes CPEs and CVE ids no other test uses.
  */
 @DisplayName("Storing NVD CVEs in PostgreSQL")
@@ -44,6 +51,9 @@ class NvdCveRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private NvdCveAffectedVersionRepository affectedVersionRepository;
+
+    @Autowired
+    private NvdCveService cveService;
 
     private static String aCveId() {
         return "CVE-2099-" + ThreadLocalRandom.current().nextInt(1_000_000, 10_000_000);
@@ -61,8 +71,22 @@ class NvdCveRepositoryIT extends ObaIntegrationTest {
                 .lastModifiedAt(Instant.parse("2026-12-01T10:00:00Z")).vulnStatus("Analyzed").build();
     }
 
+    private static NvdAffectedVersion endExcluding(String version) {
+        return new NvdAffectedVersion(null, null, null, null, version);
+    }
 
+    private static NvdCveEntry anEntry(String cveId, Instant lastModifiedAt, List<NvdAffectedVersion> versions) {
+        return new NvdCveEntry(cveId, Instant.parse("2026-11-01T10:00:00Z"), lastModifiedAt, "Analyzed",
+                new NvdCvssScore("3.1", new BigDecimal("8.8"), NvdCvssSeverity.HIGH), "Heap overflow", versions);
+    }
 
+    private static List<String> endBounds(List<NvdCveAffectedVersion> versions) {
+        List<String> ends = new ArrayList<>();
+        for (NvdCveAffectedVersion version : versions) {
+            ends.add(version.getVersionEndExcluding());
+        }
+        return ends;
+    }
 
     @Nested
     @DisplayName("The seeded applications")
@@ -222,6 +246,54 @@ class NvdCveRepositoryIT extends ObaIntegrationTest {
 
             // Assert: the never imported one comes first.
             assertThat(order.indexOf(neverImported.getId())).isLessThan(order.indexOf(imported.getId()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Storing CVEs again")
+    class StoreCves {
+
+        @Test
+        @DisplayName("A re-import updates the CVE and replaces its versions instead of adding rows")
+        void reimport_updatesInPlace() {
+            // Arrange: a CVE is imported for an application with one range.
+            NvdCpeProduct product = aProduct(null);
+            String cveId = aCveId();
+            Instant modified = Instant.parse("2026-12-01T10:00:00Z");
+            cveService.storeCves(product.getId(), List.of(anEntry(cveId, modified, List.of(endExcluding("2.0")))));
+
+            // Act: import it twice more, NVD having moved the fixed version.
+            List<NvdCveEntry> changed = List.of(anEntry(cveId, modified.plusSeconds(60), List.of(endExcluding("2.1"))));
+            cveService.storeCves(product.getId(), changed);
+            cveService.storeCves(product.getId(), changed);
+
+            // Assert: one CVE row with the new time and one version row with the new range.
+            List<NvdCve> rows = cveRepository.findAllByCveIdIn(List.of(cveId));
+            assertThat(rows).singleElement().satisfies(row ->
+                    assertThat(row.getLastModifiedAt()).isEqualTo(modified.plusSeconds(60)));
+            assertThat(endBounds(affectedVersionRepository.findAllByNvdCveIdAndProductId(rows.get(0).getId(),
+                    product.getId()))).containsExactly("2.1");
+        }
+
+        @Test
+        @DisplayName("The versions of one application are kept when another application's are replaced")
+        void otherProductVersions_areKept() {
+            // Arrange: one CVE affects two applications.
+            NvdCpeProduct first = aProduct(null);
+            NvdCpeProduct second = aProduct(null);
+            String cveId = aCveId();
+            Instant modified = Instant.parse("2026-12-01T10:00:00Z");
+            cveService.storeCves(first.getId(), List.of(anEntry(cveId, modified, List.of(endExcluding("2.0")))));
+
+            // Act: import the same CVE for the second application.
+            cveService.storeCves(second.getId(), List.of(anEntry(cveId, modified, List.of(endExcluding("9.0")))));
+
+            // Assert: each application keeps its own range.
+            UUID nvdCveId = cveRepository.findAllByCveIdIn(List.of(cveId)).get(0).getId();
+            assertThat(endBounds(affectedVersionRepository.findAllByNvdCveIdAndProductId(nvdCveId, first.getId())))
+                    .containsExactly("2.0");
+            assertThat(endBounds(affectedVersionRepository.findAllByNvdCveIdAndProductId(nvdCveId, second.getId())))
+                    .containsExactly("9.0");
         }
     }
 }
