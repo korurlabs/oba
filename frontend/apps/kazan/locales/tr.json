@@ -2478,7 +2478,8 @@
       "sources": {
         "MANUAL": "Elle",
         "AZURE": "Azure",
-        "GITHUB": "GitHub"
+        "GITHUB": "GitHub",
+        "ULAK": "Ulak"
       },
       "discoveryStatuses": {
         "NEW": "Yeni",
@@ -2573,7 +2574,7 @@
         "newCount": "{count, plural, one {# yeni bulgu} other {# yeni bulgu}}"
       },
       "emptyFinds": "İncelenecek bulgu yok",
-      "emptyFindsDescription": "Keşif, her senkronizasyondan sonra Azure ve GitHub'da bulduklarını buraya ekler.",
+      "emptyFindsDescription": "Keşif, her senkronizasyondan sonra Azure ve GitHub'da bulduklarını ve Ulak'ın yönettiği Mac'leri buraya ekler.",
       "resourceTypes": {
         "AZURE_SUBSCRIPTION": "Azure aboneliği",
         "AZURE_AKS_CLUSTER": "AKS kümesi",
@@ -2582,7 +2583,8 @@
         "AZURE_POSTGRESQL_SERVER": "PostgreSQL sunucusu",
         "AZURE_STORAGE_ACCOUNT": "Depolama hesabı",
         "GITHUB_ORGANIZATION": "GitHub organizasyonu",
-        "GITHUB_REPOSITORY": "GitHub deposu"
+        "GITHUB_REPOSITORY": "GitHub deposu",
+        "ULAK_DEVICE": "Mac"
       }
     },
     "risks": {

@@ -649,8 +649,11 @@ export type AssetStatus = z.infer<typeof AssetStatusSchema>;
 export const AssetStatus = AssetStatusSchema.enum;
 export const ASSET_STATUSES: readonly AssetStatus[] = AssetStatusSchema.options;
 
-/** Where an asset comes from: added by hand, or found in Azure or GitHub. */
-export const AssetSourceSchema = z.enum(["MANUAL", "AZURE", "GITHUB"]);
+/**
+ * Where an asset comes from: added by hand, found in Azure or GitHub, or a
+ * device enrolled in Ulak.
+ */
+export const AssetSourceSchema = z.enum(["MANUAL", "AZURE", "GITHUB", "ULAK"]);
 export type AssetSource = z.infer<typeof AssetSourceSchema>;
 export const AssetSource = AssetSourceSchema.enum;
 export const ASSET_SOURCES: readonly AssetSource[] = AssetSourceSchema.options;
@@ -675,6 +678,7 @@ export const AssetResourceTypeSchema = z.enum([
   "AZURE_STORAGE_ACCOUNT",
   "GITHUB_ORGANIZATION",
   "GITHUB_REPOSITORY",
+  "ULAK_DEVICE",
 ]);
 export type AssetResourceType = z.infer<typeof AssetResourceTypeSchema>;
 export const AssetResourceType = AssetResourceTypeSchema.enum;

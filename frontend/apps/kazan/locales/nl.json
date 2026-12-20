@@ -2478,7 +2478,8 @@
       "sources": {
         "MANUAL": "Handmatig",
         "AZURE": "Azure",
-        "GITHUB": "GitHub"
+        "GITHUB": "GitHub",
+        "ULAK": "Ulak"
       },
       "discoveryStatuses": {
         "NEW": "Nieuw",
@@ -2573,7 +2574,7 @@
         "newCount": "{count, plural, one {# nieuwe vondst} other {# nieuwe vondsten}}"
       },
       "emptyFinds": "Geen vondsten om te beoordelen",
-      "emptyFindsDescription": "Na elke synchronisatie zet de ontdekking hier wat ze in Azure en GitHub vindt.",
+      "emptyFindsDescription": "Na elke synchronisatie zet de ontdekking hier wat ze in Azure en GitHub vindt, en de Macs die Ulak beheert.",
       "resourceTypes": {
         "AZURE_SUBSCRIPTION": "Azure-abonnement",
         "AZURE_AKS_CLUSTER": "AKS-cluster",
@@ -2582,7 +2583,8 @@
         "AZURE_POSTGRESQL_SERVER": "PostgreSQL-server",
         "AZURE_STORAGE_ACCOUNT": "Opslagaccount",
         "GITHUB_ORGANIZATION": "GitHub-organisatie",
-        "GITHUB_REPOSITORY": "GitHub-repository"
+        "GITHUB_REPOSITORY": "GitHub-repository",
+        "ULAK_DEVICE": "Mac"
       }
     },
     "risks": {
