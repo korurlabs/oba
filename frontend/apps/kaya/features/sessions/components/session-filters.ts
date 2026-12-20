@@ -1,6 +1,7 @@
 import type { FilterCategory } from "@oba/ui/sky/filter-popover";
 
 import { withChosen } from "@/components/common/list-parts";
+import type { ClaudePlanTranslator } from "@/lib/claude-plan";
 
 import type { SessionFilterParams } from "../hooks/use-session-filter-params";
 import type {
@@ -41,6 +42,7 @@ export function sessionsFiltered(filters: SessionFilterParams): boolean {
  */
 export function sessionFilterCategories(
   t: SessionsTranslator,
+  tPlan: ClaudePlanTranslator,
   filters: SessionFilterParams,
   onChange: (change: Partial<SessionFilterParams>) => void,
   options: SessionFiltersResponse | undefined,
@@ -116,7 +118,7 @@ export function sessionFilterCategories(
       options: withChosen(
         (options?.subscriptions ?? []).map((subscription: SessionFilterSubscription) => ({
           value: subscription.uuid,
-          label: subscriptionOptionLabel(subscription),
+          label: subscriptionOptionLabel(t, tPlan, subscription),
         })),
         filters.accountOrganizationUuid
       ),
@@ -125,10 +127,10 @@ export function sessionFilterCategories(
     },
     {
       key: "ended",
-      label: t("filters.session"),
+      label: t("filters.status"),
       mode: "single",
       options: [
-        { value: "false", label: t("filters.open") },
+        { value: "false", label: t("filters.notEnded") },
         { value: "true", label: t("filters.ended") },
       ],
       value: filters.ended === null ? null : String(filters.ended),

@@ -962,12 +962,22 @@
   },
   "sessions": {
     "untitled": "Untitled session",
-    "identityOf": "Identity of {user}",
-    "relative": {
-      "justNow": "just now",
-      "minutes": "{minutes} min ago",
-      "hours": "{hours} h ago",
-      "days": "{days} d ago"
+    "identity": {
+      "belongsTo": "Git email belongs to {user}",
+      "hint": "This session reported a git email that belongs to another member. Check who ran it.",
+      "detail": "This session reported the git email {email}, which belongs to <user></user>. Check who ran it.",
+      "detailNoEmail": "This session reported a git email that belongs to <user></user>. Check who ran it."
+    },
+    "state": {
+      "running": "Running",
+      "waiting": "Waiting for input",
+      "waitingForYou": "Waiting for you",
+      "idle": "Idle",
+      "ended": "Ended",
+      "runningHint": "Claude Code recorded activity in the last {minutes} minutes.",
+      "waitingHint": "Claude finished its turn and waits for a reply in this session.",
+      "idleHint": "No activity for {minutes} minutes or more, and the session has not ended. Its terminal may be closed or its machine asleep.",
+      "endedHint": "The session ended."
     },
     "duration": {
       "seconds": "{seconds} s",
@@ -1000,16 +1010,15 @@
       "machine": "Machine",
       "model": "Model",
       "subscription": "Subscription",
-      "session": "Session",
-      "open": "Open",
-      "ended": "Ended"
+      "status": "Status",
+      "notEnded": "Not ended",
+      "ended": "Ended",
+      "unnamedSubscription": "Unnamed subscription"
     },
     "tile": {
       "user": "User",
-      "unknownUser": "Unknown user",
       "machine": "Machine",
-      "unknownMachine": "Unknown machine",
-      "subscriptionUnknown": "Subscription unknown"
+      "planUnknown": "Claude plan unknown"
     },
     "release": {
       "label": "Config release",
@@ -1046,13 +1055,15 @@
       "facts": {
         "user": "User",
         "machine": "Machine",
-        "claudeCode": "Claude Code",
+        "started": "Started",
+        "account": "Claude account",
+        "subscription": "Claude plan",
+        "claudeCode": "Claude Code version",
         "model": "Model",
-        "subscription": "Subscription",
         "unknown": "Unknown"
       },
       "subagents": "{count, plural, one {# subagent} other {# subagents}}",
-      "lastActivity": "last activity {time}",
+      "lastActivity": "last activity <time></time>",
       "ended": "session ended",
       "plansTitle": "Plans",
       "plansDescription": "Specs and plan mode plans this session wrote.",
@@ -1069,7 +1080,12 @@
       "notFound": "No session with the id <code>{id}</code> exists or you may not open it.",
       "errorTitle": "Could not load this session",
       "retry": "Try again",
-      "backToSessions": "Back to the sessions"
+      "backToSessions": "Back to the sessions",
+      "handoffStatus": {
+        "PARTIAL": "Partly done",
+        "DONE": "Done",
+        "BLOCKED": "Blocked"
+      }
     },
     "links": {
       "label": "Links",
@@ -1104,7 +1120,9 @@
     },
     "waiting": {
       "title": "Waiting for you",
-      "noMessage": "The last message was not recorded."
+      "noMessage": "The last message was not recorded.",
+      "titleOther": "Waiting for a reply from {user}",
+      "titleUnknown": "Waiting for a reply"
     },
     "timeline": {
       "empty": "Nothing recorded yet.",

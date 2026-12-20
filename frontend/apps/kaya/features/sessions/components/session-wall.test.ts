@@ -11,6 +11,7 @@ import { toQuery } from "./session-wall";
 // The real English messages, so each filter reads as on screen.
 const messages: Messages = en;
 const t = createTranslator({ locale: "en", messages, namespace: "sessions" });
+const tPlan = createTranslator({ locale: "en", messages, namespace: "claudePlan" });
 
 const NONE: SessionFilterParams = {
   search: null,
@@ -50,7 +51,7 @@ describe("the wall's filter categories", () => {
     ],
     models: ["opus"],
     subscriptions: [],
-  } as unknown as Parameters<typeof sessionFilterCategories>[3];
+  } as unknown as Parameters<typeof sessionFilterCategories>[4];
 
   test("count the search and every filter, but not the page", () => {
     expect(sessionsFiltered(NONE)).toBe(false);
@@ -64,6 +65,7 @@ describe("the wall's filter categories", () => {
     const changes: Partial<SessionFilterParams>[] = [];
     const categories = sessionFilterCategories(
       t,
+      tPlan,
       { ...NONE, userId: "u1", machineId: "m9" },
       (change) => changes.push(change),
       options,
@@ -84,6 +86,7 @@ describe("the wall's filter categories", () => {
     const changes: Partial<SessionFilterParams>[] = [];
     const ended = sessionFilterCategories(
       t,
+      tPlan,
       { ...NONE, ended: true },
       (c) => changes.push(c),
       options,
@@ -105,13 +108,13 @@ describe("the wall's filter categories", () => {
         { id: "u1", displayName: "Ada" },
         { id: "u2", displayName: "Bob" },
       ],
-    } as unknown as Parameters<typeof sessionFilterCategories>[3];
+    } as unknown as Parameters<typeof sessionFilterCategories>[4];
     const keys = (
       filters: SessionFilterParams,
       users: typeof options,
       readsEverySession: boolean
     ): string[] =>
-      sessionFilterCategories(t, filters, () => undefined, users, [], readsEverySession).map(
+      sessionFilterCategories(t, tPlan, filters, () => undefined, users, [], readsEverySession).map(
         (category) => category.key
       );
 
