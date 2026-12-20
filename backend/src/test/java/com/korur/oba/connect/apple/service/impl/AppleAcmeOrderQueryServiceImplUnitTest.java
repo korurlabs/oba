@@ -15,7 +15,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeAuthorizationResponse;
-import com.korur.oba.connect.apple.dto.response.AppleAcmeChallengeResponse;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeOrderResponse;
 import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
@@ -132,38 +131,6 @@ class AppleAcmeOrderQueryServiceImplUnitTest {
                     .isInstanceOf(BadRequestException.class);
             verify(appleAcmeOrderValidator, never()).ensureOrderOfAccount(any(), any());
             verify(appleAcmeOrderMapper, never()).toAuthorizationResponse(any());
-        }
-    }
-
-    @Nested
-    @DisplayName("getChallenge")
-    class GetChallenge {
-
-        @Test
-        @DisplayName("The challenge of an order of the kid account is answered")
-        void challengeOfAccount_isAnswered() {
-            // Arrange
-            AppleAcmeChallengeResponse response = new AppleAcmeChallengeResponse("device-attest-01", "u", "pending", "t");
-            when(appleAcmeOrderValidator.ensureOrderOfAccount(orderId, accountId)).thenReturn(order);
-            when(appleAcmeOrderMapper.toChallengeResponse(order)).thenReturn(response);
-
-            // Act & Assert
-            assertThat(service.getChallenge(principal, orderId)).isSameAs(response);
-        }
-
-        @Test
-        @DisplayName("A non-empty payload is refused before the challenge is looked up")
-        void payload_isRefused() {
-            // Arrange
-            doThrow(new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_POST_AS_GET_PAYLOAD))
-                    .when(appleAcmeOrderValidator)
-                    .ensurePostAsGet("chall", accountId, principalWithPayload.payload());
-
-            // Act & Assert
-            assertThatThrownBy(() -> service.getChallenge(principalWithPayload, orderId))
-                    .isInstanceOf(BadRequestException.class);
-            verify(appleAcmeOrderValidator, never()).ensureOrderOfAccount(any(), any());
-            verify(appleAcmeOrderMapper, never()).toChallengeResponse(any());
         }
     }
 }

@@ -11,6 +11,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 
 // 4. Internal
+import com.korur.oba.connect.apple.constant.AppleAcmeConstant;
 import com.korur.oba.connect.apple.constant.AppleConstant;
 import com.korur.oba.connect.apple.constant.validator.AppleConfigValidatorLogConstant;
 import com.korur.oba.connect.apple.properties.AppleProperties;
@@ -72,6 +73,22 @@ public class AppleConfigValidator {
                 AppleConstant.ENV_ACME_BASE_URL);
         throw new IllegalStateException(
                 AppleConstant.ACME_BASE_URL_NOT_ORIGIN.formatted(AppleConstant.ENV_ACME_BASE_URL));
+    }
+
+    /**
+     * Ensures the bundled attestation root is Apple's Enterprise Attestation Root CA, by its SHA-256
+     * fingerprint, so a replaced file can never make another root the anchor of device attestations.
+     *
+     * @param fingerprint SHA-256 of the bundled DER, lowercase hex
+     * @throws IllegalStateException when it is another certificate
+     */
+    public void ensureAttestationRootIsApple(String fingerprint) {
+        if (AppleAcmeConstant.ATTESTATION_ROOT_SHA256.equals(fingerprint)) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, AppleConfigValidatorLogConstant.ATTESTATION_ROOT_FOREIGN,
+                AppleAcmeConstant.ATTESTATION_ROOT_RESOURCE);
+        throw new IllegalStateException(AppleConstant.ATTESTATION_ROOT_FOREIGN);
     }
 
     private void refuseIncompleteMdmVendorPair(String setKey, String emptyKey) {
