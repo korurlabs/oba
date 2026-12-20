@@ -1,0 +1,96 @@
+package com.korur.oba.connect.apple.validator;
+
+// 1. Framework-level
+import org.springframework.stereotype.Component;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.connect.apple.constant.validator.AppleMdmRequestValidatorLogConstant;
+import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
+import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+/**
+ * Purpose:
+ * Resolves the Apple connection a device path names.
+ *
+ * Bigger picture:
+ * A Mac sends no organization: the connection segment of its path is the only source of it. Without the
+ * public origin of the device URLs the device paths are off and every request is refused. A malformed or
+ * unknown id resolves to nothing, which the chain answers 401, never 404, so the paths reveal nothing
+ * about which connections exist.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@Component
+@RequiredArgsConstructor
+public class AppleMdmRequestValidator {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AppleMdmRequestValidator.class);
+    // "/ulak/mdm/{connectionId}/..." split on "/" puts the connection id at this index.
+    private static final int CONNECTION_SEGMENT_INDEX = 3;
+
+    private final ApplePlatformSettings applePlatformSettings;
+    private final AppleConnectionQueryService appleConnectionQueryService;
+    private final LoggingService loggingService;
+
+    /**
+     * Purpose:
+     * Resolves the Apple connection of a device request path.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param requestPath the request URI, without query
+     * @return the connection, empty when the device paths are off or the id is malformed or unknown
+     */
+    public Optional<AppleMdmConnection> resolveConnection(String requestPath) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AppleMdmRequestValidatorLogConstant.CONNECTION_RESOLVING,
+                requestPath);
+        // Without the public origin the device paths refuse every request; else read the id in the path.
+        UUID connectionId = selectConnectionId(applePlatformSettings.isAcmeConfigured(), requestPath);
+        // Look the connection up only for a well-formed id.
+        Optional<AppleMdmConnection> connection = findConnection(connectionId);
+        // Record whether it resolved.
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AppleMdmRequestValidatorLogConstant.CONNECTION_RESOLVED,
+                requestPath, connection.isPresent());
+        return connection;
+    }
+
+    private static UUID selectConnectionId(boolean acmeConfigured, String requestPath) {
+        if (!acmeConfigured || requestPath == null) {
+            return null;
+        }
+        String[] segments = requestPath.split("/");
+        if (segments.length <= CONNECTION_SEGMENT_INDEX) {
+            return null;
+        }
+        try {
+            return UUID.fromString(segments[CONNECTION_SEGMENT_INDEX]);
+        } catch (IllegalArgumentException e) {
+            // rule-10-no-op -- reason: a malformed id is an unauthenticated request, which the chain answers 401
+            return null;
+        }
+    }
+
+    private Optional<AppleMdmConnection> findConnection(UUID connectionId) {
+        if (connectionId == null) {
+            return Optional.empty();
+        }
+        return appleConnectionQueryService.findMdmConnection(connectionId);
+    }
+}

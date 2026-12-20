@@ -80,6 +80,9 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
             "The ACME request payload could not be read.", ExceptionCategory.API),
     API_APPLE_ACME_ACCOUNT_MISSING("APL_API_010",
             "No ACME account exists for this key.", ExceptionCategory.API),
+    // Answered with 413: a Mac's message is refused above its limit before the signature is checked.
+    API_APPLE_MDM_BODY_TOO_LARGE("APL_API_016", "The device message is larger than allowed.",
+            ExceptionCategory.API),
 
     // ── State (APL_STA) ─────────────────────────────────────────────────────
     STA_APPLE_APNS_CERTIFICATE_MISSING("APL_STA_005",
