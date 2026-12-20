@@ -11,6 +11,7 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { useRuntimeConfig } from "@oba/shared/providers";
 import { KayaApiError } from "@/lib/api/errors";
+import { useNow } from "@/lib/use-now";
 
 import { useAgentWork, useStartAgentRun } from "../hooks/use-agent-runs";
 import { agentRunErrorText } from "../lib/agent-run-errors";
@@ -29,10 +30,11 @@ import {
   type AgentRef,
   type AgentWorkResponse,
 } from "../schemas";
+import { AgentFlowStatus } from "./agent-flow-status";
 import { AgentPlanVersions } from "./agent-plan-versions";
 import { AgentRunError } from "./agent-run-error";
 import { AgentRunHistory } from "./agent-run-history";
-import { CI_VARIANTS, kazanTicketUrl } from "./agent-run-data";
+import { CI_VARIANTS, kazanTicketUrl, repositoryUrlOf } from "./agent-run-data";
 
 /**
  * The refusals of a read that a reload does not change: Kaya does not know the
@@ -128,13 +130,27 @@ function StartSection({
 function PullRequestSection({ pullRequest }: { pullRequest: AgentPullRequestResponse }) {
   const t = useTranslations("agentRuns");
   const url = safeHttpsUrl(pullRequest.url);
+  const repositoryUrl = repositoryUrlOf(url);
 
   return (
     <section className="flex flex-col gap-2" aria-labelledby="agent-pull-request-title">
       <h2 id="agent-pull-request-title">{t("pullRequest.title")}</h2>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-mono text-xs break-all">
-          {pullRequest.repositoryFullName} #{pullRequest.number}
+          {repositoryUrl !== null ? (
+            <a
+              href={repositoryUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t("pullRequest.openRepository")}
+              className="hover:underline"
+            >
+              {pullRequest.repositoryFullName}
+            </a>
+          ) : (
+            pullRequest.repositoryFullName
+          )}{" "}
+          #{pullRequest.number}
         </span>
         <Badge variant="outline">{t(`pullRequestState.${pullRequest.state}`)}</Badge>
         <Badge variant={CI_VARIANTS[pullRequest.ciState]}>{t(`ci.${pullRequest.ciState}`)}</Badge>
@@ -180,6 +196,7 @@ function TicketRunsView({
   const title = plansNewestFirst(work.plans).find((plan) => plan.servedTitle)?.servedTitle;
   const kazanUrl = useRuntimeConfig().appUrls.kazan;
   const retryFits = canRetry(work);
+  const now = useNow(60_000);
 
   return (
     <div className="flex flex-col gap-6">
@@ -205,6 +222,7 @@ function TicketRunsView({
           </p>
         }
       />
+      <AgentFlowStatus work={work} readAt={readAt} now={now} />
       <StartSection
         boardId={boardId}
         ticketId={ticketId}
@@ -212,15 +230,19 @@ function TicketRunsView({
         canRetry={retryFits}
         options={work.startableAgents}
       />
+      {/* The pull request is the latest outcome, so it comes before the runs and plans that led to it. */}
+      {work.pullRequest && <PullRequestSection pullRequest={work.pullRequest} />}
       <AgentRunHistory
         boardId={boardId}
         ticketId={ticketId}
         runs={work.runs}
+        plans={work.plans}
         canRetry={retryFits}
         queue={work.queue}
+        now={now}
       />
-      <AgentPlanVersions plans={work.plans} />
-      {work.pullRequest && <PullRequestSection pullRequest={work.pullRequest} />}
+      {/* An older answer without the field keeps the review button it always had; the server still decides. */}
+      <AgentPlanVersions plans={work.plans} canDecide={work.callerCanDecide !== false} />
     </div>
   );
 }

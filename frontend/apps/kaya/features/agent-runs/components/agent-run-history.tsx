@@ -4,30 +4,42 @@ import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { StateBadge } from "@/components/common";
+import { RelativeTime, UserLink } from "@/components/common";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
+import { duration } from "@/features/sessions/components/session-data";
 import { dateTimeText } from "@/lib/format-time";
 
 import { useCancelAgentRun, useRetryAgentRun } from "../hooks/use-agent-runs";
+import { planVersionAnchor, runPlanVersion, runSpan } from "../lib/agent-flow-status";
 import {
   isOpenRun,
   queueReasonText,
   runSessionLink,
   runsNewestFirst,
 } from "../lib/agent-run-state";
-import { AgentRunState, type AgentRunQueueResponse, type AgentRunResponse } from "../schemas";
+import {
+  AgentRunState,
+  type AgentPlanResponse,
+  type AgentRunQueueResponse,
+  type AgentRunResponse,
+} from "../schemas";
 import { AgentRunError } from "./agent-run-error";
-import { RUN_STATE_VARIANTS, runAgentName } from "./agent-run-data";
+import { RUN_STATE_VARIANTS, failureReasonText, runStateLabel } from "./agent-run-data";
+import { WaitingInputBadge } from "./waiting-input-badge";
 
 export type AgentRunHistoryProps = {
   boardId: string;
   ticketId: string;
   runs: readonly AgentRunResponse[];
+  /** The ticket's plan versions, so a build or fix run names the version it works from. */
+  plans: readonly AgentPlanResponse[];
   /** Retry fits the newest run: no run is open and it ended without success. */
   canRetry: boolean;
   /** Why the ticket's QUEUED run has not started; null without one. */
   queue?: AgentRunQueueResponse | null;
+  /** The page's clock, for ages and the time a running run has taken so far. */
+  now: number;
 };
 
 /**
@@ -40,8 +52,10 @@ export function AgentRunHistory({
   boardId,
   ticketId,
   runs,
+  plans,
   canRetry,
   queue,
+  now,
 }: AgentRunHistoryProps) {
   const t = useTranslations("agentRuns");
   const cancel = useCancelAgentRun(boardId, ticketId);
@@ -59,7 +73,8 @@ export function AgentRunHistory({
             <AgentRunRow
               key={run.id}
               run={run}
-              agent={runAgentName(t, run)}
+              plan={runPlanVersion(run, plans)}
+              now={now}
               onCancel={isOpenRun(run) ? () => cancel.mutate(run.id) : undefined}
               isCancelling={cancel.isPending && cancel.variables === run.id}
               onRetry={canRetry && index === 0 ? () => retry.mutate() : undefined}
@@ -77,7 +92,8 @@ export function AgentRunHistory({
 
 function AgentRunRow({
   run,
-  agent,
+  plan,
+  now,
   onCancel,
   isCancelling,
   onRetry,
@@ -85,7 +101,9 @@ function AgentRunRow({
   queue,
 }: {
   run: AgentRunResponse;
-  agent: string;
+  /** The plan version the run works from; undefined for a plan run or a version not on the page. */
+  plan: AgentPlanResponse | undefined;
+  now: number;
   onCancel?: () => void;
   isCancelling: boolean;
   onRetry?: () => void;
@@ -96,21 +114,28 @@ function AgentRunRow({
   const tRuns = useTranslations("agentRuns");
   const tQueue = useTranslations("agentRuns.queue");
   const tTime = useTranslations("time");
+  const tSessions = useTranslations("sessions");
   const session = runSessionLink(run);
-  const times: [string, string | null | undefined][] = [
-    ["created", run.createdAt],
+  const span = runSpan(run, now);
+  const spanText = span === null ? null : duration(tSessions, span.from, span.to);
+  const moments: ["queued" | "started" | "finished", string | null | undefined][] = [
+    ["queued", run.createdAt],
     ["started", run.startedAt],
     ["finished", run.finishedAt],
-    ["deadline", run.state === AgentRunState.RUNNING ? run.deadlineAt : null],
   ];
 
   return (
     <li className="flex flex-col gap-1.5 px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">{tRuns(`kind.${run.kind}`)}</span>
-        <Badge variant={RUN_STATE_VARIANTS[run.state]}>{tRuns(`state.${run.state}`)}</Badge>
-        {run.waiting && <StateBadge state="waiting" />}
-        <span className="text-muted-foreground text-xs">{agent}</span>
+        <Badge variant={RUN_STATE_VARIANTS[run.state]}>{runStateLabel(tRuns, run)}</Badge>
+        {run.waiting && <WaitingInputBadge />}
+        <UserLink
+          userId={run.agentUserId}
+          name={run.agentName}
+          agent
+          className="text-muted-foreground text-xs"
+        />
         {session !== null &&
           (session.inKaya ? (
             <Link href={session.href} className="text-primary text-xs font-medium hover:underline">
@@ -153,13 +178,40 @@ function AgentRunRow({
         </span>
       </div>
       <p className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
-        {times
-          .filter((entry): entry is [string, string] => typeof entry[1] === "string")
-          .map(([key, value]: [string, string]) => (
-            <span key={key}>{t(key, { time: dateTimeText(tTime, value) })}</span>
+        {moments
+          .filter(
+            (entry): entry is ["queued" | "started" | "finished", string] =>
+              typeof entry[1] === "string"
+          )
+          .map(([key, value]) => (
+            <span key={key}>
+              {t(key)} <RelativeTime value={value} now={now} />
+            </span>
           ))}
+        {span !== null && spanText !== null && (
+          <span>{t(span.running ? "runningFor" : "took", { duration: spanText })}</span>
+        )}
+        {/* A deadline lies ahead, so it reads as a moment, not as an age. */}
+        {run.state === AgentRunState.RUNNING && run.deadlineAt && (
+          <span>{t("deadline", { time: dateTimeText(tTime, run.deadlineAt) })}</span>
+        )}
       </p>
       <p className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
+        {plan !== undefined && (
+          <span>
+            {t.rich("fromPlan", {
+              version: plan.versionNumber,
+              link: (chunks) => (
+                <a
+                  href={`#${planVersionAnchor(plan.versionNumber)}`}
+                  className="text-primary font-medium hover:underline"
+                >
+                  {chunks}
+                </a>
+              ),
+            })}
+          </span>
+        )}
         {run.workflowPath !== null && (
           <span className="break-all">
             {t.rich("workflow", {
@@ -176,9 +228,9 @@ function AgentRunRow({
         </span>
       </p>
       {run.failureReason && (
-        <p className="text-xs break-words whitespace-pre-wrap">
+        <p className="text-xs break-words whitespace-pre-wrap" title={run.failureReason}>
           <span className="text-muted-foreground font-medium">{t("reason")} </span>
-          {run.failureReason}
+          {failureReasonText(tRuns, run.failureReason)}
         </p>
       )}
       {queue && <p className="text-muted-foreground text-xs">{queueReasonText(tQueue, queue)}</p>}

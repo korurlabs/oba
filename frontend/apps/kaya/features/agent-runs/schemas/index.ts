@@ -257,6 +257,11 @@ export const agentWorkResponseSchema = z.object({
   queue: agentRunQueueResponseSchema.nullish(),
   /** The ticket's key, also of a deleted ticket. */
   ticketKey: z.string(),
+  /**
+   * True when the reader may approve the plan or request changes: a person
+   * who is an ADMIN or OWNER of the organization, not an agent.
+   */
+  callerCanDecide: z.boolean().optional(),
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────

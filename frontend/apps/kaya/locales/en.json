@@ -2,7 +2,7 @@
   "agentRuns": {
     "ticketRemoved": "Ticket removed",
     "ticketInKazan": "Ticket <link>{ticket}</link> in Kazan",
-    "fixPushes": "Fix pushes: {used} of {max}.",
+    "fixPushes": "Pushes: {used} of {max} allowed. At {max}, the ticket goes back to TODO for a person.",
     "planApproved": "The plan is approved, so no new plan run starts.",
     "planApprovedRetry": "The plan is approved, so no new plan run starts. Use Retry when the build failed.",
     "reloadFailed": "The latest reload failed, showing the previous data: {reason}",
@@ -103,7 +103,7 @@
       "noAgents": "No agent assigned to this ticket is one you may start. Only an admin or owner of the organization, or the agent's owner, may start an agent.",
       "agent": "Agent",
       "submit": "Start",
-      "note": "Only an agent assigned to the ticket starts, on a ticket in TODO; Kaya refuses any other.",
+      "note": "Only an agent assigned to this ticket can start, and only while the ticket is in TODO.",
       "failed": "The run was not started."
     },
     "history": {
@@ -111,16 +111,19 @@
       "empty": "No agent runs yet.",
       "retry": "Retry",
       "cancel": "Cancel run",
-      "created": "Created: {time}",
-      "started": "Started: {time}",
-      "finished": "Finished: {time}",
+      "started": "Started",
+      "finished": "Finished",
       "deadline": "Deadline: {time}",
       "workflow": "Workflow: <code>{path}</code>",
       "release": "Release {number}",
       "releaseNotReported": "Release not reported",
-      "reason": "Reason:",
+      "reason": "Why:",
       "cancelFailed": "The run was not cancelled.",
-      "retryFailed": "The run was not started again."
+      "retryFailed": "The run was not started again.",
+      "queued": "Queued",
+      "took": "Took {duration}",
+      "runningFor": "Running for {duration}",
+      "fromPlan": "Works from <link>plan v{version}</link>"
     },
     "plans": {
       "title": "Plans",
@@ -137,13 +140,81 @@
       "feedback": "Feedback",
       "decidedBy": "Decided by {decider} on {time}",
       "decided": "Decided on {time}",
-      "comment": "Comment:"
+      "comment": "Comment:",
+      "view": "View plan v{version}"
     },
     "pullRequest": {
       "title": "Pull request",
       "openOnGitHub": "Open on GitHub",
       "branch": "Branch <code>{branch}</code>.",
-      "reviewOnGitHub": "Review it on GitHub: the agent's session watches the pull request and acts on new review comments and failed checks."
+      "reviewOnGitHub": "Review it on GitHub: the agent's session watches the pull request and acts on new review comments and failed checks.",
+      "openRepository": "Open the repository on GitHub"
+    },
+    "succeeded": {
+      "PLAN": "Plan submitted",
+      "BUILD": "Pull request opened"
+    },
+    "failureReasons": {
+      "CANCELLED_BY_USER": "A person cancelled the run in Kaya.",
+      "TICKET_DONE": "A person moved the ticket to DONE.",
+      "TICKET_DELETED": "The ticket was deleted.",
+      "TICKET_CLOSED": "When the run started, the ticket was gone, DONE or no longer assigned to the agent.",
+      "AGENT_UNASSIGNED": "A person removed the agent from the ticket.",
+      "FIRE_UNAUTHORIZED": "The agent's routine refused the secret Kaya sent, so the run never started.",
+      "FIRE_SKIPPED": "The run never started: the agent or its owner can no longer start runs.",
+      "FIRE_LOST": "Kaya started the agent's routine twice, but no session picked up the run.",
+      "DEADLINE_PASSED": "The run did not finish before its deadline.",
+      "PULL_REQUEST_CLOSED": "The pull request was closed without a merge while the run was open.",
+      "WORKFLOW_NOT_PUBLISHED": "The repository's current release does not deliver this run's workflow, so the session had no steps to follow."
+    },
+    "waitingInput": "Waiting for input",
+    "waitingInputHint": "The run's session waits for a reply from a person.",
+    "flow": {
+      "title": "Where it stands",
+      "stepsLabel": "Agent flow",
+      "steps": {
+        "plan": "Plan",
+        "planReview": "Plan review",
+        "build": "Build",
+        "pullRequestReview": "Pull request review",
+        "merged": "Merged"
+      },
+      "stepState": {
+        "done": "done",
+        "current": "current step",
+        "upcoming": "not reached yet"
+      },
+      "tone": {
+        "working": "Agent working",
+        "waiting": "Waiting",
+        "needsPerson": "Needs a person",
+        "stopped": "Stopped",
+        "done": "Done"
+      },
+      "lastChange": "Last change",
+      "retryHint": "Use Retry on the newest run below to run it again.",
+      "reason": {
+        "notStarted": "No agent run yet. A plan run starts when an agent is assigned to the ticket while it is in TODO, or when a person starts one here.",
+        "queued": "Waiting for the {kind, select, PLAN {plan run} BUILD {build run} FIX {run that fixes the review comments} other {run that fixes the failed checks}} to start.",
+        "running": "{kind, select, PLAN {The agent is writing a plan.} BUILD {The agent is building the approved plan and will open a pull request.} FIX {The agent is answering the review comments on the pull request.} other {The agent is fixing the failed checks on the pull request.}}",
+        "runWaiting": "The {kind, select, PLAN {plan run} BUILD {build run} FIX {run that fixes the review comments} other {run that fixes the failed checks}} is paused: its session waits for a reply from a person.",
+        "runFailed": "The {kind, select, PLAN {plan run} BUILD {build run} FIX {run that fixes the review comments} other {run that fixes the failed checks}} failed, so the work stopped.",
+        "runTimedOut": "The {kind, select, PLAN {plan run} BUILD {build run} FIX {run that fixes the review comments} other {run that fixes the failed checks}} ran out of time, so the work stopped.",
+        "runCancelled": "The {kind, select, PLAN {plan run} BUILD {build run} FIX {run that fixes the review comments} other {run that fixes the failed checks}} was cancelled, so the work stopped.",
+        "decisionRun": "The plan decision is saved. Waiting for the next run to be queued.",
+        "planReview": "Waiting for the review of plan v{version}. The reviewer agent or an admin approves it or asks for changes.",
+        "changesRequested": "Changes were requested on plan v{version}, but no new plan run is open. A person can start one here.",
+        "changesRequestedCap": "Changes were requested on plan v{version}. No new plan run starts for now: an agent makes at most {cap} plans for a ticket in {hours} hours.",
+        "planApproved": "Plan v{version} is approved, but no build run is open.",
+        "planClosed": "The plan was closed, so the agent stopped working on this ticket.",
+        "noPullRequest": "The last run finished, but Kaya has no pull request for this ticket yet.",
+        "checksRunning": "Waiting for the checks on pull request #{number} to finish.",
+        "checksFailed": "The checks failed on pull request #{number}. Waiting for a run that fixes them.",
+        "pushLimit": "Pull request #{number} reached its limit of {max} pushes, so the ticket went back to TODO for a person.",
+        "pullRequestReview": "Waiting for the review of pull request #{number}.",
+        "pullRequestClosed": "Pull request #{number} was closed without a merge.",
+        "merged": "Pull request #{number} is merged. The agent's work on this ticket is done."
+      }
     }
   },
   "pages": {
