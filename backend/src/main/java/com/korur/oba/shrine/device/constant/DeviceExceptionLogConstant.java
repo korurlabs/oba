@@ -24,4 +24,8 @@ public final class DeviceExceptionLogConstant {
 
     /** An owner refused because the user is not an active person of the device's organization. */
     public static final String DEVICE_OWNER_NOT_FOUND = "Device owner not found: userId={}, organizationId={}";
+
+    /** An issuance refused because its enrollment request is gone or was already used. */
+    public static final String ENROLLMENT_REQUEST_CLOSED =
+            "Enrollment request is not open for issuance: id={}, organizationId={}";
 }

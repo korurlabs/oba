@@ -46,6 +46,7 @@ import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
@@ -94,6 +95,10 @@ class DeviceInventoryServiceImplUnitTest {
     @Mock
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
 
+    // Not read here; the validator needs it.
+    @Mock
+    private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+
     // Answers whether an inventory command still waits.
     @Mock
     private DeviceCommandRepository deviceCommandRepository;
@@ -132,7 +137,7 @@ class DeviceInventoryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
-                loggingService);
+                deviceEnrollmentRequestRepository, loggingService);
         service = new DeviceInventoryServiceImpl(deviceRepository, deviceEnrollmentRepository,
                 deviceCommandRepository, deviceCommandService, deviceInventoryRepository, deviceValidator,
                 deviceFileVaultKeyService, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));

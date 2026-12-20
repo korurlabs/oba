@@ -40,6 +40,7 @@ import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
 
@@ -66,6 +67,10 @@ class DeviceQueryServiceImplUnitTest {
     // Answers enrollments for the validator; not read by these reads.
     @Mock
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
+
+    // Answers enrollment requests for the validator; not read by these reads.
+    @Mock
+    private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
 
     // Builds the rows.
     @Mock
@@ -94,7 +99,7 @@ class DeviceQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
-                loggingService);
+                deviceEnrollmentRequestRepository, loggingService);
         service = new DeviceQueryServiceImpl(deviceRepository, deviceMapper, deviceValidator, sortResolver,
                 loggingService);
     }

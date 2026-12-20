@@ -40,6 +40,7 @@ import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceFileVaultKey;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceFileVaultKeyRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
@@ -83,6 +84,10 @@ class DeviceFileVaultKeyServiceImplUnitTest {
     @Mock
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
 
+    // Not read by escrow; the validator needs it.
+    @Mock
+    private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+
     // Holds the escrowed keys.
     @Mock
     private DeviceFileVaultKeyRepository deviceFileVaultKeyRepository;
@@ -110,7 +115,7 @@ class DeviceFileVaultKeyServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
-                loggingService);
+                deviceEnrollmentRequestRepository, loggingService);
         service = new DeviceFileVaultKeyServiceImpl(deviceFileVaultKeyRepository, deviceValidator,
                 aesEncryptionService, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
     }

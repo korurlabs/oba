@@ -39,6 +39,8 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     // ── State (DEV_STA) ─────────────────────────────────────────────────────
     // A command is always sent to the Mac's current enrollment; without one there is nobody to send it to.
     STA_DEVICE_NOT_ENROLLED("DEV_STA_001", "The device has no active enrollment.", ExceptionCategory.STA),
+    STA_ENROLLMENT_REQUEST_CLOSED("DEV_STA_002",
+            "The enrollment request was already used for a certificate.", ExceptionCategory.STA),
     // Answered with 410: Ulak manages the Mac, not its users, so no message of a user channel is ever served.
     STA_DEVICE_USER_CHANNEL_UNSUPPORTED("DEV_STA_003", "User channel messages are not supported.",
             ExceptionCategory.STA);

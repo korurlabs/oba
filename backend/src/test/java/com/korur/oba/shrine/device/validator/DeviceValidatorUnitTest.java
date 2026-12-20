@@ -20,6 +20,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
@@ -55,6 +56,10 @@ class DeviceValidatorUnitTest {
     @Mock
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
 
+    // Unused by the owner rule.
+    @Mock
+    private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+
     // Takes the refusal log.
     @Mock
     private LoggingService loggingService;
@@ -73,7 +78,8 @@ class DeviceValidatorUnitTest {
      */
     @BeforeEach
     void setUp() {
-        validator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository, loggingService);
+        validator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository, deviceEnrollmentRequestRepository,
+                loggingService);
     }
 
     /**
