@@ -28,7 +28,9 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException
  * whose id, dates, status, score or affected versions do not have the exact shape NVD publishes is
  * left out and named in the page's skipped list, never guessed, so one bad entry costs one CVE and
  * not the page. Only the criteria of the application's own CPE that NVD marks vulnerable become
- * affected versions; a platform such as the operating system a CVE needs is not one.
+ * affected versions, and only where they hold on a Mac: a criteria whose target software is another
+ * platform, or an AND configuration that pairs the application with operating systems none of which
+ * is macOS, affects no Mac and is left out. The operating system itself is never an affected version.
  */
 public final class NvdCveParser {
 
@@ -197,7 +199,7 @@ public final class NvdCveParser {
             return new ArrayList<>(affectedVersions);
         }
         for (NvdCveApiResponse.Configuration configuration : configurations) {
-            if (configuration == null || configuration.nodes() == null) {
+            if (configuration == null || configuration.nodes() == null || !runsOnMac(configuration)) {
                 continue;
             }
             for (NvdCveApiResponse.Node node : configuration.nodes()) {
@@ -209,41 +211,84 @@ public final class NvdCveParser {
                             || !match.criteria().startsWith(cpePrefix)) {
                         continue;
                     }
-                    String[] parts = match.criteria().split(NvdConstant.CPE_SEPARATOR, -1);
-                    if (parts.length != NvdConstant.CPE_PARTS) {
-                        throw NvdErrorTranslator.malformedCve();
+                    NvdAffectedVersion affectedVersion = readAffectedVersion(match);
+                    if (affectedVersion != null) {
+                        affectedVersions.add(affectedVersion);
                     }
-                    String version = parts[NvdConstant.CPE_VERSION_PART];
-                    if (NvdConstant.CPE_NO_VERSION.equals(version)) {
-                        continue;
-                    }
-                    List<String> bounds = Arrays.asList(match.versionStartIncluding(), match.versionStartExcluding(),
-                            match.versionEndIncluding(), match.versionEndExcluding());
-                    boolean hasBound = false;
-                    for (String bound : bounds) {
-                        if (bound != null && !NvdConstant.VERSION.matcher(bound).matches()) {
-                            throw NvdErrorTranslator.malformedCve();
-                        }
-                        hasBound = hasBound || bound != null;
-                    }
-                    boolean twoStarts = match.versionStartIncluding() != null && match.versionStartExcluding() != null;
-                    boolean twoEnds = match.versionEndIncluding() != null && match.versionEndExcluding() != null;
-                    if (twoStarts || twoEnds) {
-                        throw NvdErrorTranslator.malformedCve();
-                    }
-                    if (NvdConstant.CPE_ANY_VERSION.equals(version)) {
-                        affectedVersions.add(new NvdAffectedVersion(null, match.versionStartIncluding(),
-                                match.versionStartExcluding(), match.versionEndIncluding(),
-                                match.versionEndExcluding()));
-                        continue;
-                    }
-                    if (hasBound || !NvdConstant.VERSION.matcher(version).matches()) {
-                        throw NvdErrorTranslator.malformedCve();
-                    }
-                    affectedVersions.add(new NvdAffectedVersion(version, null, null, null, null));
                 }
             }
         }
         return new ArrayList<>(affectedVersions);
+    }
+
+    /**
+     * Tells whether a configuration can hold on a Mac. An AND configuration that pairs the application
+     * with operating systems affects a Mac only when one of them is macOS; NVD files a Windows-only CVE of
+     * a cross-platform application this way, and storing its range would flag every Mac.
+     */
+    private static boolean runsOnMac(NvdCveApiResponse.Configuration configuration) {
+        if (!NvdConstant.OPERATOR_AND.equals(configuration.operator())) {
+            return true;
+        }
+        boolean namesOperatingSystem = false;
+        for (NvdCveApiResponse.Node node : configuration.nodes()) {
+            if (node == null || node.cpeMatch() == null) {
+                continue;
+            }
+            for (NvdCveApiResponse.CpeMatch match : node.cpeMatch()) {
+                if (match == null || match.criteria() == null
+                        || !match.criteria().startsWith(NvdConstant.CPE_OPERATING_SYSTEM_PREFIX)) {
+                    continue;
+                }
+                namesOperatingSystem = true;
+                for (String macPrefix : NvdConstant.MAC_OPERATING_SYSTEM_PREFIXES) {
+                    if (match.criteria().startsWith(macPrefix)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return !namesOperatingSystem;
+    }
+
+    /**
+     * Reads the versions one vulnerable criteria of the application names, or null when it names none a
+     * Mac reports: no version at all, or a software platform other than macOS.
+     */
+    private static NvdAffectedVersion readAffectedVersion(NvdCveApiResponse.CpeMatch match) {
+        String[] parts = match.criteria().split(NvdConstant.CPE_SEPARATOR, -1);
+        if (parts.length != NvdConstant.CPE_PARTS) {
+            throw NvdErrorTranslator.malformedCve();
+        }
+        String targetSoftware = parts[NvdConstant.CPE_TARGET_SOFTWARE_PART].toLowerCase(Locale.ROOT);
+        if (!NvdConstant.MAC_TARGET_SOFTWARE.contains(targetSoftware)) {
+            return null;
+        }
+        String version = parts[NvdConstant.CPE_VERSION_PART];
+        if (NvdConstant.CPE_NO_VERSION.equals(version)) {
+            return null;
+        }
+        List<String> bounds = Arrays.asList(match.versionStartIncluding(), match.versionStartExcluding(),
+                match.versionEndIncluding(), match.versionEndExcluding());
+        boolean hasBound = false;
+        for (String bound : bounds) {
+            if (bound != null && !NvdConstant.VERSION.matcher(bound).matches()) {
+                throw NvdErrorTranslator.malformedCve();
+            }
+            hasBound = hasBound || bound != null;
+        }
+        boolean twoStarts = match.versionStartIncluding() != null && match.versionStartExcluding() != null;
+        boolean twoEnds = match.versionEndIncluding() != null && match.versionEndExcluding() != null;
+        if (twoStarts || twoEnds) {
+            throw NvdErrorTranslator.malformedCve();
+        }
+        if (NvdConstant.CPE_ANY_VERSION.equals(version)) {
+            return new NvdAffectedVersion(null, match.versionStartIncluding(), match.versionStartExcluding(),
+                    match.versionEndIncluding(), match.versionEndExcluding());
+        }
+        if (hasBound || !NvdConstant.VERSION.matcher(version).matches()) {
+            throw NvdErrorTranslator.malformedCve();
+        }
+        return new NvdAffectedVersion(version, null, null, null, null);
     }
 }

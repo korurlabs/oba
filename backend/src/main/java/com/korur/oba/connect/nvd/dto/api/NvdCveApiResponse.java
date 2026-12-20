@@ -72,10 +72,12 @@ public record NvdCveApiResponse(Integer totalResults, List<Vulnerability> vulner
     }
 
     /**
-     * @param nodes the groups of CPE criteria
+     * @param operator AND when every node must match, such as an application only on one operating
+     *                 system; OR or missing when any node does
+     * @param nodes    the groups of CPE criteria
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Configuration(List<Node> nodes) {
+    public record Configuration(String operator, List<Node> nodes) {
     }
 
     /**

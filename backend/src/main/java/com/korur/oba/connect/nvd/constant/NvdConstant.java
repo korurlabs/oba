@@ -2,6 +2,8 @@ package com.korur.oba.connect.nvd.constant;
 
 // 3. Java SDK
 import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -23,6 +25,14 @@ public final class NvdConstant {
     // "*" is any version, bounded by the criteria's range; "-" names no version a Mac reports.
     public static final String CPE_ANY_VERSION = "*";
     public static final String CPE_NO_VERSION = "-";
+    // The software platform a criteria needs; any of these leaves a Mac affected.
+    public static final int CPE_TARGET_SOFTWARE_PART = 10;
+    public static final Set<String> MAC_TARGET_SOFTWARE = Set.of("*", "-", "macos", "mac_os_x", "mac_os");
+    // In an AND configuration an operating system CPE names the platform the application must run on.
+    public static final String OPERATOR_AND = "AND";
+    public static final String CPE_OPERATING_SYSTEM_PREFIX = "cpe:2.3:o:";
+    public static final List<String> MAC_OPERATING_SYSTEM_PREFIXES =
+            List.of("cpe:2.3:o:apple:macos:", "cpe:2.3:o:apple:mac_os_x:", "cpe:2.3:o:apple:mac_os:");
     public static final Pattern CVE_ID = Pattern.compile("^CVE-\\d{4}-\\d{4,19}$");
     // Printable ASCII without spaces, as long as the column; NVD's versions are digits, letters and dots.
     public static final Pattern VERSION = Pattern.compile("^[\\x21-\\x7E]{1,64}$");

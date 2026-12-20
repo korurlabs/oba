@@ -34,6 +34,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException
 class NvdCveParserUnitTest {
 
     private static final String CHROME_PREFIX = "cpe:2.3:a:google:chrome:";
+    private static final String ZOOM_PREFIX = "cpe:2.3:a:zoom:workplace_desktop:";
 
     private static Map<String, NvdCveEntry> readChromePage() {
         NvdCvePage page = NvdCveParser.readPage(NvdFixtures.readResponse(NvdFixtures.CVES_PAGE), "google", "chrome");
@@ -213,7 +214,7 @@ class NvdCveParserUnitTest {
             NvdCveApiResponse.CpeMatch match = new NvdCveApiResponse.CpeMatch(true,
                     "cpe:2.3:a:google:chrome:150.0:*:*:*:*:*:*:*", null, null, null, "151.0");
             NvdCveApiResponse.Cve cve = new NvdCveApiResponse.Cve("CVE-2026-30000", "2026-11-07T10:00:00.000",
-                    "2026-11-08T10:00:00.000", "Analyzed", null, null, List.of(new NvdCveApiResponse.Configuration(
+                    "2026-11-08T10:00:00.000", "Analyzed", null, null, List.of(new NvdCveApiResponse.Configuration(null,
                     List.of(new NvdCveApiResponse.Node(List.of(match))))));
 
             // Act and Assert: it is refused.
@@ -237,6 +238,82 @@ class NvdCveParserUnitTest {
                     .isInstanceOf(ApplicationException.class)
                     .extracting(exception -> ((ApplicationException) exception).getErrorCode())
                     .isEqualTo(ExceptionDomainNvdError.UPS_NVD_CVE_MALFORMED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the platform a CVE needs")
+    class ReadPlatform {
+
+        private static NvdCveApiResponse.CpeMatch zoomBefore(String targetSoftware, String versionEndExcluding) {
+            return new NvdCveApiResponse.CpeMatch(true, ZOOM_PREFIX + "*:*:*:*:*:" + targetSoftware + ":*:*",
+                    null, null, null, versionEndExcluding);
+        }
+
+        private static NvdCveApiResponse.Configuration zoomOn(String operatingSystem, String versionEndExcluding) {
+            NvdCveApiResponse.CpeMatch platform = new NvdCveApiResponse.CpeMatch(false,
+                    "cpe:2.3:o:" + operatingSystem + ":-:*:*:*:*:*:*:*", null, null, null, null);
+            return new NvdCveApiResponse.Configuration("AND", List.of(
+                    new NvdCveApiResponse.Node(List.of(zoomBefore("*", versionEndExcluding))),
+                    new NvdCveApiResponse.Node(List.of(platform))));
+        }
+
+        private static NvdCveEntry readZoomCve(List<NvdCveApiResponse.Configuration> configurations) {
+            NvdCveApiResponse.Cve cve = new NvdCveApiResponse.Cve("CVE-2024-27238", "2024-03-13T19:15:00.000",
+                    "2024-03-14T10:00:00.000", "Analyzed", null, null, configurations);
+            return NvdCveParser.readCve(cve, ZOOM_PREFIX);
+        }
+
+        @Test
+        @DisplayName("A criteria whose target software is Windows affects no Mac")
+        void windowsTargetSoftware_isSkipped() {
+            // Arrange: a Zoom range filed for Windows only.
+            NvdCveApiResponse.Configuration configuration = new NvdCveApiResponse.Configuration(null,
+                    List.of(new NvdCveApiResponse.Node(List.of(zoomBefore("windows", "6.0.0")))));
+
+            // Act: read the CVE.
+            NvdCveEntry cve = readZoomCve(List.of(configuration));
+
+            // Assert: no Mac version is affected.
+            assertThat(cve.affectedVersions()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A criteria whose target software is macOS is kept")
+        void macosTargetSoftware_isKept() {
+            // Arrange: a Zoom range filed for macOS, next to one for Windows.
+            NvdCveApiResponse.Configuration configuration = new NvdCveApiResponse.Configuration("OR",
+                    List.of(new NvdCveApiResponse.Node(List.of(zoomBefore("macos", "5.17.10"),
+                            zoomBefore("windows", "6.0.0")))));
+
+            // Act: read the CVE.
+            NvdCveEntry cve = readZoomCve(List.of(configuration));
+
+            // Assert: only the macOS range is kept.
+            assertThat(cve.affectedVersions())
+                    .containsExactly(new NvdAffectedVersion(null, null, null, null, "5.17.10"));
+        }
+
+        @Test
+        @DisplayName("An AND configuration that pairs the application with Windows affects no Mac")
+        void andConfigurationWithWindows_isSkipped() {
+            // Act: read a CVE whose only configuration needs Windows.
+            NvdCveEntry cve = readZoomCve(List.of(zoomOn("microsoft:windows", "6.0.0")));
+
+            // Assert: no Mac version is affected.
+            assertThat(cve.affectedVersions()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An AND configuration that pairs the application with macOS is kept")
+        void andConfigurationWithMacos_isKept() {
+            // Act: read a CVE that needs Windows in one configuration and macOS in another.
+            NvdCveEntry cve = readZoomCve(List.of(zoomOn("microsoft:windows", "6.0.0"),
+                    zoomOn("apple:macos", "5.17.10")));
+
+            // Assert: only the range of the macOS configuration is kept.
+            assertThat(cve.affectedVersions())
+                    .containsExactly(new NvdAffectedVersion(null, null, null, null, "5.17.10"));
         }
     }
 }
