@@ -9,8 +9,8 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceDeviceRuleConstant
  *
  * Bigger picture:
  * Numbers compare as numbers (14.10 is above 14.9), a missing number counting as zero. A value in another shape
- * gives null, which the rules turn into UNKNOWN. The shape check allows at most four digits per number and runs
- * before every parse, so a parse never overflows.
+ * gives null, which the rules turn into UNKNOWN. The shape check runs first and allows one to four digits per
+ * number, so reading a number digit by digit can neither fail nor overflow.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -39,14 +39,8 @@ public final class ComplianceDeviceVersionUtil {
         String[] otherNumbers = otherVersion.split(ComplianceDeviceRuleConstant.MACOS_VERSION_SEPARATOR);
         // The first number that differs decides; a missing number counts as zero.
         for (int position = 0; position < ComplianceDeviceRuleConstant.MACOS_VERSION_PARTS; position++) {
-            int number = 0;
-            if (position < numbers.length) {
-                number = Integer.parseInt(numbers[position]);
-            }
-            int otherNumber = 0;
-            if (position < otherNumbers.length) {
-                otherNumber = Integer.parseInt(otherNumbers[position]);
-            }
+            int number = readNumber(numbers, position);
+            int otherNumber = readNumber(otherNumbers, position);
             if (number != otherNumber) {
                 return Integer.compare(number, otherNumber);
             }
@@ -64,7 +58,18 @@ public final class ComplianceDeviceVersionUtil {
         if (!isMacosVersion(version)) {
             return null;
         }
-        return Integer.valueOf(version.split(ComplianceDeviceRuleConstant.MACOS_VERSION_SEPARATOR)[0]);
+        return readNumber(version.split(ComplianceDeviceRuleConstant.MACOS_VERSION_SEPARATOR), 0);
+    }
+
+    private static int readNumber(String[] numbers, int position) {
+        int number = 0;
+        if (position >= numbers.length) {
+            return number;
+        }
+        for (int index = 0; index < numbers[position].length(); index++) {
+            number = number * 10 + Character.digit(numbers[position].charAt(index), 10);
+        }
+        return number;
     }
 
     private static boolean isMacosVersion(String version) {

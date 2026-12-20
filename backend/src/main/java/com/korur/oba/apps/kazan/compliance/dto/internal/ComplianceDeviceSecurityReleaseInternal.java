@@ -14,9 +14,8 @@ import java.time.LocalDate;
  * Holds one Apple security release of macOS and the day Apple published it.
  *
  * Bigger picture:
- * The update rule compares a Mac with the releases of its own major version: a Mac on macOS 14 is judged by the
- * macOS 14 releases, not by macOS 15, because Apple keeps patching older majors. The oldest release the Mac misses
- * starts its update window.
+ * A Mac is judged by the releases of its own major version, because Apple keeps patching older majors. The oldest
+ * release the Mac misses starts its update window.
  *
  * @docType STANDARD
  * @author Merthan Tukus
