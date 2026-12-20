@@ -71,7 +71,7 @@ func TestCreateResponseExerciseResolvesThePlaybook(t *testing.T) {
 	api := newTicketAPI(t)
 	playbookLookup(t, api)
 	respondCreated(api)
-	if _, err := drillCreate(t, "--drill-type", "response_exercise", "--playbook", "kpbk-01", "--interval-months", "12"); err != nil {
+	if _, err := drillCreate(t, `{"type":"RESPONSE_EXERCISE","intervalMonths":12}`, "--playbook", "kpbk-01"); err != nil {
 		t.Fatal(err)
 	}
 	got := bodyOf(t, api, "POST /kazan/boards/"+idOps+"/tickets")
@@ -87,8 +87,7 @@ func TestCreateResponseExerciseResolvesThePlaybook(t *testing.T) {
 func TestCreateChaosExperimentTakesAnOptionalPlaybook(t *testing.T) {
 	api := newTicketAPI(t)
 	respondCreated(api)
-	args := append([]string{"--drill-type", "CHAOS_EXPERIMENT", "--playbook", idPlaybook2}, chaosArgs...)
-	if _, err := drillCreate(t, args...); err != nil {
+	if _, err := drillCreate(t, chaosDrill("", ""), "--playbook", idPlaybook2); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]any{"type": "CHAOS_EXPERIMENT", "playbookId": idPlaybook2, "intervalMonths": nil}
@@ -109,8 +108,8 @@ func TestCreateIncidentSendsItsPlaybook(t *testing.T) {
 	api := newTicketAPI(t)
 	playbookLookup(t, api)
 	respondCreated(api)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "Outage", "--type", "INCIDENT", "--priority", "P1",
-		"--status", "TODO", "--mission-rank", "S", "--playbook", "KPBK-01")
+	_, _, err := createTicket(t, `{"title":"Outage","type":"INCIDENT","priority":"P1","status":"TODO","missionRank":"S"}`,
+		"--playbook", "KPBK-01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,16 +120,33 @@ func TestCreateIncidentSendsItsPlaybook(t *testing.T) {
 }
 
 func TestCreatePlaybookRefusalsMakeNoCall(t *testing.T) {
-	api := newTicketAPI(t)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "x", "--type", "BUG", "--priority", "LOW",
-		"--status", "TODO", "--mission-rank", "S", "--playbook", "KPBK-01")
-	if err == nil || !strings.Contains(err.Error(), "--playbook and --clear-playbook apply only to an INCIDENT or a DRILL ticket") {
-		t.Fatalf("err = %v", err)
+	for _, tt := range []struct {
+		name, object string
+		flags        []string
+		want         string
+	}{
+		{"playbook on a bug", newTicket("x", ""), []string{"--playbook", "KPBK-01"},
+			"--playbook applies only to an INCIDENT or a DRILL ticket"},
+		{"flag beside the incident's key", `{"title":"Outage","type":"INCIDENT","priority":"P1","status":"TODO",` +
+			`"missionRank":"S","playbookId":"` + idPlaybook1 + `"}`, []string{"--playbook", "KPBK-01"},
+			"give the playbook either as --playbook or as playbookId, not both"},
+		{"flag beside the drill's key", drillObject(`{"type":"RESPONSE_EXERCISE","playbookId":"` + idPlaybook1 + `"}`),
+			[]string{"--playbook", "KPBK-01"}, "give the playbook either as --playbook or as drill.playbookId, not both"},
+		{"empty flag", newTicket("x", ""), []string{"--playbook", " "},
+			`--playbook is empty; give a value, or clear the playbook with "playbookId": null`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			api := newTicketAPI(t)
+			_, _, err := createTicket(t, tt.object, tt.flags...)
+			if err == nil || err.Error() != tt.want {
+				t.Fatalf("err = %v, want %s", err, tt.want)
+			}
+			if calls := api.Calls(); len(calls) != 0 {
+				t.Errorf("calls = %v", calls)
+			}
+		})
 	}
-	if calls := api.Calls(); len(calls) != 0 {
-		t.Errorf("calls = %v", calls)
-	}
-	_, _, err = runCLI(t, "", "kazan", "ticket", "create", "--clear-playbook")
+	_, _, err := runCLI(t, "", "kazan", "ticket", "create", "--clear-playbook")
 	if err == nil || !strings.Contains(err.Error(), "unknown flag: --clear-playbook") {
 		t.Errorf("err = %v", err)
 	}
@@ -139,7 +155,7 @@ func TestCreatePlaybookRefusalsMakeNoCall(t *testing.T) {
 func TestCreateUnknownPlaybookExits2(t *testing.T) {
 	api := newTicketAPI(t)
 	respondKey(t, api, playbooksURL, "KPBK-09", `{"data":[]}`)
-	_, err := drillCreate(t, "--drill-type", "RESPONSE_EXERCISE", "--playbook", "KPBK-09")
+	_, err := drillCreate(t, `{"type":"RESPONSE_EXERCISE"}`, "--playbook", "KPBK-09")
 	if err == nil || client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "--playbook: KAZ_NOT_033: playbook KPBK-09 not found") {
 		t.Fatalf("err = %v, exit = %d", err, client.ExitCode(err))
 	}
@@ -212,13 +228,13 @@ func TestUpdateDrillPlaybookRefusalsSendNoUpdate(t *testing.T) {
 		want   string
 	}{
 		{"move to response exercise without playbook", procedureDetail(), []string{"--drill-type", "RESPONSE_EXERCISE"},
-			"a RESPONSE_EXERCISE drill needs --playbook, the playbook whose response it rehearses: ticket OPS-42 has none"},
+			"a RESPONSE_EXERCISE drill needs drill.playbookId or --playbook, the playbook whose response it rehearses: ticket OPS-42 has none"},
 		{"playbook on a stored procedure test", procedureDetail(), []string{"--playbook", idPlaybook1},
-			"--playbook does not apply to a PROCEDURE_TEST drill"},
+			"drill.playbookId and --playbook do not apply to a PROCEDURE_TEST drill"},
 		{"clear on a stored response exercise", drillDetail(responseDrill), []string{"--clear-playbook"},
 			"--clear-playbook cannot be used on a RESPONSE_EXERCISE drill"},
 		{"runbook on a stored response exercise", drillDetail(responseDrill), []string{"--runbook", idRunbook4},
-			"--runbook applies only to a PROCEDURE_TEST drill"},
+			"drill.runbookId and --runbook apply only to a PROCEDURE_TEST drill"},
 		{"chaos field on a stored response exercise", drillDetail(responseDrill), []string{"--rollback", "r"},
 			"--rollback applies only to a CHAOS_EXPERIMENT drill"},
 	}
@@ -247,7 +263,7 @@ func TestUpdatePlaybookRefusalsBeforeAnyCall(t *testing.T) {
 		{"clear on a response exercise", []string{"--drill-type", "RESPONSE_EXERCISE", "--clear-playbook"},
 			"--clear-playbook cannot be used on a RESPONSE_EXERCISE drill"},
 		{"playbook on a procedure test", []string{"--drill-type", "PROCEDURE_TEST", "--playbook", "KPBK-01"},
-			"--playbook does not apply to a PROCEDURE_TEST drill"},
+			"drill.playbookId and --playbook do not apply to a PROCEDURE_TEST drill"},
 		{"runbook and playbook without a type", []string{"--runbook", "KRBK-03", "--playbook", "KPBK-01"},
 			"--runbook and --playbook cannot be used together"},
 	}

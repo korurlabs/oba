@@ -201,32 +201,144 @@ func TestGetWarnsWhenBoardDiffers(t *testing.T) {
 	}
 }
 
-func TestCreateSendsTheFieldsToTheSprint(t *testing.T) {
+func TestCreateSendsTheObjectAsReadToTheSprint(t *testing.T) {
 	api := newTicketAPI(t)
 	api.Respond("POST /kazan/boards/"+idOps+"/tickets", http.StatusCreated,
 		`{"data":`+ticketJSON(idT43, "OPS-43", "Logout", idOps, "OPS")+`}`)
-	out, errOut, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "Logout", "--type", "task",
-		"--priority", "high", "--status", "todo", "--mission-rank", "s", "--sprint", "sprint", "--story-points", "3")
+	out, _, err := createTicket(t, `{"title":"Logout","type":"FEATURE","priority":"HIGH","status":"TODO","missionRank":"S",`+
+		`"weight":3,"dueDate":"2027-01-31T17:00:00+01:00","description":"  Sign-out hangs  "}`, "--sprint", "sprint")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out != "Created ticket OPS-43: Logout\n" || !strings.Contains(errOut, "type TASK is now FEATURE") {
-		t.Errorf("out %q stderr %q", out, errOut)
+	if out != "Created ticket OPS-43: Logout\n" {
+		t.Errorf("out %q", out)
 	}
 	got := bodyOf(t, api, "POST /kazan/boards/"+idOps+"/tickets")
-	if got["type"] != "FEATURE" || got["sprintId"] != idSprint3 || got["missionRank"] != "S" || got["weight"] != float64(3) {
+	if got["type"] != "FEATURE" || got["sprintId"] != idSprint3 || got["missionRank"] != "S" || got["weight"] != float64(3) ||
+		got["dueDate"] != "2027-01-31T17:00:00+01:00" || got["description"] != "  Sign-out hangs  " {
+		t.Errorf("body = %v", got)
+	}
+	if _, ok := got["backlogId"]; ok {
+		t.Errorf("a ticket put in a sprint was also put in the backlog: %v", got)
+	}
+}
+
+func TestCreateWithoutPlacementGoesToTheBacklog(t *testing.T) {
+	api := newTicketAPI(t)
+	respondCreated(api)
+	if _, _, err := createTicket(t, newTicket("Logout", "")); err != nil {
+		t.Fatal(err)
+	}
+	if got := bodyOf(t, api, "POST /kazan/boards/"+idOps+"/tickets"); got["backlogId"] != idBacklog || got["sprintId"] != nil {
 		t.Errorf("body = %v", got)
 	}
 }
 
-func TestCreateWithoutTitleMakesNoCall(t *testing.T) {
-	api := newTicketAPI(t)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "create", "--type", "BUG")
-	if err == nil || err.Error() != "--title is required" {
-		t.Fatalf("err = %v", err)
+func TestCreateRefusalsMakeNoCall(t *testing.T) {
+	type refusal struct {
+		name, object string
+		flags        []string
+		want         string
 	}
-	if len(api.Calls()) != 0 {
-		t.Errorf("calls = %v", api.Calls())
+	tests := []refusal{
+		{"retired type", strings.Replace(newTicket("x", ""), `"BUG"`, `"TASK"`, 1), nil,
+			`"type" TASK is now FEATURE; give "type": "FEATURE"`},
+		{"type not in the API's spelling", strings.Replace(newTicket("x", ""), `"BUG"`, `"bug"`, 1), nil,
+			`invalid "type" value "bug": allowed values are BUG, FEATURE,`},
+		{"unknown priority", strings.Replace(newTicket("x", ""), `"HIGH"`, `"URGENT"`, 1), nil,
+			`invalid "priority" value "URGENT": allowed values are LOWEST, LOW, MEDIUM, HIGH, HIGHEST, P1, P2, P3`},
+		{"status not in the API's spelling", strings.Replace(newTicket("x", ""), `"TODO"`, `"todo"`, 1), nil,
+			`invalid "status" value "todo"`},
+		{"unknown mission rank", strings.Replace(newTicket("x", ""), `"missionRank":"S"`, `"missionRank":"XXXL"`, 1), nil,
+			`invalid "missionRank" value "XXXL"`},
+		{"blank title", newTicket("  ", ""), nil, `"title" is required`},
+		{"unknown key", newTicket("x", `,"storyPoints":3`), nil, `unknown field "storyPoints"`},
+		{"misspelt key", newTicket("x", `,"Weight":3`), nil, `unknown field "Weight". Did you mean "weight"?`},
+		{"wrong JSON type", newTicket("x", `,"weight":"3"`), nil, `"weight" holds a JSON string; give a int`},
+		{"sprint key with parent flag", newTicket("x", `,"sprintId":"`+idSprint3+`"`), []string{"--parent", "OPS-42"},
+			"sprintId, backlogId and --sprint cannot be given with a parent"},
+		{"sprint flag with parent key", newTicket("x", `,"parentTicketId":"`+idT42+`"`), []string{"--sprint", "sprint"},
+			"sprintId, backlogId and --sprint cannot be given with a parent"},
+		{"backlog key with parent flag", newTicket("x", `,"backlogId":"`+idBacklog+`"`), []string{"--parent", "OPS-42"},
+			"sprintId, backlogId and --sprint cannot be given with a parent"},
+		{"sprint flag beside its key", newTicket("x", `,"sprintId":"`+idSprint3+`"`), []string{"--sprint", "sprint"},
+			"give the sprint either as --sprint or as sprintId, not both"},
+		{"assignee flag beside its key", newTicket("x", `,"assigneeIds":[]`), []string{"--assignee", "a@b.c"},
+			"give the assignees either as --assignee or as assigneeIds, not both"},
+		{"empty milestone flag", newTicket("x", ""), []string{"--milestone", ""},
+			`--milestone is empty; give a value, or clear the milestone with "milestoneId": null`},
+		{"no object", "", nil, "no JSON on stdin"},
+		{"not an object", `[]`, nil, "stdin must hold one JSON object"},
+	}
+	for _, key := range []string{"title", "type", "priority", "status", "missionRank"} {
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(newTicket("x", "")), &obj); err != nil {
+			t.Fatal(err)
+		}
+		delete(obj, key)
+		data, _ := json.Marshal(obj)
+		tests = append(tests, refusal{"without " + key, string(data), nil, `"` + key + `" is required`})
+	}
+	for _, flag := range []string{"--title", "--type", "--priority", "--status", "--mission-rank", "--description", "--label",
+		"--project", "--backlog", "--story-points", "--due-date", "--rca", "--lessons-learned"} {
+		tests = append(tests, refusal{"removed flag " + flag, newTicket("x", ""), []string{flag, "x"}, "unknown flag: " + flag})
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			api := newTicketAPI(t)
+			_, _, err := createTicket(t, tt.object, tt.flags...)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want %q", err, tt.want)
+			}
+			if calls := api.Calls(); len(calls) != 0 {
+				t.Errorf("calls = %v", calls)
+			}
+		})
+	}
+}
+
+func TestCreateRefusesATerminalOnStdin(t *testing.T) {
+	api := newTicketAPI(t)
+	clitest.FakeTerminal(t, &stdinIsTerminal, true)
+	_, _, err := createTicket(t, newTicket("x", ""))
+	want := "no JSON on stdin; pass one JSON object, as 'oba kazan ticket create --help' shows"
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %s", err, want)
+	}
+	if calls := api.Calls(); len(calls) != 0 {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestCreateHelpListsTheLiveFields(t *testing.T) {
+	newTicketAPI(t)
+	out, _, err := runCLI(t, "", "kazan", "ticket", "create", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"oba kazan ticket create --assignee ada@example.com", `"missionRank": string,  (required)`,
+		`"dueDate": string (date-time)`, `under "drill"`, `"scope": string`, "--assignee", "--sprint", "--attach",
+		`"type": "PROCEDURE_TEST" | "RESPONSE_EXERCISE" | "CHAOS_EXPERIMENT",  (required)`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help lacks %q:\n%s", want, out)
+		}
+	}
+	for _, removed := range []string{"--title", "--mission-rank", "--drill-type", "--hypothesis"} {
+		if strings.Contains(out, removed) {
+			t.Errorf("help names the removed flag %s", removed)
+		}
+	}
+}
+
+func TestCreateHelpWithoutTheAPIStillPrints(t *testing.T) {
+	api := newTicketAPI(t)
+	api.Respond("GET /v3/api-docs", http.StatusInternalServerError, `{}`)
+	out, _, err := runCLI(t, "", "kazan", "ticket", "create", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Fields unavailable: ") || !strings.Contains(out, "Usage:") {
+		t.Errorf("help = %s", out)
 	}
 }
 
@@ -241,8 +353,7 @@ func TestCreateWithAttachmentJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	buf := withJSON(t)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "Logout", "--type", "BUG",
-		"--priority", "HIGH", "--status", "TODO", "--mission-rank", "S", "-a", file)
+	_, _, err := createTicket(t, newTicket("Logout", ""), "-a", file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,8 +379,7 @@ func TestCreateUploadFailureSaysTheTicketExists(t *testing.T) {
 	if err := os.WriteFile(file, []byte("boom"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, errOut, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "Logout", "--type", "BUG",
-		"--priority", "HIGH", "--status", "TODO", "--mission-rank", "S", "--attach", file)
+	out, errOut, err := createTicket(t, newTicket("Logout", ""), "--attach", file)
 	if err == nil || !strings.Contains(err.Error(), "ticket OPS-43 created, but uploading its attachments failed") {
 		t.Fatalf("err = %v", err)
 	}
@@ -333,8 +443,7 @@ func TestUpdateWithAgentReviewerSaysWhatToDo(t *testing.T) {
 func TestCreateWithAgentReviewerSaysWhatToDo(t *testing.T) {
 	api := newTicketAPI(t)
 	api.Respond("POST /kazan/boards/"+idOps+"/tickets", http.StatusUnprocessableEntity, agentReviewerRefused)
-	_, _, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "Scan", "--type", "task",
-		"--priority", "high", "--status", "todo", "--mission-rank", "s", "--sprint", "sprint", "--reviewer", idAgent)
+	_, _, err := createTicket(t, newTicket("Scan", ""), "--sprint", "sprint", "--reviewer", idAgent)
 	if err == nil || !strings.Contains(err.Error(), "failed to create ticket: user "+idAgent+" is an agent") {
 		t.Fatalf("err = %v", err)
 	}
@@ -443,8 +552,8 @@ func TestCreateAssignsAnAgentByEmailWithoutTheOrganizationLookup(t *testing.T) {
 	api := newTicketAPI(t)
 	api.Respond("GET /kazan/boards/"+idOps+"/members", http.StatusOK, opsBoardMembers)
 	api.Respond("POST /kazan/boards/"+idOps+"/tickets", http.StatusCreated, `{"data":`+withAgentAssignee(idT43, "OPS-43", "Scan")+`}`)
-	if _, _, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "Scan", "--type", "bug", "--priority", "high",
-		"--status", "todo", "--mission-rank", "s", "--sprint", "sprint", "--assignee", "agent-"+idScout+"@agents.oba.invalid"); err != nil {
+	if _, _, err := createTicket(t, newTicket("Scan", ""), "--sprint", "sprint",
+		"--assignee", "agent-"+idScout+"@agents.oba.invalid"); err != nil {
 		t.Fatal(err)
 	}
 	for _, call := range api.Calls() {
@@ -482,8 +591,7 @@ func TestUpdateUnknownAgentNameListsTheAgentsAndSendsNothing(t *testing.T) {
 func TestCreateWithASharedAgentNameListsTheMatches(t *testing.T) {
 	api := newTicketAPI(t)
 	api.Respond("GET /kazan/boards/"+idOps+"/members", http.StatusOK, strings.Replace(opsBoardMembers, `"Ranger"`, `"SCOUT"`, 1))
-	_, _, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "Scan", "--type", "bug",
-		"--priority", "high", "--status", "todo", "--mission-rank", "s", "--sprint", "sprint", "--assignee", "Scout")
+	_, _, err := createTicket(t, newTicket("Scan", ""), "--sprint", "sprint", "--assignee", "Scout")
 	if err == nil {
 		t.Fatal("create with a shared agent name succeeded")
 	}
@@ -502,8 +610,7 @@ func TestCreateAssignsAnAgentByName(t *testing.T) {
 	api := newTicketAPI(t)
 	api.Respond("GET /kazan/boards/"+idOps+"/members", http.StatusOK, opsBoardMembers)
 	api.Respond("POST /kazan/boards/"+idOps+"/tickets", http.StatusCreated, `{"data":`+withAgentAssignee(idT43, "OPS-43", "Scan")+`}`)
-	if _, _, err := runCLI(t, "", "kazan", "ticket", "create", "--title", "Scan", "--type", "bug",
-		"--priority", "high", "--status", "todo", "--mission-rank", "s", "--sprint", "sprint", "--assignee", "ranger"); err != nil {
+	if _, _, err := createTicket(t, newTicket("Scan", ""), "--sprint", "sprint", "--assignee", "ranger"); err != nil {
 		t.Fatal(err)
 	}
 	ids, _ := bodyOf(t, api, "POST /kazan/boards/"+idOps+"/tickets")["assigneeIds"].([]any)

@@ -5,6 +5,7 @@ package ticket
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -85,6 +86,65 @@ func changedInt(cmd *cobra.Command, name string, value int) *int {
 		return nil
 	}
 	return &value
+}
+
+// ticketObject reads the one JSON object of a ticket create or update from stdin.
+func ticketObject(cmd *cobra.Command) (map[string]json.RawMessage, error) {
+	return ticket.ReadObject(cmd.InOrStdin(), stdinIsTerminal(), cmd.CommandPath())
+}
+
+// fieldHelp returns a help function that appends the live fields of schema, and of a drill, to
+// the command's help, the required ones marked when markRequired is set. Without the API it
+// prints the usage and the reason, and still succeeds.
+func fieldHelp(intro, schema string, markRequired bool) func(*cobra.Command, []string) {
+	return func(cmd *cobra.Command, args []string) {
+		section := "Fields unavailable: "
+		if c, err := session.UserClient(); err != nil {
+			section += err.Error() + "."
+		} else {
+			section = ticket.FieldSection(c, schema, markRequired)
+		}
+		cmd.Long = intro + "\n\n" + section
+		cmd.Root().HelpFunc()(cmd, args)
+	}
+}
+
+// linkFlags holds the flags of create and update that name another record by key, name or
+// e-mail. Each fills one id of the JSON object and is resolved before the call.
+type linkFlags struct {
+	assignee, reviewer, milestone, control, vulnerability, playbook, runbook, parent, sprint string
+}
+
+// add adds the link flags to cmd, and --sprint when create is set: an update changes the sprint
+// with 'oba kazan ticket move'.
+func (l *linkFlags) add(cmd *cobra.Command, create bool) {
+	f := cmd.Flags()
+	f.StringVar(&l.assignee, "assignee", "", "assignee emails, user ids or agent names (comma separated); fills assigneeIds")
+	f.StringVar(&l.reviewer, "reviewer", "", "reviewer emails or user ids (comma separated); fills reviewerIds")
+	f.StringVar(&l.milestone, "milestone", "", "milestone id or name, on this board or a related board; fills milestoneId")
+	f.StringVar(&l.control, "control", "", "compliance control the ticket implements: its key (such as KCTL-01), name or id; fills controlId")
+	f.StringVar(&l.vulnerability, "vulnerability", "", "vulnerability the ticket fixes: its key (such as KVE-07) or id; fills vulnerabilityId")
+	f.StringVar(&l.playbook, "playbook", "", "playbook key, such as KPBK-01, or id; fills playbookId of an INCIDENT or drill.playbookId of a DRILL")
+	f.StringVar(&l.runbook, "runbook", "", "runbook key, such as KRBK-01, or id, that a PROCEDURE_TEST drill follows; fills drill.runbookId")
+	f.StringVar(&l.parent, "parent", "", "parent ticket key or id; a sub-ticket lives on its parent's board; fills parentTicketId")
+	if create {
+		f.StringVar(&l.sprint, "sprint", "", "sprint name ('sprint' for the running one, else the newest); fills sprintId")
+	}
+}
+
+// links is the link flags as given; a flag that was not given stays nil.
+func (l linkFlags) links(cmd *cobra.Command) ticket.Links {
+	return ticket.Links{
+		Assignee:      changed(cmd, "assignee", l.assignee),
+		Reviewer:      changed(cmd, "reviewer", l.reviewer),
+		Milestone:     changed(cmd, "milestone", l.milestone),
+		Control:       changed(cmd, "control", l.control),
+		Vulnerability: changed(cmd, "vulnerability", l.vulnerability),
+		Playbook:      changed(cmd, "playbook", l.playbook),
+		Runbook:       changed(cmd, "runbook", l.runbook),
+		Parent:        changed(cmd, "parent", l.parent),
+		Sprint:        changed(cmd, "sprint", l.sprint),
+	}
 }
 
 // warnRetiredType tells the user that --type TASK was sent as FEATURE.

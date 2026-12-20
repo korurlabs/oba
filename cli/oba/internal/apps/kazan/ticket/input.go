@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/apidocs"
@@ -203,16 +204,34 @@ type Checked struct {
 // its key, before the API answers it with a generic 400.
 func DecodeChecked(obj map[string]json.RawMessage) (Checked, error) {
 	var checked Checked
-	// A map of raw messages always encodes, so the error is not read.
-	data, _ := json.Marshal(obj)
-	if err := json.Unmarshal(data, &checked); err != nil {
-		var typeErr *json.UnmarshalTypeError
-		if errors.As(err, &typeErr) {
-			return Checked{}, fmt.Errorf("%q holds a JSON %s; give a %s", typeErr.Field, typeErr.Value, typeErr.Type)
-		}
+	if err := decodeObject(obj, &checked); err != nil {
 		return Checked{}, err
 	}
 	return checked, nil
+}
+
+// decodeObject decodes obj into target, refusing a value of the wrong JSON type with its key.
+// Its keys must have been checked first, since encoding/json matches a key case-insensitively.
+func decodeObject(obj map[string]json.RawMessage, target any) error {
+	// A map of raw messages always encodes, so the error is not read.
+	data, _ := json.Marshal(obj)
+	if err := json.Unmarshal(data, target); err != nil {
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) {
+			return fmt.Errorf("%q holds a JSON %s; give a %s", typeErr.Field, typeErr.Value, typeErr.Type)
+		}
+		return err
+	}
+	return nil
+}
+
+// keyValue refuses a value of key that is not exactly one of allowed: the value goes to the API
+// as read, so it must be in the API's spelling.
+func keyValue(key, value string, allowed []string) error {
+	if slices.Contains(allowed, value) {
+		return nil
+	}
+	return fmt.Errorf("invalid %q value %q: allowed values are %s", key, value, strings.Join(allowed, ", "))
 }
 
 // updateBody builds the PUT body of a ticket update: every field of the live update schema with
