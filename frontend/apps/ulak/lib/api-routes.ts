@@ -46,6 +46,9 @@ export const API_ROUTES = {
     list: "/legal-entities",
     detail: (legalEntityId: string) => `/legal-entities/${legalEntityId}`,
   },
+  devices: {
+    list: "/devices",
+  },
   invitations: {
     list: "/invitations",
     detail: (invitationId: string) => `/invitations/${invitationId}`,
