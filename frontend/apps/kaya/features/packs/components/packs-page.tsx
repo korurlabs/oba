@@ -22,6 +22,7 @@ import { useIdentity } from "@/lib/identity/identity-context";
 
 import { usePackDetail } from "../hooks/use-packs";
 import { shownPackId } from "./pack-data";
+import { PackInForce } from "./pack-in-force";
 import { PackName } from "./pack-name";
 import { PackRepositories } from "./pack-repositories";
 import { PackVersions } from "./pack-versions";
@@ -75,10 +76,11 @@ function PackDetail({
               {parent.name}
             </button>
           ) : (
-            <span className="font-mono">{parentId}</span>
+            <span className="text-muted-foreground">{t("unknownParent")}</span>
           )}
           <InfoTip label={t("parentHelpLabel")}>{t("parentHelp")}</InfoTip>
         </div>
+        <PackInForce currentVersionId={pack.currentVersionId ?? null} />
       </div>
       <PackRepositories pack={pack} repositories={repositories} />
       <PackVersions key={pack.id} packId={pack.id} />

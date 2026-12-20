@@ -10,10 +10,10 @@ import {
   emptyLessonsText,
   firstLine,
   hasActiveFilter,
+  recordedIn,
   referenceName,
   repositoryChoices,
   repositoryText,
-  sessionText,
   toLessonQuery,
 } from "./lesson-data";
 
@@ -85,16 +85,23 @@ describe("empty list text", () => {
 });
 
 describe("names and texts", () => {
-  test("a reference without a name shows a short id", () => {
-    expect(referenceName({ id: "abcdef123456", name: "Ada" })).toBe("Ada");
-    expect(referenceName({ id: "abcdef123456", name: null })).toBe("abcdef12");
+  /** A name the API no longer knows reads as the fallback word, never as an id fragment. */
+  test("a reference without a name shows the fallback word", () => {
+    expect(referenceName({ id: "abcdef123456", name: "Ada" }, "A former member")).toBe("Ada");
+    expect(referenceName({ id: "abcdef123456", name: null }, "A former member")).toBe(
+      "A former member"
+    );
+    expect(referenceName({ id: "abcdef123456", name: "  " }, "A former member")).toBe(
+      "A former member"
+    );
   });
 
-  /** A lesson without a repository reads as applying to All, one with a repository by name. */
-  test("a lesson without a repository applies to All", () => {
-    expect(repositoryText(t, null)).toBe("All");
-    expect(repositoryText(t, undefined)).toBe("All");
+  /** A lesson without a repository applies to every repository, one with a repository reads by name. */
+  test("a lesson without a repository is organization-wide", () => {
+    expect(repositoryText(t, null)).toBe("Organization-wide");
+    expect(repositoryText(t, undefined)).toBe("Organization-wide");
     expect(repositoryText(t, { id: "r-1", name: "village" })).toBe("village");
+    expect(repositoryText(t, { id: "r-1", name: null })).toBe("A deleted repository");
   });
 
   test("firstLine skips blank lines and trims", () => {
@@ -102,12 +109,26 @@ describe("names and texts", () => {
     expect(firstLine("   \n")).toBe("");
   });
 
-  test("a session shows its title, or a short id when the title is empty", () => {
-    expect(sessionText({ id: "s", sessionId: "abcdef123456", title: "Fix tests" })).toBe(
-      "Fix tests"
-    );
-    expect(sessionText({ id: "s", sessionId: "abcdef123456", title: "  " })).toBe("abcdef12");
-    expect(sessionText({ id: "s", sessionId: "abcdef123456", title: null })).toBe("abcdef12");
+  /** The list shows the body's first line as text, so markdown line markers are dropped. */
+  test("firstLine drops heading, bullet, number and quote markers", () => {
+    expect(firstLine("## Why\nBecause")).toBe("Why");
+    expect(firstLine("- step 1")).toBe("step 1");
+    expect(firstLine("* step 1")).toBe("step 1");
+    expect(firstLine("2. Run it")).toBe("Run it");
+    expect(firstLine("> - quoted item")).toBe("quoted item");
+    expect(firstLine("#\nText")).toBe("#");
+    expect(firstLine("-5 degrees")).toBe("-5 degrees");
+  });
+
+  /** A known session links; a session id Kaya never recorded and no id at all read differently. */
+  test("recordedIn tells a session, an unknown session and none apart", () => {
+    const session = { id: "s", sessionId: "c-1", title: "Fix tests" };
+    expect(recordedIn({ claudeSessionId: "c-1", session })).toEqual({ kind: "session", session });
+    expect(recordedIn({ claudeSessionId: "c-1", session: null })).toEqual({
+      kind: "unknownSession",
+    });
+    expect(recordedIn({ claudeSessionId: null, session: null })).toEqual({ kind: "none" });
+    expect(recordedIn({})).toEqual({ kind: "none" });
   });
 });
 
@@ -133,14 +154,16 @@ describe("repositoryChoices", () => {
   ];
 
   test("archived repositories are left out and the rest sorted by name", () => {
-    expect(repositoryChoices(repositories, null)).toEqual([
+    expect(repositoryChoices(repositories, null, "A deleted repository")).toEqual([
       { id: "r-a", name: "alpha" },
       { id: "r-b", name: "beta" },
     ]);
   });
 
   test("the lesson's own archived repository stays", () => {
-    expect(repositoryChoices(repositories, { id: "r-x", name: "archived" })).toEqual([
+    expect(
+      repositoryChoices(repositories, { id: "r-x", name: "archived" }, "A deleted repository")
+    ).toEqual([
       { id: "r-a", name: "alpha" },
       { id: "r-x", name: "archived" },
       { id: "r-b", name: "beta" },
@@ -148,11 +171,11 @@ describe("repositoryChoices", () => {
   });
 
   test("the lesson's repository is kept while the list has not loaded", () => {
-    expect(repositoryChoices([], { id: "r-1", name: "village" })).toEqual([
+    expect(repositoryChoices([], { id: "r-1", name: "village" }, "A deleted repository")).toEqual([
       { id: "r-1", name: "village" },
     ]);
-    expect(repositoryChoices([], { id: "abcdef123456", name: null })).toEqual([
-      { id: "abcdef123456", name: "abcdef12" },
-    ]);
+    expect(
+      repositoryChoices([], { id: "abcdef123456", name: null }, "A deleted repository")
+    ).toEqual([{ id: "abcdef123456", name: "A deleted repository" }]);
   });
 });

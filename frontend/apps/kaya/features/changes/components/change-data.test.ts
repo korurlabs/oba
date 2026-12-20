@@ -8,13 +8,17 @@ import en from "@/locales/en.json";
 import type { ChangeDetailResponse } from "../schemas";
 import type { FileDiffResponse } from "@/features/versions/schemas";
 import {
+  approvalState,
+  changeMoment,
   diffLines,
   diffNotes,
   diffStats,
   mayRestore,
+  personReference,
   rebaseConflictsOf,
   reviewActions,
   toChangeQuery,
+  type PeopleLookup,
 } from "./change-data";
 
 // The real English messages, so each reason and note is checked as a reader sees it.
@@ -236,5 +240,125 @@ describe("diff helpers", () => {
     expect(diffNotes(t, { ...ENTRY, binary: true, unifiedDiff: null })).toEqual([
       "Binary content; no line diff is shown.",
     ]);
+  });
+});
+
+describe("personReference", () => {
+  const people: PeopleLookup = {
+    ready: true,
+    failed: false,
+    agentsKnown: true,
+    members: new Map([["u-ada", "Ada"]]),
+    agents: new Map([["u-bot", "build-agent"]]),
+  };
+
+  /** No word shows while names load, so a member is never called former for a moment. */
+  test("shows nothing while the names load", () => {
+    expect(personReference(t, "u-ada", { ...people, ready: false })).toEqual({ kind: "loading" });
+  });
+
+  test("a member reads by name and an agent by name, marked as an agent", () => {
+    expect(personReference(t, "u-ada", people)).toEqual({
+      kind: "known",
+      name: "Ada",
+      agent: false,
+    });
+    expect(personReference(t, "u-bot", people)).toEqual({
+      kind: "known",
+      name: "build-agent",
+      agent: true,
+    });
+  });
+
+  /** A user in neither list is former only when the agents were read; a failed read names nobody. */
+  test("a missing user is former, maybe an agent, or unknown after a failed read", () => {
+    expect(personReference(t, "u-x", people)).toEqual({
+      kind: "known",
+      name: "A former member",
+      agent: false,
+    });
+    expect(personReference(t, "u-x", { ...people, agentsKnown: false })).toEqual({
+      kind: "known",
+      name: "An agent or a former member",
+      agent: false,
+    });
+    expect(personReference(t, "u-x", { ...people, failed: true })).toEqual({
+      kind: "known",
+      name: null,
+      agent: false,
+    });
+  });
+});
+
+describe("approvalState", () => {
+  type Change = Parameters<typeof approvalState>[0];
+  const approve = {
+    id: "r-9",
+    versionId: "v-1",
+    reviewerId: "u-bob",
+    decision: "APPROVE" as const,
+    comment: null,
+    createdAt: "2026-10-25T09:00:00Z",
+  };
+  const change = (
+    status: string,
+    reviews: Change["reviews"] = [],
+    source = "MANUAL",
+    requiredRole: Change["requiredRole"] = "ADMIN"
+  ): Change => ({
+    version: { status, source } as Change["version"],
+    requiredRole,
+    reviews,
+  });
+
+  test("only a change in review waits for a role", () => {
+    expect(approvalState(change("IN_REVIEW", [], "MANUAL", "OWNER"))).toEqual({
+      kind: "needs",
+      role: "OWNER",
+    });
+    expect(approvalState(change("IN_REVIEW"))).toEqual({ kind: "needs", role: "ADMIN" });
+    expect(approvalState(change("DRAFT"))).toEqual({ kind: "notSubmitted" });
+  });
+
+  /** An approved or superseded change names its approver; a seed was imported without review. */
+  test("an approved change names its last approver, a seed reads as imported", () => {
+    const earlier = { ...approve, reviewerId: "u-old" };
+    expect(approvalState(change("APPROVED", [earlier, approve]))).toEqual({
+      kind: "approvedBy",
+      reviewerId: "u-bob",
+    });
+    expect(approvalState(change("SUPERSEDED", [approve]))).toEqual({
+      kind: "approvedBy",
+      reviewerId: "u-bob",
+    });
+    expect(approvalState(change("APPROVED", [], "SEED"))).toEqual({ kind: "imported" });
+    expect(approvalState(change("APPROVED"))).toEqual({ kind: "approved" });
+  });
+});
+
+describe("changeMoment", () => {
+  const version = {
+    status: "IN_REVIEW" as const,
+    createdAt: "2026-10-01T00:00:00Z",
+    submittedAt: "2026-10-02T00:00:00Z",
+    decidedAt: "2026-10-03T00:00:00Z",
+    updatedAt: "2026-10-09T00:00:00Z",
+  };
+
+  /** A superseded version's update time moves when its successor is approved, so it is never shown. */
+  test("each status shows the moment that matters, never a superseded version's update time", () => {
+    expect(changeMoment(version)).toEqual({ kind: "submitted", at: "2026-10-02T00:00:00Z" });
+    expect(changeMoment({ ...version, status: "SUPERSEDED" })).toEqual({
+      kind: "approved",
+      at: "2026-10-03T00:00:00Z",
+    });
+    expect(changeMoment({ ...version, status: "APPROVED" })).toEqual({
+      kind: "approved",
+      at: "2026-10-03T00:00:00Z",
+    });
+    expect(changeMoment({ ...version, status: "DRAFT" })).toEqual({
+      kind: "edited",
+      at: "2026-10-09T00:00:00Z",
+    });
   });
 });

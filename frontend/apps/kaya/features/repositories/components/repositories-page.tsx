@@ -12,6 +12,7 @@ import { ListToolbar } from "@oba/ui/sky/list-toolbar";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
+import { RepositoryLink } from "@/components/common";
 import { filterLabels } from "@/components/common/list-parts";
 import { firstIssue } from "@/lib/forms";
 import { describeError } from "@/lib/api/error-text";
@@ -40,7 +41,7 @@ import {
 import { ConnectRepositoryDialog } from "./connect-repository-dialog";
 import { RepositoryPacksDialog } from "./repository-packs-dialog";
 
-function EditRepositoryDialog({ repository }: { repository: RepositoryListResponse }) {
+export function EditRepositoryDialog({ repository }: { repository: RepositoryListResponse }) {
   const t = useTranslations("repositories");
   const tRoot = useTranslations();
   const tForms = useTranslations("forms");
@@ -277,7 +278,9 @@ export function RepositoriesPage() {
             <TableBody>
               {rows.map((repository: RepositoryListResponse) => (
                 <TableRow key={repository.id}>
-                  <TableCell className="font-medium">{repository.name}</TableCell>
+                  <TableCell className="font-medium">
+                    <RepositoryLink repositoryId={repository.id} name={repository.name} />
+                  </TableCell>
                   <TableCell className="font-mono text-xs">{repository.remoteUrl}</TableCell>
                   <TableCell className="font-mono text-xs break-all whitespace-normal">
                     {repository.ticketUrlTemplate ?? (

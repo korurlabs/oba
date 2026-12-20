@@ -8,7 +8,9 @@ import type { ReactNode } from "react";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
+import { MemberLink, RelativeTime } from "@/components/common";
 import { describeError } from "@/lib/api/error-text";
+import { useNow } from "@/lib/use-now";
 
 import { useScopeContent, type ScopeContent } from "../hooks/use-scope-content";
 import { useScope } from "../hooks/use-scope";
@@ -77,8 +79,7 @@ const EMPTY_TEXTS: Readonly<
 
 /**
  * Which release or version the page shows, with a way back to the newest
- * release. A list says only that it shows an older release, since the pack
- * tree already tells each scope's version; an item's page has a short label
+ * release. A list spells it out in a line; an item's page has a short label
  * that holds the whole source in its tooltip.
  */
 function ScopeSource({ ready, compact = false }: { ready: ReadyScope; compact?: boolean }) {
@@ -124,10 +125,58 @@ function ScopeSource({ ready, compact = false }: { ready: ReadyScope; compact?: 
       </>
     );
   }
-  if (newest === null || ready.release === null) return null;
+  return <ListSource ready={ready} text={text} newest={newest} newestLink={newestLink} />;
+}
+
+/**
+ * The source line of a list, always shown so an admin knows which pack
+ * version or repository release the items come from: the sentence, a link to
+ * the change behind it, who proposed an approved pack version and when it
+ * was approved, and the way back from an older release.
+ */
+function ListSource({
+  ready,
+  text,
+  newest,
+  newestLink,
+}: {
+  ready: ReadyScope;
+  text: string;
+  newest: number | null;
+  newestLink: ReactNode;
+}) {
+  const t = useTranslations("scope");
+  const guard = useGuardedLink();
+  const now = useNow(60_000);
+  const { version, release } = ready;
+  const changeId = version?.id ?? release?.causeVersionId ?? null;
+  const decidedAt = version?.status === "APPROVED" ? version.decidedAt : null;
   return (
     <p className="text-muted-foreground text-sm">
-      {t("source.olderReleaseLine", { number: ready.release.number, newest })} {newestLink}
+      {text}{" "}
+      {version && decidedAt && (
+        <>
+          {t.rich("source.versionDecided", {
+            proposer: () => <MemberLink userId={version.proposedBy} className="text-foreground" />,
+            when: () => <RelativeTime value={decidedAt} now={now} />,
+          })}{" "}
+        </>
+      )}
+      {changeId !== null && (
+        <Link
+          href={`/changes/${encodeURIComponent(changeId)}`}
+          onClick={guard}
+          className="text-foreground underline underline-offset-2"
+        >
+          {version ? t("source.openVersion", { number: version.number }) : t("source.openCause")}
+        </Link>
+      )}
+      {newest !== null && (
+        <>
+          {" "}
+          {t("source.olderRelease", { newest })} {newestLink}
+        </>
+      )}
     </p>
   );
 }

@@ -8,6 +8,7 @@ import {
   ownerById,
   ownersOf,
   packTree,
+  reachedRepositoryIds,
   type PackNode,
 } from "./owners";
 
@@ -107,7 +108,11 @@ describe("chainOf", () => {
   const owners = [owner("root", "root"), owner("mid", "mid", "root"), owner("leaf", "leaf", "mid")];
 
   test("a pack and its ancestors, root first", () => {
-    expect(chainOf(owners, "leaf").map((entry: Owner) => entry.id)).toEqual(["root", "mid", "leaf"]);
+    expect(chainOf(owners, "leaf").map((entry: Owner) => entry.id)).toEqual([
+      "root",
+      "mid",
+      "leaf",
+    ]);
     expect(chainOf(owners, "mid").map((entry: Owner) => entry.id)).toEqual(["root", "mid"]);
     expect(chainOf(owners, "root").map((entry: Owner) => entry.id)).toEqual(["root"]);
   });
@@ -215,5 +220,41 @@ describe("flattenPackTree", () => {
     const nodes = packTree([owner("a", "a"), owner("b", "b", "a")]);
     expect(flattenPackTree(nodes, 2).map((entry) => entry.depth)).toEqual([2, 3]);
     expect(flattenPackTree([])).toEqual([]);
+  });
+});
+
+describe("reachedRepositoryIds", () => {
+  const repositories = [
+    { id: "r-oba", status: "ACTIVE" },
+    { id: "r-kagi", status: "ACTIVE" },
+    { id: "r-old", status: "ARCHIVED" },
+    { id: "r-other", status: "ACTIVE" },
+  ];
+  const tree: Owner[] = [
+    { ...owner("p-org", "org"), repositoryIds: ["r-old"] },
+    { ...owner("p-kaya", "kaya", "p-org"), repositoryIds: ["r-oba"] },
+    { ...owner("p-kagi", "kagi", "p-kaya"), repositoryIds: ["r-kagi"] },
+  ];
+
+  /** A child pack inherits every item, so its repositories receive the parent's items too. */
+  test("takes the repositories of the pack and of every child pack, active only", () => {
+    expect(reachedRepositoryIds(tree, "p-org", repositories)).toEqual(["r-oba", "r-kagi"]);
+    expect(reachedRepositoryIds(tree, "p-kagi", repositories)).toEqual(["r-kagi"]);
+  });
+
+  /** A required pack is composed by every active repository. */
+  test("a required pack reaches every active repository", () => {
+    const required = tree.map((entry: Owner) =>
+      entry.id === "p-org" ? { ...entry, required: true } : entry
+    );
+    expect(reachedRepositoryIds(required, "p-org", repositories)).toEqual([
+      "r-oba",
+      "r-kagi",
+      "r-other",
+    ]);
+  });
+
+  test("an unknown pack reaches nothing", () => {
+    expect(reachedRepositoryIds(tree, "p-gone", repositories)).toEqual([]);
   });
 });

@@ -76,12 +76,12 @@ describe("repositories offered to add the pack to", () => {
 });
 
 describe("version rows", () => {
-  /** versionRows keeps the server order, carries each status with its colour and names the proposer. */
-  test("keep the server order, give the status and name the proposer when known", () => {
-    const rows = versionRows(
-      [version("v-3", 3, "DRAFT", "u-1"), version("v-2", 2, "APPROVED", "u-gone")],
-      new Map([["u-1", "Ada"]])
-    );
+  /** versionRows keeps the server order and carries each status with its colour and the proposer. */
+  test("keep the server order, give the status and the proposer", () => {
+    const rows = versionRows([
+      version("v-3", 3, "DRAFT", "u-1"),
+      version("v-2", 2, "APPROVED", "u-gone"),
+    ]);
     expect(rows).toEqual([
       {
         id: "v-3",
@@ -89,7 +89,7 @@ describe("version rows", () => {
         status: "DRAFT",
         statusVariant: "muted",
         createdAt: "2026-10-23T10:00:00Z",
-        by: "Ada",
+        proposedBy: "u-1",
       },
       {
         id: "v-2",
@@ -97,21 +97,18 @@ describe("version rows", () => {
         status: "APPROVED",
         statusVariant: "success",
         createdAt: "2026-10-22T10:00:00Z",
-        by: "u-gone",
+        proposedBy: "u-gone",
       },
     ]);
   });
 
   /** Every status a row carries has its words in the changes messages. */
   test("every status has a label", () => {
-    const labels = versionRows(
-      [
-        version("a", 1, "IN_REVIEW", "u"),
-        version("b", 2, "SUPERSEDED", "u"),
-        version("c", 3, "REJECTED", "u"),
-      ],
-      new Map()
-    ).map((row) => tChanges(`status.${row.status}`));
+    const labels = versionRows([
+      version("a", 1, "IN_REVIEW", "u"),
+      version("b", 2, "SUPERSEDED", "u"),
+      version("c", 3, "REJECTED", "u"),
+    ]).map((row) => tChanges(`status.${row.status}`));
     expect(labels).toEqual(["In review", "Superseded", "Rejected"]);
   });
 });

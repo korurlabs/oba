@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -11,6 +11,7 @@ import { ListEmptyState, LoadError } from "@oba/ui/sky/page-states";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { errorMessage } from "@/lib/api/error-text";
 import { useIdentity } from "@/lib/identity/identity-context";
+import { useNow } from "@/lib/use-now";
 import { filterLabels, ListPagination } from "@/components/common/list-parts";
 
 import {
@@ -46,11 +47,13 @@ export function toQuery(filters: SessionFilterParams): SessionQueryRequest {
 /**
  * The wall: one tile per session the viewer may read, newest activity first, 60
  * a page. An admin or owner reads every session of the organization; anyone
- * else reads their own and those of their agents, and the texts say so. The filters live in the URL, so a filtered wall survives a reload
- * and can be shared.
+ * else reads their own and those of their agents, and the texts say so. The
+ * filters live in the URL, so a filtered wall survives a reload and can be
+ * shared.
  */
 export function SessionWall() {
   const t = useTranslations("sessions");
+  const tPlan = useTranslations("claudePlan");
   const tList = useTranslations("listParts");
   const tApi = useTranslations("apiErrors");
   const [filters, setFilters] = useSessionFilterParams();
@@ -59,9 +62,8 @@ export function SessionWall() {
   const options = useSessionFilters();
   const repositories = useRepositories();
   const readsEverySession = useIdentity().can("ADMIN");
-  // Relative times are computed against the moment the answer arrived.
-  const [now] = useState(() => Date.now());
-  const loadedAt = sessions.dataUpdatedAt || now;
+  // Ages and the idle state move while the wall stays open.
+  const now = useNow(60_000);
 
   const onChange = useCallback(
     (change: Partial<SessionFilterParams>) => void setFilters({ ...change, page: 1 }),
@@ -105,6 +107,7 @@ export function SessionWall() {
           <FilterPopover
             categories={sessionFilterCategories(
               t,
+              tPlan,
               filters,
               onChange,
               options.data?.data ?? undefined,
@@ -162,7 +165,7 @@ export function SessionWall() {
           )}
           <div className={GRID} aria-busy={sessions.isFetching}>
             {tiles.map((session: SessionListResponse) => (
-              <SessionTile key={session.id} session={session} now={loadedAt} />
+              <SessionTile key={session.id} session={session} now={now} />
             ))}
           </div>
           <ListPagination

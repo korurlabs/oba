@@ -1,18 +1,9 @@
 import type { useTranslations } from "next-intl";
 
-import type { MachineAccount, MachineAgent, MachineResponse } from "../schemas";
+import type { MachineAgent, MachineResponse } from "../schemas";
 
 /** The translator of the `machines` messages, for the machine texts built outside a component. */
 export type MachinesTranslator = ReturnType<typeof useTranslations<"machines">>;
-
-/** "Korur · max · claude_max_20x"-style text of the account's subscription, or null. */
-export function accountSubscriptionText(account: MachineAccount | null | undefined): string | null {
-  if (account === null || account === undefined) return null;
-  const parts = [account.accountOrganizationName, account.billingType, account.seatTier].filter(
-    (part): part is string => typeof part === "string" && part !== ""
-  );
-  return parts.length === 0 ? null : parts.join(" · ");
-}
 
 /**
  * The command a developer runs, in any directory, to store a new recorder

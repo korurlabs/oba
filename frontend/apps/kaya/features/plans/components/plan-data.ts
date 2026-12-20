@@ -12,7 +12,7 @@ type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "second
 /** The translator of the `plans` messages, the words of the plan pages and their helpers. */
 export type PlansTranslator = ReturnType<typeof useTranslations<"plans">>;
 
-/** The badge of each review state; its words are `plans.reviewState`. */
+/** The badge of each review state; its words are `plans.reviewStateLabel`. */
 export const REVIEW_VARIANTS: Readonly<Record<PlanReviewState, BadgeVariant>> = {
   OPEN: "info",
   APPROVED: "success",

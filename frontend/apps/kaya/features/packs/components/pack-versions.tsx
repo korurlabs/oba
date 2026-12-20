@@ -9,9 +9,9 @@ import { Button } from "@oba/ui/sky/button";
 import { InfoTip } from "@oba/ui/sky/info-tip";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
-import { useMembers } from "@/features/members/hooks/use-members";
 import { describeError } from "@/lib/api/error-text";
-import { dateTimeText } from "@/lib/format-time";
+import { MemberLink, RelativeTime } from "@/components/common";
+import { useNow } from "@/lib/use-now";
 
 import { usePackVersions } from "../hooks/use-packs";
 import { versionRows, type VersionRow } from "./pack-data";
@@ -21,14 +21,10 @@ export function PackVersions({ packId }: { packId: string }) {
   const t = useTranslations("packs.versions");
   const tChanges = useTranslations("changes");
   const tApi = useTranslations("apiErrors");
-  const tTime = useTranslations("time");
+  const now = useNow(60_000);
   const [page, setPage] = useState(1);
   const versions = usePackVersions(packId, page);
-  const members = useMembers();
-  const names = new Map(
-    (members.data?.data ?? []).map((member) => [member.userId, member.displayName])
-  );
-  const rows = versionRows(versions.data?.data ?? [], names);
+  const rows = versionRows(versions.data?.data ?? []);
   const pagination = versions.data?.pagination ?? null;
 
   return (
@@ -69,9 +65,11 @@ export function PackVersions({ packId }: { packId: string }) {
                   <Badge variant={row.statusVariant}>{tChanges(`status.${row.status}`)}</Badge>
                 </TableCell>
                 <TableCell className="whitespace-nowrap">
-                  {dateTimeText(tTime, row.createdAt)}
+                  <RelativeTime value={row.createdAt} now={now} />
                 </TableCell>
-                <TableCell className="whitespace-nowrap">{row.by}</TableCell>
+                <TableCell className="whitespace-nowrap">
+                  <MemberLink userId={row.proposedBy} />
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

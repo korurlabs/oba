@@ -74,12 +74,12 @@ describe("SessionLessonsPanel", () => {
     };
     const html = render();
     expect(html).toContain("Approved");
-    expect(html).toContain("To approve");
+    expect(html).toContain("Awaiting approval");
     expect(html).toContain('href="/lessons/l-1"');
     expect(html).toContain("Run Flyway first");
     expect(html).toContain('href="/lessons/l%2F2"');
     expect(html).toContain("village");
-    expect(html).toContain("All");
+    expect(html).toContain("Organization-wide");
   });
 
   test("a session without lessons says so", () => {

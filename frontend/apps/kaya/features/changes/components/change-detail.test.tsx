@@ -63,6 +63,7 @@ const actualNavigation = { ...(await import("next/navigation")) };
 const actualIdentity = { ...(await import("@/lib/identity/identity-context")) };
 const actualChanges = { ...(await import("../hooks/use-changes")) };
 const actualSettings = { ...(await import("@/features/members/hooks/use-members")) };
+const actualMachines = { ...(await import("@/features/machines/hooks/use-machines")) };
 const actualVersions = { ...(await import("@/features/versions/hooks/use-versions")) };
 const actualOwners = { ...(await import("@/features/scope/hooks/use-owners")) };
 const actualControl = { ...(await import("@/features/versions/components/change-control")) };
@@ -137,6 +138,11 @@ mock.module("@/features/members/hooks/use-members", () => ({
       { userId: "user-bob", displayName: "Bob" },
     ]),
 }));
+// The platform lists agents apart from the members.
+mock.module("@/features/machines/hooks/use-machines", () => ({
+  ...actualMachines,
+  useAgents: () => answer([{ id: "user-bot", name: "build-agent", status: "ACTIVE" }]),
+}));
 mock.module("@/features/scope/hooks/use-owners", () => ({
   ...actualOwners,
   useOwners: () => ({ owners, repositories: [], error: null, retry: () => undefined }),
@@ -169,6 +175,7 @@ afterAll(() => {
   mock.module("@/lib/identity/identity-context", () => actualIdentity);
   mock.module("../hooks/use-changes", () => actualChanges);
   mock.module("@/features/members/hooks/use-members", () => actualSettings);
+  mock.module("@/features/machines/hooks/use-machines", () => actualMachines);
   mock.module("@/features/versions/hooks/use-versions", () => actualVersions);
   mock.module("@/features/scope/hooks/use-owners", () => actualOwners);
   mock.module("@/features/versions/components/change-control", () => actualControl);
@@ -222,13 +229,54 @@ describe("ChangeDetail", () => {
   test("shows the change, its diff and its reviews by name", () => {
     const html = render("MEMBER", IN_REVIEW);
     expect(html).toContain("Version 7 of Pack village");
-    expect(html).toContain("oba kaya propose");
+    expect(html).toContain("Command line");
     expect(html).toContain("Ada");
     expect(html).toContain("Allow the oba CLI in every repository");
     expect(html).toContain(".claude/settings.json");
     expect(html).toContain("Bash(oba:*)");
     expect(html).toContain("Bob");
     expect(html).toContain("Limit it to kazan tickets");
+  });
+
+  /** The pack, the proposer, the reviewers and the version before are links. */
+  test("links the pack, the people and the version before", () => {
+    const html = render("MEMBER", IN_REVIEW);
+    expect(html).toContain('href="/packs?pack=p-1">village</a>');
+    expect(html).toContain('href="/?userId=user-ada">Ada</a>');
+    expect(html).toContain('href="/?userId=user-bob">Bob</a>');
+    expect(html).toContain('href="/changes/v-6">The version before</a>');
+    expect(html).toContain("Needs an admin or owner");
+  });
+
+  /** An approved change names who approved it, an agent linking to its runs, not who may approve. */
+  test("an approved change names its approver, and an agent proposer links to its runs", () => {
+    const html = render("ADMIN", {
+      ...IN_REVIEW,
+      version: {
+        ...IN_REVIEW.version,
+        status: "APPROVED",
+        proposedBy: "user-bot",
+        decidedAt: "2026-10-25T09:00:00Z",
+      },
+      reviews: [
+        ...IN_REVIEW.reviews,
+        {
+          id: "r-2",
+          versionId: "v-7",
+          reviewerId: "user-bob",
+          decision: "APPROVE",
+          comment: null,
+          createdAt: "2026-10-25T09:00:00Z",
+        },
+      ],
+      violations: null,
+      canApprove: false,
+      canReview: false,
+    });
+    expect(html).toContain('Approved by <a title="Sessions of Bob"');
+    expect(html).toContain('href="/runs?agentUserId=user-bot">build-agent</a>');
+    expect(html).not.toContain("Needs an admin or owner");
+    expect(html).not.toContain("A former member");
   });
 
   test("a child pack's change names the pack, not a repository", () => {
@@ -304,7 +352,7 @@ describe("ChangeDetail", () => {
       canApprove: false,
       canReview: false,
     });
-    expect(html).toContain(">Current<");
+    expect(html).toContain(">Live now<");
     expect(html).not.toContain(">Restore<");
   });
 
@@ -327,6 +375,20 @@ describe("ChangeDetail", () => {
     expect(other).not.toContain(">Delete change<");
     expect(other).not.toContain(">Continue editing<");
     expect(other).not.toContain("data-rebase-dialog");
+  });
+
+  /** A rule names where it breaks, so the repository and packs link to their pages and a bare rule code reads as words. */
+  test("a broken rule links its repository and packs and never shows a raw rule code", () => {
+    const html = render("ADMIN", {
+      ...IN_REVIEW,
+      violations: [
+        { path: "AGENTS.md", rule: "DUPLICATE_PATH", repositoryId: "repo-1", ownerIds: ["p-1"] },
+      ],
+    });
+    expect(html).toContain("Duplicate path");
+    expect(html).not.toContain("DUPLICATE_PATH");
+    expect(html).toContain('href="/repositories/repo-1"');
+    expect(html).toContain('Pack <a class="hover:underline" href="/packs?pack=p-1">village</a>');
   });
 
   test("the proposer sees the rules their change breaks; nobody sees another's checks", () => {

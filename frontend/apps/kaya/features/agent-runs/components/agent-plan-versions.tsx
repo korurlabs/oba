@@ -6,14 +6,15 @@ import { useTranslations } from "next-intl";
 import { Alert, AlertDescription, AlertTitle } from "@oba/ui/sky/alert";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
-import { REVIEW_VARIANTS } from "@/features/plans/components/plan-data";
 import { PlanFeedbackList } from "@/features/plans/components/plan-detail";
+import { PlanReviewBadge } from "@/features/plans/components/plan-review-badge";
 import { usePlan } from "@/features/plans/hooks/use-plans";
 import type { PlanFeedbackResponse } from "@/features/plans/schemas";
 import { describeError } from "@/lib/api/error-text";
 import { dateTimeText } from "@/lib/format-time";
 import { useIdentity } from "@/lib/identity/identity-context";
 
+import { planVersionAnchor } from "../lib/agent-flow-status";
 import { kayaPlanId, plansNewestFirst, waitingPlan } from "../lib/agent-run-state";
 import type { AgentPlanResponse } from "../schemas";
 import { AgentChatInputs } from "./agent-chat-inputs";
@@ -29,9 +30,16 @@ export function planReviewHref(plans: readonly AgentPlanResponse[]): string {
  * The plan versions the ticket's agent proposed, newest first, each with the
  * feedback people gave on it in Plans. A person decides on the newest one in
  * Plans, which offers Approve and Request changes to an admin or owner; this
- * page links there.
+ * page links there, and calls the link a review only for a reader who may decide.
  */
-export function AgentPlanVersions({ plans }: { plans: readonly AgentPlanResponse[] }) {
+export function AgentPlanVersions({
+  plans,
+  canDecide,
+}: {
+  plans: readonly AgentPlanResponse[];
+  /** The reader may approve the plan or request changes. */
+  canDecide: boolean;
+}) {
   const t = useTranslations("agentRuns.plans");
   const tApi = useTranslations("apiErrors");
   const planId = kayaPlanId(plans);
@@ -44,9 +52,16 @@ export function AgentPlanVersions({ plans }: { plans: readonly AgentPlanResponse
     <section className="flex flex-col gap-3" aria-labelledby="agent-plans-title">
       <div className="flex flex-wrap items-center gap-2">
         <h2 id="agent-plans-title">{t("title")}</h2>
-        <Button asChild size="sm" variant={waiting ? "default" : "outline"} className="ml-auto">
+        <Button
+          asChild
+          size="sm"
+          variant={waiting && canDecide ? "default" : "outline"}
+          className="ml-auto"
+        >
           <Link href={planReviewHref(plans)}>
-            {waiting ? t("review", { version: waiting.versionNumber }) : t("openInPlans")}
+            {waiting
+              ? t(canDecide ? "review" : "view", { version: waiting.versionNumber })
+              : t("openInPlans")}
           </Link>
         </Button>
       </div>
@@ -88,23 +103,24 @@ export function PlanVersionView({
   userId: string;
 }) {
   const t = useTranslations("agentRuns");
-  const tPlans = useTranslations("plans");
   const tTime = useTranslations("time");
   // Only the newest version carries the plan's review state, which reads as it reads in Plans.
-  const state = plan.reviewState
-    ? {
-        label: tPlans(`reviewState.${plan.reviewState}`),
-        variant: REVIEW_VARIANTS[plan.reviewState],
-      }
-    : { label: t("superseded"), variant: "muted" as const };
+  const badge = plan.reviewState ? (
+    <PlanReviewBadge state={plan.reviewState} />
+  ) : (
+    <Badge variant="muted">{t("superseded")}</Badge>
+  );
   const decider = [plan.decidedByFirstName, plan.decidedByLastName].filter(Boolean).join(" ");
   return (
-    <article className="flex flex-col gap-3 rounded-md border p-3">
+    <article
+      id={planVersionAnchor(plan.versionNumber)}
+      className="flex scroll-mt-4 flex-col gap-3 rounded-md border p-3"
+    >
       <header className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold">
           {t("plans.version", { version: plan.versionNumber })}
         </h3>
-        <Badge variant={state.variant}>{state.label}</Badge>
+        {badge}
         <span className="text-muted-foreground font-mono text-xs break-all">
           {plan.repositoryFullName}
         </span>

@@ -15,6 +15,9 @@ import type { ReactNode } from "react";
 
 import { SkillChip, StateBadge } from "@/components/common";
 import { Badge } from "@oba/ui/sky/badge";
+import { scopeValue } from "@/features/scope/components/scope-data";
+import { skillDetailHref } from "@/features/skills/components/skill-links";
+import { exactDateTimeText } from "@/lib/format-time";
 import { cn } from "@/lib/utils";
 
 import { clockTime, duration } from "./session-data";
@@ -22,7 +25,24 @@ import type { CommandKind, TimelineItem } from "./timeline-data";
 
 export type TimelineProps = {
   items: readonly TimelineItem[];
+  /** The session's repository, whose skills a skill chip opens; null when it has none. */
+  repositoryId?: string | null;
 };
+
+/** Where a scope delivers its skills, one folder per skill. */
+const SKILLS_DIRECTORY = ".agents/skills";
+
+/**
+ * A skill's page in the session's repository, where that skill was loaded
+ * from; without a repository, the skill page picks its own scope. The skill
+ * page finds a skill by its folder, and a delivered skill lives in
+ * `.agents/skills/<name>`, so the session's skill name becomes that folder.
+ */
+export function sessionSkillHref(name: string, repositoryId: string | null | undefined): string {
+  const query = new URLSearchParams();
+  if (repositoryId) query.set("scope", scopeValue({ kind: "REPOSITORY", repositoryId }));
+  return skillDetailHref(`${SKILLS_DIRECTORY}/${name}`, query);
+}
 
 /** The message key of each command's label. */
 const COMMAND_KEYS: Readonly<Record<CommandKind, string>> = {
@@ -38,11 +58,12 @@ const COMMAND_ICON = {
 } as const;
 
 function Row({ at, icon, children }: { at: string; icon: ReactNode; children: ReactNode }) {
+  const tTime = useTranslations("time");
   return (
     <div className="flex items-start gap-3 py-2">
       <time
         dateTime={at}
-        title={at}
+        title={exactDateTimeText(tTime, at)}
         className="text-muted-foreground w-16 shrink-0 pt-0.5 font-mono text-xs"
       >
         {clockTime(at)}
@@ -55,7 +76,7 @@ function Row({ at, icon, children }: { at: string; icon: ReactNode; children: Re
   );
 }
 
-function Item({ item }: { item: TimelineItem }) {
+function Item({ item, repositoryId }: { item: TimelineItem; repositoryId?: string | null }) {
   const t = useTranslations("sessions");
   switch (item.kind) {
     case "prompt":
@@ -82,7 +103,7 @@ function Item({ item }: { item: TimelineItem }) {
             name={item.use.name}
             preloaded={item.use.source === "preloaded"}
             inUse={item.use.inUse}
-            href={`/?skill=${encodeURIComponent(item.use.name)}`}
+            href={sessionSkillHref(item.use.name, repositoryId)}
           />
         </Row>
       );
@@ -147,7 +168,7 @@ function Item({ item }: { item: TimelineItem }) {
             >
               {item.children.map((child: TimelineItem) => (
                 <li key={`${child.kind}-${child.index}`}>
-                  <Item item={child} />
+                  <Item item={child} repositoryId={repositoryId} />
                 </li>
               ))}
             </ol>
@@ -173,7 +194,7 @@ function Item({ item }: { item: TimelineItem }) {
  * requests, Kazan calls and refused tool calls. A subagent's own skills and
  * subagents are indented under it, between its start and its stop.
  */
-export function Timeline({ items }: TimelineProps) {
+export function Timeline({ items, repositoryId = null }: TimelineProps) {
   const t = useTranslations("sessions.timeline");
   if (items.length === 0) {
     return <p className="text-muted-foreground text-sm">{t("empty")}</p>;
@@ -182,7 +203,7 @@ export function Timeline({ items }: TimelineProps) {
     <ol aria-label={t("label")} className={cn("divide-border flex flex-col divide-y")}>
       {items.map((item: TimelineItem) => (
         <li key={`${item.kind}-${item.index}`}>
-          <Item item={item} />
+          <Item item={item} repositoryId={repositoryId} />
         </li>
       ))}
     </ol>

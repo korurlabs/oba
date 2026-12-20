@@ -1,28 +1,90 @@
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
+import { RepositoryLink, SessionLink, UserLink } from "@/components/common";
 import { describeError } from "@/lib/api/error-text";
 
-import type { LessonSessionResponse, LessonStatus } from "../schemas";
-import { LESSON_STATUS_VARIANTS, sessionText } from "./lesson-data";
+import type { LessonListResponse, LessonReferenceResponse, LessonStatus } from "../schemas";
+import { LESSON_STATUS_VARIANTS, recordedIn } from "./lesson-data";
 
 export function LessonStatusBadge({ status }: { status: LessonStatus }) {
   const t = useTranslations("lessons");
   return <Badge variant={LESSON_STATUS_VARIANTS[status]}>{t(`status.${status}`)}</Badge>;
 }
 
-/** A link to the session that recorded a lesson; the session page takes the Claude Code id. */
-export function LessonSessionLink({ session }: { session: LessonSessionResponse }) {
-  const text = sessionText(session);
+/**
+ * The repository a lesson belongs to, linked to its page. A lesson of no
+ * repository applies to every repository, which the hover title says.
+ */
+export function LessonRepository({
+  repository,
+  className,
+}: {
+  repository: LessonReferenceResponse | null | undefined;
+  className?: string;
+}) {
+  const t = useTranslations("lessons");
+  if (!repository) {
+    return (
+      <span className={className} title={t("organizationWideHint")}>
+        {t("organizationWide")}
+      </span>
+    );
+  }
   return (
-    <Link
-      href={`/sessions/${encodeURIComponent(session.sessionId)}`}
-      title={text}
-      className="block max-w-48 truncate hover:underline"
-    >
+    <RepositoryLink repositoryId={repository.id} name={repository.name} className={className} />
+  );
+}
+
+/** A member of a lesson, the author or decider, linked to their sessions; one who left reads as a former member. */
+export function LessonUser({
+  user,
+  className,
+}: {
+  user: LessonReferenceResponse;
+  className?: string;
+}) {
+  const t = useTranslations("lessons");
+  return (
+    <UserLink
+      userId={user.id}
+      name={user.name?.trim() || t("formerMember")}
+      className={className}
+    />
+  );
+}
+
+/**
+ * The session that recorded a lesson, linked to its page, or a muted word
+ * that says why there is no link, with the reason on hover.
+ */
+export function LessonRecordedIn({
+  lesson,
+  className,
+}: {
+  lesson: Pick<LessonListResponse, "claudeSessionId" | "session">;
+  className?: string;
+}) {
+  const t = useTranslations("lessons");
+  const where = recordedIn(lesson);
+  if (where.kind === "session") {
+    return (
+      <SessionLink
+        sessionId={where.session.sessionId}
+        title={where.session.title}
+        startedAt={null}
+        className={className}
+      />
+    );
+  }
+  const [text, hint] =
+    where.kind === "unknownSession"
+      ? [t("unknownSession"), t("unknownSessionHint")]
+      : [t("noSession"), t("noSessionHint")];
+  return (
+    <span className="text-muted-foreground" title={hint}>
       {text}
-    </Link>
+    </span>
   );
 }
 

@@ -9,7 +9,7 @@ import { dateTimeText } from "@/lib/format-time";
 
 import { PLANS_PAGE_SIZE, usePlans } from "../hooks/use-plans";
 import type { PlanListResponse } from "../schemas";
-import { REVIEW_VARIANTS } from "./plan-data";
+import { PlanReviewBadge } from "./plan-review-badge";
 
 /** The plans a session wrote a version of, newest change first, each linking to its plan page. */
 export function SessionPlansPanel({ sessionId }: { sessionId: string }) {
@@ -50,11 +50,10 @@ export function SessionPlansPanel({ sessionId }: { sessionId: string }) {
               )}
             </div>
             <Badge variant="secondary">{t(`kind.${plan.kind}`)}</Badge>
-            <Badge variant={REVIEW_VARIANTS[plan.reviewState]}>
-              {t(`reviewState.${plan.reviewState}`)}
-            </Badge>
+            <PlanReviewBadge state={plan.reviewState} />
             <span className="text-muted-foreground text-xs tabular-nums">
-              {plan.openFeedbackCount > 0
+              {/* An agent plan's feedback never waits for a session. */}
+              {plan.openFeedbackCount > 0 && plan.kind !== "AGENT"
                 ? t("sessionPanel.versionsWithFeedback", {
                     count: plan.latestVersionNumber,
                     feedback: plan.openFeedbackCount,
