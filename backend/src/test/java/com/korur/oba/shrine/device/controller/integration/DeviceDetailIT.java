@@ -29,6 +29,7 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
@@ -108,7 +109,7 @@ class DeviceDetailIT extends AbstractTenantIT {
      * @return the enrollment
      */
     private DeviceEnrollment anEnrollment(Device device, DeviceEnrollmentStatus status, Instant notAfter) {
-        return deviceEnrollmentRepository.saveAndFlush(DeviceEnrollment.builder()
+        DeviceEnrollment.DeviceEnrollmentBuilder builder = DeviceEnrollment.builder()
                 .organizationId(device.getOrganizationId())
                 .deviceId(device.getId())
                 .status(status)
@@ -117,8 +118,13 @@ class DeviceDetailIT extends AbstractTenantIT {
                 .identityCertificateNotAfter(notAfter)
                 .attestedSerialNumber(device.getSerialNumber())
                 .attestedUdid(UUID.randomUUID().toString().toUpperCase())
-                .pushToken(NEVER_SHOWN)
-                .build());
+                .pushToken(NEVER_SHOWN);
+        // The database check ties the deactivation time and reason to the INACTIVE status exactly.
+        if (status == DeviceEnrollmentStatus.INACTIVE) {
+            builder.deactivatedAt(Instant.parse("2026-06-01T00:00:00Z"))
+                    .deactivationReason(DeviceDeactivationReason.REPLACED);
+        }
+        return deviceEnrollmentRepository.saveAndFlush(builder.build());
     }
 
     /**
