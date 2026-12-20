@@ -8,6 +8,9 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import org.springframework.data.domain.Limit;
+
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,6 +21,8 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.service.DeviceEnrollmentQueryServiceLogConstant;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
@@ -41,6 +46,9 @@ public class DeviceEnrollmentQueryServiceImpl implements DeviceEnrollmentQuerySe
     // Every status in which a Mac still uses, or may start to use, an identity of the organization.
     private static final List<DeviceEnrollmentStatus> OPEN_STATUSES = List.of(DeviceEnrollmentStatus.PENDING,
             DeviceEnrollmentStatus.AUTHENTICATED, DeviceEnrollmentStatus.ACTIVE);
+    // A command still waiting for the Mac's answer.
+    private static final List<DeviceCommandStatus> OPEN_COMMAND_STATUSES =
+            List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
 
     private final DeviceEnrollmentRepository deviceEnrollmentRepository;
     private final LoggingService loggingService;
@@ -72,5 +80,20 @@ public class DeviceEnrollmentQueryServiceImpl implements DeviceEnrollmentQuerySe
                 DeviceEnrollmentQueryServiceLogConstant.ACTIVE_ENROLLMENT_FOUND, deviceId,
                 activeEnrollment.isPresent());
         return activeEnrollment;
+    }
+
+    @Override
+    public List<DeviceEnrollment> listDueForInventory(Instant askedBefore, int limit) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceEnrollmentQueryServiceLogConstant.DUE_INVENTORY_LISTING, askedBefore, limit);
+        // DeviceInformation sets the rhythm: an enrollment not asked since the cut-off and with none waiting.
+        List<DeviceEnrollment> dueEnrollments = deviceEnrollmentRepository.findDueForInventory(
+                DeviceEnrollmentStatus.ACTIVE, DeviceCommandRequestType.DEVICE_INFORMATION, askedBefore,
+                OPEN_COMMAND_STATUSES, Limit.of(limit));
+        // Record the answer.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceEnrollmentQueryServiceLogConstant.DUE_INVENTORY_LISTED, dueEnrollments.size());
+        return dueEnrollments;
     }
 }

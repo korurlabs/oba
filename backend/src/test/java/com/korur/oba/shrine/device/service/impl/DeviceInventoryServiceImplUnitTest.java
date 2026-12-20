@@ -34,15 +34,21 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceInventoryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
+import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DeviceFileVaultKeyService;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
 
@@ -84,9 +90,17 @@ class DeviceInventoryServiceImplUnitTest {
     @Mock
     private DeviceRepository deviceRepository;
 
-    // Not read here; the validator needs it.
+    // Answers the ACTIVE enrollment.
     @Mock
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
+
+    // Answers whether an inventory command still waits.
+    @Mock
+    private DeviceCommandRepository deviceCommandRepository;
+
+    // Queues the inventory commands.
+    @Mock
+    private DeviceCommandService deviceCommandService;
 
     // Holds the inventory rows.
     @Mock
@@ -119,7 +133,8 @@ class DeviceInventoryServiceImplUnitTest {
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
                 loggingService);
-        service = new DeviceInventoryServiceImpl(deviceInventoryRepository, deviceValidator,
+        service = new DeviceInventoryServiceImpl(deviceRepository, deviceEnrollmentRepository,
+                deviceCommandRepository, deviceCommandService, deviceInventoryRepository, deviceValidator,
                 deviceFileVaultKeyService, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
         device = Device.builder().id(deviceId).organizationId(organizationId).serialNumber(ENROLLED_SERIAL)
                 .model("Mac13,1").osVersion("14.6").osBuild("23G80").name("Old name").build();
@@ -157,6 +172,149 @@ class DeviceInventoryServiceImplUnitTest {
         ArgumentCaptor<DeviceInventory> saved = ArgumentCaptor.forClass(DeviceInventory.class);
         verify(deviceInventoryRepository).save(saved.capture());
         return saved.getValue();
+    }
+
+    /**
+     * Purpose:
+     * Queueing the inventory commands.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("queueInventory")
+    class QueueInventory {
+
+        // The Mac's current enrollment.
+        private final DeviceEnrollment activeEnrollment = DeviceEnrollment.builder().id(UUID.randomUUID())
+                .organizationId(organizationId).deviceId(deviceId).status(DeviceEnrollmentStatus.ACTIVE).build();
+
+        /**
+         * Purpose:
+         * Arranges the locked Mac and its ACTIVE enrollment.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        private void aManagedMac() {
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.of(device));
+            when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId,
+                    DeviceEnrollmentStatus.ACTIVE)).thenReturn(Optional.of(activeEnrollment));
+        }
+
+        /**
+         * Purpose:
+         * A Mac with nothing waiting gets both commands, in order, after the lock.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A Mac with nothing waiting gets DeviceInformation then SecurityInfo, after the device lock")
+        void nothingWaiting_queuesBothCommandsAfterLock() {
+            // Arrange
+            aManagedMac();
+
+            // Act
+            int queued = service.queueInventory(organizationId, deviceId);
+
+            // Assert
+            assertThat(queued).isEqualTo(2);
+            InOrder order = inOrder(deviceRepository, deviceCommandRepository, deviceCommandService);
+            order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
+            order.verify(deviceCommandRepository).existsByEnrollmentIdAndRequestTypeAndStatusIn(
+                    eq(activeEnrollment.getId()), eq(DeviceCommandRequestType.DEVICE_INFORMATION), any());
+            order.verify(deviceCommandService).enqueue(organizationId, deviceId,
+                    DeviceCommandRequestType.DEVICE_INFORMATION, DeviceInventoryConstant.DEVICE_INFORMATION_COMMAND);
+            order.verify(deviceCommandService).enqueue(organizationId, deviceId,
+                    DeviceCommandRequestType.SECURITY_INFO, DeviceInventoryConstant.SECURITY_INFO_COMMAND);
+        }
+
+        /**
+         * Purpose:
+         * A command still waiting is not queued again.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A kind of command still waiting for an offline Mac is not queued again")
+        void waitingCommand_isNotQueuedAgain() {
+            // Arrange: DeviceInformation still waits, SecurityInfo does not.
+            aManagedMac();
+            when(deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndStatusIn(eq(activeEnrollment.getId()),
+                    eq(DeviceCommandRequestType.DEVICE_INFORMATION), any())).thenReturn(true);
+
+            // Act
+            int queued = service.queueInventory(organizationId, deviceId);
+
+            // Assert
+            assertThat(queued).isEqualTo(1);
+            verify(deviceCommandService, never()).enqueue(any(), any(),
+                    eq(DeviceCommandRequestType.DEVICE_INFORMATION), anyString());
+            verify(deviceCommandService).enqueue(organizationId, deviceId, DeviceCommandRequestType.SECURITY_INFO,
+                    DeviceInventoryConstant.SECURITY_INFO_COMMAND);
+        }
+
+        /**
+         * Purpose:
+         * A deleted device is skipped, not refused.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A device deleted since it was listed is skipped without an error")
+        void deviceGone_isSkipped() {
+            // Arrange
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act
+            int queued = service.queueInventory(organizationId, deviceId);
+
+            // Assert
+            assertThat(queued).isZero();
+            verify(deviceEnrollmentRepository, never()).findByDeviceIdAndOrganizationIdAndStatus(any(), any(), any());
+            verify(deviceCommandService, never()).enqueue(any(), any(), any(), anyString());
+        }
+
+        /**
+         * Purpose:
+         * A device out of management is skipped, not refused.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A device without an ACTIVE enrollment by now is skipped without an error")
+        void noActiveEnrollment_isSkipped() {
+            // Arrange
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.of(device));
+            when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId,
+                    DeviceEnrollmentStatus.ACTIVE)).thenReturn(Optional.empty());
+
+            // Act
+            int queued = service.queueInventory(organizationId, deviceId);
+
+            // Assert
+            assertThat(queued).isZero();
+            verify(deviceCommandService, never()).enqueue(any(), any(), any(), anyString());
+        }
     }
 
     /**

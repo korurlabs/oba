@@ -10,11 +10,14 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.entity.DeviceCommand;
+import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 
 /**
  * Purpose:
@@ -59,4 +62,24 @@ public interface DeviceCommandRepository
      * @return the page of commands; empty when the device has none in the organization
      */
     Page<DeviceCommand> findByDeviceIdAndOrganizationId(UUID deviceId, UUID organizationId, Pageable pageable);
+
+    /**
+     * Purpose:
+     * Tells whether an enrollment has a command of the type in one of the statuses.
+     *
+     * Bigger picture:
+     * Called with the open statuses before an inventory command is queued: a Mac that is offline keeps
+     * one waiting command of each kind instead of one more every day.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param enrollmentId the enrollment
+     * @param requestType  the kind of command
+     * @param statuses     the statuses that count
+     * @return true when the enrollment has such a command
+     */
+    boolean existsByEnrollmentIdAndRequestTypeAndStatusIn(UUID enrollmentId, DeviceCommandRequestType requestType,
+            Collection<DeviceCommandStatus> statuses);
 }

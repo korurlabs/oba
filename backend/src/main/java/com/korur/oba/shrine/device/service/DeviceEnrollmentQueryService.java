@@ -5,6 +5,8 @@ package com.korur.oba.shrine.device.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -48,4 +50,23 @@ public interface DeviceEnrollmentQueryService {
      * @return the enrollment, empty when the device has no ACTIVE one in the organization
      */
     Optional<DeviceEnrollment> findActiveEnrollment(UUID organizationId, UUID deviceId);
+
+    /**
+     * Purpose:
+     * Lists the ACTIVE enrollments of every organization that are due for their inventory commands.
+     *
+     * Bigger picture:
+     * An enrollment is due when it was not asked for DeviceInformation after the cut-off and has no
+     * DeviceInformation command still waiting, so a new enrollment is due at once and an offline Mac
+     * never takes a place in the batch. Newest enrollments come first.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param askedBefore the cut-off: a command queued after it counts as recent
+     * @param limit       the most enrollments to return
+     * @return the due enrollments
+     */
+    List<DeviceEnrollment> listDueForInventory(Instant askedBefore, int limit);
 }

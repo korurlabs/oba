@@ -20,4 +20,7 @@ public final class DeviceEnrollmentQueryServiceLogConstant {
     public static final String OPEN_ENROLLMENT_CHECKED = "Checked for an open device enrollment: found={}";
     public static final String ACTIVE_ENROLLMENT_FINDING = "Finding the active enrollment: deviceId={}";
     public static final String ACTIVE_ENROLLMENT_FOUND = "Found the active enrollment: deviceId={}, found={}";
+    public static final String DUE_INVENTORY_LISTING =
+            "Listing enrollments due for inventory: askedBefore={}, limit={}";
+    public static final String DUE_INVENTORY_LISTED = "Listed enrollments due for inventory: due={}";
 }

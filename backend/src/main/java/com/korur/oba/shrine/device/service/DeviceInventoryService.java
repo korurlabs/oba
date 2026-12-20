@@ -13,8 +13,8 @@ import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 
 /**
  * Purpose:
- * Write side of a Mac's inventory: stores what the Mac reported in its answers to the inventory
- * commands, with the time it was read.
+ * Write side of a Mac's inventory: queues the inventory commands and stores what the Mac reported in
+ * its answers, with the time it was read.
  *
  * Bigger picture:
  * Each method takes the device-row lock first and joins the caller's transaction, so an answer is
@@ -28,6 +28,26 @@ import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
  * @see com.korur.oba.shrine.device.service.impl.DeviceInventoryServiceImpl
  */
 public interface DeviceInventoryService {
+
+    /**
+     * Purpose:
+     * Queues DeviceInformation and SecurityInfo for the ACTIVE enrollment of a device of the
+     * organization, each unless one of its kind is still waiting for the Mac.
+     *
+     * Bigger picture:
+     * Takes the device-row lock before it looks at the queue, so two scheduler runs on two pods never
+     * both queue the same command. A device deleted or without an ACTIVE enrollment by then is skipped
+     * rather than refused, because the caller is a scheduler that listed it a moment earlier.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization that manages the Mac
+     * @param deviceId       the device ID
+     * @return the number of commands queued, 0 to 2
+     */
+    int queueInventory(UUID organizationId, UUID deviceId);
 
     /**
      * Purpose:
