@@ -29,6 +29,9 @@ public enum EmailTemplateType {
     DATA_EXPORT_READY("data-export-ready"),
     ACCOUNT_STATUS_CHANGED("account-status-changed"),
 
+    // Ulak devices
+    DEVICE_FILEVAULT_KEY_REVEALED("device-filevault-key-revealed"),
+
     // System
     SYSTEM_NOTIFICATION("system-notification");
 

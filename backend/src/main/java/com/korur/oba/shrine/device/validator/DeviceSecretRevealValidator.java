@@ -1,0 +1,75 @@
+package com.korur.oba.shrine.device.validator;
+
+// 1. Framework-level
+import org.springframework.stereotype.Component;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DeviceSecretRevealConstant;
+import com.korur.oba.shrine.device.constant.validator.DeviceSecretRevealValidatorLogConstant;
+import com.korur.oba.shrine.device.entity.DeviceFileVaultKey;
+import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
+import com.korur.oba.shrine.device.repository.DeviceFileVaultKeyRepository;
+
+/**
+ * Purpose:
+ * The rules of revealing a Mac's secret: the organization has reveal budget left, and the secret
+ * exists. Each refusal is logged at info before the throw and returns no secret.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@Component
+@RequiredArgsConstructor
+public class DeviceSecretRevealValidator {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceSecretRevealValidator.class);
+
+    private final DeviceFileVaultKeyRepository deviceFileVaultKeyRepository;
+    private final LoggingService loggingService;
+
+    /**
+     * Ensures the organization revealed fewer secrets in the budget window than the budget allows.
+     *
+     * @param revealsInWindow the organization's reveals of every kind in the window, counted under the
+     *                        reveal lock
+     * @throws TooManyRequestsException GEN_API_004 when the budget is spent
+     */
+    public void ensureRevealBudgetLeft(long revealsInWindow) {
+        if (revealsInWindow < DeviceSecretRevealConstant.REVEALS_PER_WINDOW) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DeviceSecretRevealValidatorLogConstant.REVEAL_BUDGET_SPENT,
+                revealsInWindow, DeviceSecretRevealConstant.REVEALS_PER_WINDOW);
+        throw new TooManyRequestsException();
+    }
+
+    /**
+     * Returns the device's current escrowed FileVault key, or refuses with 404.
+     *
+     * @param organizationId the organization of the request
+     * @param deviceId       the device ID
+     * @return the current key, still encrypted
+     * @throws NotFoundException DEV_NOT_003 when the device has no escrowed key in the organization
+     */
+    public DeviceFileVaultKey ensureFileVaultKeyEscrowed(UUID organizationId, UUID deviceId) {
+        return deviceFileVaultKeyRepository.findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId,
+                organizationId).orElseThrow(() -> {
+                    loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                            DeviceSecretRevealValidatorLogConstant.FILEVAULT_KEY_NOT_ESCROWED, deviceId);
+                    return new NotFoundException(ExceptionDomainDeviceError.NOT_FILEVAULT_KEY_FOUND);
+                });
+    }
+}
