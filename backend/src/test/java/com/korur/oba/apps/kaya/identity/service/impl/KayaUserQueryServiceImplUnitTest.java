@@ -77,55 +77,6 @@ class KayaUserQueryServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("Naming the people behind history, including people who left")
-    class GetDisplayNamesIncludingDeleted {
-
-        @Test
-        @DisplayName("A person who left keeps their name, next to a live person and without an unknown id")
-        void deletedPerson_keepsTheName() {
-            // Arrange: one person left the platform, one is still there, and one id names nobody.
-            UUID organizationId = UUID.randomUUID();
-            User deletedPerson = named("Ada", "Lovelace", "ada@example.com");
-            deletedPerson.setDeleted(true);
-            User livePerson = named("Grace", "Hopper", "grace@example.com");
-            UUID unknownId = UUID.randomUUID();
-            List<UUID> ids = List.of(deletedPerson.getId(), livePerson.getId(), unknownId);
-            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, ids))
-                    .thenReturn(List.of(deletedPerson, livePerson));
-
-            // Act
-            Map<UUID, String> names = service.getDisplayNamesIncludingDeleted(organizationId, ids);
-
-            // Assert: both people are named through the lookup of the organization that includes deleted rows.
-            assertEquals(Map.of(deletedPerson.getId(), "Ada Lovelace", livePerson.getId(), "Grace Hopper"), names);
-            verify(userQueryService).getUserEntitiesByIdsIncludingDeleted(organizationId, ids);
-            verifyNoMoreInteractions(userQueryService);
-        }
-
-        @Test
-        @DisplayName("A person without a name in the profile is named by the sign-in email")
-        void personWithoutProfileName_isNamedByEmail() {
-            // Arrange: a person imported before their first sign-in, deleted since.
-            UUID organizationId = UUID.randomUUID();
-            User imported = named(null, null, "imported@example.com");
-            imported.setDeleted(true);
-            List<UUID> ids = List.of(imported.getId());
-            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, ids)).thenReturn(List.of(imported));
-
-            // Act
-            Map<UUID, String> names = service.getDisplayNamesIncludingDeleted(organizationId, ids);
-
-            // Assert
-            assertEquals(Map.of(imported.getId(), "imported@example.com"), names);
-        }
-    }
-
-    private static User named(String firstName, String lastName, String email) {
-        UserProfile profile = UserProfile.builder().firstName(firstName).lastName(lastName).build();
-        return User.builder().id(UUID.randomUUID()).email(email).profile(profile).build();
-    }
-
-    @Nested
     @DisplayName("Telling the people from the agents among the users a list names")
     class GetKinds {
 
@@ -185,6 +136,55 @@ class KayaUserQueryServiceImplUnitTest {
             verify(organizationMemberQueryService).findStatusesByUserIds(organizationId, userIds);
         }
 
+    }
+
+    @Nested
+    @DisplayName("Naming the people behind history, including people who left")
+    class GetDisplayNamesIncludingDeleted {
+
+        @Test
+        @DisplayName("A person who left keeps their name, next to a live person and without an unknown id")
+        void deletedPerson_keepsTheName() {
+            // Arrange: one person left the platform, one is still there, and one id names nobody.
+            UUID organizationId = UUID.randomUUID();
+            User deletedPerson = named("Ada", "Lovelace", "ada@example.com");
+            deletedPerson.setDeleted(true);
+            User livePerson = named("Grace", "Hopper", "grace@example.com");
+            UUID unknownId = UUID.randomUUID();
+            List<UUID> ids = List.of(deletedPerson.getId(), livePerson.getId(), unknownId);
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, ids))
+                    .thenReturn(List.of(deletedPerson, livePerson));
+
+            // Act
+            Map<UUID, String> names = service.getDisplayNamesIncludingDeleted(organizationId, ids);
+
+            // Assert: both people are named through the lookup of the organization that includes deleted rows.
+            assertEquals(Map.of(deletedPerson.getId(), "Ada Lovelace", livePerson.getId(), "Grace Hopper"), names);
+            verify(userQueryService).getUserEntitiesByIdsIncludingDeleted(organizationId, ids);
+            verifyNoMoreInteractions(userQueryService);
+        }
+
+        @Test
+        @DisplayName("A person without a name in the profile is named by the sign-in email")
+        void personWithoutProfileName_isNamedByEmail() {
+            // Arrange: a person imported before their first sign-in, deleted since.
+            UUID organizationId = UUID.randomUUID();
+            User imported = named(null, null, "imported@example.com");
+            imported.setDeleted(true);
+            List<UUID> ids = List.of(imported.getId());
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, ids)).thenReturn(List.of(imported));
+
+            // Act
+            Map<UUID, String> names = service.getDisplayNamesIncludingDeleted(organizationId, ids);
+
+            // Assert
+            assertEquals(Map.of(imported.getId(), "imported@example.com"), names);
+        }
+    }
+
+    private static User named(String firstName, String lastName, String email) {
+        UserProfile profile = UserProfile.builder().firstName(firstName).lastName(lastName).build();
+        return User.builder().id(UUID.randomUUID()).email(email).profile(profile).build();
     }
 
     private static User aUser(UserKind kind) {
