@@ -3,6 +3,7 @@ package com.korur.oba.shrine.device.repository.integration;
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
@@ -11,7 +12,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
+import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -48,6 +51,9 @@ class DeviceEnrollmentRequestRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     private Organization organization;
     private Organization otherOrganization;
@@ -203,6 +209,58 @@ class DeviceEnrollmentRequestRepositoryIT extends ObaIntegrationTest {
 
             // Assert: nothing is found.
             assertTrue(found.isEmpty());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ending the open requests of a Mac serial once the Mac checks in, so a request cannot be used twice.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("Ending the open requests of a serial")
+    class ExpireOpenRequests {
+
+        private final Instant checkedInAt = Instant.parse("2026-12-20T09:00:00Z");
+
+        private DeviceEnrollmentRequest saveRequest(Organization owningOrganization, String serialNumber,
+                Instant usedAt) {
+            DeviceEnrollmentRequest request = aRequest(owningOrganization, aClientIdentifierHash());
+            request.setSerialNumber(serialNumber);
+            request.setExpiresAt(checkedInAt.plus(1, ChronoUnit.HOURS));
+            request.setUsedAt(usedAt);
+            return deviceEnrollmentRequestRepository.saveAndFlush(request);
+        }
+
+        @Test
+        @DisplayName("Ends the open requests of the serial in the organization only")
+        void openRequestsOfSerial_expireInOrganizationOnly() {
+            // Arrange
+            // The serial has an open and a used request here, and an open one in another organization.
+            String serialNumber = "C02" + uniqueSuffix().toUpperCase();
+            DeviceEnrollmentRequest open = saveRequest(organization, serialNumber, null);
+            DeviceEnrollmentRequest used = saveRequest(organization, serialNumber, checkedInAt);
+            DeviceEnrollmentRequest foreign = saveRequest(otherOrganization, serialNumber, null);
+
+            // Act: the open requests of the serial are ended.
+            Integer expired = transactionTemplate.execute(status -> deviceEnrollmentRequestRepository
+                    .expireOpenRequests(organization.getId(), serialNumber, checkedInAt));
+
+            // Assert: only the open request of this organization now expires at the check-in, still unused.
+            assertEquals(1, expired);
+            Timestamp openExpiry = jdbcTemplate.queryForObject(
+                    "SELECT expires_at FROM shrine.device_enrollment_requests WHERE id = ?", Timestamp.class,
+                    open.getId());
+            assertEquals(checkedInAt, openExpiry.toInstant());
+            assertEquals(checkedInAt.plus(1, ChronoUnit.HOURS),
+                    deviceEnrollmentRequestRepository.findById(used.getId()).orElseThrow().getExpiresAt());
+            assertEquals(checkedInAt.plus(1, ChronoUnit.HOURS),
+                    deviceEnrollmentRequestRepository.findById(foreign.getId()).orElseThrow().getExpiresAt());
+            assertNull(deviceEnrollmentRequestRepository.findById(open.getId()).orElseThrow().getUsedAt());
         }
     }
 }

@@ -467,6 +467,36 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
                     "SELECT status::text || '/' || deactivation_reason::text FROM shrine.device_enrollments "
                             + "WHERE id = ?", String.class, saved.getId()));
         }
+
+        /**
+         * Purpose:
+         * An enrollment that a check-out voids before it was ever promoted is written INACTIVE with the
+         * VOIDED reason and its time.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-21
+         */
+        @Test
+        @DisplayName("An INACTIVE enrollment with the VOIDED reason is written")
+        void voidedEnrollment_isWritten() {
+            // Arrange
+            // An AUTHENTICATED enrollment that a check-out ends before promotion.
+            DeviceEnrollment authenticated = anEnrollment(organization, device);
+            authenticated.setStatus(DeviceEnrollmentStatus.AUTHENTICATED);
+            DeviceEnrollment saved = deviceEnrollmentRepository.saveAndFlush(authenticated);
+            saved.setStatus(DeviceEnrollmentStatus.INACTIVE);
+            saved.setDeactivationReason(DeviceDeactivationReason.VOIDED);
+            saved.setDeactivatedAt(DEACTIVATED_AT);
+
+            // Act: the voided row is written.
+            deviceEnrollmentRepository.saveAndFlush(saved);
+
+            // Assert: the row holds the VOIDED reason.
+            assertEquals(DeviceDeactivationReason.VOIDED,
+                    deviceEnrollmentRepository.findById(saved.getId()).orElseThrow().getDeactivationReason());
+        }
     }
 
     /**
@@ -835,6 +865,62 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
                     organization.getId()));
             assertEquals(0L, count("SELECT count(*) FROM shrine.devices WHERE organization_id = ?",
                     organization.getId()));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Finding the enrollments of a device in a set of statuses, the read a check-out uses to void the
+     * enrollments that never became ACTIVE.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("Finding the enrollments of a device in a set of statuses")
+    class FindByDeviceIdAndOrganizationIdAndStatusIn {
+
+        private final List<DeviceEnrollmentStatus> unpromoted =
+                List.of(DeviceEnrollmentStatus.PENDING, DeviceEnrollmentStatus.AUTHENTICATED);
+
+        @Test
+        @DisplayName("Finds the device's enrollments in the statuses, never an ACTIVE or ended one")
+        void enrollmentsInStatuses_areFound() {
+            // Arrange
+            // The Mac has a PENDING, an AUTHENTICATED, an ACTIVE and an ended enrollment.
+            DeviceEnrollment pending = deviceEnrollmentRepository.saveAndFlush(anEnrollment(organization, device));
+            DeviceEnrollment authenticated = anEnrollment(organization, device);
+            authenticated.setStatus(DeviceEnrollmentStatus.AUTHENTICATED);
+            authenticated = deviceEnrollmentRepository.saveAndFlush(authenticated);
+            deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(organization, device));
+            deviceEnrollmentRepository.saveAndFlush(anInactiveEnrollment(organization, device));
+
+            // Act: the unpromoted enrollments of the device are looked up.
+            List<DeviceEnrollment> found = deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatusIn(
+                    device.getId(), organization.getId(), unpromoted);
+
+            // Assert: exactly the PENDING and the AUTHENTICATED one are found.
+            assertEquals(2, found.size());
+            List<UUID> foundIds = List.of(found.get(0).getId(), found.get(1).getId());
+            assertTrue(foundIds.contains(pending.getId()));
+            assertTrue(foundIds.contains(authenticated.getId()));
+        }
+
+        @Test
+        @DisplayName("Another organization finds none of the device's enrollments")
+        void enrollmentsForOtherOrganization_areNotFound() {
+            // Arrange
+            // The organization's Mac has a PENDING enrollment.
+            deviceEnrollmentRepository.saveAndFlush(anEnrollment(organization, device));
+
+            // Act: another organization looks them up.
+            List<DeviceEnrollment> found = deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatusIn(
+                    device.getId(), otherOrganization.getId(), unpromoted);
+
+            // Assert: nothing is found.
+            assertTrue(found.isEmpty());
         }
     }
 }

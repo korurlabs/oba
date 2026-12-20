@@ -170,7 +170,7 @@ class DeviceCheckInValidatorUnitTest {
 
             // Assert
             assertEquals(HttpStatus.UNAUTHORIZED, refusal.getStatusCode());
-            verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
+            verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
                     eq(DeviceCheckInValidatorLogConstant.MESSAGE_REFUSED), eq(enrollmentId),
                     eq(DeviceCheckInMessageType.TOKEN_UPDATE), eq(DeviceCheckInValidatorLogConstant.RULE_TOPIC));
         }

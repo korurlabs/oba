@@ -265,7 +265,7 @@ public class DeviceCheckInValidator {
 
     // Logs the broken rule by name only and builds the 401, whose body is the same whatever the rule.
     private UnauthorizedException refuse(UUID enrollmentId, DeviceCheckInMessageType messageType, String rule) {
-        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DeviceCheckInValidatorLogConstant.MESSAGE_REFUSED,
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, DeviceCheckInValidatorLogConstant.MESSAGE_REFUSED,
                 enrollmentId, messageType, rule);
         return new UnauthorizedException();
     }
