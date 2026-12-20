@@ -107,6 +107,25 @@ class DeviceComplianceRuleUnitTest {
         }
 
         @Test
+        @DisplayName("FileVault and the firewall off fail even when the baseline no longer enforces them")
+        void protectionsOffWithWeakenedBaseline_failFileVaultAndFirewall() {
+            // Arrange: a Mac with both protections off and a baseline that requires neither.
+            DeviceComplianceObservationInternal observation = aMac(false, false, "15.2.1", BASELINE_PROFILES);
+            DeviceBaselineEntry weakenedBaseline = new DeviceBaselineEntry(false, false, 300, 12,
+                    UPDATE_DEADLINE_DAYS, "14.0", false);
+
+            // Act: the Mac is checked against the weakened baseline.
+            List<DeviceComplianceRuleResultInternal> results = deviceRule.checkDevice(observation, weakenedBaseline,
+                    BASELINE_PROFILES, aRelease("15.2.1", TODAY), TODAY);
+
+            // Assert: both rules still fail, so a weakened baseline never certifies an unprotected Mac.
+            assertThat(outcomeOf(results, DeviceComplianceRuleKey.FILEVAULT))
+                    .isEqualTo(DeviceComplianceRuleOutcome.FAIL);
+            assertThat(outcomeOf(results, DeviceComplianceRuleKey.FIREWALL))
+                    .isEqualTo(DeviceComplianceRuleOutcome.FAIL);
+        }
+
+        @Test
         @DisplayName("A Mac that never reported its security state is unknown on FileVault and firewall, never passing")
         void securityNotReported_isUnknown() {
             // Arrange: a Mac that has not answered a security query yet.
