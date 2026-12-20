@@ -50,7 +50,7 @@ import {
 import { MachineHealthBadge } from "./machine-health-badge";
 import { agentsByUserId, cloudKeyAgent, needsAgentList } from "./machine-text";
 import { MachineUsage } from "./machine-usage";
-import { NoAccount } from "./machines-table";
+import { NoAccount, OwnerMembershipBadge } from "./machines-table";
 import { USAGE_TICK_MS } from "./usage-data";
 
 function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
@@ -278,6 +278,7 @@ export function MachineDetail({ machineId }: { machineId: string }) {
                 {t.rich("detail.cloudKeyOf", { agent: agent.name, name: () => owner })}
               </p>
             )}
+            <OwnerMembershipBadge machine={data} />
           </div>
         }
         actions={

@@ -1,6 +1,8 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
 
+import { userKindSchema } from "@oba/shared/features/users/schema";
+
 // ── Enum Schemas ───────────────────────────────────────────────────
 /**
  * Where a lesson stands. Sessions get only APPROVED lessons; a lesson an agent
@@ -112,6 +114,8 @@ export const createLessonDecisionRequestSchema = (t: LessonsTranslator) =>
 export const lessonReferenceResponseSchema = z.object({
   id: z.string(),
   name: z.string().nullish(),
+  /** For a user: a person or an agent; null for a repository or a user no longer known. */
+  userKind: userKindSchema.nullish(),
 });
 
 export const lessonSessionResponseSchema = z.object({

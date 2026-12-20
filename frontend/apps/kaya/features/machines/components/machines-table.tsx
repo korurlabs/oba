@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
+import { Badge } from "@oba/ui/sky/badge";
 import { InfoTip } from "@oba/ui/sky/info-tip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 import { AccountLink, machineHref, RelativeTime, UserLink } from "@/components/common";
@@ -12,7 +13,7 @@ import type { MachineAgent, MachineResponse } from "../schemas";
 import { MachineActions } from "./machine-actions";
 import { isStale, machineHealth } from "./machine-health";
 import { MachineHealthBadge } from "./machine-health-badge";
-import { cloudKeyAgent } from "./machine-text";
+import { cloudKeyAgent, ownerMembership } from "./machine-text";
 import { MachineUsageCompact } from "./machine-usage";
 
 /**
@@ -29,6 +30,25 @@ export function NoAccount({ lastSeenAt }: { lastSeenAt: string | null | undefine
     <span className="text-muted-foreground" title={t("noLoginHelp")}>
       {t("noLogin")}
     </span>
+  );
+}
+
+/**
+ * A marker beside the owner's name when their membership is not an active
+ * one: disabled, or no longer a member, with what that means on hover.
+ */
+export function OwnerMembershipBadge({
+  machine,
+}: {
+  machine: Pick<MachineResponse, "memberStatus">;
+}) {
+  const t = useTranslations("machines.owner");
+  const membership = ownerMembership(machine);
+  if (membership === null) return null;
+  return (
+    <Badge variant={membership === "disabled" ? "warning" : "muted"} title={t(`${membership}Hint`)}>
+      {t(membership)}
+    </Badge>
   );
 }
 
@@ -126,11 +146,14 @@ export function MachinesTable({
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 <div className="flex flex-col">
-                  <UserLink
-                    userId={machine.userId}
-                    name={agent?.name ?? machine.userDisplayName}
-                    agent={agent !== null}
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <UserLink
+                      userId={machine.userId}
+                      name={agent?.name ?? machine.userDisplayName}
+                      agent={agent !== null}
+                    />
+                    <OwnerMembershipBadge machine={machine} />
+                  </div>
                   {agent !== null && (
                     <span className="text-muted-foreground text-xs">{t("table.agent")}</span>
                   )}

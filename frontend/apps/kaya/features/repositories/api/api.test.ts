@@ -7,6 +7,10 @@ const actualClient = { ...(await import("@/lib/api/client")) };
 
 mock.module("@/lib/api/client", () => ({
   api: {
+    get: async (url: string) => {
+      calls.push({ url, body: undefined });
+      return { data: { success: true, data: null } };
+    },
     put: async (url: string, body?: unknown) => {
       calls.push({ url, body });
       return { data: { success: true, data: null } };
@@ -20,8 +24,17 @@ afterAll(() => {
 
 const repositories = await import(".");
 
+describe("one repository", () => {
+  test("is read by its id, encoded", async () => {
+    calls.length = 0;
+    await repositories.getRepository("r/1");
+    expect(calls).toEqual([{ url: "/kaya/repositories/r%2F1", body: undefined }]);
+  });
+});
+
 describe("repository packs", () => {
   test("the whole list is put with each pack's folder", async () => {
+    calls.length = 0;
     await repositories.updateRepositoryPacks("r/1", {
       packs: [
         { packId: "p-village", rootPath: null },

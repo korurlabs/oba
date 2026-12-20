@@ -215,6 +215,20 @@ describe("PlanDetail", () => {
     expect(html).toContain("Name the tests.");
   });
 
+  /** A reviewer that is an agent opens its runs; a person opens their sessions. */
+  test("an agent reviewer links to the agent's runs", () => {
+    const first = FEEDBACK[0];
+    if (first === undefined) throw new Error("the fixture holds feedback");
+    const html = render({
+      ...PLAN,
+      feedback: [
+        { ...first, reviewer: { id: "agent-1", name: "review-agent", userKind: "AGENT" } },
+      ],
+    });
+    expect(html).toContain('href="/runs?agentUserId=agent-1"');
+    expect(render(PLAN)).toContain('href="/?userId=user-bob"');
+  });
+
   test("feedback of another version is marked with it, and delivery is spelled out", () => {
     const html = render(PLAN);
     expect(html).toContain("on version 1");

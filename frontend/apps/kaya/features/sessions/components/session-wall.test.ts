@@ -20,6 +20,7 @@ const NONE: SessionFilterParams = {
   machineId: null,
   model: null,
   accountOrganizationUuid: null,
+  accountId: null,
   ended: null,
   page: 1,
 };
@@ -40,6 +41,17 @@ describe("the wall's filters", () => {
       ended: false,
     });
   });
+
+  /** The account page links to the wall with its id, which the wall sends on to the API. */
+  test("keep the Claude account in the URL and pass it to the API", () => {
+    const serialize = createSerializer(sessionFilterParams);
+    expect(serialize({ accountId: "acc-1" })).toBe("?accountId=acc-1");
+    expect(toQuery({ ...NONE, accountId: "acc-1" })).toEqual({
+      page: 1,
+      amount: 60,
+      accountId: "acc-1",
+    });
+  });
 });
 
 describe("the wall's filter categories", () => {
@@ -58,6 +70,40 @@ describe("the wall's filter categories", () => {
     expect(sessionsFiltered({ ...NONE, page: 3 })).toBe(false);
     expect(sessionsFiltered({ ...NONE, search: "fix" })).toBe(true);
     expect(sessionsFiltered({ ...NONE, ended: false })).toBe(true);
+    expect(sessionsFiltered({ ...NONE, accountId: "acc-1" })).toBe(true);
+  });
+
+  /**
+   * The account category offers every account by its email, with its Claude
+   * organization as the hint, keeps an account chosen in the URL that the list
+   * no longer holds, and sends the chosen id.
+   */
+  test("the account category offers the accounts by email and sends the id", () => {
+    const changes: Partial<SessionFilterParams>[] = [];
+    const accounts = [
+      { id: "acc-1", accountEmail: "ada@korur.com", accountOrganizationName: "Korur" },
+      { id: "acc-2", accountEmail: "bob@gmail.com", accountOrganizationName: null },
+    ] as unknown as Parameters<typeof sessionFilterCategories>[7];
+    const account = sessionFilterCategories(
+      t,
+      tPlan,
+      { ...NONE, accountId: "acc-gone" },
+      (change) => changes.push(change),
+      options,
+      [],
+      true,
+      accounts
+    ).find((category) => category.key === "accountId");
+    if (account?.mode !== "single") throw new Error("account is a single select");
+    expect(account.label).toBe("Claude account");
+    expect(account.options).toEqual([
+      { value: "acc-1", label: "ada@korur.com", hint: "Korur" },
+      { value: "acc-2", label: "bob@gmail.com", hint: undefined },
+      { value: "acc-gone", label: "acc-gone" },
+    ]);
+    expect(account.value).toBe("acc-gone");
+    account.onChange("acc-1");
+    expect(changes).toEqual([{ accountId: "acc-1" }]);
   });
 
   /** Choosing a user narrows the machine choices and clears a machine of another user. */
@@ -144,6 +190,7 @@ describe("the wall's filter categories", () => {
         "machineId",
         "model",
         "accountOrganizationUuid",
+        "accountId",
         "ended",
       ]);
     });

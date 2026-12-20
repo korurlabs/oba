@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { MachineLink, PackLink, RelativeTime, SessionLink, UserLink } from "@/components/common";
 import { useLessons } from "@/features/lessons/hooks/use-lessons";
 import type { LessonListResponse } from "@/features/lessons/schemas";
+import { planUserIsAgent } from "@/features/plans/components/plan-data";
 import { PlanReviewBadge } from "@/features/plans/components/plan-review-badge";
 import { usePlans } from "@/features/plans/hooks/use-plans";
 import type { PlanListResponse } from "@/features/plans/schemas";
@@ -28,11 +29,12 @@ import { releaseHref } from "@/features/scope/components/scope-data";
 import type { RepositoryPackEntryResponse } from "@/features/scope/schemas";
 import { useSessions } from "@/features/sessions/hooks/use-sessions";
 import type { SessionListResponse } from "@/features/sessions/schemas";
+import { ERROR_CODES, KayaApiError } from "@/lib/api/errors";
 import { describeError } from "@/lib/api/error-text";
 import { useIdentity } from "@/lib/identity/identity-context";
 import { useNow } from "@/lib/use-now";
 
-import { useAllRepositories } from "../hooks/use-repositories";
+import { useRepository } from "../hooks/use-repositories";
 import { useRepositoryPackChoice } from "../hooks/use-repository-packs";
 import type { RepositoryListResponse } from "../schemas";
 import { EditRepositoryDialog } from "./repositories-page";
@@ -260,7 +262,11 @@ function RecentSessions({ repositoryId, now }: { repositoryId: string; now: numb
                 />
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                <UserLink userId={session.userId} name={session.userDisplayName} />
+                <UserLink
+                  userId={session.userId}
+                  name={session.userDisplayName}
+                  agent={session.userKind === "AGENT"}
+                />
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 <MachineLink machineId={session.machineId} name={session.machineName} />
@@ -323,7 +329,7 @@ function RepositoryPlans({ repositoryId, now }: { repositoryId: string; now: num
             </div>
             <span className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
               <span>{tPlans(`kind.${plan.kind}`)}</span>
-              <UserLink userId={plan.user.id} name={plan.user.name} />
+              <UserLink userId={plan.user.id} name={plan.user.name} agent={planUserIsAgent(plan)} />
               <RelativeTime value={plan.lastChangedAt} now={now} />
             </span>
           </li>
@@ -378,7 +384,11 @@ function RepositoryLessons({ repositoryId, now }: { repositoryId: string; now: n
               {lesson.title}
             </Link>
             <span className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
-              <UserLink userId={lesson.user.id} name={lesson.user.name} />
+              <UserLink
+                userId={lesson.user.id}
+                name={lesson.user.name}
+                agent={lesson.user.userKind === "AGENT"}
+              />
               <RelativeTime value={lesson.updatedAt} now={now} />
             </span>
           </li>
@@ -406,27 +416,32 @@ export function RepositoryDetail({ repositoryId }: { repositoryId: string }) {
   const t = useTranslations("repositories");
   const tApi = useTranslations("apiErrors");
   const { can } = useIdentity();
-  const repositories = useAllRepositories();
+  const read = useRepository(repositoryId);
   const now = useNow(AGE_TICK_MS);
-  const list = repositories.data?.data ?? null;
+  const repository = read.data?.data ?? null;
 
-  // The server reads no single repository, so the page finds it in the organization's list.
-  if (repositories.error !== null && list === null) {
+  if (read.error !== null && repository === null) {
+    if (
+      read.error instanceof KayaApiError &&
+      read.error.status === 404 &&
+      read.error.code === ERROR_CODES.NOT_FOUND
+    ) {
+      return (
+        <EmptyState
+          title={t("detail.notFoundTitle")}
+          description={t("detail.notFoundDescription")}
+        />
+      );
+    }
     return (
       <LoadError
         title={t("detail.loadFailed")}
-        message={describeError(tApi, repositories.error)}
-        onRetry={() => void repositories.refetch()}
+        message={describeError(tApi, read.error)}
+        onRetry={() => void read.refetch()}
       />
     );
   }
-  if (list === null) return <TableLoading label={t("detail.loading")} />;
-  const repository = list.find((row: RepositoryListResponse) => row.id === repositoryId);
-  if (repository === undefined) {
-    return (
-      <EmptyState title={t("detail.notFoundTitle")} description={t("detail.notFoundDescription")} />
-    );
-  }
+  if (repository === null) return <TableLoading label={t("detail.loading")} />;
 
   return (
     <div className="flex flex-col gap-6">

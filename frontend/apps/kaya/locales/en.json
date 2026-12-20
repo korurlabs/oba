@@ -376,6 +376,12 @@
       "version": "Claude Code {version}",
       "agent": "Agent"
     },
+    "owner": {
+      "disabled": "Disabled",
+      "disabledHint": "An admin disabled this user's membership, so they no longer have access to the organization.",
+      "formerMember": "No longer a member",
+      "formerMemberHint": "This user is no longer a member of the organization."
+    },
     "usage": {
       "fiveHour": "5-hour",
       "fiveHourShort": "5h",
@@ -581,6 +587,7 @@
       "currentUsage": "Claude limits used",
       "reportedBy": "Reported by <machine>{name}</machine>",
       "organizationSessions": "Sessions of this Claude organization",
+      "sessions": "Sessions on this account",
       "machinesLoadFailed": "Could not load the machines",
       "machinesLoading": "Loading machines",
       "machinesTitle": "Machines on this account",
@@ -1077,7 +1084,7 @@
   "sessions": {
     "untitled": "Untitled session",
     "identity": {
-      "belongsTo": "Git email belongs to {user}",
+      "belongsTo": "Git email belongs to <user></user>",
       "hint": "This session reported a git email that belongs to another member. Check who ran it.",
       "detail": "This session reported the git email {email}, which belongs to <user></user>. Check who ran it.",
       "detailNoEmail": "This session reported a git email that belongs to <user></user>. Check who ran it."
@@ -1107,6 +1114,7 @@
       "searchPlaceholder": "Title, branch or ticket key",
       "optionsFailed": "The user, machine, model and subscription lists could not be loaded: {reason}",
       "repositoriesFailed": "The repository list could not be loaded: {reason}",
+      "accountsFailed": "The Claude account list could not be loaded: {reason}",
       "loadFailed": "Could not load the sessions",
       "emptyTitle": "No sessions yet",
       "emptyDescription": "Sessions appear here once a machine of your organization records one.",
@@ -1124,6 +1132,7 @@
       "machine": "Machine",
       "model": "Model",
       "subscription": "Subscription",
+      "account": "Claude account",
       "status": "Status",
       "notEnded": "Not ended",
       "ended": "Ended",

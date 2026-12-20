@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { MessagesSquare } from "lucide-react";
 
+import { Button } from "@oba/ui/sky/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@oba/ui/sky/card";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { machineHref, RelativeTime, UserLink } from "@/components/common";
+import { accountSessionsHref, machineHref, RelativeTime, UserLink } from "@/components/common";
 import { MachinesTable } from "@/features/machines/components";
 import { USAGE_TICK_MS } from "@/features/machines/components/usage-data";
 import { useMachines } from "@/features/machines/hooks/use-machines";
@@ -62,7 +64,12 @@ function UsersCard({ users, now }: { users: readonly AccountUser[]; now: number 
           <ul className="divide-y">
             {users.map((user: AccountUser) => (
               <li key={user.userId} className="flex min-w-0 flex-col py-2 text-sm">
-                <UserLink userId={user.userId} name={user.displayName} className="break-all" />
+                <UserLink
+                  userId={user.userId}
+                  name={user.displayName}
+                  agent={user.userKind === "AGENT"}
+                  className="break-all"
+                />
                 <span className="text-muted-foreground text-xs">
                   {t("detail.lastUsed", {
                     age: ageText(tTime, user.lastSeenAt, now).toLowerCase(),
@@ -181,6 +188,14 @@ export function AccountDetail({ accountId }: { accountId: string }) {
       <PageHeading
         title={data.accountEmail}
         back={{ href: "/accounts", label: t("page.title") }}
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link href={accountSessionsHref(data.id)}>
+              <MessagesSquare aria-hidden />
+              {t("detail.sessions")}
+            </Link>
+          </Button>
+        }
         description={
           <div className="text-muted-foreground flex flex-wrap items-center gap-2">
             <span className="text-foreground">

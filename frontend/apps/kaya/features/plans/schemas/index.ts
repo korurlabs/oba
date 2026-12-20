@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { userKindSchema } from "@oba/shared/features/users/schema";
+
 // ── Enum Schemas ───────────────────────────────────────────────────
 /** AGENT is the plan the agent runs of one Kazan ticket propose; an admin or owner decides it. */
 export const PlanKindSchema = z.enum(["SPEC", "SESSION", "AGENT"]);
@@ -112,6 +114,8 @@ export const createPlanFeedbackRequestSchema = (
 export const planReferenceResponseSchema = z.object({
   id: z.string(),
   name: z.string().nullish(),
+  /** For a user or reviewer: a person or an agent; null for a repository, a pack or a user no longer known. */
+  userKind: userKindSchema.nullish(),
 });
 
 export const planListResponseSchema = z.object({

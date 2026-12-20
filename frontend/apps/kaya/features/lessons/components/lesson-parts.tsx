@@ -36,7 +36,10 @@ export function LessonRepository({
   );
 }
 
-/** A member of a lesson, the author or decider, linked to their sessions; one who left reads as a former member. */
+/**
+ * A user of a lesson, the author, decider or evidence sender, linked to their
+ * sessions, or an agent to its runs; one who left reads as a former member.
+ */
 export function LessonUser({
   user,
   className,
@@ -49,6 +52,7 @@ export function LessonUser({
     <UserLink
       userId={user.id}
       name={user.name?.trim() || t("formerMember")}
+      agent={user.userKind === "AGENT"}
       className={className}
     />
   );

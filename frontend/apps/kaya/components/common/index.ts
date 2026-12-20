@@ -1,6 +1,7 @@
 export {
   AccountLink,
   accountHref,
+  accountSessionsHref,
   agentRunsHref,
   MachineLink,
   machineHref,

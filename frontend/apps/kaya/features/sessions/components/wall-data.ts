@@ -26,9 +26,9 @@ export const IDLE_AFTER_MS = 30 * 60_000;
 export type SessionState = "running" | "waiting" | "idle" | "ended";
 
 /**
- * The session's state at `now`. Waiting comes from the session's events, which
- * only its own page reads, so the wall passes nothing for it. A session that
- * waits for a reply stays waiting while silent: the reply is still owed.
+ * The session's state at `now`. Waiting comes from the list's `waiting` on the
+ * wall and from the session's events on its own page. A session that waits for
+ * a reply stays waiting while silent: the reply is still owed.
  */
 export function sessionState(
   session: Pick<SessionListResponse, "ended" | "lastEventAt" | "createdAt">,

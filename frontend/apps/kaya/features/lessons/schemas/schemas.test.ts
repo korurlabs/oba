@@ -228,6 +228,24 @@ describe("lesson responses", () => {
     ).toBe(false);
   });
 
+  /**
+   * The author, decider and evidence sender name whether each is a person or
+   * an agent; a repository or a user no longer known has no kind.
+   */
+  test("user references name their kind; a repository reference has none", () => {
+    const detail: LessonDetailResponse = {
+      ...ROW,
+      repository: { id: "r-1", name: "village", userKind: null },
+      user: { id: "u-1", name: "Builder", userKind: "AGENT" },
+      decidedBy: { id: "u-2", name: "Grace", userKind: "HUMAN" },
+      evidence: [{ ...EVIDENCE, user: { id: "u-3", name: null, userKind: null } }],
+    };
+    expect(lessonDetailResponseSchema.parse(detail)).toEqual(detail);
+    expect(
+      lessonListResponseSchema.safeParse({ ...ROW, user: { id: "u-1", userKind: "ROBOT" } }).success
+    ).toBe(false);
+  });
+
   test("the filters hold repositories and users", () => {
     const filters = {
       repositories: [{ id: "r-1", name: "village" }],

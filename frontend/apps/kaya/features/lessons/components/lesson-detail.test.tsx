@@ -233,6 +233,18 @@ describe("LessonDetail", () => {
     expect(html).toContain('href="/?userId=u-1">Ada</a>');
   });
 
+  /** An agent that wrote or decided a lesson opens its runs, as everywhere an agent is named. */
+  test("an agent author and decider link to the agent's runs", () => {
+    const html = render({
+      ...LESSON,
+      user: { id: "agent-1", name: "build-agent", userKind: "AGENT" },
+      decidedBy: { id: "agent-2", name: "review-agent", userKind: "AGENT" },
+    });
+    expect(html).toContain('href="/runs?agentUserId=agent-1">build-agent</a>');
+    expect(html).toContain('href="/runs?agentUserId=agent-2">review-agent</a>');
+    expect(html).not.toContain('href="/?userId=agent-1"');
+  });
+
   /** A member who left reads as a former member, never as an id fragment. */
   test("an author who left reads as a former member", () => {
     const html = render({ ...LESSON, user: { id: "abcdef123456", name: null } });

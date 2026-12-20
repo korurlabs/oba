@@ -18,7 +18,7 @@ import { useNow } from "@/lib/use-now";
 import { usePlanFilterParams, type PlanFilterParams } from "../hooks/use-plan-filter-params";
 import { usePlanFilters, usePlans } from "../hooks/use-plans";
 import { PLAN_LIMITS, type PlanListResponse } from "../schemas";
-import { emptyPlansText, hasActiveFilter, toPlanQuery } from "./plan-data";
+import { emptyPlansText, hasActiveFilter, planUserIsAgent, toPlanQuery } from "./plan-data";
 import { NO_PLAN_FILTERS, planFilterCategories } from "./plan-filters";
 import { PlanPack } from "./plan-pack";
 import { PlanReviewBadge } from "./plan-review-badge";
@@ -87,7 +87,7 @@ export function PlanRows({ plans, now }: PlanRowsProps) {
                 <UserLink
                   userId={plan.user.id}
                   name={plan.user.name}
-                  agent={plan.kind === "AGENT"}
+                  agent={planUserIsAgent(plan)}
                 />
               </TableCell>
               <TableCell>

@@ -40,6 +40,7 @@ import {
   sessionTitleOf,
   versionLabel,
 } from "./plan-detail-data";
+import { planUserIsAgent } from "./plan-data";
 import { PlanDocument } from "./plan-document";
 import { PlanFeedbackForm } from "./plan-feedback-form";
 import { PlanPack } from "./plan-pack";
@@ -167,7 +168,12 @@ export function PlanFeedbackList({
       {[...feedback].reverse().map((item: PlanFeedbackResponse) => (
         <li key={item.id} className="flex flex-col gap-1.5 rounded-md border p-3">
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <UserLink userId={item.reviewer.id} name={item.reviewer.name} className="font-medium" />
+            <UserLink
+              userId={item.reviewer.id}
+              name={item.reviewer.name}
+              agent={item.reviewer.userKind === "AGENT"}
+              className="font-medium"
+            />
             <span>{t(`feedbackList.decision.${item.decision}`)}</span>
             {item.versionNumber !== shownVersion && (
               <Badge variant="muted">
@@ -400,7 +406,7 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
                 <UserLink
                   userId={plan.user.id}
                   name={plan.user.name}
-                  agent={plan.kind === "AGENT"}
+                  agent={planUserIsAgent(plan)}
                 />
               </Meta>
               {plan.kind === "AGENT" ? (

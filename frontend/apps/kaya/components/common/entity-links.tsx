@@ -12,6 +12,11 @@ export function personSessionsHref(userId: string): string {
   return `/?userId=${encodeURIComponent(userId)}`;
 }
 
+/** The sessions wall filtered on the sessions that ran under one Claude account. */
+export function accountSessionsHref(accountId: string): string {
+  return `/?accountId=${encodeURIComponent(accountId)}`;
+}
+
 /** The runs list filtered on one agent's runs. */
 export function agentRunsHref(userId: string): string {
   return `/runs?agentUserId=${encodeURIComponent(userId)}`;

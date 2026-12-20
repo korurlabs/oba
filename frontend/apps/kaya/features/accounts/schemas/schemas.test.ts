@@ -77,6 +77,24 @@ describe("accountListResponseSchema", () => {
     expect(parsed.usage.state).toBe("NO_SNAPSHOT");
   });
 
+  test("reads whether each user is a person or an agent, and an API that leaves it out", () => {
+    const parsed = accountListResponseSchema.parse({
+      ...ACCOUNT,
+      users: [
+        { userId: "user-1", displayName: "Ada", userKind: "HUMAN", source: "RECORDER" },
+        { userId: "agent-1", displayName: "Builder", userKind: "AGENT", source: "RECORDER" },
+      ],
+    });
+    expect(parsed.users.map((user) => user.userKind)).toEqual(["HUMAN", "AGENT"]);
+    expect(accountListResponseSchema.parse(ACCOUNT).users[0]?.userKind).toBeUndefined();
+    expect(
+      accountListResponseSchema.safeParse({
+        ...ACCOUNT,
+        users: [{ userId: "u", displayName: "U", userKind: "ROBOT", source: "RECORDER" }],
+      }).success
+    ).toBe(false);
+  });
+
   test("an account may have no user and no optional field", () => {
     const minimal = {
       id: "acc-2",

@@ -8,6 +8,7 @@ import {
   cloudKeyAgentOptions,
   machinePermissions,
   needsAgentList,
+  ownerMembership,
 } from "./machine-text";
 
 const TOKEN = { id: "t", tokenPrefix: "kyt_abcdefgh", createdAt: "x", expiresAt: "y" };
@@ -44,6 +45,21 @@ describe("machinePermissions", () => {
     expect(
       machinePermissions({ userId: "me", status: "ACTIVE", token: null }, "me", false).revoke
     ).toBe(false);
+  });
+});
+
+describe("ownerMembership", () => {
+  /** An active member needs no marker; a disabled one and a former one each get theirs. */
+  test("marks a disabled member and one who is no longer a member", () => {
+    expect(ownerMembership({ memberStatus: "ACTIVE" })).toBeNull();
+    expect(ownerMembership({ memberStatus: "DISABLED" })).toBe("disabled");
+    expect(ownerMembership({ memberStatus: null })).toBe("formerMember");
+  });
+
+  /** An API that predates the field says nothing about the owner, so no one is marked. */
+  test("an answer without the membership status marks no one", () => {
+    expect(ownerMembership({})).toBeNull();
+    expect(ownerMembership({ memberStatus: undefined })).toBeNull();
   });
 });
 

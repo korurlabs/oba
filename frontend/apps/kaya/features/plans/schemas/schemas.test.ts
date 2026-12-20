@@ -112,6 +112,25 @@ describe("responses as built", () => {
     expect(row.pack).toBeNull();
   });
 
+  /**
+   * A user or reviewer names whether it is a person or an agent; a repository
+   * or pack reference leaves the kind out, and an unknown kind is refused.
+   */
+  test("a user reference names its kind; a repository reference has none", () => {
+    const row = planListResponseSchema.parse({
+      ...LIST_ROW,
+      repository: { id: "r-1", name: "village", userKind: null },
+      user: { id: "a-1", name: "Builder", userKind: "AGENT" },
+    });
+    expect(row.user.userKind).toBe("AGENT");
+    expect(row.repository.userKind).toBeNull();
+    expect(planListResponseSchema.parse(LIST_ROW).user.userKind).toBeUndefined();
+    expect(
+      planListResponseSchema.safeParse({ ...LIST_ROW, user: { id: "a-1", userKind: "ROBOT" } })
+        .success
+    ).toBe(false);
+  });
+
   test("a reference whose name is no longer known", () => {
     expect(
       planListResponseSchema.parse({ ...LIST_ROW, user: { id: "a-1", name: null } }).user.name

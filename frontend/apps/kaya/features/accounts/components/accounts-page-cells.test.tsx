@@ -50,6 +50,20 @@ describe("the accounts list cells", () => {
     expect(html).toContain('href="/?userId=u-2"');
   });
 
+  /** An agent on the account opens its runs, as everywhere else an agent is named. */
+  test("links an agent to its runs and a person to their sessions", () => {
+    const html = markup(
+      <AccountUsers
+        users={[
+          { userId: "u-1", displayName: "Ada", userKind: "HUMAN", source: "RECORDER" },
+          { userId: "a-1", displayName: "Builder", userKind: "AGENT", source: "RECORDER" },
+        ]}
+      />
+    );
+    expect(html).toContain('href="/?userId=u-1"');
+    expect(html).toContain('href="/runs?agentUserId=a-1"');
+  });
+
   /** "2 / 3" read as "2 of 3 allowed"; the count now says which machines are retired. */
   test("counts active machines and names the retired ones apart", () => {
     expect(markup(<MachineCount account={account()} />)).toContain("2 active");
