@@ -65,18 +65,65 @@ class UlakMdmControllerUnitTest {
     @DisplayName("checkIn")
     class CheckIn {
 
-        @Test
-        @DisplayName("A readable message is handled for the signer and answered 200 with an empty body")
-        void handledMessage_returnsEmptyOk() {
-            DeviceCheckInMessage message = new DeviceCheckInMessage(DeviceCheckInMessageType.CHECK_OUT, null, null,
-                    null, null, null, null, null, null, null, false, false);
+        private DeviceCheckInMessage readsAs(DeviceCheckInMessageType messageType) {
+            DeviceCheckInMessage message = new DeviceCheckInMessage(messageType, null, null, null, null, null, null,
+                    null, null, null, false, false);
             when(appleMdmPlistHelper.readCheckIn(BODY)).thenReturn(message);
+            return message;
+        }
 
+        @Test
+        @DisplayName("A CheckOut is handled for the signer and answered 200 with an empty body")
+        void checkOut_returnsEmptyOk() {
+            // Arrange
+            DeviceCheckInMessage message = readsAs(DeviceCheckInMessageType.CHECK_OUT);
+
+            // Act
             ResponseEntity<Void> response = controller.checkIn(PRINCIPAL, BODY);
 
+            // Assert
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertNull(response.getBody());
-            verify(deviceCheckInService).checkIn(PRINCIPAL, message);
+            verify(deviceCheckInService).checkOut(PRINCIPAL, message);
+        }
+
+        @Test
+        @DisplayName("An Authenticate goes to the Authenticate transition")
+        void authenticate_appliesAuthenticate() {
+            // Arrange
+            DeviceCheckInMessage message = readsAs(DeviceCheckInMessageType.AUTHENTICATE);
+
+            // Act
+            controller.checkIn(PRINCIPAL, BODY);
+
+            // Assert
+            verify(deviceCheckInService).authenticate(PRINCIPAL, message);
+        }
+
+        @Test
+        @DisplayName("A UserAuthenticate goes to the Authenticate transition, which refuses a user channel")
+        void userAuthenticate_appliesAuthenticate() {
+            // Arrange
+            DeviceCheckInMessage message = readsAs(DeviceCheckInMessageType.USER_AUTHENTICATE);
+
+            // Act
+            controller.checkIn(PRINCIPAL, BODY);
+
+            // Assert
+            verify(deviceCheckInService).authenticate(PRINCIPAL, message);
+        }
+
+        @Test
+        @DisplayName("A TokenUpdate goes to the TokenUpdate transition")
+        void tokenUpdate_appliesTokenUpdate() {
+            // Arrange
+            DeviceCheckInMessage message = readsAs(DeviceCheckInMessageType.TOKEN_UPDATE);
+
+            // Act
+            controller.checkIn(PRINCIPAL, BODY);
+
+            // Assert
+            verify(deviceCheckInService).updateToken(PRINCIPAL, message);
         }
 
         @Test

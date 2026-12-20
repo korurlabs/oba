@@ -81,11 +81,23 @@ public class UlakMdmController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, UlakMdmControllerLogConstant.CHECK_IN_REQUEST,
                 principal.enrollmentId(), body.length);
 
+        // Read the message from the plist body; an unreadable one is refused before the device domain runs.
         DeviceCheckInMessage message = appleMdmPlistHelper.readCheckIn(body);
-        deviceCheckInService.checkIn(principal, message);
+        // Each message moves the enrollment in its own transaction.
+        applyCheckIn(principal, message);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, UlakMdmControllerLogConstant.CHECK_IN_COMPLETED,
                 principal.enrollmentId(), message.messageType());
         return ResponseEntity.ok().build();
+    }
+
+    // Hands the message to the transition of its type.
+    private void applyCheckIn(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
+        switch (message.messageType()) {
+            // UserAuthenticate is the Authenticate of a user channel, which the first step refuses with 410.
+            case AUTHENTICATE, USER_AUTHENTICATE -> deviceCheckInService.authenticate(principal, message);
+            case TOKEN_UPDATE -> deviceCheckInService.updateToken(principal, message);
+            case CHECK_OUT -> deviceCheckInService.checkOut(principal, message);
+        }
     }
 }
