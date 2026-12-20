@@ -32,6 +32,8 @@ public final class DeviceRenewalConstant {
     public static final String INCIDENT_SYSTEM = "ulak";
     // One open ticket per Mac: the reporter opens nothing while a ticket with the same key is open.
     public static final String INCIDENT_KEY_PREFIX = "ulak-cert-expiry:";
+    // Matches kaizen.tickets.incident_key. A serial may be 64 characters, so prefix plus serial can exceed it.
+    public static final int INCIDENT_KEY_MAX_LENGTH = 64;
     public static final String TITLE_PREFIX = "Mac ";
     public static final String TITLE_ENDS_ON = ": management identity ends on ";
     public static final String DESCRIPTION_INTRO = "The management identity certificate of this Mac ends soon and no "

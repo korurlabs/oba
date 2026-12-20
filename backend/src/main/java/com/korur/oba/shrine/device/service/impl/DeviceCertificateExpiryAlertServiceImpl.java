@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.codec.digest.DigestUtils;
 
 // 3. Java SDK
 import java.time.LocalDate;
@@ -59,7 +60,7 @@ public class DeviceCertificateExpiryAlertServiceImpl implements DeviceCertificat
 
     private static IncidentReport buildIncidentReport(DeviceEnrollment ending) {
         String serialNumber = ending.getAttestedSerialNumber();
-        String key = DeviceRenewalConstant.INCIDENT_KEY_PREFIX + serialNumber;
+        String key = buildIncidentKey(serialNumber);
         String title = DeviceRenewalConstant.TITLE_PREFIX + serialNumber + DeviceRenewalConstant.TITLE_ENDS_ON
                 + LocalDate.ofInstant(ending.getIdentityCertificateNotAfter(), ZoneOffset.UTC);
         String description = DeviceRenewalConstant.DESCRIPTION_INTRO
@@ -75,5 +76,18 @@ public class DeviceCertificateExpiryAlertServiceImpl implements DeviceCertificat
             cutTitle = cutTitle.substring(0, AlertIncidentConstant.TITLE_MAX_LENGTH);
         }
         return new IncidentReport(key, cutTitle, description);
+    }
+
+    private static String buildIncidentKey(String serialNumber) {
+        String key = DeviceRenewalConstant.INCIDENT_KEY_PREFIX + serialNumber;
+        if (key.length() <= DeviceRenewalConstant.INCIDENT_KEY_MAX_LENGTH) {
+            return key;
+        }
+        // A serial too long for the key column is replaced by the start of its SHA-256: the key stays the same
+        // for the same Mac, so one open ticket per Mac still holds, and two Macs share a key only on a collision
+        // of 188 bits. Real Apple serials are 10 to 12 characters and keep the readable key.
+        int hashLength = DeviceRenewalConstant.INCIDENT_KEY_MAX_LENGTH
+                - DeviceRenewalConstant.INCIDENT_KEY_PREFIX.length();
+        return DeviceRenewalConstant.INCIDENT_KEY_PREFIX + DigestUtils.sha256Hex(serialNumber).substring(0, hashLength);
     }
 }

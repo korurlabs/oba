@@ -13,8 +13,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+// 2. Third-party
+import org.apache.commons.codec.digest.DigestUtils;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -50,8 +54,12 @@ class DeviceCertificateExpiryAlertServiceImplUnitTest {
     }
 
     private DeviceEnrollment anEndingEnrollment() {
+        return anEndingEnrollment(SERIAL);
+    }
+
+    private DeviceEnrollment anEndingEnrollment(String serialNumber) {
         return DeviceEnrollment.builder().id(UUID.randomUUID()).organizationId(organizationId)
-                .deviceId(UUID.randomUUID()).status(DeviceEnrollmentStatus.ACTIVE).attestedSerialNumber(SERIAL)
+                .deviceId(UUID.randomUUID()).status(DeviceEnrollmentStatus.ACTIVE).attestedSerialNumber(serialNumber)
                 .identityCertificateNotAfter(Instant.parse("2027-01-02T10:00:00Z")).build();
     }
 
@@ -77,6 +85,44 @@ class DeviceCertificateExpiryAlertServiceImplUnitTest {
             assertThat(report.getValue().title()).isEqualTo("Mac " + SERIAL + ": management identity ends on 2027-01-02");
             assertThat(report.getValue().description()).contains("Serial number: " + SERIAL)
                     .contains("Certificate ends at: 2027-01-02T10:00:00Z");
+        }
+
+        @Test
+        @DisplayName("A 64-character serial gets a key of the prefix and the start of the serial's SHA-256, within 64 characters")
+        void longSerial_keyFitsColumn() {
+            // Arrange: a serial of the longest length a device row allows.
+            String longSerial = "S".repeat(64);
+            when(obaIncidentReporter.report(eq(organizationId), eq("ulak"), any(IncidentReport.class)))
+                    .thenReturn(IncidentOutcome.CREATED);
+
+            // Act: the ending enrollment is reported twice.
+            service.reportEndingEnrollment(anEndingEnrollment(longSerial));
+            service.reportEndingEnrollment(anEndingEnrollment(longSerial));
+
+            // Assert: both keys are equal, fit the column and carry the hash; the text keeps the full serial.
+            ArgumentCaptor<IncidentReport> report = ArgumentCaptor.forClass(IncidentReport.class);
+            verify(obaIncidentReporter, times(2)).report(eq(organizationId), eq("ulak"), report.capture());
+            String expectedKey = "ulak-cert-expiry:" + DigestUtils.sha256Hex(longSerial).substring(0, 47);
+            assertThat(report.getAllValues()).extracting(IncidentReport::key).containsOnly(expectedKey);
+            assertThat(expectedKey).hasSize(64);
+            assertThat(report.getValue().description()).contains("Serial number: " + longSerial);
+        }
+
+        @Test
+        @DisplayName("A 47-character serial, the longest that fits, keeps the readable key")
+        void longestFittingSerial_keepsReadableKey() {
+            // Arrange: a serial that fills the key column exactly.
+            String fittingSerial = "F".repeat(47);
+            when(obaIncidentReporter.report(eq(organizationId), eq("ulak"), any(IncidentReport.class)))
+                    .thenReturn(IncidentOutcome.CREATED);
+
+            // Act: the ending enrollment is reported.
+            service.reportEndingEnrollment(anEndingEnrollment(fittingSerial));
+
+            // Assert: the key is the prefix and the serial.
+            ArgumentCaptor<IncidentReport> report = ArgumentCaptor.forClass(IncidentReport.class);
+            verify(obaIncidentReporter).report(eq(organizationId), eq("ulak"), report.capture());
+            assertThat(report.getValue().key()).isEqualTo("ulak-cert-expiry:" + fittingSerial).hasSize(64);
         }
     }
 }
