@@ -14,23 +14,33 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.abm.AbmTestData;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
+import com.korur.oba.connect.apple.fixture.AppleCredentialTestData;
+import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
+import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
+import com.korur.oba.connect.apple.helper.FileVaultRecoveryKeyDecryptor;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.connect.apple.validator.AppleConnectionValidator;
+import com.korur.oba.connect.apple.validator.AppleCredentialValidator;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 
 /**
@@ -58,6 +68,9 @@ class AppleConnectionQueryServiceImplUnitTest {
     private DeviceEnrollmentQueryService deviceEnrollmentQueryService;
 
     @Mock
+    private AESEncryptionService aesEncryptionService;
+
+    @Mock
     private LoggingService loggingService;
 
     private AppleConnectionQueryServiceImpl service;
@@ -66,8 +79,11 @@ class AppleConnectionQueryServiceImplUnitTest {
     void setUp() {
         AppleConnectionValidator validator = new AppleConnectionValidator(appleConnectionRepository,
                 deviceEnrollmentQueryService, new ApplePlatformSettings(null, null, null), loggingService);
+        AppleCredentialValidator credentialValidator = new AppleCredentialValidator(loggingService);
         service = new AppleConnectionQueryServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
-                validator, loggingService);
+                validator, new AppleCredentialHelper(credentialValidator, loggingService),
+                new FileVaultRecoveryKeyDecryptor(credentialValidator, loggingService), aesEncryptionService,
+                loggingService);
     }
 
     private AppleConnection aConnection() {
@@ -264,6 +280,48 @@ class AppleConnectionQueryServiceImplUnitTest {
 
             // Assert: both IDs, unchanged.
             assertThat(connectionIds).containsExactly(connectionId, otherConnectionId);
+        }
+    }
+
+    @Nested
+    @DisplayName("openFileVaultRecoveryKey")
+    class OpenFileVaultRecoveryKey {
+
+        private static final String RECOVERY_KEY = "plain-recovery-key-that-must-never-be-printed";
+        private static final String STORED_ESCROW_KEY = "stored-escrow-key-that-must-never-be-printed";
+
+        @Test
+        @DisplayName("A key escrowed to the organization's escrow certificate is opened with its stored pair")
+        void escrowedKey_isOpenedWithTheStoredPair() {
+            // Arrange: the connection holds an escrow pair, its key stored encrypted, and the Mac sent its key.
+            Credential escrow = AppleCredentialTestData.rsa("Ulak FileVault Escrow", Instant.now().plus(3650,
+                    ChronoUnit.DAYS));
+            AppleConnection connection = aConnection();
+            connection.setFilevaultEscrowCertificate(escrow.certificatePem());
+            connection.setFilevaultEscrowKeyEncrypted(STORED_ESCROW_KEY);
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(connection));
+            when(aesEncryptionService.decrypt(STORED_ESCROW_KEY)).thenReturn(escrow.pkcs8KeyPem());
+            String recoveryKeyCms = Base64.getEncoder().encodeToString(AbmTestData.envelope(
+                    RECOVERY_KEY.getBytes(StandardCharsets.UTF_8), escrow.certificate()));
+
+            // Act
+            String recoveryKey = service.openFileVaultRecoveryKey(organizationId, recoveryKeyCms);
+
+            // Assert
+            assertThat(recoveryKey).isEqualTo(RECOVERY_KEY);
+        }
+
+        @Test
+        @DisplayName("An organization without a connection answers 404")
+        void organizationWithoutConnection_answersNotFound() {
+            // Arrange: no connection.
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.openFileVaultRecoveryKey(organizationId, "cms"))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());
         }
     }
 }

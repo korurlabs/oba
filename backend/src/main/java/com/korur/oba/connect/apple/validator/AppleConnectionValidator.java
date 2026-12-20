@@ -105,6 +105,26 @@ public class AppleConnectionValidator {
 
     /**
      * Purpose:
+     * Ensures the organization has its one connection and returns it.
+     *
+     * Bigger picture:
+     * Device work that is not tied to a device path, such as opening an escrowed key, finds the
+     * connection through the organization of the request alone.
+     *
+     * @param organizationId organization of the request
+     * @return the organization's connection
+     * @throws NotFoundException NOT_APPLE_CONNECTION_FOUND if the organization has no connection
+     */
+    public AppleConnection ensureOrganizationConnectionExists(UUID organizationId) {
+        return appleConnectionRepository.findByOrganizationId(organizationId).orElseThrow(() -> {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AppleConnectionValidatorLogConstant.ORGANIZATION_CONNECTION_NOT_FOUND);
+            return new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND);
+        });
+    }
+
+    /**
+     * Purpose:
      * Ensures the organization has no connection yet.
      *
      * Bigger picture:

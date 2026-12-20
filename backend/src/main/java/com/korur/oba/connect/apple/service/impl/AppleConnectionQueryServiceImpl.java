@@ -8,6 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.security.PrivateKey;
+import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,11 +17,16 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.constant.AppleConnectionKeyConstant;
 import com.korur.oba.connect.apple.constant.service.AppleConnectionQueryServiceLogConstant;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
+import com.korur.oba.connect.apple.enums.AppleConnectionKeyRole;
 import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
+import com.korur.oba.connect.apple.enums.AppleCredentialSource;
+import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
+import com.korur.oba.connect.apple.helper.FileVaultRecoveryKeyDecryptor;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
@@ -27,6 +34,7 @@ import com.korur.oba.connect.apple.validator.AppleConnectionValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.service.AESEncryptionService;
 
 /**
  * Purpose:
@@ -51,6 +59,9 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
     private final AppleConnectionRepository appleConnectionRepository;
     private final AppleConnectionMapper appleConnectionMapper;
     private final AppleConnectionValidator appleConnectionValidator;
+    private final AppleCredentialHelper appleCredentialHelper;
+    private final FileVaultRecoveryKeyDecryptor fileVaultRecoveryKeyDecryptor;
+    private final AESEncryptionService aesEncryptionService;
     private final LoggingService loggingService;
 
     @Override
@@ -149,5 +160,30 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
         boolean enrollmentOpen = found.getStatus() != AppleConnectionStatus.PENDING && abmTokenValid
                 && pushCertificateValid;
         return Optional.of(new AppleDeviceConnection(found.getId(), found.getOrganizationId(), enrollmentOpen));
+    }
+
+    @Override
+    public String openFileVaultRecoveryKey(UUID organizationId, String recoveryKeyCms) {
+        // Record what was asked; the key and its CMS are never logged.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.RECOVERY_KEY_OPENING);
+        // The organization's one connection holds the escrow pair the Mac encrypted its key to.
+        AppleConnection connection = appleConnectionValidator.ensureOrganizationConnectionExists(organizationId);
+        // Read the escrow certificate as stored.
+        X509Certificate escrowCertificate = appleCredentialHelper.readCertificate(AppleCredentialSource.STORED,
+                String.format(AppleConnectionKeyConstant.CERTIFICATE_LABEL_FORMAT,
+                        AppleConnectionKeyRole.FILEVAULT_ESCROW.getLabel()),
+                connection.getFilevaultEscrowCertificate());
+        // Read the escrow private key, which is stored only encrypted.
+        PrivateKey escrowPrivateKey = appleCredentialHelper.readPrivateKey(AppleCredentialSource.STORED,
+                String.format(AppleConnectionKeyConstant.PRIVATE_KEY_LABEL_FORMAT,
+                        AppleConnectionKeyRole.FILEVAULT_ESCROW.getLabel()),
+                aesEncryptionService.decrypt(connection.getFilevaultEscrowKeyEncrypted()));
+        // Open the envelope with the pair.
+        String recoveryKey = fileVaultRecoveryKeyDecryptor.decrypt(recoveryKeyCms, escrowCertificate,
+                escrowPrivateKey);
+        // Record which connection opened it.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.RECOVERY_KEY_OPENED,
+                connection.getId());
+        return recoveryKey;
     }
 }
