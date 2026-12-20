@@ -15,7 +15,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.regex.Matcher;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
@@ -196,22 +195,51 @@ public class AgentReviewServiceImpl implements AgentReviewService {
     }
 
     /**
-     * Cuts {@link AgentReviewConstant#HOSTED_CREDIT_FOOTER} off the end of a description, keeping everything before
-     * it as it was.
+     * Cuts the hosted credit off the end of a description: the {@link AgentReviewConstant#HOSTED_CREDIT_SEPARATOR}
+     * line, {@link AgentReviewConstant#HOSTED_CREDIT_LINE} as the very last characters, and the blank lines before
+     * the separator, reading "\r\n" as one line break like "\n". Everything before stays as it was. It walks back
+     * over the description once, without a regular expression, so a description of many blank lines costs one pass
+     * and cannot exhaust the stack.
      *
      * @return the description without the credit, or null when it does not end with the credit
      */
     private String selectDescriptionWithoutHostedCredit(String description) {
-        // A pull request without a description, or one that was not read, has no credit to remove.
-        if (description == null) {
+        // A pull request without a description, or one that was not read, or one without the credit line at its very
+        // end, has no credit to remove.
+        if (description == null || !description.endsWith(AgentReviewConstant.HOSTED_CREDIT_LINE)) {
             return null;
         }
-        Matcher credit = AgentReviewConstant.HOSTED_CREDIT_FOOTER.matcher(description);
-        // Only a description that ends with the credit is changed.
-        if (!credit.find()) {
+        int separatorEnd = description.length() - AgentReviewConstant.HOSTED_CREDIT_LINE.length() - 1;
+        // The credit line must start a line of its own.
+        if (separatorEnd < 0 || description.charAt(separatorEnd) != '\n') {
             return null;
         }
-        return description.substring(0, credit.start());
+        // A "\r\n" line break counts as one, so its "\r" is not part of the separator line.
+        if (separatorEnd > 0 && description.charAt(separatorEnd - 1) == '\r') {
+            separatorEnd = separatorEnd - 1;
+        }
+        int cut = separatorEnd - AgentReviewConstant.HOSTED_CREDIT_SEPARATOR.length();
+        // The line above the credit must be exactly the separator, from the start of its line.
+        if (cut < 0 || !description.startsWith(AgentReviewConstant.HOSTED_CREDIT_SEPARATOR, cut)
+                || (cut > 0 && description.charAt(cut - 1) != '\n')) {
+            return null;
+        }
+        // Walk back one line at a time over the blank lines above the separator.
+        while (cut > 0) {
+            int lineEnd = cut - 1;
+            // A "\r\n" line break counts as one, so its "\r" is not part of the line above.
+            if (lineEnd > 0 && description.charAt(lineEnd - 1) == '\r') {
+                lineEnd = lineEnd - 1;
+            }
+            int lineStart = description.lastIndexOf('\n', lineEnd - 1) + 1;
+            // The last line of the description's own text ends the walk; it is kept, without its line break.
+            if (!description.substring(lineStart, lineEnd).isBlank()) {
+                return description.substring(0, lineEnd);
+            }
+            cut = lineStart;
+        }
+        // Only blank lines stood above the separator, so nothing of the description is left.
+        return "";
     }
 
     /**

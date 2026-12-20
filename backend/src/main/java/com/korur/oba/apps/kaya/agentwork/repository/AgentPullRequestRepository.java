@@ -205,13 +205,14 @@ public interface AgentPullRequestRepository extends JpaRepository<AgentPullReque
      * Claims the sweep's ask for the reviewer agent's review of the row's head, counted as
      * {@link #recordReviewAsk} counts it, unless the row changed since it was read: a head that moved, or
      * an ask a delivery or another instance's sweep made meanwhile, keeps its change, so one head is asked
-     * for once.
+     * for once. A verdict the reviewer agent posted on the head meanwhile also keeps the claim from passing,
+     * so a head that got its review is never asked for again.
      *
      * @param id      the row
      * @param headSha the head the sweep read and asks a review of
      * @param firedAt the moment of the last ask the sweep read, null when it read none
      * @param now     the moment of the ask
-     * @return 1 when the ask is claimed, 0 when the row changed meanwhile
+     * @return 1 when the ask is claimed, 0 when the row changed meanwhile or the head has a verdict
      */
     @Modifying
     @Query("""
@@ -221,6 +222,7 @@ public interface AgentPullRequestRepository extends JpaRepository<AgentPullReque
             WHERE p.id = :id
               AND p.headSha = :headSha
               AND (p.reviewFiredAt = :firedAt OR (:firedAt IS NULL AND p.reviewFiredAt IS NULL))
+              AND (p.reviewedHeadSha IS NULL OR p.reviewedHeadSha <> :headSha)
             """)
     int claimReviewAsk(@Param("id") UUID id,
                        @Param("headSha") String headSha,

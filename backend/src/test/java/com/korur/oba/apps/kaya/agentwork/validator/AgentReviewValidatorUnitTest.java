@@ -980,13 +980,18 @@ class AgentReviewValidatorUnitTest {
             assertThat(validator.isReviewAskDue(reviewed, reviewerAgentId, NOW)).isFalse();
         }
 
-        /** Without a reviewer agent, or for a repository off the review list, nobody is asked. */
+        /** Without a reviewer agent nobody can be asked. */
         @Test
-        @DisplayName("Without a reviewer agent or off the review list a head is not due")
-        void noReviewerOrNotListed_isNotDue() {
+        @DisplayName("Without a reviewer agent a head is not due")
+        void noReviewerAgent_isNotDue() {
             // Act and Assert: without a reviewer agent the head is not due.
             assertThat(validator.isReviewAskDue(anAgentPullRequestNeverAsked(), null, NOW)).isFalse();
+        }
 
+        /** The reviewer agent reviews only the repositories on the review list. */
+        @Test
+        @DisplayName("A head of a repository off the review list is not due")
+        void repositoryNotListed_isNotDue() {
             // Arrange: the review list names another repository.
             properties.setRepositories(List.of("korurlabs/other"));
 
@@ -1001,10 +1006,17 @@ class AgentReviewValidatorUnitTest {
 
         /** With three asks allowed, the third ask for a head is its last. */
         @Test
-        @DisplayName("The third ask for a head is the last, the second is not")
+        @DisplayName("The third ask for a head is the last")
         void thirdAsk_isTheLast() {
-            // Act and Assert: after two asks the next is the last, after one it is not.
+            // Act and Assert: after two asks for the head, the next is the last.
             assertThat(validator.isLastReviewAsk(anAgentPullRequestAsked(HEAD_SHA, 2, 31))).isTrue();
+        }
+
+        /** With three asks allowed, a head asked for once still has one ask after the next. */
+        @Test
+        @DisplayName("The second ask for a head is not the last")
+        void secondAsk_isNotTheLast() {
+            // Act and Assert: after one ask for the head, the next is not the last.
             assertThat(validator.isLastReviewAsk(anAgentPullRequestAsked(HEAD_SHA, 1, 31))).isFalse();
         }
 

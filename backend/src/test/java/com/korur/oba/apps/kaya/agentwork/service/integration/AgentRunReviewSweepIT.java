@@ -9,10 +9,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.invocation.InvocationOnMock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -59,6 +61,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
     private List<String> configuredRepositories;
     private int number;
     private UUID pullRequestId;
+    private GithubPullRequestPayload pullRequestOnGithub;
 
     @BeforeEach
     void setUpUnreviewedPullRequest() throws Exception {
@@ -85,11 +88,11 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
 
         // GitHub shows the pull request open at that head, into the default branch, from the same repository.
         doReturn(true).when(githubClient).isEnabledFor(tenant.organization().getId());
-        doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, memberLogin,
+        pullRequestOnGithub = new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, memberLogin,
                 "MEMBER", Instant.parse("2026-12-10T08:00:00Z"),
                 "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, "claude/review", "main", HEAD_SHA,
-                APPROVAL_REPOSITORY, null, "main", null, null, null)))
-                .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+                APPROVAL_REPOSITORY, null, "main", null, null, null);
+        doReturn(Optional.of(pullRequestOnGithub)).when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
 
         // Only the fires of the sweep are counted.
         awaitFireRoundsDone();
@@ -150,6 +153,27 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         // Assert: the sweep fired nothing, and the delivery's ask stays the only one.
         verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
         assertThat(asks()).isEqualTo(Map.of("review_fired_head_sha", HEAD_SHA, "review_fire_count", 1));
+    }
+
+    /** A verdict that lands after the sweep read the row and before its claim keeps the head from another ask. */
+    @Test
+    @DisplayName("A verdict posted while the sweep reads GitHub keeps the sweep from asking for that head")
+    void askForMissingReviews_verdictPostedBeforeTheClaim_asksNothing() {
+        // Arrange: the reviewer agent's verdict on the head is recorded while the sweep reads the pull request on
+        // GitHub, which is after the sweep read the row and before it claims the ask.
+        doAnswer((InvocationOnMock invocation) -> {
+            jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET reviewed_head_sha = ? WHERE id = ?", HEAD_SHA,
+                    pullRequestId);
+            return Optional.of(pullRequestOnGithub);
+        }).when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+
+        // Act: the sweep runs.
+        agentRunSweepService.askForMissingReviews();
+
+        // Assert: the sweep fired nothing, and no ask was recorded for the head.
+        verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
+        assertThat(jdbcTemplate.queryForObject("SELECT review_fire_count FROM kaya.agent_pull_requests WHERE id = ?",
+                Integer.class, pullRequestId)).isZero();
     }
 
     /** The head last asked for and how often, as the pull request's row holds them. */

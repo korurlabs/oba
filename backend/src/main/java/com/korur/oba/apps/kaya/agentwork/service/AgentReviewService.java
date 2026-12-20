@@ -94,10 +94,14 @@ public interface AgentReviewService {
      * request, and the agent cannot take the line out itself, because its own edit gets it again.
      *
      * Only a pull request an agent run opened is touched; a person's description stays theirs. The description is read
-     * first and replaced only when it ends with
-     * {@link com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant#HOSTED_CREDIT_FOOTER}; only that ending is
-     * removed. Both calls go through {@link com.korur.oba.connect.github.client.GithubReviewerClient}, because only
-     * the reviewer account may edit a description.
+     * first and replaced only when it ends with the
+     * {@link com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant#HOSTED_CREDIT_SEPARATOR} line and
+     * {@link com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant#HOSTED_CREDIT_LINE} as its very last
+     * characters; only those two lines and the blank lines before them are removed. Both calls go through
+     * {@link com.korur.oba.connect.github.client.GithubReviewerClient}, because only the reviewer account may edit a
+     * description. An edit of the description that lands between the read and the edit is overwritten, a window of
+     * under a second, which is accepted because the agent rarely edits its description and the next ask removes the
+     * credit again.
      *
      * It never throws: a failed lookup, read or edit is logged at error, and the caller asks for the review anyway,
      * because a credit left in place stays visible and the reviewer agent flags it.

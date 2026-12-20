@@ -16,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -31,6 +32,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
@@ -685,6 +687,21 @@ class AgentReviewServiceImplUnitTest {
 
             // Assert: the description went back without the credit, with its Windows line breaks.
             verify(githubReviewerClient).updatePullRequestDescription(LISTED_REPOSITORY, NUMBER, agentText);
+        }
+
+        /** A description is read in one pass, so a flood of blank lines cannot exhaust the stack or stall the ask. */
+        @Test
+        @DisplayName("A description with 100000 blank lines before the credit loses the credit within a second")
+        void manyBlankLinesBeforeTheCredit_creditRemovedQuickly() {
+            // Arrange: 100000 blank lines stand between the agent's text and the credit.
+            anAgentRunOpenedThePullRequestWith(AGENT_DESCRIPTION + "\n".repeat(100_000) + HOSTED_CREDIT);
+
+            // Act: the credit is removed before the review is asked for, within a second.
+            assertTimeout(Duration.ofSeconds(1),
+                    () -> service.removeHostedCredit(organizationId, LISTED_REPOSITORY, NUMBER));
+
+            // Assert: the description went back as the agent wrote it, without the blank lines and the credit.
+            verify(githubReviewerClient).updatePullRequestDescription(LISTED_REPOSITORY, NUMBER, AGENT_DESCRIPTION);
         }
 
         /** A description without the credit is not edited. */
