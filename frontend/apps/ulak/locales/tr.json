@@ -12,6 +12,7 @@
     "invitations": "Davetler",
     "integrations": "Entegrasyonlar",
     "azureIntegration": "Azure",
+    "appleIntegration": "Apple",
     "organizationSettings": "Organizasyon ayarları",
     "language": "Dil"
   },
@@ -193,6 +194,12 @@
         "description": "Oba aboneliklerinizi iş yükü kimlik federasyonu ile okur. Hiçbir gizli anahtar saklanmaz.",
         "connectionCount": "{count, plural, =0 {Bağlantı yok} one {# bağlantı} other {# bağlantı}}",
         "open": "Yönet"
+      },
+      "apple": {
+        "name": "Apple",
+        "description": "Mac'leriniz Apple Business ve Apple bildirim hizmeti üzerinden Ulak'a kaydolur.",
+        "notSetUp": "Kurulmadı",
+        "open": "Yönet"
       }
     },
     "azure": {
@@ -302,6 +309,46 @@
         "AZR_STA_005": "Kimlik hiçbir aboneliği okuyamıyor. Ona bir abonelikte Reader rolü verin.",
         "entraCode": "Entra kodu {code}",
         "unknown": "Kontrol {code} hatasıyla başarısız oldu."
+      }
+    },
+    "apple": {
+      "title": "Apple bağlantısı",
+      "description": "Bağlantı, Mac'lerinizin kaydolduğu anahtarları ve Apple kimlik bilgilerini tutar. Her kuruluşun bir bağlantısı vardır.",
+      "loading": "Apple bağlantısı yükleniyor",
+      "loadError": "Apple bağlantısı yüklenemedi",
+      "emptyTitle": "Henüz Apple bağlantısı yok",
+      "emptyDescription": "Anahtarlarını oluşturmak için bağlantıyı oluşturun, ardından Apple Business'a bağlayın.",
+      "create": "Bağlantı oluştur",
+      "creating": "Oluşturuluyor...",
+      "createSuccess": "Apple bağlantısı oluşturuldu",
+      "createError": "Apple bağlantısı oluşturulamadı",
+      "statusTitle": "Durum",
+      "status": "Durum",
+      "lastVerifiedAt": "Son doğrulama",
+      "lastError": "Son hata",
+      "never": "Hiç",
+      "noError": "Yok",
+      "notUploaded": "Henüz yüklenmedi",
+      "unknownError": "Kontrol {code} hatasıyla başarısız oldu.",
+      "statuses": {
+        "PENDING": "Bekliyor",
+        "CONNECTED": "Bağlı",
+        "FAILING": "Başarısız"
+      },
+      "expiries": {
+        "abmCertificateNotAfter": "Apple Business sertifikasının bitişi",
+        "abmTokenNotAfter": "Sunucu belirtecinin bitişi",
+        "apnsCertificateNotAfter": "Bildirim sertifikasının bitişi",
+        "deviceCaNotAfter": "Cihaz CA bitişi",
+        "profileSigningNotAfter": "Profil imzalama sertifikasının bitişi",
+        "filevaultEscrowNotAfter": "FileVault emanet sertifikasının bitişi"
+      },
+      "errors": {
+        "APL_NOT_001": "Bu Apple bağlantısı artık yok.",
+        "APL_STA_001": "Bu kuruluşun zaten bir Apple bağlantısı var.",
+        "APL_UPS_001": "Apple'a ulaşılamadı. Daha sonra yeniden deneyin.",
+        "APL_UPS_002": "Apple sunucu belirtecini reddetti. Apple Business'tan yeni bir belirteç indirin.",
+        "APL_UPS_003": "Apple, Oba'nın okuyamadığı bir yanıt verdi."
       }
     }
   },

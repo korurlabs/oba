@@ -55,6 +55,10 @@ export const API_ROUTES = {
     detail: (connectionId: string) => `/azure/connections/${connectionId}`,
     verify: (connectionId: string) => `/azure/connections/${connectionId}/verify`,
   },
+  appleConnections: {
+    list: "/apple/connections",
+    detail: (connectionId: string) => `/apple/connections/${connectionId}`,
+  },
   organizationKeySequences: {
     list: (orgId: string) => `/organizations/${orgId}/key-sequences`,
   },

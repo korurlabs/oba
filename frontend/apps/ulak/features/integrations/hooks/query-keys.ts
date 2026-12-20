@@ -15,3 +15,13 @@ export const AZURE_CONNECTION_KEYS = {
   detail: (orgId: string, connectionId: string) =>
     [...AZURE_CONNECTION_KEYS.organization(orgId), "detail", connectionId] as const,
 };
+
+/**
+ * Query-key factories for the Apple connection of an organization, which has
+ * at most one. Same layout as the Azure keys, for the same server prefetch.
+ */
+export const APPLE_CONNECTION_KEYS = {
+  all: ["appleConnections"] as const,
+  organization: (orgId: string) => [...APPLE_CONNECTION_KEYS.all, orgId] as const,
+  list: (orgId: string) => [...APPLE_CONNECTION_KEYS.organization(orgId), "list"] as const,
+};
