@@ -24,7 +24,7 @@ import java.time.LocalDate;
  * @param productVersion the release's macOS version such as 15.2.1
  * @param releaseDate    the day Apple published the release
  */
-public record DeviceComplianceSecurityReleaseInternal(
+public record ComplianceDeviceSecurityReleaseInternal(
 
         // The release's macOS version, such as 15.2.1.
         String productVersion,

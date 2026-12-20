@@ -15,7 +15,7 @@ package com.korur.oba.apps.kazan.compliance.enums;
  * @since 2026-12-20
  * @updated 2026-12-20
  */
-public enum DeviceComplianceRuleKey {
+public enum ComplianceDeviceRuleKey {
 
     // FileVault encrypts the disk, so a lost Mac gives away no data. Reads FDE_Enabled of the SecurityInfo inventory.
     FILEVAULT(ComplianceControlCategory.DEVICES),
@@ -47,7 +47,7 @@ public enum DeviceComplianceRuleKey {
      * @updated 2026-12-20
      * @param controlCategory the category of the controls the rule evidences
      */
-    DeviceComplianceRuleKey(ComplianceControlCategory controlCategory) {
+    ComplianceDeviceRuleKey(ComplianceControlCategory controlCategory) {
         this.controlCategory = controlCategory;
     }
 

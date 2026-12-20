@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  * @since 2026-12-20
  * @updated 2026-12-20
  */
-public final class DeviceComplianceRuleConstant {
+public final class ComplianceDeviceRuleConstant {
 
     /**
      * Purpose:
@@ -36,7 +36,7 @@ public final class DeviceComplianceRuleConstant {
      * @since 2026-12-20
      * @updated 2026-12-20
      */
-    private DeviceComplianceRuleConstant() {
+    private ComplianceDeviceRuleConstant() {
     }
 
     // A macOS version: one to three numbers of at most four digits, joined by dots.

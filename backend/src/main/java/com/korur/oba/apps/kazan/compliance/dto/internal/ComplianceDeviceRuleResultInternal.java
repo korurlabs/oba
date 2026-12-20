@@ -7,8 +7,8 @@ package com.korur.oba.apps.kazan.compliance.dto.internal;
 // 3. Java SDK
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.enums.DeviceComplianceRuleKey;
-import com.korur.oba.apps.kazan.compliance.enums.DeviceComplianceRuleOutcome;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
 
 /**
  * Purpose:
@@ -24,12 +24,12 @@ import com.korur.oba.apps.kazan.compliance.enums.DeviceComplianceRuleOutcome;
  * @param ruleKey the rule
  * @param outcome how the Mac did on it
  */
-public record DeviceComplianceRuleResultInternal(
+public record ComplianceDeviceRuleResultInternal(
 
         // The rule the Mac was checked against.
-        DeviceComplianceRuleKey ruleKey,
+        ComplianceDeviceRuleKey ruleKey,
 
         // How the Mac did on it.
-        DeviceComplianceRuleOutcome outcome
+        ComplianceDeviceRuleOutcome outcome
 ) {
 }

@@ -13,7 +13,7 @@ package com.korur.oba.apps.kazan.compliance.enums;
  * @since 2026-12-20
  * @updated 2026-12-20
  */
-public enum DeviceComplianceRuleOutcome {
+public enum ComplianceDeviceRuleOutcome {
 
     // The Mac meets the rule.
     PASS,

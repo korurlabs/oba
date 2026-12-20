@@ -11,12 +11,12 @@ import java.util.List;
 import java.util.Set;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.DeviceComplianceRuleConstant;
-import com.korur.oba.apps.kazan.compliance.dto.internal.DeviceComplianceObservationInternal;
-import com.korur.oba.apps.kazan.compliance.dto.internal.DeviceComplianceRuleResultInternal;
-import com.korur.oba.apps.kazan.compliance.dto.internal.DeviceComplianceSecurityReleaseInternal;
-import com.korur.oba.apps.kazan.compliance.enums.DeviceComplianceRuleKey;
-import com.korur.oba.apps.kazan.compliance.enums.DeviceComplianceRuleOutcome;
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceDeviceRuleConstant;
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceObservationInternal;
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceRuleResultInternal;
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceSecurityReleaseInternal;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 
 /**
@@ -26,7 +26,7 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
  *
  * Bigger picture:
  * The rules state what the device controls of the organization expect of each Mac, and each result is evidence for
- * the controls of the category its key names ({@link DeviceComplianceRuleKey#getControlCategory()}). The check
+ * the controls of the category its key names ({@link ComplianceDeviceRuleKey#getControlCategory()}). The check
  * writes no control outcome: control outcomes stay set by hand, and the results only back them with evidence. The
  * rule is pure, like the other rules of this package: the caller reads the Mac, the baseline and the latest
  * security release, and passes today's business day, so the same inputs always give the same results. The rule
@@ -40,7 +40,7 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
  * @updated 2026-12-20
  */
 @Component
-public class DeviceComplianceRule {
+public class ComplianceDeviceRule {
 
     /**
      * Purpose:
@@ -60,36 +60,36 @@ public class DeviceComplianceRule {
      * @param baselineProfileIdentifiers the identifiers of the profiles the baseline installs on every Mac
      * @param latestRelease the latest security release of the Mac's major version, or null when unknown
      * @param today         the current business day
-     * @return the results, one per rule in the order of {@link DeviceComplianceRuleKey}
+     * @return the results, one per rule in the order of {@link ComplianceDeviceRuleKey}
      */
-    public List<DeviceComplianceRuleResultInternal> checkDevice(DeviceComplianceObservationInternal observation,
+    public List<ComplianceDeviceRuleResultInternal> checkDevice(ComplianceDeviceObservationInternal observation,
                                                                 DeviceBaselineEntry baseline,
                                                                 Set<String> baselineProfileIdentifiers,
-                                                                DeviceComplianceSecurityReleaseInternal latestRelease,
+                                                                ComplianceDeviceSecurityReleaseInternal latestRelease,
                                                                 LocalDate today) {
         // FileVault must be on, whatever the baseline asks the Mac to enforce.
-        DeviceComplianceRuleOutcome fileVault = judgeSwitchedOn(observation.fileVaultEnabled());
+        ComplianceDeviceRuleOutcome fileVault = judgeSwitchedOn(observation.fileVaultEnabled());
 
         // The application firewall must be on, whatever the baseline asks the Mac to enforce.
-        DeviceComplianceRuleOutcome firewall = judgeSwitchedOn(observation.firewallEnabled());
+        ComplianceDeviceRuleOutcome firewall = judgeSwitchedOn(observation.firewallEnabled());
 
         // Whether the Mac already runs the latest security release of its major version.
         Boolean onLatestRelease = isOnLatestRelease(observation.osVersion(), latestRelease);
 
         // A Mac behind that release passes while the release is younger than the baseline's update window.
-        DeviceComplianceRuleOutcome osUpdate = judgeUpdate(onLatestRelease, latestRelease,
+        ComplianceDeviceRuleOutcome osUpdate = judgeUpdate(onLatestRelease, latestRelease,
                 baseline.updateDeadlineDays(), today);
 
         // Every baseline profile must be installed on the Mac.
-        DeviceComplianceRuleOutcome baselineProfiles = judgeBaselineProfiles(baselineProfileIdentifiers,
+        ComplianceDeviceRuleOutcome baselineProfiles = judgeBaselineProfiles(baselineProfileIdentifiers,
                 observation.installedProfileIdentifiers());
 
         // One result per rule, in the order of the rule keys.
         return List.of(
-                new DeviceComplianceRuleResultInternal(DeviceComplianceRuleKey.FILEVAULT, fileVault),
-                new DeviceComplianceRuleResultInternal(DeviceComplianceRuleKey.FIREWALL, firewall),
-                new DeviceComplianceRuleResultInternal(DeviceComplianceRuleKey.OS_UPDATE, osUpdate),
-                new DeviceComplianceRuleResultInternal(DeviceComplianceRuleKey.BASELINE_PROFILES, baselineProfiles));
+                new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.FILEVAULT, fileVault),
+                new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.FIREWALL, firewall),
+                new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.OS_UPDATE, osUpdate),
+                new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.BASELINE_PROFILES, baselineProfiles));
     }
 
     /**
@@ -106,15 +106,15 @@ public class DeviceComplianceRule {
      * @param switchedOn whether the protection is on, or null when not reported
      * @return PASS when on, FAIL when off, UNKNOWN when not reported
      */
-    private DeviceComplianceRuleOutcome judgeSwitchedOn(Boolean switchedOn) {
+    private ComplianceDeviceRuleOutcome judgeSwitchedOn(Boolean switchedOn) {
         // A protection the Mac never reported cannot be judged.
         if (switchedOn == null) {
-            return DeviceComplianceRuleOutcome.UNKNOWN;
+            return ComplianceDeviceRuleOutcome.UNKNOWN;
         }
         if (switchedOn) {
-            return DeviceComplianceRuleOutcome.PASS;
+            return ComplianceDeviceRuleOutcome.PASS;
         }
-        return DeviceComplianceRuleOutcome.FAIL;
+        return ComplianceDeviceRuleOutcome.FAIL;
     }
 
     /**
@@ -134,25 +134,25 @@ public class DeviceComplianceRule {
      * @param latestRelease the latest security release of the Mac's major version, or null when unknown
      * @return true when up to date, false when behind, null when the two cannot be compared
      */
-    private Boolean isOnLatestRelease(String osVersion, DeviceComplianceSecurityReleaseInternal latestRelease) {
+    private Boolean isOnLatestRelease(String osVersion, ComplianceDeviceSecurityReleaseInternal latestRelease) {
         // Without the Mac's version or a release there is nothing to compare.
         if (osVersion == null || latestRelease == null || latestRelease.productVersion() == null) {
             return null;
         }
         // A version in another shape cannot be compared number by number.
-        if (!DeviceComplianceRuleConstant.MACOS_VERSION.matcher(osVersion).matches()
-                || !DeviceComplianceRuleConstant.MACOS_VERSION.matcher(latestRelease.productVersion()).matches()) {
+        if (!ComplianceDeviceRuleConstant.MACOS_VERSION.matcher(osVersion).matches()
+                || !ComplianceDeviceRuleConstant.MACOS_VERSION.matcher(latestRelease.productVersion()).matches()) {
             return null;
         }
-        String[] installedNumbers = osVersion.split(DeviceComplianceRuleConstant.MACOS_VERSION_SEPARATOR);
+        String[] installedNumbers = osVersion.split(ComplianceDeviceRuleConstant.MACOS_VERSION_SEPARATOR);
         String[] releaseNumbers = latestRelease.productVersion()
-                .split(DeviceComplianceRuleConstant.MACOS_VERSION_SEPARATOR);
+                .split(ComplianceDeviceRuleConstant.MACOS_VERSION_SEPARATOR);
         // A release of another major version says nothing about this Mac.
         if (Integer.parseInt(installedNumbers[0]) != Integer.parseInt(releaseNumbers[0])) {
             return null;
         }
         // The first number that differs decides; a missing number counts as zero.
-        for (int position = 1; position < DeviceComplianceRuleConstant.MACOS_VERSION_PARTS; position++) {
+        for (int position = 1; position < ComplianceDeviceRuleConstant.MACOS_VERSION_PARTS; position++) {
             int installedNumber = 0;
             if (position < installedNumbers.length) {
                 installedNumber = Integer.parseInt(installedNumbers[position]);
@@ -186,25 +186,25 @@ public class DeviceComplianceRule {
      * @param today              the current business day
      * @return PASS when up to date or inside the window, FAIL when past it, UNKNOWN when it cannot be told
      */
-    private DeviceComplianceRuleOutcome judgeUpdate(Boolean onLatestRelease,
-                                                    DeviceComplianceSecurityReleaseInternal latestRelease,
+    private ComplianceDeviceRuleOutcome judgeUpdate(Boolean onLatestRelease,
+                                                    ComplianceDeviceSecurityReleaseInternal latestRelease,
                                                     int updateDeadlineDays, LocalDate today) {
         // A version that cannot be compared with the release cannot be judged.
         if (onLatestRelease == null) {
-            return DeviceComplianceRuleOutcome.UNKNOWN;
+            return ComplianceDeviceRuleOutcome.UNKNOWN;
         }
         if (onLatestRelease) {
-            return DeviceComplianceRuleOutcome.PASS;
+            return ComplianceDeviceRuleOutcome.PASS;
         }
         // Without the release day the window cannot be placed.
         if (latestRelease.releaseDate() == null) {
-            return DeviceComplianceRuleOutcome.UNKNOWN;
+            return ComplianceDeviceRuleOutcome.UNKNOWN;
         }
         // The window ends the given number of days after Apple's release day.
         if (today.isBefore(latestRelease.releaseDate().plusDays(updateDeadlineDays))) {
-            return DeviceComplianceRuleOutcome.PASS;
+            return ComplianceDeviceRuleOutcome.PASS;
         }
-        return DeviceComplianceRuleOutcome.FAIL;
+        return ComplianceDeviceRuleOutcome.FAIL;
     }
 
     /**
@@ -222,22 +222,22 @@ public class DeviceComplianceRule {
      * @param installedProfileIdentifiers the identifiers installed on the Mac, or null when not reported
      * @return PASS when all are installed, FAIL when one is missing, UNKNOWN when it cannot be told
      */
-    private DeviceComplianceRuleOutcome judgeBaselineProfiles(Set<String> baselineProfileIdentifiers,
+    private ComplianceDeviceRuleOutcome judgeBaselineProfiles(Set<String> baselineProfileIdentifiers,
                                                               Set<String> installedProfileIdentifiers) {
         // A baseline without profiles gives nothing to check.
         if (baselineProfileIdentifiers == null || baselineProfileIdentifiers.isEmpty()) {
-            return DeviceComplianceRuleOutcome.UNKNOWN;
+            return ComplianceDeviceRuleOutcome.UNKNOWN;
         }
         // A Mac that never reported its profiles cannot be judged.
         if (installedProfileIdentifiers == null) {
-            return DeviceComplianceRuleOutcome.UNKNOWN;
+            return ComplianceDeviceRuleOutcome.UNKNOWN;
         }
         // One missing baseline profile breaks the rule.
         for (String baselineProfileIdentifier : baselineProfileIdentifiers) {
             if (!installedProfileIdentifiers.contains(baselineProfileIdentifier)) {
-                return DeviceComplianceRuleOutcome.FAIL;
+                return ComplianceDeviceRuleOutcome.FAIL;
             }
         }
-        return DeviceComplianceRuleOutcome.PASS;
+        return ComplianceDeviceRuleOutcome.PASS;
     }
 }

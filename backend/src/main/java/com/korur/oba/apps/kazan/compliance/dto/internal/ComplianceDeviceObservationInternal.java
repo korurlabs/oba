@@ -26,7 +26,7 @@ import java.util.Set;
  * @param osVersion                   the macOS version such as 15.2.1, or null when not reported
  * @param installedProfileIdentifiers the identifiers of the installed profiles, or null when not reported
  */
-public record DeviceComplianceObservationInternal(
+public record ComplianceDeviceObservationInternal(
 
         // Whether FileVault is on; null when the Mac has not reported it.
         Boolean fileVaultEnabled,
