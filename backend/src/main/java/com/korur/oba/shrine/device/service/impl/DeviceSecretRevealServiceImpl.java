@@ -121,9 +121,11 @@ public class DeviceSecretRevealServiceImpl implements DeviceSecretRevealService 
         // Every active OWNER, the revealer included, so a stolen session is seen by the person it belongs to.
         Set<UUID> ownerIds = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
                 Set.of(OrganizationMemberRole.OWNER));
-        // One email per OWNER, sent by the outbox after commit.
+        // One email per OWNER, written in this transaction so it is sent only when the reveal commits.
         List<OutboxCreateDTO> ownerEmails = buildOwnerEmails(ownerIds, actor, device, reason);
-        outboxEventService.createAll(ownerEmails);
+        for (OutboxCreateDTO ownerEmail : ownerEmails) {
+            outboxEventService.create(ownerEmail);
+        }
         // Record the business event with ids only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceSecretRevealServiceLogConstant.FILEVAULT_KEY_REVEALED,
                 deviceId, escrowedKey.getId(), reveal.getId(), ownerEmails.size());

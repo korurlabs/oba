@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -205,10 +206,11 @@ class DeviceSecretRevealServiceImplUnitTest {
             verify(auditService).logInCurrentTransaction(any());
             verify(auditService, never()).log(any());
             // One email per OWNER, the revealer included, without the key.
-            ArgumentCaptor<List<OutboxCreateDTO>> emails = ArgumentCaptor.captor();
-            verify(outboxEventService).createAll(emails.capture());
+            ArgumentCaptor<OutboxCreateDTO> emails = ArgumentCaptor.forClass(OutboxCreateDTO.class);
+            verify(outboxEventService, times(2)).create(emails.capture());
+            verify(outboxEventService, never()).createAll(any());
             List<String> recipients = new ArrayList<>();
-            for (OutboxCreateDTO email : emails.getValue()) {
+            for (OutboxCreateDTO email : emails.getAllValues()) {
                 assertThat(email.outboxEventType()).isEqualTo(OutboxEventType.ULAK_DEVICE_OWNER_EMAIL);
                 assertThat(email.connectOutboxSystem()).isEqualTo(ConnectOutboxSystem.NOTIFICATION);
                 EmailRequest emailRequest = (EmailRequest) email.payload();
