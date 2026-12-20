@@ -112,7 +112,9 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     INT_APPLE_APNS_REQUEST_FAILED("APL_INT_004",
             "The push certificate request could not be created.", ExceptionCategory.INT),
     INT_APPLE_ENROLLMENT_PROFILE_FAILED("APL_INT_005",
-            "The enrollment profile could not be built or signed.", ExceptionCategory.INT);
+            "The enrollment profile could not be built or signed.", ExceptionCategory.INT),
+    INT_APPLE_ACME_ACCOUNT_KEY_UNREADABLE("APL_INT_007",
+            "A verified ACME account key could not be read.", ExceptionCategory.INT);
 
     private final String code;
     private final String message;

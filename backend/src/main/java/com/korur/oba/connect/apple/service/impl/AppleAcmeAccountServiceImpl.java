@@ -20,12 +20,14 @@ import com.korur.oba.connect.apple.dto.AppleAcmeAccountRegistration;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
 import com.korur.oba.connect.apple.dto.request.AppleAcmeNewAccountRequest;
 import com.korur.oba.connect.apple.entity.AppleAcmeAccount;
+import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.helper.AppleAcmePayloadHelper;
 import com.korur.oba.connect.apple.repository.AppleAcmeAccountRepository;
 import com.korur.oba.connect.apple.service.AppleAcmeAccountService;
 import com.korur.oba.connect.apple.validator.AppleAcmeRequestValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 @Service
@@ -66,7 +68,7 @@ public class AppleAcmeAccountServiceImpl implements AppleAcmeAccountService {
         AppleAcmeNewAccountRequest request =
                 appleAcmePayloadHelper.readPayload(principal.payload(), AppleAcmeNewAccountRequest.class);
         // A key has one account per connection, found by its thumbprint.
-        String thumbprint = computeThumbprint(principal.accountKey());
+        String thumbprint = computeThumbprint(principal.connectionId(), principal.accountKey());
         Optional<AppleAcmeAccount> existing =
                 appleAcmeAccountRepository.findByConnectionIdAndJwkThumbprint(principal.connectionId(), thumbprint);
         // Without one, the request must allow creating it.
@@ -94,13 +96,15 @@ public class AppleAcmeAccountServiceImpl implements AppleAcmeAccountService {
         return new AppleAcmeAccountRegistration(saved.getId(), true);
     }
 
-    private static String computeThumbprint(String accountKey) {
+    private String computeThumbprint(UUID connectionId, String accountKey) {
         try {
             // RFC 7638 thumbprint, SHA-256 in base64url: 43 characters.
             return JWK.parse(accountKey).computeThumbprint().toString();
         } catch (ParseException | JOSEException e) {
             // The filter verified a signature with this very key, so a failure here is a server fault.
-            throw new IllegalStateException("A verified ACME account key did not read", e);
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    AppleAcmeAccountServiceLogConstant.ACCOUNT_KEY_THUMBPRINT_FAILED, e, connectionId);
+            throw new InternalServerErrorException(ExceptionDomainAppleError.INT_APPLE_ACME_ACCOUNT_KEY_UNREADABLE);
         }
     }
 

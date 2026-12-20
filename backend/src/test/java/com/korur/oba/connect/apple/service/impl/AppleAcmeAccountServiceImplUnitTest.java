@@ -19,13 +19,16 @@ import com.korur.oba.connect.apple.dto.AppleAcmeAccountRegistration;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
 import com.korur.oba.connect.apple.dto.request.AppleAcmeNewAccountRequest;
 import com.korur.oba.connect.apple.entity.AppleAcmeAccount;
+import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.fixture.AppleAcmeJwsTestData;
 import com.korur.oba.connect.apple.helper.AppleAcmePayloadHelper;
 import com.korur.oba.connect.apple.validator.AppleAcmeRequestValidator;
 import com.korur.oba.connect.apple.repository.AppleAcmeAccountRepository;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -153,5 +156,22 @@ class AppleAcmeAccountServiceImplUnitTest {
             verify(appleAcmeAccountRepository, never()).save(any());
             verify(appleAcmeRequestValidator).ensureAccountMayBeCreated(connectionId, request, Optional.of(existing));
         }
-    }
+    
+        @Test
+        @DisplayName("An account key that does not read is a server fault with an internal code, and nothing is stored")
+        void unreadableKey_failsInternally() {
+            // Arrange
+            UlakAcmePrincipal unreadable = new UlakAcmePrincipal(organizationId, connectionId, null, "not-a-jwk", "{}");
+            when(appleAcmePayloadHelper.readPayload("{}", AppleAcmeNewAccountRequest.class)).thenReturn(request);
+
+            // Act
+            InternalServerErrorException failure = assertThrows(InternalServerErrorException.class,
+                    () -> service.registerAccount(unreadable));
+
+            // Assert
+            assertThat(failure.getErrorCode())
+                    .isEqualTo(ExceptionDomainAppleError.INT_APPLE_ACME_ACCOUNT_KEY_UNREADABLE.getCode());
+            verify(appleAcmeAccountRepository, never()).save(any());
+        }
+}
 }
