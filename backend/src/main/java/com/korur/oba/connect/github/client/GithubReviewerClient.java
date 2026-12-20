@@ -17,6 +17,7 @@ import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.dto.api.GithubApiAutoMergeRequest;
 import com.korur.oba.connect.github.dto.api.GithubApiAutoMergeVariables;
 import com.korur.oba.connect.github.dto.api.GithubApiGraphqlAnswer;
+import com.korur.oba.connect.github.dto.api.GithubApiPullRequestDescription;
 import com.korur.oba.connect.github.dto.api.GithubApiReview;
 import com.korur.oba.connect.github.dto.api.GithubApiReviewRequest;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
@@ -47,6 +48,8 @@ import static com.korur.oba.connect.github.constant.client.GithubReviewerClientL
  * post is never repeated, and one without a definite answer throws {@link GithubOutcomeUnknownException}.
  *
  * After an approval it can also turn on GitHub's auto-merge for the pull request (see {@link #enableAutoMerge}).
+ * It can also read and replace a pull request's description (see {@link #findPullRequestDescription} and
+ * {@link #updatePullRequestDescription}), because only a user with write access may edit one.
  */
 public class GithubReviewerClient {
 
@@ -157,6 +160,57 @@ public class GithubReviewerClient {
     }
 
     /**
+     * Reads the description of a pull request with the reviewer account's token, so a description that this client
+     * is about to replace is read with the same access that replaces it.
+     *
+     * @param fullName the repository's "owner/name"
+     * @param number   the pull request number
+     * @return the description, Markdown; null when the pull request has none
+     * @throws InternalServerErrorException {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
+     *                                      token is blank, {@link ExceptionInternalError#UNEXPECTED} when the
+     *                                      repository name is not "owner/name"; both before anything is sent
+     * @throws ApplicationException         a GHB error when GitHub refused the call, answered with an error, or
+     *                                      gave no answer
+     */
+    public String findPullRequestDescription(String fullName, int number) {
+        // Without the token nothing can be read, so nothing is sent.
+        githubReviewerValidator.ensureTokenSet(fullName, number);
+        // The pull request's address needs both the owner and the name.
+        githubReviewerValidator.ensureOwnerAndName(fullName);
+        // The owner and the name are two path variables, because one variable would encode the "/" between them.
+        String[] repositoryName = fullName.split(GithubConstant.FULL_NAME_SEPARATOR, 2);
+        // Read the pull request and keep only its description.
+        return getDescription(fullName, repositoryName, number);
+    }
+
+    /**
+     * Replaces the description of a pull request with the reviewer account's token, because GitHub lets only people
+     * with write access to the repository edit a pull request; the App installation tokens of {@link GithubClient}
+     * only read. Only the description is sent, so the title, the state and the base branch stay as they are.
+     * Sending the same description twice changes nothing, so no failure here is an unknown outcome.
+     *
+     * @param fullName    the repository's "owner/name"
+     * @param number      the pull request number
+     * @param description the new description, Markdown
+     * @throws InternalServerErrorException {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
+     *                                      token is blank, {@link ExceptionInternalError#UNEXPECTED} when the
+     *                                      repository name is not "owner/name"; both before anything is sent
+     * @throws ApplicationException         a GHB error when GitHub refused the call, answered with an error, or
+     *                                      gave no answer
+     */
+    public void updatePullRequestDescription(String fullName, int number, String description) {
+        // Without the token nothing can be sent, so nothing is sent.
+        githubReviewerValidator.ensureTokenSet(fullName, number);
+        // The pull request's address needs both the owner and the name.
+        githubReviewerValidator.ensureOwnerAndName(fullName);
+        // The owner and the name are two path variables, because one variable would encode the "/" between them.
+        String[] repositoryName = fullName.split(GithubConstant.FULL_NAME_SEPARATOR, 2);
+        // Send only the description, so nothing else of the pull request changes.
+        patchDescription(fullName, repositoryName, number, new GithubApiPullRequestDescription(description));
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, DESCRIPTION_UPDATED, number, fullName);
+    }
+
+    /**
      * Sends the review with the reviewer account's token. Only an answer in the 4xx range proves GitHub stored
      * no review; a server error or a call without an answer may have stored one.
      */
@@ -197,6 +251,56 @@ public class GithubReviewerClient {
                     .body(request)
                     .retrieve()
                     .body(GithubApiGraphqlAnswer.class);
+        } catch (RestClientResponseException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, fullName, number,
+                    exception.getStatusCode().value());
+            throw GithubErrorTranslator.fromResponse(exception);
+        } catch (RestClientException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, fullName, number);
+            throw GithubErrorTranslator.unreachable();
+        }
+    }
+
+    /**
+     * Reads the pull request with the reviewer account's token and answers its description. A non-2xx answer is
+     * translated as GitHub's other answers are, and a call without an answer is unreachable.
+     */
+    private String getDescription(String fullName, String[] repositoryName, int number) {
+        try {
+            GithubApiPullRequestDescription pullRequest = restClient.get()
+                    .uri(GithubConstant.PATH_PULL_REQUEST, repositoryName[0], repositoryName[1], number)
+                    .headers((HttpHeaders headers) -> headers.setBearerAuth(properties.getToken().trim()))
+                    .retrieve()
+                    .body(GithubApiPullRequestDescription.class);
+            // An answer without a body holds no description.
+            if (pullRequest == null) {
+                return null;
+            }
+            return pullRequest.body();
+        } catch (RestClientResponseException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, fullName, number,
+                    exception.getStatusCode().value());
+            throw GithubErrorTranslator.fromResponse(exception);
+        } catch (RestClientException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, fullName, number);
+            throw GithubErrorTranslator.unreachable();
+        }
+    }
+
+    /**
+     * Sends the new description with the reviewer account's token. A non-2xx answer is translated as GitHub's other
+     * answers are, and a call without an answer is unreachable.
+     */
+    private void patchDescription(String fullName, String[] repositoryName, int number,
+                                  GithubApiPullRequestDescription request) {
+        try {
+            restClient.patch()
+                    .uri(GithubConstant.PATH_PULL_REQUEST, repositoryName[0], repositoryName[1], number)
+                    .headers((HttpHeaders headers) -> headers.setBearerAuth(properties.getToken().trim()))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .toBodilessEntity();
         } catch (RestClientResponseException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, fullName, number,
                     exception.getStatusCode().value());

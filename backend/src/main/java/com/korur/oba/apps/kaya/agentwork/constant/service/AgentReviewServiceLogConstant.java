@@ -17,4 +17,34 @@ public final class AgentReviewServiceLogConstant {
     public static final String AUTO_MERGE_FAILED =
             "Auto-merge of an approved agent pull request was not turned on; the review stays posted: repository={}, "
                     + "number={}, headSha={}";
+    public static final String VERDICT_RECORD_FAILED =
+            "The head of a posted agent review was not recorded; the sweep may ask for its review again: "
+                    + "repository={}, number={}, headSha={}";
+    public static final String REVIEW_ASK_RECORDING =
+            "Recording a pull request review ask: organizationId={}, repository={}, number={}, headSha={}";
+    public static final String REVIEW_ASK_RECORDED =
+            "Pull request review ask recorded: repository={}, number={}, headSha={}, agentPullRequests={}";
+    public static final String REVIEW_ASK_CHECKING =
+            "Checking whether an agent pull request waits for a review ask: agentPullRequestId={}, headSha={}";
+    public static final String REVIEW_ASK_CHECKED =
+            "Agent pull request review ask checked: agentPullRequestId={}, asked={}";
+    public static final String REVIEW_ASK_CLAIM_LOST =
+            "No pull request review asked: the agent pull request changed since the sweep read it: "
+                    + "agentPullRequestId={}, headSha={}";
+    public static final String REVIEW_ASKED =
+            "Pull request review asked again by the sweep: agentPullRequestId={}, agentUserId={}, repository={}, "
+                    + "number={}, headSha={}, fired={}";
+    public static final String HOSTED_CREDIT_CHECKING =
+            "Checking an agent pull request description for the hosted credit: repository={}, number={}";
+    public static final String HOSTED_CREDIT_CHECKED =
+            "Agent pull request description checked for the hosted credit: repository={}, number={}, removed={}";
+    public static final String HOSTED_CREDIT_READ_FAILED =
+            "The description of a pull request was not read; the reviewer agent is asked anyway and may flag the "
+                    + "hosted credit: repository={}, number={}";
+    public static final String HOSTED_CREDIT_REMOVE_FAILED =
+            "The hosted credit was not removed from an agent pull request description; the reviewer agent is asked "
+                    + "anyway and may flag it: repository={}, number={}";
+    public static final String REVIEW_LAST_ASK =
+            "Last pull request review ask for this head; without a verdict a person must review it: "
+                    + "agentPullRequestId={}, repository={}, number={}, headSha={}, maxAsks={}";
 }

@@ -41,6 +41,8 @@ public final class GithubConstant {
     public static final String PATH_ACCESS_TOKENS = "/app/installations/{installationId}/access_tokens";
     public static final String PATH_INSTALLATION_REPOSITORIES = "/installation/repositories";
     public static final String PATH_PULL_REQUESTS = "/repos/{owner}/{repo}/pulls";
+    // Read with GET; the reviewer account also replaces a description with PATCH on the same address
+    // (https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request).
     public static final String PATH_PULL_REQUEST = "/repos/{owner}/{repo}/pulls/{number}";
     public static final String PATH_SEARCH_ISSUES = "/search/issues";
     public static final String PATH_CONTRIBUTORS = "/repos/{owner}/{repo}/contributors";

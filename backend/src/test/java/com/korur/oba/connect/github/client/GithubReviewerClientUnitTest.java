@@ -56,6 +56,9 @@ class GithubReviewerClientUnitTest {
     private static final String REVIEW_URL = "https://github.com/korurlabs/sandbox/pull/42#pullrequestreview-80";
     private static final String GRAPHQL_URL = "https://api.github.com/graphql";
     private static final String NODE_ID = "PR_kwDOAbc42";
+    private static final String PULL_REQUEST_URL = "https://api.github.com/repos/korurlabs/sandbox/pulls/42";
+    private static final String DESCRIPTION =
+            "Adds the null check.\n\n<!-- kaya-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->";
 
     @Mock
     private LoggingService loggingService;
@@ -344,6 +347,203 @@ class GithubReviewerClientUnitTest {
             // Assert: the refusal names the missing configuration, and no request was sent.
             assertThat(exception.getErrorCode())
                     .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+            server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading a pull request's description")
+    class FindPullRequestDescription {
+
+        /** The description is read once with the reviewer account's token and comes back as GitHub stored it. */
+        @Test
+        @DisplayName("The description is read once with the reviewer token and returned as GitHub stored it")
+        void validInput_readsTheDescriptionWithTheReviewerToken() {
+            // Arrange: GitHub answers with the pull request and its description, with line breaks.
+            server.expect(once(), requestTo(PULL_REQUEST_URL))
+                    .andExpect(method(HttpMethod.GET))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"number\":42,\"title\":\"Null check\",\"body\":\"Adds the null check.\\n\\n"
+                                    + "<!-- kaya-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->\"}"));
+
+            // Act: the description is read.
+            String description = client.findPullRequestDescription(FULL_NAME, NUMBER);
+
+            // Assert: the description came back with its line breaks, after one read.
+            assertThat(description).isEqualTo(DESCRIPTION);
+            server.verify();
+        }
+
+        /** GitHub answers null for a pull request without a description. */
+        @Test
+        @DisplayName("A pull request without a description answers null")
+        void noDescription_answersNull() {
+            // Arrange: GitHub answers with a pull request whose description is null.
+            server.expect(once(), requestTo(PULL_REQUEST_URL))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"number\":42,\"body\":null}"));
+
+            // Act: the description is read.
+            String description = client.findPullRequestDescription(FULL_NAME, NUMBER);
+
+            // Assert: there is no description.
+            assertThat(description).isNull();
+            server.verify();
+        }
+
+        /** Without a token nothing reaches GitHub. */
+        @Test
+        @DisplayName("A blank token answers not configured and sends nothing")
+        void blankToken_throwsNotConfiguredWithoutRequest() {
+            // Arrange: the token is blank.
+            properties.setToken("");
+
+            // Act: the description is read.
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.findPullRequestDescription(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names the missing configuration, and no request went out.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+            server.verify();
+        }
+
+        /** A name without an owner and a repository cannot be turned into an address. */
+        @Test
+        @DisplayName("A repository name without an owner is refused before anything is sent")
+        void nameWithoutOwner_throwsUnexpectedWithoutRequest() {
+            // Act: the description is read for a name with no "/".
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.findPullRequestDescription("sandbox", NUMBER));
+
+            // Assert: the refusal is unexpected, and no request went out.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode());
+            server.verify();
+        }
+
+        /** A refused token is reported as refused credentials and never carried in the refusal. */
+        @Test
+        @DisplayName("A token GitHub refuses answers refused credentials without the token in the refusal")
+        void unauthorized_throwsCredentialsRefusedWithoutTheToken() {
+            // Arrange: GitHub refuses the token.
+            server.expect(once(), requestTo(PULL_REQUEST_URL)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+            // Act: the description is read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.findPullRequestDescription(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names refused credentials and holds no token.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_CREDENTIALS_REFUSED.getCode());
+            assertThat(String.valueOf(exception.getMessage())).doesNotContain(TOKEN);
+            server.verify();
+        }
+
+        /** A read that timed out has no answer, so GitHub counts as unreachable. */
+        @Test
+        @DisplayName("A timeout answers unreachable")
+        void timeout_throwsUnreachable() {
+            // Arrange: the call times out.
+            server.expect(once(), requestTo(PULL_REQUEST_URL))
+                    .andRespond(withException(new SocketTimeoutException("read timed out")));
+
+            // Act: the description is read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.findPullRequestDescription(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names GitHub as unreachable.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Replacing a pull request's description")
+    class UpdatePullRequestDescription {
+
+        /** Only the description is sent, once, with the reviewer account's token, so nothing else changes. */
+        @Test
+        @DisplayName("Only the description is sent once with the reviewer token")
+        void validInput_sendsOnlyTheDescriptionWithTheReviewerToken() {
+            // Arrange: GitHub takes the new description.
+            server.expect(once(), requestTo(PULL_REQUEST_URL))
+                    .andExpect(method(HttpMethod.PATCH))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json("{\"body\":\"Adds the null check.\\n\\n"
+                            + "<!-- kaya-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->\"}", JsonCompareMode.STRICT))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"number\":42}"));
+
+            // Act: the description is replaced.
+            client.updatePullRequestDescription(FULL_NAME, NUMBER, DESCRIPTION);
+
+            // Assert: the one edit was sent with only the description.
+            server.verify();
+        }
+
+        /** Without a token nothing reaches GitHub. */
+        @Test
+        @DisplayName("A blank token answers not configured and sends nothing")
+        void blankToken_throwsNotConfiguredWithoutRequest() {
+            // Arrange: the environment set only spaces.
+            properties.setToken(" ");
+
+            // Act: the description is replaced.
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.updatePullRequestDescription(FULL_NAME, NUMBER, DESCRIPTION));
+
+            // Assert: the refusal names the missing configuration, and no request was sent.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+            server.verify();
+        }
+
+        /** A name without an owner and a repository cannot be turned into an address. */
+        @Test
+        @DisplayName("A repository name without an owner is refused before anything is sent")
+        void nameWithoutOwner_throwsUnexpectedWithoutRequest() {
+            // Act: the description is replaced for a name with no "/".
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.updatePullRequestDescription("sandbox", NUMBER, DESCRIPTION));
+
+            // Assert: the refusal is unexpected, and no request went out.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode());
+            server.verify();
+        }
+
+        /** A token without write access is refused by GitHub, which is reported as refused credentials. */
+        @Test
+        @DisplayName("An edit GitHub forbids answers refused credentials without the token in the refusal")
+        void forbidden_throwsCredentialsRefusedWithoutTheToken() {
+            // Arrange: GitHub forbids the edit, as it does for a token without write access.
+            server.expect(once(), requestTo(PULL_REQUEST_URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+            // Act: the description is replaced.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.updatePullRequestDescription(FULL_NAME, NUMBER, DESCRIPTION));
+
+            // Assert: the refusal names refused credentials and holds no token.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_CREDENTIALS_REFUSED.getCode());
+            assertThat(String.valueOf(exception.getMessage())).doesNotContain(TOKEN);
+            server.verify();
+        }
+
+        /** An edit can be sent again without harm, so a server error is reported as unreachable. */
+        @Test
+        @DisplayName("A server error answers unreachable")
+        void serverError_throwsUnreachable() {
+            // Arrange: GitHub answers with a server error.
+            server.expect(once(), requestTo(PULL_REQUEST_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act: the description is replaced.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.updatePullRequestDescription(FULL_NAME, NUMBER, DESCRIPTION));
+
+            // Assert: the refusal names GitHub as unreachable, not an unknown outcome.
+            assertThat(exception).isNotInstanceOf(GithubOutcomeUnknownException.class);
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
             server.verify();
         }
     }

@@ -248,4 +248,34 @@ public class AgentPullRequest extends BaseEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "not_checked_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
     private String notCheckedHeadSha;
+
+    /**
+     * Head commit SHA the reviewer agent was last asked to review, by a GitHub delivery or by the sweep; null
+     * before the first ask. A head asked for recently is not asked for again before its wait has passed.
+     */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "review_fired_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
+    private String reviewFiredHeadSha;
+
+    /**
+     * Time of the last ask for a review of {@link #reviewFiredHeadSha}; null before the first ask.
+     */
+    @Column(name = "review_fired_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = true)
+    private Instant reviewFiredAt;
+
+    /**
+     * Number of asks for a review of {@link #reviewFiredHeadSha}; an ask for another head starts again at 1. A
+     * head asked for as often as allowed is left to a person.
+     */
+    @Builder.Default
+    @Column(name = "review_fire_count", nullable = false)
+    private int reviewFireCount = 0;
+
+    /**
+     * Head commit SHA the reviewer agent last posted its verdict on through Kaya; null while it posted none.
+     * A head with a verdict is never asked for again.
+     */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "reviewed_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
+    private String reviewedHeadSha;
 }
