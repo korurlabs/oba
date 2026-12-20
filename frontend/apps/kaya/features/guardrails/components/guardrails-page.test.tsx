@@ -146,7 +146,9 @@ describe("GuardrailsPage", () => {
     expect(html).toContain(GUARDRAIL.path);
     expect(html).not.toContain(RULE.path);
     expect(html).toContain('title="Guardrail, set by org"');
-    expect(html).toContain("from pack org");
+    expect(html).toContain("From pack ");
+    expect(html).toContain('href="/packs?pack=p-org"');
+    expect(html).not.toContain('href="/packs?pack=p-1"');
     expect(html).not.toContain("<table");
   });
 
@@ -170,8 +172,8 @@ describe("GuardrailsPage", () => {
     expect(html).not.toContain("Bash(");
   });
 
-  /** A hook card shows its event, its matcher (every tool when none) and its script. */
-  test("a hook card shows its event, matcher and script", () => {
+  /** A hook card says when it runs in plain words, then the technical name, its script and providers. */
+  test("a hook card shows when it runs, its technical name and script", () => {
     guardrails = {
       data: {
         data: [
@@ -199,7 +201,7 @@ describe("GuardrailsPage", () => {
     expect(html).toContain('aria-label="Hooks"');
     expect(html).toContain(">Hook<");
     expect(html).toContain(">PreToolUse<");
-    expect(html).toContain(">every tool<");
+    expect(html).toContain("Before the agent does anything");
     expect(html).toContain(">pre-bash-attribution.sh<");
   });
 

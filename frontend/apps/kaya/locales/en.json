@@ -856,6 +856,9 @@
       "folderInvalid": "The folder must be 1 to 4 repository-relative segments of letters, digits, '.', '_' or '-', none starting with '.' or '-'.",
       "folderReserved": "The folder cannot start with .agents, .claude or docs, the folders of the delivered config.",
       "packsTooMany": "A repository uses at most {max} packs."
+    },
+    "itemPack": {
+      "thisPack": "This pack"
     }
   },
   "plans": {
@@ -1911,11 +1914,10 @@
       "label": "Convention docs",
       "path": "Path",
       "docTitle": "Title",
-      "from": "From",
-      "oldArea": "Old location, removed with the village pack",
+      "from": "Pack",
+      "oldArea": "Other location",
       "files": "{count, plural, one {file} other {files}}",
-      "newFileIn": "New file in {folder}",
-      "fromPack": "from pack {name}"
+      "newFileIn": "New file in {folder}"
     },
     "detail": {
       "back": "Back to Conventions",
@@ -1929,7 +1931,7 @@
     "list": {
       "newSkill": "New skill",
       "searchLabel": "Search skills",
-      "searchPlaceholder": "Search skills by name, description or origin",
+      "searchPlaceholder": "Search skills by name, description or pack",
       "loadError": "Could not load the skills",
       "loading": "Loading skills",
       "readError": "Could not read SKILL.md: {reason}",
@@ -1949,11 +1951,10 @@
       "label": "Skills",
       "name": "Name",
       "description": "Description",
-      "origin": "Origin",
+      "origin": "Pack",
       "files": "Files",
       "noDescription": "No description."
     },
-    "origin": "Pack {name}",
     "detail": {
       "back": "Back to Skills",
       "appliesTo": "Applies to <mono>{paths}</mono>",
@@ -1973,7 +1974,8 @@
       "skillFolder": "Skill folder",
       "newFile": "New file",
       "noFile": "The skill delivers no file in this scope.",
-      "notDelivered": "This scope does not deliver the skill <code>{directory}</code>."
+      "notDelivered": "This scope does not deliver the skill <code>{directory}</code>.",
+      "fromPack": "From pack <pack></pack>"
     }
   },
   "rules": {
@@ -2073,8 +2075,7 @@
       "loaded": "Loaded",
       "size": "Size",
       "description": "Description",
-      "from": "From",
-      "fromPack": "from pack {name}"
+      "from": "Pack"
     },
     "summary": {
       "appliesTo": "Applies to {paths}",
@@ -2154,13 +2155,17 @@
         "ASK": "Ask",
         "DENY": "Deny"
       },
-      "event": "Event",
-      "matcher": "Matcher",
-      "everyTool": "every tool",
-      "script": "Script",
       "patterns": "Patterns",
       "morePatterns": "+{more} more",
-      "fromPack": "from pack {name}"
+      "fromPack": "From pack <pack></pack>",
+      "categoryLabel": "Category",
+      "category": {
+        "SECURITY": "Security",
+        "LANGUAGE": "Language",
+        "QUALITY": "Quality",
+        "DATA": "Data",
+        "OTHER": "Other"
+      }
     },
     "mapping": {
       "title": "What each provider gets",

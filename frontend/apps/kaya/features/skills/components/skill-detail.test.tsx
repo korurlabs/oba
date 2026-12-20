@@ -162,7 +162,8 @@ describe("SkillDetail", () => {
     expect(html).toContain('href="/skills?scope=pack%3Ap-1"');
     expect(html).toContain('data-slot="page-heading"');
     expect(html).toContain('<h1 class="min-w-0 font-mono text-base break-all">kazan</h1>');
-    expect(html).toContain("Pack village");
+    expect(html).toContain("From pack ");
+    expect(html).toContain(">village</a>");
     expect(html).toContain(KAZAN);
   });
 
