@@ -16,6 +16,7 @@ import {
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
 import { useOrganizationMembers } from "@/features/organizations/hooks/use-organization-members";
 import { useDevices } from "../hooks/use-devices";
+import { AppleCredentialBanner } from "./apple-credential-banner";
 import { useDeviceColumns } from "../hooks/use-device-columns";
 import { useDeviceFilterParams } from "../hooks/use-device-filter-params";
 import {
@@ -100,6 +101,8 @@ export function DevicesTab({ organizationId }: { organizationId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
+      <AppleCredentialBanner organizationId={organizationId} />
+
       <ListToolbar
         search={
           <SearchInput

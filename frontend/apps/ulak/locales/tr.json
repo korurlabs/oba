@@ -980,6 +980,21 @@
         "label": "Komut sayfaları",
         "summary": "Sayfa {page} / {pages} · {total} komut"
       }
+    },
+    "appleCredentials": {
+      "endingTitle": "Bir Apple kimlik bilgisinin süresi yakında doluyor",
+      "endedTitle": "Bir Apple kimlik bilgisinin süresi doldu",
+      "ending": "{credential} {date} tarihinde sona eriyor",
+      "ended": "{credential} {date} tarihinde sona erdi",
+      "renewLink": "Entegrasyonlar > Apple altında yenileyin",
+      "names": {
+        "abmCertificateNotAfter": "Apple Business sertifikası",
+        "abmTokenNotAfter": "Sunucu belirteci",
+        "apnsCertificateNotAfter": "Push sertifikası",
+        "deviceCaNotAfter": "Cihaz CA",
+        "profileSigningNotAfter": "Profil imzalama sertifikası",
+        "filevaultEscrowNotAfter": "FileVault emanet sertifikası"
+      }
     }
   }
 }
