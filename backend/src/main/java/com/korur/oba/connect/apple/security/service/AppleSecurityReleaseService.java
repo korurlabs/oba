@@ -27,11 +27,12 @@ public interface AppleSecurityReleaseService {
     int storeReleases(List<AppleSecurityReleaseEntry> releases, Map<String, String> builds);
 
     /**
-     * Stores the CVEs of a release once; a release whose CVEs are already stored is left as it is.
+     * Stores the CVEs of a release that are not stored yet, and records when its notes were read. A
+     * release that no longer exists is left alone.
      *
      * @param releaseId the release
-     * @param cveIds    the CVE ids of its security notes
-     * @return how many CVEs were stored
+     * @param cveIds    the CVE ids its security notes list now
+     * @return how many CVEs were new
      */
     int storeCves(UUID releaseId, Set<String> cveIds);
 }

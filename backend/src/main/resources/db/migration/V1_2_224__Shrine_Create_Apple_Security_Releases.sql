@@ -7,11 +7,13 @@
 -- (the name sw_vers uses) is filled while Apple's update feed still lists the
 -- release, and stays NULL for an older one. advisory_url is Apple's security
 -- notes page of the release, NULL when Apple published no CVE entries for it.
--- cves_imported_at is set once the notes page was read, so a release whose CVE
--- list is still missing is the one with an advisory and no import time.
+-- cves_imported_at is the last time the notes page was read. Apple keeps adding
+-- entries to the notes of a release for months, so the notes of a recent release
+-- are read again after a while, and only the CVEs not stored yet are added.
 --
--- The release index serves the releases still waiting for their CVEs, newest
--- first; the CVE index serves the lookup of the releases that fix a CVE.
+-- The release index serves the releases whose notes are to be read, never read
+-- first and then the ones read longest ago; the CVE index serves the lookup of
+-- the releases that fix a CVE.
 
 -- =====================================================
 -- 1. Create tables
@@ -48,8 +50,8 @@ CREATE TABLE shrine.apple_security_release_cves (
 -- 2. Create indexes
 -- =====================================================
 
-CREATE INDEX apple_security_releases_pending_cves_idx
-    ON shrine.apple_security_releases USING btree (release_date DESC)
-    WHERE advisory_url IS NOT NULL AND cves_imported_at IS NULL;
+CREATE INDEX apple_security_releases_notes_to_read_idx
+    ON shrine.apple_security_releases USING btree (cves_imported_at ASC NULLS FIRST, release_date DESC)
+    WHERE advisory_url IS NOT NULL;
 
 CREATE INDEX apple_security_release_cves_cve_id_idx ON shrine.apple_security_release_cves USING btree (cve_id);

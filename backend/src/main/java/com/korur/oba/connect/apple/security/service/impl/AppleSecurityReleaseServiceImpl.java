@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,7 +35,8 @@ import static com.korur.oba.connect.apple.security.constant.service.AppleSecurit
 /**
  * Stores Apple's macOS security releases and their CVEs. Each write first takes the import's advisory
  * lock and then reads what is stored, so of two pods importing at once the second sees the first's rows
- * and adds nothing twice.
+ * and adds nothing twice. Apple keeps adding entries to the notes of a release for months, so the CVEs
+ * of a release are read again later and only the ones not stored yet are added.
  */
 @Service
 @RequiredArgsConstructor
@@ -70,10 +72,14 @@ public class AppleSecurityReleaseServiceImpl implements AppleSecurityReleaseServ
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, STORING_CVES, cveIds.size(), releaseId);
         // Wait for an import of another pod to finish its write.
         releaseRepository.lockImport(AppleSecurityReleaseConstant.IMPORT_LOCK_KEY);
-        // Read the release again under the lock; another pod may have stored its CVEs meanwhile.
+        // Read the release again under the lock; it may have been deleted meanwhile.
         AppleSecurityRelease release = releaseRepository.findById(releaseId).orElse(null);
-        // Store the CVEs and mark the release imported, unless that already happened.
-        int stored = storeMissingCves(releaseId, release, cveIds);
+        if (release == null) {
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RELEASE_NOT_FOUND, releaseId);
+            return 0;
+        }
+        // Store the CVEs not stored yet, and record when the notes were read.
+        int stored = storeMissingCves(release, cveIds);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CVES_STORED, stored, releaseId);
         return stored;
     }
@@ -127,17 +133,20 @@ public class AppleSecurityReleaseServiceImpl implements AppleSecurityReleaseServ
         return newReleases;
     }
 
-    private int storeMissingCves(UUID releaseId, AppleSecurityRelease release, Set<String> cveIds) {
-        if (release == null || release.getCvesImportedAt() != null) {
-            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CVES_ALREADY_STORED, releaseId);
-            return 0;
+    private int storeMissingCves(AppleSecurityRelease release, Set<String> cveIds) {
+        // Read under the lock, so the CVEs an earlier read or another pod stored are skipped.
+        Set<String> storedCveIds = new HashSet<>();
+        for (AppleSecurityReleaseCve stored : cveRepository.findAllByReleaseId(release.getId())) {
+            storedCveIds.add(stored.getCveId());
         }
-        List<AppleSecurityReleaseCve> cves = new ArrayList<>();
+        List<AppleSecurityReleaseCve> missingCves = new ArrayList<>();
         for (String cveId : cveIds) {
-            cves.add(AppleSecurityReleaseCve.builder().releaseId(release.getId()).cveId(cveId).build());
+            if (!storedCveIds.contains(cveId)) {
+                missingCves.add(AppleSecurityReleaseCve.builder().releaseId(release.getId()).cveId(cveId).build());
+            }
         }
-        cveRepository.saveAll(cves);
+        cveRepository.saveAll(missingCves);
         release.setCvesImportedAt(clock.instant());
-        return cves.size();
+        return missingCves.size();
     }
 }

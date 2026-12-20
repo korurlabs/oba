@@ -174,21 +174,52 @@ class AppleSecurityReleaseServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A later read that lists one more CVE stores only that one and marks the release again")
+        void laterReadWithOneMoreCve_storesOnlyThatOne() {
+            // Arrange: the release was read before and has one CVE stored.
+            UUID releaseId = UUID.randomUUID();
+            AppleSecurityRelease release = AppleSecurityRelease.builder().id(releaseId).productVersion("26.7.4")
+                    .advisoryUrl(NOTES_URL).cvesImportedAt(NOW.minusSeconds(8 * 24 * 3600)).build();
+            when(releaseRepository.findById(releaseId)).thenReturn(Optional.of(release));
+            when(cveRepository.findAllByReleaseId(releaseId)).thenReturn(List.of(
+                    AppleSecurityReleaseCve.builder().releaseId(releaseId).cveId("CVE-2026-145419").build()));
+
+            // Act: the notes now list the stored CVE and an added one.
+            int stored = service.storeCves(releaseId, Set.of("CVE-2026-145419", "CVE-2026-112439"));
+
+            // Assert: only the added CVE is saved, and the release is marked at the clock's time.
+            assertThat(stored).isEqualTo(1);
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<List<AppleSecurityReleaseCve>> saved = ArgumentCaptor.forClass(List.class);
+            verify(cveRepository).saveAll(saved.capture());
+            assertThat(saved.getValue()).singleElement()
+                    .extracting(AppleSecurityReleaseCve::getCveId).isEqualTo("CVE-2026-112439");
+            assertThat(release.getCvesImportedAt()).isEqualTo(NOW);
+        }
+
+        @Test
         @DisplayName("CVEs another pod already stored are not stored twice")
-        void releaseAlreadyImported_storesNothing() {
-            // Arrange: the release was imported meanwhile.
+        void cvesAlreadyStored_storesNothingNew() {
+            // Arrange: another pod stored the CVE meanwhile.
             UUID releaseId = UUID.randomUUID();
             AppleSecurityRelease release = AppleSecurityRelease.builder().id(releaseId)
                     .cvesImportedAt(NOW.minusSeconds(5)).build();
             when(releaseRepository.findById(releaseId)).thenReturn(Optional.of(release));
+            when(cveRepository.findAllByReleaseId(releaseId)).thenReturn(List.of(
+                    AppleSecurityReleaseCve.builder().releaseId(releaseId).cveId("CVE-2026-145419").build()));
 
-            // Act: store its CVEs again.
+            // Act: store the same CVE again.
             int stored = service.storeCves(releaseId, Set.of("CVE-2026-145419"));
 
-            // Assert: nothing is saved and the mark stays.
+            // Assert: nothing new is saved, and the lock was taken before the stored CVEs were read.
             assertThat(stored).isZero();
-            verify(cveRepository, never()).saveAll(anyCollection());
-            assertThat(release.getCvesImportedAt()).isEqualTo(NOW.minusSeconds(5));
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<List<AppleSecurityReleaseCve>> saved = ArgumentCaptor.forClass(List.class);
+            verify(cveRepository).saveAll(saved.capture());
+            assertThat(saved.getValue()).isEmpty();
+            InOrder order = inOrder(releaseRepository, cveRepository);
+            order.verify(releaseRepository).lockImport(AppleSecurityReleaseConstant.IMPORT_LOCK_KEY);
+            order.verify(cveRepository).findAllByReleaseId(releaseId);
         }
 
         @Test

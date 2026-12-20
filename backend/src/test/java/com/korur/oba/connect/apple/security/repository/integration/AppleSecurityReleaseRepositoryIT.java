@@ -129,51 +129,64 @@ class AppleSecurityReleaseRepositoryIT extends ObaIntegrationTest {
     }
 
     @Nested
-    @DisplayName("Finding the releases waiting for their CVEs")
-    class FindAwaitingCves {
+    @DisplayName("Finding the releases whose notes are to be read")
+    class FindAllWithNotesToRead {
+
+        private static final LocalDate RELEASED_SINCE = LocalDate.of(2989, 1, 1);
+        private static final Instant READ_BEFORE = Instant.parse("2026-12-13T06:00:00Z");
+
+        private static AppleSecurityRelease aReadRelease(LocalDate releaseDate, Instant readAt) {
+            AppleSecurityRelease release = aRelease(aVersion(), releaseDate, "https://support.apple.com/en-us/150144");
+            release.setCvesImportedAt(readAt);
+            return release;
+        }
 
         @Test
-        @DisplayName("Releases with notes and no import are found newest first; imported ones and ones without notes are not")
-        void waitingReleases_areFoundNewestFirst() {
-            // Arrange: two waiting releases, one imported and one without notes.
+        @DisplayName("Releases never read come first, then recent ones read long ago; fresh, old and noteless ones are not found")
+        void releasesToRead_areFoundNeverReadFirst() {
+            // Arrange: two never read, one recent read long ago, one recent read lately, one old read long
+            // ago, one old never read and one without notes.
             String notes = "https://support.apple.com/en-us/150144";
-            AppleSecurityRelease older = releaseRepository.saveAndFlush(aRelease(aVersion(), LocalDate.of(2990, 1, 1), notes));
-            AppleSecurityRelease newer = releaseRepository.saveAndFlush(aRelease(aVersion(), LocalDate.of(2990, 1, 2), notes));
-            AppleSecurityRelease imported = aRelease(aVersion(), LocalDate.of(2990, 1, 3), notes);
-            imported.setCvesImportedAt(Instant.parse("2026-12-20T06:00:00Z"));
-            releaseRepository.saveAndFlush(imported);
+            AppleSecurityRelease olderNeverRead = releaseRepository.saveAndFlush(aRelease(aVersion(), LocalDate.of(2990, 1, 1), notes));
+            AppleSecurityRelease newerNeverRead = releaseRepository.saveAndFlush(aRelease(aVersion(), LocalDate.of(2990, 1, 2), notes));
+            AppleSecurityRelease readLongAgo = releaseRepository.saveAndFlush(
+                    aReadRelease(LocalDate.of(2990, 1, 3), READ_BEFORE.minusSeconds(60)));
+            AppleSecurityRelease readLately = releaseRepository.saveAndFlush(
+                    aReadRelease(LocalDate.of(2990, 1, 4), READ_BEFORE.plusSeconds(60)));
+            AppleSecurityRelease oldRelease = releaseRepository.saveAndFlush(
+                    aReadRelease(LocalDate.of(2988, 1, 1), READ_BEFORE.minusSeconds(60)));
+            AppleSecurityRelease oldNeverRead = releaseRepository.saveAndFlush(aRelease(aVersion(), LocalDate.of(2988, 1, 2), notes));
             AppleSecurityRelease withoutNotes = releaseRepository.saveAndFlush(
-                    aRelease(aVersion(), LocalDate.of(2990, 1, 4), null));
+                    aRelease(aVersion(), LocalDate.of(2990, 1, 5), null));
 
-            // Act: find the waiting releases.
-            List<AppleSecurityRelease> waiting = releaseRepository
-                    .findAllByAdvisoryUrlIsNotNullAndCvesImportedAtIsNullOrderByReleaseDateDescProductVersionDesc(
-                            Limit.of(1000));
+            // Act: find the releases to read.
+            List<AppleSecurityRelease> toRead = releaseRepository.findAllWithNotesToRead(RELEASED_SINCE, READ_BEFORE,
+                    Limit.of(1000));
 
-            // Assert: the two waiting releases, newer first, and neither of the others.
+            // Assert: the never read ones newest first, then the recent one read long ago; no others.
             List<UUID> ids = new ArrayList<>();
-            for (AppleSecurityRelease release : waiting) {
+            for (AppleSecurityRelease release : toRead) {
                 ids.add(release.getId());
             }
-            assertThat(ids).containsSubsequence(newer.getId(), older.getId())
-                    .doesNotContain(imported.getId(), withoutNotes.getId());
+            assertThat(ids).containsSubsequence(newerNeverRead.getId(), olderNeverRead.getId(), readLongAgo.getId())
+                    .contains(oldNeverRead.getId())
+                    .doesNotContain(readLately.getId(), oldRelease.getId(), withoutNotes.getId());
         }
 
         @Test
         @DisplayName("No more releases are found than the limit allows")
         void limit_boundsTheResult() {
-            // Arrange: two waiting releases.
+            // Arrange: two releases never read.
             String notes = "https://support.apple.com/en-us/150144";
             releaseRepository.saveAndFlush(aRelease(aVersion(), LocalDate.of(2026, 12, 14), notes));
             releaseRepository.saveAndFlush(aRelease(aVersion(), LocalDate.of(2026, 12, 14), notes));
 
             // Act: find one.
-            List<AppleSecurityRelease> waiting = releaseRepository
-                    .findAllByAdvisoryUrlIsNotNullAndCvesImportedAtIsNullOrderByReleaseDateDescProductVersionDesc(
-                            Limit.of(1));
+            List<AppleSecurityRelease> toRead = releaseRepository.findAllWithNotesToRead(RELEASED_SINCE, READ_BEFORE,
+                    Limit.of(1));
 
             // Assert: exactly one.
-            assertThat(waiting).hasSize(1);
+            assertThat(toRead).hasSize(1);
         }
     }
 }
