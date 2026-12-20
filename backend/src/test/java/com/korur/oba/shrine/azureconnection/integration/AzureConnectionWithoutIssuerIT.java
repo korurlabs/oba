@@ -30,7 +30,7 @@ class AzureConnectionWithoutIssuerIT extends AbstractTenantIT {
                 .andExpect(status().isNotFound()).andReturn();
 
         assertThat(result.getResponse().getContentAsString()).contains("AZR_NOT_002");
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE organization_id = ?",
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE organization_id = ?",
                 tenant.organization().getId())).isZero();
     }
 

@@ -120,7 +120,7 @@ class BackupSourceMigrationIT extends AbstractBackupSourceIT {
         UUID connectionId = insertConnection(organization.getId());
         insertSource(organization.getId(), connectionId, "Prod");
 
-        assertThatThrownBy(() -> jdbcTemplate.update("DELETE FROM shrine.azure_connections WHERE id = ?", connectionId))
+        assertThatThrownBy(() -> jdbcTemplate.update("DELETE FROM connect.azure_connections WHERE id = ?", connectionId))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("backup_sources_connection_id_ck");
     }
@@ -146,7 +146,7 @@ class BackupSourceMigrationIT extends AbstractBackupSourceIT {
         UUID sourceId = insertSource(organization.getId(), connectionId, "Prod");
         jdbcTemplate.update("UPDATE kazan.backup_sources SET deleted = TRUE WHERE id = ?", sourceId);
 
-        jdbcTemplate.update("DELETE FROM shrine.azure_connections WHERE id = ?", connectionId);
+        jdbcTemplate.update("DELETE FROM connect.azure_connections WHERE id = ?", connectionId);
 
         assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE id = ? AND connection_id IS NULL",
                 sourceId)).isEqualTo(1L);

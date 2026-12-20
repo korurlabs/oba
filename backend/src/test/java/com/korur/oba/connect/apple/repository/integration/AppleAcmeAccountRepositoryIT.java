@@ -111,7 +111,7 @@ class AppleAcmeAccountRepositoryIT extends ObaIntegrationTest {
             AppleAcmeAccount saved = appleAcmeAccountRepository.saveAndFlush(other);
 
             // Assert: both accounts exist.
-            assertEquals(2, count("SELECT COUNT(*) FROM shrine.apple_acme_accounts WHERE jwk_thumbprint = ?",
+            assertEquals(2, count("SELECT COUNT(*) FROM connect.apple_acme_accounts WHERE jwk_thumbprint = ?",
                     saved.getJwkThumbprint()));
         }
 

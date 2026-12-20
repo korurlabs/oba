@@ -21,7 +21,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 /**
  * Purpose:
  * An account key a Mac registered on an Apple connection's ACME server, a row of
- * shrine.apple_acme_accounts.
+ * connect.apple_acme_accounts.
  *
  * Bigger picture:
  * The Mac signs every later ACME request with this key and names the account by its URL (kid), so the
@@ -36,7 +36,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @see com.korur.oba.connect.apple.repository.AppleAcmeAccountRepository
  */
 @Entity
-@Table(name = "apple_acme_accounts", schema = "shrine")
+@Table(name = "apple_acme_accounts", schema = "connect")
 @SuperBuilder
 @Getter
 @Setter

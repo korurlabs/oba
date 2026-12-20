@@ -22,11 +22,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AzureConnectionMigrationIT extends ObaIntegrationTest {
 
     private static final String INSERT_CONNECTION = """
-            INSERT INTO shrine.azure_connections (id, name, tenant_id, client_id, subject, organization_id, created_by_id)
+            INSERT INTO connect.azure_connections (id, name, tenant_id, client_id, subject, organization_id, created_by_id)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """;
     private static final String INSERT_SUBSCRIPTION = """
-            INSERT INTO shrine.azure_connection_subscriptions (subscription_id, display_name, state, connection_id)
+            INSERT INTO connect.azure_connection_subscriptions (subscription_id, display_name, state, connection_id)
             VALUES (?, 'Production', 'Enabled', ?)
             """;
 
@@ -48,9 +48,9 @@ class AzureConnectionMigrationIT extends ObaIntegrationTest {
         UUID id = insertConnection(organization.getId(), "Production", UUID.randomUUID(), null);
 
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT status::text FROM shrine.azure_connections WHERE id = ?", String.class, id))
+                "SELECT status::text FROM connect.azure_connections WHERE id = ?", String.class, id))
                 .isEqualTo("PENDING");
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE id = ? "
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE id = ? "
                 + "AND last_verified_at IS NULL AND last_error IS NULL", id)).isEqualTo(1L);
     }
 
@@ -60,7 +60,7 @@ class AzureConnectionMigrationIT extends ObaIntegrationTest {
         UUID id = insertConnection(organization.getId(), "Production", UUID.randomUUID(), null);
 
         assertThatThrownBy(() -> jdbcTemplate.update(
-                "UPDATE shrine.azure_connections SET status = 'BROKEN' WHERE id = ?", id))
+                "UPDATE connect.azure_connections SET status = 'BROKEN' WHERE id = ?", id))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -103,7 +103,7 @@ class AzureConnectionMigrationIT extends ObaIntegrationTest {
 
         insertConnection(organization.getId(), "Second", tenantId, null);
 
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE organization_id = ? AND tenant_id = ?",
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE organization_id = ? AND tenant_id = ?",
                 organization.getId(), tenantId)).isEqualTo(2L);
     }
 
@@ -157,7 +157,7 @@ class AzureConnectionMigrationIT extends ObaIntegrationTest {
         jdbcTemplate.update(INSERT_SUBSCRIPTION, subscriptionId, first);
         jdbcTemplate.update(INSERT_SUBSCRIPTION, subscriptionId, second);
 
-        assertThat(count("SELECT count(*) FROM shrine.azure_connection_subscriptions WHERE subscription_id = ?",
+        assertThat(count("SELECT count(*) FROM connect.azure_connection_subscriptions WHERE subscription_id = ?",
                 subscriptionId)).isEqualTo(2L);
     }
 
@@ -176,11 +176,11 @@ class AzureConnectionMigrationIT extends ObaIntegrationTest {
         jdbcTemplate.update(INSERT_SUBSCRIPTION, UUID.randomUUID(), deleted);
         jdbcTemplate.update(INSERT_SUBSCRIPTION, UUID.randomUUID(), kept);
 
-        jdbcTemplate.update("DELETE FROM shrine.azure_connections WHERE id = ?", deleted);
+        jdbcTemplate.update("DELETE FROM connect.azure_connections WHERE id = ?", deleted);
 
-        assertThat(count("SELECT count(*) FROM shrine.azure_connection_subscriptions WHERE connection_id = ?",
+        assertThat(count("SELECT count(*) FROM connect.azure_connection_subscriptions WHERE connection_id = ?",
                 deleted)).isZero();
-        assertThat(count("SELECT count(*) FROM shrine.azure_connection_subscriptions WHERE connection_id = ?",
+        assertThat(count("SELECT count(*) FROM connect.azure_connection_subscriptions WHERE connection_id = ?",
                 kept)).isEqualTo(1L);
     }
 
@@ -192,8 +192,8 @@ class AzureConnectionMigrationIT extends ObaIntegrationTest {
 
         jdbcTemplate.update("DELETE FROM shrine.organizations WHERE id = ?", organization.getId());
 
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE id = ?", connectionId)).isZero();
-        assertThat(count("SELECT count(*) FROM shrine.azure_connection_subscriptions WHERE connection_id = ?",
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE id = ?", connectionId)).isZero();
+        assertThat(count("SELECT count(*) FROM connect.azure_connection_subscriptions WHERE connection_id = ?",
                 connectionId)).isZero();
     }
 
@@ -205,7 +205,7 @@ class AzureConnectionMigrationIT extends ObaIntegrationTest {
 
         jdbcTemplate.update("DELETE FROM shrine.users WHERE id = ?", creator.getId());
 
-        assertThat(count("SELECT count(*) FROM shrine.azure_connections WHERE id = ? AND created_by_id IS NULL",
+        assertThat(count("SELECT count(*) FROM connect.azure_connections WHERE id = ? AND created_by_id IS NULL",
                 connectionId)).isEqualTo(1L);
     }
 }

@@ -29,7 +29,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * A subscription is listed once per connection, enforced by a unique constraint.
  */
 @Entity
-@Table(name = "azure_connection_subscriptions", schema = "shrine")
+@Table(name = "azure_connection_subscriptions", schema = "connect")
 @SuperBuilder
 @Getter
 @Setter
