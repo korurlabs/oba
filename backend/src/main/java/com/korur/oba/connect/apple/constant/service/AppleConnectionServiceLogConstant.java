@@ -29,4 +29,9 @@ public final class AppleConnectionServiceLogConstant {
     public static final String ABM_TOKEN_UPLOADED = "ABM server token stored: connectionId={}, notAfter={}, status={}";
     public static final String ABM_TOKEN_FILE_UNREADABLE =
             "ABM server token upload could not be read from the request: connectionId={}";
+    public static final String CHECK_RESULT_RECORDING = "Recording the daily check of Apple connection: connectionId={}";
+    public static final String CHECK_RESULT_RECORDED =
+            "Recorded the daily check of Apple connection: connectionId={}, status={}, lastError={}";
+    public static final String CHECK_RESULT_SKIPPED_CONNECTION_GONE =
+            "Daily check result not recorded, the Apple connection no longer exists: connectionId={}";
 }

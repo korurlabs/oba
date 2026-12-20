@@ -46,6 +46,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -946,6 +947,147 @@ class AppleConnectionServiceImplUnitTest {
                             AbmTestData.CONSUMER_SECRET, AbmTestData.ACCESS_TOKEN, AbmTestData.ACCESS_SECRET);
                 }
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("recordCheckResult")
+    class RecordCheckResult {
+
+        private static final String CHECKED_TOKEN = "encrypted:checked-token";
+        private static final String PUSH_REFUSED_BY_APPLE = "APL_UPS_004";
+
+        // A complete connection with an unexpired token and push certificate, in the given state.
+        private AppleConnection aCompleteConnection(AppleConnectionStatus status, String lastError) {
+            AppleConnection connection = aStoredConnection();
+            connection.setAbmServerTokenEncrypted(CHECKED_TOKEN);
+            connection.setAbmTokenNotAfter(NOW.plus(200, ChronoUnit.DAYS));
+            connection.setApnsCertificateNotAfter(NOW.plus(200, ChronoUnit.DAYS));
+            connection.setStatus(status);
+            connection.setLastError(lastError);
+            return connection;
+        }
+
+        private void lockedReadFinds(AppleConnection connection) {
+            when(appleConnectionRepository.findByIdAndOrganizationIdForUpdate(connectionId, organizationId))
+                    .thenReturn(Optional.of(connection));
+            when(appleConnectionRepository.save(connection)).thenReturn(connection);
+        }
+
+        @Test
+        @DisplayName("An ended push certificate sets FAILING with its own error code")
+        void pushCertificateEnded_setsFailingWithItsCode() {
+            // Arrange: the push certificate ended yesterday on a CONNECTED connection.
+            AppleConnection connection = aCompleteConnection(AppleConnectionStatus.CONNECTED, null);
+            connection.setApnsCertificateNotAfter(NOW.minus(1, ChronoUnit.DAYS));
+            lockedReadFinds(connection);
+
+            // Act: the check's result is stored, the account call succeeded.
+            service.recordCheckResult(organizationId, connectionId, CHECKED_TOKEN, null);
+
+            // Assert: FAILING with APL_STA_008, saved.
+            assertThat(connection.getStatus()).isEqualTo(AppleConnectionStatus.FAILING);
+            assertThat(connection.getLastError()).isEqualTo("APL_STA_008");
+            verify(appleConnectionRepository).save(connection);
+        }
+
+        @Test
+        @DisplayName("A refused account call of the stored token sets FAILING with Oba's error code")
+        void accountCallRefused_setsFailingWithTheCode() {
+            // Arrange: the connection is CONNECTED with the token the call used.
+            AppleConnection connection = aCompleteConnection(AppleConnectionStatus.CONNECTED, null);
+            lockedReadFinds(connection);
+
+            // Act: Apple refused the call.
+            service.recordCheckResult(organizationId, connectionId, CHECKED_TOKEN,
+                    ExceptionDomainAppleError.UPS_APPLE_REFUSED.getCode());
+
+            // Assert: FAILING with APL_UPS_002 and no new verified time.
+            assertThat(connection.getStatus()).isEqualTo(AppleConnectionStatus.FAILING);
+            assertThat(connection.getLastError()).isEqualTo("APL_UPS_002");
+            assertThat(connection.getLastVerifiedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("The refusal of a token an admin replaced meanwhile does not land on the new token")
+        void tokenReplacedMeanwhile_refusalIsDropped() {
+            // Arrange: an upload stored a new token after the check read the row.
+            AppleConnection connection = aCompleteConnection(AppleConnectionStatus.CONNECTED, null);
+            connection.setAbmServerTokenEncrypted("encrypted:new-token");
+            lockedReadFinds(connection);
+
+            // Act: the old token's call was refused.
+            service.recordCheckResult(organizationId, connectionId, CHECKED_TOKEN,
+                    ExceptionDomainAppleError.UPS_APPLE_REFUSED.getCode());
+
+            // Assert: the connection stays CONNECTED without an error.
+            assertThat(connection.getStatus()).isEqualTo(AppleConnectionStatus.CONNECTED);
+            assertThat(connection.getLastError()).isNull();
+        }
+
+        @Test
+        @DisplayName("A clean check returns a connection the check had set FAILING to CONNECTED, verified now")
+        void cleanCheckAfterOwnFailure_returnsToConnected() {
+            // Arrange: yesterday's check found Apple unreachable.
+            AppleConnection connection = aCompleteConnection(AppleConnectionStatus.FAILING,
+                    ExceptionDomainAppleError.UPS_APPLE_UNREACHABLE.getCode());
+            lockedReadFinds(connection);
+
+            // Act: today's check is clean.
+            Optional<AppleConnection> stored = service.recordCheckResult(organizationId, connectionId,
+                    CHECKED_TOKEN, null);
+
+            // Assert: CONNECTED, the error cleared and the verified time now, the stored row returned.
+            assertThat(stored).containsSame(connection);
+            assertThat(connection.getStatus()).isEqualTo(AppleConnectionStatus.CONNECTED);
+            assertThat(connection.getLastError()).isNull();
+            assertThat(connection.getLastVerifiedAt()).isEqualTo(NOW);
+        }
+
+        @Test
+        @DisplayName("An error another step stored, which the check does not test, stays")
+        void failureOfAnotherStep_isKept() {
+            // Arrange: a push found the push certificate refused by Apple.
+            AppleConnection connection = aCompleteConnection(AppleConnectionStatus.FAILING, PUSH_REFUSED_BY_APPLE);
+            lockedReadFinds(connection);
+
+            // Act: the check is clean.
+            service.recordCheckResult(organizationId, connectionId, CHECKED_TOKEN, null);
+
+            // Assert: still FAILING with the push error.
+            assertThat(connection.getStatus()).isEqualTo(AppleConnectionStatus.FAILING);
+            assertThat(connection.getLastError()).isEqualTo(PUSH_REFUSED_BY_APPLE);
+        }
+
+        @Test
+        @DisplayName("A connection still waiting for its token stays PENDING after a clean check")
+        void pendingConnection_staysPending() {
+            // Arrange: no token or push certificate yet.
+            AppleConnection connection = aStoredConnection();
+            lockedReadFinds(connection);
+
+            // Act: the check is clean, no account call was made.
+            service.recordCheckResult(organizationId, connectionId, null, null);
+
+            // Assert: PENDING, never verified.
+            assertThat(connection.getStatus()).isEqualTo(AppleConnectionStatus.PENDING);
+            assertThat(connection.getLastVerifiedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("A connection deleted meanwhile is skipped")
+        void connectionDeletedMeanwhile_isSkipped() {
+            // Arrange: the locked read finds nothing.
+            when(appleConnectionRepository.findByIdAndOrganizationIdForUpdate(connectionId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act: the result is stored.
+            Optional<AppleConnection> stored = service.recordCheckResult(organizationId, connectionId,
+                    CHECKED_TOKEN, null);
+
+            // Assert: nothing is saved or returned.
+            assertThat(stored).isEmpty();
+            verify(appleConnectionRepository, never()).save(any(AppleConnection.class));
         }
     }
 }

@@ -31,6 +31,21 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     STA_APPLE_APNS_REQUEST_MISSING("APL_STA_004",
             "No push certificate request is waiting. Download a new request, upload it at Apple, then upload its "
                     + "certificate.", ExceptionCategory.STA),
+    // The expired codes are stored as the connection's last error by the daily check; each names the
+    // credential, so the admin knows which renewal brings the connection back.
+    STA_APPLE_APNS_CERTIFICATE_EXPIRED("APL_STA_008",
+            "The push certificate has expired. Renew it at Apple and upload it again.", ExceptionCategory.STA),
+    STA_APPLE_ABM_TOKEN_EXPIRED("APL_STA_009",
+            "The Apple Business server token has expired. Download a new one in Apple Business and upload it.",
+            ExceptionCategory.STA),
+    STA_APPLE_ABM_CERTIFICATE_EXPIRED("APL_STA_010",
+            "The certificate Apple Business encrypts the server token to has expired.", ExceptionCategory.STA),
+    STA_APPLE_DEVICE_CA_EXPIRED("APL_STA_011",
+            "The device CA certificate has expired.", ExceptionCategory.STA),
+    STA_APPLE_PROFILE_SIGNER_EXPIRED("APL_STA_012",
+            "The profile signing certificate has expired.", ExceptionCategory.STA),
+    STA_APPLE_FILEVAULT_ESCROW_EXPIRED("APL_STA_013",
+            "The FileVault escrow certificate has expired.", ExceptionCategory.STA),
 
     // ── API (APL_API) ───────────────────────────────────────────────────────
     API_APPLE_PRIVATE_KEY_UNREADABLE("APL_API_001",
