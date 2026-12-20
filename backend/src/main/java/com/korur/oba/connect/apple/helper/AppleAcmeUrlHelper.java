@@ -7,6 +7,11 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -49,6 +54,21 @@ public class AppleAcmeUrlHelper {
      */
     public String buildUrl(UUID connectionId, String resource) {
         return applePlatformSettings.getAcmeBaseUrl() + AppleAcmeConstant.PATH_PREFIX + connectionId + "/" + resource;
+    }
+
+    /**
+     * Purpose:
+     * Builds the public URL a signed request must name: the device origin and the request path.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param requestPath the request URI, without query
+     * @return the public URL
+     */
+    public String buildRequestUrl(String requestPath) {
+        return applePlatformSettings.getAcmeBaseUrl() + requestPath;
     }
 
     /**
@@ -100,5 +120,50 @@ public class AppleAcmeUrlHelper {
                 buildUrl(connectionId, AppleAcmeConstant.RESOURCE_NEW_NONCE),
                 buildUrl(connectionId, AppleAcmeConstant.RESOURCE_NEW_ACCOUNT),
                 buildUrl(connectionId, AppleAcmeConstant.RESOURCE_NEW_ORDER));
+    }
+
+    /**
+     * Purpose:
+     * Tells whether a URL a Mac signed names the expected URL. Scheme and host compare without case, as
+     * RFC 3986 allows; port and path compare exactly, and a query or fragment never matches.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param signedUrl   the url or kid from the protected header
+     * @param expectedUrl the URL built from the public origin
+     * @return true when both name the same resource
+     */
+    public boolean isSameUrl(String signedUrl, String expectedUrl) {
+        // Read the signed URL; one that does not parse names nothing.
+        Optional<URI> signed = parseUrl(signedUrl);
+        // Compare it part by part with the expected URL.
+        return isSameResource(signed, URI.create(expectedUrl));
+    }
+
+    private static Optional<URI> parseUrl(String url) {
+        if (url == null) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(new URI(url));
+        } catch (URISyntaxException e) {
+            // rule-10-no-op -- reason: an unparsable signed URL is a refused request, which the chain answers 401
+            return Optional.empty();
+        }
+    }
+
+    private static boolean isSameResource(Optional<URI> signed, URI expected) {
+        if (signed.isEmpty() || signed.get().getScheme() == null || signed.get().getHost() == null) {
+            return false;
+        }
+        URI actual = signed.get();
+        return actual.getScheme().toLowerCase(Locale.ROOT).equals(expected.getScheme().toLowerCase(Locale.ROOT))
+                && actual.getHost().toLowerCase(Locale.ROOT).equals(expected.getHost().toLowerCase(Locale.ROOT))
+                && actual.getPort() == expected.getPort()
+                && Objects.equals(actual.getRawPath(), expected.getRawPath())
+                && actual.getRawQuery() == null
+                && actual.getRawFragment() == null;
     }
 }

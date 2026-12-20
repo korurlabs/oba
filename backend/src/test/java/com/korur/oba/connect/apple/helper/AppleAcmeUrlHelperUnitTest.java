@@ -83,4 +83,67 @@ class AppleAcmeUrlHelperUnitTest {
             assertThat(link).isEqualTo("<" + ORIGIN + "/ulak/acme/" + connectionId + "/directory>;rel=\"index\"");
         }
     }
+
+    @Nested
+    @DisplayName("Comparing a signed url")
+    class IsSameUrl {
+
+        private final String expected = ORIGIN + "/ulak/acme/" + UUID.randomUUID() + "/new-order";
+
+        @Test
+        @DisplayName("The same URL matches")
+        void sameUrl_matches() {
+            // Act & Assert
+            assertThat(helper.isSameUrl(expected, expected)).isTrue();
+        }
+
+        @Test
+        @DisplayName("Scheme and host match without case")
+        void schemeAndHostCase_ignored() {
+            // Arrange
+            String signed = expected.replace("https://api.example.test", "HTTPS://API.EXAMPLE.test");
+
+            // Act & Assert
+            assertThat(helper.isSameUrl(signed, expected)).isTrue();
+        }
+
+        @Test
+        @DisplayName("The path compares with case")
+        void pathCase_matters() {
+            // Act & Assert
+            assertThat(helper.isSameUrl(expected.replace("new-order", "NEW-ORDER"), expected)).isFalse();
+        }
+
+        @Test
+        @DisplayName("Another host, port, a query or a fragment never matches")
+        void otherParts_neverMatch() {
+            // Act & Assert
+            assertThat(helper.isSameUrl(expected.replace("api.example.test", "evil.test"), expected)).isFalse();
+            assertThat(helper.isSameUrl(expected.replace("api.example.test", "api.example.test:8443"), expected))
+                    .isFalse();
+            assertThat(helper.isSameUrl(expected + "?a=b", expected)).isFalse();
+            assertThat(helper.isSameUrl(expected + "#a", expected)).isFalse();
+        }
+
+        @Test
+        @DisplayName("A missing or unparsable url never matches")
+        void unreadableUrl_neverMatches() {
+            // Act & Assert
+            assertThat(helper.isSameUrl(null, expected)).isFalse();
+            assertThat(helper.isSameUrl("https://api example", expected)).isFalse();
+            assertThat(helper.isSameUrl("/ulak/acme/x/new-order", expected)).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Building a request URL")
+    class BuildRequestUrl {
+
+        @Test
+        @DisplayName("The request path is put under the public origin")
+        void requestPath_underOrigin() {
+            // Act & Assert
+            assertThat(helper.buildRequestUrl("/ulak/acme/x/new-order")).isEqualTo(ORIGIN + "/ulak/acme/x/new-order");
+        }
+    }
 }

@@ -104,6 +104,17 @@
             <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
         </dependency>
 
+        <!-- https://mvnrepository.com/artifact/com.nimbusds/nimbus-jose-jwt -->
+        <dependency>
+            <!-- Nimbus JOSE: verifies the JWS of every signed Ulak ACME request (RFC 8555).
+                Declared because the ACME code uses it directly, not only through the resource server.
+                Pinned to the version the resource server already brings, which has no open advisory.
+                Date: Dec 20, 2026 -->
+            <groupId>com.nimbusds</groupId>
+            <artifactId>nimbus-jose-jwt</artifactId>
+            <version>10.9.1</version>
+        </dependency>
+
         <!-- https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-validation -->
         <dependency>
             <!-- Integrates Java Bean Validation (JSR-380) using Hibernate Validator.
