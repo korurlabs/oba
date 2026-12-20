@@ -11,6 +11,11 @@ package com.korur.oba.shrine.mention.constant;
 /**
  * Column sizes of the entity mention domain.
  * Kept final with a private constructor to prevent instantiation or extension.
+ *
+ * @docType STANDARD
+ * @author Kadir Kara
+ * @since 2026-12-20
+ * @updated 2026-12-20
  */
 public final class MentionConstant {
 

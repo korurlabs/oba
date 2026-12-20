@@ -15,11 +15,16 @@ import com.korur.oba.shrine.access.enums.App;
  *
  * app names the {@link App} the entity type belongs to, or is empty for a type that belongs to no app.
  *
- * tokenTarget says whether the type can be mentioned through a typed token of the form <#type:uuid> in
- * the text.
+ * tokenTarget says whether the type can be mentioned through a typed token of the form
+ * {@code <#type:uuid>} in the text.
  *
- * USER belongs to no app and is a target only through a user mention of the form <@uuid>, never through
- * a <#type:uuid> token.
+ * USER belongs to no app and is a target only through a user mention of the form {@code <@uuid>}, never
+ * through a {@code <#type:uuid>} token.
+ *
+ * @docType STANDARD
+ * @author Kadir Kara
+ * @since 2026-12-20
+ * @updated 2026-12-20
  */
 public enum MentionEntityType {
     USER(null, false);
@@ -42,7 +47,7 @@ public enum MentionEntityType {
     }
 
     /**
-     * @return true when the type can be mentioned through a <#type:uuid> token
+     * @return true when the type can be mentioned through a {@code <#type:uuid>} token
      */
     public boolean isTokenTarget() {
         return tokenTarget;

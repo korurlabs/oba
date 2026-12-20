@@ -12,6 +12,11 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
 
 /**
  * Domain-specific error codes for the mention domain (MEN).
+ *
+ * @docType STANDARD
+ * @author Kadir Kara
+ * @since 2026-12-20
+ * @updated 2026-12-20
  */
 public enum ExceptionDomainMentionError implements ExceptionDomainError {
 

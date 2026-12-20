@@ -18,6 +18,11 @@ import com.korur.oba.shrine.mention.entity.EntityMention;
  *
  * A source mentions a target once within an organization, enforced by the unique constraint
  * entity_mentions_uk.
+ *
+ * @docType STANDARD
+ * @author Kadir Kara
+ * @since 2026-12-20
+ * @updated 2026-12-20
  */
 @Repository
 public interface EntityMentionRepository

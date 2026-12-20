@@ -28,6 +28,11 @@ import com.korur.oba.shrine.mention.enums.MentionEntityType;
  *
  * A mention is derived from the source text and is rebuilt from it, so rows are hard deleted and carry
  * no soft-delete field. A source mentions a target once within an organization, and never itself.
+ *
+ * @docType STANDARD
+ * @author Kadir Kara
+ * @since 2026-12-20
+ * @updated 2026-12-20
  */
 @Entity
 @Table(name = "entity_mentions", schema = "shrine")

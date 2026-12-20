@@ -1,51 +1,148 @@
 package com.korur.oba.shrine.mention.enums;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.util.Optional;
 
+// 4. Internal
+import com.korur.oba.shrine.access.enums.App;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+/**
+ * Purpose:
+ * Pins which kinds of entity can take part in a mention, which app each belongs to and how each can be
+ * mentioned.
+ *
+ * @docType STANDARD
+ * @author Kadir Kara
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@DisplayName("The kinds of entity that can mention or be mentioned")
 class MentionEntityTypeUnitTest {
 
     /**
      * Purpose:
-     * Pins the mentionable entity types and their order.
+     * Groups the checks of the list of mentionable entity types.
      *
-     * Bigger picture:
-     * The type is stored as text in a column with no check on its values, so a type added or removed in code
-     * only is caught here.
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
-    @Test
-    void values_isOnlyUser() {
-        assertArrayEquals(new MentionEntityType[] {MentionEntityType.USER}, MentionEntityType.values());
+    @Nested
+    @DisplayName("Listing the mentionable entity types")
+    class Values {
+
+        /**
+         * Purpose:
+         * Pins the mentionable entity types and their order.
+         *
+         * Bigger picture:
+         * The type is stored as text in a column with no check on its values, so a type added or removed
+         * in code only is caught here.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A user is the only kind of entity that can take part in a mention")
+        void allTypes_areOnlyUser() {
+            // Arrange: the expected list holds the user type alone.
+            MentionEntityType[] expectedTypes = new MentionEntityType[] {MentionEntityType.USER};
+
+            // Act: the mentionable types are listed in declaration order.
+            MentionEntityType[] mentionableTypes = MentionEntityType.values();
+
+            // Assert: the list is the user type and nothing else.
+            assertArrayEquals(expectedTypes, mentionableTypes);
+        }
     }
 
     /**
      * Purpose:
-     * Checks that a user belongs to no app.
+     * Groups the checks of the app an entity type belongs to.
      *
-     * Bigger picture:
-     * Users exist across apps, so a user mention needs no app access rule.
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
-    @Test
-    void findApp_user_isEmpty() {
-        assertEquals(Optional.empty(), MentionEntityType.USER.findApp());
+    @Nested
+    @DisplayName("Finding the app an entity type belongs to")
+    class FindApp {
+
+        /**
+         * Purpose:
+         * Checks that a user belongs to no app.
+         *
+         * Bigger picture:
+         * Users exist across apps, so a user mention needs no app access rule.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A user belongs to no app, so a user mention needs no app access rule")
+        void user_belongsToNoApp() {
+            // Arrange: the entity type is a user.
+            MentionEntityType userType = MentionEntityType.USER;
+
+            // Act: the app of the user type is looked up.
+            Optional<App> userApp = userType.findApp();
+
+            // Assert: no app is found.
+            assertEquals(Optional.empty(), userApp);
+        }
     }
 
     /**
      * Purpose:
-     * Checks that a user is not mentioned through a typed token.
+     * Groups the checks of whether an entity type can be mentioned through a typed token.
      *
-     * Bigger picture:
-     * A user is mentioned only through a user mention of the form of an at sign and an id.
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
-    @Test
-    void isTokenTarget_user_isFalse() {
-        assertFalse(MentionEntityType.USER.isTokenTarget());
+    @Nested
+    @DisplayName("Telling whether an entity type can be mentioned through a typed token")
+    class IsTokenTarget {
+
+        /**
+         * Purpose:
+         * Checks that a user is not mentioned through a typed token.
+         *
+         * Bigger picture:
+         * A user is mentioned only through a user mention of the form of an at sign and an id.
+         *
+         * @docType STANDARD
+         * @author Kadir Kara
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("A user is never mentioned through a typed token, only through a user mention")
+        void user_isNotATokenTarget() {
+            // Arrange: the entity type is a user.
+            MentionEntityType userType = MentionEntityType.USER;
+
+            // Act: the type is asked whether a typed token can point at it.
+            boolean tokenTarget = userType.isTokenTarget();
+
+            // Assert: a typed token cannot point at a user.
+            assertFalse(tokenTarget);
+        }
     }
 }
