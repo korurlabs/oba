@@ -13,9 +13,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+// 2. Third-party
+import tools.jackson.databind.json.JsonMapper;
+
 // 3. Java SDK
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
@@ -24,6 +30,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.abm.AbmTestData;
+import com.korur.oba.connect.apple.abm.dto.AbmSyncState;
+import com.korur.oba.connect.apple.abm.dto.api.AbmProfileRequest;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
@@ -34,6 +42,7 @@ import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
 import com.korur.oba.connect.apple.helper.FileVaultRecoveryKeyDecryptor;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
+import com.korur.oba.connect.apple.mdm.validator.EnrollmentProfileValidator;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.connect.apple.validator.AppleConnectionValidator;
@@ -58,6 +67,9 @@ import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 @DisplayName("Reading an Apple connection")
 class AppleConnectionQueryServiceImplUnitTest {
 
+    private static final Instant NOW = Instant.parse("2026-12-20T12:00:00Z");
+    private static final String ORIGIN = "https://mdm.example.test";
+
     private final UUID organizationId = UUID.randomUUID();
     private final UUID connectionId = UUID.randomUUID();
 
@@ -79,11 +91,17 @@ class AppleConnectionQueryServiceImplUnitTest {
     void setUp() {
         AppleConnectionValidator validator = new AppleConnectionValidator(appleConnectionRepository,
                 deviceEnrollmentQueryService, new ApplePlatformSettings(null, null, null), loggingService);
+        service = buildService(validator, new ApplePlatformSettings(null, null, URI.create(ORIGIN)));
+    }
+
+    private AppleConnectionQueryServiceImpl buildService(AppleConnectionValidator validator,
+                                                         ApplePlatformSettings platformSettings) {
         AppleCredentialValidator credentialValidator = new AppleCredentialValidator(loggingService);
-        service = new AppleConnectionQueryServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
+        return new AppleConnectionQueryServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
                 validator, new AppleCredentialHelper(credentialValidator, loggingService),
-                new FileVaultRecoveryKeyDecryptor(credentialValidator, loggingService), aesEncryptionService,
-                loggingService);
+                new FileVaultRecoveryKeyDecryptor(credentialValidator, loggingService),
+                new EnrollmentProfileValidator(platformSettings, loggingService), platformSettings,
+                aesEncryptionService, JsonMapper.builder().build(), Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
     }
 
     private AppleConnection aConnection() {
@@ -322,6 +340,133 @@ class AppleConnectionQueryServiceImplUnitTest {
                     .isInstanceOf(NotFoundException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("listAbmSyncConnectionIds")
+    class ListAbmSyncConnectionIds {
+
+        @Test
+        @DisplayName("The connections with a token unexpired now are listed")
+        void unexpiredTokens_areListed() {
+            // Arrange: the store lists one connection for the current time.
+            when(appleConnectionRepository.findAbmSyncableIds(NOW)).thenReturn(List.of(connectionId));
+
+            // Act: list them.
+            List<UUID> connectionIds = service.listAbmSyncConnectionIds();
+
+            // Assert: the store's answer.
+            assertThat(connectionIds).containsExactly(connectionId);
+        }
+    }
+
+    @Nested
+    @DisplayName("getAbmSyncState")
+    class GetAbmSyncState {
+
+        @Test
+        @DisplayName("The state carries the connection's organization, position, profile and decrypted token")
+        void storedConnection_givesItsState() {
+            // Arrange: a connection with a stored token mid-way through its first read.
+            AppleConnection connection = aConnection();
+            connection.setAbmServerTokenEncrypted("encrypted-token");
+            connection.setAbmDeviceCursor("cursor-1");
+            connection.setAbmProfileUuid("profile-1");
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(connection));
+            when(aesEncryptionService.decrypt("encrypted-token")).thenReturn("{\"consumer_key\":\"ck\","
+                    + "\"consumer_secret\":\"cs\",\"access_token\":\"at\",\"access_secret\":\"as\","
+                    + "\"access_token_expiry\":\"2027-12-20T12:00:00Z\"}");
+
+            // Act: read the state.
+            AbmSyncState state = service.getAbmSyncState(connectionId);
+
+            // Assert: every value, and a text form without the token or the cursor.
+            assertThat(state.organizationId()).isEqualTo(organizationId);
+            assertThat(state.deviceCursor()).isEqualTo("cursor-1");
+            assertThat(state.devicesFetched()).isFalse();
+            assertThat(state.profileUuid()).isEqualTo("profile-1");
+            assertThat(state.serverToken().accessToken()).isEqualTo("at");
+            assertThat(state.toString()).doesNotContain("cursor-1").doesNotContain("at\"");
+        }
+
+        @Test
+        @DisplayName("A stored token that no longer reads is a server fault")
+        void unreadableToken_isInternalError() {
+            // Arrange: the decrypted value is not the token's JSON.
+            AppleConnection connection = aConnection();
+            connection.setAbmServerTokenEncrypted("encrypted-token");
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(connection));
+            when(aesEncryptionService.decrypt("encrypted-token")).thenReturn("not json");
+
+            // Act and Assert: APL_INT_001.
+            assertThatThrownBy(() -> service.getAbmSyncState(connectionId))
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_INT_001");
+        }
+
+        @Test
+        @DisplayName("A connection deleted meanwhile is not found")
+        void deletedConnection_isNotFound() {
+            // Arrange: the connection is gone.
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.empty());
+
+            // Act and Assert: APL_NOT_001.
+            assertThatThrownBy(() -> service.getAbmSyncState(connectionId)).isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("buildAbmEnrollmentProfile")
+    class BuildAbmEnrollmentProfile {
+
+        @Test
+        @DisplayName("The profile enrolls at the connection's URL, supervised, mandatory and not removable")
+        void connectedConnection_getsTheProfile() {
+            // Arrange: the connection has its push topic.
+            AppleConnection connection = aConnection();
+            connection.setApnsTopic("com.apple.mgmt.External.test");
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(connection));
+
+            // Act: build the profile for one Mac.
+            AbmProfileRequest profile = service.buildAbmEnrollmentProfile(connectionId, List.of("C02A"));
+
+            // Assert: the settings Setup Assistant needs.
+            assertThat(profile.url()).isEqualTo(ORIGIN + "/ulak/mdm/" + connectionId + "/enroll");
+            assertThat(profile.isSupervised()).isTrue();
+            assertThat(profile.isMandatory()).isTrue();
+            assertThat(profile.isMdmRemovable()).isFalse();
+            assertThat(profile.awaitDeviceConfigured()).isTrue();
+            assertThat(profile.devices()).containsExactly("C02A");
+        }
+
+        @Test
+        @DisplayName("A connection without a push topic gets no profile")
+        void noPushTopic_isRefused() {
+            // Arrange: no push certificate uploaded yet.
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(aConnection()));
+
+            // Act and Assert: the topic is missing.
+            assertThatThrownBy(() -> service.buildAbmEnrollmentProfile(connectionId, List.of("C02A")))
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.STA_APPLE_APNS_TOPIC_MISSING.getCode());
+        }
+
+        @Test
+        @DisplayName("Without the public device origin no profile is built")
+        void noOrigin_isRefused() {
+            // Arrange: the platform has no device origin.
+            AppleConnection connection = aConnection();
+            connection.setApnsTopic("com.apple.mgmt.External.test");
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(connection));
+            AppleConnectionValidator validator = new AppleConnectionValidator(appleConnectionRepository,
+                    deviceEnrollmentQueryService, new ApplePlatformSettings(null, null, null), loggingService);
+            AppleConnectionQueryServiceImpl withoutOrigin = buildService(validator,
+                    new ApplePlatformSettings(null, null, null));
+
+            // Act and Assert: the origin is missing.
+            assertThatThrownBy(() -> withoutOrigin.buildAbmEnrollmentProfile(connectionId, List.of("C02A")))
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.STA_APPLE_ACME_NOT_CONFIGURED.getCode());
         }
     }
 }

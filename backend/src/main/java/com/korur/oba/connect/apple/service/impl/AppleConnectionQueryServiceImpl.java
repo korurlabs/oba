@@ -6,10 +6,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +20,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.abm.constant.AbmConstant;
+import com.korur.oba.connect.apple.abm.dto.AbmServerToken;
+import com.korur.oba.connect.apple.abm.dto.AbmSyncState;
+import com.korur.oba.connect.apple.abm.dto.api.AbmProfileRequest;
 import com.korur.oba.connect.apple.constant.AppleConnectionKeyConstant;
 import com.korur.oba.connect.apple.constant.service.AppleConnectionQueryServiceLogConstant;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
@@ -25,12 +32,16 @@ import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.enums.AppleConnectionKeyRole;
 import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
 import com.korur.oba.connect.apple.enums.AppleCredentialSource;
+import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
 import com.korur.oba.connect.apple.helper.FileVaultRecoveryKeyDecryptor;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
+import com.korur.oba.connect.apple.mdm.validator.EnrollmentProfileValidator;
+import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.connect.apple.validator.AppleConnectionValidator;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -61,7 +72,11 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
     private final AppleConnectionValidator appleConnectionValidator;
     private final AppleCredentialHelper appleCredentialHelper;
     private final FileVaultRecoveryKeyDecryptor fileVaultRecoveryKeyDecryptor;
+    private final EnrollmentProfileValidator enrollmentProfileValidator;
+    private final ApplePlatformSettings applePlatformSettings;
     private final AESEncryptionService aesEncryptionService;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
     private final LoggingService loggingService;
 
     @Override
@@ -121,6 +136,75 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 AppleConnectionQueryServiceLogConstant.CONNECTION_IDS_LISTED, connectionIds.size());
         return connectionIds;
+    }
+
+    @Override
+    public List<UUID> listAbmSyncConnectionIds() {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.ABM_SYNC_CONNECTIONS_LISTING);
+        // Every organization's connection whose server token is stored and still accepted by Apple.
+        List<UUID> connectionIds = appleConnectionRepository.findAbmSyncableIds(clock.instant());
+        // Record how many came back.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.ABM_SYNC_CONNECTIONS_LISTED, connectionIds.size());
+        return connectionIds;
+    }
+
+    @Override
+    public AbmSyncState getAbmSyncState(UUID connectionId) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.ABM_SYNC_STATE_READING, connectionId);
+        // The job spans every organization; the organization comes from the connection itself.
+        AppleConnection connection = appleConnectionValidator.ensureConnectionExistsById(connectionId);
+        // The server token, decrypted with the application key and read back as Apple gave it.
+        AbmServerToken serverToken = readServerToken(connection);
+        // Where the sync stands.
+        AbmSyncState state = new AbmSyncState(connection.getId(), connection.getOrganizationId(), serverToken,
+                connection.getAbmDeviceCursor(), connection.isAbmDevicesFetched(), connection.getAbmProfileUuid());
+        // Record the state read, without the token or the cursor.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.ABM_SYNC_STATE_READ, connectionId, state.devicesFetched());
+        return state;
+    }
+
+    @Override
+    public AbmProfileRequest buildAbmEnrollmentProfile(UUID connectionId, List<String> serialNumbers) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.ABM_PROFILE_BUILDING, connectionId, serialNumbers.size());
+        AppleConnection connection = appleConnectionValidator.ensureConnectionExistsById(connectionId);
+        // A Mac given the profile must be able to reach Ulak and to be woken by a push.
+        enrollmentProfileValidator.ensureAcmeConfigured(connection);
+        enrollmentProfileValidator.ensureApnsTopicPresent(connection);
+        // The enroll URL carries the connection, the only way a Mac reaches its organization.
+        String enrollUrl = String.format(AbmConstant.ENROLL_URL_FORMAT, applePlatformSettings.getAcmeBaseUrl(),
+                connectionId);
+        // Supervised and mandatory, management not removable, and Setup Assistant waits for DeviceConfigured.
+        AbmProfileRequest profile = new AbmProfileRequest(AbmConstant.PROFILE_NAME, enrollUrl, true, true, false,
+                true, null, null, null, null, null, null, null, serialNumbers);
+        // Record the profile built.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.ABM_PROFILE_BUILT,
+                connectionId);
+        return profile;
+    }
+
+    /**
+     * Reads the stored server token. A token that no longer reads means the database or the application key
+     * changed, a server fault the admin cannot fix by an upload, so it is logged at ERROR with the
+     * exception's class only, because Jackson's message may quote the token.
+     */
+    private AbmServerToken readServerToken(AppleConnection connection) {
+        try {
+            return objectMapper.readValue(aesEncryptionService.decrypt(connection.getAbmServerTokenEncrypted()),
+                    AbmServerToken.class);
+        } catch (JacksonException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    AppleConnectionQueryServiceLogConstant.ABM_SERVER_TOKEN_UNREADABLE, connection.getId(),
+                    exception.getClass().getSimpleName());
+            throw new InternalServerErrorException(ExceptionDomainAppleError.INT_APPLE_STORED_CREDENTIAL_UNREADABLE);
+        }
     }
 
     private static List<AppleConnection> selectConnections(Optional<AppleConnection> connection) {

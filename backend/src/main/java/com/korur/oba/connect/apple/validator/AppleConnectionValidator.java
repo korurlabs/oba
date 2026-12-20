@@ -292,4 +292,22 @@ public class AppleConnectionValidator {
             throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_APNS_TOPIC_CHANGED);
         }
     }
+
+    /**
+     * Purpose:
+     * Ensures a connection exists, whichever organization it belongs to, for a job that spans every
+     * organization and takes the organization from the connection.
+     *
+     * @param connectionId ID of the connection
+     * @return the connection
+     * @throws NotFoundException NOT_APPLE_CONNECTION_FOUND if the connection was deleted meanwhile
+     */
+    public AppleConnection ensureConnectionExistsById(UUID connectionId) {
+        return appleConnectionRepository.findById(connectionId)
+                .orElseThrow(() -> {
+                    loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                            AppleConnectionValidatorLogConstant.CONNECTION_NOT_FOUND, connectionId);
+                    return new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND);
+                });
+    }
 }

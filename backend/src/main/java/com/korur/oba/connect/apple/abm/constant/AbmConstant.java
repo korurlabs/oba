@@ -2,6 +2,7 @@ package com.korur.oba.connect.apple.abm.constant;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -24,6 +25,17 @@ public final class AbmConstant {
     public static final String SYNC_DEVICES_PATH = "/devices/sync";
     public static final String PROFILE_PATH = "/profile";
     public static final String PROFILE_DEVICES_PATH = "/profile/devices";
+    // Device list reads take a cursor; Apple answers 400 with one of these words for a cursor it no longer
+    // accepts, and the list must then be read again from the start.
+    public static final Set<String> DEVICE_LIST_PATHS = Set.of(FETCH_DEVICES_PATH, SYNC_DEVICES_PATH);
+    public static final List<String> CURSOR_REFUSALS = List.of("EXPIRED_CURSOR", "INVALID_CURSOR");
+
+    // ── Enrollment profile ──────────────────────────────────────────────────
+    // The name Setup Assistant shows for the organization's management.
+    public static final String PROFILE_NAME = "Ulak";
+    // Setup Assistant posts the Mac's signed MachineInfo here; the connection id is how it reaches its
+    // organization.
+    public static final String ENROLL_URL_FORMAT = "%s/ulak/mdm/%s/enroll";
 
     // ── Headers ─────────────────────────────────────────────────────────────
     public static final String SESSION_HEADER = "X-ADM-Auth-Session";

@@ -154,6 +154,27 @@ public class AppleConnection extends BaseEntity {
     @Column(name = "abm_token_not_after", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = true)
     private Instant abmTokenNotAfter;
 
+    /**
+     * Apple's cursor of the MDM server's device list; null before the first read and after Apple
+     * stopped accepting it. A position, not a credential, so it is stored plain.
+     */
+    @Column(name = "abm_device_cursor", columnDefinition = "TEXT", nullable = true)
+    private String abmDeviceCursor;
+
+    /**
+     * False while the first full read of the device list is in progress, so the cursor continues that
+     * read; true once it is complete, so the cursor reads the changes since.
+     */
+    @Builder.Default
+    @Column(name = "abm_devices_fetched", nullable = false)
+    private boolean abmDevicesFetched = false;
+
+    /**
+     * The enrollment profile Ulak defined at Apple for this connection; null until the first Mac needs it.
+     */
+    @Column(name = "abm_profile_uuid", length = 64, nullable = true)
+    private String abmProfileUuid;
+
     // -------------Push (APNs)-----------//
 
     /**

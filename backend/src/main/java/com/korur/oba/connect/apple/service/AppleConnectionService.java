@@ -148,4 +148,56 @@ public interface AppleConnectionService {
      */
     Optional<AppleConnection> recordCheckResult(UUID organizationId, UUID connectionId,
                                                 String checkedServerTokenEncrypted, String accountCallError);
+
+    /**
+     * Purpose:
+     * Stores how far the device sync has read the connection's Apple Business device list.
+     *
+     * @param organizationId the connection's organization
+     * @param connectionId   ID of the connection
+     * @param deviceCursor   Apple's cursor, or null to read the list from the start next time
+     * @param devicesFetched whether the first full read is complete
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_APPLE_CONNECTION_FOUND
+     *         when the connection was deleted meanwhile
+     */
+    void recordAbmDevicePosition(UUID organizationId, UUID connectionId, String deviceCursor, boolean devicesFetched);
+
+    /**
+     * Purpose:
+     * Stores the enrollment profile the device sync defined at Apple for the connection.
+     *
+     * @param organizationId the connection's organization
+     * @param connectionId   ID of the connection
+     * @param profileUuid    Apple's identifier of the profile
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_APPLE_CONNECTION_FOUND
+     *         when the connection was deleted meanwhile
+     */
+    void recordAbmProfile(UUID organizationId, UUID connectionId, String profileUuid);
+
+    /**
+     * Purpose:
+     * Clears the last error after a device sync that reached its end.
+     *
+     * Bigger picture:
+     * A FAILING connection keeps its error: that status and its code belong to the daily connection check,
+     * which also clears them.
+     *
+     * @param organizationId the connection's organization
+     * @param connectionId   ID of the connection
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_APPLE_CONNECTION_FOUND
+     *         when the connection was deleted meanwhile
+     */
+    void recordAbmSyncSucceeded(UUID organizationId, UUID connectionId);
+
+    /**
+     * Purpose:
+     * Stores the error code of a failed device sync as the connection's last error, never Apple's text.
+     *
+     * @param organizationId the connection's organization
+     * @param connectionId   ID of the connection
+     * @param errorCode      the code of the failure
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_APPLE_CONNECTION_FOUND
+     *         when the connection was deleted meanwhile
+     */
+    void recordAbmSyncFailed(UUID organizationId, UUID connectionId, String errorCode);
 }
