@@ -4,11 +4,13 @@ package com.korur.oba.apps.kaya.machine.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 
 // 4. Internal
 
+@Builder
 @Schema(description = "A registered machine and its recorder token, which is shown only in this response")
 public record MachineCreatedResponse(
         @Schema(description = "The machine")

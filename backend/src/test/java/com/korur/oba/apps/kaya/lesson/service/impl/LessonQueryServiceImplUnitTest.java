@@ -33,6 +33,7 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.lesson.mapper.LessonMapper;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
@@ -59,7 +60,6 @@ import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceSource;
 import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryRateLimiter;
 import com.korur.oba.apps.kaya.lesson.helper.LessonEtagHelper;
-import com.korur.oba.apps.kaya.lesson.mapper.LessonMapperImpl;
 import com.korur.oba.apps.kaya.lesson.repository.LessonEvidenceRepository;
 import com.korur.oba.apps.kaya.lesson.repository.LessonRepository;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
@@ -121,7 +121,7 @@ class LessonQueryServiceImplUnitTest {
     void setUp() {
         service = new LessonQueryServiceImpl(lessonRepository, lessonEvidenceRepository, sessionQueryService,
                 kayaUserQueryService, repositoryQueryService, userAccessHelper,
-                lessonDeliveryRateLimiter, new LessonMapperImpl(), loggingService, new SortResolver(new LoggingService()));
+                lessonDeliveryRateLimiter, new LessonMapper(), loggingService, new SortResolver(new LoggingService()));
         // Every read is within the budgets unless a test says otherwise; a read refused before the
         // charge never asks.
         lenient().when(lessonDeliveryRateLimiter.tryChargeRead(principal.tokenId())).thenReturn(Optional.empty());

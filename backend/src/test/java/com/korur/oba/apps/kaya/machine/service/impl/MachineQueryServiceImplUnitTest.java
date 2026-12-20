@@ -34,7 +34,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.machine.dto.request.MachineQueryRequest;
 import com.korur.oba.apps.kaya.machine.dto.response.MachineResponse;
 import com.korur.oba.apps.kaya.machine.entity.Machine;
-import com.korur.oba.apps.kaya.machine.mapper.MachineMapperImpl;
+import com.korur.oba.apps.kaya.machine.mapper.MachineMapper;
 import com.korur.oba.apps.kaya.machine.repository.MachineRepository;
 import com.korur.oba.apps.kaya.machine.service.MachineUsageQueryService;
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
@@ -75,7 +75,7 @@ class MachineQueryServiceImplUnitTest {
     void setUp() {
         machineQueryService = new MachineQueryServiceImpl(machineRepository, apiTokenQueryService,
                 machineUsageQueryService, sessionCountQueryService, organizationMemberQueryService,
-                new MachineMapperImpl(), Clock.systemUTC(), new LoggingService());
+                new MachineMapper(), Clock.systemUTC(), new LoggingService());
     }
 
     @Test

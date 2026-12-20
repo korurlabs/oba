@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.machine.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -17,6 +18,7 @@ import com.korur.oba.apps.kaya.machine.enums.MachineStatus;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
+@Builder
 @Schema(description = "A machine: one Claude Code installation on one computer of a user")
 public record MachineResponse(
         @Schema(description = "Machine id")

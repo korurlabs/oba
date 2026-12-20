@@ -4,12 +4,14 @@ package com.korur.oba.apps.kaya.lesson.dto.response.embedded;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
 
 // 4. Internal
 
+@Builder
 @Schema(description = "The session that recorded a lesson")
 public record LessonSessionResponse(
         @Schema(description = "Session row id", example = "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d")

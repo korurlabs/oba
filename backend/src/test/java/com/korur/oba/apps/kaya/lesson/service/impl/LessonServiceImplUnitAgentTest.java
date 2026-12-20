@@ -32,7 +32,7 @@ import com.korur.oba.apps.kaya.lesson.entity.Lesson;
 import com.korur.oba.apps.kaya.lesson.enums.LessonDecision;
 import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryRateLimiter;
-import com.korur.oba.apps.kaya.lesson.mapper.LessonMapperImpl;
+import com.korur.oba.apps.kaya.lesson.mapper.LessonMapper;
 import com.korur.oba.apps.kaya.lesson.repository.LessonEvidenceRepository;
 import com.korur.oba.apps.kaya.lesson.repository.LessonRepository;
 import com.korur.oba.apps.kaya.lesson.service.LessonQueryService;
@@ -81,7 +81,7 @@ class LessonServiceImplUnitAgentTest {
         LoggingService loggingService = new LoggingService();
         lessonService = new LessonServiceImpl(lessonRepository, lessonEvidenceRepository, lessonQueryService,
                 mock(RepositoryQueryService.class), organizationAccessQueryService, userAccessHelper,
-                new AgentValidator(userQueryService, loggingService), lessonValidator, new LessonMapperImpl(),
+                new AgentValidator(userQueryService, loggingService), lessonValidator, new LessonMapper(),
                 new DeliveryProposalProperties("https://app.example.com"), mock(LessonDeliveryRateLimiter.class),
                 loggingService, Clock.systemUTC());
     }

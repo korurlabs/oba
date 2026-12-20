@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.machine.dto.response;
 // 1. Framework-level
 
 // 2. Third-party
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -17,6 +18,7 @@ import java.util.UUID;
  * @param machines       all machines on the account, RETIRED ones included
  * @param activeMachines the ACTIVE machines on the account
  */
+@Builder
 public record MachineAccountSummaryResponse(
         UUID accountId,
         long machines,

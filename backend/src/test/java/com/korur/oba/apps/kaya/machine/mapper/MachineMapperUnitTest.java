@@ -1,20 +1,43 @@
 package com.korur.oba.apps.kaya.machine.mapper;
 
 // 1. Framework-level
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.account.entity.Account;
+import com.korur.oba.apps.kaya.account.enums.AccountProvider;
+import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
+import com.korur.oba.apps.kaya.machine.dto.projection.MachineAccountSummaryProjection;
+import com.korur.oba.apps.kaya.machine.dto.projection.MachineUserSummaryProjection;
+import com.korur.oba.apps.kaya.machine.dto.response.MachineAccountSummaryResponse;
+import com.korur.oba.apps.kaya.machine.dto.response.MachineCreatedResponse;
 import com.korur.oba.apps.kaya.machine.dto.response.MachineResponse;
+import com.korur.oba.apps.kaya.machine.dto.response.MachineTokenCreatedResponse;
+import com.korur.oba.apps.kaya.machine.dto.response.MachineUserSummaryResponse;
+import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineUsageResponse;
+import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineUsageSharedResponse;
+import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineUsageWindowResponse;
 import com.korur.oba.apps.kaya.machine.entity.Machine;
+import com.korur.oba.apps.kaya.machine.entity.MachineUsageSnapshot;
+import com.korur.oba.apps.kaya.machine.enums.MachineStatus;
+import com.korur.oba.apps.kaya.machine.enums.MachineUsageState;
+import com.korur.oba.dojo.security.token.entity.ApiToken;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
@@ -26,92 +49,137 @@ import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
- * A machine names the kind of its user, so a member who cannot read the agent list still sees that a
- * machine belongs to an agent and under which name.
+ * Every field a machine response carries is copied from the machine or from the values the caller
+ * resolved for the list. A machine names the kind of its user, so a member who cannot read the agent
+ * list still sees that a machine belongs to an agent and under which name.
  */
 class MachineMapperUnitTest {
 
-    private MachineMapper machineMapper;
+    private static final Instant CREATED_AT = Instant.parse("2026-12-01T08:00:00Z");
+    private static final Instant UPDATED_AT = Instant.parse("2026-12-01T09:30:00Z");
 
-    @BeforeEach
-    void setUp() {
-        machineMapper = new MachineMapperImpl();
-    }
-
-    @Test
-    void toResponse_personsMachine_isHumanWithThePersonsName() {
-        // Arrange
-        User person = User.builder()
-                .email("ada@example.com")
-                .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build())
-                .build();
-        person.setId(UUID.randomUUID());
-        Machine machine = machineOf(person, "ada-macbook");
-
-        // Act
-        MachineResponse response = machineMapper.toResponse(machine, null, null, null, OrganizationMemberStatus.ACTIVE);
-
-        // Assert
-        assertEquals(machine.getId(), response.id());
-        assertEquals(person.getId(), response.userId());
-        assertEquals(UserKind.HUMAN, response.userKind());
-        assertEquals("Ada Lovelace", response.userDisplayName());
-        assertEquals("ada-macbook", response.machineName());
-    }
-
-    @Test
-    void toResponse_agentsMachine_isAgentWithTheAgentsName() {
-        // Arrange
-        User agent = User.builder()
-                .email("agent@agents.oba.invalid")
-                .kind(UserKind.AGENT)
-                .profile(UserProfile.builder().firstName("Scout").build())
-                .agentDetail(UserAgentDetail.builder()
-                        .role(AgentRole.CYBERSECURITY_ENGINEER)
-                        .flow(AgentFlow.ROUTINE)
-                        .provider(AgentProvider.ANTHROPIC)
-                        .organizationId(UUID.randomUUID())
-                        .build())
-                .build();
-        agent.setId(UUID.randomUUID());
-        Machine machine = machineOf(agent, "cloud");
-
-        // Act
-        MachineResponse response = machineMapper.toResponse(machine, null, null, null, OrganizationMemberStatus.ACTIVE);
-
-        // Assert
-        assertEquals(agent.getId(), response.userId());
-        assertEquals(UserKind.AGENT, response.userKind());
-        assertEquals("Scout", response.userDisplayName());
-        assertEquals("cloud", response.machineName());
-    }
+    private final MachineMapper machineMapper = new MachineMapper();
 
     @Nested
-    @DisplayName("toResponse")
+    @DisplayName("Showing a machine in the machine list and on its page")
     class ToResponse {
 
         @Test
-        @DisplayName("carries the membership status in this organization that the caller resolved, not the user status")
-        void disabledMember_carriesTheMemberStatus() {
-            // Arrange
-            User person = User.builder().email("bo@example.com").status(UserStatus.ACTIVE).build();
-            person.setId(UUID.randomUUID());
-            Machine machine = machineOf(person, "bo-laptop");
+        @DisplayName("Every field comes from the machine, its account and user, or the values the caller resolved")
+        void machineWithEveryField_carriesEveryField() {
+            // Arrange: a person's machine with an account, a live token, usage and a session count.
+            Machine machine = aMachine(aPerson(), "ada-macbook");
+            Account account = anAccount();
+            machine.setAccount(account);
+            machine.setClaudeCodeVersion("2.1.0");
+            machine.setStatus(MachineStatus.ACTIVE);
+            machine.setLastSeenAt(Instant.parse("2026-12-01T09:00:00Z"));
+            ApiToken token = aToken();
+            MachineUsageResponse usage = MachineUsageResponse.builder().state(MachineUsageState.NO_SNAPSHOT).build();
 
             // Act
-            MachineResponse response = machineMapper.toResponse(machine, null, null, null, OrganizationMemberStatus.DISABLED);
+            MachineResponse response = machineMapper.toResponse(machine, token, usage, 4L,
+                    OrganizationMemberStatus.ACTIVE);
+
+            // Assert: the machine and its user.
+            assertEquals(machine.getId(), response.id());
+            assertEquals(machine.getUser().getId(), response.userId());
+            assertEquals("Ada Lovelace", response.userDisplayName());
+            assertEquals(UserKind.HUMAN, response.userKind());
+            assertEquals("ada-macbook", response.machineName());
+            assertEquals("2.1.0", response.claudeCodeVersion());
+            assertEquals(MachineStatus.ACTIVE, response.status());
+            assertEquals(Instant.parse("2026-12-01T09:00:00Z"), response.lastSeenAt());
+            assertEquals(CREATED_AT, response.createdAt());
+            assertEquals(UPDATED_AT, response.updatedAt());
+            // Assert: the account, field by field.
+            assertEquals(account.getId(), response.account().id());
+            assertEquals(AccountProvider.CLAUDE, response.account().provider());
+            assertEquals("ada@example.com", response.account().accountEmail());
+            assertEquals("org-uuid-1", response.account().accountOrganizationUuid());
+            assertEquals("Korur", response.account().accountOrganizationName());
+            assertEquals("stripe_subscription", response.account().billingType());
+            assertEquals("claude_team", response.account().organizationType());
+            assertEquals("team", response.account().seatTier());
+            // Assert: the token, without its secret.
+            assertEquals(token.getId(), response.token().id());
+            assertEquals("oba_kaya_ab12", response.token().tokenPrefix());
+            assertEquals(CREATED_AT, response.token().createdAt());
+            assertEquals(Instant.parse("2026-12-01T08:40:00Z"), response.token().lastUsedAt());
+            assertEquals(Instant.parse("2027-12-01T08:00:00Z"), response.token().expiresAt());
+            // Assert: the values the caller resolved.
+            assertSame(usage, response.usage());
+            assertEquals(4L, response.sessionCount());
+            assertEquals(OrganizationMemberStatus.ACTIVE, response.memberStatus());
+        }
+
+        @Test
+        @DisplayName("A machine without an account or a live token shows neither")
+        void machineWithoutAccountOrToken_showsNeither() {
+            // Arrange
+            Machine machine = aMachine(aPerson(), "ada-macbook");
+
+            // Act
+            MachineResponse response = machineMapper.toResponse(machine, null, null, null,
+                    OrganizationMemberStatus.ACTIVE);
+
+            // Assert
+            assertNull(response.account());
+            assertNull(response.token());
+            assertNull(response.sessionCount());
+        }
+
+        @Test
+        @DisplayName("An agent's machine is marked as an agent's and shows the agent's name")
+        void agentsMachine_isAgentWithTheAgentsName() {
+            // Arrange
+            User agent = User.builder()
+                    .email("agent@agents.oba.invalid")
+                    .kind(UserKind.AGENT)
+                    .profile(UserProfile.builder().firstName("Scout").build())
+                    .agentDetail(UserAgentDetail.builder()
+                            .role(AgentRole.CYBERSECURITY_ENGINEER)
+                            .flow(AgentFlow.ROUTINE)
+                            .provider(AgentProvider.ANTHROPIC)
+                            .organizationId(UUID.randomUUID())
+                            .build())
+                    .build();
+            agent.setId(UUID.randomUUID());
+            Machine machine = aMachine(agent, "cloud");
+
+            // Act
+            MachineResponse response = machineMapper.toResponse(machine, null, null, null,
+                    OrganizationMemberStatus.ACTIVE);
+
+            // Assert
+            assertEquals(agent.getId(), response.userId());
+            assertEquals(UserKind.AGENT, response.userKind());
+            assertEquals("Scout", response.userDisplayName());
+        }
+
+        @Test
+        @DisplayName("The membership status in this organization is shown, not the user's platform status")
+        void disabledMember_carriesTheMemberStatus() {
+            // Arrange: the user may still sign in, but the membership here is disabled.
+            User person = User.builder().email("bo@example.com").status(UserStatus.ACTIVE).build();
+            person.setId(UUID.randomUUID());
+            Machine machine = aMachine(person, "bo-laptop");
+
+            // Act
+            MachineResponse response = machineMapper.toResponse(machine, null, null, null,
+                    OrganizationMemberStatus.DISABLED);
 
             // Assert
             assertEquals(OrganizationMemberStatus.DISABLED, response.memberStatus());
         }
 
         @Test
-        @DisplayName("leaves the membership status null for a user who is no longer a member")
+        @DisplayName("A user who is no longer a member has no membership status")
         void removedMember_hasNoMemberStatus() {
             // Arrange
             User person = User.builder().email("cy@example.com").build();
             person.setId(UUID.randomUUID());
-            Machine machine = machineOf(person, "cy-laptop");
+            Machine machine = aMachine(person, "cy-laptop");
 
             // Act
             MachineResponse response = machineMapper.toResponse(machine, null, null, null, null);
@@ -121,13 +189,246 @@ class MachineMapperUnitTest {
         }
     }
 
-    private static Machine machineOf(User owner, String machineName) {
+    @Nested
+    @DisplayName("Showing one usage window of a subscription")
+    class ToUsageWindowResponse {
+
+        @Test
+        @DisplayName("The used percentage, the reset time and whether it passed are copied")
+        void window_carriesEveryField() {
+            // Act
+            MachineUsageWindowResponse window = machineMapper.toUsageWindowResponse(new BigDecimal("37.5"),
+                    UPDATED_AT, true);
+
+            // Assert
+            assertEquals(new BigDecimal("37.5"), window.usedPercentage());
+            assertEquals(UPDATED_AT, window.resetsAt());
+            assertTrue(window.reset());
+        }
+    }
+
+    @Nested
+    @DisplayName("Showing another machine on the same subscription")
+    class ToUsageSharedResponse {
+
+        @Test
+        @DisplayName("The other machine's id and name are copied")
+        void otherMachine_carriesIdAndName() {
+            // Arrange
+            Machine other = aMachine(aPerson(), "ada-imac");
+
+            // Act
+            MachineUsageSharedResponse shared = machineMapper.toUsageSharedResponse(other);
+
+            // Assert
+            assertEquals(other.getId(), shared.machineId());
+            assertEquals("ada-imac", shared.machineName());
+        }
+    }
+
+    @Nested
+    @DisplayName("Showing the usage of a machine's subscription")
+    class ToUsageResponse {
+
+        @Test
+        @DisplayName("A known usage shows when and by which machine it was reported, with both windows")
+        void reportedUsage_carriesEveryField() {
+            // Arrange
+            Machine reporter = aMachine(aPerson(), "ada-imac");
+            MachineUsageSnapshot snapshot = MachineUsageSnapshot.builder().machine(reporter).capturedAt(UPDATED_AT)
+                    .build();
+            MachineUsageSharedResponse shared = new MachineUsageSharedResponse(reporter.getId(), "ada-imac");
+            MachineUsageWindowResponse fiveHour = new MachineUsageWindowResponse(new BigDecimal("12"), UPDATED_AT,
+                    false);
+            MachineUsageWindowResponse sevenDay = new MachineUsageWindowResponse(new BigDecimal("40"), UPDATED_AT,
+                    false);
+
+            // Act
+            MachineUsageResponse usage = machineMapper.toUsageResponse(MachineUsageState.KNOWN, snapshot,
+                    List.of(shared), fiveHour, sevenDay);
+
+            // Assert
+            assertEquals(MachineUsageState.KNOWN, usage.state());
+            assertEquals(UPDATED_AT, usage.capturedAt());
+            assertEquals(reporter.getId(), usage.reportedByMachineId());
+            assertEquals("ada-imac", usage.reportedByMachineName());
+            assertEquals(List.of(shared), usage.sharedWith());
+            assertSame(fiveHour, usage.fiveHour());
+            assertSame(sevenDay, usage.sevenDay());
+        }
+
+        @Test
+        @DisplayName("A usage no machine reported yet shows no report time and no reporting machine")
+        void noSnapshot_showsNoReport() {
+            // Act
+            MachineUsageResponse usage = machineMapper.toUsageResponse(MachineUsageState.NO_SNAPSHOT, null,
+                    List.of(), null, null);
+
+            // Assert
+            assertEquals(MachineUsageState.NO_SNAPSHOT, usage.state());
+            assertNull(usage.capturedAt());
+            assertNull(usage.reportedByMachineId());
+            assertNull(usage.reportedByMachineName());
+        }
+    }
+
+    @Nested
+    @DisplayName("Naming the machine a request authenticated as")
+    class ToPrincipal {
+
+        @Test
+        @DisplayName("The organization, user, machine, token and machine name are copied")
+        void machineAndToken_carryEveryField() {
+            // Arrange
+            Machine machine = aMachine(aPerson(), "ada-macbook");
+            UUID tokenId = UUID.randomUUID();
+
+            // Act
+            MachinePrincipal principal = machineMapper.toPrincipal(machine, tokenId);
+
+            // Assert
+            assertEquals(machine.getOrganizationId(), principal.organizationId());
+            assertEquals(machine.getUser().getId(), principal.userId());
+            assertEquals(machine.getId(), principal.machineId());
+            assertEquals(tokenId, principal.tokenId());
+            assertEquals("ada-macbook", principal.machineName());
+        }
+    }
+
+    @Nested
+    @DisplayName("Answering a new machine with its token secret")
+    class ToCreatedResponse {
+
+        @Test
+        @DisplayName("The machine and the secret are put together")
+        void machineAndSecret_arePutTogether() {
+            // Arrange
+            MachineResponse machine = MachineResponse.builder().id(UUID.randomUUID()).build();
+
+            // Act
+            MachineCreatedResponse created = machineMapper.toCreatedResponse(machine, "oba_kaya_secret");
+
+            // Assert
+            assertSame(machine, created.machine());
+            assertEquals("oba_kaya_secret", created.token());
+        }
+    }
+
+    @Nested
+    @DisplayName("Answering a new token with its secret")
+    class ToTokenCreatedResponse {
+
+        @Test
+        @DisplayName("The secret, the token id, its prefix and its expiry are copied")
+        void tokenAndSecret_carryEveryField() {
+            // Arrange
+            ApiToken token = aToken();
+
+            // Act
+            MachineTokenCreatedResponse created = machineMapper.toTokenCreatedResponse(token, "oba_kaya_secret");
+
+            // Assert
+            assertEquals("oba_kaya_secret", created.token());
+            assertEquals(token.getId(), created.tokenId());
+            assertEquals("oba_kaya_ab12", created.tokenPrefix());
+            assertEquals(Instant.parse("2027-12-01T08:00:00Z"), created.expiresAt());
+        }
+    }
+
+    @Nested
+    @DisplayName("Showing the machine counts of a user")
+    class ToUserSummaryResponse {
+
+        @Test
+        @DisplayName("The user, both counts and the last time seen are copied")
+        void countedRow_carriesEveryField() {
+            // Arrange
+            UUID userId = UUID.randomUUID();
+            MachineUserSummaryProjection counted = mock(MachineUserSummaryProjection.class);
+            when(counted.getUserId()).thenReturn(userId);
+            when(counted.getMachines()).thenReturn(3L);
+            when(counted.getActiveMachines()).thenReturn(2L);
+            when(counted.getLastSeenAt()).thenReturn(UPDATED_AT);
+
+            // Act
+            MachineUserSummaryResponse summary = machineMapper.toUserSummaryResponse(counted);
+
+            // Assert
+            assertEquals(userId, summary.userId());
+            assertEquals(3L, summary.machines());
+            assertEquals(2L, summary.activeMachines());
+            assertEquals(UPDATED_AT, summary.lastSeenAt());
+        }
+    }
+
+    @Nested
+    @DisplayName("Showing the machine counts of a subscription")
+    class ToAccountSummaryResponse {
+
+        @Test
+        @DisplayName("The subscription and both counts are copied")
+        void countedRow_carriesEveryField() {
+            // Arrange
+            UUID accountId = UUID.randomUUID();
+            MachineAccountSummaryProjection counted = mock(MachineAccountSummaryProjection.class);
+            when(counted.getAccountId()).thenReturn(accountId);
+            when(counted.getMachines()).thenReturn(5L);
+            when(counted.getActiveMachines()).thenReturn(1L);
+
+            // Act
+            MachineAccountSummaryResponse summary = machineMapper.toAccountSummaryResponse(counted);
+
+            // Assert
+            assertEquals(accountId, summary.accountId());
+            assertEquals(5L, summary.machines());
+            assertEquals(1L, summary.activeMachines());
+        }
+    }
+
+    private static User aPerson() {
+        User person = User.builder()
+                .email("ada@example.com")
+                .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build())
+                .build();
+        person.setId(UUID.randomUUID());
+        return person;
+    }
+
+    private static Machine aMachine(User owner, String machineName) {
         Machine machine = Machine.builder()
                 .organizationId(UUID.randomUUID())
                 .user(owner)
                 .machineName(machineName)
                 .build();
         machine.setId(UUID.randomUUID());
+        ReflectionTestUtils.setField(machine, "createdAt", CREATED_AT);
+        ReflectionTestUtils.setField(machine, "updatedAt", UPDATED_AT);
         return machine;
+    }
+
+    private static Account anAccount() {
+        Account account = Account.builder()
+                .organizationId(UUID.randomUUID())
+                .provider(AccountProvider.CLAUDE)
+                .accountEmail("ada@example.com")
+                .accountOrganizationUuid("org-uuid-1")
+                .accountOrganizationName("Korur")
+                .billingType("stripe_subscription")
+                .organizationType("claude_team")
+                .seatTier("team")
+                .build();
+        account.setId(UUID.randomUUID());
+        return account;
+    }
+
+    private static ApiToken aToken() {
+        ApiToken token = ApiToken.builder()
+                .tokenPrefix("oba_kaya_ab12")
+                .lastUsedAt(Instant.parse("2026-12-01T08:40:00Z"))
+                .expiresAt(Instant.parse("2027-12-01T08:00:00Z"))
+                .build();
+        token.setId(UUID.randomUUID());
+        ReflectionTestUtils.setField(token, "createdAt", CREATED_AT);
+        return token;
     }
 }

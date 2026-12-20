@@ -4,11 +4,15 @@ package com.korur.oba.apps.kaya.session.integration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 // 2. Third-party
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 
 // 3. Java SDK
 import java.util.List;
@@ -32,6 +36,9 @@ class SessionControllerIT extends AbstractSessionIT {
     private static final String HANDOFF_PATH = "board-export/planning.md";
     private static final String HANDOFF_CONTENT = "# Planning\n\n**Status:** PARTIAL\n";
 
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
     /** One organization with two users on two machines, the way the wall sees a team. */
     private record Team(Tenant tenant, Person ada, Person cy, Machine adaLaptop, Machine cyDesktop) {
     }
@@ -52,6 +59,27 @@ class SessionControllerIT extends AbstractSessionIT {
         return mockMvc.perform(in(team.tenant(), get("/kaya/sessions" + query), jwt, null))
                 .andExpect(status().isOk())
                 .andReturn();
+    }
+
+    /**
+     * Lists the first page of the given size as the organization's ADMIN and counts the SQL statements
+     * the listing ran.
+     */
+    private long countStatementsOfListing(Team team, int amount) throws Exception {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
+        try {
+            // Statistics are on for the listing only, so the setup statements are not counted.
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+            mockMvc.perform(in(team.tenant(), get("/kaya/sessions").param("amount", String.valueOf(amount))
+                            .param("page", "1"), jwtOf(team.tenant().admin().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(amount));
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(statisticsWereEnabled);
+        }
     }
 
     private String agentOwnedBy(Team team, Person owner) {
@@ -805,6 +833,38 @@ class SessionControllerIT extends AbstractSessionIT {
 
             mockMvc.perform(in(team.tenant(), get("/kaya/chats/" + session), team.ada().jwt(), null))
                     .andExpect(status().isNotFound());
+        }
+    }
+
+    @Nested
+    class ListingStatements {
+
+        /**
+         * A tile names its repository, user, machine, account, links and whether it waits, so these are
+         * read for the whole page at once, never one session at a time.
+         */
+        @Test
+        @DisplayName("A page of 2 and a page of 5 sessions on two machines run the same number of statements")
+        void pageOfTwoAndPageOfFive_runTheSameNumberOfStatements() throws Exception {
+            // Arrange: five sessions alternating between Ada's laptop and Cy's desktop.
+            Team team = newTeam();
+            String remote = remote();
+            for (int index = 0; index < 5; index++) {
+                Machine machine = team.cyDesktop();
+                if (index % 2 == 0) {
+                    machine = team.adaLaptop();
+                }
+                ingestSession(machine, remote, index + 1);
+            }
+            // The first call warms the plan caches and the connection pool, as a running server has.
+            countStatementsOfListing(team, 2);
+
+            // Act
+            long statementsForTwo = countStatementsOfListing(team, 2);
+            long statementsForFive = countStatementsOfListing(team, 5);
+
+            // Assert
+            assertEquals(statementsForTwo, statementsForFive, "statements for 5 vs 2 sessions");
         }
     }
 }

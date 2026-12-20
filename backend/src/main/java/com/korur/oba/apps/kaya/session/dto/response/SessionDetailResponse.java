@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.session.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -15,6 +16,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.apps.kaya.session.enums.SessionDeliveredBy;
 import com.korur.oba.apps.kaya.session.enums.SessionReleaseState;
 
+@Builder
 @Schema(description = "A session with what its view shows: subagents, skills used, handoffs and links")
 public record SessionDetailResponse(
         @Schema(description = "Session id")

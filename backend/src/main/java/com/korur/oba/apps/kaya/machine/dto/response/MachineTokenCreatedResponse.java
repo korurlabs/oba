@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.machine.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -11,6 +12,7 @@ import java.util.UUID;
 
 // 4. Internal
 
+@Builder
 @Schema(description = "A new recorder token, which is shown only in this response")
 public record MachineTokenCreatedResponse(
         @Schema(description = "The recorder token in plaintext; Kaya keeps only its hash", example = "kyt_Q2xhdWRlQ29kZVJlY29yZGVyVG9rZW5FeGFtcGxlMDA")

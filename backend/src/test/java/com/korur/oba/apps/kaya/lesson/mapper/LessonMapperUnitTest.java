@@ -1,0 +1,513 @@
+package com.korur.oba.apps.kaya.lesson.mapper;
+
+// 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
+import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryProjection;
+import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
+import com.korur.oba.apps.kaya.lesson.dto.request.LessonEvidenceRequest;
+import com.korur.oba.apps.kaya.lesson.dto.request.LessonRequest;
+import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryCreatedResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.LessonEvidenceCreatedResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.LessonFiltersResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.LessonListResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonEvidenceResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonReferenceResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonSessionResponse;
+import com.korur.oba.apps.kaya.lesson.entity.Lesson;
+import com.korur.oba.apps.kaya.lesson.entity.LessonEvidence;
+import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceKind;
+import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceSource;
+import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
+import com.korur.oba.apps.kaya.session.entity.Session;
+import com.korur.oba.shrine.identity.enums.UserKind;
+
+/**
+ * Every field a lesson response or a new lesson carries is copied from the lesson, the request or
+ * the values the caller resolved, so a field left out of the mapper fails here.
+ */
+class LessonMapperUnitTest {
+
+    private static final Instant CREATED_AT = Instant.parse("2026-12-01T08:00:00Z");
+    private static final Instant UPDATED_AT = Instant.parse("2026-12-01T09:30:00Z");
+
+    private final LessonMapper lessonMapper = new LessonMapper();
+
+    @Nested
+    @DisplayName("Naming the repository of a lesson")
+    class ToReferenceResponse {
+
+        @Test
+        @DisplayName("The repository's id and name are copied, without a user kind")
+        void repository_carriesIdAndName() {
+            // Arrange
+            UUID repositoryId = UUID.randomUUID();
+
+            // Act
+            LessonReferenceResponse repository = lessonMapper.toReferenceResponse(repositoryId, "oba");
+
+            // Assert
+            assertEquals(repositoryId, repository.id());
+            assertEquals("oba", repository.name());
+            assertNull(repository.userKind());
+        }
+    }
+
+    @Nested
+    @DisplayName("Naming a user of a lesson")
+    class ToUserReferenceResponse {
+
+        @Test
+        @DisplayName("The user's id, name and kind are copied")
+        void agent_carriesIdNameAndKind() {
+            // Arrange
+            UUID userId = UUID.randomUUID();
+
+            // Act
+            LessonReferenceResponse user = lessonMapper.toUserReferenceResponse(userId, "Scout", UserKind.AGENT);
+
+            // Assert
+            assertEquals(userId, user.id());
+            assertEquals("Scout", user.name());
+            assertEquals(UserKind.AGENT, user.userKind());
+        }
+    }
+
+    @Nested
+    @DisplayName("Naming the session a lesson came from")
+    class ToSessionResponse {
+
+        @Test
+        @DisplayName("The session's row id, Claude Code id and title are copied")
+        void session_carriesEveryField() {
+            // Arrange
+            Session session = Session.builder().sessionId("session-1").title("Fix the login").build();
+            session.setId(UUID.randomUUID());
+
+            // Act
+            LessonSessionResponse reference = lessonMapper.toSessionResponse(session);
+
+            // Assert
+            assertEquals(session.getId(), reference.id());
+            assertEquals("session-1", reference.sessionId());
+            assertEquals("Fix the login", reference.title());
+        }
+    }
+
+    @Nested
+    @DisplayName("Showing a lesson in the lesson list")
+    class ToListResponse {
+
+        @Test
+        @DisplayName("Every field comes from the lesson or from the references and rights the caller resolved")
+        void lessonWithEveryField_carriesEveryField() {
+            // Arrange: a decided lesson and the values the caller resolved for the page.
+            Lesson lesson = aDecidedLesson();
+            LessonReferenceResponse repository = new LessonReferenceResponse(lesson.getRepositoryId(), "oba", null);
+            LessonReferenceResponse author = new LessonReferenceResponse(lesson.getUserId(), "Ada", UserKind.HUMAN);
+            LessonReferenceResponse reviewer = new LessonReferenceResponse(UUID.randomUUID(), "Bo", UserKind.HUMAN);
+            LessonSessionResponse session = new LessonSessionResponse(UUID.randomUUID(), "session-1", "Fix the login");
+
+            // Act
+            LessonListResponse row = lessonMapper.toListResponse(lesson, repository, author, "session-1", session,
+                    true, reviewer, 3L, false);
+
+            // Assert: the lesson's own fields.
+            assertEquals(lesson.getId(), row.id());
+            assertEquals("Check the tenant", row.title());
+            assertEquals("Every query filters by organization.", row.body());
+            assertEquals(CREATED_AT, row.createdAt());
+            assertEquals(UPDATED_AT, row.updatedAt());
+            assertEquals(LessonStatus.APPROVED, row.status());
+            assertEquals(Instant.parse("2026-12-01T09:00:00Z"), row.decidedAt());
+            assertEquals("Seen twice", row.decisionReason());
+            // Assert: the values the caller resolved.
+            assertSame(repository, row.repository());
+            assertSame(author, row.user());
+            assertEquals("session-1", row.claudeSessionId());
+            assertSame(session, row.session());
+            assertTrue(row.canEdit());
+            assertSame(reviewer, row.decidedBy());
+            assertEquals(3L, row.recurrences());
+            assertFalse(row.canDecide());
+        }
+    }
+
+    @Nested
+    @DisplayName("Showing a lesson on its detail page")
+    class ToDetailResponse {
+
+        @Test
+        @DisplayName("Every field comes from the lesson, the resolved references and rights, and the visible events")
+        void lessonWithEveryField_carriesEveryField() {
+            // Arrange: a decided lesson, the values the caller resolved and one visible event.
+            Lesson lesson = aDecidedLesson();
+            LessonReferenceResponse repository = new LessonReferenceResponse(lesson.getRepositoryId(), "oba", null);
+            LessonReferenceResponse author = new LessonReferenceResponse(lesson.getUserId(), "Ada", UserKind.HUMAN);
+            LessonReferenceResponse reviewer = new LessonReferenceResponse(UUID.randomUUID(), "Bo", UserKind.HUMAN);
+            LessonSessionResponse session = new LessonSessionResponse(UUID.randomUUID(), "session-1", "Fix the login");
+            LessonEvidenceResponse event = LessonEvidenceResponse.builder().id(UUID.randomUUID()).build();
+
+            // Act
+            LessonDetailResponse detail = lessonMapper.toDetailResponse(lesson, repository, author, "session-1",
+                    session, false, reviewer, 3L, true, List.of(event));
+
+            // Assert: the lesson's own fields.
+            assertEquals(lesson.getId(), detail.id());
+            assertEquals("Check the tenant", detail.title());
+            assertEquals("Every query filters by organization.", detail.body());
+            assertEquals(CREATED_AT, detail.createdAt());
+            assertEquals(UPDATED_AT, detail.updatedAt());
+            assertEquals(LessonStatus.APPROVED, detail.status());
+            assertEquals(Instant.parse("2026-12-01T09:00:00Z"), detail.decidedAt());
+            assertEquals("Seen twice", detail.decisionReason());
+            // Assert: the values the caller resolved.
+            assertSame(repository, detail.repository());
+            assertSame(author, detail.user());
+            assertEquals("session-1", detail.claudeSessionId());
+            assertSame(session, detail.session());
+            assertFalse(detail.canEdit());
+            assertSame(reviewer, detail.decidedBy());
+            assertEquals(3L, detail.recurrences());
+            assertTrue(detail.canDecide());
+            assertEquals(List.of(event), detail.evidence());
+        }
+    }
+
+    @Nested
+    @DisplayName("Showing an event of a lesson to its reviewer")
+    class ToEvidenceResponse {
+
+        @Test
+        @DisplayName("Every field comes from the event, with the sender and session id the caller resolved")
+        void eventWithEveryField_carriesEveryField() {
+            // Arrange
+            LessonEvidence evidence = anEvent();
+            LessonReferenceResponse sender = new LessonReferenceResponse(evidence.getUserId(), "Scout", UserKind.AGENT);
+
+            // Act
+            LessonEvidenceResponse event = lessonMapper.toEvidenceResponse(evidence, sender, "session-2");
+
+            // Assert
+            assertEquals(evidence.getId(), event.id());
+            assertEquals(LessonEvidenceKind.RECURRENCE, event.kind());
+            assertEquals(LessonEvidenceSource.CI_FAILURE, event.source());
+            assertEquals("https://github.com/korurlabs/oba/actions/runs/1", event.url());
+            assertEquals("Tenant filter missing", event.excerpt());
+            assertSame(sender, event.user());
+            assertEquals("session-2", event.claudeSessionId());
+            assertEquals(CREATED_AT, event.createdAt());
+        }
+    }
+
+    @Nested
+    @DisplayName("Putting the lesson filter together")
+    class ToFiltersResponse {
+
+        @Test
+        @DisplayName("The repositories and users are kept as given")
+        void options_areKeptAsGiven() {
+            // Arrange
+            LessonReferenceResponse repository = new LessonReferenceResponse(UUID.randomUUID(), "oba", null);
+            LessonReferenceResponse user = new LessonReferenceResponse(UUID.randomUUID(), "Ada", UserKind.HUMAN);
+
+            // Act
+            LessonFiltersResponse filters = lessonMapper.toFiltersResponse(List.of(repository), List.of(user));
+
+            // Assert
+            assertEquals(List.of(repository), filters.repositories());
+            assertEquals(List.of(user), filters.users());
+        }
+    }
+
+    @Nested
+    @DisplayName("Delivering lessons to a checkout")
+    class ToDeliveryResponse {
+
+        @Test
+        @DisplayName("A title row is delivered without its text")
+        void titleRow_isDeliveredWithoutText() {
+            // Arrange
+            UUID lessonId = UUID.randomUUID();
+            LessonDeliveryProjection titleRow = mock(LessonDeliveryProjection.class);
+            when(titleRow.getId()).thenReturn(lessonId);
+            when(titleRow.getTitle()).thenReturn("Check the tenant");
+            when(titleRow.getUpdatedAt()).thenReturn(UPDATED_AT);
+
+            // Act
+            LessonDeliveryResponse delivered = lessonMapper.toDeliveryResponse(titleRow, "oba", true);
+
+            // Assert
+            assertEquals(lessonId, delivered.id());
+            assertEquals("Check the tenant", delivered.title());
+            assertNull(delivered.body());
+            assertEquals("oba", delivered.repository());
+            assertTrue(delivered.changed());
+            assertEquals(UPDATED_AT, delivered.updatedAt());
+        }
+
+        @Test
+        @DisplayName("A lesson of a searched list is delivered with its text")
+        void searchedLesson_isDeliveredWithText() {
+            // Arrange
+            Lesson lesson = aDecidedLesson();
+
+            // Act
+            LessonDeliveryResponse delivered = lessonMapper.toDeliveryResponse(lesson, null, false);
+
+            // Assert
+            assertEquals(lesson.getId(), delivered.id());
+            assertEquals("Check the tenant", delivered.title());
+            assertEquals("Every query filters by organization.", delivered.body());
+            assertNull(delivered.repository());
+            assertFalse(delivered.changed());
+            assertEquals(UPDATED_AT, delivered.updatedAt());
+        }
+    }
+
+    @Nested
+    @DisplayName("Putting a page of delivered lessons together with its ETag")
+    class ToDelivery {
+
+        @Test
+        @DisplayName("The page and the ETag are kept as given")
+        void pageAndEtag_areKeptAsGiven() {
+            // Arrange
+            Page<LessonDeliveryResponse> lessons = new PageImpl<>(List.of());
+
+            // Act
+            LessonDelivery delivery = lessonMapper.toDelivery(lessons, "etag-1");
+
+            // Assert
+            assertSame(lessons, delivery.lessons());
+            assertEquals("etag-1", delivery.etag());
+        }
+    }
+
+    @Nested
+    @DisplayName("Answering a lesson a machine added")
+    class ToDeliveryCreatedResponse {
+
+        @Test
+        @DisplayName("The new lesson's id and page are copied")
+        void newLesson_carriesIdAndUrl() {
+            // Arrange
+            UUID lessonId = UUID.randomUUID();
+
+            // Act
+            LessonDeliveryCreatedResponse created = lessonMapper.toDeliveryCreatedResponse(lessonId,
+                    "https://kaya.example.com/lessons/1");
+
+            // Assert
+            assertEquals(lessonId, created.id());
+            assertEquals("https://kaya.example.com/lessons/1", created.url());
+        }
+    }
+
+    @Nested
+    @DisplayName("Answering a recorded recurrence")
+    class ToEvidenceCreatedResponse {
+
+        @Test
+        @DisplayName("Only the new event's id is answered")
+        void newEvent_carriesItsId() {
+            // Arrange
+            UUID evidenceId = UUID.randomUUID();
+
+            // Act
+            LessonEvidenceCreatedResponse created = lessonMapper.toEvidenceCreatedResponse(evidenceId);
+
+            // Assert
+            assertEquals(evidenceId, created.id());
+        }
+    }
+
+    @Nested
+    @DisplayName("Turning what a machine sent into a lesson request")
+    class ToLessonRequest {
+
+        @Test
+        @DisplayName("The title and text come from the machine, the repository from the checkout")
+        void machineLesson_carriesTitleTextAndRepository() {
+            // Arrange
+            UUID repositoryId = UUID.randomUUID();
+
+            // Act
+            LessonRequest request = lessonMapper.toLessonRequest(aMachineLesson(), repositoryId);
+
+            // Assert
+            assertEquals("Check the tenant", request.title());
+            assertEquals("Every query filters by organization.", request.body());
+            assertEquals(repositoryId, request.repositoryId());
+        }
+    }
+
+    @Nested
+    @DisplayName("Creating a lesson from a request")
+    class ToEntity {
+
+        @Test
+        @DisplayName("The text and repository come from the request, the rest from the caller, without a decision")
+        void request_becomesAnUndecidedLesson() {
+            // Arrange
+            LessonRequest request = new LessonRequest("Check the tenant", "Every query filters by organization.",
+                    UUID.randomUUID());
+            UUID organizationId = UUID.randomUUID();
+            UUID userId = UUID.randomUUID();
+
+            // Act
+            Lesson lesson = lessonMapper.toEntity(request, organizationId, userId, "session-1", LessonStatus.PROPOSED);
+
+            // Assert
+            assertNull(lesson.getId());
+            assertEquals("Check the tenant", lesson.getTitle());
+            assertEquals("Every query filters by organization.", lesson.getBody());
+            assertEquals(request.repositoryId(), lesson.getRepositoryId());
+            assertEquals(organizationId, lesson.getOrganizationId());
+            assertEquals(userId, lesson.getUserId());
+            assertEquals("session-1", lesson.getClaudeSessionId());
+            assertEquals(LessonStatus.PROPOSED, lesson.getStatus());
+            assertNull(lesson.getDecidedByUserId());
+            assertNull(lesson.getDecidedAt());
+            assertNull(lesson.getDecisionReason());
+        }
+    }
+
+    @Nested
+    @DisplayName("Changing a lesson")
+    class UpdateEntity {
+
+        @Test
+        @DisplayName("The text and repository are replaced; the author, status and decision stay")
+        void request_replacesTextAndRepositoryOnly() {
+            // Arrange: a decided lesson moved to the whole organization.
+            Lesson lesson = aDecidedLesson();
+            UUID author = lesson.getUserId();
+            LessonRequest request = new LessonRequest("Check the tenant twice", "Every query and job filters.", null);
+
+            // Act
+            lessonMapper.updateEntity(lesson, request);
+
+            // Assert
+            assertEquals("Check the tenant twice", lesson.getTitle());
+            assertEquals("Every query and job filters.", lesson.getBody());
+            assertNull(lesson.getRepositoryId());
+            assertEquals(author, lesson.getUserId());
+            assertEquals(LessonStatus.APPROVED, lesson.getStatus());
+            assertEquals("Seen twice", lesson.getDecisionReason());
+        }
+    }
+
+    @Nested
+    @DisplayName("Recording the events that lead to or repeat a lesson")
+    class ToEvidence {
+
+        @Test
+        @DisplayName("The event a machine sends with a new lesson is recorded field by field")
+        void machineLesson_recordsItsEvent() {
+            // Arrange
+            UUID lessonId = UUID.randomUUID();
+            UUID userId = UUID.randomUUID();
+
+            // Act
+            LessonEvidence evidence = lessonMapper.toEvidence(aMachineLesson(), lessonId, userId,
+                    LessonEvidenceKind.PROPOSAL);
+
+            // Assert
+            assertNull(evidence.getId());
+            assertEquals(lessonId, evidence.getLessonId());
+            assertEquals(userId, evidence.getUserId());
+            assertEquals(LessonEvidenceKind.PROPOSAL, evidence.getKind());
+            assertEquals(LessonEvidenceSource.PR_REVIEW, evidence.getSource());
+            assertEquals("https://github.com/korurlabs/oba/pull/1", evidence.getUrl());
+            assertEquals("Tenant filter missing", evidence.getExcerpt());
+            assertEquals("session-1", evidence.getClaudeSessionId());
+        }
+
+        @Test
+        @DisplayName("A later event that repeats an approved lesson is recorded field by field")
+        void recurrence_isRecorded() {
+            // Arrange
+            LessonEvidenceRequest request = new LessonEvidenceRequest(LessonEvidenceSource.CI_FAILURE,
+                    "https://github.com/korurlabs/oba/actions/runs/1", "Tenant filter missing", "session-2");
+            UUID lessonId = UUID.randomUUID();
+            UUID userId = UUID.randomUUID();
+
+            // Act
+            LessonEvidence evidence = lessonMapper.toEvidence(request, lessonId, userId,
+                    LessonEvidenceKind.RECURRENCE);
+
+            // Assert
+            assertNull(evidence.getId());
+            assertEquals(lessonId, evidence.getLessonId());
+            assertEquals(userId, evidence.getUserId());
+            assertEquals(LessonEvidenceKind.RECURRENCE, evidence.getKind());
+            assertEquals(LessonEvidenceSource.CI_FAILURE, evidence.getSource());
+            assertEquals("https://github.com/korurlabs/oba/actions/runs/1", evidence.getUrl());
+            assertEquals("Tenant filter missing", evidence.getExcerpt());
+            assertEquals("session-2", evidence.getClaudeSessionId());
+        }
+    }
+
+    private static Lesson aDecidedLesson() {
+        Lesson lesson = Lesson.builder()
+                .title("Check the tenant")
+                .body("Every query filters by organization.")
+                .claudeSessionId("session-1")
+                .organizationId(UUID.randomUUID())
+                .repositoryId(UUID.randomUUID())
+                .userId(UUID.randomUUID())
+                .status(LessonStatus.APPROVED)
+                .decidedByUserId(UUID.randomUUID())
+                .decidedAt(Instant.parse("2026-12-01T09:00:00Z"))
+                .decisionReason("Seen twice")
+                .build();
+        lesson.setId(UUID.randomUUID());
+        ReflectionTestUtils.setField(lesson, "createdAt", CREATED_AT);
+        ReflectionTestUtils.setField(lesson, "updatedAt", UPDATED_AT);
+        return lesson;
+    }
+
+    private static LessonEvidence anEvent() {
+        LessonEvidence evidence = LessonEvidence.builder()
+                .lessonId(UUID.randomUUID())
+                .userId(UUID.randomUUID())
+                .kind(LessonEvidenceKind.RECURRENCE)
+                .source(LessonEvidenceSource.CI_FAILURE)
+                .url("https://github.com/korurlabs/oba/actions/runs/1")
+                .excerpt("Tenant filter missing")
+                .claudeSessionId("session-2")
+                .build();
+        evidence.setId(UUID.randomUUID());
+        ReflectionTestUtils.setField(evidence, "createdAt", CREATED_AT);
+        return evidence;
+    }
+
+    private static LessonDeliveryRequest aMachineLesson() {
+        return new LessonDeliveryRequest("git@github.com:korurlabs/oba.git", "Check the tenant",
+                "Every query filters by organization.", false, "session-1", LessonEvidenceSource.PR_REVIEW,
+                "https://github.com/korurlabs/oba/pull/1", "Tenant filter missing");
+    }
+}

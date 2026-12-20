@@ -8,6 +8,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 
 // 2. Third-party
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
@@ -48,6 +51,9 @@ class MachineControllerIT extends AbstractTenantIT {
 
     @Autowired
     private KayaMachineTokenKindHandler kayaMachineTokenKindHandler;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private MvcResult createMachine(Tenant tenant, Person person, String machineName) throws Exception {
         return mockMvc.perform(in(tenant, post("/kaya/machines"), person.jwt(), "{\"machineName\":\"" + machineName + "\"}"))
@@ -105,6 +111,25 @@ class MachineControllerIT extends AbstractTenantIT {
     private MvcResult list(Tenant tenant, org.springframework.test.web.servlet.request.RequestPostProcessor jwt)
             throws Exception {
         return mockMvc.perform(in(tenant, get("/kaya/machines"), jwt, null)).andExpect(status().isOk()).andReturn();
+    }
+
+    /**
+     * Lists the organization's machines as its ADMIN and counts the SQL statements the listing ran.
+     */
+    private long countStatementsOfListing(Tenant tenant, int machines) throws Exception {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
+        try {
+            // Statistics are on for the listing only, so the setup statements are not counted.
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+            mockMvc.perform(in(tenant, get("/kaya/machines"), jwtOf(tenant.admin().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(machines));
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(statisticsWereEnabled);
+        }
     }
 
     private MvcResult detail(Tenant tenant, org.springframework.test.web.servlet.request.RequestPostProcessor jwt,
@@ -695,6 +720,44 @@ class MachineControllerIT extends AbstractTenantIT {
                     .andExpect(status().isNotFound());
             mockMvc.perform(in(tenant, get("/kaya/machines/" + UUID.randomUUID()), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isNotFound());
+        }
+    }
+
+    @Nested
+    class ListingStatements {
+
+        /**
+         * The list is not paged, so it reads each machine's user, token, usage, session count and
+         * membership for all machines at once, never one machine at a time.
+         */
+        @Test
+        @DisplayName("A list of 2 and a list of 5 machines with sessions run the same number of statements")
+        void listOfTwoAndListOfFive_runTheSameNumberOfStatements() throws Exception {
+            // Arrange: two machines of two people, each with a session.
+            Tenant tenant = newTenant();
+            Person ada = signIn(tenant, "ada");
+            Person bob = signIn(tenant, "bob");
+            String adasMachine = read(createMachine(tenant, ada, "laptop"), "$.data.machine.id");
+            String bobsMachine = read(createMachine(tenant, bob, "desktop"), "$.data.machine.id");
+            recordSession(tenant, adasMachine, ada.userId());
+            recordSession(tenant, bobsMachine, bob.userId());
+            // The first call warms the plan caches and the connection pool, as a running server has.
+            countStatementsOfListing(tenant, 2);
+            long statementsForTwo = countStatementsOfListing(tenant, 2);
+            for (int index = 0; index < 3; index++) {
+                Person owner = bob;
+                if (index % 2 == 0) {
+                    owner = ada;
+                }
+                String machineId = read(createMachine(tenant, owner, "spare-" + index), "$.data.machine.id");
+                recordSession(tenant, machineId, owner.userId());
+            }
+
+            // Act
+            long statementsForFive = countStatementsOfListing(tenant, 5);
+
+            // Assert
+            assertEquals(statementsForTwo, statementsForFive, "statements for 5 vs 2 machines");
         }
     }
 }

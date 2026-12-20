@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.machine.dto;
 // 1. Framework-level
 
 // 2. Third-party
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -20,6 +21,7 @@ import com.korur.oba.dojo.security.token.dto.ApiTokenPrincipal;
  * @param tokenId        the token that authenticated the request
  * @param machineName    the machine name of the machine
  */
+@Builder
 public record MachinePrincipal(
         UUID organizationId,
         UUID userId,

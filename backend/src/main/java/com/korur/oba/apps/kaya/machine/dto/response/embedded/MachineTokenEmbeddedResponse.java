@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.machine.dto.response.embedded;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -11,6 +12,7 @@ import java.util.UUID;
 
 // 4. Internal
 
+@Builder
 @Schema(description = "The live token of a machine, without its secret")
 public record MachineTokenEmbeddedResponse(
         @Schema(description = "Token id")
