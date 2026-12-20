@@ -1,0 +1,59 @@
+package com.korur.oba.shrine.device.service.impl;
+
+// 1. Framework-level
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.service.DeviceEnrollmentQueryServiceLogConstant;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
+
+/**
+ * Purpose:
+ * Reads the enrollments of an organization's Macs; see {@link DeviceEnrollmentQueryService}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class DeviceEnrollmentQueryServiceImpl implements DeviceEnrollmentQueryService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceEnrollmentQueryServiceImpl.class);
+
+    // Every status in which a Mac still uses, or may start to use, an identity of the organization.
+    private static final List<DeviceEnrollmentStatus> OPEN_STATUSES = List.of(DeviceEnrollmentStatus.PENDING,
+            DeviceEnrollmentStatus.AUTHENTICATED, DeviceEnrollmentStatus.ACTIVE);
+
+    private final DeviceEnrollmentRepository deviceEnrollmentRepository;
+    private final LoggingService loggingService;
+
+    @Override
+    public boolean hasOpenEnrollment(UUID organizationId) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceEnrollmentQueryServiceLogConstant.OPEN_ENROLLMENT_CHECKING);
+        // Any enrollment that is not INACTIVE counts.
+        boolean openEnrollmentFound = deviceEnrollmentRepository.existsByOrganizationIdAndStatusIn(organizationId,
+                OPEN_STATUSES);
+        // Record the answer.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceEnrollmentQueryServiceLogConstant.OPEN_ENROLLMENT_CHECKED, openEnrollmentFound);
+        return openEnrollmentFound;
+    }
+}
