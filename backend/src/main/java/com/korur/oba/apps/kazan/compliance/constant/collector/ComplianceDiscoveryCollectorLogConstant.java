@@ -41,4 +41,8 @@ public final class ComplianceDiscoveryCollectorLogConstant {
     // Logged after the GitHub collector has read every repository the App can see.
     public static final String GITHUB_COLLECTED =
             "Collected {} GitHub finds of organization {}";
+
+    // Logged after the Ulak collector has read every enrolled Mac of the organization.
+    public static final String ULAK_COLLECTED =
+            "Collected {} Ulak finds of organization {}";
 }

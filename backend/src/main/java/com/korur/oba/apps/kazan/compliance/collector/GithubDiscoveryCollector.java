@@ -220,7 +220,8 @@ public class GithubDiscoveryCollector implements ComplianceDiscoveryCollector {
      */
     private static ComplianceDiscoveredResource describeTheOrganization(GithubRepositoryMetadataPayload repository) {
         return new ComplianceDiscoveredResource(ComplianceAssetResourceType.GITHUB_ORGANIZATION,
-                String.valueOf(repository.ownerId()), repository.ownerLogin(), null, null, null, Map.of(), null);
+                String.valueOf(repository.ownerId()), repository.ownerLogin(), null, null, null, Map.of(), null,
+                null);
     }
 
     /**
@@ -246,7 +247,7 @@ public class GithubDiscoveryCollector implements ComplianceDiscoveryCollector {
         }
         return new ComplianceDiscoveredResource(ComplianceAssetResourceType.GITHUB_REPOSITORY,
                 String.valueOf(repository.githubRepositoryId()), repository.fullName(), null, null, null, tags,
-                describeTheVisibility(repository));
+                describeTheVisibility(repository), null);
     }
 
     /**

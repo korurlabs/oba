@@ -22,7 +22,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-20
  * @param resourceType   the kind of object
  * @param externalId     the provider's stable id: an Azure resource id lower-cased, a subscription
  *                       as /subscriptions/{id}, or GitHub's numeric id as text
@@ -32,6 +32,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
  * @param region         the Azure region, null for GitHub and subscriptions
  * @param tags           Azure tags, or GitHub topics as keys with empty values; empty when none
  * @param detail         short display text, such as "private" or a subscription state; may be null
+ * @param ownerId        the member the source names as the owner, such as a Mac's assigned owner; null when
+ *                       the source names none, which leaves the owner to the reviewer
  */
 public record ComplianceDiscoveredResource(
 
@@ -57,6 +59,9 @@ public record ComplianceDiscoveredResource(
         Map<String, String> tags,
 
         // Short display text, such as "private" or a subscription state; may be null.
-        String detail
+        String detail,
+
+        // The member the source names as the owner; null leaves the owner to the reviewer.
+        UUID ownerId
 ) {
 }

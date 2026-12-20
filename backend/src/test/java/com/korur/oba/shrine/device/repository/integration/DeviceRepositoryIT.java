@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,6 +28,7 @@ import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -453,6 +455,138 @@ class DeviceRepositoryIT extends ObaIntegrationTest {
 
             // Assert: nothing is found.
             assertTrue(locked.isEmpty());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Listing the organization's live Macs in one status.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Listing the organization's Macs in one status")
+    class FindByOrganizationIdAndStatusOrderBySerialNumberAsc {
+
+        @Test
+        @DisplayName("Only the organization's live Macs in the status are listed, by serial number")
+        void enrolledLiveMacsOfTheOrganization_areListedBySerial() {
+            // Arrange
+            // Two enrolled Macs saved out of serial order, a pending one, a deleted enrolled one and one of
+            // another organization.
+            Device second = aDevice(organization, "C02B" + uniqueSuffix().toUpperCase());
+            second.setStatus(DeviceStatus.ENROLLED);
+            Device first = aDevice(organization, "C02A" + uniqueSuffix().toUpperCase());
+            first.setStatus(DeviceStatus.ENROLLED);
+            deviceRepository.saveAndFlush(second);
+            deviceRepository.saveAndFlush(first);
+            deviceRepository.saveAndFlush(aDevice(organization, aSerialNumber()));
+            Device deleted = aDevice(organization, aSerialNumber());
+            deleted.setStatus(DeviceStatus.ENROLLED);
+            deviceRepository.delete(deviceRepository.saveAndFlush(deleted));
+            Device foreign = aDevice(otherOrganization, aSerialNumber());
+            foreign.setStatus(DeviceStatus.ENROLLED);
+            deviceRepository.saveAndFlush(foreign);
+
+            // Act: the organization's enrolled Macs are listed.
+            List<Device> enrolled = deviceRepository.findByOrganizationIdAndStatusOrderBySerialNumberAsc(
+                    organization.getId(), DeviceStatus.ENROLLED);
+
+            // Assert: exactly the two live enrolled Macs, by serial number.
+            assertEquals(List.of(first.getSerialNumber(), second.getSerialNumber()),
+                    List.of(enrolled.get(0).getSerialNumber(), enrolled.get(1).getSerialNumber()));
+            assertEquals(2, enrolled.size());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Telling whether an organization ever had a device, deleted ones included.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Telling whether an organization ever had a device")
+    class ExistsAnyDeviceIncludingDeleted {
+
+        @Test
+        @DisplayName("An organization whose only device is deleted still had one")
+        void onlyDeletedDevice_counts() {
+            // Arrange
+            // The organization's only Mac was deleted.
+            deviceRepository.delete(deviceRepository.saveAndFlush(aDevice(organization, aSerialNumber())));
+            deviceRepository.flush();
+
+            // Act and Assert: the organization had a device.
+            assertTrue(deviceRepository.existsAnyDeviceIncludingDeleted(organization.getId()));
+        }
+
+        @Test
+        @DisplayName("An organization that never had a device has none")
+        void noDevice_doesNotCount() {
+            // Act and Assert: an organization without devices had none.
+            assertFalse(deviceRepository.existsAnyDeviceIncludingDeleted(organization.getId()));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Listing every organization that ever had a device, deleted ones included.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Listing the organizations that ever had a device")
+    class FindOrganizationIdsWithAnyDeviceIncludingDeleted {
+
+        @Test
+        @DisplayName("An organization with live or deleted devices is listed once; one without devices is not")
+        void organizationsWithDevices_areListedOnce() {
+            // Arrange
+            // The organization has a live and a deleted Mac; the other organization has none.
+            deviceRepository.saveAndFlush(aDevice(organization, aSerialNumber()));
+            deviceRepository.delete(deviceRepository.saveAndFlush(aDevice(organization, aSerialNumber())));
+            deviceRepository.flush();
+
+            // Act: the organizations with devices are listed.
+            List<UUID> organizationIds =
+                    deviceRepository.findOrganizationIdsWithAnyDeviceIncludingDeleted();
+
+            // Assert: the organization is listed exactly once, the other not at all.
+            assertEquals(1L, countOccurrences(organizationIds, organization.getId()));
+            assertFalse(organizationIds.contains(otherOrganization.getId()));
+        }
+
+        /**
+         * Purpose:
+         * Counts how often an organization appears in a list.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         * @param organizationIds the list
+         * @param organizationId  the organization to count
+         * @return how often it appears
+         */
+        private long countOccurrences(List<UUID> organizationIds, UUID organizationId) {
+            long occurrences = 0;
+            // Count every entry that is the organization.
+            for (UUID listed : organizationIds) {
+                if (listed.equals(organizationId)) {
+                    occurrences++;
+                }
+            }
+            return occurrences;
         }
     }
 }

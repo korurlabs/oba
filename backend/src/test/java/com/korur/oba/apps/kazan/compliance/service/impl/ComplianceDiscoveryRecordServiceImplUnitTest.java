@@ -119,6 +119,42 @@ class ComplianceDiscoveryRecordServiceImplUnitTest {
 
     /**
      * Purpose:
+     * Builds a stored Mac find with an owner, as the sync reads it from the database.
+     *
+     * Bigger picture:
+     * Tests vary the owner Ulak lists against the stored one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param ownerId the stored owner
+     * @return the stored find, named MacBook with model MacBook Pro
+     */
+    private ComplianceAsset aStoredMac(UUID ownerId) {
+        Instant seenAt = RUN_START.minus(Duration.ofDays(1));
+        ComplianceAsset asset = ComplianceAsset.builder()
+                .organizationId(organizationId)
+                .name("MacBook")
+                .location("Ulak")
+                .category(ComplianceAssetCategory.HARDWARE)
+                .source(ComplianceAssetSource.ULAK)
+                .discoveryStatus(ComplianceAssetDiscoveryStatus.NEW)
+                .resourceType(ComplianceAssetResourceType.ULAK_DEVICE)
+                .externalId("C02XK1ABJG5H")
+                .resourceName("MacBook")
+                .tags(new LinkedHashMap<>())
+                .detail("MacBook Pro")
+                .ownerId(ownerId)
+                .firstSeenAt(seenAt)
+                .lastSeenAt(seenAt)
+                .build();
+        asset.setId(UUID.randomUUID());
+        return asset;
+    }
+
+    /**
+     * Purpose:
      * Lists the identities of the finds, in their order.
      *
      * Bigger picture:
@@ -180,7 +216,7 @@ class ComplianceDiscoveryRecordServiceImplUnitTest {
             UUID subscriptionId = UUID.randomUUID();
             ComplianceDiscoveredResource resource = new ComplianceDiscoveredResource(
                     ComplianceAssetResourceType.AZURE_KEY_VAULT, "/subscriptions/x/vaults/kv", "kv-prod", subscriptionId,
-                    "rg-prod", "westeurope", Map.of("env", "prod"), null);
+                    "rg-prod", "westeurope", Map.of("env", "prod"), null, null);
             when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.AZURE))
                     .thenReturn(List.of());
 
@@ -231,7 +267,7 @@ class ComplianceDiscoveryRecordServiceImplUnitTest {
                     .build();
             ComplianceDiscoveredResource resource = new ComplianceDiscoveredResource(
                     ComplianceAssetResourceType.GITHUB_REPOSITORY, "42", "example-org/oba", null, null, null,
-                    Map.of("compliance", ""), "private");
+                    Map.of("compliance", ""), "private", null);
             when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
                     .thenReturn(List.of(known));
 
@@ -269,7 +305,7 @@ class ComplianceDiscoveryRecordServiceImplUnitTest {
                     .build();
             ComplianceDiscoveredResource repository = new ComplianceDiscoveredResource(
                     ComplianceAssetResourceType.GITHUB_REPOSITORY, "7", "example-org/seven", null, null, null, Map.of(),
-                    "public");
+                    "public", null);
             when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
                     .thenReturn(List.of(organization));
 
@@ -313,7 +349,7 @@ class ComplianceDiscoveryRecordServiceImplUnitTest {
                     firstSeen);
             ComplianceDiscoveredResource sameRepository = new ComplianceDiscoveredResource(
                     ComplianceAssetResourceType.GITHUB_REPOSITORY, "42", "example-org/oba", null, null, null,
-                    Map.of("compliance", ""), "private");
+                    Map.of("compliance", ""), "private", null);
             when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
                     .thenReturn(List.of(unchanged));
 
@@ -340,10 +376,10 @@ class ComplianceDiscoveryRecordServiceImplUnitTest {
             ComplianceAsset unchanged = aStoredRepository("43", "example-org/docs", Map.of(), "public", firstSeen);
             ComplianceDiscoveredResource retaggedRepository = new ComplianceDiscoveredResource(
                     ComplianceAssetResourceType.GITHUB_REPOSITORY, "42", "example-org/oba", null, null, null,
-                    Map.of("compliance", ""), "private");
+                    Map.of("compliance", ""), "private", null);
             ComplianceDiscoveredResource sameRepository = new ComplianceDiscoveredResource(
                     ComplianceAssetResourceType.GITHUB_REPOSITORY, "43", "example-org/docs", null, null, null,
-                    Map.of(), "public");
+                    Map.of(), "public", null);
             when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
                     .thenReturn(List.of(retagged, unchanged));
 
@@ -369,7 +405,7 @@ class ComplianceDiscoveryRecordServiceImplUnitTest {
                 String externalId = String.valueOf(index);
                 storedFinds.add(aStoredRepository(externalId, "example-org/r" + index, Map.of(), "private", RUN_START));
                 listedRepositories.add(new ComplianceDiscoveredResource(ComplianceAssetResourceType.GITHUB_REPOSITORY,
-                        externalId, "example-org/r" + index, null, null, null, Map.of(), "private"));
+                        externalId, "example-org/r" + index, null, null, null, Map.of(), "private", null));
             }
             when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.GITHUB))
                     .thenReturn(storedFinds);
@@ -381,6 +417,82 @@ class ComplianceDiscoveryRecordServiceImplUnitTest {
             // Assert: one statement for the first 1000 finds and one for the last.
             verify(assetRepository).markSeen(organizationId, identitiesInOrder(storedFinds.subList(0, 1000)), RUN_START);
             verify(assetRepository).markSeen(organizationId, identitiesInOrder(storedFinds.subList(1000, 1001)), RUN_START);
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        @DisplayName("A new Mac is inserted as NEW hardware in Ulak, owned by the member assigned to the Mac")
+        void newMac_isInsertedWithItsOwner() {
+            // Arrange: an enrolled Mac that no stored asset matches, assigned to a member.
+            UUID macOwner = UUID.randomUUID();
+            ComplianceDiscoveredResource mac = new ComplianceDiscoveredResource(
+                    ComplianceAssetResourceType.ULAK_DEVICE, "C02XK1ABJG5H", "Ayla's MacBook", null, null, null,
+                    Map.of(), "MacBook Pro", macOwner);
+            when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.ULAK))
+                    .thenReturn(List.of());
+
+            // Act: the sync stores what Ulak lists.
+            service.recordSucceeded(organizationId,
+                    new ComplianceDiscoveryResult(ComplianceAssetSource.ULAK, List.of(mac)), RUN_START);
+
+            // Assert: the new find is hardware in Ulak, owned by the Mac's owner and waiting for a review.
+            ArgumentCaptor<List<ComplianceAsset>> saved = ArgumentCaptor.forClass(List.class);
+            verify(assetRepository, times(2)).saveAll(saved.capture());
+            ComplianceAsset asset = saved.getAllValues().get(0).get(0);
+            assertThat(asset.getSource()).isEqualTo(ComplianceAssetSource.ULAK);
+            assertThat(asset.getCategory()).isEqualTo(ComplianceAssetCategory.HARDWARE);
+            assertThat(asset.getLocation()).isEqualTo("Ulak");
+            assertThat(asset.getName()).isEqualTo("Ayla's MacBook");
+            assertThat(asset.getExternalId()).isEqualTo("C02XK1ABJG5H");
+            assertThat(asset.getDetail()).isEqualTo("MacBook Pro");
+            assertThat(asset.getOwnerId()).isEqualTo(macOwner);
+            assertThat(asset.getDiscoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.NEW);
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        @DisplayName("A Mac handed to another member moves its asset to the new owner")
+        void handedOverMac_movesTheAssetToTheNewOwner() {
+            // Arrange: a stored Mac owned by one member, which Ulak now lists with another owner.
+            UUID previousOwner = UUID.randomUUID();
+            UUID newOwner = UUID.randomUUID();
+            ComplianceAsset known = aStoredMac(previousOwner);
+            ComplianceDiscoveredResource mac = new ComplianceDiscoveredResource(
+                    ComplianceAssetResourceType.ULAK_DEVICE, "C02XK1ABJG5H", "MacBook", null, null, null, Map.of(),
+                    "MacBook Pro", newOwner);
+            when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.ULAK))
+                    .thenReturn(List.of(known));
+
+            // Act: the sync stores what Ulak lists.
+            service.recordSucceeded(organizationId,
+                    new ComplianceDiscoveryResult(ComplianceAssetSource.ULAK, List.of(mac)), RUN_START);
+
+            // Assert: the stored Mac is saved as changed, with the new owner.
+            ArgumentCaptor<List<ComplianceAsset>> saved = ArgumentCaptor.forClass(List.class);
+            verify(assetRepository, times(2)).saveAll(saved.capture());
+            assertThat(saved.getAllValues().get(1)).containsExactly(known);
+            assertThat(known.getOwnerId()).isEqualTo(newOwner);
+        }
+
+        @Test
+        @DisplayName("A Mac without an assigned owner keeps the owner its reviewer chose")
+        void macWithoutOwner_keepsTheReviewersOwner() {
+            // Arrange: a stored Mac whose reviewer chose an owner, listed unchanged by Ulak with no owner.
+            UUID reviewersOwner = UUID.randomUUID();
+            ComplianceAsset known = aStoredMac(reviewersOwner);
+            ComplianceDiscoveredResource mac = new ComplianceDiscoveredResource(
+                    ComplianceAssetResourceType.ULAK_DEVICE, "C02XK1ABJG5H", "MacBook", null, null, null, Map.of(),
+                    "MacBook Pro", null);
+            when(assetRepository.findByOrganizationIdAndSource(organizationId, ComplianceAssetSource.ULAK))
+                    .thenReturn(List.of(known));
+
+            // Act: the sync stores what Ulak lists.
+            service.recordSucceeded(organizationId,
+                    new ComplianceDiscoveryResult(ComplianceAssetSource.ULAK, List.of(mac)), RUN_START);
+
+            // Assert: the Mac is only marked seen, and its owner stays.
+            verify(assetRepository).markSeen(organizationId, List.of(known.getId()), RUN_START);
+            assertThat(known.getOwnerId()).isEqualTo(reviewersOwner);
         }
     }
 

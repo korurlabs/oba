@@ -19,6 +19,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.enums.DeviceStatus;
 
 /**
  * Purpose:
@@ -54,6 +55,61 @@ public interface DeviceRepository
      * @return the device, empty when the organization has no live device with that ID
      */
     Optional<Device> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Lists the organization's live Macs in one status, by serial number.
+     *
+     * Bigger picture:
+     * The compliance inventory reads the enrolled Macs of an organization in one query per sync, and
+     * the fixed order keeps its runs comparable.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @param status         the status to list
+     * @return the live Macs in that status, ordered by serial number
+     */
+    List<Device> findByOrganizationIdAndStatusOrderBySerialNumberAsc(UUID organizationId, DeviceStatus status);
+
+    /**
+     * Purpose:
+     * Tells whether the organization has ever had a device, deleted ones included.
+     *
+     * Bigger picture:
+     * Native on purpose, so the soft delete mapping does not hide deleted rows: an organization whose
+     * last Mac was deleted still syncs its Macs into the compliance inventory, where the deleted Mac
+     * then shows as missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @return true when any device row of the organization exists
+     */
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM shrine.devices WHERE organization_id = :organizationId)",
+            nativeQuery = true)
+    boolean existsAnyDeviceIncludingDeleted(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
+     * Lists every organization that has ever had a device, deleted ones included.
+     *
+     * Bigger picture:
+     * The daily compliance sync of Macs runs for exactly these organizations; native for the same
+     * reason as {@link #existsAnyDeviceIncludingDeleted}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @return the organization IDs, each once
+     */
+    @Query(value = "SELECT DISTINCT organization_id FROM shrine.devices", nativeQuery = true)
+    List<UUID> findOrganizationIdsWithAnyDeviceIncludingDeleted();
 
     /**
      * Purpose:

@@ -37,9 +37,9 @@ class ComplianceAssetResourceTypeUnitTest {
     class Values {
 
         @Test
-        @DisplayName("Discovery knows exactly the six Azure and two GitHub resource types, in this order")
-        void eightDiscoveredTypes_areListedInOrder() {
-            // Act and Assert: the declared values are exactly the eight discovered types.
+        @DisplayName("Discovery knows exactly the six Azure, two GitHub and one Ulak resource types, in this order")
+        void nineDiscoveredTypes_areListedInOrder() {
+            // Act and Assert: the declared values are exactly the nine discovered types.
             assertThat(ComplianceAssetResourceType.values()).containsExactly(
                     ComplianceAssetResourceType.AZURE_SUBSCRIPTION,
                     ComplianceAssetResourceType.AZURE_AKS_CLUSTER,
@@ -48,7 +48,8 @@ class ComplianceAssetResourceTypeUnitTest {
                     ComplianceAssetResourceType.AZURE_POSTGRESQL_SERVER,
                     ComplianceAssetResourceType.AZURE_STORAGE_ACCOUNT,
                     ComplianceAssetResourceType.GITHUB_ORGANIZATION,
-                    ComplianceAssetResourceType.GITHUB_REPOSITORY);
+                    ComplianceAssetResourceType.GITHUB_REPOSITORY,
+                    ComplianceAssetResourceType.ULAK_DEVICE);
         }
     }
 
@@ -66,12 +67,19 @@ class ComplianceAssetResourceTypeUnitTest {
         }
 
         @ParameterizedTest
-        @EnumSource(value = ComplianceAssetResourceType.class, names = "AZURE_.*",
-                mode = EnumSource.Mode.MATCH_NONE)
-        @DisplayName("Every other type is found by the GitHub discovery")
-        void otherType_comesFromGithub(ComplianceAssetResourceType githubType) {
+        @EnumSource(value = ComplianceAssetResourceType.class, names = "GITHUB_.*",
+                mode = EnumSource.Mode.MATCH_ALL)
+        @DisplayName("Every GitHub type is found by the GitHub discovery")
+        void githubType_comesFromGithub(ComplianceAssetResourceType githubType) {
             // Act and Assert: the GitHub type names GitHub as its source.
             assertThat(githubType.getSource()).isEqualTo(ComplianceAssetSource.GITHUB);
+        }
+
+        @Test
+        @DisplayName("A Mac is found by the Ulak discovery")
+        void ulakDevice_comesFromUlak() {
+            // Act and Assert: the Mac type names Ulak as its source.
+            assertThat(ComplianceAssetResourceType.ULAK_DEVICE.getSource()).isEqualTo(ComplianceAssetSource.ULAK);
         }
     }
 
@@ -116,6 +124,9 @@ class ComplianceAssetResourceTypeUnitTest {
                     .isEqualTo(ComplianceAssetCategory.INFRASTRUCTURE);
             assertThat(ComplianceAssetResourceType.GITHUB_REPOSITORY.getDefaultCategory())
                     .isEqualTo(ComplianceAssetCategory.SOFTWARE);
+            // Assert: a Mac starts as hardware.
+            assertThat(ComplianceAssetResourceType.ULAK_DEVICE.getDefaultCategory())
+                    .isEqualTo(ComplianceAssetCategory.HARDWARE);
         }
     }
 }

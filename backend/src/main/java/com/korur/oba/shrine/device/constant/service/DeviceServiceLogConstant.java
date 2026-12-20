@@ -17,6 +17,8 @@ public final class DeviceServiceLogConstant {
             "Recorded the owner the Mac reports: deviceId={}, suggested={}";
     public static final String MAPPING_LIST = "Mapping device list rows: count={}";
     public static final String LIST_MAPPED = "Mapped device list rows: count={}, owners={}";
+    public static final String MAPPING_ASSET_ENTRIES = "Mapping device asset entries: count={}";
+    public static final String ASSET_ENTRIES_MAPPED = "Mapped device asset entries: count={}";
     public static final String MAPPING_OWNER = "Mapping device owner: deviceId={}";
     public static final String OWNER_MAPPED = "Mapped device owner: deviceId={}, owned={}";
     public static final String MAPPING_DETAIL = "Mapping device detail: deviceId={}";

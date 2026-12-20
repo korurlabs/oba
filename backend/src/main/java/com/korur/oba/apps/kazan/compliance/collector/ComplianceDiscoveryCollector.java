@@ -38,7 +38,7 @@ public interface ComplianceDiscoveryCollector {
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-07
-     * @return AZURE or GITHUB, never MANUAL
+     * @return AZURE, GITHUB or ULAK, never MANUAL
      */
     ComplianceAssetSource source();
 
