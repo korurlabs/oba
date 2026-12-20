@@ -1,0 +1,83 @@
+package com.korur.oba.shrine.device.util;
+
+// 2. Third-party
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.List;
+
+// 4. Internal
+import com.korur.oba.connect.apple.abm.dto.api.AbmDevice;
+import com.korur.oba.shrine.device.dto.DeviceAbmEntry;
+
+/**
+ * Purpose:
+ * Pins how a page of Apple's device list becomes the entries the device table keeps.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@DisplayName("Turning Apple's device list into device entries")
+class DeviceAbmUtilUnitTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-20T12:00:00Z");
+    private static final Instant ASSIGNED = Instant.parse("2026-12-01T09:00:00Z");
+
+    private static AbmDevice aChange(String serialNumber, String opType, Instant opDate, String profileStatus,
+                                     String profileUuid) {
+        return new AbmDevice(serialNumber, "MacBook Pro", null, null, null, "OSX", "Mac", profileStatus, profileUuid,
+                null, null, ASSIGNED, null, opType, opDate);
+    }
+
+    @Nested
+    @DisplayName("buildEntries")
+    class BuildEntries {
+
+        @Test
+        @DisplayName("A Mac named twice in a page keeps only its latest change")
+        void repeatedMac_keepsLatestChange() {
+            // Arrange: the Mac is added and later deleted, and a second change arrives out of order.
+            List<AbmDevice> page = List.of(
+                    aChange("C02A", "added", Instant.parse("2026-12-04T10:00:00Z"), "assigned", "profile-1"),
+                    aChange("C02A", "deleted", Instant.parse("2026-12-04T15:00:00Z"), "assigned", "profile-1"),
+                    aChange("C02A", "modified", Instant.parse("2026-12-04T12:00:00Z"), "assigned", "profile-1"));
+
+            // Act: build the entries.
+            List<DeviceAbmEntry> entries = DeviceAbmUtil.buildEntries(page, NOW);
+
+            // Assert: one entry, removed at the time of the latest change.
+            assertThat(entries).containsExactly(new DeviceAbmEntry("C02A", ASSIGNED,
+                    Instant.parse("2026-12-04T15:00:00Z"), "profile-1"));
+        }
+
+        @Test
+        @DisplayName("A Mac of a full read is listed, and a removed profile counts as none")
+        void fullReadMac_isListedWithoutRemovedProfile() {
+            // Arrange: a full read gives no operation and no date; Apple removed the profile.
+            List<AbmDevice> page = List.of(aChange("C02B", null, null, "removed", "profile-1"));
+
+            // Act: build the entries.
+            List<DeviceAbmEntry> entries = DeviceAbmUtil.buildEntries(page, NOW);
+
+            // Assert: listed, not removed, without a profile.
+            assertThat(entries).containsExactly(new DeviceAbmEntry("C02B", ASSIGNED, null, null));
+        }
+
+        @Test
+        @DisplayName("A page without devices gives no entries")
+        void emptyPage_givesNoEntries() {
+            // Arrange and Act: Apple left the list out.
+            List<DeviceAbmEntry> entries = DeviceAbmUtil.buildEntries(null, NOW);
+
+            // Assert: nothing to store.
+            assertThat(entries).isEmpty();
+        }
+    }
+}
