@@ -36,6 +36,7 @@ import com.korur.oba.shrine.identity.exception.ExceptionDomainIdentityError;
 import com.korur.oba.shrine.invitation.exception.ExceptionDomainInvitationError;
 import com.korur.oba.shrine.keysequence.exception.ExceptionDomainKeySequenceError;
 import com.korur.oba.shrine.legalentity.exception.ExceptionDomainLegalEntityError;
+import com.korur.oba.shrine.mention.exception.ExceptionDomainMentionError;
 import com.korur.oba.shrine.onboarding.exception.ExceptionDomainOnboardingError;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.storage.exception.ExceptionDomainStorageError;
@@ -85,6 +86,7 @@ class ExceptionErrorConsistencyUnitTest {
         addAll(all, ExceptionDomainInvitationError.values());
         addAll(all, ExceptionDomainKeySequenceError.values());
         addAll(all, ExceptionDomainLegalEntityError.values());
+        addAll(all, ExceptionDomainMentionError.values());
         addAll(all, ExceptionDomainOnboardingError.values());
         addAll(all, ExceptionDomainOrganizationError.values());
         addAll(all, ExceptionDomainStorageError.values());
