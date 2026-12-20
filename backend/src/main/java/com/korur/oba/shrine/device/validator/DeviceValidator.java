@@ -22,6 +22,11 @@ import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.identity.enums.UserStatus;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
  * Purpose:
@@ -119,5 +124,36 @@ public class DeviceValidator {
                             DeviceExceptionLogConstant.DEVICE_NOT_ENROLLED, deviceId, organizationId);
                     return new ConflictException(ExceptionDomainDeviceError.STA_DEVICE_NOT_ENROLLED);
                 });
+    }
+
+    /**
+     * Purpose:
+     * Accepts the owner of a Mac only when the user is an active person with an ACTIVE membership of the
+     * device's organization, or refuses with 404.
+     *
+     * Bigger picture:
+     * Findings about a Mac go to its owner, so the owner must be someone of the organization who can act
+     * on them: never an agent, a disabled user or a removed member. A user of another organization
+     * answers like an unknown one, so the check reveals nothing about other tenants.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the device
+     * @param userId         the user to make the owner
+     * @param ownerMember    the user's membership of the organization, or null when there is none
+     * @throws NotFoundException DEV_NOT_002 when the user is not an active person of the organization
+     */
+    public void ensureOwnerIsActivePerson(UUID organizationId, UUID userId, OrganizationMember ownerMember) {
+        if (ownerMember != null && ownerMember.getStatus() == OrganizationMemberStatus.ACTIVE) {
+            User owner = ownerMember.getUser();
+            if (owner != null && owner.getKind() == UserKind.HUMAN && owner.getStatus() == UserStatus.ACTIVE) {
+                return;
+            }
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DeviceExceptionLogConstant.DEVICE_OWNER_NOT_FOUND,
+                userId, organizationId);
+        throw new NotFoundException(ExceptionDomainDeviceError.NOT_DEVICE_OWNER_FOUND);
     }
 }
