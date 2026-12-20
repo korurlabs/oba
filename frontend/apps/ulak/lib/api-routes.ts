@@ -58,6 +58,8 @@ export const API_ROUTES = {
   appleConnections: {
     list: "/apple/connections",
     detail: (connectionId: string) => `/apple/connections/${connectionId}`,
+    abmCertificate: (connectionId: string) => `/apple/connections/${connectionId}/abm-certificate`,
+    abmToken: (connectionId: string) => `/apple/connections/${connectionId}/abm-token`,
   },
   organizationKeySequences: {
     list: (orgId: string) => `/organizations/${orgId}/key-sequences`,

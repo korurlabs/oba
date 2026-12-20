@@ -322,6 +322,9 @@
       "creating": "Bezig met maken...",
       "createSuccess": "Apple-koppeling gemaakt",
       "createError": "De Apple-koppeling kon niet worden gemaakt",
+      "downloadError": "Het certificaat kon niet worden gedownload",
+      "uploadSuccess": "Apple heeft het servertoken geaccepteerd",
+      "uploadError": "Het servertoken kon niet worden geüpload",
       "statusTitle": "Status",
       "status": "Status",
       "lastVerifiedAt": "Laatst gecontroleerd",
@@ -346,9 +349,25 @@
       "errors": {
         "APL_NOT_001": "Deze Apple-koppeling bestaat niet meer.",
         "APL_STA_001": "Deze organisatie heeft al een Apple-koppeling.",
+        "APL_API_005": "Het bestand is geen servertoken voor deze koppeling. Download het token van de MDM-server met het certificaat van deze koppeling.",
         "APL_UPS_001": "Apple was niet bereikbaar. Probeer het later opnieuw.",
         "APL_UPS_002": "Apple heeft het servertoken geweigerd. Download een nieuw token in Apple Business.",
-        "APL_UPS_003": "Apple gaf een antwoord dat Oba niet kon lezen."
+        "APL_UPS_003": "Apple gaf een antwoord dat Oba niet kon lezen.",
+        "GEN_API_008": "Het bestand is groter dan 64 KB."
+      },
+      "business": {
+        "title": "Apple Business",
+        "description": "Koppel de verbinding aan Apple Business, zodat de toegewezen Macs zich in Ulak inschrijven.",
+        "downloadStep": "Download het certificaat. Voeg in Apple Business een MDM-server met dit certificaat toe en wijs je Macs eraan toe.",
+        "download": "Certificaat downloaden",
+        "downloading": "Bezig met downloaden...",
+        "uploadStep": "Download in Apple Business het servertoken (.p7m) van die MDM-server en upload het hier.",
+        "tokenExpires": "Het huidige token verloopt op {date}.",
+        "noToken": "Nog geen servertoken geüpload.",
+        "upload": "Servertoken uploaden",
+        "replace": "Nieuw servertoken uploaden",
+        "uploading": "Bezig met uploaden...",
+        "fileTooLarge": "Het bestand is groter dan 64 KB en is dus geen servertoken."
       }
     }
   },

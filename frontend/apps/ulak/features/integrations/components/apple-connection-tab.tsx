@@ -6,6 +6,7 @@ import { Button } from "@oba/ui/sky/button";
 import { EmptyState, TableLoading } from "@oba/ui/sky/page-states";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
 import { useAppleConnections, useCreateAppleConnection } from "../hooks/use-apple-connections";
+import { AppleBusinessStep } from "./apple-business-step";
 import { AppleConnectionStatusSection } from "./apple-connection-status";
 
 interface AppleConnectionTabProps {
@@ -39,7 +40,10 @@ export function AppleConnectionTab({ organizationId }: AppleConnectionTabProps) 
       ) : isError && !response ? (
         <OrganizationLoadError onRetry={() => void refetch()} />
       ) : connection ? (
-        <AppleConnectionStatusSection connection={connection} />
+        <>
+          <AppleConnectionStatusSection connection={connection} />
+          <AppleBusinessStep organizationId={organizationId} connection={connection} />
+        </>
       ) : (
         <EmptyState
           title={t("emptyTitle")}
