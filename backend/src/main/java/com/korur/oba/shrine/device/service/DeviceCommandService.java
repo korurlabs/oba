@@ -14,8 +14,8 @@ import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 /**
  * Purpose:
  * Write side of the device command queue: the one way other features queue an MDM command for a Mac.
- * Queueing only stores the command; it never contacts the Mac. The Mac fetches its commands when it
- * checks in. Reads live in {@link DeviceCommandQueryService}.
+ * Queueing stores the command and an outbox event that pushes the Mac once the transaction commits; the
+ * Mac then fetches its commands when it checks in. Reads live in {@link DeviceCommandQueryService}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -27,12 +27,13 @@ public interface DeviceCommandService {
 
     /**
      * Purpose:
-     * Queues a command for the ACTIVE enrollment of a device of the organization and sends nothing.
+     * Queues a command for the ACTIVE enrollment of a device of the organization and asks for a push to it.
      *
      * Bigger picture:
      * Takes the device-row lock before it reads the enrollment, so a command is never queued for an
      * enrollment a parallel change is ending, and joins the caller's transaction, so a feature that
-     * queues several commands stores all or none. The payload is stored encrypted and never logged.
+     * queues several commands stores all or none. The push is an outbox event of the same transaction, so
+     * it leaves only for a committed command. The payload is stored encrypted and never logged.
      *
      * @docType STANDARD
      * @author Merthan Tukus
