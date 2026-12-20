@@ -26,4 +26,9 @@ public final class AppleConnectionControllerLogConstant {
             "Received request to download the Apple Business certificate of Apple connection {}";
     public static final String ABM_CERTIFICATE_COMPLETED =
             "Download of the Apple Business certificate of Apple connection {} completed";
+
+    public static final String APNS_REQUEST_REQUEST =
+            "Received request to create an APNs request for Apple connection {}";
+    public static final String APNS_REQUEST_COMPLETED = "Create APNs request for Apple connection {} completed";
+
 }

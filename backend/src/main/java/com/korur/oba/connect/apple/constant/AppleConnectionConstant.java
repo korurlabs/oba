@@ -15,16 +15,20 @@ public final class AppleConnectionConstant {
     public static final String CONNECTIONS_PATH = "/apple/connections";
     public static final String CONNECTION_PATH = "/{connectionId}";
     public static final String ABM_CERTIFICATE_PATH = CONNECTION_PATH + "/abm-certificate";
+    public static final String APNS_REQUEST_PATH = CONNECTION_PATH + "/apns-request";
 
     // ── Downloads ───────────────────────────────────────────────────────────
     // Apple Business asks for a public key file in PEM; the name tells the admin which upload it is for.
     public static final String ABM_CERTIFICATE_FILE_NAME = "ulak-apple-business-certificate.pem";
     public static final String PEM_MEDIA_TYPE = "application/x-pem-file";
+    // Apple's push certificate portal takes the request as a text file holding base64.
+    public static final String APNS_REQUEST_MEDIA_TYPE = "text/plain";
 
     // ── Audit ───────────────────────────────────────────────────────────────
     public static final String AUDIT_ENTITY_TYPE = "AppleConnection";
     public static final String AUDIT_ACTION_CONNECTION_CREATED = "APPLE_CONNECTION_CREATED";
     public static final String AUDIT_ACTION_CONNECTION_DELETED = "APPLE_CONNECTION_DELETED";
+    public static final String AUDIT_ACTION_APNS_REQUEST_CREATED = "APPLE_APNS_REQUEST_CREATED";
     // Audit values name the step's public facts: the status and the expiry of each certificate, never a key.
     public static final String AUDIT_FIELD_STATUS = "status";
     public static final String AUDIT_FIELD_DEVICE_CA_NOT_AFTER = "deviceCaNotAfter";
@@ -34,6 +38,7 @@ public final class AppleConnectionConstant {
     public static final String AUDIT_FIELD_ABM_TOKEN_NOT_AFTER = "abmTokenNotAfter";
     public static final String AUDIT_FIELD_APNS_CERTIFICATE_NOT_AFTER = "apnsCertificateNotAfter";
     public static final String AUDIT_FIELD_APNS_TOPIC = "apnsTopic";
+    public static final String AUDIT_FIELD_APNS_RENEWAL_PENDING = "apnsRenewalPending";
 
     // ── Constraints ─────────────────────────────────────────────────────────
     // Backs the one-connection check against a concurrent create.

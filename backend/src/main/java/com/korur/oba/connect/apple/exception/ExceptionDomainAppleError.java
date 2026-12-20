@@ -24,6 +24,9 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     STA_APPLE_CONNECTION_IN_USE("APL_STA_002",
             "Macs of this organization are still enrolled, so the Apple connection cannot be deleted.",
             ExceptionCategory.STA),
+    STA_APPLE_MDM_VENDOR_NOT_CONFIGURED("APL_STA_003",
+            "Ulak has no MDM vendor certificate yet, so no push certificate request can be signed.",
+            ExceptionCategory.STA),
 
     // ── API (APL_API) ───────────────────────────────────────────────────────
     API_APPLE_PRIVATE_KEY_UNREADABLE("APL_API_001",
@@ -52,7 +55,9 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     INT_APPLE_STORED_KEY_CERTIFICATE_MISMATCH("APL_INT_002",
             "A stored Apple private key does not belong to its certificate.", ExceptionCategory.INT),
     INT_APPLE_KEY_GENERATION_FAILED("APL_INT_003",
-            "The key pairs of the Apple connection could not be generated.", ExceptionCategory.INT);
+            "The key pairs of the Apple connection could not be generated.", ExceptionCategory.INT),
+    INT_APPLE_APNS_REQUEST_FAILED("APL_INT_004",
+            "The push certificate request could not be created.", ExceptionCategory.INT);
 
     private final String code;
     private final String message;

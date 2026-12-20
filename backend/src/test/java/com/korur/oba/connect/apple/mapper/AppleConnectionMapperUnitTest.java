@@ -177,7 +177,7 @@ class AppleConnectionMapperUnitTest {
             // Assert: every public fact is there, dates as ISO 8601 text.
             assertThat(values).containsOnlyKeys("status", "deviceCaNotAfter", "profileSigningNotAfter",
                     "filevaultEscrowNotAfter", "abmCertificateNotAfter", "abmTokenNotAfter",
-                    "apnsCertificateNotAfter", "apnsTopic");
+                    "apnsCertificateNotAfter", "apnsTopic", "apnsRenewalPending");
             assertThat(values.get("status")).isEqualTo("FAILING");
             assertThat(values.get("deviceCaNotAfter")).isEqualTo("2046-12-20T09:30:00Z");
             assertThat(values.get("profileSigningNotAfter")).isEqualTo("2031-12-20T09:30:00Z");

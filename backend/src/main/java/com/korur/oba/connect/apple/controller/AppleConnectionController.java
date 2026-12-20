@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.constant.ApnsConstant;
 import com.korur.oba.connect.apple.constant.AppleConnectionConstant;
 import com.korur.oba.connect.apple.constant.controller.AppleConnectionControllerLogConstant;
 import com.korur.oba.connect.apple.constant.controller.AppleConnectionControllerResponseConstant;
@@ -51,7 +52,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Bigger picture:
  * The connection belongs to the organization and not to one app, so its paths sit under no app, and only
  * the organization's owners and admins may read or change it. No answer carries a private key or the
- * server token; the only file it hands out is the public Apple Business certificate.
+ * server token; the only files it hands out are the public Apple Business certificate and the vendor-signed
+ * push certificate request.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -229,6 +231,52 @@ public class AppleConnectionController {
 
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(AppleConnectionConstant.PEM_MEDIA_TYPE))
+                .contentLength(content.length)
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .body(content);
+    }
+
+    /**
+     * Answers a new vendor-signed push certificate request as a text file, not the JSON envelope, because the
+     * admin uploads the file at identity.apple.com as it is. A POST, because every call makes a new push key.
+     */
+    @PostMapping(value = AppleConnectionConstant.APNS_REQUEST_PATH,
+            produces = AppleConnectionConstant.APNS_REQUEST_MEDIA_TYPE)
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Create a push certificate request", description = "Generates a new push key, kept "
+            + "pending beside the active one, and answers its CSR signed with the MDM vendor key, the base64 "
+            + "file to upload at identity.apple.com; takes no body; errors answer the usual JSON envelope; "
+            + "organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "The request, text/plain base64"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Connection not found or of another organization "
+                    + "(APL_NOT_001)"),
+            @ApiResponse(responseCode = "409", description = "The MDM vendor certificate is not configured "
+                    + "(APL_STA_003)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error, among them a request that "
+                    + "could not be made (APL_INT_004)")
+    })
+    public ResponseEntity<byte[]> createApnsRequest(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID connectionId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                AppleConnectionControllerLogConstant.APNS_REQUEST_REQUEST, connectionId);
+
+        String request = appleConnectionService.createApnsRequest(user, organizationId, connectionId);
+        byte[] content = request.getBytes(StandardCharsets.US_ASCII);
+        ContentDisposition disposition = ContentDisposition.attachment()
+                .filename(ApnsConstant.REQUEST_FILE_NAME)
+                .build();
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                AppleConnectionControllerLogConstant.APNS_REQUEST_COMPLETED, connectionId);
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_PLAIN)
                 .contentLength(content.length)
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .body(content);

@@ -77,8 +77,8 @@ public class AppleConnectionMapper {
 
     /**
      * Purpose:
-     * Describes a connection for an audit row: its status, the expiry of every credential and the push
-     * topic.
+     * Describes a connection for an audit row: its status, the expiry of every credential, the push
+     * topic and whether a push request waits for its certificate.
      *
      * Bigger picture:
      * An unexpected token or certificate swap shows in the audit trail as a changed expiry or topic,
@@ -103,6 +103,8 @@ public class AppleConnectionMapper {
         values.put(AppleConnectionConstant.AUDIT_FIELD_APNS_CERTIFICATE_NOT_AFTER,
                 formatInstant(connection.getApnsCertificateNotAfter()));
         values.put(AppleConnectionConstant.AUDIT_FIELD_APNS_TOPIC, connection.getApnsTopic());
+        values.put(AppleConnectionConstant.AUDIT_FIELD_APNS_RENEWAL_PENDING,
+                connection.getApnsPendingKeyEncrypted() != null);
         return values;
     }
 

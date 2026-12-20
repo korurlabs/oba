@@ -39,6 +39,7 @@ import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
+import com.korur.oba.connect.apple.helper.ApnsCsrSigner;
 import com.korur.oba.connect.apple.helper.AppleConnectionKeyGenerator;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
@@ -49,15 +50,17 @@ import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.service.OrganizationQueryService;
 
 /**
  * Purpose:
- * Pins the admin's create and delete of an organization's Apple connection: the keys are generated
- * inside the create, a second connection and a connection with enrolled Macs are refused, and each
- * write records exactly one audit row in its own transaction.
+ * Pins the admin's writes of an organization's Apple connection: the keys are generated inside the
+ * create, a second connection and a connection with enrolled Macs are refused, a push request keeps its
+ * key pending beside the active one, and each write records exactly one audit row in its own
+ * transaction.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -69,6 +72,8 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
 class AppleConnectionServiceImplUnitTest {
 
     private static final String ORGANIZATION_NAME = "Korur B.V.";
+    // Stand-in for AES output: the mocked encryption marks a value instead of encrypting it.
+    private static final String ACTIVE_KEY_ENCRYPTED = "encrypted:active-push-key";
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID connectionId = UUID.randomUUID();
@@ -94,6 +99,12 @@ class AppleConnectionServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
+    @Mock
+    private ApnsCsrSigner apnsCsrSigner;
+
+    @Mock
+    private AESEncryptionService aesEncryptionService;
+
     private User actor;
     private AppleConnectionServiceImpl service;
 
@@ -102,8 +113,8 @@ class AppleConnectionServiceImplUnitTest {
         actor = User.builder().build();
         actor.setId(UUID.randomUUID());
         service = new AppleConnectionServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
-                appleConnectionValidator, appleConnectionKeyGenerator, organizationQueryService, auditService,
-                auditLogMapper, loggingService);
+                appleConnectionValidator, appleConnectionKeyGenerator, apnsCsrSigner, aesEncryptionService,
+                organizationQueryService, auditService, auditLogMapper, loggingService);
     }
 
     // A stored connection of the organization, as create left it.
@@ -292,6 +303,77 @@ class AppleConnectionServiceImplUnitTest {
             // Assert: nothing deleted, no audit.
             verify(appleConnectionRepository, never()).delete(any(AppleConnection.class));
             verifyNoInteractions(auditService);
+        }
+    }
+
+    @Nested
+    @DisplayName("createApnsRequest")
+    class CreateApnsRequest {
+
+        @Test
+        @DisplayName("The new key is stored pending and encrypted, the active key stays, and one audit row is written")
+        void request_storesPendingKeyAndKeepsActiveKey() {
+            // Arrange: a connected connection with a working push key.
+            AppleConnection connection = aStoredConnection();
+            connection.setApnsKeyEncrypted(ACTIVE_KEY_ENCRYPTED);
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            when(organizationQueryService.getOrganizationEntityById(organizationId))
+                    .thenReturn(Organization.builder().name(ORGANIZATION_NAME).build());
+            when(apnsCsrSigner.createSignedRequest(ORGANIZATION_NAME))
+                    .thenReturn(new ApnsCsrSigner.SignedApnsRequest("new-push-key-pem", "signed-request"));
+            when(aesEncryptionService.encrypt("new-push-key-pem")).thenReturn("encrypted:new-push-key-pem");
+            when(appleConnectionRepository.save(connection)).thenReturn(connection);
+            AuditLogRequest auditRequest = anAuditRequest();
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Map<String, Object>> newValues = ArgumentCaptor.forClass(Map.class);
+            when(auditLogMapper.toRequest(eq(organizationId), eq(actor.getId()), eq("APPLE_APNS_REQUEST_CREATED"),
+                    eq("AppleConnection"), eq(connectionId), anyMap(), newValues.capture())).thenReturn(auditRequest);
+
+            // Act: the admin asks for a push request.
+            String request = service.createApnsRequest(actor, organizationId, connectionId);
+
+            // Assert: the request file is answered; the key is pending, the active key untouched.
+            assertThat(request).isEqualTo("signed-request");
+            assertThat(connection.getApnsPendingKeyEncrypted()).isEqualTo("encrypted:new-push-key-pem");
+            assertThat(connection.getApnsKeyEncrypted()).isEqualTo(ACTIVE_KEY_ENCRYPTED);
+            // Assert: one audit row in the request's transaction, without key material.
+            verify(auditService).logInCurrentTransaction(auditRequest);
+            assertThat(newValues.getValue()).containsEntry("apnsRenewalPending", true);
+            assertThat(newValues.getValue().values()).doesNotContain("encrypted:new-push-key-pem", "new-push-key-pem");
+        }
+
+        @Test
+        @DisplayName("Without the vendor pair the request answers APL_STA_003 and nothing is generated or stored")
+        void vendorNotConfigured_isRefused() {
+            // Arrange: the vendor identity is not configured.
+            AppleConnection connection = aStoredConnection();
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            doThrow(new ConflictException(ExceptionDomainAppleError.STA_APPLE_MDM_VENDOR_NOT_CONFIGURED))
+                    .when(appleConnectionValidator).ensureMdmVendorConfigured();
+
+            // Act and Assert: APL_STA_003.
+            assertThatThrownBy(() -> service.createApnsRequest(actor, organizationId, connectionId))
+                    .isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.STA_APPLE_MDM_VENDOR_NOT_CONFIGURED.getCode());
+            // Assert: no key, no write, no audit.
+            verifyNoInteractions(apnsCsrSigner, appleConnectionRepository, auditService);
+            assertThat(connection.getApnsPendingKeyEncrypted()).isNull();
+        }
+
+        @Test
+        @DisplayName("A connection of another organization answers APL_NOT_001 and nothing is generated")
+        void connectionOfAnotherOrganization_isNotFound() {
+            // Arrange: the organization has no connection with the id.
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenThrow(new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND));
+
+            // Act and Assert: APL_NOT_001.
+            assertThatThrownBy(() -> service.createApnsRequest(actor, organizationId, connectionId))
+                    .isInstanceOf(NotFoundException.class);
+            verifyNoInteractions(apnsCsrSigner, appleConnectionRepository, auditService);
         }
     }
 }

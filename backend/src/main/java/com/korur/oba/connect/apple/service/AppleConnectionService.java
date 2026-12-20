@@ -13,8 +13,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Writes to an organization's Apple connection: the admin's create and delete, each in one transaction
- * with its audit row.
+ * Writes to an organization's Apple connection: the admin's create, delete and push certificate request,
+ * each in one transaction with its audit row.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -50,4 +50,24 @@ public interface AppleConnectionService {
      *         while an enrollment of the organization is PENDING, AUTHENTICATED or ACTIVE
      */
     void deleteConnection(User actor, UUID organizationId, UUID connectionId);
+
+    /**
+     * Purpose:
+     * Creates a push certificate request for the connection: a new push key held apart as pending and its
+     * CSR signed with Korur's MDM vendor key, for the admin to upload at identity.apple.com.
+     *
+     * Bigger picture:
+     * The pending key replaces an earlier pending one, never the active push key, so pushes keep working
+     * until the certificate of this request is uploaded.
+     *
+     * @param actor          the admin requesting it, the audit actor
+     * @param organizationId organization of the request
+     * @param connectionId   ID of the connection
+     * @return the base64 request file
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_APPLE_CONNECTION_FOUND
+     *         when the organization has no such connection
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
+     *         STA_APPLE_MDM_VENDOR_NOT_CONFIGURED when the vendor pair is not configured
+     */
+    String createApnsRequest(User actor, UUID organizationId, UUID connectionId);
 }
