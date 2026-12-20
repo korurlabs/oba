@@ -106,8 +106,9 @@ class ReviewServiceImplUnitTest {
         when(reviewRepository.save(any(Review.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(reviewMapper.toEntity(any(), any(), any())).thenAnswer(invocation -> review(invocation.getArgument(0),
                 invocation.getArgument(1), invocation.getArgument(2)));
-        when(reviewMapper.toResponse(any(Review.class), any())).thenAnswer(invocation -> reviewResponse(
-                invocation.getArgument(0), invocation.getArgument(1)));
+        // The mapper names the reviewer Grace Hopper.
+        when(reviewMapper.toResponse(eq(organizationId), any(Review.class))).thenAnswer(invocation -> reviewResponse(
+                invocation.getArgument(1), "Grace Hopper"));
         when(versionQueryService.getVersionResponse(eq(organizationId), any(Version.class)))
                 .thenAnswer(invocation -> versionResponse(invocation.getArgument(1)));
         role(OrganizationMemberRole.ADMIN);
@@ -163,7 +164,7 @@ class ReviewServiceImplUnitTest {
     }
 
     @Test
-    @DisplayName("an approval names its reviewer as the approver, without a name lookup")
+    @DisplayName("an approval names its reviewer as the approver, with the name the review was mapped with")
     void review_approve_versionNamesTheReviewerAsApprover() {
         // Arrange
         Version approved = Version.builder().id(versionId).packId(version.getPackId()).proposedBy(proposerId)
@@ -178,9 +179,9 @@ class ReviewServiceImplUnitTest {
 
         // Assert
         verify(reviewMapper).toResultResponse(reviewCaptor.capture(), versionCaptor.capture(), anyList());
-        assertEquals("grace@example.com", reviewCaptor.getValue().reviewerName());
+        assertEquals(reviewer.getId(), reviewCaptor.getValue().reviewerId());
         assertEquals(reviewer.getId(), versionCaptor.getValue().approvedBy());
-        assertEquals("grace@example.com", versionCaptor.getValue().approvedByName());
+        assertEquals("Grace Hopper", versionCaptor.getValue().approvedByName());
     }
 
     @Test

@@ -2,12 +2,17 @@ package com.korur.oba.apps.kaya.review.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
@@ -43,6 +48,9 @@ class ReviewIT extends AbstractVersionIT {
     private static final String AGENTS = "# Agents\n";
     private static final String REASON = "Tighten the agent instructions";
     private static final String RELEASES_OF_REPOSITORY = "SELECT count(*) FROM kaya.releases WHERE repository_id = ?";
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private Repository repository;
     private UUID setId;
@@ -114,6 +122,39 @@ class ReviewIT extends AbstractVersionIT {
 
     private String statusOf(UUID version) {
         return jdbcTemplate.queryForObject("SELECT status::text FROM kaya.versions WHERE id = ?", String.class, version);
+    }
+
+    /**
+     * Purpose:
+     * Lists the first page of the given size of the changes in review, as a member, and counts the
+     * SQL statements it ran.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param amount the page size
+     * @return the number of prepared statements
+     * @throws Exception if the request fails
+     */
+    private long countStatementsOfListing(int amount) throws Exception {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
+        try {
+            // Statistics are on for the listing only, so the setup statements are not counted.
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+            mockMvc.perform(in(tenant, get("/kaya/changes")
+                                    .param("status", "IN_REVIEW")
+                                    .param("amount", String.valueOf(amount))
+                                    .param("page", "1"),
+                            member, null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(amount));
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(statisticsWereEnabled);
+        }
     }
 
     // --- Approve ---
@@ -332,6 +373,43 @@ class ReviewIT extends AbstractVersionIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0].version.id").value(draft.toString()));
+    }
+
+    /**
+     * Purpose:
+     * Proves that the changes list reads the proposers, the reviews, their reviewers, the base
+     * numbers and the repository counts once per page, so a longer page costs no extra queries.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @throws Exception if a request fails
+     */
+    @Test
+    @DisplayName("A page of 2 and a page of 5 changes with reviews, bases and repositories run the same number of statements")
+    void getChanges_pageOfTwoAndPageOfFive_runTheSameNumberOfStatements() throws Exception {
+        // Arrange
+        // Five packs the repository composes, each with a change in review that the owner proposed on
+        // top of version 1 and the admin commented on.
+        for (int index = 0; index < 5; index++) {
+            UUID pack = insertRepositoryPack(tenant.organization(), repository.getId(),
+                    "count-" + index + "-" + uniqueSuffix().substring(0, 8));
+            approvedVersion(pack, 1);
+            UUID draft = startDraft(pack, owner);
+            save(draft, ".agents/templates/count-" + index + ".md", "Template " + index + "\n");
+            submit(draft);
+            review(admin, draft, "COMMENT", "Reads well").andExpect(status().isOk());
+        }
+        // The first call warms the plan caches and the connection pool, as a running server has.
+        countStatementsOfListing(2);
+
+        // Act
+        long statementsForTwo = countStatementsOfListing(2);
+        long statementsForFive = countStatementsOfListing(5);
+
+        // Assert
+        assertEquals(statementsForTwo, statementsForFive, "statements for 5 vs 2 changes");
     }
 
     @Test

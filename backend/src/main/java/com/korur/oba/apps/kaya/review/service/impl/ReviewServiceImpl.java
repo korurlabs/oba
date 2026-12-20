@@ -24,7 +24,6 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
@@ -122,8 +121,8 @@ public class ReviewServiceImpl implements ReviewService {
         Review review = reviewRepository.save(reviewMapper.toEntity(versionId, user.getId(), request));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.REVIEW_RECORDED,
                 user.getId(), request.decision(), versionId, after.getPackId());
-        // The caller is the reviewer, so their name needs no lookup.
-        ReviewResponse reviewResponse = reviewMapper.toResponse(review, UserDisplayNameHelper.displayNameOf(user));
+        // The review with its reviewer's name, as the changes list shows it.
+        ReviewResponse reviewResponse = reviewMapper.toResponse(organizationId, review);
         return reviewMapper.toResultResponse(reviewResponse, buildReviewedVersion(organizationId, after, reviewResponse),
                 releaseQueryService.getReleaseResponses(organizationId, releases));
     }

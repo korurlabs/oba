@@ -17,6 +17,7 @@ import org.springframework.data.domain.PageRequest;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -27,7 +28,6 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.review.dto.request.ChangeQueryRequest;
@@ -54,6 +54,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -70,13 +72,13 @@ class ReviewQueryServiceImplUnitTest {
     @Mock
     private OrganizationAccessQueryService organizationAccessQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
-    @Mock
     private VersionQueryService versionQueryService;
     @Mock
     private ReleaseQueryService releaseQueryService;
     @Mock
     private ReviewRepository reviewRepository;
+    @Mock
+    private ReviewMapper reviewMapper;
     @Mock
     private LoggingService loggingService;
 
@@ -87,12 +89,45 @@ class ReviewQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new ReviewQueryServiceImpl(organizationAccessQueryService, kayaUserQueryService, versionQueryService,
-                releaseQueryService, reviewRepository, new ReviewAccessHelper(), new ReviewMapper(),
-                loggingService);
-        // Both reviewers of the organization have a display name.
-        when(kayaUserQueryService.getDisplayNames(eq(ORGANIZATION), anyCollection()))
-                .thenReturn(Map.of(admin, "Grace Hopper", commenter, "Ada Lovelace"));
+        service = new ReviewQueryServiceImpl(organizationAccessQueryService, versionQueryService, releaseQueryService,
+                reviewRepository, new ReviewAccessHelper(), reviewMapper, loggingService);
+        // The mapper describes each review with its reviewer's name, in the order given.
+        when(reviewMapper.toResponses(eq(ORGANIZATION), anyList()))
+                .thenAnswer(invocation -> reviewResponsesOf(invocation.getArgument(1)));
+        // The mapper puts each change together from the version and the reviews filed under it.
+        when(reviewMapper.toChangeResponses(eq(ORGANIZATION), anyList(), anyMap()))
+                .thenAnswer(invocation -> changesOf(invocation.getArgument(1), invocation.getArgument(2)));
+        // The mapper opens a change with the version and the reviews it is given.
+        when(reviewMapper.toDetailResponse(any(), anyList(), any(), any(), any()))
+                .thenAnswer(invocation -> ChangeDetailResponse.builder().version(invocation.getArgument(0))
+                        .reviews(invocation.getArgument(1)).build());
+        // The mapper builds a history row with the entry's version and the reviews it is given.
+        when(reviewMapper.toHistoryResponse(any(), anyList()))
+                .thenAnswer(invocation -> FileHistoryResponse.builder()
+                        .versionId(invocation.<FileHistoryEntry>getArgument(0).versionId())
+                        .reviews(invocation.getArgument(1)).build());
+    }
+
+    /** The reviews as the mapper gives them: the admin is Grace Hopper, the commenter Ada Lovelace. */
+    private List<ReviewResponse> reviewResponsesOf(List<Review> reviews) {
+        Map<UUID, String> reviewerNames = Map.of(admin, "Grace Hopper", commenter, "Ada Lovelace");
+        List<ReviewResponse> responses = new ArrayList<>();
+        for (Review review : reviews) {
+            responses.add(ReviewResponse.builder().id(review.getId()).versionId(review.getVersionId())
+                    .reviewerId(review.getReviewerId()).decision(review.getDecision())
+                    .reviewerName(reviewerNames.get(review.getReviewerId())).build());
+        }
+        return responses;
+    }
+
+    /** The changes as the mapper gives them: each version with the reviews filed under it. */
+    private static List<ChangeResponse> changesOf(List<VersionResponse> versions,
+                                                  Map<UUID, List<ReviewResponse>> reviewsByVersion) {
+        List<ChangeResponse> changes = new ArrayList<>();
+        for (VersionResponse version : versions) {
+            changes.add(ChangeResponse.builder().version(version).reviews(reviewsByVersion.get(version.id())).build());
+        }
+        return changes;
     }
 
     /** A version of the pack in the given state, proposed by Linus. */
@@ -111,54 +146,46 @@ class ReviewQueryServiceImplUnitTest {
         return new PageImpl<>(content, PageRequest.of(0, 20), content.size());
     }
 
+    /** The ids of the reviews, in their order. */
+    private static List<UUID> reviewIds(List<ReviewResponse> reviews) {
+        List<UUID> ids = new ArrayList<>();
+        for (ReviewResponse review : reviews) {
+            ids.add(review.id());
+        }
+        return ids;
+    }
+
     @Nested
     @DisplayName("Listing the changes up for review")
     class GetChanges {
 
-        /** The change list shows the given versions, and no pack reaches a repository unless a test says so. */
+        /** The change list shows the given versions. */
         private void theChangeListShows(VersionResponse... versions) {
             when(versionQueryService.getVersions(eq(ORGANIZATION), any(VersionQueryRequest.class), any()))
                     .thenReturn(aPageOf(List.of(versions)));
-            when(releaseQueryService.countComposingRepositories(eq(ORGANIZATION), anyCollection())).thenReturn(Map.of());
         }
 
         @Test
-        @DisplayName("Every review on the page shows the name of the person who wrote it")
-        void reviewedChange_showsEachReviewersName() {
+        @DisplayName("The reviews of the whole page are read in one query and filed under their versions, oldest first")
+        void severalReviewedChanges_reviewsReadInOneQueryAndFiledByVersion() {
             // Arrange
-            // One change carries a comment and then an approval.
-            VersionResponse approved = aVersion(VersionStatus.APPROVED);
-            theChangeListShows(approved);
-            when(reviewRepository.findByVersionIdInOrderByCreatedAtAscIdAsc(List.of(approved.id())))
-                    .thenReturn(List.of(aReview(approved.id(), commenter, ReviewDecision.COMMENT),
-                            aReview(approved.id(), admin, ReviewDecision.APPROVE)));
+            // The first change carries a comment and then an approval, the second a comment.
+            VersionResponse first = aVersion(VersionStatus.APPROVED);
+            VersionResponse second = aVersion(VersionStatus.IN_REVIEW);
+            theChangeListShows(first, second);
+            Review comment = aReview(first.id(), commenter, ReviewDecision.COMMENT);
+            Review approval = aReview(first.id(), admin, ReviewDecision.APPROVE);
+            Review question = aReview(second.id(), admin, ReviewDecision.COMMENT);
+            when(reviewRepository.findByVersionIdInOrderByCreatedAtAscIdAsc(List.of(first.id(), second.id())))
+                    .thenReturn(List.of(comment, approval, question));
 
             // Act: a member opens the change list.
             Page<ChangeResponse> changes = service.getChanges(ORGANIZATION, new ChangeQueryRequest());
 
-            // Assert: the reviews show their writers' names, oldest first.
-            List<ReviewResponse> reviews = changes.getContent().getFirst().reviews();
-            assertEquals("Ada Lovelace", reviews.get(0).reviewerName());
-            assertEquals("Grace Hopper", reviews.get(1).reviewerName());
-        }
-
-        @Test
-        @DisplayName("The reviewers of the whole page are named in one lookup, not once per change")
-        void severalReviewedChanges_reviewersNamedInOneLookup() {
-            // Arrange
-            // Two changes, each reviewed by a different person.
-            VersionResponse first = aVersion(VersionStatus.IN_REVIEW);
-            VersionResponse second = aVersion(VersionStatus.IN_REVIEW);
-            theChangeListShows(first, second);
-            when(reviewRepository.findByVersionIdInOrderByCreatedAtAscIdAsc(List.of(first.id(), second.id())))
-                    .thenReturn(List.of(aReview(first.id(), commenter, ReviewDecision.COMMENT),
-                            aReview(second.id(), admin, ReviewDecision.COMMENT)));
-
-            // Act: a member opens the change list.
-            service.getChanges(ORGANIZATION, new ChangeQueryRequest());
-
-            // Assert: the names were read once for the page.
-            verify(kayaUserQueryService, times(1)).getDisplayNames(eq(ORGANIZATION), anyCollection());
+            // Assert: each change carries its own reviews, oldest first, from one read for the page.
+            assertEquals(List.of(comment.getId(), approval.getId()), reviewIds(changes.getContent().get(0).reviews()));
+            assertEquals(List.of(question.getId()), reviewIds(changes.getContent().get(1).reviews()));
+            verify(reviewRepository, times(1)).findByVersionIdInOrderByCreatedAtAscIdAsc(anyCollection());
         }
 
         @Test
@@ -197,39 +224,6 @@ class ReviewQueryServiceImplUnitTest {
             ChangeResponse change = changes.getContent().getFirst();
             assertTrue(change.reviews().isEmpty());
             assertNull(change.version().approvedBy());
-        }
-
-        @Test
-        @DisplayName("A change shows how many repositories its pack reaches, counted once for the page")
-        void changeOfAReachedPack_showsItsRepositoryCount() {
-            // Arrange
-            // The pack of the change reaches three repositories.
-            VersionResponse draft = aVersion(VersionStatus.DRAFT);
-            theChangeListShows(draft);
-            when(releaseQueryService.countComposingRepositories(eq(ORGANIZATION), anyCollection()))
-                    .thenReturn(Map.of(PACK, 3));
-
-            // Act: a member opens the change list.
-            Page<ChangeResponse> changes = service.getChanges(ORGANIZATION, new ChangeQueryRequest());
-
-            // Assert: the change shows three repositories, from one count for the page.
-            assertEquals(3, changes.getContent().getFirst().repositoryCount());
-            verify(releaseQueryService, times(1)).countComposingRepositories(eq(ORGANIZATION), anyCollection());
-        }
-
-        @Test
-        @DisplayName("A change of a pack that no repository composes shows zero repositories")
-        void changeOfAnUnreachedPack_showsZeroRepositories() {
-            // Arrange
-            // The count knows no repository for the pack of the change.
-            VersionResponse draft = aVersion(VersionStatus.DRAFT);
-            theChangeListShows(draft);
-
-            // Act: a member opens the change list.
-            Page<ChangeResponse> changes = service.getChanges(ORGANIZATION, new ChangeQueryRequest());
-
-            // Assert: the change shows zero repositories.
-            assertEquals(0, changes.getContent().getFirst().repositoryCount());
         }
 
         @Test
@@ -312,17 +306,17 @@ class ReviewQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("Every review of the change shows the name of the person who wrote it")
-        void openedChange_showsEachReviewersName() {
+        @DisplayName("The opened change carries its reviews, oldest first")
+        void openedChange_carriesItsReviewsOldestFirst() {
             // Arrange
             VersionResponse approved = anApprovedChangeTheMemberOpens();
 
             // Act: the member opens the change.
             ChangeDetailResponse change = service.getChange(reader, ORGANIZATION, approved.id());
 
-            // Assert: the reviews show their writers' names, oldest first.
-            assertEquals("Ada Lovelace", change.reviews().get(0).reviewerName());
-            assertEquals("Grace Hopper", change.reviews().get(1).reviewerName());
+            // Assert: the comment comes before the approval.
+            assertEquals(commenter, change.reviews().get(0).reviewerId());
+            assertEquals(admin, change.reviews().get(1).reviewerId());
         }
 
         @Test
@@ -355,8 +349,8 @@ class ReviewQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("Every entry carries its version's reviews with the names of the people who wrote them")
-        void reviewedEntry_showsEachReviewersName() {
+        @DisplayName("Every entry carries the reviews of its version")
+        void reviewedEntry_carriesItsVersionsReviews() {
             // Arrange
             // The file changed in one version, which the admin approved.
             FileHistoryEntry entry = anEntry();
@@ -369,8 +363,8 @@ class ReviewQueryServiceImplUnitTest {
             Page<FileHistoryResponse> history = service.getFileHistory(reader, ORGANIZATION, openedVersion, "AGENTS.md",
                     firstPage);
 
-            // Assert: the entry shows the admin's review under the admin's name.
-            assertEquals("Grace Hopper", history.getContent().getFirst().reviews().getFirst().reviewerName());
+            // Assert: the entry carries the admin's approval.
+            assertEquals(admin, history.getContent().getFirst().reviews().getFirst().reviewerId());
         }
 
         @Test

@@ -4,13 +4,18 @@ package com.korur.oba.apps.kaya.version.mapper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.FileEncoding;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
@@ -31,9 +36,13 @@ import com.korur.oba.apps.kaya.version.enums.FileChange;
  * Builds the responses of a {@link Version} and of the {@link RenderedFile}s it renders.
  *
  * Bigger picture:
- * The values a page reads for many versions at once, such as the proposer's name and the base
- * number, and the encoded content and text diff of a file, come from the calling service, which
- * decides how they are read and how bytes are sent. Nothing here reads the database.
+ * The proposers' names are read here, through {@link KayaUserQueryService}, in one lookup per
+ * list. The base version numbers are passed in: they come from the version repository, which a
+ * mapper does not read, and {@link com.korur.oba.apps.kaya.version.service.VersionQueryService},
+ * which reads them, builds its responses with this mapper, so the mapper cannot call it back. The
+ * rendered files, their encoded content and their text diff are passed in too, because the render
+ * domain produces them and the calling service chooses how the bytes are sent. Called only inside
+ * a transaction of the version services.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -41,44 +50,41 @@ import com.korur.oba.apps.kaya.version.enums.FileChange;
  * @updated 2026-12-20
  */
 @Component
+@RequiredArgsConstructor
 public class VersionMapper {
+
+    private final KayaUserQueryService kayaUserQueryService;
 
     /**
      * Purpose:
-     * Maps a version with the names and numbers its pages show. The approver stays empty: the
-     * review domain adds it from the version's reviews.
+     * Maps versions with the names and numbers their pages show, in the given order. The approver
+     * stays empty: the review domain adds it from the version's reviews.
+     *
+     * Bigger picture:
+     * The proposers are named in one lookup for the whole list, however many versions it holds. The
+     * base numbers come from the caller's one query of the base versions, because the mapper reads no
+     * repository and {@link com.korur.oba.apps.kaya.version.service.VersionQueryService}, which reads
+     * them, builds its responses with this mapper. A first version has no base and so no number.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
-     * @param version           the version
-     * @param proposedByName    the proposer's display name; null when the user no longer exists
-     * @param baseVersionNumber the number of the base version; null for a first version
-     * @return the version without its files
+     * @param organizationId     the organization the versions belong to, in which their proposers are named
+     * @param versions           the versions, in the order to keep
+     * @param baseVersionNumbers the number of each base version, by base version id
+     * @return one response per version, in the same order, without its files
      */
-    public VersionResponse toResponse(Version version, String proposedByName, Integer baseVersionNumber) {
-        // The version this one was derived from; an owner's first version has none.
-        UUID baseVersionId = selectBaseVersionId(version);
+    public List<VersionResponse> toResponses(UUID organizationId, List<Version> versions,
+                                             Map<UUID, Integer> baseVersionNumbers) {
+        // Every person who proposed one of the versions, each once
+        Set<UUID> proposers = selectProposers(versions);
 
-        return VersionResponse.builder()
-                .id(version.getId())
-                .packId(version.getPackId())
-                .number(version.getNumber())
-                .status(version.getStatus())
-                .baseVersionId(baseVersionId)
-                .proposedBy(version.getProposedBy())
-                .source(version.getSource())
-                .reason(version.getReason())
-                .executableChange(version.getExecutableChange())
-                .manifestSha256(version.getManifestSha256())
-                .submittedAt(version.getSubmittedAt())
-                .decidedAt(version.getDecidedAt())
-                .createdAt(version.getCreatedAt())
-                .updatedAt(version.getUpdatedAt())
-                .proposedByName(proposedByName)
-                .baseVersionNumber(baseVersionNumber)
-                .build();
+        // Their display names in one lookup; a user who no longer exists has none
+        Map<UUID, String> proposerNames = kayaUserQueryService.getDisplayNames(organizationId, proposers);
+
+        // One response per version, in the given order, with its proposer's name and its base number
+        return buildResponses(versions, proposerNames, baseVersionNumbers);
     }
 
     /**
@@ -330,6 +336,74 @@ public class VersionMapper {
             return null;
         }
         return version.getBaseVersion().getId();
+    }
+
+    /**
+     * Purpose:
+     * Selects the proposer of every version, each person once, in the order first seen.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param versions the versions
+     * @return the proposers
+     */
+    private Set<UUID> selectProposers(List<Version> versions) {
+        Set<UUID> proposers = new LinkedHashSet<>();
+        // Every version has exactly one proposer.
+        for (Version version : versions) {
+            proposers.add(version.getProposedBy());
+        }
+        return proposers;
+    }
+
+    /**
+     * Purpose:
+     * Builds one response per version, in the given order, with the name and number already read
+     * for it.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param versions           the versions
+     * @param proposerNames      the display name per proposer
+     * @param baseVersionNumbers the number per base version id
+     * @return one response per version
+     */
+    private List<VersionResponse> buildResponses(List<Version> versions, Map<UUID, String> proposerNames,
+                                                 Map<UUID, Integer> baseVersionNumbers) {
+        List<VersionResponse> responses = new ArrayList<>();
+        // Describe every version, in the order given.
+        for (Version version : versions) {
+            UUID baseVersionId = null;
+            Integer baseVersionNumber = null;
+            // An owner's first version rests on no base; reading the id of a lazy base loads nothing.
+            if (version.getBaseVersion() != null) {
+                baseVersionId = version.getBaseVersion().getId();
+                baseVersionNumber = baseVersionNumbers.get(baseVersionId);
+            }
+            responses.add(VersionResponse.builder()
+                    .id(version.getId())
+                    .packId(version.getPackId())
+                    .number(version.getNumber())
+                    .status(version.getStatus())
+                    .baseVersionId(baseVersionId)
+                    .proposedBy(version.getProposedBy())
+                    .source(version.getSource())
+                    .reason(version.getReason())
+                    .executableChange(version.getExecutableChange())
+                    .manifestSha256(version.getManifestSha256())
+                    .submittedAt(version.getSubmittedAt())
+                    .decidedAt(version.getDecidedAt())
+                    .createdAt(version.getCreatedAt())
+                    .updatedAt(version.getUpdatedAt())
+                    .proposedByName(proposerNames.get(version.getProposedBy()))
+                    .baseVersionNumber(baseVersionNumber)
+                    .build());
+        }
+        return responses;
     }
 
     private List<VersionFileResponse> buildFileResponses(List<RenderedFile> files) {

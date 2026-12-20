@@ -14,6 +14,7 @@ import org.mockito.quality.Strictness;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,7 +23,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.render.service.RenderQueryService;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
@@ -33,10 +33,11 @@ import com.korur.oba.apps.kaya.version.mapper.VersionMapper;
 import com.korur.oba.apps.kaya.version.repository.VersionRepository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -57,7 +58,7 @@ class VersionQueryServiceImplUnitTest {
     @Mock
     private PackQueryService packQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private VersionMapper versionMapper;
     @Mock
     private LoggingService loggingService;
 
@@ -65,8 +66,11 @@ class VersionQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new VersionQueryServiceImpl(versionRepository, renderQueryService, packQueryService, kayaUserQueryService,
-                new VersionMapper(), loggingService, new SortResolver(new LoggingService()));
+        service = new VersionQueryServiceImpl(versionRepository, renderQueryService, packQueryService, versionMapper,
+                loggingService, new SortResolver(new LoggingService()));
+        // The mapper describes each version by its id and number, in the order given.
+        when(versionMapper.toResponses(eq(ORGANIZATION), anyList(), anyMap()))
+                .thenAnswer(invocation -> responsesOf(invocation.getArgument(1)));
     }
 
     /** A version of the pack with the given number and base, proposed by the given person. */
@@ -76,65 +80,52 @@ class VersionQueryServiceImplUnitTest {
                 .reason("Tighten the guardrails").build();
     }
 
+    /** The responses the mocked mapper gives: one per version, with its id and number. */
+    private static List<VersionResponse> responsesOf(List<Version> versions) {
+        List<VersionResponse> responses = new ArrayList<>();
+        for (Version version : versions) {
+            responses.add(VersionResponse.builder().id(version.getId()).number(version.getNumber()).build());
+        }
+        return responses;
+    }
+
     @Nested
     @DisplayName("Describing a list of versions with who proposed them and what they build on")
     class GetVersionResponses {
 
         @Test
-        @DisplayName("Every version shows its proposer's name, read in one lookup for the whole list")
-        void versionsOfOneProposer_showTheNameFromOneLookup() {
-            // Arrange
-            // Ada proposed both versions.
-            UUID ada = UUID.randomUUID();
-            Version first = aVersion(1, null, ada);
-            Version second = aVersion(2, first, ada);
-            when(kayaUserQueryService.getDisplayNames(eq(ORGANIZATION), anyCollection())).thenReturn(Map.of(ada, "Ada Lovelace"));
-            when(versionRepository.findByOrganizationIdAndIdIn(eq(ORGANIZATION), anyCollection())).thenReturn(List.of(first));
-
-            // Act: the version list is described.
-            List<VersionResponse> versionList = service.getVersionResponses(ORGANIZATION, List.of(second, first));
-
-            // Assert: both show Ada's name, which was read once.
-            assertEquals("Ada Lovelace", versionList.get(0).proposedByName());
-            assertEquals("Ada Lovelace", versionList.get(1).proposedByName());
-            verify(kayaUserQueryService, times(1)).getDisplayNames(eq(ORGANIZATION), anyCollection());
-        }
-
-        @Test
-        @DisplayName("A version that builds on another shows that base's number, read in one query for the whole list")
-        void versionsWithBases_showTheBaseNumbersFromOneQuery() {
+        @DisplayName("The numbers of the bases are read in one query for the whole list and handed to the mapper")
+        void versionsWithBases_readTheBaseNumbersInOneQuery() {
             // Arrange
             // Version 3 builds on 2, which builds on 1.
             Version first = aVersion(1, null, UUID.randomUUID());
             Version second = aVersion(2, first, UUID.randomUUID());
             Version third = aVersion(3, second, UUID.randomUUID());
-            when(kayaUserQueryService.getDisplayNames(eq(ORGANIZATION), anyCollection())).thenReturn(Map.of());
             when(versionRepository.findByOrganizationIdAndIdIn(eq(ORGANIZATION), anyCollection()))
                     .thenReturn(List.of(first, second));
 
             // Act: the version list is described.
-            List<VersionResponse> versionList = service.getVersionResponses(ORGANIZATION, List.of(third, second));
+            service.getVersionResponses(ORGANIZATION, List.of(third, second));
 
-            // Assert: each shows the number of its base, read once.
-            assertEquals(2, versionList.get(0).baseVersionNumber());
-            assertEquals(1, versionList.get(1).baseVersionNumber());
-            verify(versionRepository, times(1)).findByOrganizationIdAndIdIn(eq(ORGANIZATION), anyCollection());
+            // Assert: the bases were read once, and the mapper got the list with each base's number.
+            verify(versionRepository, times(1)).findByOrganizationIdAndIdIn(ORGANIZATION, Set.of(second.getId(), first.getId()));
+            verify(versionMapper).toResponses(ORGANIZATION, List.of(third, second),
+                    Map.of(first.getId(), 1, second.getId(), 2));
         }
 
         @Test
-        @DisplayName("A first version has no base number, and a list of first versions reads no bases")
-        void firstVersionsOnly_haveNoBaseNumberAndReadNoBases() {
+        @DisplayName("A list of first versions reads no bases")
+        void firstVersionsOnly_readNoBases() {
             // Arrange
             // The only version is the first of its pack.
             Version first = aVersion(1, null, UUID.randomUUID());
-            when(kayaUserQueryService.getDisplayNames(eq(ORGANIZATION), anyCollection())).thenReturn(Map.of());
 
             // Act: the version list is described.
-            List<VersionResponse> versionList = service.getVersionResponses(ORGANIZATION, List.of(first));
+            service.getVersionResponses(ORGANIZATION, List.of(first));
 
-            // Assert: no base number, and no base was read.
-            assertNull(versionList.getFirst().baseVersionNumber());
+            // Assert: no base was read, and the mapper got no base numbers.
             verify(versionRepository, never()).findByOrganizationIdAndIdIn(any(), anyCollection());
+            verify(versionMapper).toResponses(ORGANIZATION, List.of(first), Map.of());
         }
     }
 
@@ -143,22 +134,20 @@ class VersionQueryServiceImplUnitTest {
     class GetVersionResponse {
 
         @Test
-        @DisplayName("One version shows the same proposer name and base number a list shows for it")
-        void oneVersion_showsTheSameFieldsAsInAList() {
+        @DisplayName("One version is described as a list of one, with its base number")
+        void oneVersion_isDescribedAsAListOfOne() {
             // Arrange
-            // Grace proposed version 5, which builds on version 4.
-            UUID grace = UUID.randomUUID();
-            Version base = aVersion(4, null, grace);
-            Version draft = aVersion(5, base, grace);
-            when(kayaUserQueryService.getDisplayNames(eq(ORGANIZATION), anyCollection())).thenReturn(Map.of(grace, "Grace Hopper"));
+            // Version 5 builds on version 4.
+            Version base = aVersion(4, null, UUID.randomUUID());
+            Version draft = aVersion(5, base, UUID.randomUUID());
             when(versionRepository.findByOrganizationIdAndIdIn(eq(ORGANIZATION), anyCollection())).thenReturn(List.of(base));
 
             // Act: the version is described.
             VersionResponse version = service.getVersionResponse(ORGANIZATION, draft);
 
-            // Assert: Grace's name and base number 4.
-            assertEquals("Grace Hopper", version.proposedByName());
-            assertEquals(4, version.baseVersionNumber());
+            // Assert: the mapper described the version with base number 4.
+            assertEquals(draft.getId(), version.id());
+            verify(versionMapper).toResponses(ORGANIZATION, List.of(draft), Map.of(base.getId(), 4));
         }
     }
 
@@ -167,20 +156,19 @@ class VersionQueryServiceImplUnitTest {
     class GetVersionResponsesByIds {
 
         @Test
-        @DisplayName("Each version read is found under its id, with its proposer's name")
-        void readVersions_areFoundUnderTheirIdsWithTheProposersName() {
+        @DisplayName("Each version read is found under its id")
+        void readVersions_areFoundUnderTheirIds() {
             // Arrange
-            // Ada proposed the version a release points at.
-            UUID ada = UUID.randomUUID();
-            Version cause = aVersion(1, null, ada);
+            // A release points at a version the organization holds.
+            Version cause = aVersion(1, null, UUID.randomUUID());
             when(versionRepository.findByOrganizationIdAndIdIn(ORGANIZATION, Set.of(cause.getId()))).thenReturn(List.of(cause));
-            when(kayaUserQueryService.getDisplayNames(eq(ORGANIZATION), anyCollection())).thenReturn(Map.of(ada, "Ada Lovelace"));
 
             // Act: the release list asks for its cause versions.
             Map<UUID, VersionResponse> causeVersions = service.getVersionResponsesByIds(ORGANIZATION, Set.of(cause.getId()));
 
-            // Assert: the version is found under its id, with Ada's name.
-            assertEquals("Ada Lovelace", causeVersions.get(cause.getId()).proposedByName());
+            // Assert: the version is found under its id.
+            assertEquals(1, causeVersions.size());
+            assertEquals(1, causeVersions.get(cause.getId()).number());
         }
 
         @Test
@@ -190,7 +178,6 @@ class VersionQueryServiceImplUnitTest {
             // The organization holds no version with the id asked for.
             UUID unknown = UUID.randomUUID();
             when(versionRepository.findByOrganizationIdAndIdIn(ORGANIZATION, Set.of(unknown))).thenReturn(List.of());
-            when(kayaUserQueryService.getDisplayNames(eq(ORGANIZATION), anyCollection())).thenReturn(Map.of());
 
             // Act: a list asks for the version.
             Map<UUID, VersionResponse> versions = service.getVersionResponsesByIds(ORGANIZATION, Set.of(unknown));

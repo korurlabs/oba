@@ -1,19 +1,30 @@
 package com.korur.oba.apps.kaya.review.mapper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.release.dto.response.ReleaseResponse;
+import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.review.dto.request.ReviewRequest;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeDetailResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeResponse;
@@ -22,6 +33,7 @@ import com.korur.oba.apps.kaya.review.dto.response.ReviewResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ReviewResultResponse;
 import com.korur.oba.apps.kaya.review.entity.Review;
 import com.korur.oba.apps.kaya.review.enums.ReviewDecision;
+import com.korur.oba.apps.kaya.review.helper.ReviewAccessHelper;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 import com.korur.oba.apps.kaya.version.dto.embedded.FileHistoryEntry;
@@ -36,15 +48,33 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Pins every field of a new review and of the review, change, file history and review result
  * responses, so a field left out of a mapping fails here.
  *
+ * Bigger picture:
+ * The reviewers' names come from a mocked {@link KayaUserQueryService} and the repository counts
+ * from a mocked {@link ReleaseQueryService}, so a test chooses what they hold and checks that a list
+ * reads each once.
+ *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
  * @updated 2026-12-20
  */
+@ExtendWith(MockitoExtension.class)
 @DisplayName("Mapping a review and the changes it belongs to")
 class ReviewMapperUnitTest {
 
-    private final ReviewMapper mapper = new ReviewMapper();
+    private static final UUID ORGANIZATION = UUID.randomUUID();
+
+    @Mock
+    private KayaUserQueryService kayaUserQueryService;
+    @Mock
+    private ReleaseQueryService releaseQueryService;
+
+    private ReviewMapper mapper;
+
+    @BeforeEach
+    void setUp() {
+        mapper = new ReviewMapper(kayaUserQueryService, releaseQueryService, new ReviewAccessHelper());
+    }
 
     // A saved approval with every field set to a distinct value.
     private static Review anApproval() {
@@ -59,14 +89,20 @@ class ReviewMapperUnitTest {
                 .build();
     }
 
-    // A version under review, with its proposer.
+    // A version under review, with its proposer, that changes nothing that runs on a machine.
     private static VersionResponse aVersionInReview() {
+        return aVersionInReview(UUID.randomUUID(), false);
+    }
+
+    // A version under review of the given pack, with its proposer and its executable-change flag.
+    private static VersionResponse aVersionInReview(UUID packId, boolean executableChange) {
         return VersionResponse.builder()
                 .id(UUID.randomUUID())
-                .packId(UUID.randomUUID())
+                .packId(packId)
                 .number(3)
                 .status(VersionStatus.IN_REVIEW)
                 .proposedBy(UUID.randomUUID())
+                .executableChange(executableChange)
                 .proposedByName("Ada Lovelace")
                 .build();
     }
@@ -120,17 +156,20 @@ class ReviewMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Describing a review with who left it")
+    @DisplayName("Describing one review with who left it")
     class ToResponse {
 
         @Test
         @DisplayName("Every field of the review and the reviewer's name reach the response")
         void review_mapsEveryField() {
-            // Arrange: a saved approval.
+            // Arrange
+            // A saved approval by Grace.
             Review review = anApproval();
+            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, List.of(review.getReviewerId())))
+                    .thenReturn(Map.of(review.getReviewerId(), "Grace Hopper"));
 
-            // Act: the review is described with its reviewer's name.
-            ReviewResponse reviewResponse = mapper.toResponse(review, "Grace Hopper");
+            // Act: the review is described.
+            ReviewResponse reviewResponse = mapper.toResponse(ORGANIZATION, review);
 
             // Assert: every field carries its value.
             assertThat(reviewResponse.id()).isEqualTo(review.getId());
@@ -145,11 +184,13 @@ class ReviewMapperUnitTest {
         @Test
         @DisplayName("A reviewer who no longer exists keeps the id but has no name")
         void removedReviewer_keepsIdWithoutName() {
-            // Arrange: a saved approval whose reviewer has no name any more.
+            // Arrange
+            // A saved approval whose reviewer the lookup no longer finds.
             Review review = anApproval();
+            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, List.of(review.getReviewerId()))).thenReturn(Map.of());
 
-            // Act: the review is described without a name.
-            ReviewResponse reviewResponse = mapper.toResponse(review, null);
+            // Act: the review is described.
+            ReviewResponse reviewResponse = mapper.toResponse(ORGANIZATION, review);
 
             // Assert: the reviewer id stays and the name is empty.
             assertThat(reviewResponse.reviewerId()).isEqualTo(review.getReviewerId());
@@ -158,24 +199,131 @@ class ReviewMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Listing one change up for review")
-    class ToChangeResponse {
+    @DisplayName("Describing the reviews of a page with who left them")
+    class ToResponses {
+
+        @Test
+        @DisplayName("Every field of the review and the reviewer's name reach the response")
+        void review_mapsEveryField() {
+            // Arrange
+            // A saved approval by Grace.
+            Review review = anApproval();
+            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, Set.of(review.getReviewerId())))
+                    .thenReturn(Map.of(review.getReviewerId(), "Grace Hopper"));
+
+            // Act: the page's reviews are described.
+            List<ReviewResponse> reviewList = mapper.toResponses(ORGANIZATION, List.of(review));
+
+            // Assert: every field carries its value.
+            ReviewResponse reviewResponse = reviewList.getFirst();
+            assertThat(reviewResponse.id()).isEqualTo(review.getId());
+            assertThat(reviewResponse.versionId()).isEqualTo(review.getVersionId());
+            assertThat(reviewResponse.reviewerId()).isEqualTo(review.getReviewerId());
+            assertThat(reviewResponse.decision()).isEqualTo(ReviewDecision.APPROVE);
+            assertThat(reviewResponse.comment()).isEqualTo("Looks right");
+            assertThat(reviewResponse.createdAt()).isEqualTo(Instant.parse("2026-12-18T11:00:00Z"));
+            assertThat(reviewResponse.reviewerName()).isEqualTo("Grace Hopper");
+        }
+
+        @Test
+        @DisplayName("Reviews keep the given order, and a person who wrote several is named in one lookup")
+        void reviewsOfOneReviewer_keepTheirOrderAndAreNamedInOneLookup() {
+            // Arrange
+            // Grace commented on a version and then approved it.
+            Review approval = anApproval();
+            Review comment = anApproval();
+            comment.setReviewerId(approval.getReviewerId());
+            comment.setDecision(ReviewDecision.COMMENT);
+            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, Set.of(approval.getReviewerId())))
+                    .thenReturn(Map.of(approval.getReviewerId(), "Grace Hopper"));
+
+            // Act: the page's reviews are described, oldest first.
+            List<ReviewResponse> reviewList = mapper.toResponses(ORGANIZATION, List.of(comment, approval));
+
+            // Assert: the order is kept, both show Grace's name, and the names were read once.
+            assertThat(reviewList).extracting(ReviewResponse::id).containsExactly(comment.getId(), approval.getId());
+            assertThat(reviewList).extracting(ReviewResponse::reviewerName)
+                    .containsExactly("Grace Hopper", "Grace Hopper");
+            verify(kayaUserQueryService, times(1)).getDisplayNames(ORGANIZATION, Set.of(approval.getReviewerId()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Listing the changes up for review")
+    class ToChangeResponses {
 
         @Test
         @DisplayName("The version, the role its approval needs, its reviews and its repository count reach the change")
         void change_mapsEveryField() {
-            // Arrange: a version in review with one approval, which two repositories compose.
+            // Arrange
+            // A version in review with one approval, whose pack two repositories compose.
             VersionResponse version = aVersionInReview();
             List<ReviewResponse> reviews = someReviews();
+            when(releaseQueryService.countComposingRepositories(ORGANIZATION, Set.of(version.packId())))
+                    .thenReturn(Map.of(version.packId(), 2));
 
-            // Act: the change is listed.
-            ChangeResponse change = mapper.toChangeResponse(version, OrganizationMemberRole.ADMIN, reviews, 2);
+            // Act: the change list is built.
+            List<ChangeResponse> changes = mapper.toChangeResponses(ORGANIZATION, List.of(version),
+                    Map.of(version.id(), reviews));
 
-            // Assert: every field carries its value.
+            // Assert: every field carries its value; a change that runs nothing needs an admin.
+            ChangeResponse change = changes.getFirst();
             assertThat(change.version()).isEqualTo(version);
             assertThat(change.requiredRole()).isEqualTo(OrganizationMemberRole.ADMIN);
             assertThat(change.reviews()).isEqualTo(reviews);
             assertThat(change.repositoryCount()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("An executable change needs an owner to approve it")
+        void executableChange_needsAnOwner() {
+            // Arrange: a version in review that changes something that runs on a developer's machine.
+            VersionResponse version = aVersionInReview(UUID.randomUUID(), true);
+
+            // Act: the change list is built.
+            List<ChangeResponse> changes = mapper.toChangeResponses(ORGANIZATION, List.of(version),
+                    Map.of(version.id(), List.of()));
+
+            // Assert: the change needs an owner.
+            assertThat(changes.getFirst().requiredRole()).isEqualTo(OrganizationMemberRole.OWNER);
+        }
+
+        @Test
+        @DisplayName("A change of a pack that no repository composes shows zero repositories")
+        void changeOfAnUnreachedPack_showsZeroRepositories() {
+            // Arrange: the count knows no repository for the pack of the change.
+            VersionResponse version = aVersionInReview();
+
+            // Act: the change list is built.
+            List<ChangeResponse> changes = mapper.toChangeResponses(ORGANIZATION, List.of(version),
+                    Map.of(version.id(), List.of()));
+
+            // Assert: the change shows zero repositories.
+            assertThat(changes.getFirst().repositoryCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("Changes keep the given order, and the packs of the page are counted in one call, each once")
+        void changesOfTwoPacks_keepTheirOrderAndArePackCountedOnce() {
+            // Arrange
+            // Two changes of one pack and one of another; the first pack reaches three repositories, the other one.
+            UUID corePack = UUID.randomUUID();
+            UUID webPack = UUID.randomUUID();
+            VersionResponse first = aVersionInReview(corePack, false);
+            VersionResponse second = aVersionInReview(webPack, false);
+            VersionResponse third = aVersionInReview(corePack, false);
+            when(releaseQueryService.countComposingRepositories(ORGANIZATION, Set.of(corePack, webPack)))
+                    .thenReturn(Map.of(corePack, 3, webPack, 1));
+
+            // Act: the change list is built.
+            List<ChangeResponse> changes = mapper.toChangeResponses(ORGANIZATION, List.of(first, second, third),
+                    Map.of(first.id(), List.of(), second.id(), List.of(), third.id(), List.of()));
+
+            // Assert: the order is kept, each change shows its pack's count, and the packs were counted once.
+            assertThat(changes).extracting(change -> change.version().id())
+                    .containsExactly(first.id(), second.id(), third.id());
+            assertThat(changes).extracting(ChangeResponse::repositoryCount).containsExactly(3, 1, 3);
+            verify(releaseQueryService, times(1)).countComposingRepositories(ORGANIZATION, Set.of(corePack, webPack));
         }
     }
 
@@ -186,23 +334,35 @@ class ReviewMapperUnitTest {
         @Test
         @DisplayName("The version, the role, the reviews, the broken rules and what the reader may do reach the change")
         void change_mapsEveryField() {
-            // Arrange: a version in review that breaks one rule, which the reader may comment on but not approve.
-            VersionResponse version = aVersionInReview();
+            // Arrange: an executable version in review that breaks one rule, which the reader may comment on but not approve.
+            VersionResponse version = aVersionInReview(UUID.randomUUID(), true);
             List<ReviewResponse> reviews = someReviews();
             List<Violation> violations = List.of(new Violation("rule.md", ViolationRule.PATH_NOT_ALLOWED,
                     "Path not allowed", null, List.of(), null));
 
             // Act: the change is opened.
-            ChangeDetailResponse changeDetail = mapper.toDetailResponse(version, OrganizationMemberRole.OWNER, reviews,
-                    violations, false, true);
+            ChangeDetailResponse changeDetail = mapper.toDetailResponse(version, reviews, violations, false, true);
 
-            // Assert: every field carries its value.
+            // Assert: every field carries its value; the executable change needs an owner.
             assertThat(changeDetail.version()).isEqualTo(version);
             assertThat(changeDetail.requiredRole()).isEqualTo(OrganizationMemberRole.OWNER);
             assertThat(changeDetail.reviews()).isEqualTo(reviews);
             assertThat(changeDetail.violations()).isEqualTo(violations);
             assertThat(changeDetail.canApprove()).isFalse();
             assertThat(changeDetail.canReview()).isTrue();
+        }
+
+        @Test
+        @DisplayName("A change that runs nothing needs an admin to approve it")
+        void plainChange_needsAnAdmin() {
+            // Arrange: a version in review that changes nothing that runs on a machine.
+            VersionResponse version = aVersionInReview();
+
+            // Act: the change is opened.
+            ChangeDetailResponse changeDetail = mapper.toDetailResponse(version, List.of(), null, false, false);
+
+            // Assert: the change needs an admin.
+            assertThat(changeDetail.requiredRole()).isEqualTo(OrganizationMemberRole.ADMIN);
         }
     }
 

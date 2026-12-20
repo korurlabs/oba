@@ -4,13 +4,20 @@ package com.korur.oba.apps.kaya.review.mapper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.release.dto.response.ReleaseResponse;
+import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.review.dto.request.ReviewRequest;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeDetailResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeResponse;
@@ -18,6 +25,7 @@ import com.korur.oba.apps.kaya.review.dto.response.FileHistoryResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ReviewResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ReviewResultResponse;
 import com.korur.oba.apps.kaya.review.entity.Review;
+import com.korur.oba.apps.kaya.review.helper.ReviewAccessHelper;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.version.dto.embedded.FileHistoryEntry;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
@@ -29,9 +37,15 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * review, a change, one opened change, the history of a file and the result of a review.
  *
  * Bigger picture:
- * A change is a version with the role its approval needs and its reviews. The calling service reads
- * the reviews, the reviewers' names and the repository counts for a whole page at once and passes
- * them in, so nothing here reads the database.
+ * A change is a version with the role its approval needs, its reviews and the repositories its
+ * pack reaches. The reviewers' names are read here through {@link KayaUserQueryService}, the
+ * repository counts through {@link ReleaseQueryService}, each once per list, and the role comes from
+ * {@link ReviewAccessHelper}. The reviews themselves are passed in: they come from the review
+ * repository, which a mapper does not read, and
+ * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService}, which reads them, builds its
+ * responses with this mapper, so the mapper cannot call it back. The version arrives as the version
+ * domain built it, with its approver added from the reviews. Called only inside a transaction of the
+ * review services.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -39,7 +53,12 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * @updated 2026-12-20
  */
 @Component
+@RequiredArgsConstructor
 public class ReviewMapper {
+
+    private final KayaUserQueryService kayaUserQueryService;
+    private final ReleaseQueryService releaseQueryService;
+    private final ReviewAccessHelper reviewAccessHelper;
 
     /**
      * Purpose:
@@ -66,71 +85,116 @@ public class ReviewMapper {
 
     /**
      * Purpose:
-     * Maps a review with its reviewer's display name.
+     * Maps one review with its reviewer's display name, as the answer to a review shows it.
+     *
+     * Bigger picture:
+     * Builds the response the way the list does, so a review looks the same in both places. A review
+     * stores no organization, so the caller names the one the reviewer is read in.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
-     * @param review       the review
-     * @param reviewerName the reviewer's display name; null when the user no longer exists
-     * @return the review
+     * @param organizationId the organization of the reviewed version, in which the reviewer is named
+     * @param review         the review
+     * @return the review; without a name when the reviewer no longer exists
      */
-    public ReviewResponse toResponse(Review review, String reviewerName) {
-        return ReviewResponse.builder()
-                .id(review.getId())
-                .versionId(review.getVersionId())
-                .reviewerId(review.getReviewerId())
-                .decision(review.getDecision())
-                .comment(review.getComment())
-                .createdAt(review.getCreatedAt())
-                .reviewerName(reviewerName)
-                .build();
+    public ReviewResponse toResponse(UUID organizationId, Review review) {
+        // The display name of the reviewer; a user who no longer exists has none
+        Map<UUID, String> reviewerNames = kayaUserQueryService.getDisplayNames(organizationId,
+                List.of(review.getReviewerId()));
+
+        // The response, built as in the list
+        List<ReviewResponse> responses = buildResponses(List.of(review), reviewerNames);
+        return responses.getFirst();
     }
 
     /**
      * Purpose:
-     * Maps one row of the changes list.
+     * Maps reviews with their reviewers' display names, in the given order.
+     *
+     * Bigger picture:
+     * The reviewers of a whole page are named in one lookup, however many reviews it holds. A review
+     * stores no organization, so the caller names the one the reviewers are read in.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
-     * @param version         the version, with its approver when it has one
-     * @param requiredRole    the least role that may approve it
-     * @param reviews         its reviews, oldest first
-     * @param repositoryCount the repositories that compose its pack now
-     * @return the change
+     * @param organizationId the organization of the reviewed versions, in which the reviewers are named
+     * @param reviews        the reviews, in the order to keep
+     * @return one response per review, in the same order; without a name when the reviewer no longer exists
      */
-    public ChangeResponse toChangeResponse(VersionResponse version, OrganizationMemberRole requiredRole,
-                                           List<ReviewResponse> reviews, int repositoryCount) {
-        return ChangeResponse.builder()
-                .version(version)
-                .requiredRole(requiredRole)
-                .reviews(reviews)
-                .repositoryCount(repositoryCount)
-                .build();
+    public List<ReviewResponse> toResponses(UUID organizationId, List<Review> reviews) {
+        // Every person who wrote one of the reviews, each once
+        Set<UUID> reviewers = selectReviewers(reviews);
+
+        // Their display names in one lookup; a user who no longer exists has none
+        Map<UUID, String> reviewerNames = kayaUserQueryService.getDisplayNames(organizationId, reviewers);
+
+        // One response per review, in the given order
+        return buildResponses(reviews, reviewerNames);
+    }
+
+    /**
+     * Purpose:
+     * Maps the rows of the changes list, in the given order: each version with the role its
+     * approval needs, its reviews and the number of repositories its pack reaches now.
+     *
+     * Bigger picture:
+     * The repositories are counted once for all the packs of the page. The reviews come from the
+     * caller's one query for the page, because the mapper reads no repository and
+     * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService}, which reads them, builds its
+     * responses with this mapper.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId   the organization of the versions, in which their packs are counted
+     * @param versions         the versions of the page, with their approvers, in the order to keep
+     * @param reviewsByVersion the reviews of each version, oldest first; every version has an entry
+     * @return one change per version, in the same order
+     */
+    public List<ChangeResponse> toChangeResponses(UUID organizationId, List<VersionResponse> versions,
+                                                  Map<UUID, List<ReviewResponse>> reviewsByVersion) {
+        // The pack of every version of the page, each once
+        Set<UUID> packs = selectPacks(versions);
+
+        // How many repositories compose each pack now, counted once for all the packs
+        Map<UUID, Integer> repositoryCounts = releaseQueryService.countComposingRepositories(organizationId, packs);
+
+        // One change per version, in the given order
+        return buildChanges(versions, reviewsByVersion, repositoryCounts);
     }
 
     /**
      * Purpose:
      * Maps one opened change with what the reader may do with it.
      *
+     * Bigger picture:
+     * The reviews come from the caller's query, because the mapper reads no repository and
+     * {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService}, which reads them, builds its
+     * responses with this mapper. The broken rules and the two permissions are passed in as well:
+     * they are decided for the reader, from the reader's role and a check of every repository that
+     * composes the version, which the review query service makes before it maps.
+     *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
-     * @param version      the version, with its approver when it has one
-     * @param requiredRole the least role that may approve it
-     * @param reviews      its reviews, oldest first
-     * @param violations   what a submit or an approval would refuse; null when not checked
-     * @param canApprove   whether the reader may approve it now
-     * @param canReview    whether the reader may comment on it or request changes now
+     * @param version    the version, with its approver when it has one
+     * @param reviews    its reviews, oldest first
+     * @param violations what a submit or an approval would refuse; null when not checked
+     * @param canApprove whether the reader may approve it now
+     * @param canReview  whether the reader may comment on it or request changes now
      * @return the opened change
      */
-    public ChangeDetailResponse toDetailResponse(VersionResponse version, OrganizationMemberRole requiredRole,
-                                                 List<ReviewResponse> reviews, List<Violation> violations,
-                                                 Boolean canApprove, Boolean canReview) {
+    public ChangeDetailResponse toDetailResponse(VersionResponse version, List<ReviewResponse> reviews,
+                                                 List<Violation> violations, Boolean canApprove, Boolean canReview) {
+        // An executable change needs an owner to approve it, any other change an admin
+        OrganizationMemberRole requiredRole = reviewAccessHelper.requiredRole(version.executableChange());
+
         return ChangeDetailResponse.builder()
                 .version(version)
                 .requiredRole(requiredRole)
@@ -144,6 +208,11 @@ public class ReviewMapper {
     /**
      * Purpose:
      * Maps one entry of a file's history with the reviews of its version.
+     *
+     * Bigger picture:
+     * The reviews come from the caller's one query for the page, because the mapper reads no
+     * repository and {@link com.korur.oba.apps.kaya.review.service.ReviewQueryService}, which reads
+     * them, builds its responses with this mapper.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -191,5 +260,109 @@ public class ReviewMapper {
                 .version(version)
                 .releases(releases)
                 .build();
+    }
+
+    /**
+     * Purpose:
+     * Selects the reviewer of every review, each person once, in the order first seen.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param reviews the reviews
+     * @return the reviewers
+     */
+    private Set<UUID> selectReviewers(List<Review> reviews) {
+        Set<UUID> reviewers = new LinkedHashSet<>();
+        // Every review has exactly one reviewer.
+        for (Review review : reviews) {
+            reviewers.add(review.getReviewerId());
+        }
+        return reviewers;
+    }
+
+    /**
+     * Purpose:
+     * Builds one response per review, in the given order, with the name already read for it.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param reviews       the reviews
+     * @param reviewerNames the display name per reviewer
+     * @return one response per review
+     */
+    private List<ReviewResponse> buildResponses(List<Review> reviews, Map<UUID, String> reviewerNames) {
+        List<ReviewResponse> responses = new ArrayList<>();
+        // Describe every review, in the order given.
+        for (Review review : reviews) {
+            responses.add(ReviewResponse.builder()
+                    .id(review.getId())
+                    .versionId(review.getVersionId())
+                    .reviewerId(review.getReviewerId())
+                    .decision(review.getDecision())
+                    .comment(review.getComment())
+                    .createdAt(review.getCreatedAt())
+                    .reviewerName(reviewerNames.get(review.getReviewerId()))
+                    .build());
+        }
+        return responses;
+    }
+
+    /**
+     * Purpose:
+     * Selects the pack of every version, each pack once, so their repositories are counted together.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param versions the versions of the page
+     * @return the packs
+     */
+    private Set<UUID> selectPacks(List<VersionResponse> versions) {
+        Set<UUID> packs = new LinkedHashSet<>();
+        // Every version belongs to exactly one pack.
+        for (VersionResponse version : versions) {
+            packs.add(version.packId());
+        }
+        return packs;
+    }
+
+    /**
+     * Purpose:
+     * Builds one change per version, in the given order, from what was read for the whole page.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param versions         the versions of the page, with their approvers
+     * @param reviewsByVersion the reviews of each version, oldest first
+     * @param repositoryCounts the repositories that compose each pack now, per pack id
+     * @return one change per version
+     */
+    private List<ChangeResponse> buildChanges(List<VersionResponse> versions,
+                                              Map<UUID, List<ReviewResponse>> reviewsByVersion,
+                                              Map<UUID, Integer> repositoryCounts) {
+        List<ChangeResponse> changes = new ArrayList<>();
+        // Describe every version of the page, in the same order.
+        for (VersionResponse version : versions) {
+            int repositoryCount = 0;
+            Integer counted = repositoryCounts.get(version.packId());
+            // A pack missing from the counts reaches no repository.
+            if (counted != null) {
+                repositoryCount = counted;
+            }
+            changes.add(ChangeResponse.builder()
+                    .version(version)
+                    .requiredRole(reviewAccessHelper.requiredRole(version.executableChange()))
+                    .reviews(reviewsByVersion.get(version.id()))
+                    .repositoryCount(repositoryCount)
+                    .build());
+        }
+        return changes;
     }
 }

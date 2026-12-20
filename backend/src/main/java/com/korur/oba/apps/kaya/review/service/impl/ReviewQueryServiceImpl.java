@@ -12,10 +12,8 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -25,7 +23,6 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.review.constant.service.ReviewServiceLogConstant;
@@ -60,7 +57,6 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ReviewQueryServiceImpl.class);
 
     private final OrganizationAccessQueryService organizationAccessQueryService;
-    private final KayaUserQueryService kayaUserQueryService;
     private final VersionQueryService versionQueryService;
     private final ReleaseQueryService releaseQueryService;
     private final ReviewRepository reviewRepository;
@@ -83,11 +79,10 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
         Map<UUID, List<ReviewResponse>> reviewResponses = findReviewResponses(organizationId, pageVersions);
         // Each approved version names who approved it, which only its APPROVE review records.
         List<VersionResponse> versionsWithApprovers = buildVersionsWithApprovers(versions.getContent(), reviewResponses);
-        // How many repositories each pack of the page reaches, counted once for all the packs.
-        Map<UUID, Integer> repositoryCounts = releaseQueryService.countComposingRepositories(organizationId,
-                selectPacks(versions.getContent()));
-        // Put each change together: the version, the role its approval needs, its reviews and its reach.
-        List<ChangeResponse> changes = buildChanges(versionsWithApprovers, reviewResponses, repositoryCounts);
+        // Each change: the version, the role its approval needs, its reviews and how many repositories its
+        // pack reaches, which the mapper counts once for all the packs of the page.
+        List<ChangeResponse> changes = reviewMapper.toChangeResponses(organizationId, versionsWithApprovers,
+                reviewResponses);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.CHANGES_LISTED,
                 changes.size(), versions.getTotalElements(), organizationId);
         return new PageImpl<>(changes, versions.getPageable(), versions.getTotalElements());
@@ -119,24 +114,23 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
         // The version's reviews, oldest first, with their reviewers' names.
         Map<UUID, List<ReviewResponse>> reviewResponses = findReviewResponses(organizationId, List.of(versionId));
         List<ReviewResponse> reviews = reviewResponses.get(versionId);
-        OrganizationMemberRole requiredRole = reviewAccessHelper.requiredRole(version.getExecutableChange());
         // The version with its proposer's name, its base number and, once approved, its approver.
         VersionResponse response = buildVersionsWithApprovers(
                 List.of(versionQueryService.getVersionResponse(organizationId, version)), reviewResponses).getFirst();
         if (version.getStatus() == VersionStatus.DRAFT && user.getId().equals(version.getProposedBy())) {
             // A submit checks the same compositions, so the proposer sees what it would refuse.
             List<Violation> violations = releaseQueryService.validateVersion(organizationId, version);
-            return reviewMapper.toDetailResponse(response, requiredRole, reviews, violations, false, false);
+            return reviewMapper.toDetailResponse(response, reviews, violations, false, false);
         }
         if (version.getStatus() != VersionStatus.IN_REVIEW) {
-            return reviewMapper.toDetailResponse(response, requiredRole, reviews, null, false, false);
+            return reviewMapper.toDetailResponse(response, reviews, null, false, false);
         }
 
         List<Violation> violations = releaseQueryService.validateVersion(organizationId, version);
         boolean canApprove = baseIsCurrent(organizationId, version) && violations.isEmpty()
                 && reviewAccessHelper.refusal(user.getId(), role, version, true).isEmpty();
         boolean canReview = reviewAccessHelper.refusal(user.getId(), role, version, false).isEmpty();
-        return reviewMapper.toDetailResponse(response, requiredRole, reviews, violations, canApprove, canReview);
+        return reviewMapper.toDetailResponse(response, reviews, violations, canApprove, canReview);
     }
 
     @Override
@@ -193,8 +187,9 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
     }
 
     /**
-     * Reads every review of a page of versions in one query, names their reviewers in one lookup
-     * and files the reviews by version, so a page costs the same two reads at any size.
+     * Reads every review of a page of versions in one query, maps them with their reviewers' names,
+     * which {@link ReviewMapper} reads in one lookup, and files the reviews by version, so a page
+     * costs the same two reads at any size.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -217,16 +212,11 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
         }
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.READING_REVIEWS, pageVersions.size());
         List<Review> reviews = reviewRepository.findByVersionIdInOrderByCreatedAtAscIdAsc(pageVersions);
-        Set<UUID> reviewers = new LinkedHashSet<>();
-        // Note every reviewer once, so all their names are read in one lookup.
-        for (Review review : reviews) {
-            reviewers.add(review.getReviewerId());
-        }
-        Map<UUID, String> reviewerNames = kayaUserQueryService.getDisplayNames(organizationId, reviewers);
-        // File each review under its version with its reviewer's name, keeping the oldest-first order of the query.
-        for (Review review : reviews) {
-            reviewResponses.get(review.getVersionId())
-                    .add(reviewMapper.toResponse(review, reviewerNames.get(review.getReviewerId())));
+        // The reviews with their reviewers' names, which the mapper reads in one lookup for all of them.
+        List<ReviewResponse> responses = reviewMapper.toResponses(organizationId, reviews);
+        // File each review under its version, keeping the oldest-first order of the query.
+        for (ReviewResponse response : responses) {
+            reviewResponses.get(response.versionId()).add(response);
         }
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.REVIEWS_READ, reviews.size(),
                 pageVersions.size());
@@ -265,53 +255,6 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
             }
         }
         return versionsWithApprovers;
-    }
-
-    /**
-     * Picks the packs of the versions of a page, each once, so their reach is counted together.
-     *
-     * @docType STANDARD
-     * @author Kadir Kara
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param versions the versions of the page
-     * @return the packs
-     */
-    private Set<UUID> selectPacks(List<VersionResponse> versions) {
-        Set<UUID> packs = new LinkedHashSet<>();
-        // Every version belongs to exactly one pack.
-        for (VersionResponse version : versions) {
-            packs.add(version.packId());
-        }
-        return packs;
-    }
-
-    /**
-     * Puts every change of a page together from what the list read for the whole page.
-     *
-     * @docType STANDARD
-     * @author Kadir Kara
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param versions         the versions of the page, with their approvers
-     * @param reviews          the reviews per version id, each version of the page with an entry
-     * @param repositoryCounts the repositories that compose each pack now, per pack id
-     * @return one change per version, in page order
-     */
-    private List<ChangeResponse> buildChanges(List<VersionResponse> versions, Map<UUID, List<ReviewResponse>> reviews,
-                                              Map<UUID, Integer> repositoryCounts) {
-        List<ChangeResponse> changes = new ArrayList<>();
-        // Describe every version of the page, in the same order.
-        for (VersionResponse version : versions) {
-            Integer repositoryCount = repositoryCounts.get(version.packId());
-            // A pack missing from the counts reaches no repository.
-            if (repositoryCount == null) {
-                repositoryCount = 0;
-            }
-            changes.add(reviewMapper.toChangeResponse(version, reviewAccessHelper.requiredRole(version.executableChange()),
-                    reviews.get(version.id()), repositoryCount));
-        }
-        return changes;
     }
 
     /**

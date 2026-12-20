@@ -1,21 +1,31 @@
 package com.korur.oba.apps.kaya.version.mapper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
 import com.korur.oba.apps.kaya.render.enums.FileEncoding;
@@ -39,19 +49,34 @@ import com.korur.oba.apps.kaya.version.enums.VersionStatus;
  * Pins every field of the version responses, of the file rows and of the file history, diff and
  * conflict values, so a field left out of a mapping fails here.
  *
+ * Bigger picture:
+ * The proposers' names come from a mocked {@link KayaUserQueryService}, so a test chooses who exists
+ * and checks that a list names its proposers in one lookup.
+ *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
  * @updated 2026-12-20
  */
+@ExtendWith(MockitoExtension.class)
 @DisplayName("Mapping a version and its files")
 class VersionMapperUnitTest {
+
+    private static final UUID ORGANIZATION = UUID.randomUUID();
 
     private static final UUID BASE_VERSION_ID = UUID.randomUUID();
 
     private static final byte[] RULE_CONTENT = "Every answer is short.\n".getBytes(StandardCharsets.UTF_8);
 
-    private final VersionMapper mapper = new VersionMapper();
+    @Mock
+    private KayaUserQueryService kayaUserQueryService;
+
+    private VersionMapper mapper;
+
+    @BeforeEach
+    void setUp() {
+        mapper = new VersionMapper(kayaUserQueryService);
+    }
 
     // An approved version with every field set to a distinct value, built on an earlier version.
     private static Version aVersion() {
@@ -59,7 +84,7 @@ class VersionMapperUnitTest {
                 .id(UUID.randomUUID())
                 .createdAt(Instant.parse("2026-12-18T08:00:00Z"))
                 .updatedAt(Instant.parse("2026-12-19T08:00:00Z"))
-                .organizationId(UUID.randomUUID())
+                .organizationId(ORGANIZATION)
                 .packId(UUID.randomUUID())
                 .number(7)
                 .status(VersionStatus.APPROVED)
@@ -100,19 +125,24 @@ class VersionMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Describing a version with who proposed it and what it builds on")
-    class ToResponse {
+    @DisplayName("Describing versions with who proposed them and what they build on")
+    class ToResponses {
 
         @Test
         @DisplayName("Every field of the version, its proposer's name and its base number reach the response")
         void fullVersion_mapsEveryField() {
-            // Arrange: a version with every field set.
+            // Arrange
+            // A version with every field set, built on version 6, proposed by Ada.
             Version version = aVersion();
+            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, Set.of(version.getProposedBy())))
+                    .thenReturn(Map.of(version.getProposedBy(), "Ada Lovelace"));
 
-            // Act: the version is described with its proposer's name and base number.
-            VersionResponse versionResponse = mapper.toResponse(version, "Ada Lovelace", 6);
+            // Act: the version is described with the number of its base.
+            List<VersionResponse> versionList = mapper.toResponses(ORGANIZATION, List.of(version),
+                    Map.of(BASE_VERSION_ID, 6));
 
             // Assert: every field carries its value.
+            VersionResponse versionResponse = versionList.getFirst();
             assertThat(versionResponse.id()).isEqualTo(version.getId());
             assertThat(versionResponse.packId()).isEqualTo(version.getPackId());
             assertThat(versionResponse.number()).isEqualTo(7);
@@ -138,11 +168,12 @@ class VersionMapperUnitTest {
             Version version = aVersion();
 
             // Act: the version is described.
-            VersionResponse versionResponse = mapper.toResponse(version, "Ada Lovelace", 6);
+            List<VersionResponse> versionList = mapper.toResponses(ORGANIZATION, List.of(version),
+                    Map.of(BASE_VERSION_ID, 6));
 
             // Assert: neither the approver nor the approver's name is set.
-            assertThat(versionResponse.approvedBy()).isNull();
-            assertThat(versionResponse.approvedByName()).isNull();
+            assertThat(versionList.getFirst().approvedBy()).isNull();
+            assertThat(versionList.getFirst().approvedByName()).isNull();
         }
 
         @Test
@@ -151,12 +182,51 @@ class VersionMapperUnitTest {
             // Arrange: a version that builds on nothing.
             Version version = aFirstVersion();
 
-            // Act: the version is described without a base number.
-            VersionResponse versionResponse = mapper.toResponse(version, "Ada Lovelace", null);
+            // Act: the version is described without base numbers.
+            List<VersionResponse> versionList = mapper.toResponses(ORGANIZATION, List.of(version), Map.of());
 
             // Assert: the base version id and number are empty.
-            assertThat(versionResponse.baseVersionId()).isNull();
-            assertThat(versionResponse.baseVersionNumber()).isNull();
+            assertThat(versionList.getFirst().baseVersionId()).isNull();
+            assertThat(versionList.getFirst().baseVersionNumber()).isNull();
+        }
+
+        @Test
+        @DisplayName("A proposer who no longer exists keeps the id but has no name")
+        void removedProposer_keepsIdWithoutName() {
+            // Arrange
+            // A version whose proposer the lookup no longer finds.
+            Version version = aVersion();
+            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, Set.of(version.getProposedBy()))).thenReturn(Map.of());
+
+            // Act: the version is described.
+            List<VersionResponse> versionList = mapper.toResponses(ORGANIZATION, List.of(version),
+                    Map.of(BASE_VERSION_ID, 6));
+
+            // Assert: the proposer id stays and the name is empty.
+            assertThat(versionList.getFirst().proposedBy()).isEqualTo(version.getProposedBy());
+            assertThat(versionList.getFirst().proposedByName()).isNull();
+        }
+
+        @Test
+        @DisplayName("Versions keep the given order, and a person who proposed several is named in one lookup")
+        void versionsOfOneProposer_keepTheirOrderAndAreNamedInOneLookup() {
+            // Arrange
+            // Ada proposed version 7 and, before it, its base.
+            Version newer = aVersion();
+            Version older = aFirstVersion();
+            older.setProposedBy(newer.getProposedBy());
+            when(kayaUserQueryService.getDisplayNames(ORGANIZATION, Set.of(newer.getProposedBy())))
+                    .thenReturn(Map.of(newer.getProposedBy(), "Ada Lovelace"));
+
+            // Act: the list is described, newest first.
+            List<VersionResponse> versionList = mapper.toResponses(ORGANIZATION, List.of(newer, older),
+                    Map.of(BASE_VERSION_ID, 6));
+
+            // Assert: the order is kept, both show Ada's name, and the names were read once.
+            assertThat(versionList).extracting(VersionResponse::id).containsExactly(newer.getId(), older.getId());
+            assertThat(versionList).extracting(VersionResponse::proposedByName)
+                    .containsExactly("Ada Lovelace", "Ada Lovelace");
+            verify(kayaUserQueryService, times(1)).getDisplayNames(ORGANIZATION, Set.of(newer.getProposedBy()));
         }
     }
 
