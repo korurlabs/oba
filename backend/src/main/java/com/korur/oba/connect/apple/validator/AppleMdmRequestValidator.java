@@ -20,6 +20,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 
 /**
  * Purpose:
@@ -117,6 +118,39 @@ public class AppleMdmRequestValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleMdmRequestValidatorLogConstant.MESSAGE_REFUSED,
                     reason);
             throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Refuses with 400 a check-in message that lacks a key its type needs.
+     *
+     * Bigger picture:
+     * Authenticate names the Mac by the serial number and UDID it attested; TokenUpdate carries the push
+     * token and magic that reach it. Both name the push topic. CheckOut and UserAuthenticate need no key,
+     * so a message never fails half way through a transition for want of one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param messageType  the type of the message
+     * @param topic        the push topic, or null when absent
+     * @param serialNumber the serial number, or null when absent
+     * @param udid         the UDID, or null when absent
+     * @param pushToken    the push token as hex, or null when absent
+     * @param pushMagic    the push magic, or null when absent
+     * @throws BadRequestException APL_API_017 when a key the type needs is absent
+     */
+    public void ensureCheckInComplete(DeviceCheckInMessageType messageType, String topic, String serialNumber,
+            String udid, String pushToken, String pushMagic) {
+        if (messageType == DeviceCheckInMessageType.AUTHENTICATE) {
+            ensureMessageReadable(topic != null && serialNumber != null && udid != null,
+                    AppleMdmRequestValidatorLogConstant.REASON_MISSING_KEY);
+        }
+        if (messageType == DeviceCheckInMessageType.TOKEN_UPDATE) {
+            ensureMessageReadable(topic != null && pushToken != null && pushMagic != null,
+                    AppleMdmRequestValidatorLogConstant.REASON_MISSING_KEY);
         }
     }
 }

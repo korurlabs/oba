@@ -176,8 +176,8 @@ class AppleMdmPlistHelperUnitTest {
     }
 
     /** Check-in messages that must be refused, each with the check it fails. */
-    static Stream<Arguments> refusedCheckIns() {
-        return Stream.of(
+    static List<Arguments> refusedCheckIns() {
+        return List.of(
                 Arguments.of(UlakMdmPlistTestData.message("DeclarativeManagement"),
                         AppleMdmRequestValidatorLogConstant.REASON_UNSUPPORTED_TYPE),
                 Arguments.of(UlakMdmPlistTestData.message("Authenticate", "Topic", "topic", "SerialNumber", "C02"),

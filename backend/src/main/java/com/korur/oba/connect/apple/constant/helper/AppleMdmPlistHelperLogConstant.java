@@ -14,5 +14,7 @@ public final class AppleMdmPlistHelperLogConstant {
     public static final String MESSAGE_READING = "Reading a device message of {} bytes";
     public static final String MESSAGE_READ = "Read a device message with {} keys";
     public static final String MESSAGE_UNPARSABLE = "A device message could not be parsed: {}";
+    public static final String CHECK_IN_READING = "Reading a device check-in of {} bytes";
+    public static final String CHECK_IN_READ = "Read a device check-in: messageType={}";
     public static final String PARSER_UNAVAILABLE = "The XML parser for device messages could not be configured";
 }

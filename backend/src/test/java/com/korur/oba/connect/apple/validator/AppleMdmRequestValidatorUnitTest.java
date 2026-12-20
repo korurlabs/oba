@@ -31,6 +31,7 @@ import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 
 /**
  * Unit tests of the resolution of a device path's Apple connection.
@@ -145,6 +146,51 @@ class AppleMdmRequestValidatorUnitTest {
 
             // Assert
             assertEquals(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE.getCode(), refusal.getErrorCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureCheckInComplete")
+    class EnsureCheckInComplete {
+
+        @Test
+        @DisplayName("An Authenticate with topic, serial number and UDID goes on")
+        void completeAuthenticate_passes() {
+            // Act and Assert
+            assertDoesNotThrow(() -> validator.ensureCheckInComplete(DeviceCheckInMessageType.AUTHENTICATE,
+                    "com.apple.mgmt.External.topic", "C02TEST", "UDID-1", null, null));
+        }
+
+        @Test
+        @DisplayName("An Authenticate without a UDID is refused with the unreadable message code")
+        void authenticateWithoutUdid_throwsBadRequest() {
+            // Act
+            BadRequestException refusal = assertThrows(BadRequestException.class,
+                    () -> validator.ensureCheckInComplete(DeviceCheckInMessageType.AUTHENTICATE,
+                            "com.apple.mgmt.External.topic", "C02TEST", null, null, null));
+
+            // Assert
+            assertEquals(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE.getCode(), refusal.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("A TokenUpdate without its push magic is refused with the unreadable message code")
+        void tokenUpdateWithoutMagic_throwsBadRequest() {
+            // Act
+            BadRequestException refusal = assertThrows(BadRequestException.class,
+                    () -> validator.ensureCheckInComplete(DeviceCheckInMessageType.TOKEN_UPDATE,
+                            "com.apple.mgmt.External.topic", null, null, "0a0b", null));
+
+            // Assert
+            assertEquals(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE.getCode(), refusal.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("A CheckOut needs no key and goes on")
+        void checkOutWithoutKeys_passes() {
+            // Act and Assert
+            assertDoesNotThrow(() -> validator.ensureCheckInComplete(DeviceCheckInMessageType.CHECK_OUT,
+                    null, null, null, null, null));
         }
     }
 }

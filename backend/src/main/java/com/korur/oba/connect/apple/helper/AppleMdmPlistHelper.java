@@ -162,6 +162,9 @@ public class AppleMdmPlistHelper {
      *         is unreadable or not a check-in message Ulak handles
      */
     public DeviceCheckInMessage readCheckIn(byte[] body) {
+        // Record what was asked, by size only: the body can carry secrets of the Mac.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.CHECK_IN_READING,
+                body.length);
         NSDictionary message = readMessage(body);
         // The type decides which keys must be present.
         DeviceCheckInMessageType messageType = findMessageType(readString(message, KEY_MESSAGE_TYPE, MAX_NAME_LENGTH));
@@ -172,20 +175,20 @@ public class AppleMdmPlistHelper {
         String udid = readString(message, KEY_UDID, MAX_IDENTIFIER_LENGTH);
         String pushToken = readHexData(message, KEY_TOKEN, MAX_PUSH_TOKEN_BYTES);
         String pushMagic = readString(message, KEY_PUSH_MAGIC, MAX_IDENTIFIER_LENGTH);
-        // Authenticate names the Mac; TokenUpdate carries what reaches it. Both name the push topic.
-        boolean authenticateComplete = topic != null && serialNumber != null && udid != null;
-        boolean tokenUpdateComplete = topic != null && pushToken != null && pushMagic != null;
-        boolean complete = (messageType != DeviceCheckInMessageType.AUTHENTICATE || authenticateComplete)
-                && (messageType != DeviceCheckInMessageType.TOKEN_UPDATE || tokenUpdateComplete);
-        appleMdmRequestValidator.ensureMessageReadable(complete,
-                AppleMdmRequestValidatorLogConstant.REASON_MISSING_KEY);
+        // Each type needs its own keys; a message without them is refused before the device domain runs.
+        appleMdmRequestValidator.ensureCheckInComplete(messageType, topic, serialNumber, udid, pushToken, pushMagic);
+        // A user ID or short name marks a message of a user channel.
         boolean userChannel = message.containsKey(KEY_USER_ID) || message.containsKey(KEY_USER_SHORT_NAME);
-        return new DeviceCheckInMessage(messageType, topic, serialNumber, udid,
+        DeviceCheckInMessage checkIn = new DeviceCheckInMessage(messageType, topic, serialNumber, udid,
                 readString(message, KEY_MODEL, MAX_MODEL_LENGTH),
                 readString(message, KEY_OS_VERSION, MAX_VERSION_LENGTH),
                 readString(message, KEY_BUILD_VERSION, MAX_VERSION_LENGTH),
                 readString(message, KEY_DEVICE_NAME, MAX_NAME_LENGTH), pushToken, pushMagic,
                 readBoolean(message, KEY_AWAITING_CONFIGURATION), userChannel);
+        // Record the outcome by type only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.CHECK_IN_READ,
+                messageType);
+        return checkIn;
     }
 
     /**

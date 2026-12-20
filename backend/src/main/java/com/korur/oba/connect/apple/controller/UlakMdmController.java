@@ -91,7 +91,9 @@ public class UlakMdmController {
         return ResponseEntity.ok().build();
     }
 
-    // Hands the message to the transition of its type.
+    // Hands the message to the transition of its type. Each transition is a transactional method of the
+    // service proxy; a dispatching method inside the service would call it on itself, past the proxy, and
+    // the message would run without its transaction and device-row lock. So the choice is made here.
     private void applyCheckIn(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
         switch (message.messageType()) {
             // UserAuthenticate is the Authenticate of a user channel, which the first step refuses with 410.
