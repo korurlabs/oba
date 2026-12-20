@@ -38,6 +38,10 @@ public final class AppleSecurityReleaseConstant {
     public static final int MAX_CVES_PER_RELEASE = 2000;
     // Notes pages read per run, so the first import spreads over a few days instead of one burst.
     public static final int MAX_ADVISORIES_PER_RUN = 50;
+    // Apple keeps adding entries to the notes of a release for months, so the notes of a release of the
+    // last year are read again once a week.
+    public static final int NOTES_REREAD_WINDOW_DAYS = 365;
+    public static final Duration NOTES_REREAD_INTERVAL = Duration.ofDays(7);
 
     // ── Formats ─────────────────────────────────────────────────────────────
     // "macOS Tahoe 26.7.4": the release name, then the version. Safari, Xcode and the security

@@ -10,6 +10,10 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,7 +37,8 @@ import static com.korur.oba.connect.apple.security.constant.service.AppleSecurit
  * Imports Apple's macOS security releases. Calls to Apple run outside any transaction; each write is
  * its own short transaction in {@link AppleSecurityReleaseService}. Without the releases page the run
  * stops with its error. Without the update feed the releases are stored without new builds, and a
- * notes page that fails leaves its release waiting, so the next run tries it again.
+ * notes page that fails leaves its release waiting, so the next run tries it again. The notes of a
+ * recent release are read again weekly, because Apple keeps adding entries to them.
  */
 @Service
 @RequiredArgsConstructor
@@ -44,6 +49,7 @@ public class AppleSecurityReleaseImportServiceImpl implements AppleSecurityRelea
     private final AppleSecurityReleaseClient client;
     private final AppleSecurityReleaseService releaseService;
     private final AppleSecurityReleaseRepository releaseRepository;
+    private final Clock clock;
     private final LoggingService loggingService;
 
     @Override
@@ -56,10 +62,13 @@ public class AppleSecurityReleaseImportServiceImpl implements AppleSecurityRelea
         Map<String, String> builds = findCurrentBuilds();
         // Store the new releases and the builds of known ones.
         int added = releaseService.storeReleases(releases, builds);
-        // Pick the releases whose CVEs are still to be read, newest first.
-        List<AppleSecurityRelease> awaitingCves = releaseRepository
-                .findAllByAdvisoryUrlIsNotNullAndCvesImportedAtIsNullOrderByReleaseDateDescProductVersionDesc(
-                        Limit.of(AppleSecurityReleaseConstant.MAX_ADVISORIES_PER_RUN));
+        // Pick the releases whose notes are to be read: never read first, then recent ones read longest ago.
+        Instant now = clock.instant();
+        LocalDate releasedSince = LocalDate.ofInstant(now, ZoneOffset.UTC)
+                .minusDays(AppleSecurityReleaseConstant.NOTES_REREAD_WINDOW_DAYS);
+        List<AppleSecurityRelease> awaitingCves = releaseRepository.findAllWithNotesToRead(releasedSince,
+                now.minus(AppleSecurityReleaseConstant.NOTES_REREAD_INTERVAL),
+                Limit.of(AppleSecurityReleaseConstant.MAX_ADVISORIES_PER_RUN));
         // Read and store the CVEs of each, one release at a time.
         int failed = importCves(awaitingCves);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RELEASES_IMPORTED, releases.size(), added,

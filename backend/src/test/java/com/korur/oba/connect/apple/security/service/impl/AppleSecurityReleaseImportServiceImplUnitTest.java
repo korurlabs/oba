@@ -20,7 +20,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -45,6 +48,11 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 @DisplayName("Importing Apple's security releases")
 class AppleSecurityReleaseImportServiceImplUnitTest {
 
+    private static final Instant NOW = Instant.parse("2026-12-20T06:00:00Z");
+    // A year back for the release date, a week back for the last read.
+    private static final LocalDate RELEASED_SINCE = LocalDate.of(2025, 12, 20);
+    private static final Instant READ_BEFORE = Instant.parse("2026-12-13T06:00:00Z");
+
     private static final List<AppleSecurityReleaseEntry> RELEASES = List.of(new AppleSecurityReleaseEntry("26.7.4",
             26, LocalDate.of(2026, 12, 14), "https://support.apple.com/en-us/150144"));
 
@@ -64,7 +72,8 @@ class AppleSecurityReleaseImportServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new AppleSecurityReleaseImportServiceImpl(client, releaseService, releaseRepository, loggingService);
+        service = new AppleSecurityReleaseImportServiceImpl(client, releaseService, releaseRepository,
+                Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
     }
 
     private static AppleSecurityRelease awaiting(String productVersion, String advisoryUrl) {
@@ -83,7 +92,7 @@ class AppleSecurityReleaseImportServiceImplUnitTest {
             AppleSecurityRelease waiting = awaiting("26.7.4", "https://support.apple.com/en-us/150144");
             when(client.fetchMacosReleases()).thenReturn(RELEASES);
             when(client.fetchCurrentMacosBuilds()).thenReturn(Map.of("26.7.4", "25G429"));
-            when(releaseRepository.findAllByAdvisoryUrlIsNotNullAndCvesImportedAtIsNullOrderByReleaseDateDescProductVersionDesc(
+            when(releaseRepository.findAllWithNotesToRead(RELEASED_SINCE, READ_BEFORE,
                     Limit.of(AppleSecurityReleaseConstant.MAX_ADVISORIES_PER_RUN))).thenReturn(List.of(waiting));
             when(client.fetchReleaseCves("26.7.4", waiting.getAdvisoryUrl())).thenReturn(Set.of("CVE-2026-145419"));
 
@@ -131,7 +140,7 @@ class AppleSecurityReleaseImportServiceImplUnitTest {
             AppleSecurityRelease working = awaiting("14.8.9", "https://support.apple.com/en-us/150146");
             when(client.fetchMacosReleases()).thenReturn(RELEASES);
             when(client.fetchCurrentMacosBuilds()).thenReturn(Map.of());
-            when(releaseRepository.findAllByAdvisoryUrlIsNotNullAndCvesImportedAtIsNullOrderByReleaseDateDescProductVersionDesc(
+            when(releaseRepository.findAllWithNotesToRead(eq(RELEASED_SINCE), eq(READ_BEFORE),
                     any(Limit.class))).thenReturn(List.of(failing, broken, working));
             when(client.fetchReleaseCves("26.7.4", failing.getAdvisoryUrl())).thenThrow(AppleErrorTranslator.unreachable());
             when(client.fetchReleaseCves("15.8.4", broken.getAdvisoryUrl())).thenReturn(Set.of("CVE-2026-1"));
