@@ -360,6 +360,8 @@
       "key": "Sleutel",
       "type": "Type",
       "drillType": "Soort oefening",
+      "expirationType": "Soort verloop",
+      "expiresAt": "Verloopt",
       "title": "Titel",
       "priority": "Prioriteit",
       "assignee": "Toegewezen",
@@ -471,6 +473,22 @@
       "firstReminderRange": "Vul een heel aantal dagen in, van 1 tot 365.",
       "renewalRange": "Vul een heel aantal maanden in, van 1 tot 120.",
       "assetNotFound": "Dit asset is niet langer actief. Kies een ander asset.",
+      "expired": "verlopen",
+      "previousTicket": "Vorige verloopdatum",
+      "nextTicket": "Volgende verloopdatum",
+      "reminders": {
+        "section": "Herinneringen",
+        "sent": "Verstuurd",
+        "planned": "Gepland",
+        "noneSent": "Nog geen herinneringen verstuurd",
+        "nonePlanned": "Niets gepland",
+        "daysBefore": "{days, plural, one {# dag ervoor} other {# dagen ervoor}}",
+        "atExpiry": "Bij verloop",
+        "expiryOf": "verloop {date}",
+        "nextRun": "Volgende dagelijkse ronde",
+        "unknownPerson": "Onbekende persoon",
+        "loadError": "De herinneringen konden niet worden geladen."
+      },
       "types": {
         "CERTIFICATE": "Certificaat",
         "DOMAIN": "Domein",
@@ -1163,6 +1181,7 @@
     "tickets": "Tickets",
     "incidents": "Incidenten",
     "vulnerabilities": "Kwetsbaarheden",
+    "expirations": "Verlopen",
     "drills": "Oefeningen",
     "runbooks": "Runbooks",
     "playbooks": "Playbooks",
@@ -1232,6 +1251,11 @@
     "defaultSaveError": "Standaard kolomindeling opslaan mislukt",
     "defaultCleared": "Standaard kolomindeling verwijderd; tabellen gebruiken de ingebouwde indeling",
     "defaultClearError": "Standaard kolomindeling verwijderen mislukt"
+  },
+  "expirationsPage": {
+    "emptyTitle": "Nog geen verloopdata",
+    "emptyDescription": "Leg een certificaat, domein, abonnement of contract vast dat afloopt, en het verschijnt hier met de eerstvolgende vervaldatum bovenaan.",
+    "create": "Verloopdatum aanmaken"
   },
   "incidentsPage": {
     "searchPlaceholder": "Incidenten zoeken…",

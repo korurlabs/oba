@@ -360,6 +360,8 @@
       "key": "Anahtar",
       "type": "Tür",
       "drillType": "Tatbikat türü",
+      "expirationType": "Bitim türü",
+      "expiresAt": "Bitiş",
       "title": "Başlık",
       "priority": "Öncelik",
       "assignee": "Atanan",
@@ -471,6 +473,22 @@
       "firstReminderRange": "1 ile 365 arasında tam bir gün sayısı girin.",
       "renewalRange": "1 ile 120 arasında tam bir ay sayısı girin.",
       "assetNotFound": "Bu varlık artık etkin değil. Başka bir varlık seçin.",
+      "expired": "süresi doldu",
+      "previousTicket": "Önceki süre bitimi",
+      "nextTicket": "Sonraki süre bitimi",
+      "reminders": {
+        "section": "Hatırlatmalar",
+        "sent": "Gönderilen",
+        "planned": "Planlanan",
+        "noneSent": "Henüz hatırlatma gönderilmedi",
+        "nonePlanned": "Planlanan bir şey yok",
+        "daysBefore": "{days, plural, one {# gün önce} other {# gün önce}}",
+        "atExpiry": "Bitişte",
+        "expiryOf": "bitiş {date}",
+        "nextRun": "Sonraki günlük çalışma",
+        "unknownPerson": "Bilinmeyen kişi",
+        "loadError": "Hatırlatmalar yüklenemedi."
+      },
       "types": {
         "CERTIFICATE": "Sertifika",
         "DOMAIN": "Alan adı",
@@ -1163,6 +1181,7 @@
     "tickets": "Biletler",
     "incidents": "Olaylar",
     "vulnerabilities": "Zafiyetler",
+    "expirations": "Süre Bitimleri",
     "drills": "Tatbikatlar",
     "runbooks": "Runbook'lar",
     "playbooks": "Playbook'lar",
@@ -1232,6 +1251,11 @@
     "defaultSaveError": "Varsayılan sütun düzeni kaydedilemedi",
     "defaultCleared": "Varsayılan sütun düzeni kaldırıldı; tablolar yerleşik düzeni kullanıyor",
     "defaultClearError": "Varsayılan sütun düzeni kaldırılamadı"
+  },
+  "expirationsPage": {
+    "emptyTitle": "Henüz süre bitimi yok",
+    "emptyDescription": "Süresi dolacak bir sertifika, alan adı, abonelik veya sözleşme kaydedin; en yakın bitiş tarihi en üstte olacak şekilde burada görünür.",
+    "create": "Süre Bitimi Oluştur"
   },
   "incidentsPage": {
     "searchPlaceholder": "Olay ara…",

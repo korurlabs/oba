@@ -717,6 +717,10 @@ export const ticketListResponseSchema: z.ZodType<TicketListResponseRaw> = z.obje
   parentTicket: ticketParentResponseSchema.nullable().optional(),
   /** Drill type of a DRILL ticket; only the cross-board list sends it. */
   drillType: TicketDrillTypeSchema.nullable().optional(),
+  /** What runs out on an EXPIRATION ticket; null on other types. */
+  expirationType: TicketExpirationTypeSchema.nullable().optional(),
+  /** The expiry instant of an EXPIRATION ticket; null on other types. */
+  expiresAt: z.string().nullable().optional(),
 });
 
 // Helper type for the recursive schema definition
@@ -748,6 +752,8 @@ type TicketListResponseRaw = {
   sprint?: z.infer<typeof ticketSprintResponseSchema> | null;
   parentTicket?: z.infer<typeof ticketParentResponseSchema> | null;
   drillType?: TicketDrillType | null;
+  expirationType?: TicketExpirationType | null;
+  expiresAt?: string | null;
 };
 
 /**
@@ -780,7 +786,8 @@ export const ticketDrillResponseSchema = z.object({
 
 /**
  * Expiration details of an EXPIRATION ticket. The asset key and name are null
- * for a reader below MEMBER or a deleted asset.
+ * for a reader below MEMBER or a deleted asset. `previous*` is set on a ticket
+ * a renewal opened, `next*` once this ticket's completion opened the next one.
  */
 export const ticketExpirationResponseSchema = z.object({
   type: TicketExpirationTypeSchema,
@@ -790,6 +797,41 @@ export const ticketExpirationResponseSchema = z.object({
   assetId: z.string().nullable().optional(),
   assetKey: z.string().nullable().optional(),
   assetName: z.string().nullable().optional(),
+  previousTicketId: z.string().nullable().optional(),
+  previousTicketKey: z.string().nullable().optional(),
+  nextTicketId: z.string().nullable().optional(),
+  nextTicketKey: z.string().nullable().optional(),
+});
+
+/**
+ * One reminder email of an EXPIRATION ticket: who got it, at which step
+ * (days before the expiry), for which expiry and when it was queued. The
+ * name is null when the person has none or was deleted; no email is sent.
+ */
+export const ticketExpirationReminderResponseSchema = z.object({
+  recipientId: z.string(),
+  recipientName: z.string().nullable(),
+  leadDays: z.number(),
+  expiresAt: z.string(),
+  sentAt: z.string(),
+});
+
+export const ticketExpirationRecipientResponseSchema = z.object({
+  userId: z.string(),
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
+});
+
+/** A step still to go out; a `dueAt` in the past means the next daily run. */
+export const ticketExpirationPlannedReminderResponseSchema = z.object({
+  leadDays: z.number(),
+  dueAt: z.string(),
+  recipients: z.array(ticketExpirationRecipientResponseSchema),
+});
+
+export const ticketExpirationRemindersResponseSchema = z.object({
+  sent: z.array(ticketExpirationReminderResponseSchema),
+  planned: z.array(ticketExpirationPlannedReminderResponseSchema),
 });
 
 // NOTE: LabelResponse is imported as a type from labels/schemas.
@@ -868,6 +910,12 @@ export type TicketDrillRequest = z.infer<typeof ticketDrillRequestSchema>;
 export type TicketDrillResponse = z.infer<typeof ticketDrillResponseSchema>;
 export type TicketExpirationRequest = z.infer<typeof ticketExpirationRequestSchema>;
 export type TicketExpirationResponse = z.infer<typeof ticketExpirationResponseSchema>;
+export type TicketExpirationRemindersResponse = z.infer<
+  typeof ticketExpirationRemindersResponseSchema
+>;
+export type TicketExpirationRecipientResponse = z.infer<
+  typeof ticketExpirationRecipientResponseSchema
+>;
 export type TicketListResponse = z.infer<typeof ticketListResponseSchema>;
 export type TicketCreatedByResponse = z.infer<
   typeof ticketCreatedByResponseSchema
