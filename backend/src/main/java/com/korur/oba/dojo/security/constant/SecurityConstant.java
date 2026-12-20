@@ -139,6 +139,22 @@ public class SecurityConstant {
     // unsigned caller can make the server hold before the signature is checked.
     public static final int ULAK_ACME_MAX_BODY_BYTES = 64 * 1024;
 
+    // --- Ulak MDM device chain ---
+    // A managed Mac checks in on its own chain, authenticated by the CMS signature its identity key makes
+    // over each body, never by a user. TLS ends at the proxy, so the signature is the only proof of the Mac.
+    // The connection segment names the Apple connection, the only source of the organization.
+    public static final String ULAK_MDM_CHECKIN_PATH = "/ulak/mdm/*/checkin";
+    // Granted only to a request signed by the identity of a known enrollment of the path connection
+    public static final String AUTHORITY_INTEGRATION_ULAK_DEVICE = "INTEGRATION_ULAK_DEVICE";
+    // The header carrying base64 of the detached CMS signature over the exact body
+    public static final String ULAK_MDM_SIGNATURE_HEADER = "Mdm-Signature";
+    // A check-in message is a small plist of a few KiB; 1 MiB leaves room for a large bootstrap token
+    // and bounds what an unsigned caller can make the server hold before the signature is checked.
+    public static final int ULAK_MDM_CHECKIN_MAX_BODY_BYTES = 1024 * 1024;
+    // A signature holds one signer certificate and one SignerInfo, about 2 KiB as base64; 16 KiB bounds the
+    // parse of an unsigned caller's header.
+    public static final int ULAK_MDM_SIGNATURE_MAX_CHARS = 16 * 1024;
+
     // Paths whose own security chain authenticates the caller with a credential that is neither a JWT
     // nor an API token, and checks what it may do. Only there does the RequiredUserAccess check let such
     // an authentication through; anywhere else it is refused.
@@ -147,7 +163,8 @@ public class SecurityConstant {
         GITHUB_WEBHOOK_PATH_PATTERN,
         EURO_OFFICE_PATH_PATTERN,
         LIVEKIT_WEBHOOK_PATH_PATTERN,
-        ULAK_ACME_PATH_PATTERN
+        ULAK_ACME_PATH_PATTERN,
+        ULAK_MDM_CHECKIN_PATH
     };
 
     // --- API token chain ---

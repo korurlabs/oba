@@ -1,0 +1,121 @@
+package com.korur.oba.connect.apple.validator;
+
+// 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.net.URI;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
+import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+/**
+ * Unit tests of the resolution of a device path's Apple connection.
+ *
+ * @docType TEST
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Resolving the Apple connection of a device path")
+class AppleMdmRequestValidatorUnitTest {
+
+    private final UUID connectionId = UUID.randomUUID();
+
+    @Mock
+    private AppleConnectionQueryService appleConnectionQueryService;
+
+    @Mock
+    private LoggingService loggingService;
+
+    private AppleMdmRequestValidator validator;
+    private AppleMdmConnection connection;
+
+    @BeforeEach
+    void setUp() {
+        validator = aValidator(URI.create("https://mdm.example.com"));
+        connection = new AppleMdmConnection(connectionId, UUID.randomUUID(), null, null);
+    }
+
+    private AppleMdmRequestValidator aValidator(URI acmeBaseUrl) {
+        return new AppleMdmRequestValidator(new ApplePlatformSettings(null, null, acmeBaseUrl),
+                appleConnectionQueryService, loggingService);
+    }
+
+    @Nested
+    @DisplayName("resolveConnection")
+    class ResolveConnection {
+
+        @Test
+        @DisplayName("A known connection id in the path resolves to its connection")
+        void knownConnection_returnsConnection() {
+            // Arrange
+            when(appleConnectionQueryService.findMdmConnection(connectionId)).thenReturn(Optional.of(connection));
+
+            // Act
+            Optional<AppleMdmConnection> resolved = validator.resolveConnection("/ulak/mdm/" + connectionId + "/checkin");
+
+            // Assert
+            assertEquals(Optional.of(connection), resolved);
+        }
+
+        @Test
+        @DisplayName("A malformed connection id resolves to nothing and reads no connection")
+        void malformedId_returnsEmpty() {
+            // Act
+            Optional<AppleMdmConnection> resolved = validator.resolveConnection("/ulak/mdm/not-a-uuid/checkin");
+
+            // Assert
+            assertTrue(resolved.isEmpty());
+            verify(appleConnectionQueryService, never()).findMdmConnection(any());
+        }
+
+        @Test
+        @DisplayName("An unknown connection id resolves to nothing")
+        void unknownId_returnsEmpty() {
+            // Arrange
+            when(appleConnectionQueryService.findMdmConnection(connectionId)).thenReturn(Optional.empty());
+
+            // Act
+            Optional<AppleMdmConnection> resolved = validator.resolveConnection("/ulak/mdm/" + connectionId + "/checkin");
+
+            // Assert
+            assertTrue(resolved.isEmpty());
+        }
+
+        @Test
+        @DisplayName("Without the public device origin every device path is refused")
+        void acmeNotConfigured_returnsEmpty() {
+            // Arrange
+            AppleMdmRequestValidator unconfigured = aValidator(null);
+
+            // Act
+            Optional<AppleMdmConnection> resolved =
+                    unconfigured.resolveConnection("/ulak/mdm/" + connectionId + "/checkin");
+
+            // Assert
+            assertTrue(resolved.isEmpty());
+            verify(appleConnectionQueryService, never()).findMdmConnection(any());
+        }
+    }
+
+}
