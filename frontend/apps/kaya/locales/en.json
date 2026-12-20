@@ -338,7 +338,7 @@
       "filteredTitle": "No retired machines",
       "filteredDescription": "Machines show here once they are retired.",
       "reloadFailed": "The latest reload failed, showing the previous list: {reason}",
-      "expiringSoon": "{count, plural, one {# machine stops recording within 30 days because its token or key expires.} other {# machines stop recording within 30 days because their tokens or keys expire.}}",
+      "expiringSoon": "{count, plural, one {# machine stops recording within {days, plural, one {# day} other {# days}} because its token or key expires.} other {# machines stop recording within {days, plural, one {# day} other {# days}} because their tokens or keys expire.}}",
       "broken": "{count, plural, one {# machine records nothing: its token or key expired or was revoked.} other {# machines record nothing: their tokens or keys expired or were revoked.}}"
     },
     "active": "Active",
@@ -392,20 +392,20 @@
     },
     "health": {
       "retired": "Retired",
-      "noToken": "No {credential}",
+      "noToken": "No {credential, select, key {key} other {token}}",
       "tokenExpired": "{credential, select, key {Key} other {Token}} expired",
       "waiting": "Waiting for first data",
       "tokenExpiring": "{credential, select, key {Key} other {Token}} expires {days, plural, =0 {within a day} one {in # day} other {in # days}}",
       "silent": "No data for {days, plural, one {# day} other {# days}}",
       "recording": "Recording",
       "descriptions": {
-        "retired": "Retired: its {credential} is revoked and it records nothing. Its sessions stay.",
-        "noToken": "The {credential} was revoked, so nothing is recorded until a new {credential} is created.",
-        "tokenExpired": "The {credential} expired, so nothing is recorded until a new {credential} is created.",
+        "retired": "Retired: its {credential, select, key {key} other {token}} is revoked and it records nothing. Its sessions stay.",
+        "noToken": "The {credential, select, key {key} other {token}} was revoked, so nothing is recorded until a new {credential, select, key {key} other {token}} is created.",
+        "tokenExpired": "The {credential, select, key {key} other {token}} expired, so nothing is recorded until a new {credential, select, key {key} other {token}} is created.",
         "waiting": "Registered, but no session data has arrived yet.",
-        "tokenExpiring": "The {credential} expires soon. Create a new {credential} before then, or recording stops.",
-        "silent": "The {credential} is valid, but no session data arrived for a while. Check that Claude Code still runs here.",
-        "recording": "Session data arrives and the {credential} is valid."
+        "tokenExpiring": "The {credential, select, key {key} other {token}} expires soon. Create a new {credential, select, key {key} other {token}} before then, or recording stops.",
+        "silent": "The {credential, select, key {key} other {token}} is valid, but no session data arrived for a while. Check that Claude Code still runs here.",
+        "recording": "Session data arrives and the {credential, select, key {key} other {token}} is valid."
       }
     },
     "detail": {
@@ -874,12 +874,6 @@
       "SPEC": "A spec file in the repository.",
       "SESSION": "The plan of one plan mode session.",
       "AGENT": "The plan an agent made for a Kazan ticket. Approving it starts the agent's build run."
-    },
-    "reviewState": {
-      "OPEN": "Open",
-      "APPROVED": "Approved",
-      "CHANGES_REQUESTED": "Changes requested",
-      "CLOSED": "Closed"
     },
     "reviewStateLabel": {
       "OPEN": "Waiting for review",
@@ -1857,7 +1851,9 @@
       "unknownParent": "Unknown pack",
       "noVersionInForce": "No approved version yet: repositories receive nothing from this pack.",
       "inForce": "In force: <version>version {number}</version>, proposed by <proposer></proposer> and approved <when></when>.",
-      "inForceShort": "In force: <version>version {number}</version>."
+      "inForceShort": "In force: <version>version {number}</version>.",
+      "inForceLoading": "Loading the version in force",
+      "inForceLoadError": "Could not load the version in force."
     },
     "name": {
       "nameLabel": "Pack name",
@@ -2244,7 +2240,8 @@
       "source": "Every active repository that uses pack <pack></pack> or one of its child packs.",
       "none": "No active repository uses pack <pack></pack> or one of its child packs yet.",
       "loading": "Loading the repositories",
-      "loadError": "Could not load the repositories"
+      "loadError": "Could not load the repositories",
+      "notInForce": "Not delivered until the change is approved."
     }
   },
   "listParts": {
@@ -2386,7 +2383,8 @@
   },
   "memberName": {
     "unknown": "Unknown",
-    "former": "A former member"
+    "former": "A former member",
+    "loading": "Loading the name"
   },
   "events": {
     "notObject": "not a JSON object",

@@ -1,19 +1,10 @@
 import { useTranslations } from "next-intl";
 
-import { PackLink, UserLink } from "@/components/common";
+import { NamePlaceholder, PackLink, UserLink } from "@/components/common";
 import type { Owner } from "@/features/scope/schemas";
 
 import type { ChangeResponse } from "../schemas";
 import { approvalState, personReference, type PeopleLookup } from "./change-data";
-
-/** A grey bar where a name will be, so a reader never sees a wrong word while names load. */
-function NamePlaceholder({ label }: { label: string }) {
-  return (
-    <span className="bg-muted inline-block h-4 w-24 animate-pulse rounded align-middle">
-      <span className="sr-only">{label}</span>
-    </span>
-  );
-}
 
 /** A proposer or reviewer by name, linked to their sessions, or to their runs for an agent. */
 export function ChangePerson({

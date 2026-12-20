@@ -8,10 +8,8 @@ import type { ReactNode } from "react";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { RelativeTime, UserLink } from "@/components/common";
-import { useMembers } from "@/features/members/hooks/use-members";
+import { MemberLink, RelativeTime } from "@/components/common";
 import { describeError } from "@/lib/api/error-text";
-import { memberName } from "@/lib/identity/member-name";
 import { useNow } from "@/lib/use-now";
 
 import { useScopeContent, type ScopeContent } from "../hooks/use-scope-content";
@@ -148,13 +146,8 @@ function ListSource({
   newestLink: ReactNode;
 }) {
   const t = useTranslations("scope");
-  const tMember = useTranslations("memberName");
   const guard = useGuardedLink();
   const now = useNow(60_000);
-  const members = useMembers();
-  const names = new Map(
-    (members.data?.data ?? []).map((member) => [member.userId, member.displayName])
-  );
   const { version, release } = ready;
   const changeId = version?.id ?? release?.causeVersionId ?? null;
   const decidedAt = version?.status === "APPROVED" ? version.decidedAt : null;
@@ -164,13 +157,7 @@ function ListSource({
       {version && decidedAt && (
         <>
           {t.rich("source.versionDecided", {
-            proposer: () => (
-              <UserLink
-                userId={version.proposedBy}
-                name={memberName(tMember, version.proposedBy, names)}
-                className="text-foreground"
-              />
-            ),
+            proposer: () => <MemberLink userId={version.proposedBy} className="text-foreground" />,
             when: () => <RelativeTime value={decidedAt} now={now} />,
           })}{" "}
         </>

@@ -94,7 +94,11 @@ export const HEALTH_VARIANTS: Readonly<
   recording: "success",
 };
 
-/** The health as a short badge label; a cloud key says "key" where a machine says "token". */
+/**
+ * The health as a short badge label; a cloud key says "key" where a machine
+ * says "token". The credential is only a selector, so the messages hold the
+ * words and a translation can word both.
+ */
 export function healthLabel(
   t: MachinesTranslator,
   health: MachineHealth,

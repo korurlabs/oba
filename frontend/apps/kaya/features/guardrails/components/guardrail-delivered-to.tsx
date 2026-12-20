@@ -8,15 +8,30 @@ import { PackLink, RepositoryLink } from "@/components/common";
 import { useAllRepositories } from "@/features/repositories/hooks/use-repositories";
 import type { ReadyScope } from "@/features/scope/components";
 import { ownerById, reachedRepositoryIds } from "@/features/scope/components/owners";
+import { isFileInForce, type ScopeFile } from "@/features/scope/components/scope-files";
 import type { RepositoryListResponse as RepositoryResponse } from "@/features/repositories/schemas";
 import { describeError } from "@/lib/api/error-text";
 
 /**
  * The repositories a guardrail reaches, each linked to its page. A guardrail
  * is locked for child packs, so every repository that receives its pack, or a
- * child pack of it, gets it unchanged.
+ * child pack of it, gets it unchanged. A guardrail that only an open change
+ * holds reaches nobody yet, so it lists no repositories.
  */
-export function GuardrailDeliveredTo({ ownerId, ready }: { ownerId: string; ready: ReadyScope }) {
+export function GuardrailDeliveredTo({ file, ready }: { file: ScopeFile; ready: ReadyScope }) {
+  const t = useTranslations("guardrails.deliveredTo");
+  if (isFileInForce(file, ready)) {
+    return <DeliveredRepositories ownerId={file.ownerId} ready={ready} />;
+  }
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-base font-semibold">{t("title")}</h3>
+      <p className="text-muted-foreground text-sm">{t("notInForce")}</p>
+    </section>
+  );
+}
+
+function DeliveredRepositories({ ownerId, ready }: { ownerId: string; ready: ReadyScope }) {
   const t = useTranslations("guardrails.deliveredTo");
   const tApi = useTranslations("apiErrors");
   const query = useAllRepositories();

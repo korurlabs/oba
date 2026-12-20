@@ -274,7 +274,7 @@ describe("TicketRuns", () => {
    * as superseded, and the plan text shows.
    */
   test.each([
-    ["OPEN", "Open"],
+    ["OPEN", "Waiting for review"],
     ["APPROVED", "Approved"],
     ["CHANGES_REQUESTED", "Changes requested"],
     [null, "Superseded"],

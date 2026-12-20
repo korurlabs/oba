@@ -14,7 +14,7 @@ import { useNow } from "@/lib/use-now";
 
 import { useAgents, useMachines } from "../hooks/use-machines";
 import { MachineStatusSchema, type MachineQueryRequest, type MachineStatus } from "../schemas";
-import { healthCounts } from "./machine-health";
+import { healthCounts, TOKEN_EXPIRY_WARNING_DAYS } from "./machine-health";
 import { agentsByUserId, needsAgentList } from "./machine-text";
 import { MachinesTable } from "./machines-table";
 import { NewCloudKeyDialog } from "./new-cloud-key-dialog";
@@ -132,7 +132,7 @@ export function MachinesPage() {
           )}
           {counts.expiring > 0 && (
             <p className="text-warning-text text-sm" role="status">
-              {t("page.expiringSoon", { count: counts.expiring })}
+              {t("page.expiringSoon", { count: counts.expiring, days: TOKEN_EXPIRY_WARNING_DAYS })}
             </p>
           )}
           <MachinesTable machines={rows} now={now} agents={agentsById} />

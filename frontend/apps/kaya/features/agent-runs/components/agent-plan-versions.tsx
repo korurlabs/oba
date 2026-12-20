@@ -6,8 +6,8 @@ import { useTranslations } from "next-intl";
 import { Alert, AlertDescription, AlertTitle } from "@oba/ui/sky/alert";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
-import { REVIEW_VARIANTS } from "@/features/plans/components/plan-data";
 import { PlanFeedbackList } from "@/features/plans/components/plan-detail";
+import { PlanReviewBadge } from "@/features/plans/components/plan-review-badge";
 import { usePlan } from "@/features/plans/hooks/use-plans";
 import type { PlanFeedbackResponse } from "@/features/plans/schemas";
 import { describeError } from "@/lib/api/error-text";
@@ -103,15 +103,13 @@ export function PlanVersionView({
   userId: string;
 }) {
   const t = useTranslations("agentRuns");
-  const tPlans = useTranslations("plans");
   const tTime = useTranslations("time");
   // Only the newest version carries the plan's review state, which reads as it reads in Plans.
-  const state = plan.reviewState
-    ? {
-        label: tPlans(`reviewState.${plan.reviewState}`),
-        variant: REVIEW_VARIANTS[plan.reviewState],
-      }
-    : { label: t("superseded"), variant: "muted" as const };
+  const badge = plan.reviewState ? (
+    <PlanReviewBadge state={plan.reviewState} />
+  ) : (
+    <Badge variant="muted">{t("superseded")}</Badge>
+  );
   const decider = [plan.decidedByFirstName, plan.decidedByLastName].filter(Boolean).join(" ");
   return (
     <article
@@ -122,7 +120,7 @@ export function PlanVersionView({
         <h3 className="text-sm font-semibold">
           {t("plans.version", { version: plan.versionNumber })}
         </h3>
-        <Badge variant={state.variant}>{state.label}</Badge>
+        {badge}
         <span className="text-muted-foreground font-mono text-xs break-all">
           {plan.repositoryFullName}
         </span>

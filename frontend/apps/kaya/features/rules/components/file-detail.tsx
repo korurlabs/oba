@@ -603,9 +603,7 @@ export function FileDetail({
           ),
           editing,
         })}
-        {!editing && lastChange !== null && (
-          <LastChangeLine change={lastChange} memberNames={memberNames} />
-        )}
+        {!editing && lastChange !== null && <LastChangeLine change={lastChange} />}
       </header>
       {submitted !== null && (
         <p className="text-sm">

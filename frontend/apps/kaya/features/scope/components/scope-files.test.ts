@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { filesForTab, ruleTabOf, type ScopeFile } from "./scope-files";
+import type { ReleaseDetailResponse } from "@/features/releases/schemas";
+import type { VersionDetailResponse } from "@/features/versions/schemas";
+
+import { filesForTab, isFileInForce, ruleTabOf, type ScopeFile } from "./scope-files";
 
 describe("ruleTabOf", () => {
   test("each folder gives its tab", () => {
@@ -48,5 +51,38 @@ describe("filesForTab", () => {
 
   test("a link to a guardrail still opens in the Rules tab", () => {
     expect(ruleTabOf(".agents/rules/guardrails/no-push.md")).toBe("rules");
+  });
+});
+
+describe("isFileInForce", () => {
+  const GUARDRAIL = ".agents/rules/guardrails/no-push.md";
+  const ADDED = ".agents/rules/guardrails/no-force.md";
+  const edit = { target: { id: "p1" } };
+  const version = {
+    packId: "p1",
+    files: [{ path: GUARDRAIL }],
+  } as unknown as VersionDetailResponse;
+  const release = {
+    files: [{ path: GUARDRAIL, ownerId: "p1" }],
+  } as unknown as ReleaseDetailResponse;
+
+  test("without an open change every listed file is in force", () => {
+    expect(isFileInForce(file(ADDED), { edit: null, release: null, version })).toBe(true);
+  });
+
+  test("a file of another pack than the change's is in force", () => {
+    const other = { ...file(ADDED), ownerId: "p2" };
+    expect(isFileInForce(other, { edit, release: null, version })).toBe(true);
+  });
+
+  test("a pack's file in force stays so while its change is open", () => {
+    expect(isFileInForce(file(GUARDRAIL), { edit, release: null, version })).toBe(true);
+    expect(isFileInForce(file(GUARDRAIL), { edit, release, version: null })).toBe(true);
+  });
+
+  test("a file only the open change holds is not in force", () => {
+    expect(isFileInForce(file(ADDED), { edit, release: null, version })).toBe(false);
+    expect(isFileInForce(file(ADDED), { edit, release, version: null })).toBe(false);
+    expect(isFileInForce(file(ADDED), { edit, release: null, version: null })).toBe(false);
   });
 });

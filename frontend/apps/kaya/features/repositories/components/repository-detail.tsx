@@ -19,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { MachineLink, PackLink, RelativeTime, SessionLink, UserLink } from "@/components/common";
 import { useLessons } from "@/features/lessons/hooks/use-lessons";
 import type { LessonListResponse } from "@/features/lessons/schemas";
-import { REVIEW_VARIANTS } from "@/features/plans/components/plan-data";
+import { PlanReviewBadge } from "@/features/plans/components/plan-review-badge";
 import { usePlans } from "@/features/plans/hooks/use-plans";
 import type { PlanListResponse } from "@/features/plans/schemas";
 import { ReleaseRows } from "@/features/releases/components/repository-releases";
@@ -313,12 +313,13 @@ function RepositoryPlans({ repositoryId, now }: { repositoryId: string; now: num
         {rows.map((plan: PlanListResponse) => (
           <li key={plan.id} className="flex flex-col gap-1 py-2 text-sm">
             <div className="flex items-center justify-between gap-2">
-              <Link href={`/plans/${plan.id}`} className="truncate font-medium hover:underline">
+              <Link
+                href={`/plans/${encodeURIComponent(plan.id)}`}
+                className="truncate font-medium hover:underline"
+              >
                 {plan.title}
               </Link>
-              <Badge variant={REVIEW_VARIANTS[plan.reviewState]}>
-                {tPlans(`reviewState.${plan.reviewState}`)}
-              </Badge>
+              <PlanReviewBadge state={plan.reviewState} />
             </div>
             <span className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">
               <span>{tPlans(`kind.${plan.kind}`)}</span>
@@ -370,7 +371,10 @@ function RepositoryLessons({ repositoryId, now }: { repositoryId: string; now: n
       <ul className="divide-y">
         {rows.map((lesson: LessonListResponse) => (
           <li key={lesson.id} className="flex flex-col gap-1 py-2 text-sm">
-            <Link href={`/lessons/${lesson.id}`} className="truncate font-medium hover:underline">
+            <Link
+              href={`/lessons/${encodeURIComponent(lesson.id)}`}
+              className="truncate font-medium hover:underline"
+            >
               {lesson.title}
             </Link>
             <span className="text-muted-foreground flex flex-wrap gap-x-2 text-xs">

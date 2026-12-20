@@ -94,7 +94,7 @@ function GuardrailFile({
     >
       {guardrail?.type === "HOOK" && <HookFields guardrail={guardrail} ready={ready} />}
       <GuardrailMappingTable file={file} />
-      <GuardrailDeliveredTo ownerId={file.ownerId} ready={ready} />
+      <GuardrailDeliveredTo file={file} ready={ready} />
     </FileDetail>
   );
 }

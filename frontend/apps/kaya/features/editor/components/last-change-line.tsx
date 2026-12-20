@@ -4,9 +4,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
-import { RelativeTime, UserLink } from "@/components/common";
+import { MemberLink, RelativeTime } from "@/components/common";
 import { useGuardedLink } from "@/features/versions/components/draft-context";
-import { memberName } from "@/lib/identity/member-name";
 import { useNow } from "@/lib/use-now";
 
 import type { LastChange } from "./version-menu-data";
@@ -17,25 +16,12 @@ import type { LastChange } from "./version-menu-data";
  * review approved it, and how long ago. A governance admin asks this first,
  * so it does not wait behind the History tab.
  */
-export function LastChangeLine({
-  change,
-  memberNames,
-}: {
-  change: LastChange;
-  memberNames: ReadonlyMap<string, string>;
-}) {
+export function LastChangeLine({ change }: { change: LastChange }) {
   const t = useTranslations("editor.lastChange");
-  const tMember = useTranslations("memberName");
   const guard = useGuardedLink();
   const now = useNow(60_000);
   const { entry, approverId } = change;
-  const person = (userId: string) => (
-    <UserLink
-      userId={userId}
-      name={memberName(tMember, userId, memberNames)}
-      className="text-foreground"
-    />
-  );
+  const person = (userId: string) => <MemberLink userId={userId} className="text-foreground" />;
   const values = {
     number: entry.number,
     version: (chunks: ReactNode) => (
