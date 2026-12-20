@@ -34,6 +34,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 
 /**
  * Purpose:
@@ -227,6 +228,9 @@ public class AppleAcmeProblemHelper {
                 AppleAcmeProblemType.BAD_CSR);
         problemTypes.put(ExceptionDomainAppleError.API_APPLE_ACME_ORDER_NOT_READY.getCode(),
                 AppleAcmeProblemType.ORDER_NOT_READY);
+        // An enrollment request that expired or was used before finalize no longer authorizes the Mac.
+        problemTypes.put(ExceptionDomainDeviceError.STA_ENROLLMENT_REQUEST_CLOSED.getCode(),
+                AppleAcmeProblemType.UNAUTHORIZED);
         problemTypes.put(ExceptionDomainAppleError.NOT_APPLE_ACME_ORDER_FOUND.getCode(),
                 AppleAcmeProblemType.NOT_FOUND);
         return Map.copyOf(problemTypes);

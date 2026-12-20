@@ -75,9 +75,13 @@ class DeviceEnrollmentServiceImplUnitTest {
     }
 
     private void givenRequest(Instant usedAt) {
+        givenRequest(usedAt, Instant.now().plusSeconds(3600));
+    }
+
+    private void givenRequest(Instant usedAt, Instant expiresAt) {
         DeviceEnrollmentRequest request = DeviceEnrollmentRequest.builder().id(requestId)
                 .organizationId(organizationId).serialNumber(SERIAL).renewsEnrollmentId(renewedId)
-                .usedAt(usedAt).build();
+                .usedAt(usedAt).expiresAt(expiresAt).build();
         when(deviceEnrollmentRequestRepository.findByIdAndOrganizationId(requestId, organizationId))
                 .thenReturn(Optional.of(request));
     }
@@ -143,6 +147,20 @@ class DeviceEnrollmentServiceImplUnitTest {
             // Act & Assert
             assertThatThrownBy(() -> service.recordIssuance(anIssue())).isInstanceOf(ConflictException.class);
             verify(deviceEnrollmentRepository, never()).save(any(DeviceEnrollment.class));
+        }
+
+        @Test
+        @DisplayName("A request that expired before finalize issues nothing")
+        void expiredRequest_conflict() {
+            // Arrange
+            givenRequest(null, Instant.now().minusSeconds(1));
+
+            // Act & Assert
+            assertThatThrownBy(() -> service.recordIssuance(anIssue()))
+                    .isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "DEV_STA_002");
+            verify(deviceEnrollmentRepository, never()).save(any(DeviceEnrollment.class));
+            verify(deviceEnrollmentRequestRepository, never()).markUsedBySerial(any(), any(), any());
         }
 
         @Test

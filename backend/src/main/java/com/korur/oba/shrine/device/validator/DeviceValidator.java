@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -163,12 +164,13 @@ public class DeviceValidator {
 
     /**
      * Purpose:
-     * Returns the enrollment request of the organization while no certificate was issued for it, or
-     * refuses with 409.
+     * Returns the enrollment request of the organization while it is unexpired and no certificate was
+     * issued for it, or refuses with 409.
      *
      * Bigger picture:
      * Issuance marks every request of the serial used, so a second order for the same Mac, placed with
-     * the same or an earlier ClientIdentifier, cannot issue a second identity.
+     * the same or an earlier ClientIdentifier, cannot issue a second identity. The expiry is checked again
+     * at issuance, because a request may expire between the order and its finalize.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -176,13 +178,15 @@ public class DeviceValidator {
      * @updated 2026-12-20
      * @param organizationId the organization of the issuing connection
      * @param requestId      the enrollment request of the order
-     * @return the unused request
-     * @throws ConflictException DEV_STA_002 when the organization has no such request or it was used
+     * @param now            the time of issuance
+     * @return the unused, unexpired request
+     * @throws ConflictException DEV_STA_002 when the organization has no such request, it expired or it
+     *         was used
      */
-    public DeviceEnrollmentRequest ensureRequestOpen(UUID organizationId, UUID requestId) {
+    public DeviceEnrollmentRequest ensureRequestOpen(UUID organizationId, UUID requestId, Instant now) {
         Optional<DeviceEnrollmentRequest> request =
                 deviceEnrollmentRequestRepository.findByIdAndOrganizationId(requestId, organizationId);
-        if (request.isEmpty() || request.get().getUsedAt() != null) {
+        if (request.isEmpty() || request.get().getUsedAt() != null || !request.get().getExpiresAt().isAfter(now)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DeviceExceptionLogConstant.ENROLLMENT_REQUEST_CLOSED,
                     requestId, organizationId);
             throw new ConflictException(ExceptionDomainDeviceError.STA_ENROLLMENT_REQUEST_CLOSED);

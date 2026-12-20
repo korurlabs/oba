@@ -36,7 +36,7 @@ public interface DeviceEnrollmentService {
      * @param issued the issued certificate and the attested Mac
      * @return the id of the PENDING enrollment
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_002 when the request
-     *         is gone or was already used
+     *         is gone, expired or was already used
      */
     UUID recordIssuance(IssuedEnrollment issued);
 }

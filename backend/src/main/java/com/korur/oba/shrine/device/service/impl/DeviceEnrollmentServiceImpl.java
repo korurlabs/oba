@@ -54,9 +54,10 @@ public class DeviceEnrollmentServiceImpl implements DeviceEnrollmentService {
         // Record what was asked; the serial, UDID and fingerprint are never logged.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceEnrollmentServiceLogConstant.ISSUANCE_RECORDING,
                 issued.enrollmentRequestId());
-        // The request must still be open; it may name the enrollment this one renews.
+        // The request must still be unexpired and unused; it may name the enrollment this one renews.
+        Instant now = Instant.now();
         DeviceEnrollmentRequest request =
-                deviceValidator.ensureRequestOpen(issued.organizationId(), issued.enrollmentRequestId());
+                deviceValidator.ensureRequestOpen(issued.organizationId(), issued.enrollmentRequestId(), now);
         // The Mac's live device, locked first as every change to its enrollments does; a device made
         // here on the Mac's first enrollment is already held by this transaction.
         Optional<Device> existing = deviceRepository.findByOrganizationIdAndSerialNumberForUpdate(
@@ -74,7 +75,7 @@ public class DeviceEnrollmentServiceImpl implements DeviceEnrollmentService {
                 .build());
         // Close every unused ClientIdentifier of the serial, this one included.
         int closed = deviceEnrollmentRequestRepository.markUsedBySerial(issued.organizationId(),
-                issued.serialNumber(), Instant.now());
+                issued.serialNumber(), now);
         // Record the business event with ids only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceEnrollmentServiceLogConstant.ISSUANCE_RECORDED,
                 enrollment.getId(), device.getId(), closed);

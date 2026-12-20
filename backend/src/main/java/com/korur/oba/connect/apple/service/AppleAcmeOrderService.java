@@ -87,7 +87,7 @@ public interface AppleAcmeOrderService {
      * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException API_APPLE_ACME_ORDER_NOT_READY,
      *         API_APPLE_ACME_ORDER_EXPIRED, API_APPLE_ACME_PAYLOAD_MALFORMED or API_APPLE_ACME_CSR_REFUSED
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_002 when the
-     *         enrollment request was used or closed meanwhile
+     *         enrollment request expired or was used meanwhile, answered unauthorized
      */
     AppleAcmeOrderResponse finalizeOrder(UlakAcmePrincipal principal, UUID orderId);
 }
