@@ -1838,7 +1838,7 @@
     "title": "Packs",
     "description": "The packs your repositories compose, how they nest, and their versions.",
     "helpLabel": "What is a pack?",
-    "help": "A pack holds agent configuration: rules, skills, conventions and settings. A child pack inherits every item of its parent packs. A repository receives the packs its pack list names, each with its parent packs.",
+    "help": "A pack holds agent configuration: rules, skills, conventions, guardrails and settings. A child pack inherits every item of its parent packs. A repository receives the packs its pack list names, each with its parent packs.",
     "newPack": "New pack",
     "loadError": "Could not load the packs",
     "loading": "Loading packs",
@@ -1853,7 +1853,11 @@
       "parent": "Parent pack",
       "noParent": "None",
       "parentHelpLabel": "What is a parent pack?",
-      "parentHelp": "A child pack inherits every item of its parent. The parent is fixed at creation."
+      "parentHelp": "A child pack inherits every item of its parent. The parent is fixed at creation.",
+      "unknownParent": "Unknown pack",
+      "noVersionInForce": "No approved version yet: repositories receive nothing from this pack.",
+      "inForce": "In force: <version>version {number}</version>, proposed by <proposer></proposer> and approved <when></when>.",
+      "inForceShort": "In force: <version>version {number}</version>."
     },
     "name": {
       "nameLabel": "Pack name",
@@ -1866,7 +1870,8 @@
       "checkValues": "Check the values entered.",
       "taken": "That name is already taken.",
       "fixedHelpLabel": "Why can the name not change?",
-      "fixedHelp": "A pack's name is fixed once it is used."
+      "fixedHelp": "A pack's name is fixed once it is used.",
+      "requiredHelp": "Every active repository receives this pack. No child pack can override its items."
     },
     "repositories": {
       "title": "Repositories",
@@ -1886,12 +1891,15 @@
       "mountedFolder": "Mounted folder",
       "latestRelease": "Latest release",
       "packsOf": "Packs of {name}",
-      "root": "Repository root"
+      "root": "Repository root",
+      "archived": "Archived",
+      "editPacks": "Edit packs",
+      "release": "Release {number}"
     },
     "versions": {
       "title": "Versions",
       "helpLabel": "What do the statuses mean?",
-      "help": "Open: a change being edited by its proposer. In review: submitted and waiting for an admin or owner. Approved: the pack's current version, delivered to its repositories. Superseded: approved earlier and replaced by a newer version.",
+      "help": "Open: a change being edited by its proposer. In review: submitted and waiting for an admin or owner. Approved: the pack's current version, delivered to its repositories. Superseded: approved earlier and replaced by a newer version. Rejected: refused by a reviewer; nothing changed.",
       "loadError": "Could not load the versions",
       "loading": "Loading the versions",
       "none": "No version yet.",
@@ -1907,7 +1915,7 @@
   },
   "conventions": {
     "title": "Conventions",
-    "description": "Each folder below is a skill. Inside it are the references that skill uses: these are our conventions. In your checkout they are in .agents/skills/'<skill>'/references/.",
+    "description": "Conventions are reference docs that skills and rules cite. Each group below is the skill that holds them, in .agents/skills/'<skill>'/references/ of your checkout.",
     "newConvention": "New convention",
     "searchLabel": "Search convention docs",
     "searchPlaceholder": "Search by path or title",

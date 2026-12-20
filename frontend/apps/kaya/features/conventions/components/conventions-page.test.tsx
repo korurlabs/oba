@@ -279,7 +279,7 @@ describe("ConventionsPage", () => {
   test("the heading's description is the final copy, and no text has an em dash", () => {
     render(PACK);
     expect(description).toBe(
-      "Each folder below is a skill. Inside it are the references that skill uses: these are our conventions. In your checkout they are in .agents/skills/<skill>/references/."
+      "Conventions are reference docs that skills and rules cite. Each group below is the skill that holds them, in .agents/skills/<skill>/references/ of your checkout."
     );
     expect(description).not.toContain("\u2014");
     expect(OLD_LABEL).not.toContain("\u2014");

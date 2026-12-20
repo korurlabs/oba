@@ -48,8 +48,10 @@ export type VersionRow = {
   status: VersionStatus;
   statusVariant: BadgeVariant;
   createdAt: string;
-  /** The proposer's display name, or the user id when the member list does not name them. */
-  by: string;
+  /** The proposer's user id, for the link to their sessions. */
+  proposedBy: string;
+  /** The proposer's display name; null when the member list does not name them. */
+  by: string | null;
 };
 
 /** The versions as table rows, in the server's order (newest first). */
@@ -64,7 +66,8 @@ export function versionRows(
       status: version.status,
       statusVariant: STATUS_VARIANTS[version.status],
       createdAt: version.createdAt,
-      by: memberNames.get(version.proposedBy) ?? version.proposedBy,
+      proposedBy: version.proposedBy,
+      by: memberNames.get(version.proposedBy) ?? null,
     };
   });
 }

@@ -89,6 +89,7 @@ describe("version rows", () => {
         status: "DRAFT",
         statusVariant: "muted",
         createdAt: "2026-10-23T10:00:00Z",
+        proposedBy: "u-1",
         by: "Ada",
       },
       {
@@ -97,7 +98,8 @@ describe("version rows", () => {
         status: "APPROVED",
         statusVariant: "success",
         createdAt: "2026-10-22T10:00:00Z",
-        by: "u-gone",
+        proposedBy: "u-gone",
+        by: null,
       },
     ]);
   });
