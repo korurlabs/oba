@@ -10,5 +10,6 @@ public final class DeviceControllerResponseConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
+    public static final String RESPONSE_DEVICES_RETRIEVED = "Devices retrieved successfully";
     public static final String RESPONSE_OWNER_ASSIGNED = "Device owner assigned successfully";
 }

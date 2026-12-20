@@ -1,7 +1,10 @@
 package com.korur.oba.shrine.device.controller;
 
 // 1. Framework-level
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -17,8 +20,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -34,7 +39,10 @@ import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.controller.DeviceControllerLogConstant;
 import com.korur.oba.shrine.device.constant.controller.DeviceControllerResponseConstant;
 import com.korur.oba.shrine.device.dto.request.DeviceOwnerUpdateRequest;
+import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
+import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
+import com.korur.oba.shrine.device.service.DeviceQueryService;
 import com.korur.oba.shrine.device.service.DeviceService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -52,7 +60,37 @@ public class DeviceController {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceController.class);
 
     private final DeviceService deviceService;
+    private final DeviceQueryService deviceQueryService;
     private final LoggingService loggingService;
+
+    /**
+     * Lists one page of the organization's managed Macs.
+     */
+    @GetMapping
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "List devices", description = "One page of the organization's managed Macs with their "
+            + "owner, status and last check-in, filtered by search, owner, macOS version, status and last "
+            + "check-in; organization admins only, because the list names people")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "422", description = "Invalid paging, filter or sort (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<DeviceListResponse>>> listDevices(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Valid @ModelAttribute @ParameterObject DeviceQueryRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceControllerLogConstant.LIST_REQUEST);
+
+        Page<DeviceListResponse> response = deviceQueryService.listDevices(organizationId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceControllerLogConstant.LIST_COMPLETED,
+                response.getNumberOfElements());
+
+        return ResponseUtil.ok(DeviceControllerResponseConstant.RESPONSE_DEVICES_RETRIEVED, response);
+    }
 
     /**
      * Sets or changes the person who uses a Mac.

@@ -1,0 +1,73 @@
+package com.korur.oba.shrine.device.service.impl;
+
+// 1. Framework-level
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.service.DeviceQueryServiceLogConstant;
+import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
+import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
+import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.mapper.DeviceMapper;
+import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.device.service.DeviceQueryService;
+import com.korur.oba.shrine.device.specification.DeviceSpecification;
+
+/**
+ * Purpose:
+ * Reads an organization's managed Macs; see {@link DeviceQueryService}.
+ *
+ * Bigger picture:
+ * All methods run in one read-only transaction, so the mapper reads the owners in the same snapshot as the
+ * devices.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class DeviceQueryServiceImpl implements DeviceQueryService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceQueryServiceImpl.class);
+
+    private final DeviceRepository deviceRepository;
+    private final DeviceMapper deviceMapper;
+    private final SortResolver sortResolver;
+    private final LoggingService loggingService;
+
+    @Override
+    public Page<DeviceListResponse> listDevices(UUID organizationId, DeviceQueryRequest request) {
+        // Record which organization asks for which page of its Macs.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICES_LISTING,
+                organizationId, request.getPage(), request.getAmount());
+        // Read one page of the organization's live Macs that match the filters, in the requested order.
+        Page<Device> pageOfMatchingDevices = deviceRepository.findAll(
+                DeviceSpecification.filterBy(organizationId, request), sortResolver.toPageable(request));
+        // Put together what the list shows for each Mac, with the owners of the page read at once.
+        List<DeviceListResponse> deviceRows = deviceMapper.toListResponses(pageOfMatchingDevices.getContent());
+        // Keep the page position and the total that matched, so the screen can offer the other pages.
+        Page<DeviceListResponse> devicePage = new PageImpl<>(deviceRows, pageOfMatchingDevices.getPageable(),
+                pageOfMatchingDevices.getTotalElements());
+        // Record how many Macs the page holds and how many matched.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICES_LISTED,
+                organizationId, deviceRows.size(), devicePage.getTotalElements());
+        return devicePage;
+    }
+}
