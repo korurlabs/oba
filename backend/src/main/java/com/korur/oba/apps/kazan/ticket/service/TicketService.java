@@ -40,9 +40,12 @@ public interface TicketService {
 
     /**
      * Replaces a ticket with the full ticket the request sends: a null optional field clears it and an empty list
-     * removes every entry. Links and people are checked only when they change, since every save sends the unchanged ones back. An agent may not
+     * removes every entry. The request names the version it read, and a ticket changed since is refused. Links and
+     * people are checked only when they change, since every save sends the unchanged ones back. An agent may not
      * set DONE or change the title or description; the same title and description sent back unchanged pass.
      *
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAZ_STA_043 when the ticket changed
+     *         since the client read it
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when an agent
      *         sets DONE, changes the title or description, or assigns another agent
      */

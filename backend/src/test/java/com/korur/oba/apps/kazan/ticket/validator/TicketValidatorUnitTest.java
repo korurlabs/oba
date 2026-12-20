@@ -31,6 +31,7 @@ import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
@@ -306,6 +307,47 @@ class TicketValidatorUnitTest {
 
             // Assert: it does not.
             assertThat(boardRunsAnActiveSprint).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking that an update names the stored version")
+    class EnsureVersion {
+
+        @Test
+        @DisplayName("An update that names the stored version passes")
+        void versionEqualsStoredVersion_passes() {
+            // Arrange: a ticket stored at version 4.
+            Ticket ticket = ticket(TicketType.FEATURE, TicketStatus.TODO);
+            ticket.setVersion(4L);
+
+            // Act and Assert: an update naming version 4 passes the check.
+            assertThatCode(() -> ticketValidator.ensureVersion(ticket, 4L)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An update that names an older version is refused as outdated")
+        void staleVersion_throwsConflictWithTheOutdatedVersionCode() {
+            // Arrange: a ticket stored at version 5.
+            Ticket ticket = ticket(TicketType.FEATURE, TicketStatus.TODO);
+            ticket.setVersion(5L);
+
+            // Act and Assert: an update naming version 4 is refused with the outdated version code.
+            assertThatThrownBy(() -> ticketValidator.ensureVersion(ticket, 4L))
+                    .isInstanceOfSatisfying(ConflictException.class, ex -> assertThat(ex.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.STA_TICKET_VERSION_OUTDATED.getCode()));
+        }
+
+        @Test
+        @DisplayName("An update that names a version newer than the stored one is refused")
+        void versionFromTheFuture_throwsConflict() {
+            // Arrange: a ticket stored at version 5.
+            Ticket ticket = ticket(TicketType.FEATURE, TicketStatus.TODO);
+            ticket.setVersion(5L);
+
+            // Act and Assert: an update naming version 6 is refused with a conflict.
+            assertThatThrownBy(() -> ticketValidator.ensureVersion(ticket, 6L))
+                    .isInstanceOf(ConflictException.class);
         }
     }
 

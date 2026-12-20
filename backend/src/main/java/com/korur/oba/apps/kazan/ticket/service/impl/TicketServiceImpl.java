@@ -346,11 +346,16 @@ public class TicketServiceImpl implements TicketService {
     @Transactional
     public TicketDetailResponse updateTicket(User user, UUID organizationId, UUID boardId, UUID ticketId,
             TicketUpdateRequest request) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_UPDATING, ticketId,
+                request.version());
+
         // Validate board exists and user has contribute access.
         boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
 
-        // The ticket must be on the board.
+        // The ticket must be on the board, and still be the version the client read, so no change saved
+        // meanwhile is overwritten.
         Ticket ticket = ticketValidator.ensureTicketExists(boardId, ticketId);
+        ticketValidator.ensureVersion(ticket, request.version());
 
         // The urgency, status and people before the update decide which alerts and events it raises, so a resend
         // of the same ticket raises none.

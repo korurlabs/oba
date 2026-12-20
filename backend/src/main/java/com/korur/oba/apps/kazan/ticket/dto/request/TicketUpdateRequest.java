@@ -27,7 +27,7 @@ import com.korur.oba.dojo.constant.CommonConstant;
  * <p>
  * A full replacement: every field is sent, a null optional field clears it and an empty list removes every entry,
  * so a client sends back the values it read for the fields it does not change. The version is the one the client
- * read. The sprint and
+ * read; a ticket changed since is refused, so two writers never overwrite each other silently. The sprint and
  * backlog change only through the move endpoint, and a status alone through the status endpoint.
  */
 @Schema(description = "Ticket update request; the full ticket, null clears an optional field")
@@ -150,7 +150,7 @@ public record TicketUpdateRequest(
         @Valid
         TicketDrillRequest drill,
 
-        // The version the client read.
+        // The version the client read; a missing one is refused, any other than the stored one with 409.
         @Schema(description = "The ticket version the change is based on", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "3")
         long version

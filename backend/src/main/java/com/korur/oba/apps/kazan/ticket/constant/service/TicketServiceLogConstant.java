@@ -14,6 +14,7 @@ public final class TicketServiceLogConstant {
 
     public static final String TICKET_CREATED = "Ticket created: {}";
     public static final String TICKET_UPDATED = "Ticket updated: {}";
+    public static final String TICKET_UPDATING = "Updating ticket {} from version {}";
     public static final String TICKET_STATUS_UPDATING = "Changing the status of ticket {} to {}";
     public static final String TICKET_STATUS_UPDATED = "Changed the status of ticket {} from {} to {}";
     public static final String TICKET_DELETED = "Ticket deleted: {}";

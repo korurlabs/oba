@@ -32,12 +32,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The version of a ticket and its status endpoint, through the real application and database: the answers of a
- * status change, a full update and an order change carry the version raised by their own write, a move to DONE publishes the done event, a GUEST is
- * refused on the status endpoint and a MEMBER of the board may change a status.
+ * The version of a ticket and its status endpoint, through the real application and database: a full update
+ * that names an outdated version is refused with 409 KAZ_STA_043 and stores nothing, the answers of a status
+ * change, a full update and an order change carry the version raised by their own write, a move to DONE
+ * publishes the done event, a GUEST is refused on the status endpoint and a MEMBER of the board may change a
+ * status.
  */
 @RecordApplicationEvents
 class TicketVersionAndStatusIT extends AbstractTenantIT {
+
+    private static final String OUTDATED_VERSION_CODE = "KAZ_STA_043";
 
     @Autowired
     private ApplicationEvents applicationEvents;
@@ -61,6 +65,37 @@ class TicketVersionAndStatusIT extends AbstractTenantIT {
     }
 
     @Test
+    @DisplayName("A full update that names an outdated version answers 409 KAZ_STA_043 and stores nothing")
+    void updateTicket_staleVersion_answers409AndStoresNothing() throws Exception {
+        // Arrange: another save moves the version after the client read it.
+        String ticketId = createTicket("Original");
+        String readByClient = readTicket(ticketId);
+        putFrom(ticketId, readByClient, "{\"title\":\"First writer\"}").andExpect(status().isOk());
+
+        // Act: the client saves with the version it read.
+        ResultActions answer = putFrom(ticketId, readByClient, "{\"title\":\"Second writer\"}");
+
+        // Assert
+        answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value(OUTDATED_VERSION_CODE));
+        assertThat(storedTitle(ticketId)).isEqualTo("First writer");
+    }
+
+    @Test
+    @DisplayName("A full update that names the stored version is stored and answers the version plus one")
+    void updateTicket_currentVersion_answersTheReadVersionPlusOne() throws Exception {
+        // Arrange
+        String ticketId = createTicket("Original");
+        long readVersion = versionOf(readTicket(ticketId));
+
+        // Act
+        ResultActions answer = putFrom(ticketId, readTicket(ticketId), "{\"title\":\"Renamed\"}");
+
+        // Assert
+        answer.andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(readVersion + 1));
+        assertThat(versionOf(readTicket(ticketId))).isEqualTo(readVersion + 1);
+    }
+
+    @Test
     @DisplayName("A status change answers the version plus one and needs no version in its body")
     void updateTicketStatus_answersTheReadVersionPlusOne() throws Exception {
         // Arrange
@@ -78,22 +113,18 @@ class TicketVersionAndStatusIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("A full update answers the version plus one, so the client can send its next update with it")
-    void updateTicket_answersTheReadVersionPlusOne() throws Exception {
+    @DisplayName("A status change after a read keeps working and makes the old read outdated")
+    void updateTicketStatus_thenFullUpdateFromTheOldRead_answers409() throws Exception {
         // Arrange
         String ticketId = createTicket("Original");
-        String stored = readTicket(ticketId);
-        long readVersion = versionOf(stored);
+        String readByClient = readTicket(ticketId);
+        putStatus(ticketId, "IN_PROGRESS", owner.jwt()).andExpect(status().isOk());
 
         // Act
-        ResultActions answer = mockMvc.perform(in(tenant, put(boardTickets(ticketId)), owner.jwt(),
-                TicketFullPutBody.of(stored, "{\"title\":\"Renamed\"}")));
+        ResultActions answer = putFrom(ticketId, readByClient, "{\"title\":\"Late save\"}");
 
         // Assert
-        answer.andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.title").value("Renamed"))
-                .andExpect(jsonPath("$.data.version").value(readVersion + 1));
-        assertThat(versionOf(readTicket(ticketId))).isEqualTo(readVersion + 1);
+        answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value(OUTDATED_VERSION_CODE));
     }
 
     @Test
@@ -203,6 +234,11 @@ class TicketVersionAndStatusIT extends AbstractTenantIT {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }
 
+    private ResultActions putFrom(String ticketId, String detailAnswer, String changes) throws Exception {
+        return mockMvc.perform(in(tenant, put(boardTickets(ticketId)), owner.jwt(),
+                TicketFullPutBody.of(detailAnswer, changes)));
+    }
+
     private ResultActions putStatus(String ticketId, String ticketStatus, RequestPostProcessor jwt) throws Exception {
         return mockMvc.perform(in(tenant, put(boardTickets(ticketId) + "/status"), jwt,
                 "{\"status\":\"" + ticketStatus + "\"}"));
@@ -216,6 +252,11 @@ class TicketVersionAndStatusIT extends AbstractTenantIT {
     private int displayOrderOf(String detailAnswer) {
         Number displayOrder = JsonPath.read(detailAnswer, "$.data.displayOrder");
         return displayOrder.intValue();
+    }
+
+    private String storedTitle(String ticketId) {
+        return jdbcTemplate.queryForObject("SELECT title FROM kazan.tickets WHERE id = ?::uuid", String.class,
+                ticketId);
     }
 
     private String storedStatus(String ticketId) {

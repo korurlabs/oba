@@ -324,6 +324,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // Deleting a playbook would leave the open incident and drill tickets worked by it without their guide, and
     // the alert routes that name it would attach a deleted playbook to every new incident.
     STA_PLAYBOOK_IN_USE("KAZ_STA_042", "Open incident or drill tickets or alert routes use this playbook. Point them at another playbook first.", ExceptionCategory.STA),
+    // A full update of a ticket names the version it read; another stored version means someone changed it since.
+    STA_TICKET_VERSION_OUTDATED("KAZ_STA_043", "The ticket was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),
