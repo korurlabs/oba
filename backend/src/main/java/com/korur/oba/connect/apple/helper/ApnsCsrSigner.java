@@ -127,9 +127,15 @@ public class ApnsCsrSigner {
      */
     public SignedApnsRequest createSignedRequest(String organizationName) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ApnsCsrSignerLogConstant.CREATING_REQUEST);
-        // The vendor certificate with the Apple certificates above it, refused when Apple did not issue it.
+        // The vendor certificate Apple issued to Korur as an MDM vendor.
         X509Certificate vendorCertificate = applePlatformSettings.getMdmVendorCertificate();
-        List<X509Certificate> vendorChain = buildVendorChain(vendorCertificate);
+        // Find the Apple intermediate that issued the vendor certificate.
+        X509Certificate intermediate = findIssuer(vendorCertificate);
+        // Find the Apple root that issued that intermediate.
+        X509Certificate root = findIssuer(intermediate);
+        // Refuse a vendor certificate whose chain does not end at an Apple root, so Apple never receives it.
+        ensureVendorChainComplete(vendorCertificate, intermediate, root);
+        List<X509Certificate> vendorChain = List.of(vendorCertificate, intermediate, root);
         try {
             // A new push key for every request, so a renewal never reuses the working key.
             KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance(ApnsConstant.KEY_ALGORITHM,
@@ -171,63 +177,57 @@ public class ApnsCsrSigner {
         }
     }
 
-    /**
-     * Purpose:
-     * Returns the vendor certificate, the Apple intermediate that issued it and the root that issued that.
-     *
-     * Bigger picture:
-     * Each link is proven by its signature, not only by its name, so Apple's portal never receives a chain
-     * it would refuse.
-     */
-    private List<X509Certificate> buildVendorChain(X509Certificate vendorCertificate) {
-        List<X509Certificate> chain = new ArrayList<>();
-        chain.add(vendorCertificate);
-        X509Certificate intermediate = findIssuer(vendorCertificate);
-        X509Certificate root = null;
-        if (intermediate != null && !isSelfIssued(intermediate)) {
-            root = findIssuer(intermediate);
+    private X509Certificate findIssuer(X509Certificate certificate) {
+        // A certificate whose own issuer was not found has no issuer to look for.
+        if (certificate == null) {
+            return null;
         }
-        if (intermediate == null || root == null || !isSelfIssued(root)) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ApnsCsrSignerLogConstant.FINDING_ISSUER,
+                certificate.getIssuerX500Principal().getName());
+        // Each link is proven by its signature, not only by its name, so Apple's portal never receives a
+        // chain it would refuse.
+        for (X509Certificate candidate : appleCaCertificates) {
+            if (candidate.getSubjectX500Principal().equals(certificate.getIssuerX500Principal())) {
+                try {
+                    certificate.verify(candidate.getPublicKey(), BOUNCY_CASTLE);
+                    loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ApnsCsrSignerLogConstant.ISSUER_FOUND,
+                            candidate.getSubjectX500Principal().getName());
+                    return candidate;
+                } catch (GeneralSecurityException | RuntimeException exception) {
+                    // rule-10-no-op -- reason: a failed verification rules this candidate out; when no
+                    // candidate is left the chain check logs the missing chain at ERROR and refuses the request.
+                }
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ApnsCsrSignerLogConstant.ISSUER_NOT_FOUND,
+                certificate.getIssuerX500Principal().getName());
+        return null;
+    }
+
+    private void ensureVendorChainComplete(X509Certificate vendorCertificate, X509Certificate intermediate,
+                                           X509Certificate root) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ApnsCsrSignerLogConstant.CHECKING_VENDOR_CHAIN);
+        // The intermediate must not be a root itself, and the root must be self-issued.
+        boolean intermediateIsIntermediate = intermediate != null
+                && !intermediate.getSubjectX500Principal().equals(intermediate.getIssuerX500Principal());
+        boolean rootIsRoot = root != null
+                && root.getSubjectX500Principal().equals(root.getIssuerX500Principal());
+        if (!intermediateIsIntermediate || !rootIsRoot) {
             loggingService.error(LOG_PREFIX, LogLayer.HELPER, ApnsCsrSignerLogConstant.VENDOR_CHAIN_NOT_FOUND,
                     vendorCertificate.getIssuerX500Principal().getName());
             throw new InternalServerErrorException(ExceptionDomainAppleError.INT_APPLE_APNS_REQUEST_FAILED);
         }
-        chain.add(intermediate);
-        chain.add(root);
-        return chain;
-    }
-
-    private X509Certificate findIssuer(X509Certificate certificate) {
-        for (X509Certificate candidate : appleCaCertificates) {
-            if (candidate.getSubjectX500Principal().equals(certificate.getIssuerX500Principal())
-                    && isSignedBy(certificate, candidate)) {
-                return candidate;
-            }
-        }
-        return null;
-    }
-
-    private boolean isSignedBy(X509Certificate certificate, X509Certificate issuer) {
-        // A signature that does not verify only means this candidate is not the issuer.
-        try {
-            certificate.verify(issuer.getPublicKey(), BOUNCY_CASTLE);
-            return true;
-        } catch (GeneralSecurityException | RuntimeException exception) {
-            // rule-10-no-op -- reason: a failed verification rules this candidate out; when no candidate is
-            // left the caller logs the missing chain at ERROR and refuses the request.
-            return false;
-        }
-    }
-
-    private static boolean isSelfIssued(X509Certificate certificate) {
-        return certificate.getSubjectX500Principal().equals(certificate.getIssuerX500Principal());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ApnsCsrSignerLogConstant.VENDOR_CHAIN_CHECKED);
     }
 
     private static String buildPlist(byte[] csrDer, List<X509Certificate> vendorChain, byte[] signature)
             throws IOException {
-        StringBuilder chainPem = new StringBuilder();
-        for (X509Certificate certificate : vendorChain) {
-            chainPem.append(writePem(certificate));
+        // The chain is the certificates' PEM blocks one after another, vendor first.
+        StringWriter chainPem = new StringWriter();
+        try (JcaPEMWriter pemWriter = new JcaPEMWriter(chainPem)) {
+            for (X509Certificate certificate : vendorChain) {
+                pemWriter.writeObject(certificate);
+            }
         }
         // Base64 and PEM text hold no character XML would need escaped, so the values go in as they are.
         StringBuilder plist = new StringBuilder(ApnsConstant.PLIST_HEADER);
