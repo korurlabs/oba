@@ -138,7 +138,8 @@ public class SessionQueryServiceImpl implements SessionQueryService {
         boolean readsEverySession = reader.readsEverySession();
         Set<UUID> readableUserIds = reader.userIds();
         List<UUID> userIds = sessionRepository.findDistinctUserIds(organizationId, readsEverySession, readableUserIds);
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
+        // A person who left stays an option, by name, as long as a session of theirs can be read.
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
         List<SessionFilterUserResponse> users = userIds.stream()
                 .map(id -> sessionMapper.toFilterUserResponse(id, userNames.get(id)))
                 .sorted(Comparator.comparing(SessionFilterUserResponse::displayName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))

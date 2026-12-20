@@ -95,7 +95,7 @@ export const sessionListResponseSchema = z.object({
   repositoryName: z.string().nullish(),
   userId: z.string().nullish(),
   userDisplayName: z.string().nullish(),
-  /** Whether the user is a person or an agent; null once the user is no longer known. */
+  /** Whether the user is a person or an agent, also for one who left; null when no user has the id. */
   userKind: userKindSchema.nullish(),
   machineId: z.string().nullish(),
   machineName: z.string().nullish(),

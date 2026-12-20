@@ -35,8 +35,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * The lookup of the reviewers whose plan feedback a session may receive: only people count, and an id
- * with no live user is left out rather than failing the whole delivery. The names on history keep a
- * person who left.
+ * with no live user is left out rather than failing the whole delivery. The names and kinds on history
+ * keep a person who left.
  */
 @ExtendWith(MockitoExtension.class)
 class KayaUserQueryServiceImplUnitTest {
@@ -81,19 +81,23 @@ class KayaUserQueryServiceImplUnitTest {
     class GetKinds {
 
         @Test
-        @DisplayName("Each live user is named a person or an agent, and an unknown id is left out")
-        void personAgentAndUnknownId_returnsTheKindOfEachLiveUser() {
-            // Arrange: a page names a person, an agent and an id with no live user.
+        @DisplayName("Each user is named a person or an agent, one that was deleted too, and an unknown id is left out")
+        void personDeletedAgentAndUnknownId_returnsTheKindOfEachUser() {
+            // Arrange: a page names a person, an agent that was deleted since, and an id with no user.
             User person = aUser(UserKind.HUMAN);
-            User agent = aUser(UserKind.AGENT);
-            List<UUID> ids = List.of(person.getId(), agent.getId(), UUID.randomUUID());
-            when(userQueryService.getUserEntitiesByIds(ids)).thenReturn(List.of(person, agent));
+            User deletedAgent = aUser(UserKind.AGENT);
+            deletedAgent.setDeleted(true);
+            List<UUID> ids = List.of(person.getId(), deletedAgent.getId(), UUID.randomUUID());
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(ids)).thenReturn(List.of(person, deletedAgent));
 
             // Act: the kinds of the page's users are read.
             Map<UUID, UserKind> kinds = service.getKinds(ids);
 
-            // Assert: the person and the agent have their kind; the unknown id has no entry.
-            assertEquals(Map.of(person.getId(), UserKind.HUMAN, agent.getId(), UserKind.AGENT), kinds);
+            // Assert: the person and the deleted agent have their kind, read through the lookup that includes
+            // deleted rows; the unknown id has no entry.
+            assertEquals(Map.of(person.getId(), UserKind.HUMAN, deletedAgent.getId(), UserKind.AGENT), kinds);
+            verify(userQueryService).getUserEntitiesByIdsIncludingDeleted(ids);
+            verifyNoMoreInteractions(userQueryService);
         }
 
         @Test

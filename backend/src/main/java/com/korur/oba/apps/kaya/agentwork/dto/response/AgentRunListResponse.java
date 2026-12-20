@@ -39,7 +39,8 @@ public record AgentRunListResponse(
         AgentRunState state,
         @Schema(description = "ID of the agent user that runs it", example = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
         UUID agentUserId,
-        @Schema(description = "Display name of the agent; null when the agent was deleted", nullable = true,
+        @Schema(description = "Display name of the agent, kept after the agent is deleted; null when no user has "
+                + "the id", nullable = true,
                 example = "Builder")
         String agentName,
         @Schema(description = "ID of the ticket the run works on; null when the ticket row was removed",

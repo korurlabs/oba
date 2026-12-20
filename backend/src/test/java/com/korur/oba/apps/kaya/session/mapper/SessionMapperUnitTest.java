@@ -31,6 +31,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.kaya.identity.service.impl.KayaUserQueryServiceImpl;
 import com.korur.oba.apps.kaya.release.entity.Release;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
@@ -58,7 +59,12 @@ import com.korur.oba.apps.kaya.session.enums.SessionLinkKind;
 import com.korur.oba.apps.kaya.session.enums.SessionLinkSource;
 import com.korur.oba.apps.kaya.session.enums.SessionReleaseState;
 import com.korur.oba.apps.kaya.session.enums.SessionSkillUseSource;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Every field a session response carries is copied from the session, from the repositories, users and
@@ -85,6 +91,33 @@ class SessionMapperUnitTest {
     @Nested
     @DisplayName("Showing a page of sessions as tiles on the session wall")
     class ToListResponses {
+
+        @Test
+        @DisplayName("A person who left keeps their name and kind on the sessions they ran")
+        void userWhoLeft_keepsNameAndKind() {
+            // Arrange: a session whose user was deleted since, read through the user lookup itself, which finds
+            // deleted users too.
+            Session session = aSession(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "session-1");
+            User userWhoLeft = User.builder().id(session.getUserId()).kind(UserKind.HUMAN).email("ada@example.com")
+                    .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
+            userWhoLeft.setDeleted(true);
+            UserQueryService userQueryService = mock(UserQueryService.class);
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(Set.of(session.getUserId())))
+                    .thenReturn(List.of(userWhoLeft));
+            KayaUserQueryService userLookup = new KayaUserQueryServiceImpl(userQueryService,
+                    mock(OrganizationMemberQueryService.class), mock(LoggingService.class));
+            SessionMapper mapperOverTheUserLookup = new SessionMapper(repositoryQueryService, userLookup,
+                    releaseQueryService);
+
+            // Act
+            List<SessionListResponse> rows = mapperOverTheUserLookup.toListResponses(List.of(session), Map.of(),
+                    Map.of(), List.of(), Set.of());
+
+            // Assert: the user is still named and still marked as a person.
+            SessionListResponse row = rows.getFirst();
+            assertEquals("Ada Lovelace", row.userDisplayName());
+            assertEquals(UserKind.HUMAN, row.userKind());
+        }
 
         @Test
         @DisplayName("Every field comes from the session, the lookups or the values the caller read")
@@ -151,7 +184,8 @@ class SessionMapperUnitTest {
             SessionLink secondLink = aTicketLink(second);
             when(repositoryQueryService.getEntitiesByIds(organizationId, Set.of(repositoryId)))
                     .thenReturn(List.of(aRepository(repositoryId, "oba")));
-            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(userId, third.getUserId())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+                    Set.of(userId, third.getUserId())))
                     .thenReturn(Map.of(userId, "Ada Lovelace"));
             when(kayaUserQueryService.getKinds(Set.of(userId, third.getUserId())))
                     .thenReturn(Map.of(userId, UserKind.HUMAN));
@@ -162,7 +196,7 @@ class SessionMapperUnitTest {
 
             // Assert: one lookup per kind for the whole page.
             verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
-            verify(kayaUserQueryService, times(1)).getDisplayNames(any(), any());
+            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
             verify(kayaUserQueryService, times(1)).getKinds(any());
             verifyNoInteractions(releaseQueryService);
             // Assert: each value lands on its own tile, in the page's order.
@@ -288,7 +322,7 @@ class SessionMapperUnitTest {
         when(repositoryQueryService.getEntitiesByIds(session.getOrganizationId(), Set.of(session.getRepositoryId())))
                 .thenReturn(List.of(aRepository(session.getRepositoryId(), "oba")));
         Set<UUID> userIds = Set.of(session.getUserId(), session.getIdentityConflictUserId());
-        when(kayaUserQueryService.getDisplayNames(session.getOrganizationId(), userIds))
+        when(kayaUserQueryService.getDisplayNamesIncludingDeleted(session.getOrganizationId(), userIds))
                 .thenReturn(Map.of(session.getUserId(), "Ada Lovelace", session.getIdentityConflictUserId(), "Bo Builder"));
         when(kayaUserQueryService.getKinds(userIds))
                 .thenReturn(Map.of(session.getUserId(), UserKind.HUMAN, session.getIdentityConflictUserId(), UserKind.AGENT));

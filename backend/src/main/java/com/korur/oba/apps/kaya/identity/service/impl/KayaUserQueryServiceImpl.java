@@ -117,7 +117,8 @@ public class KayaUserQueryServiceImpl implements KayaUserQueryService {
 
     @Override
     public Map<UUID, UserKind> getKinds(Collection<UUID> userIds) {
-        // Read the users once for the whole page and note per user whether it is a person or an agent.
+        // Read the users once for the whole page, deleted ones included, and note per user whether it is a person or
+        // an agent.
         return findKindPerUser(userIds);
     }
 
@@ -127,15 +128,16 @@ public class KayaUserQueryServiceImpl implements KayaUserQueryService {
         return organizationMemberQueryService.findStatusesByUserIds(organizationId, userIds);
     }
 
-    /** The kind of each user among the ids, read in one query; an empty list asks nothing. */
+    /** The kind of each user among the ids, deleted users included, read in one query; an empty list asks nothing. */
     private Map<UUID, UserKind> findKindPerUser(Collection<UUID> userIds) {
         Map<UUID, UserKind> kindPerUser = new HashMap<>();
         // Without users there is nothing to look up, so the database is not asked.
         if (userIds.isEmpty()) {
             return kindPerUser;
         }
-        // Note the kind of every user found; a deleted user stays out and its reference shows no kind.
-        for (User user : userQueryService.getUserEntitiesByIds(new ArrayList<>(userIds))) {
+        // Note the kind of every user found, a deleted one too, so history keeps marking a person or an agent that
+        // left; an unknown id has no user and no entry.
+        for (User user : userQueryService.getUserEntitiesByIdsIncludingDeleted(userIds)) {
             kindPerUser.put(user.getId(), user.getKind());
         }
         return kindPerUser;

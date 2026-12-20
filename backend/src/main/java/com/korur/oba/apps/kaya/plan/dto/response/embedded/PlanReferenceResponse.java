@@ -18,20 +18,21 @@ public record PlanReferenceResponse(
         @Schema(description = "Id", example = "0b8e5f4a-6c2d-4b9e-8a1f-7d3c2b1a0e9f")
         UUID id,
 
-        @Schema(description = "Display name; null when it is no longer known", nullable = true, example = "village")
+        @Schema(description = "Display name, which a user who left keeps; null when the repository or pack is gone or "
+                + "no user has the id", nullable = true, example = "village")
         String name,
 
         /**
          * Whether a referenced user is a person or an agent, as a {@link UserKind}; null when the reference
-         * names a repository or a pack, or a user no longer known.
+         * names a repository or a pack, or an id with no user. A user who left keeps the kind.
          *
          * @docType STANDARD
          * @author Kadir Kara
          * @since 2026-12-20
          * @updated 2026-12-20
          */
-        @Schema(description = "For a user or reviewer: whether it is a person or an agent; null for a repository "
-                + "or a pack, or a user no longer known", nullable = true, example = "HUMAN")
+        @Schema(description = "For a user or reviewer: whether it is a person or an agent, also for one who left; null "
+                + "for a repository or a pack, or an id with no user", nullable = true, example = "HUMAN")
         UserKind userKind
 ) {
 }

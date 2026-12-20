@@ -32,8 +32,8 @@ public record AgentRunResponse(
         UUID ticketId,
         @Schema(description = "ID of the agent user that runs it", example = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
         UUID agentUserId,
-        @Schema(description = "Display name of the agent, as Kaya shows every user; null when the agent was "
-                + "deleted", nullable = true, example = "Builder")
+        @Schema(description = "Display name of the agent, as Kaya shows every user, kept after the agent is "
+                + "deleted; null when no user has the id", nullable = true, example = "Builder")
         String agentName,
         @Schema(description = "Kind of the run", example = "PLAN")
         AgentRunKind kind,

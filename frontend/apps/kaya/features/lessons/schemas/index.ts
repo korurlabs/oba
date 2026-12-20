@@ -110,11 +110,11 @@ export const createLessonDecisionRequestSchema = (t: LessonsTranslator) =>
     });
 
 // ── Response Schemas ────────────────────────────────────────────────
-/** A repository or user; `name` is null for a user who left the organization. */
+/** A repository or user; a user who left keeps `name`, which is null only for a gone repository or an unknown id. */
 export const lessonReferenceResponseSchema = z.object({
   id: z.string(),
   name: z.string().nullish(),
-  /** For a user: a person or an agent; null for a repository or a user no longer known. */
+  /** For a user: a person or an agent, also for one who left; null for a repository or an unknown id. */
   userKind: userKindSchema.nullish(),
 });
 

@@ -242,7 +242,7 @@ class AgentWorkQueryServiceImplUnitTest {
         when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId))
                 .thenReturn(List.of(secondPlanRun, firstPlanRun));
         when(agentPlanReader.listOfTicket(ticketId)).thenReturn(List.of(rejected, proposed));
-        when(userQueryService.getUserEntitiesByIds(List.of(deciderId))).thenReturn(List.of(decider));
+        when(userQueryService.getUserEntitiesByIdsIncludingDeleted(List.of(deciderId))).thenReturn(List.of(decider));
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
@@ -446,18 +446,18 @@ class AgentWorkQueryServiceImplUnitTest {
     void getAgentWork_runsOfSeveralAgents_carryEachAgentsNameReadInOneLookup() {
         AgentRun buildRun = run(AgentRunKind.BUILD, AgentRunState.SUCCEEDED, AT);
         AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT.minusSeconds(3600));
-        AgentRun runOfDeletedAgent = run(AgentRunKind.PLAN, AgentRunState.CANCELLED, AT.minusSeconds(7200));
-        UUID deletedAgentId = UUID.randomUUID();
-        runOfDeletedAgent.setAgentUserId(deletedAgentId);
-        List<AgentRun> runs = List.of(buildRun, planRun, runOfDeletedAgent);
+        AgentRun runOfUnknownAgent = run(AgentRunKind.PLAN, AgentRunState.CANCELLED, AT.minusSeconds(7200));
+        UUID unknownAgentId = UUID.randomUUID();
+        runOfUnknownAgent.setAgentUserId(unknownAgentId);
+        List<AgentRun> runs = List.of(buildRun, planRun, runOfUnknownAgent);
         when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(runs);
-        when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(agentId, deletedAgentId)))
+        when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, Set.of(agentId, unknownAgentId)))
                 .thenReturn(Map.of(agentId, "Builder"));
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
         assertThat(response.runs()).extracting(AgentRunResponse::agentName).containsExactly("Builder", "Builder", null);
-        verify(kayaUserQueryService, times(1)).getDisplayNames(any(), any());
+        verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
     }
 
     /**

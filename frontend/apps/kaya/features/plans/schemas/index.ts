@@ -110,11 +110,17 @@ export const createPlanFeedbackRequestSchema = (
 };
 
 // ── Response Schemas ────────────────────────────────────────────────
-/** A repository, pack, user or reviewer; `name` is null once it is no longer known. */
+/**
+ * A repository, pack, user or reviewer; a user who left keeps `name`, which is
+ * null only for a gone repository or pack or an unknown id.
+ */
 export const planReferenceResponseSchema = z.object({
   id: z.string(),
   name: z.string().nullish(),
-  /** For a user or reviewer: a person or an agent; null for a repository, a pack or a user no longer known. */
+  /**
+   * For a user or reviewer: a person or an agent, also for one who left; null
+   * for a repository, a pack or an unknown id.
+   */
   userKind: userKindSchema.nullish(),
 });
 

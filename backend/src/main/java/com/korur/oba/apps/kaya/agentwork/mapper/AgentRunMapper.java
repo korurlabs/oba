@@ -107,12 +107,12 @@ public class AgentRunMapper {
      * @since 2026-12-20
      * @updated 2026-12-20
      * @param run the run
-     * @return the run with its agent's name; no name when the agent was deleted
+     * @return the run with its agent's name, which a deleted agent keeps
      */
     public AgentRunResponse toResponse(AgentRun run) {
-        // The name of the run's agent; a deleted agent has none
-        String agentName = kayaUserQueryService.getDisplayNames(run.getOrganizationId(), Set.of(run.getAgentUserId()))
-                .get(run.getAgentUserId());
+        // The name of the run's agent; a deleted agent keeps it, since the run stays its work
+        String agentName = kayaUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
+                Set.of(run.getAgentUserId())).get(run.getAgentUserId());
 
         // The Kaya session that recorded the run's session on the web, and whether the run waits there
         AgentRunSession session = agentRunSessionLinker.sessionOf(run);
@@ -168,9 +168,9 @@ public class AgentRunMapper {
      * @return the run without its session link and failure detail
      */
     public AgentRunResponse toNextResponse(AgentRun run) {
-        // The name of the run's agent; a deleted agent has none
-        String agentName = kayaUserQueryService.getDisplayNames(run.getOrganizationId(), Set.of(run.getAgentUserId()))
-                .get(run.getAgentUserId());
+        // The name of the run's agent; a deleted agent keeps it, since the run stays its work
+        String agentName = kayaUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
+                Set.of(run.getAgentUserId())).get(run.getAgentUserId());
 
         // The Kaya session that recorded the run's session on the web, and whether the run waits there
         AgentRunSession session = agentRunSessionLinker.sessionOf(run);
@@ -231,8 +231,9 @@ public class AgentRunMapper {
         // The organization of the page; every run of one page belongs to it
         UUID organizationId = selectOrganizationId(runs);
 
-        // The display names of the page's agents; a deleted agent has none
-        Map<UUID, String> agentNames = kayaUserQueryService.getDisplayNames(organizationId, selectAgentIds(runs));
+        // The display names of the page's agents; a deleted agent keeps its name, since the run stays its work
+        Map<UUID, String> agentNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+                selectAgentIds(runs));
 
         // The runs' tickets and the tickets the page's queued builds are held for, deleted ones included, in one read
         Map<UUID, AgentTicketView> ticketsById = agentTicketReader.findAllByIds(organizationId,
@@ -283,8 +284,9 @@ public class AgentRunMapper {
     public AgentWorkResponse toWorkResponse(AgentTicketView ticket, List<AgentRun> runs,
             List<AgentPlanVersionView> plans, AgentPullRequest pullRequest, SessionReaderInternal reader,
             boolean callerCanDecide, List<User> startableAgents) {
-        // The display names of the ticket's agents, read once for all runs; a deleted agent has none
-        Map<UUID, String> agentNames = kayaUserQueryService.getDisplayNames(ticket.organizationId(),
+        // The display names of the ticket's agents, read once for all runs; a deleted agent keeps its name, since the
+        // run stays its work
+        Map<UUID, String> agentNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(ticket.organizationId(),
                 selectAgentIds(runs));
 
         // The Kaya session that recorded each run, and whether the run waits there for a person
@@ -678,8 +680,9 @@ public class AgentRunMapper {
         if (peopleWhoDecided.isEmpty()) {
             return decidersById;
         }
-        // Every decider by id, so each version finds its own
-        for (User decider : userQueryService.getUserEntitiesByIds(peopleWhoDecided)) {
+        // Every decider by id, so each version finds its own; a person who left is read too and keeps the name on
+        // the decision they gave
+        for (User decider : userQueryService.getUserEntitiesByIdsIncludingDeleted(peopleWhoDecided)) {
             decidersById.put(decider.getId(), decider);
         }
         return decidersById;
@@ -713,7 +716,7 @@ public class AgentRunMapper {
 
             String decidedByFirstName = null;
             String decidedByLastName = null;
-            // The decider by name; a decider who is gone, or has no profile, names nobody
+            // The decider by name, also after they left; a decider with no profile names nobody
             if (decider != null && decider.getProfile() != null) {
                 decidedByFirstName = decider.getProfile().getFirstName();
                 decidedByLastName = decider.getProfile().getLastName();

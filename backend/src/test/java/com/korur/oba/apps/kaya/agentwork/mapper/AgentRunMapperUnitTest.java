@@ -66,11 +66,11 @@ import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
- * The display name of a run's agent and owner reaches comments on public GitHub repositories, so it is
- * never the user's email address. A run response carries the agent name the mapper read, and none for a
- * deleted agent. A plan version a brief serves carries every feedback people gave on it, so a plan run that
- * plans again answers all of it. A page of the runs list and the agent work of a ticket read their agents,
- * tickets and sessions once.
+ * The display name of a run's agent and owner reaches comments on public GitHub repositories, so it is never
+ * the user's email address. A run response carries the agent name the mapper read, which a deleted agent keeps,
+ * as a deleted person keeps the name on a plan version they decided. A plan version a brief serves carries
+ * every feedback people gave on it, so a plan run that plans again answers all of it. A page of the runs list
+ * and the agent work of a ticket read their agents, tickets and sessions once.
  */
 @ExtendWith(MockitoExtension.class)
 class AgentRunMapperUnitTest {
@@ -189,7 +189,8 @@ class AgentRunMapperUnitTest {
         void failedRunWithSession_carriesEveryField() {
             // Arrange: a run that failed with a reason and a detail, recorded by a Kaya session that waits.
             AgentRun run = aFailedBuildRun();
-            when(kayaUserQueryService.getDisplayNames(run.getOrganizationId(), Set.of(run.getAgentUserId())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
+                    Set.of(run.getAgentUserId())))
                     .thenReturn(Map.of(run.getAgentUserId(), "Builder"));
             when(agentRunSessionLinker.sessionOf(run)).thenReturn(new AgentRunSession("kaya-session", true));
 
@@ -232,16 +233,18 @@ class AgentRunMapperUnitTest {
         }
 
         @Test
-        @DisplayName("A run of a deleted agent carries no agent name but keeps the agent's id")
-        void deletedAgent_carriesNoNameButKeepsTheAgentId() {
-            // Arrange: a run whose agent was deleted, so the name lookup finds none.
+        @DisplayName("A run of a deleted agent keeps the agent's name and id")
+        void deletedAgent_keepsTheNameAndTheAgentId() {
+            // Arrange: a run whose agent was deleted since; the name lookup includes deleted users.
             AgentRun run = aQueuedBuildRun();
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
+                    Set.of(run.getAgentUserId()))).thenReturn(Map.of(run.getAgentUserId(), "Builder"));
 
             // Act: the run is mapped.
             AgentRunResponse response = agentRunMapper.toResponse(run);
 
-            // Assert: the name is missing and the agent's id stays.
-            assertThat(response.agentName()).isNull();
+            // Assert: the name and the agent's id stay.
+            assertThat(response.agentName()).isEqualTo("Builder");
             assertThat(response.agentUserId()).isEqualTo(run.getAgentUserId());
         }
     }
@@ -256,7 +259,8 @@ class AgentRunMapperUnitTest {
         void failedRunWithSession_leavesTheLinkAndTheDetailOut() {
             // Arrange: a run that failed with a reason and a detail, with a session link, recorded by a Kaya session.
             AgentRun run = aFailedBuildRun();
-            when(kayaUserQueryService.getDisplayNames(run.getOrganizationId(), Set.of(run.getAgentUserId())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
+                    Set.of(run.getAgentUserId())))
                     .thenReturn(Map.of(run.getAgentUserId(), "Builder"));
             when(agentRunSessionLinker.sessionOf(run)).thenReturn(new AgentRunSession("kaya-session", true));
 
@@ -313,7 +317,8 @@ class AgentRunMapperUnitTest {
             AgentPullRequest pullRequest = aPullRequestOpenedBy(run);
             pullRequest.setCiState(AgentPullRequestCiState.RED);
             List<AgentRun> runs = List.of(run);
-            when(kayaUserQueryService.getDisplayNames(run.getOrganizationId(), Set.of(run.getAgentUserId())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
+                    Set.of(run.getAgentUserId())))
                     .thenReturn(Map.of(run.getAgentUserId(), "Builder"));
             when(agentTicketReader.findAllByIds(run.getOrganizationId(), Set.of(run.getTicketId())))
                     .thenReturn(Map.of(run.getTicketId(), ticket));
@@ -364,7 +369,8 @@ class AgentRunMapperUnitTest {
                     AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), failedRun.getOrganizationId(), false);
             List<AgentRun> runs = List.of(failedRun, queuedRun);
             UUID organizationId = failedRun.getOrganizationId();
-            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(failedRun.getAgentUserId())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+                    Set.of(failedRun.getAgentUserId())))
                     .thenReturn(Map.of(failedRun.getAgentUserId(), "Builder"));
             when(agentTicketReader.findAllByIds(organizationId,
                     Set.of(failedRun.getTicketId(), queuedRun.getTicketId(), heldForTicketId)))
@@ -382,7 +388,8 @@ class AgentRunMapperUnitTest {
             assertThat(queue.fireCount()).isEqualTo(1);
             assertThat(queue.waitingForTicketId()).isEqualTo(heldForTicketId);
             assertThat(queue.waitingForTicketKey()).isEqualTo("KZN-312");
-            verify(kayaUserQueryService).getDisplayNames(organizationId, Set.of(failedRun.getAgentUserId()));
+            verify(kayaUserQueryService).getDisplayNamesIncludingDeleted(organizationId,
+                    Set.of(failedRun.getAgentUserId()));
             verify(agentTicketReader).findAllByIds(organizationId,
                     Set.of(failedRun.getTicketId(), queuedRun.getTicketId(), heldForTicketId));
             verify(agentRunSessionLinker).sessionsOf(organizationId, runs);
@@ -503,11 +510,13 @@ class AgentRunMapperUnitTest {
             User builderAgent = aUserNamed("Builder", null);
             AgentTicketView heldForTicket = new AgentTicketView(heldForTicketId, "KZN-312", "Title", null,
                     AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), organizationId, false);
-            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(failedBuild.getAgentUserId())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+                    Set.of(failedBuild.getAgentUserId())))
                     .thenReturn(Map.of(failedBuild.getAgentUserId(), "Builder"));
             when(agentRunSessionLinker.sessionsOf(organizationId, runs))
                     .thenReturn(Map.of(failedBuild.getId(), new AgentRunSession("kaya-session", true)));
-            when(userQueryService.getUserEntitiesByIds(List.of(decider.getId()))).thenReturn(List.of(decider));
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(List.of(decider.getId())))
+                    .thenReturn(List.of(decider));
             when(agentTicketReader.findAllByIds(organizationId, Set.of(heldForTicketId)))
                     .thenReturn(Map.of(heldForTicketId, heldForTicket));
 
@@ -678,7 +687,8 @@ class AgentRunMapperUnitTest {
             PlanFeedbackResponse approval = aDecisionBy(decider, PlanFeedbackDecision.APPROVE, null);
             AgentPlanVersionView plan = new AgentPlanVersionView(aPlanVersionRow(null), "# Plan", "b".repeat(64),
                     PlanReviewState.APPROVED, approval, List.of(approval));
-            when(userQueryService.getUserEntitiesByIds(List.of(decider.getId()))).thenReturn(List.of(decider));
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(List.of(decider.getId())))
+                    .thenReturn(List.of(decider));
 
             // Act: the ticket's agent work is mapped.
             AgentWorkResponse work = agentRunMapper.toWorkResponse(aTicketOf(aQueuedBuildRun()), List.of(),
@@ -689,6 +699,28 @@ class AgentRunMapperUnitTest {
             assertThat(shownPlan.decidedByFirstName()).isNull();
             assertThat(shownPlan.decidedByLastName()).isNull();
             assertThat(shownPlan.decidedAt()).isEqualTo(approval.createdAt());
+        }
+
+        @Test
+        @DisplayName("A person who left is still named as the decider of the version they decided")
+        void deciderWhoLeft_isStillNamed() {
+            // Arrange: a version approved by a person who was deleted since.
+            User decider = aUserNamed("Ada", "Lovelace");
+            decider.setDeleted(true);
+            PlanFeedbackResponse approval = aDecisionBy(decider, PlanFeedbackDecision.APPROVE, null);
+            AgentPlanVersionView plan = new AgentPlanVersionView(aPlanVersionRow(null), "# Plan", "b".repeat(64),
+                    PlanReviewState.APPROVED, approval, List.of(approval));
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(List.of(decider.getId())))
+                    .thenReturn(List.of(decider));
+
+            // Act: the ticket's agent work is mapped.
+            AgentWorkResponse work = agentRunMapper.toWorkResponse(aTicketOf(aQueuedBuildRun()), List.of(),
+                    List.of(plan), null, aReaderOfEverySession(), false, List.of());
+
+            // Assert: the decider keeps their first and last name.
+            AgentPlanResponse shownPlan = work.plans().getFirst();
+            assertThat(shownPlan.decidedByFirstName()).isEqualTo("Ada");
+            assertThat(shownPlan.decidedByLastName()).isEqualTo("Lovelace");
         }
 
         @Test

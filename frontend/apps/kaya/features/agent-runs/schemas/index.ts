@@ -117,7 +117,7 @@ export const agentRunResponseSchema = z.object({
   id: z.string(),
   ticketId: z.string(),
   agentUserId: z.string(),
-  /** The agent's display name; null only when the agent is gone. */
+  /** The agent's display name, kept after the agent is deleted; null only when no user has the id. */
   agentName: z.string().nullish(),
   kind: AgentRunKindSchema,
   state: AgentRunStateSchema,
@@ -210,7 +210,7 @@ export const agentRunListResponseSchema = z.object({
   kind: AgentRunKindSchema,
   state: AgentRunStateSchema,
   agentUserId: z.string(),
-  /** Null when the agent is gone. */
+  /** Kept after the agent is deleted; null only when no user has the id. */
   agentName: z.string().nullish(),
   /** Null when the ticket's row is gone. */
   ticketId: z.string().nullish(),

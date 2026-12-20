@@ -108,9 +108,10 @@ public class LessonMapper {
         // The names of the repositories the page names, in one lookup
         Map<UUID, String> repositoryNames = findRepositoryNames(organizationId, selectRepositoryIds(lessons));
 
-        // The authors and reviewers of the page with their names and whether each is a person or an agent
+        // The authors and reviewers of the page with their names and whether each is a person or an agent; a person
+        // who left keeps both, since the lesson they wrote or decided stays theirs
         Set<UUID> userIds = selectUserIds(lessons);
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
         Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
 
         // One row per lesson, in the page's order
@@ -148,10 +149,11 @@ public class LessonMapper {
         LessonReferenceResponse repository = buildRepositoryReference(lesson.getRepositoryId(), repositoryNames);
 
         // The author, the reviewer and the senders of the events with their names and whether each is a person
-        // or an agent, one lookup each
+        // or an agent, one lookup each; a person who left keeps both, since what they wrote stays theirs
         Set<UUID> userIds = selectUserIds(List.of(lesson));
         userIds.addAll(selectEvidenceUserIds(evidence));
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(lesson.getOrganizationId(), userIds);
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(),
+                userIds);
         Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
         LessonReferenceResponse user = buildUserReference(lesson.getUserId(), userNames, userKinds);
         LessonReferenceResponse decidedBy = buildUserReference(lesson.getDecidedByUserId(), userNames, userKinds);
@@ -205,8 +207,9 @@ public class LessonMapper {
         // The repositories by name, in one lookup
         Map<UUID, String> repositoryNames = findRepositoryNames(organizationId, repositoryIds);
 
-        // The authors with their display names and whether each is a person or an agent
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
+        // The authors with their display names and whether each is a person or an agent; an author who left stays an
+        // option, by name, as long as a lesson of theirs is listed
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
         Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
 
         // A repository has no kind; only the authors are marked as a person or an agent

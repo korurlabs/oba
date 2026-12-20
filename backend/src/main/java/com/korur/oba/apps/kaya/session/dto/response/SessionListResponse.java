@@ -40,8 +40,8 @@ public record SessionListResponse(
 
         /**
          * Purpose:
-         * Whether {@link #userId()} is a person or an agent, as a {@link UserKind}; null when the user is no longer
-         * known.
+         * Whether {@link #userId()} is a person or an agent, as a {@link UserKind}, also for a user who left; null
+         * when no user has the id.
          *
          * Bigger picture:
          * The session pages mark the sessions agents ran, so a reader tells them from people's sessions.
@@ -51,7 +51,8 @@ public record SessionListResponse(
          * @since 2026-12-20
          * @updated 2026-12-20
          */
-        @Schema(description = "Whether the user is a person or an agent; null when the user is no longer known", nullable = true,
+        @Schema(description = "Whether the user is a person or an agent, also for a user who left; null when no user "
+                + "has the id", nullable = true,
                 example = "HUMAN")
         UserKind userKind,
 

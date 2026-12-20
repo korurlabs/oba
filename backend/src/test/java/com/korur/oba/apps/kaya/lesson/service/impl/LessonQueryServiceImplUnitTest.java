@@ -930,7 +930,8 @@ class LessonQueryServiceImplUnitTest {
                 // Arrange
                 givenReader(memberReader);
                 Lesson lesson = lessonOf(ownedAgentId, "claude-16");
-                when(kayaUserQueryService.getDisplayNames(eq(organizationId), any())).thenReturn(Map.of(ownedAgentId, "Scout"));
+                when(kayaUserQueryService.getDisplayNamesIncludingDeleted(eq(organizationId), any()))
+                        .thenReturn(Map.of(ownedAgentId, "Scout"));
                 when(kayaUserQueryService.getKinds(Set.of(ownedAgentId))).thenReturn(Map.of(ownedAgentId, UserKind.AGENT));
 
                 // Act

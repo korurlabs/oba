@@ -109,9 +109,10 @@ public class SessionMapper {
         // The names of the repositories the page names, in one lookup
         Map<UUID, String> repositoryNames = findRepositoryNames(organizationId, selectRepositoryIds(sessions));
 
-        // The users of the page, its own and the holders of a conflicting identity, with their names and kinds
+        // The users of the page, its own and the holders of a conflicting identity, with their names and kinds; a
+        // person who left keeps both, since the session they ran stays theirs
         Set<UUID> userIds = selectUserIds(sessions);
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
         Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
 
         // The links each tile shows, in the order the caller read them; a session without links shows none
@@ -154,9 +155,11 @@ public class SessionMapper {
         Map<UUID, String> repositoryNames = findRepositoryNames(session.getOrganizationId(),
                 selectRepositoryIds(List.of(session)));
 
-        // The session's user and the holder of a conflicting identity, with their names and kinds
+        // The session's user and the holder of a conflicting identity, with their names and kinds; a person who
+        // left keeps both, since the session they ran stays theirs
         Set<UUID> userIds = selectUserIds(List.of(session));
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(session.getOrganizationId(), userIds);
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(session.getOrganizationId(),
+                userIds);
         Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
 
         // The number of the release the session shipped in; none while it is not released

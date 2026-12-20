@@ -124,9 +124,10 @@ public class PlanMapper {
         Map<UUID, String> repositoryNames = findRepositoryNames(organizationId, selectRepositoryIds(plans));
         Map<UUID, String> packNames = findPackNames(organizationId, selectPackIds(plans));
 
-        // The users of the page with their display names and whether each is a person or an agent
+        // The users of the page with their display names and whether each is a person or an agent; a person who
+        // left keeps both, since the plan they wrote stays theirs
         Set<UUID> userIds = selectUserIds(plans);
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
         Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
 
         // The tickets of the page's agent plans, deleted ones included, so each row names its ticket by key and board
@@ -175,10 +176,12 @@ public class PlanMapper {
         // The pack by name; only a spec about a pack names one
         PlanReferenceResponse pack = findPack(plan);
 
-        // The plan's user and its reviewers with their display names and whether each is a person or an agent
+        // The plan's user and its reviewers with their display names and whether each is a person or an agent; a
+        // person who left keeps both, since the plan and the feedback stay theirs
         Set<UUID> userIds = selectReviewerIds(feedback);
         userIds.add(plan.getUserId());
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(plan.getOrganizationId(), userIds);
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(plan.getOrganizationId(),
+                userIds);
         Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
         PlanReferenceResponse user = PlanReferenceResponse.builder()
                 .id(plan.getUserId())
@@ -304,9 +307,11 @@ public class PlanMapper {
      */
     public List<PlanFeedbackResponse> toFeedbackResponses(Plan plan, List<PlanVersion> versions,
             List<PlanFeedback> feedback) {
-        // The reviewers with their display names and whether each is a person or an agent, one lookup each
+        // The reviewers with their display names and whether each is a person or an agent, one lookup each; a
+        // reviewer who left keeps both, since the feedback stays theirs
         Set<UUID> reviewerIds = selectReviewerIds(feedback);
-        Map<UUID, String> reviewerNames = kayaUserQueryService.getDisplayNames(plan.getOrganizationId(), reviewerIds);
+        Map<UUID, String> reviewerNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(
+                plan.getOrganizationId(), reviewerIds);
         Map<UUID, UserKind> reviewerKinds = kayaUserQueryService.getKinds(reviewerIds);
 
         // The version number of each feedback item
@@ -356,9 +361,10 @@ public class PlanMapper {
         Map<UUID, String> repositoryNames = findRepositoryNames(organizationId, repositoryIds);
         Map<UUID, String> packNames = findPackNames(organizationId, packIds);
 
-        // The users of the plans with their display names and whether each is a person or an agent
+        // The users of the plans with their display names and whether each is a person or an agent; a person who
+        // left stays an option, by name, as long as a plan of theirs is listed
         Set<UUID> userIds = selectUserIds(plans);
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
         Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
 
         // A repository or a pack has no kind; only the users are marked as a person or an agent

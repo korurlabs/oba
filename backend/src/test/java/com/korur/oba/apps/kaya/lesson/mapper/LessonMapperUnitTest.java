@@ -32,6 +32,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.kaya.identity.service.impl.KayaUserQueryServiceImpl;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
 import com.korur.oba.apps.kaya.lesson.dto.internal.LessonEvidenceViewInternal;
 import com.korur.oba.apps.kaya.lesson.dto.internal.LessonReaderViewInternal;
@@ -56,7 +57,12 @@ import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.entity.Session;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Every field a lesson response or a new lesson carries is copied from the lesson, the request, the
@@ -82,6 +88,32 @@ class LessonMapperUnitTest {
     class ToListResponses {
 
         @Test
+        @DisplayName("A person who left keeps their name and kind on the lessons they wrote")
+        void authorWhoLeft_keepsNameAndKind() {
+            // Arrange: a lesson whose author was deleted since, read through the user lookup itself, which finds
+            // deleted users too.
+            Lesson lesson = aLesson(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+            User authorWhoLeft = User.builder().id(lesson.getUserId()).kind(UserKind.HUMAN).email("ada@example.com")
+                    .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
+            authorWhoLeft.setDeleted(true);
+            UserQueryService userQueryService = mock(UserQueryService.class);
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(Set.of(lesson.getUserId())))
+                    .thenReturn(List.of(authorWhoLeft));
+            KayaUserQueryService userLookup = new KayaUserQueryServiceImpl(userQueryService,
+                    mock(OrganizationMemberQueryService.class), mock(LoggingService.class));
+            LessonMapper mapperOverTheUserLookup = new LessonMapper(repositoryQueryService, userLookup);
+            LessonReaderViewInternal hidden = new LessonReaderViewInternal(null, null, false, false);
+
+            // Act
+            List<LessonListResponse> rows = mapperOverTheUserLookup.toListResponses(List.of(lesson),
+                    Map.of(lesson.getId(), hidden), Map.of());
+
+            // Assert: the author is still named and still marked as a person.
+            assertEquals(new LessonReferenceResponse(lesson.getUserId(), "Ada Lovelace", UserKind.HUMAN),
+                    rows.getFirst().user());
+        }
+
+        @Test
         @DisplayName("Every field comes from the lesson, the lookups or what the caller decided for the reader")
         void lessonWithEveryField_carriesEveryField() {
             // Arrange: a decided lesson, the lookups of the page and what the reader sees of the lesson.
@@ -91,7 +123,7 @@ class LessonMapperUnitTest {
             Set<UUID> userIds = Set.of(lesson.getUserId(), lesson.getDecidedByUserId());
             when(repositoryQueryService.getEntitiesByIds(lesson.getOrganizationId(), Set.of(lesson.getRepositoryId())))
                     .thenReturn(List.of(aRepository(lesson.getRepositoryId(), "oba")));
-            when(kayaUserQueryService.getDisplayNames(lesson.getOrganizationId(), userIds))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(), userIds))
                     .thenReturn(Map.of(lesson.getUserId(), "Ada", lesson.getDecidedByUserId(), "Bo"));
             when(kayaUserQueryService.getKinds(userIds))
                     .thenReturn(Map.of(lesson.getUserId(), UserKind.HUMAN, lesson.getDecidedByUserId(),
@@ -145,7 +177,7 @@ class LessonMapperUnitTest {
             Lesson third = aLesson(organizationId, null, authorId);
             when(repositoryQueryService.getEntitiesByIds(organizationId, Set.of(repositoryId)))
                     .thenReturn(List.of(aRepository(repositoryId, "oba")));
-            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(authorId)))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, Set.of(authorId)))
                     .thenReturn(Map.of(authorId, "Ada"));
             when(kayaUserQueryService.getKinds(Set.of(authorId))).thenReturn(Map.of(authorId, UserKind.HUMAN));
             LessonReaderViewInternal hidden = new LessonReaderViewInternal(null, null, false, false);
@@ -157,7 +189,7 @@ class LessonMapperUnitTest {
 
             // Assert: one lookup per kind for the whole page.
             verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
-            verify(kayaUserQueryService, times(1)).getDisplayNames(any(), any());
+            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
             verify(kayaUserQueryService, times(1)).getKinds(any());
             // Assert: each value lands on its own row, in the page's order.
             assertEquals(List.of(first.getId(), second.getId(), third.getId()),
@@ -188,8 +220,9 @@ class LessonMapperUnitTest {
             Set<UUID> userIds = Set.of(lesson.getUserId(), lesson.getDecidedByUserId(), evidence.getUserId());
             when(repositoryQueryService.getEntitiesByIds(lesson.getOrganizationId(), Set.of(lesson.getRepositoryId())))
                     .thenReturn(List.of(aRepository(lesson.getRepositoryId(), "oba")));
-            when(kayaUserQueryService.getDisplayNames(lesson.getOrganizationId(), userIds)).thenReturn(Map.of(
-                    lesson.getUserId(), "Ada", lesson.getDecidedByUserId(), "Bo", evidence.getUserId(), "Scout"));
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(), userIds))
+                    .thenReturn(Map.of(lesson.getUserId(), "Ada", lesson.getDecidedByUserId(), "Bo",
+                            evidence.getUserId(), "Scout"));
             when(kayaUserQueryService.getKinds(userIds)).thenReturn(Map.of(lesson.getUserId(), UserKind.HUMAN,
                     lesson.getDecidedByUserId(), UserKind.HUMAN, evidence.getUserId(), UserKind.AGENT));
 
@@ -236,7 +269,7 @@ class LessonMapperUnitTest {
             // Arrange: an undecided lesson of the whole organization whose session the reader may not read.
             UUID authorId = UUID.randomUUID();
             Lesson lesson = aLesson(UUID.randomUUID(), null, authorId);
-            when(kayaUserQueryService.getDisplayNames(lesson.getOrganizationId(), Set.of(authorId)))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(), Set.of(authorId)))
                     .thenReturn(Map.of(authorId, "Ada"));
             when(kayaUserQueryService.getKinds(Set.of(authorId))).thenReturn(Map.of(authorId, UserKind.HUMAN));
 
@@ -273,7 +306,7 @@ class LessonMapperUnitTest {
             UUID adaId = UUID.randomUUID();
             when(repositoryQueryService.getEntitiesByIds(organizationId, List.of(goneId, obaId)))
                     .thenReturn(List.of(aRepository(obaId, "oba")));
-            when(kayaUserQueryService.getDisplayNames(organizationId, List.of(boId, adaId)))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, List.of(boId, adaId)))
                     .thenReturn(Map.of(boId, "Bo", adaId, "Ada"));
             when(kayaUserQueryService.getKinds(List.of(boId, adaId)))
                     .thenReturn(Map.of(boId, UserKind.HUMAN, adaId, UserKind.AGENT));

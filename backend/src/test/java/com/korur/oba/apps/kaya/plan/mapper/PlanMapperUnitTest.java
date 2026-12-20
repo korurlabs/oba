@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -30,6 +31,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.kaya.identity.service.impl.KayaUserQueryServiceImpl;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.plan.dto.request.AgentPlanReviewDecisionRequest;
@@ -64,11 +66,15 @@ import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Every response of a plan carries each field the client shows. The mapper names repositories, packs, users and
@@ -185,6 +191,31 @@ class PlanMapperUnitTest {
     class ToListResponses {
 
         @Test
+        @DisplayName("A person who left keeps their name and kind on the plans they wrote")
+        void authorWhoLeft_keepsNameAndKind() {
+            // Arrange: a plan whose author was deleted since, read through the user lookup itself, which finds
+            // deleted users too.
+            Plan plan = aPlan(PlanKind.SPEC, null);
+            User authorWhoLeft = User.builder().id(plan.getUserId()).kind(UserKind.HUMAN).email("ada@example.com")
+                    .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
+            authorWhoLeft.setDeleted(true);
+            UserQueryService userQueryService = mock(UserQueryService.class);
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(Set.of(plan.getUserId())))
+                    .thenReturn(List.of(authorWhoLeft));
+            KayaUserQueryService userLookup = new KayaUserQueryServiceImpl(userQueryService,
+                    mock(OrganizationMemberQueryService.class), mock(LoggingService.class));
+            PlanMapper mapperOverTheUserLookup = new PlanMapper(repositoryQueryService, packQueryService, userLookup,
+                    agentTicketReader, agentChatInputQueryService, sessionQueryService);
+
+            // Act
+            List<PlanListResponse> rows = mapperOverTheUserLookup.toListResponses(List.of(plan));
+
+            // Assert: the author is still named and still marked as a person.
+            assertEquals(new PlanReferenceResponse(plan.getUserId(), "Ada Lovelace", UserKind.HUMAN),
+                    rows.getFirst().user());
+        }
+
+        @Test
         @DisplayName("A row of an agent plan shows every field and names its repository, pack, user and ticket")
         void agentPlanWithTicket_showsEveryFieldAndItsNames() {
             // Arrange: an agent plan of a ticket on a board, about a pack, written by an agent.
@@ -197,7 +228,7 @@ class PlanMapperUnitTest {
                     .thenReturn(List.of(aRepository(plan.getRepositoryId(), "korurlabs/loop-it")));
             when(packQueryService.getEntitiesByIds(organizationId, Set.of(plan.getPackId())))
                     .thenReturn(List.of(aPack(plan.getPackId(), "Kaya")));
-            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(plan.getUserId())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, Set.of(plan.getUserId())))
                     .thenReturn(Map.of(plan.getUserId(), "oba-agent-1"));
             when(kayaUserQueryService.getKinds(Set.of(plan.getUserId())))
                     .thenReturn(Map.of(plan.getUserId(), UserKind.AGENT));
@@ -257,7 +288,7 @@ class PlanMapperUnitTest {
             UUID organizationId = first.getOrganizationId();
             when(repositoryQueryService.getEntitiesByIds(organizationId, Set.of(first.getRepositoryId())))
                     .thenReturn(List.of(aRepository(first.getRepositoryId(), "korurlabs/loop-it")));
-            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(first.getUserId())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, Set.of(first.getUserId())))
                     .thenReturn(Map.of(first.getUserId(), "Ada Lovelace"));
             when(kayaUserQueryService.getKinds(Set.of(first.getUserId())))
                     .thenReturn(Map.of(first.getUserId(), UserKind.HUMAN));
@@ -273,7 +304,7 @@ class PlanMapperUnitTest {
             assertEquals("Ada Lovelace", rows.get(1).user().name());
             verify(repositoryQueryService).getEntitiesByIds(organizationId, Set.of(first.getRepositoryId()));
             verify(packQueryService).getEntitiesByIds(organizationId, Set.of());
-            verify(kayaUserQueryService).getDisplayNames(organizationId, Set.of(first.getUserId()));
+            verify(kayaUserQueryService).getDisplayNamesIncludingDeleted(organizationId, Set.of(first.getUserId()));
             verify(kayaUserQueryService).getKinds(Set.of(first.getUserId()));
             verify(agentTicketReader).findAllByIds(organizationId, Set.of());
         }
@@ -316,7 +347,8 @@ class PlanMapperUnitTest {
             List<AgentChatInputRef> chatInputs = List.of(new AgentChatInputRef("Ada", "Keep it small", CREATED_AT));
             when(repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()))
                     .thenReturn(aRepository(plan.getRepositoryId(), "korurlabs/loop-it"));
-            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(plan.getUserId(), reviewerId)))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+                    Set.of(plan.getUserId(), reviewerId)))
                     .thenReturn(Map.of(plan.getUserId(), "oba-agent-1", reviewerId, "Bo"));
             when(kayaUserQueryService.getKinds(Set.of(plan.getUserId(), reviewerId)))
                     .thenReturn(Map.of(plan.getUserId(), UserKind.AGENT, reviewerId, UserKind.HUMAN));
@@ -411,7 +443,7 @@ class PlanMapperUnitTest {
                     .thenReturn(aRepository(plan.getRepositoryId(), "korurlabs/loop-it"));
             when(packQueryService.getEntityById(organizationId, plan.getPackId()))
                     .thenReturn(aPack(plan.getPackId(), "Kaya"));
-            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(plan.getUserId())))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, Set.of(plan.getUserId())))
                     .thenReturn(Map.of(plan.getUserId(), "Ada Lovelace"));
             when(kayaUserQueryService.getKinds(Set.of(plan.getUserId())))
                     .thenReturn(Map.of(plan.getUserId(), UserKind.HUMAN));
@@ -521,7 +553,7 @@ class PlanMapperUnitTest {
             PlanFeedback changes = aDeliveredFeedback();
             changes.setVersionId(second.getId());
             UUID agentId = changes.getReviewerId();
-            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(boId, agentId)))
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, Set.of(boId, agentId)))
                     .thenReturn(Map.of(boId, "Bo", agentId, "reviewer-agent-1"));
             when(kayaUserQueryService.getKinds(Set.of(boId, agentId)))
                     .thenReturn(Map.of(boId, UserKind.HUMAN, agentId, UserKind.AGENT));
@@ -611,7 +643,7 @@ class PlanMapperUnitTest {
             when(packQueryService.getEntitiesByIds(organizationId, Set.of(third.getPackId())))
                     .thenReturn(List.of(aPack(third.getPackId(), "Kaya")));
             Set<UUID> userIds = Set.of(first.getUserId(), second.getUserId(), third.getUserId());
-            when(kayaUserQueryService.getDisplayNames(organizationId, userIds)).thenReturn(Map.of(
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds)).thenReturn(Map.of(
                     first.getUserId(), "Bo", second.getUserId(), "oba-agent-1", third.getUserId(), "Ada"));
             when(kayaUserQueryService.getKinds(userIds)).thenReturn(Map.of(first.getUserId(), UserKind.HUMAN,
                     second.getUserId(), UserKind.AGENT, third.getUserId(), UserKind.HUMAN));
