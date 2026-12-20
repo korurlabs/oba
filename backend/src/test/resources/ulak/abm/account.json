@@ -1,0 +1,15 @@
+{
+  "server_name" : "Ulak Korur",
+  "server_uuid" : "a1b2c3d4-0000-4000-8000-000000000001",
+  "facilitator_id" : "it-admin@example.com",
+  "admin_id" : "it-admin@example.com",
+  "org_name" : "Example Organization",
+  "org_email" : "it@example.com",
+  "org_phone" : "+31 20 000 0000",
+  "org_address" : "Example Street 1, Amsterdam",
+  "org_id" : "1234567",
+  "org_id_hash" : "example-org-id-hash",
+  "org_type" : "org",
+  "org_version" : "v2",
+  "urls" : [ { "uri" : "/account", "http_method" : [ "GET" ], "limit" : null } ]
+}

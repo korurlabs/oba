@@ -1,6 +1,7 @@
 package com.korur.oba.connect.apple.abm.constant;
 
 // 3. Java SDK
+import java.time.Duration;
 import java.util.regex.Pattern;
 
 /**
@@ -13,6 +14,34 @@ public final class AbmConstant {
     private AbmConstant() {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
+
+    // ── Service ─────────────────────────────────────────────────────────────
+    public static final String BASE_URL = "https://mdmenrollment.apple.com";
+    public static final String SESSION_PATH = "/session";
+    public static final String ACCOUNT_PATH = "/account";
+
+    // ── Headers ─────────────────────────────────────────────────────────────
+    public static final String SESSION_HEADER = "X-ADM-Auth-Session";
+    public static final String PROTOCOL_VERSION_HEADER = "X-Server-Protocol-Version";
+    // Version 3 answers every call Ulak makes; later versions add per-device throttling of profile
+    // assignment, which Ulak would then have to retry device by device.
+    public static final String PROTOCOL_VERSION = "3";
+    // Apple refuses a call without a User-Agent.
+    public static final String USER_AGENT = "Ulak-MDM/1.0";
+    public static final String CONTENT_TYPE_JSON = "application/json;charset=UTF8";
+
+    // ── OAuth 1.0a of the session call ──────────────────────────────────────
+    public static final String OAUTH_REALM = "ADM";
+    public static final String OAUTH_SIGNATURE_METHOD = "HMAC-SHA1";
+    public static final String OAUTH_VERSION = "1.0";
+    public static final String HMAC_ALGORITHM = "HmacSHA1";
+    public static final int OAUTH_NONCE_BYTES = 16;
+
+    // ── Limits ──────────────────────────────────────────────────────────────
+    public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
+    public static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
+    // A page of 1000 devices is far below this; anything larger is not an answer Apple publishes.
+    public static final int MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 
     // ── Server token ────────────────────────────────────────────────────────
     public static final String SERVER_TOKEN_LABEL = "ABM server token";
