@@ -162,7 +162,8 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
         AbmServerToken serverToken = readServerToken(connection);
         // Where the sync stands.
         AbmSyncState state = new AbmSyncState(connection.getId(), connection.getOrganizationId(), serverToken,
-                connection.getAbmDeviceCursor(), connection.isAbmDevicesFetched(), connection.getAbmProfileUuid());
+                connection.getAbmDeviceCursor(), connection.isAbmDevicesFetched(), connection.getAbmProfileUuid(),
+                connection.getAbmFullReadStartedAt());
         // Record the state read, without the token or the cursor.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 AppleConnectionQueryServiceLogConstant.ABM_SYNC_STATE_READ, connectionId, state.devicesFetched());

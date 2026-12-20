@@ -369,6 +369,22 @@ public class AppleConnectionServiceImpl implements AppleConnectionService {
 
     @Override
     @Transactional
+    public void recordAbmFullReadStarted(UUID organizationId, UUID connectionId, Instant startedAt) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionServiceLogConstant.ABM_FULL_READ_STARTING, connectionId, startedAt);
+        // Locked and read again, so the save puts back nothing another step stored meanwhile.
+        AppleConnection connection = appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId,
+                connectionId);
+        // The read starts from the beginning; a Mac not listed since the start is removed once it completes.
+        connection.setAbmDeviceCursor(null);
+        connection.setAbmDevicesFetched(false);
+        connection.setAbmFullReadStartedAt(startedAt);
+        appleConnectionRepository.save(connection);
+    }
+
+    @Override
+    @Transactional
     public void recordAbmProfile(UUID organizationId, UUID connectionId, String profileUuid) {
         // Record what was asked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionServiceLogConstant.ABM_PROFILE_RECORDING,

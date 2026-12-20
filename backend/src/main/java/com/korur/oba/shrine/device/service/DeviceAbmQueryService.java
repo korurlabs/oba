@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.device.service;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -27,4 +28,15 @@ public interface DeviceAbmQueryService {
      * @return the serial numbers, at most the limit
      */
     List<String> listSerialNumbersAwaitingProfile(UUID organizationId, String profileUuid, int limit);
+
+    /**
+     * Purpose:
+     * Lists the serial numbers of the Macs Apple Business lists as assigned and not removed that the device
+     * list has not named since the given time.
+     *
+     * @param organizationId the organization
+     * @param listedSince    when the full read of the device list started
+     * @return the serial numbers, the oldest device first
+     */
+    List<String> listSerialNumbersNotListedSince(UUID organizationId, Instant listedSince);
 }

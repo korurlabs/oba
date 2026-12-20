@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -79,6 +80,26 @@ class DeviceAbmQueryServiceImplUnitTest {
 
             // Assert: the store's answer.
             assertThat(waiting).containsExactly("C02B");
+        }
+    }
+
+    @Nested
+    @DisplayName("listSerialNumbersNotListedSince")
+    class ListSerialNumbersNotListedSince {
+
+        @Test
+        @DisplayName("The Macs not named since the start of the full read are the store's answer")
+        void notListedMacs_areRead() {
+            // Arrange: the store answers for the start of the read.
+            Instant startedAt = Instant.parse("2026-12-20T10:00:00Z");
+            when(deviceRepository.findSerialNumbersNotListedSince(organizationId, startedAt))
+                    .thenReturn(List.of("C02G"));
+
+            // Act: list the Macs not named.
+            List<String> notListed = service.listSerialNumbersNotListedSince(organizationId, startedAt);
+
+            // Assert: the store's answer.
+            assertThat(notListed).containsExactly("C02G");
         }
     }
 }

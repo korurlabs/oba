@@ -107,10 +107,13 @@ public final class DeviceAbmUtil {
                 assignedAt = changedAt;
             }
             Instant removedAt;
+            Instant listedAt;
             if (DeviceAbmConstant.OP_TYPE_DELETED.equals(device.opType())) {
                 removedAt = changedAt;
+                listedAt = null;
             } else {
                 removedAt = null;
+                listedAt = now;
             }
             // A profile Apple reports as removed is no longer on the Mac.
             String profileUuid;
@@ -119,7 +122,7 @@ public final class DeviceAbmUtil {
             } else {
                 profileUuid = device.profileUuid();
             }
-            entries.add(new DeviceAbmEntry(device.serialNumber(), assignedAt, removedAt, profileUuid));
+            entries.add(new DeviceAbmEntry(device.serialNumber(), assignedAt, removedAt, profileUuid, listedAt));
         }
         return entries;
     }

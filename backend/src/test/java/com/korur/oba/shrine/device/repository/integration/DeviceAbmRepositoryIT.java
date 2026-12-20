@@ -167,6 +167,60 @@ class DeviceAbmRepositoryIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
+     * Which Macs a completed full read did not name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Listing the Macs not listed since a full read started")
+    class FindSerialNumbersNotListedSince {
+
+        /**
+         * Purpose:
+         * Only the organization's assigned, not removed, live Macs not listed since the start are named.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("Only the organization's assigned Macs not listed since the start are named")
+        void onlyUnlistedMacsOfTheOrganization_areNamed() {
+            // Arrange: Macs listed before and after the start, never listed, removed, deleted, never assigned,
+            // and one of another organization.
+            Instant startedAt = ASSIGNED_AT.plusSeconds(3600);
+            Device listedBefore = aListedDevice(organization, null, null);
+            listedBefore.setAbmListedAt(startedAt.minusSeconds(1));
+            deviceRepository.saveAndFlush(listedBefore);
+            Device neverListed = aListedDevice(organization, null, null);
+            Device listedAfter = aListedDevice(organization, null, null);
+            listedAfter.setAbmListedAt(startedAt);
+            deviceRepository.saveAndFlush(listedAfter);
+            Device removed = aListedDevice(organization, null, null);
+            removed.setAbmRemovedAt(ASSIGNED_AT.plusSeconds(60));
+            deviceRepository.saveAndFlush(removed);
+            Device deleted = aListedDevice(organization, null, null);
+            deviceRepository.delete(deleted);
+            deviceRepository.flush();
+            deviceRepository.saveAndFlush(Device.builder().organizationId(organization.getId())
+                    .serialNumber("C02" + uniqueSuffix().toUpperCase()).build());
+            aListedDevice(otherOrganization, null, null);
+
+            // Act: list the Macs not named since the start.
+            List<String> notListed = deviceRepository.findSerialNumbersNotListedSince(organization.getId(),
+                    startedAt);
+
+            // Assert: the one listed before the start and the one never listed, oldest first.
+            assertEquals(List.of(listedBefore.getSerialNumber(), neverListed.getSerialNumber()), notListed);
+        }
+    }
+
+    /**
+     * Purpose:
      * Locking the live device of an organization by its serial number.
      *
      * @docType STANDARD

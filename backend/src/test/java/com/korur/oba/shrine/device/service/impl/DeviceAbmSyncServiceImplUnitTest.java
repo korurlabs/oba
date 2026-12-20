@@ -12,7 +12,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalMatchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -100,8 +102,12 @@ class DeviceAbmSyncServiceImplUnitTest {
     }
 
     private void givenState(String cursor, boolean devicesFetched, String profileUuid) {
+        givenState(cursor, devicesFetched, profileUuid, null);
+    }
+
+    private void givenState(String cursor, boolean devicesFetched, String profileUuid, Instant fullReadStartedAt) {
         when(appleConnectionQueryService.getAbmSyncState(connectionId)).thenReturn(new AbmSyncState(connectionId,
-                organizationId, serverToken, cursor, devicesFetched, profileUuid));
+                organizationId, serverToken, cursor, devicesFetched, profileUuid, fullReadStartedAt));
         when(abmClient.openSession(serverToken)).thenReturn(session);
     }
 
@@ -133,10 +139,10 @@ class DeviceAbmSyncServiceImplUnitTest {
 
             // Assert: each page's Mac stored before its cursor; the second completes the read; success stored.
             InOrder order = inOrder(deviceAbmService, appleConnectionService);
-            order.verify(deviceAbmService).applyAbmEntry(organizationId, new DeviceAbmEntry("C02A", NOW, null, null));
+            order.verify(deviceAbmService).applyAbmEntry(organizationId, new DeviceAbmEntry("C02A", NOW, null, null, NOW));
             order.verify(appleConnectionService).recordAbmDevicePosition(organizationId, connectionId, "cursor-1",
                     false);
-            order.verify(deviceAbmService).applyAbmEntry(organizationId, new DeviceAbmEntry("C02B", NOW, null, null));
+            order.verify(deviceAbmService).applyAbmEntry(organizationId, new DeviceAbmEntry("C02B", NOW, null, null, NOW));
             order.verify(appleConnectionService).recordAbmDevicePosition(organizationId, connectionId, "cursor-2",
                     true);
             order.verify(appleConnectionService).recordAbmSyncSucceeded(organizationId, connectionId);
@@ -160,9 +166,9 @@ class DeviceAbmSyncServiceImplUnitTest {
             service.syncConnection(connectionId);
 
             // Assert: only the Mac stored; the skip logged with the connection and a count, no serial number.
-            verify(deviceAbmService).applyAbmEntry(organizationId, new DeviceAbmEntry("C02A", NOW, null, null));
+            verify(deviceAbmService).applyAbmEntry(organizationId, new DeviceAbmEntry("C02A", NOW, null, null, NOW));
             verify(deviceAbmService, never()).applyAbmEntry(eq(organizationId),
-                    eq(new DeviceAbmEntry("F2LA", NOW, null, null)));
+                    eq(new DeviceAbmEntry("F2LA", NOW, null, null, NOW)));
             verify(loggingService).debug(any(), any(), eq(DeviceAbmSyncServiceLogConstant.NON_MAC_SKIPPED),
                     eq(connectionId), eq(1));
         }
@@ -200,7 +206,7 @@ class DeviceAbmSyncServiceImplUnitTest {
 
             // Assert: the cursor dropped first, then the full read stored; the run succeeded.
             InOrder order = inOrder(appleConnectionService);
-            order.verify(appleConnectionService).recordAbmDevicePosition(organizationId, connectionId, null, false);
+            order.verify(appleConnectionService).recordAbmFullReadStarted(organizationId, connectionId, NOW);
             order.verify(appleConnectionService).recordAbmDevicePosition(organizationId, connectionId, "cursor-1",
                     true);
             order.verify(appleConnectionService).recordAbmSyncSucceeded(organizationId, connectionId);
@@ -309,6 +315,132 @@ class DeviceAbmSyncServiceImplUnitTest {
             assertThat(code.getValue()).isEqualTo(ExceptionDomainAppleError.STA_APPLE_APNS_TOPIC_MISSING.getCode());
             verify(abmClient, never()).defineProfile(any(), any());
             verify(deviceAbmService, never()).recordProfileOutcome(any(), any(), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Marking the Macs a full read did not name")
+    class UnlistedMacs {
+
+        private static final Instant STARTED = Instant.parse("2026-12-19T12:00:00Z");
+
+        private void givenNobodyWaits() {
+            when(deviceAbmQueryService.listSerialNumbersAwaitingProfile(organizationId, PROFILE, 1000))
+                    .thenReturn(List.of());
+        }
+
+        @Test
+        @DisplayName("A full read completed after an expired cursor marks the Macs it did not name removed")
+        void completedFullRead_marksUnlistedRemoved() {
+            // Arrange: the cursor is refused; the full read names C02A; C02G was not named since its start.
+            givenState("old-cursor", true, PROFILE);
+            when(abmClient.syncDevices(session, "old-cursor"))
+                    .thenThrow(new BadGatewayException(ExceptionDomainAppleError.UPS_APPLE_ABM_CURSOR_EXPIRED));
+            when(abmClient.fetchDevices(session, null)).thenReturn(aPage("cursor-1", false, "C02A"));
+            when(deviceAbmQueryService.listSerialNumbersNotListedSince(organizationId, NOW))
+                    .thenReturn(List.of("C02G"));
+            givenNobodyWaits();
+
+            // Act: run the sync.
+            service.syncConnection(connectionId);
+
+            // Assert: the read started, its Mac stored, C02G removed as a removal of the change list, and only
+            // then the completed read stored; nothing written for another organization.
+            InOrder order = inOrder(appleConnectionService, deviceAbmService);
+            order.verify(appleConnectionService).recordAbmFullReadStarted(organizationId, connectionId, NOW);
+            order.verify(deviceAbmService).applyAbmEntry(organizationId, new DeviceAbmEntry("C02A", NOW, null, null,
+                    NOW));
+            order.verify(deviceAbmService).applyAbmEntry(organizationId, new DeviceAbmEntry("C02G", null, NOW, null,
+                    null));
+            order.verify(appleConnectionService).recordAbmDevicePosition(organizationId, connectionId, "cursor-1",
+                    true);
+            verify(deviceAbmService, never()).applyAbmEntry(not(eq(organizationId)), any());
+            verify(deviceAbmQueryService, never()).listSerialNumbersNotListedSince(not(eq(organizationId)), any());
+        }
+
+        @Test
+        @DisplayName("A full read completed in a later run compares with the start stored on the connection")
+        void fullReadOverSeveralRuns_usesStoredStart() {
+            // Arrange: the read started in an earlier run and continues from its cursor.
+            givenState("cursor-1", false, PROFILE, STARTED);
+            when(abmClient.fetchDevices(session, "cursor-1")).thenReturn(aPage("cursor-2", false, "C02B"));
+            when(deviceAbmQueryService.listSerialNumbersNotListedSince(organizationId, STARTED))
+                    .thenReturn(List.of("C02G"));
+            givenNobodyWaits();
+
+            // Act: run the sync.
+            service.syncConnection(connectionId);
+
+            // Assert: no new start, the earlier start used, the Mac marked removed.
+            verify(appleConnectionService, never()).recordAbmFullReadStarted(any(), any(), any());
+            verify(deviceAbmService).applyAbmEntry(organizationId, new DeviceAbmEntry("C02G", null, NOW, null,
+                    null));
+        }
+
+        @Test
+        @DisplayName("A full read cut at the run's page bound marks nothing")
+        void partialFullRead_marksNothing() {
+            // Arrange: Apple always has more.
+            givenState(null, false, PROFILE);
+            when(abmClient.fetchDevices(any(), any())).thenReturn(aPage("cursor-n", true, "C02A"));
+            givenNobodyWaits();
+
+            // Act: run the sync.
+            service.syncConnection(connectionId);
+
+            // Assert: the read is open, nothing is checked or removed.
+            verify(deviceAbmQueryService, never()).listSerialNumbersNotListedSince(any(), any());
+            verify(deviceAbmService, never()).applyAbmEntry(any(), argThat((DeviceAbmEntry entry) -> entry.removedAt() != null));
+        }
+
+        @Test
+        @DisplayName("A full read Apple fails marks nothing")
+        void failedFullRead_marksNothing() {
+            // Arrange: the cursor is refused and the full read then fails.
+            givenState("old-cursor", true, PROFILE);
+            when(abmClient.syncDevices(session, "old-cursor"))
+                    .thenThrow(new BadGatewayException(ExceptionDomainAppleError.UPS_APPLE_ABM_CURSOR_EXPIRED));
+            when(abmClient.fetchDevices(session, null))
+                    .thenThrow(new BadGatewayException(ExceptionDomainAppleError.UPS_APPLE_REFUSED));
+
+            // Act: run the sync.
+            service.syncConnection(connectionId);
+
+            // Assert: the failure stored, nothing checked or written.
+            verify(appleConnectionService).recordAbmSyncFailed(organizationId, connectionId, "APL_UPS_002");
+            verify(deviceAbmQueryService, never()).listSerialNumbersNotListedSince(any(), any());
+            verify(deviceAbmService, never()).applyAbmEntry(any(), any());
+        }
+
+        @Test
+        @DisplayName("A full read whose start is unknown marks nothing")
+        void unknownStart_marksNothing() {
+            // Arrange: the read began before its start was stored.
+            givenState("cursor-1", false, PROFILE);
+            when(abmClient.fetchDevices(session, "cursor-1")).thenReturn(aPage("cursor-2", false, "C02B"));
+            givenNobodyWaits();
+
+            // Act: run the sync.
+            service.syncConnection(connectionId);
+
+            // Assert: the read completes, nothing is checked.
+            verify(deviceAbmQueryService, never()).listSerialNumbersNotListedSince(any(), any());
+            verify(appleConnectionService).recordAbmDevicePosition(organizationId, connectionId, "cursor-2", true);
+        }
+
+        @Test
+        @DisplayName("A page of changes after the full read marks nothing")
+        void changePage_marksNothing() {
+            // Arrange: the read is complete; one page of changes.
+            givenState("cursor-2", true, PROFILE, STARTED);
+            when(abmClient.syncDevices(session, "cursor-2")).thenReturn(aPage("cursor-3", false, "C02A"));
+            givenNobodyWaits();
+
+            // Act: run the sync.
+            service.syncConnection(connectionId);
+
+            // Assert: no check for unlisted Macs.
+            verify(deviceAbmQueryService, never()).listSerialNumbersNotListedSince(any(), any());
         }
     }
 }

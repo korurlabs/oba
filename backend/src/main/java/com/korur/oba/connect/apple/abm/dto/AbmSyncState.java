@@ -1,6 +1,7 @@
 package com.korur.oba.connect.apple.abm.dto;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -13,9 +14,12 @@ import java.util.UUID;
  * @param deviceCursor   Apple's cursor of the device list, or null to read the list from the start
  * @param devicesFetched false while the first full read is in progress, true once it is complete
  * @param profileUuid    the enrollment profile defined for the connection, or null before one is
+ * @param fullReadStartedAt when the current or last full read started from the beginning, or null before
+ *                          the first
  */
 public record AbmSyncState(UUID connectionId, UUID organizationId, AbmServerToken serverToken, String deviceCursor,
-                           boolean devicesFetched, String profileUuid) {
+                           boolean devicesFetched, String profileUuid,
+                           Instant fullReadStartedAt) {
 
     @Override
     public String toString() {
