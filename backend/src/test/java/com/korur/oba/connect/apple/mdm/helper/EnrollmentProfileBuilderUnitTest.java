@@ -159,8 +159,8 @@ class EnrollmentProfileBuilderUnitTest {
         }
 
         @Test
-        @DisplayName("The profile is a system Configuration the user cannot remove, holding the identity and MDM payloads")
-        void profile_isASystemConfigurationTheUserCannotRemove() throws Exception {
+        @DisplayName("The profile is a system Configuration that disallows manual removal, holding the identity and MDM payloads")
+        void profile_isASystemConfigurationThatDisallowsManualRemoval() throws Exception {
             // Arrange: a connection whose stored signer key decrypts to the signer's PEM.
             when(aesEncryptionService.decrypt(ENCRYPTED_SIGNER_KEY)).thenReturn(PROFILE_SIGNER.pkcs8KeyPem());
 

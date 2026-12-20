@@ -61,8 +61,11 @@ import com.korur.oba.dojo.security.service.AESEncryptionService;
  * the connection id and starts with the configured public origin, never a request's host; the
  * organization id appears nowhere. No trusted root is installed, because the server, not the Mac,
  * verifies device certificates. The profile holds no secret: a replayed enrollment returns the same
- * profile, and attestation gates issuance. The user cannot remove it; removal goes through an
- * unenroll, which checks the Mac out. The signed bytes are a CMS SignedData with the profile
+ * profile, and attestation gates issuance. The profile sets PayloadRemovalDisallowed, which on macOS
+ * 10.15 and later only stops the user removing a profile installed by hand; a Mac enrolled through
+ * Automated Device Enrollment stays managed because its Apple Business Manager enrollment profile is not
+ * MDM-removable. Either way the server ends an enrollment through an unenroll, which checks the Mac out.
+ * The signed bytes are a CMS SignedData with the profile
  * encapsulated and the signer certificate included. Bouncy Castle is used as a provider instance of its
  * own and never registered with the JCA.
  *
@@ -126,7 +129,7 @@ public class EnrollmentProfileBuilder {
         NSDictionary mdmPayload = buildMdmPayload(origin, connection.getId(), connection.getApnsTopic(),
                 identityPayloadUuid);
         // The whole profile as the XML plist the Mac reads.
-        byte[] profile = buildProfile(acmePayload, mdmPayload);
+        byte[] profile = buildProfile(connection.getId(), acmePayload, mdmPayload);
         // Sign it with the connection's profile signer.
         byte[] signedProfile = signProfile(connection.getId(), profile, signerCertificate, signerKey);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, EnrollmentProfileBuilderLogConstant.PROFILE_BUILT,
@@ -134,8 +137,10 @@ public class EnrollmentProfileBuilder {
         return signedProfile;
     }
 
-    private static NSDictionary buildAcmePayload(String origin, UUID connectionId, String clientIdentifier,
-                                                 String identityPayloadUuid) {
+    private NSDictionary buildAcmePayload(String origin, UUID connectionId, String clientIdentifier,
+                                          String identityPayloadUuid) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, EnrollmentProfileBuilderLogConstant.BUILDING_ACME_PAYLOAD,
+                connectionId);
         NSDictionary payload = new NSDictionary();
         payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_TYPE, EnrollmentProfileConstant.ACME_PAYLOAD_TYPE);
         payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_VERSION, EnrollmentProfileConstant.PAYLOAD_VERSION);
@@ -155,11 +160,15 @@ public class EnrollmentProfileBuilder {
         NSArray commonName = new NSArray(new NSString(EnrollmentProfileConstant.SUBJECT_COMMON_NAME_OID),
                 new NSString(EnrollmentProfileConstant.SUBJECT_COMMON_NAME));
         payload.put(EnrollmentProfileConstant.KEY_SUBJECT, new NSArray(new NSArray(commonName)));
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, EnrollmentProfileBuilderLogConstant.ACME_PAYLOAD_BUILT,
+                connectionId);
         return payload;
     }
 
-    private static NSDictionary buildMdmPayload(String origin, UUID connectionId, String apnsTopic,
-                                                String identityPayloadUuid) {
+    private NSDictionary buildMdmPayload(String origin, UUID connectionId, String apnsTopic,
+                                         String identityPayloadUuid) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, EnrollmentProfileBuilderLogConstant.BUILDING_MDM_PAYLOAD,
+                connectionId);
         NSDictionary payload = new NSDictionary();
         payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_TYPE, EnrollmentProfileConstant.MDM_PAYLOAD_TYPE);
         payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_VERSION, EnrollmentProfileConstant.PAYLOAD_VERSION);
@@ -180,10 +189,14 @@ public class EnrollmentProfileBuilder {
         payload.put(EnrollmentProfileConstant.KEY_CHECK_OUT_WHEN_REMOVED, true);
         payload.put(EnrollmentProfileConstant.KEY_SERVER_CAPABILITIES,
                 new NSArray(new NSString(EnrollmentProfileConstant.CAPABILITY_BOOTSTRAP_TOKEN)));
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, EnrollmentProfileBuilderLogConstant.MDM_PAYLOAD_BUILT,
+                connectionId);
         return payload;
     }
 
-    private static byte[] buildProfile(NSDictionary acmePayload, NSDictionary mdmPayload) {
+    private byte[] buildProfile(UUID connectionId, NSDictionary acmePayload, NSDictionary mdmPayload) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, EnrollmentProfileBuilderLogConstant.BUILDING_PROFILE_PLIST,
+                connectionId);
         NSDictionary profile = new NSDictionary();
         profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_TYPE, EnrollmentProfileConstant.PROFILE_TYPE);
         profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_VERSION, EnrollmentProfileConstant.PAYLOAD_VERSION);
@@ -192,14 +205,21 @@ public class EnrollmentProfileBuilder {
         profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_DISPLAY_NAME, EnrollmentProfileConstant.PROFILE_DISPLAY_NAME);
         profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_DESCRIPTION, EnrollmentProfileConstant.PROFILE_DESCRIPTION);
         profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_SCOPE, EnrollmentProfileConstant.PROFILE_SCOPE);
-        // An automatically enrolled Mac stays managed: only an unenroll from Ulak removes the profile.
+        // Stops the user removing a profile installed by hand; on macOS 10.15 and later it has no effect on a
+        // Mac enrolled through Automated Device Enrollment, where the Apple Business Manager profile's
+        // is_mdm_removable false keeps the Mac managed.
         profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_REMOVAL_DISALLOWED, true);
         profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_CONTENT, new NSArray(acmePayload, mdmPayload));
-        return profile.toXMLPropertyList().getBytes(StandardCharsets.UTF_8);
+        byte[] profileBytes = profile.toXMLPropertyList().getBytes(StandardCharsets.UTF_8);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, EnrollmentProfileBuilderLogConstant.PROFILE_PLIST_BUILT,
+                connectionId);
+        return profileBytes;
     }
 
     private byte[] signProfile(UUID connectionId, byte[] profile, X509Certificate signerCertificate,
                                PrivateKey signerKey) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, EnrollmentProfileBuilderLogConstant.SIGNING_PROFILE,
+                connectionId);
         // The profile is encapsulated, so the Mac reads it from the signature, and the signer certificate
         // is included so the Mac can show who signed it.
         try {
@@ -212,7 +232,10 @@ public class EnrollmentProfileBuilder {
                     .build(contentSigner, signerCertificate));
             generator.addCertificates(new JcaCertStore(List.of(signerCertificate)));
             CMSSignedData signedData = generator.generate(new CMSProcessableByteArray(profile), true);
-            return signedData.getEncoded();
+            byte[] signedProfile = signedData.getEncoded();
+            loggingService.observe(LOG_PREFIX, LogLayer.HELPER, EnrollmentProfileBuilderLogConstant.PROFILE_SIGNED,
+                    connectionId);
+            return signedProfile;
         } catch (GeneralSecurityException | OperatorCreationException | CMSException | IOException exception) {
             // The exception names an algorithm or encoding fault and never the key, so it is logged in full.
             loggingService.error(LOG_PREFIX, LogLayer.HELPER,
