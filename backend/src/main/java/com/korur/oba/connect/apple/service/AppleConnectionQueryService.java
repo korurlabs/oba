@@ -92,4 +92,26 @@ public interface AppleConnectionQueryService {
      * @return IDs of all connections, in ID order
      */
     List<UUID> listConnectionIds();
+
+    /**
+     * Purpose:
+     * Opens a FileVault recovery key a Mac of the organization escrowed and returns the key itself.
+     *
+     * Bigger picture:
+     * The escrow private key never leaves this domain; only the opened key does, for the audited OWNER
+     * reveal that asks for it. Neither the CMS nor the key is logged.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the request
+     * @param recoveryKeyCms the base64 CMS the Mac escrowed, without the storage wrapping
+     * @return the recovery key
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException APL_NOT_001 when the
+     *         organization has no Apple connection
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException APL_INT_001 when
+     *         the escrow pair or the envelope cannot be read
+     */
+    String openFileVaultRecoveryKey(UUID organizationId, String recoveryKeyCms);
 }
