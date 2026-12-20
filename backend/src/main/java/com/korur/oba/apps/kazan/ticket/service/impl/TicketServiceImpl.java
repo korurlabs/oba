@@ -87,6 +87,7 @@ import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.connect.azure.service.BlobUrlRewriter;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -152,6 +153,8 @@ public class TicketServiceImpl implements TicketService {
     private final TicketTypeNormalizer ticketTypeNormalizer;
 
     private final UserQueryService userQueryService;
+    // Unsigns the blob URLs a description is read with, so it is stored without expiring tokens.
+    private final BlobUrlRewriter blobUrlRewriter;
     private final LoggingService loggingService;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher applicationEventPublisher;
@@ -186,6 +189,9 @@ public class TicketServiceImpl implements TicketService {
 
         // Map request to entity and set computed/relational fields.
         Ticket ticket = ticketMapper.toEntity(request);
+        // An image uploaded while writing the description is inserted with a signed URL; the stored
+        // description keeps it unsigned, since a read signs it anew and the token expires.
+        ticket.setDescription(blobUrlRewriter.stripHtmlBlobUrlSignatures(request.description()));
         ticket.setKey(ticketKey);
         ticket.setCreatedBy(user);
         ticket.setBoard(board);
@@ -356,10 +362,14 @@ public class TicketServiceImpl implements TicketService {
             agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_DONE);
         }
 
+        // Reads sign the blob URLs in the description, so a client sends signed ones back. The comparison and
+        // the stored description use the unsigned form, which does not expire.
+        String description = blobUrlRewriter.stripHtmlBlobUrlSignatures(request.description());
+
         // A person approves a plan against the title and description, and the build run works from
         // that text, so an agent leaves both as they are. Sending them back unchanged still passes.
         if (changesText(request.title(), ticket.getTitle())
-                || changesText(request.description(), ticket.getDescription())) {
+                || changesText(description, ticket.getDescription())) {
             agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_TEXT_EDIT);
         }
 
@@ -383,6 +393,10 @@ public class TicketServiceImpl implements TicketService {
         ticketLinkValidator.ensurePlaybookLinkable(organizationId, requestedPlaybookId);
 
         ticketMapper.updateEntity(ticket, request);
+        // The description is stored unsigned; a partial update that sends none keeps the stored one.
+        if (description != null) {
+            ticket.setDescription(description);
+        }
 
         // TASK is a deprecated alias that is stored as FEATURE. It is replaced before anything
         // flushes the ticket, because the database type enum has no TASK value.

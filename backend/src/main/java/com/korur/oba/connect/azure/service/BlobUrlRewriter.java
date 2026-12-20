@@ -36,6 +36,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * - stripMarkdownBlobUrlSignatures: the reverse for writes, removing the query
  *   string of every blob URL in a Markdown body, so a body read signed and sent
  *   back is stored unsigned.
+ * - stripHtmlBlobUrlSignatures: the same reverse for the src=... and href=...
+ *   attribute values of an HTML / rich-text body.
  *
  * URLs that do not start with the configured normalizedBaseUrl prefix are
  * returned unchanged. Failures to generate SAS are logged and the original
@@ -170,6 +172,27 @@ public class BlobUrlRewriter {
     }
 
     /**
+     * Removes the query string of every blob URL embedded inside src=... or
+     * href=... attributes of an HTML / rich-text body, the URLs that
+     * rewriteHtmlBlobUrls signs.
+     *
+     * A body is read with signed URLs, so an editor sends them back on save.
+     * Stripping them on write keeps the stored body free of expiring tokens and
+     * lets a body that differs only in its signatures compare equal to the
+     * stored one. URLs of other hosts keep their query string.
+     *
+     * @param htmlOrText the HTML or rich-text body
+     * @return the body with every blob URL unsigned
+     */
+    public String stripHtmlBlobUrlSignatures(String htmlOrText) {
+        if (htmlOrText == null || htmlOrText.isBlank()) {
+            return htmlOrText;
+        }
+        return rewriteEmbeddedUrls(htmlOrText, HTML_URL_PATTERN, HTML_URL_GROUP, this::stripBlobUrlSignature)
+                .text();
+    }
+
+    /**
      * Rewrites every blob URL embedded in a Markdown body into a SAS-signed URL.
      *
      * Stored Markdown keeps its blob URLs unsigned, so an unchanged source gives
@@ -279,6 +302,19 @@ public class BlobUrlRewriter {
             reverse.put(entry.getValue(), entry.getKey());
         }
         return Map.copyOf(reverse);
+    }
+
+    /**
+     * The URL without its query string when it is a URL of the configured blob
+     * account; any other URL as it is, since its query string is not a
+     * signature this backend minted.
+     */
+    private String stripBlobUrlSignature(String url) {
+        String urlWithoutQuery = stripQueryString(url);
+        if (!urlWithoutQuery.startsWith(normalizedBaseUrl + "/")) {
+            return url;
+        }
+        return urlWithoutQuery;
     }
 
     private String stripQueryString(String url) {

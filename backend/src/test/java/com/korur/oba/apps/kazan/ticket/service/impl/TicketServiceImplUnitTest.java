@@ -71,6 +71,7 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
+import com.korur.oba.connect.azure.service.BlobUrlRewriter;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
@@ -205,8 +206,17 @@ class TicketServiceImplUnitTest {
     @Mock
     private TicketComplianceLinkReader ticketComplianceLinkReader;
 
+    @Mock
+    private BlobUrlRewriter blobUrlRewriter;
+
     @InjectMocks
     private TicketServiceImpl ticketServiceImpl;
+
+    @BeforeEach
+    void stubUnsignedDescription() {
+        // The rewriter returns the text it is given, so a description is stored as sent.
+        lenient().when(blobUrlRewriter.stripHtmlBlobUrlSignatures(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
 
     @Nested
     class RestoreTicket {

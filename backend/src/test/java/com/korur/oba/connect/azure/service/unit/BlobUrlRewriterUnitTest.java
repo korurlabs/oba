@@ -414,6 +414,59 @@ class BlobUrlRewriterUnitTest {
     }
 
     @Nested
+    class StripHtmlBlobUrlSignatures {
+
+        @Test
+        void stripHtmlBlobUrlSignatures_signedImgAndHref_removesEachQuery() {
+            String html = "<p><img src=\"" + SIGNED_URL + "\"/><a href='" + SIGNED_URL_INVOICE + "'>invoice</a></p>";
+
+            String result = rewriter.stripHtmlBlobUrlSignatures(html);
+
+            assertEquals("<p><img src=\"" + RAW_URL + "\"/><a href='" + RAW_URL_INVOICE + "'>invoice</a></p>", result);
+            verify(azureBlobStorageQueryService, never()).generateSasUrl(anyString(), anyString());
+        }
+
+        @Test
+        void stripHtmlBlobUrlSignatures_htmlEscapedQuery_removesWholeQuery() {
+            String html = "<img src=\"" + RAW_URL + "?sv=2022-11-02&amp;sig=FAKESIG\">";
+
+            assertEquals("<img src=\"" + RAW_URL + "\">", rewriter.stripHtmlBlobUrlSignatures(html));
+        }
+
+        @Test
+        void stripHtmlBlobUrlSignatures_unsignedBody_returnsItUnchanged() {
+            String html = "<p>Text <img src=\"" + RAW_URL + "\"></p>";
+
+            assertEquals(html, rewriter.stripHtmlBlobUrlSignatures(html));
+        }
+
+        @Test
+        void stripHtmlBlobUrlSignatures_otherHostAndHostnamePrefixAttack_keepTheirQuery() {
+            String html = "<img src=\"" + OTHER_HOST_URL + "?sig=keep\"><a href=\"" + BASE_URL + ".evil.com/"
+                    + DEFAULT_CONTAINER_NAME + "/abc123.webp?sig=keep\">x</a>";
+
+            assertEquals(html, rewriter.stripHtmlBlobUrlSignatures(html));
+        }
+
+        @Test
+        void stripHtmlBlobUrlSignatures_readSignedThenStripped_givesTheStoredBody() {
+            when(azureBlobStorageQueryService.generateSasUrl(DEFAULT_CONTAINER_KEY, "abc123.webp"))
+                    .thenReturn(SIGNED_URL);
+            String stored = "<p>Plan</p><img src=\"" + RAW_URL + "\">";
+
+            String roundTrip = rewriter.stripHtmlBlobUrlSignatures(rewriter.rewriteHtmlBlobUrls(stored));
+
+            assertEquals(stored, roundTrip);
+        }
+
+        @Test
+        void stripHtmlBlobUrlSignatures_nullOrBlank_returnsInput() {
+            assertNull(rewriter.stripHtmlBlobUrlSignatures(null));
+            assertEquals("  ", rewriter.stripHtmlBlobUrlSignatures("  "));
+        }
+    }
+
+    @Nested
     class BaseUrlNormalization {
 
         @Test

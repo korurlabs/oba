@@ -56,6 +56,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
+import com.korur.oba.connect.azure.service.BlobUrlRewriter;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -171,6 +172,7 @@ class TicketServiceImplIncidentUnitTest {
                 ticketStatusNormalizer,
                 ticketTypeNormalizer,
                 mock(UserQueryService.class),
+                mock(BlobUrlRewriter.class),
                 loggingService,
                 mock(EntityManager.class),
                 applicationEventPublisher);
