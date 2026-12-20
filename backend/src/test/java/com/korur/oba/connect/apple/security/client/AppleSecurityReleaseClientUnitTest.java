@@ -26,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 // 4. Internal
 import com.korur.oba.connect.apple.security.AppleSecurityFixtures;
@@ -41,6 +42,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  */
 @DisplayName("Reading Apple's security releases")
 class AppleSecurityReleaseClientUnitTest {
+
+    private static final String NOTES_URL = "https://support.apple.com/en-us/150144";
 
     private MockRestServiceServer updateFeedServer;
     private MockRestServiceServer supportSiteServer;
@@ -195,6 +198,53 @@ class AppleSecurityReleaseClientUnitTest {
 
             // Act and Assert: the fetch fails with APL_UPS_003.
             assertThatThrownBy(() -> client.fetchCurrentMacosBuilds()).isInstanceOf(BadGatewayException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_UPS_003");
+        }
+    }
+
+    @Nested
+    @DisplayName("Fetching the CVEs of a release")
+    class FetchReleaseCves {
+
+        @Test
+        @DisplayName("The recorded notes page answers the CVEs it names")
+        void recordedNotes_answersTheCves() {
+            // Arrange: Apple answers the recorded notes of macOS Tahoe 26.7.4.
+            supportSiteServer.expect(requestTo(NOTES_URL))
+                    .andRespond(withSuccess(AppleSecurityFixtures.read(AppleSecurityFixtures.RELEASE_NOTES_PAGE),
+                            MediaType.TEXT_HTML));
+
+            // Act: fetch the CVEs.
+            Set<String> cveIds = client.fetchReleaseCves("26.7.4", NOTES_URL);
+
+            // Assert: the four CVEs.
+            assertThat(cveIds).hasSize(4).contains("CVE-2026-145419");
+            supportSiteServer.verify();
+        }
+
+        @Test
+        @DisplayName("An address off Apple's support site is refused without a call")
+        void foreignAddress_isRefusedWithoutACall() {
+            // Act and Assert: the fetch fails with APL_UPS_003 and Apple got no request.
+            assertThatThrownBy(() -> client.fetchReleaseCves("26.7.4", "https://evil.example/en-us/150144"))
+                    .isInstanceOf(BadGatewayException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_UPS_003");
+            supportSiteServer.verify();
+        }
+
+        @Test
+        @DisplayName("A notes page naming more CVEs than any release fixes is refused as unreadable")
+        void notesOverTheLimit_areUnreadable() {
+            // Arrange: Apple answers a page naming one CVE more than the limit.
+            StringBuilder page = new StringBuilder("<p>");
+            for (int index = 0; index <= AppleSecurityReleaseConstant.MAX_CVES_PER_RELEASE; index++) {
+                page.append("CVE-2026-").append(100000 + index).append(' ');
+            }
+            supportSiteServer.expect(requestTo(NOTES_URL)).andRespond(withSuccess(page.toString(), MediaType.TEXT_HTML));
+
+            // Act and Assert: the fetch fails with APL_UPS_003.
+            assertThatThrownBy(() -> client.fetchReleaseCves("26.7.4", NOTES_URL))
+                    .isInstanceOf(BadGatewayException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "APL_UPS_003");
         }
     }

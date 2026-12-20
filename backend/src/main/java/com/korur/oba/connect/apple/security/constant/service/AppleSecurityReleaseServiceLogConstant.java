@@ -14,4 +14,10 @@ public final class AppleSecurityReleaseServiceLogConstant {
     public static final String STORING_CVES = "Storing {} CVEs of release {}";
     public static final String RELEASE_NOT_FOUND = "Release {} no longer exists; its CVEs are not stored";
     public static final String CVES_STORED = "Stored {} new CVEs of release {}";
+    public static final String IMPORTING_RELEASES = "Importing Apple's macOS security releases";
+    public static final String RELEASES_IMPORTED =
+            "Imported Apple's macOS security releases: listed={}, new={}, notesRead={}, notesFailed={}";
+    public static final String BUILDS_SKIPPED = "Current macOS builds skipped this run: {}";
+    public static final String CVES_SKIPPED = "CVEs of release {} skipped this run: {}";
+    public static final String CVES_IMPORT_FAILED = "Importing the CVEs of release {} failed";
 }

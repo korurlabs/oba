@@ -35,6 +35,13 @@ public final class AppleSecurityReleaseConstant {
     public static final int MAX_PAGE_BYTES = 4 * 1024 * 1024;
     public static final int MAX_FEED_BYTES = 1024 * 1024;
     public static final int MAX_RELEASES_PER_PAGE = 1000;
+    public static final int MAX_CVES_PER_RELEASE = 2000;
+    // Notes pages read per run, so the first import spreads over a few days instead of one burst.
+    public static final int MAX_ADVISORIES_PER_RUN = 50;
+    // Apple keeps adding entries to the notes of a release for months, so the notes of a release of the
+    // last year are read again once a week.
+    public static final int NOTES_REREAD_WINDOW_DAYS = 365;
+    public static final Duration NOTES_REREAD_INTERVAL = Duration.ofDays(7);
 
     // ── Formats ─────────────────────────────────────────────────────────────
     // "macOS Tahoe 26.7.4": the release name, then the version. Safari, Xcode and the security
@@ -46,6 +53,7 @@ public final class AppleSecurityReleaseConstant {
     // Strict, so an impossible date such as 31 Feb is refused instead of moved to the month's end.
     public static final DateTimeFormatter RELEASE_DATE_FORMAT =
             DateTimeFormatter.ofPattern("d MMM uuuu", Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT);
+    public static final Pattern CVE_ID = Pattern.compile("CVE-\\d{4}-\\d{4,7}");
     public static final Pattern PRODUCT_VERSION = Pattern.compile("^\\d{1,3}\\.\\d{1,3}(?:\\.\\d{1,3})?$");
     public static final Pattern BUILD = Pattern.compile("^\\d{2}[A-Z]\\d{1,5}[a-z]?$");
     public static final String VERSION_SEPARATOR = ".";
@@ -60,4 +68,5 @@ public final class AppleSecurityReleaseConstant {
 
     // ── Import ──────────────────────────────────────────────────────────────
     public static final String IMPORT_LOCK_KEY = "apple-security-release-import";
+    public static final String IMPORT_CRON_PROPERTY = "${scheduling.apple-security-release-import.cron:0 0 6 * * *}";
 }

@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 
 // 4. Internal
@@ -20,7 +22,7 @@ import com.korur.oba.connect.apple.security.dto.AppleSecurityReleaseEntry;
 import com.korur.oba.connect.apple.security.dto.api.GdmfPmvResponse;
 
 /**
- * Reads the macOS releases out of Apple's security releases page and the builds out of Apple's update
+ * Reads the macOS releases and their CVEs out of Apple's pages and the builds out of Apple's update
  * feed. Everything Apple sends is untrusted text: a row, link, date, version or build that does not
  * have the exact shape Apple publishes is left out, never guessed, and every list is bounded.
  * Advisory links are rebuilt from their numeric id on Apple's host, so a link in the page can never
@@ -44,6 +46,19 @@ public final class AppleSecurityReleasePageParser {
         Elements rows = Jsoup.parse(html).select(AppleSecurityReleaseConstant.ROW_SELECTOR);
         // Keep each row that names a macOS release with a valid date.
         return selectMacosReleases(rows);
+    }
+
+    /**
+     * Reads the CVE ids a security notes page names, sorted.
+     *
+     * @param html the page
+     * @return the CVE ids, at most one more than {@link AppleSecurityReleaseConstant#MAX_CVES_PER_RELEASE}
+     */
+    public static Set<String> readCveIds(String html) {
+        // Read the visible text of the page, without markup.
+        String text = Jsoup.parse(html).text();
+        // Collect every CVE id it names.
+        return selectCveIds(text);
     }
 
     /**
@@ -104,6 +119,15 @@ public final class AppleSecurityReleasePageParser {
             }
         }
         return new ArrayList<>(releases.values());
+    }
+
+    private static Set<String> selectCveIds(String text) {
+        Set<String> cveIds = new TreeSet<>();
+        Matcher cve = AppleSecurityReleaseConstant.CVE_ID.matcher(text);
+        while (cve.find() && cveIds.size() <= AppleSecurityReleaseConstant.MAX_CVES_PER_RELEASE) {
+            cveIds.add(cve.group());
+        }
+        return cveIds;
     }
 
     private static Map<String, String> selectMacosBuilds(GdmfPmvResponse feed) {
