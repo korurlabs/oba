@@ -1164,6 +1164,7 @@
       "steps": {
         "contact": "Contactpersoon",
         "mail": "Mail",
+        "signature": "Handtekening",
         "attachments": "Bijlagen",
         "save": "Opslaan",
         "channel": "Kanaal"
@@ -1178,6 +1179,7 @@
       "noTemplates": "Nog geen mailsjablonen. Schrijf de mail zelf, of voeg mailsjablonen toe op de pagina Sjablonen.",
       "languageHint": "De taal waarin de mail is geschreven.",
       "templateLanguage": "Taal: {language}, uit het sjabloon.",
+      "noSignatures": "Nog geen gebruiksklare handtekening in het {language}. De mail gaat zonder, of voeg er een toe op de pagina Sjablonen.",
       "titleHint": "Een korte naam waarmee je deze outreach in de lijsten herkent.",
       "summary": {
         "contact": "Contactpersoon",

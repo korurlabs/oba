@@ -1164,6 +1164,7 @@
       "steps": {
         "contact": "Kişi",
         "mail": "E-posta",
+        "signature": "İmza",
         "attachments": "Ekler",
         "save": "Kaydet",
         "channel": "Kanal"
@@ -1178,6 +1179,7 @@
       "noTemplates": "Henüz e-posta şablonu yok. E-postayı kendin yaz ya da Şablonlar sayfasında e-posta şablonu ekle.",
       "languageHint": "E-postanın yazıldığı dil.",
       "templateLanguage": "Dil: {language}, şablondan.",
+      "noSignatures": "{language} dilinde henüz hazır bir imza yok. E-posta imzasız gider ya da Şablonlar sayfasında bir imza ekle.",
       "titleHint": "Bu erişimi listelerde ayırt eden kısa bir ad.",
       "summary": {
         "contact": "Kişi",

@@ -159,17 +159,18 @@ describe("signature", () => {
 });
 
 describe("isStepComplete", () => {
-  test("nothing but the channel and attachments is answered at the start", () => {
+  test("nothing but the channel, signature and attachments is answered at the start", () => {
     const empty = emptyReachOutSelection();
     expect(isStepComplete("channel", empty, [withEmail])).toBe(true);
     expect(isStepComplete("contact", empty, [withEmail])).toBe(false);
     expect(isStepComplete("mail", empty, [withEmail])).toBe(false);
+    expect(isStepComplete("signature", empty, [withEmail])).toBe(true);
     expect(isStepComplete("attachments", empty, [withEmail])).toBe(true);
     expect(isStepComplete("save", empty, [withEmail])).toBe(false);
   });
 
   test("a full selection completes every step", () => {
-    for (const step of ["channel", "contact", "mail", "attachments", "save"] as const) {
+    for (const step of reachOutSteps("MAIL")) {
       expect(isStepComplete(step, complete, [withEmail])).toBe(true);
     }
   });
@@ -250,10 +251,21 @@ describe("toReachOutRequest", () => {
 });
 
 describe("step order", () => {
-  test("a mail runs channel, contact, mail, attachments, save", () => {
+  test("a mail runs channel, contact, mail, signature, attachments, save", () => {
+    expect(reachOutSteps("MAIL")).toEqual([
+      "channel",
+      "contact",
+      "mail",
+      "signature",
+      "attachments",
+      "save",
+    ]);
     expect(nextReachOutStep("channel", "MAIL")).toBe("contact");
     expect(nextReachOutStep("contact", "MAIL")).toBe("mail");
-    expect(nextReachOutStep("mail", "MAIL")).toBe("attachments");
+    expect(nextReachOutStep("mail", "MAIL")).toBe("signature");
+    expect(nextReachOutStep("signature", "MAIL")).toBe("attachments");
+    expect(previousReachOutStep("attachments", "MAIL")).toBe("signature");
+    expect(previousReachOutStep("signature", "MAIL")).toBe("mail");
     expect(nextReachOutStep("attachments", "MAIL")).toBe("save");
     expect(nextReachOutStep("save", "MAIL")).toBeNull();
     expect(previousReachOutStep("save", "MAIL")).toBe("attachments");
@@ -261,8 +273,9 @@ describe("step order", () => {
     expect(previousReachOutStep("channel", "MAIL")).toBeNull();
   });
 
-  test("a WhatsApp message or a call skips the mail and the attachments", () => {
+  test("a WhatsApp message or a call skips the mail, the signature and the attachments", () => {
     expect(reachOutSteps("CALL")).toEqual(["channel", "contact", "save"]);
+    expect(reachOutSteps("WHATSAPP")).toEqual(["channel", "contact", "save"]);
     expect(nextReachOutStep("contact", "WHATSAPP")).toBe("save");
     expect(previousReachOutStep("save", "CALL")).toBe("contact");
   });

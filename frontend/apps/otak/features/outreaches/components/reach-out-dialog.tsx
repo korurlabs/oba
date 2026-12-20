@@ -116,7 +116,7 @@ export function ReachOutDialog({
         </DialogTrigger>
       )}
       <DialogContent
-        className="sm:max-w-2xl"
+        className="sm:max-w-4xl"
         onCloseAutoFocus={(event) => {
           if (!goToContacts.current) return;
           goToContacts.current = false;
@@ -225,11 +225,11 @@ function ReachOutSteps({
         const fields = outreachFieldErrors(error, tOutreaches);
         if (fields.title) setTitleError(fields.title);
         if (fields.campaignId) setCampaignError(fields.campaignId);
-        // The signature is picked on the mail step, so the user is taken back
-        // there to see the refusal on its field and pick another.
+        // The signature has its own step, so the user is taken back there to
+        // see the refusal on its field and pick another.
         if (fields.signatureTemplateId) {
           setSignatureError(fields.signatureTemplateId);
-          setStep("mail");
+          setStep("signature");
         }
       },
     });
@@ -305,8 +305,9 @@ function ReachOutSteps({
               }))}
             />
           ))}
-        {step === "mail" && (
-          <MailStep
+        {step === "mail" && <MailStep selection={selection} onChange={setSelection} />}
+        {step === "signature" && (
+          <SignatureStep
             selection={selection}
             onChange={setSelection}
             signatureError={signatureError}
@@ -424,21 +425,15 @@ function ReachOutSteps({
 /**
  * Picks a mail template or "Write from scratch", then shows the subject and
  * body to edit. A template's text loads once picked; the language follows
- * the template, and only a mail written by hand takes one of its own. An
- * optional signature in the mail's language goes under the mail; a change of
- * language drops it.
+ * the template, and only a mail written by hand takes one of its own; a change
+ * of language drops the signature, which is written in one language.
  */
 function MailStep({
   selection,
   onChange,
-  signatureError,
-  onSignatureErrorClear,
 }: {
   selection: ReachOutSelection;
   onChange: (update: (current: ReachOutSelection) => ReachOutSelection) => void;
-  /** The server's refusal of the picked signature, shown on its field. */
-  signatureError: string | null;
-  onSignatureErrorClear: () => void;
 }) {
   const t = useTranslations("outreaches.reachOut");
   const tForm = useTranslations("outreaches.form");
@@ -476,7 +471,6 @@ function MailStep({
   const isScratch = selection.source === SCRATCH;
   const waitingForTemplate = pickedTemplateId !== "" && sourceId !== pickedTemplateId;
   const languageOptions = DocumentLanguageSchema.options;
-  const signatures = useSignatureOptions(selection.language);
 
   return (
     <div className="flex flex-col gap-4">
@@ -591,34 +585,68 @@ function MailStep({
                 })}
               </p>
             )}
-            <Field
-              label={tForm("signature")}
-              hint={
-                signatures.error !== null ? tForm("signaturesLoadError") : tForm("signatureHint")
-              }
-              error={signatureError}
-              className="w-full sm:w-80"
-            >
-              <NativeSelect
-                value={selection.signatureTemplateId ?? ""}
-                disabled={signatures.isLoading}
-                onChange={(event) => {
-                  const signatureTemplateId = event.target.value || null;
-                  onSignatureErrorClear();
-                  onChange((current) => ({ ...current, signatureTemplateId }));
-                }}
-                className="w-full"
-              >
-                <option value="">{tForm("signaturePlaceholder")}</option>
-                {signatures.options.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
           </div>
         )
+      )}
+    </div>
+  );
+}
+
+/**
+ * Picks the optional signature under the mail. Only the ready signatures in
+ * the mail's language are listed, since the server refuses any other.
+ */
+function SignatureStep({
+  selection,
+  onChange,
+  signatureError,
+  onSignatureErrorClear,
+}: {
+  selection: ReachOutSelection;
+  onChange: (update: (current: ReachOutSelection) => ReachOutSelection) => void;
+  /** The server's refusal of the picked signature, shown on its field. */
+  signatureError: string | null;
+  onSignatureErrorClear: () => void;
+}) {
+  const t = useTranslations("outreaches.reachOut");
+  const tForm = useTranslations("outreaches.form");
+  const tTemplates = useTranslations("documentTemplates");
+  const signatures = useSignatureOptions(selection.language, {
+    selectedId: selection.signatureTemplateId ?? "",
+  });
+  const isEmpty =
+    !signatures.isLoading && signatures.error === null && signatures.options.length === 0;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Field
+        label={tForm("signature")}
+        hint={signatures.error !== null ? tForm("signaturesLoadError") : tForm("signatureHint")}
+        error={signatureError}
+        className="w-full sm:w-96"
+      >
+        <NativeSelect
+          value={selection.signatureTemplateId ?? ""}
+          disabled={signatures.isLoading}
+          onChange={(event) => {
+            const signatureTemplateId = event.target.value || null;
+            onSignatureErrorClear();
+            onChange((current) => ({ ...current, signatureTemplateId }));
+          }}
+          className="w-full"
+        >
+          <option value="">{tForm("signaturePlaceholder")}</option>
+          {signatures.options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      {isEmpty && (
+        <p className="text-muted-foreground text-sm" role="status">
+          {t("noSignatures", { language: tTemplates(`languages.${selection.language}`) })}
+        </p>
       )}
     </div>
   );

@@ -39,6 +39,15 @@ describe("signatureChoices", () => {
     expect(signatureChoices(rows, "NL").map((row) => row.id)).toEqual(["a", "b"]);
   });
 
+  test("lists the ready Turkish signatures under a Turkish mail, for every legal entity", () => {
+    const rows = [
+      template({ id: "tr-1", language: "TR" }),
+      template({ id: "tr-2", language: "TR", legalEntityId: "entity-1" }),
+      template({ id: "nl", language: "NL" }),
+    ];
+    expect(signatureChoices(rows, "TR").map((row) => row.id)).toEqual(["tr-1", "tr-2"]);
+  });
+
   test("the rows of the previous language are no choice while the new ones load", () => {
     expect(signatureChoices([template({ language: "NL" })], "EN")).toEqual([]);
   });

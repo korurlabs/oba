@@ -1164,6 +1164,7 @@
       "steps": {
         "contact": "Contact",
         "mail": "Mail",
+        "signature": "Signature",
         "attachments": "Attachments",
         "save": "Save",
         "channel": "Channel"
@@ -1178,6 +1179,7 @@
       "noTemplates": "No mail templates yet. Write the mail from scratch, or add mail templates on the Templates page.",
       "languageHint": "The language the mail is written in.",
       "templateLanguage": "Language: {language}, from the template.",
+      "noSignatures": "No ready signature in {language} yet. The mail goes without one, or add one on the Templates page.",
       "titleHint": "A short name that tells this outreach apart in the lists.",
       "summary": {
         "contact": "Contact",

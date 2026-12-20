@@ -33,11 +33,18 @@ export function leadPickerQuery(search: string): RelationQueryRequest {
 }
 
 /** Every step of reaching out to a lead, in order; a WHATSAPP or CALL skips the mail steps. */
-export const REACH_OUT_STEPS = ["channel", "contact", "mail", "attachments", "save"] as const;
+export const REACH_OUT_STEPS = [
+  "channel",
+  "contact",
+  "mail",
+  "signature",
+  "attachments",
+  "save",
+] as const;
 export type ReachOutStep = (typeof REACH_OUT_STEPS)[number];
 
 /** The steps a mail needs and the other channels do not. */
-const MAIL_ONLY_STEPS: readonly ReachOutStep[] = ["mail", "attachments"];
+const MAIL_ONLY_STEPS: readonly ReachOutStep[] = ["mail", "signature", "attachments"];
 
 /** The steps of a reach-out on this channel, in order. */
 export function reachOutSteps(type: OutreachType): readonly ReachOutStep[] {
@@ -181,7 +188,8 @@ export function isTitleValid(title: string): boolean {
  * Whether the step is answered. `contacts` are the contacts reachable on the
  * chosen channel; the contact must still be one of them, since the list can
  * change while the dialog is open. The channel always has a value and the
- * attachments are optional, so those steps are always answered.
+ * signature and the attachments are optional, so those steps are always
+ * answered.
  */
 export function isStepComplete(
   step: ReachOutStep,
@@ -195,6 +203,7 @@ export function isStepComplete(
       return contacts.some((contact) => contact.id === selection.contactId);
     case "mail":
       return selection.source !== null && isMailValid(selection);
+    case "signature":
     case "attachments":
       return true;
     case "save":
