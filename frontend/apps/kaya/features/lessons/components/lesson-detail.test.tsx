@@ -114,7 +114,7 @@ describe("Edit and Delete follow canEdit", () => {
 describe("the decisions follow canDecide and the status", () => {
   test("without canDecide no decision shows", () => {
     const html = render({ ...LESSON, status: "PROPOSED", canDecide: false });
-    for (const label of ["Approve", "Approve again", "Reject", "Retire"]) {
+    for (const label of ["Approve", "Reset repeat count", "Reject", "Retire"]) {
       expect(html).not.toMatch(button(label));
     }
   });
@@ -126,9 +126,9 @@ describe("the decisions follow canDecide and the status", () => {
     expect(html).not.toMatch(button("Retire"));
   });
 
-  test("an approved lesson offers Approve again and Retire", () => {
+  test("an approved lesson offers Reset repeat count and Retire", () => {
     const html = render({ ...LESSON, status: "APPROVED", canDecide: true });
-    expect(html).toMatch(button("Approve again"));
+    expect(html).toMatch(button("Reset repeat count"));
     expect(html).toMatch(button("Retire"));
     expect(html).not.toMatch(button("Reject"));
   });
@@ -138,9 +138,9 @@ describe("status, decision and evidence", () => {
   test("shows the status, who decided when, the reason as text and the recurrence count", () => {
     const html = render(LESSON);
     expect(html).toContain("Approved");
-    expect(html).toContain("Grace, ");
+    expect(html).toContain('href="/?userId=u-2">Grace</a>, <time');
     expect(html).toContain("Seen twice &lt;i&gt;this week&lt;/i&gt;.");
-    expect(html).toMatch(/Recurrences<\/dt><dd[^>]*>3<\/dd>/);
+    expect(html).toMatch(/Repeated since last decision<\/dt><dd[^>]*><span[^>]*>3<\/span><\/dd>/);
   });
 
   test("a lesson never decided shows no decision and a count of 0", () => {
@@ -152,10 +152,10 @@ describe("status, decision and evidence", () => {
       decisionReason: null,
       recurrences: 0,
     });
-    expect(html).toContain("To approve");
-    expect(html).not.toContain(">Decided<");
+    expect(html).toContain("Awaiting approval");
+    expect(html).not.toContain(">Last decision<");
     expect(html).not.toContain("Reason for the decision");
-    expect(html).toMatch(/Recurrences<\/dt><dd[^>]*>0<\/dd>/);
+    expect(html).toMatch(/Repeated since last decision<\/dt><dd[^>]*><span[^>]*>0<\/span><\/dd>/);
   });
 
   test("evidence shows as plain text with its https URL as a link to a new tab", () => {
@@ -215,10 +215,29 @@ describe("LessonDetail", () => {
     expect(html.split(markers)).toHaveLength(3);
   });
 
-  test("a lesson of the whole organization reads All and a lesson without a session has no Session entry", () => {
-    const html = render({ ...LESSON, repository: null, session: null });
-    expect(html).toContain("All");
-    expect(html).not.toContain(">Session<");
+  /** No session to link reads as a muted word with its reason on hover, never as an empty field. */
+  test("a lesson of the whole organization reads Organization-wide and a lesson without a session says so", () => {
+    const html = render({ ...LESSON, repository: null, claudeSessionId: null, session: null });
+    expect(html).toContain("Organization-wide");
+    expect(html).toContain(">Recorded in<");
+    expect(html).toContain("No session to show");
+    const unknown = render({ ...LESSON, session: null });
+    expect(unknown).toContain("Session not in Kaya");
+    expect(unknown).not.toContain('href="/sessions/sess-abcdef123"');
+  });
+
+  /** References link to their pages: the repository, the author and the decider. */
+  test("the repository, author and decider are links", () => {
+    const html = render(LESSON);
+    expect(html).toContain('href="/repositories/r-1">village</a>');
+    expect(html).toContain('href="/?userId=u-1">Ada</a>');
+  });
+
+  /** A member who left reads as a former member, never as an id fragment. */
+  test("an author who left reads as a former member", () => {
+    const html = render({ ...LESSON, user: { id: "abcdef123456", name: null } });
+    expect(html).toContain("A former member");
+    expect(html).not.toContain(">abcdef12<");
   });
 
   /** The lesson page shows its loading state until the lesson arrives. */

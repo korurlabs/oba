@@ -3,19 +3,23 @@ import { createTranslator, type Messages } from "next-intl";
 
 import en from "@/locales/en.json";
 
-import type { MachineAccount } from "../schemas";
-import { accountPlanText, BILLING_TYPES, billingTypeLabel, humanize } from "./machine-account";
+import {
+  accountPlanText,
+  BILLING_TYPES,
+  billingTypeLabel,
+  humanize,
+  planTierText,
+  seatTierLabel,
+  type ClaudePlanFields,
+} from "./claude-plan";
 
 // The real English messages, typed as the app's provider types them, so each
 // label is checked as a reader sees it.
 const messages: Messages = en;
-const t = createTranslator({ locale: "en", messages, namespace: "machines" });
+const t = createTranslator({ locale: "en", messages, namespace: "claudePlan" });
 
-function account(overrides: Partial<MachineAccount> = {}): MachineAccount {
+function plan(overrides: Partial<ClaudePlanFields> = {}): ClaudePlanFields {
   return {
-    id: "a",
-    provider: "CLAUDE",
-    accountEmail: "ada@example.com",
     accountOrganizationName: "Acme",
     billingType: "stripe_subscription",
     seatTier: null,
@@ -65,26 +69,46 @@ describe("humanize", () => {
   });
 });
 
+describe("seatTierLabel", () => {
+  /** A seat tier reads humanized, and a missing or blank one gives no label. */
+  test("humanizes the seat tier and is null when none was reported", () => {
+    expect(seatTierLabel("max_20x")).toBe("Max 20x");
+    expect(seatTierLabel("premium")).toBe("Premium");
+    expect(seatTierLabel(null)).toBeNull();
+    expect(seatTierLabel(undefined)).toBeNull();
+    expect(seatTierLabel(" ")).toBeNull();
+  });
+});
+
+describe("planTierText", () => {
+  /** A narrow cell shows the seat tier when there is one, else the billing type, both readable. */
+  test("prefers the seat tier and falls back to the billing type", () => {
+    expect(planTierText(t, plan({ seatTier: "max_20x" }))).toBe("Max 20x");
+    expect(planTierText(t, plan())).toBe("Subscription");
+    expect(planTierText(t, plan({ seatTier: "", billingType: "usage_based" }))).toBe("Usage-based");
+  });
+
+  test("is null when neither was reported", () => {
+    expect(planTierText(t, plan({ billingType: null }))).toBeNull();
+    expect(planTierText(t, null)).toBeNull();
+  });
+});
+
 describe("accountPlanText", () => {
   /** The plan text joins the organization, the billing label and the humanized seat tier. */
   test("joins the organization, the billing label and the seat tier", () => {
-    expect(accountPlanText(t, account())).toBe("Acme · Subscription");
-    expect(accountPlanText(t, account({ seatTier: "max_5x" }))).toBe(
-      "Acme · Subscription · Max 5x"
-    );
+    expect(accountPlanText(t, plan())).toBe("Acme · Subscription");
+    expect(accountPlanText(t, plan({ seatTier: "max_5x" }))).toBe("Acme · Subscription · Max 5x");
   });
 
   /** The plan text drops each part the account did not report, and is null when none is left. */
   test("leaves out the parts the account did not report", () => {
-    expect(accountPlanText(t, account({ accountOrganizationName: null }))).toBe("Subscription");
-    expect(accountPlanText(t, account({ billingType: "", seatTier: "premium" }))).toBe(
+    expect(accountPlanText(t, plan({ accountOrganizationName: null }))).toBe("Subscription");
+    expect(accountPlanText(t, plan({ billingType: "", seatTier: "premium" }))).toBe(
       "Acme · Premium"
     );
     expect(
-      accountPlanText(
-        t,
-        account({ accountOrganizationName: "", billingType: null, seatTier: null })
-      )
+      accountPlanText(t, plan({ accountOrganizationName: "", billingType: null, seatTier: null }))
     ).toBeNull();
     expect(accountPlanText(t, null)).toBeNull();
   });

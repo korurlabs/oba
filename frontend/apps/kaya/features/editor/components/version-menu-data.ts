@@ -1,6 +1,6 @@
 import type { useTranslations } from "next-intl";
 
-import type { FileHistoryResponse } from "@/features/changes/schemas";
+import type { FileHistoryResponse, ReviewResponse } from "@/features/changes/schemas";
 import type { ApiResponse } from "@/types/api";
 
 /** The translator of the `editor.history` messages, the words of the history helpers below. */
@@ -54,4 +54,33 @@ export function decisionText(t: HistoryTranslator, entry: FileHistoryResponse): 
   if (entry.status === "APPROVED" || entry.status === "SUPERSEDED") return t("approved");
   if (entry.status === "DRAFT" || entry.status === "REJECTED") return t("sentBack");
   return null;
+}
+
+/** The change that put a file's text in force, with when it was decided and who approved it. */
+export type LastChange = {
+  entry: FileHistoryResponse;
+  decidedAt: string;
+  /** The reviewer of the newest approval; null when the version needed none, as a seed. */
+  approverId: string | null;
+};
+
+/**
+ * The newest approved version that changed the file, from history entries
+ * newest first. An open or rejected version never changed what repositories
+ * receive, so it is passed over; a superseded one still holds the text while
+ * no later version changed the file.
+ */
+export function lastApprovedChange(entries: readonly FileHistoryResponse[]): LastChange | null {
+  const entry = entries.find(
+    (candidate: FileHistoryResponse) =>
+      (candidate.status === "APPROVED" || candidate.status === "SUPERSEDED") &&
+      candidate.decidedAt != null
+  );
+  if (entry === undefined || entry.decidedAt == null) return null;
+  const approvals = entry.reviews
+    .filter((review: ReviewResponse) => review.decision === "APPROVE")
+    .sort((left: ReviewResponse, right: ReviewResponse) =>
+      right.createdAt.localeCompare(left.createdAt)
+    );
+  return { entry, decidedAt: entry.decidedAt, approverId: approvals[0]?.reviewerId ?? null };
 }

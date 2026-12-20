@@ -27,6 +27,7 @@ let filters: AgentRunFilterParams;
 const actualHooks = { ...(await import("../hooks/use-agent-runs")) };
 const actualFilters = { ...(await import("../hooks/use-agent-run-filter-params")) };
 const actualMachines = { ...(await import("@/features/machines/hooks/use-machines")) };
+const actualProviders = { ...(await import("@oba/shared/providers")) };
 
 mock.module("../hooks/use-agent-runs", () => ({
   ...actualHooks,
@@ -40,15 +41,20 @@ mock.module("@/features/machines/hooks/use-machines", () => ({
   ...actualMachines,
   useAgents: () => ({ data: undefined, error: null }),
 }));
+mock.module("@oba/shared/providers", () => ({
+  ...actualProviders,
+  useRuntimeConfig: () => ({ appUrls: { kazan: "https://kazan.test" } }),
+}));
 
 afterAll(() => {
   mock.module("../hooks/use-agent-runs", () => actualHooks);
   mock.module("../hooks/use-agent-run-filter-params", () => actualFilters);
   mock.module("@/features/machines/hooks/use-machines", () => actualMachines);
+  mock.module("@oba/shared/providers", () => actualProviders);
 });
 
 const { RunRows, RunsPage } = await import("./runs-page");
-const { agentOptions, toAgentRunQuery } = await import("./run-list-data");
+const { agentOptions, runFilterCategories, toAgentRunQuery } = await import("./run-list-data");
 
 const messages = { ...sharedMessages, ...appMessages };
 
@@ -104,8 +110,9 @@ beforeEach(() => {
 
 describe("RunRows", () => {
   /**
-   * A row links to its ticket's runs page, its Kaya session and its pull request, and shows the
-   * ticket key, the kind, the state, the waiting badge, the agent and the relative times.
+   * A row links to its ticket's runs page, the ticket in Kazan, its agent's runs, its Kaya session
+   * and its pull request, and shows the ticket key, the kind, the state, the waiting badge, when it
+   * was queued and how long it has run.
    */
   test("links each run to its ticket's runs page, its session and its pull request", () => {
     const html = markup(
@@ -127,18 +134,21 @@ describe("RunRows", () => {
     expect(html).toContain(">KAZ-7<");
     expect(html).toContain(">Plan<");
     expect(html).toContain(">Running<");
-    expect(html).toContain("Waiting for you");
-    expect(html).toContain("Builder Bot");
+    expect(html).toContain("Waiting for input");
+    expect(html).not.toContain("Waiting for you");
+    expect(html).toContain('href="https://kazan.test/ticket/KAZ-7"');
+    expect(html).toContain('href="/runs?agentUserId=agent-1"');
+    expect(html).toContain(">Builder Bot<");
     expect(html).toContain('href="/sessions/session-1"');
     expect(html).toContain('href="https://github.com/acme/api/pull/7"');
-    expect(html).toContain("#7");
+    expect(html).toContain("api #7");
     expect(html).toContain("2 h ago");
-    expect(html).toContain("1 h ago");
+    expect(html).toContain("Running for 1 h 00 min");
   });
 
   /**
-   * A row whose ticket and agent are gone keeps the ticket key and a short agent id without a runs
-   * page link, and an http pull request URL gets no link.
+   * A row whose ticket and agent are gone keeps the ticket key without a runs page link and names
+   * the agent as unknown rather than by its id, and an http pull request URL gets no link.
    */
   test("keeps the key of a removed ticket and the id of a removed agent, without links", () => {
     const html = markup(
@@ -157,8 +167,9 @@ describe("RunRows", () => {
     );
     expect(html).toContain(">KAZ-7<");
     expect(html).not.toContain('href="/runs/');
-    expect(html).toContain("Agent 9f8e7d6c");
-    expect(html).not.toContain("Waiting for you");
+    expect(html).toContain(">Unknown user<");
+    expect(html).not.toContain(">Agent 9f8e7d6c<");
+    expect(html).not.toContain("Waiting for input");
     // Only an https pull request link opens.
     expect(html).not.toContain("http://github.com");
   });
@@ -248,6 +259,59 @@ describe("run list filters", () => {
     expect(
       toAgentRunQuery({ agentUserId: "agent-1", state: "RUNNING", kind: "PLAN", page: 3 })
     ).toEqual({ page: 3, amount: 25, agentUserId: "agent-1", state: "RUNNING", kind: "PLAN" });
+  });
+
+  /**
+   * Every kind the server sends, fix runs included, reads as words in the rows and in the Kind
+   * filter, never as a message key.
+   */
+  test("names every run kind in the rows and offers each in the Kind filter", () => {
+    const html = markup(
+      <RunRows
+        now={NOW}
+        runs={[row({ id: "run-fix", kind: "FIX" }), row({ id: "run-ci", kind: "CI_FIX" })]}
+      />
+    );
+    expect(html).toContain(">Fix review comments<");
+    expect(html).toContain(">Fix failed checks<");
+    expect(html).not.toContain("kind.");
+
+    const runMessages: Messages = appMessages;
+    const t = createTranslator({ locale: "en", messages: runMessages, namespace: "agentRuns" });
+    const kind = runFilterCategories(t, filters, () => {}, [], null).find(
+      (category) => category.key === "kind"
+    );
+    expect(kind?.options).toEqual([
+      { value: "PLAN", label: "Plan" },
+      { value: "BUILD", label: "Build" },
+      { value: "FIX", label: "Fix review comments" },
+      { value: "CI_FIX", label: "Fix failed checks" },
+    ]);
+  });
+
+  /**
+   * A succeeded plan run reads as a submitted plan and a succeeded build run as an opened pull
+   * request, so neither reads as a finished ticket; a run shows how long it took, and a queued run
+   * that it has not started.
+   */
+  test("names what a succeeded run produced and how long each run took", () => {
+    const at = (minutes: number) => new Date(NOW - minutes * 60 * 1000).toISOString();
+    const html = markup(
+      <RunRows
+        now={NOW}
+        runs={[
+          row({ id: "run-plan", kind: "PLAN", startedAt: at(30), finishedAt: at(27) }),
+          row({ id: "run-build", kind: "BUILD", startedAt: at(20), finishedAt: at(19.5) }),
+          row({ id: "run-fix", kind: "FIX", state: "QUEUED" }),
+        ]}
+      />
+    );
+    expect(html).toContain(">Plan submitted<");
+    expect(html).toContain(">Pull request opened<");
+    expect(html).not.toContain(">Succeeded<");
+    expect(html).toContain("3 min 00 s");
+    expect(html).toContain("30 s");
+    expect(html).toContain(">Not started<");
   });
 
   /**

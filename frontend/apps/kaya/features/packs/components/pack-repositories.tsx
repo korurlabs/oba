@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { Plus } from "lucide-react";
+import { Layers, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
+
+import { Badge } from "@oba/ui/sky/badge";
 
 import { Button } from "@oba/ui/sky/button";
 import {
@@ -17,7 +20,9 @@ import {
 import { Field, NativeSelect } from "@oba/ui/sky/field";
 import { InfoTip } from "@oba/ui/sky/info-tip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
+import { RepositoryLink } from "@/components/common";
 import { RepositoryPacksDialog } from "@/features/repositories/components/repository-packs-dialog";
+import { releaseHref } from "@/features/scope/components/scope-data";
 import type { PackDetailResponse, PackRepositoryResponse } from "@/features/scope/schemas";
 import type { RepositoryResponse } from "@/features/sessions/schemas";
 import { useIdentity } from "@/lib/identity/identity-context";
@@ -168,18 +173,23 @@ export function PackRepositories({
             {pack.repositories.map((repository: PackRepositoryResponse) => (
               <TableRow key={repository.id}>
                 <TableCell className="font-medium">
-                  {owner ? (
-                    <Button
-                      variant="link"
-                      className="h-auto p-0 font-medium"
-                      aria-label={t("packsOf", { name: repository.name })}
-                      onClick={() => openPacks({ id: repository.id, name: repository.name })}
-                    >
-                      {repository.name}
-                    </Button>
-                  ) : (
-                    repository.name
-                  )}
+                  <span className="flex items-center gap-1.5">
+                    <RepositoryLink repositoryId={repository.id} name={repository.name} />
+                    {repository.status === "ARCHIVED" && (
+                      <Badge variant="muted">{t("archived")}</Badge>
+                    )}
+                    {owner && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={t("packsOf", { name: repository.name })}
+                        title={t("editPacks")}
+                        onClick={() => openPacks({ id: repository.id, name: repository.name })}
+                      >
+                        <Layers aria-hidden />
+                      </Button>
+                    )}
+                  </span>
                 </TableCell>
                 <TableCell className="font-mono text-xs">{repository.remoteUrl}</TableCell>
                 <TableCell className="font-mono text-xs">
@@ -187,7 +197,18 @@ export function PackRepositories({
                     <span className="text-muted-foreground font-sans">{t("root")}</span>
                   )}
                 </TableCell>
-                <TableCell>{repository.latestReleaseNumber ?? NO_VALUE}</TableCell>
+                <TableCell>
+                  {repository.latestReleaseNumber == null ? (
+                    NO_VALUE
+                  ) : (
+                    <Link
+                      href={releaseHref(repository.id, repository.latestReleaseNumber)}
+                      className="hover:underline"
+                    >
+                      {t("release", { number: repository.latestReleaseNumber })}
+                    </Link>
+                  )}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

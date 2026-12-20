@@ -31,7 +31,7 @@ describe("the menu", () => {
       "Plans",
       "Runs",
       "Lessons",
-      "Accounts",
+      "Claude accounts",
       "Repositories",
     ]);
     expect(itemsOf("Configuration").map((item: SkyNavItem) => item.label)).toEqual([
@@ -52,7 +52,7 @@ describe("the menu", () => {
     expect(hrefOf("Plans")).toBe("/plans");
     expect(hrefOf("Runs")).toBe("/runs");
     expect(hrefOf("Lessons")).toBe("/lessons");
-    expect(hrefOf("Accounts")).toBe("/accounts");
+    expect(hrefOf("Claude accounts")).toBe("/accounts");
     expect(hrefOf("Repositories")).toBe("/repositories");
     expect(hrefOf("Path mapping")).toBe("/path-mapping");
     expect(hrefOf("Permissions")).toBe("/guardrails/permissions");

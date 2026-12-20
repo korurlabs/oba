@@ -6,21 +6,15 @@ import type { MouseEvent } from "react";
 import { useTranslations } from "next-intl";
 import { AlertTriangle } from "lucide-react";
 
-import { Badge } from "@oba/ui/sky/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@oba/ui/sky/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 
+import { ItemPack } from "@/features/scope/components/item-pack";
+import type { Scope } from "@/features/scope/components/scope-data";
 import type { EffectiveItemResponse, Owner } from "@/features/scope/schemas";
 import { useConfirmLeave, useGuardedLink } from "@/features/versions/components/draft-context";
 import { ItemStatusBadges } from "@/features/versions/components/override-status";
 
-import { firstSentence, skillOrigin, type SkillRow } from "./skill-rows";
+import { firstSentence, type SkillRow } from "./skill-rows";
 
 export type SkillsTableProps = {
   rows: readonly SkillRow[];
@@ -29,6 +23,8 @@ export type SkillsTableProps = {
   /** A pack's items by item path, for the override and lock badges; absent for a repository. */
   effective?: ReadonlyMap<string, EffectiveItemResponse>;
   owners?: readonly Owner[];
+  /** The scope the list shows, so a pack's own skills say so in place of a link to the same pack. */
+  scope: Scope;
 };
 
 function DescriptionCell({ row }: { row: SkillRow }) {
@@ -55,7 +51,7 @@ function DescriptionCell({ row }: { row: SkillRow }) {
  * One row per skill: name, description, the pack that delivers it, and its
  * file count; a row opens the skill's own page.
  */
-export function SkillsTable({ rows, hrefOf, effective, owners = [] }: SkillsTableProps) {
+export function SkillsTable({ rows, hrefOf, effective, owners = [], scope }: SkillsTableProps) {
   const t = useTranslations("skills");
   const router = useRouter();
   const guard = useGuardedLink();
@@ -93,7 +89,7 @@ export function SkillsTable({ rows, hrefOf, effective, owners = [] }: SkillsTabl
               </TableCell>
               <TableCell>
                 <span className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant={skillOrigin(t, row).variant}>{skillOrigin(t, row).text}</Badge>
+                  <ItemPack ownerId={row.originOwnerId} scope={scope} owners={owners} />
                   <ItemStatusBadges item={effective?.get(`${row.directory}/`)} owners={owners} />
                 </span>
               </TableCell>

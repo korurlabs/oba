@@ -113,7 +113,11 @@ export function PackName({ pack }: { pack: PackDetailResponse }) {
         <>
           <div className="flex items-center gap-2">
             <h2 className="font-mono text-xl font-semibold">{pack.name}</h2>
-            {pack.required && <Badge variant="secondary">{t("name.required")}</Badge>}
+            {pack.required && (
+              <Badge variant="secondary" title={t("name.requiredHelp")}>
+                {t("name.required")}
+              </Badge>
+            )}
             {can("OWNER") && (
               <Button
                 variant="ghost"

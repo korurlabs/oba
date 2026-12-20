@@ -8,6 +8,7 @@ import type {
   PlanFeedbackResponse,
   PlanHandoffResponse,
   PlanKind,
+  PlanSessionResponse,
   PlanVersionSummaryResponse,
 } from "../schemas";
 import type { PlansTranslator } from "./plan-data";
@@ -28,23 +29,48 @@ export function feedbackDecisions(
   return kind === "AGENT" ? ["COMMENT"] : ["REQUEST_CHANGES", "COMMENT"];
 }
 
+/**
+ * How a session the plan names reads: the latest version's session by its
+ * title, any other as "another session". The plan names other sessions only
+ * by their Claude Code id, which means nothing to a reader.
+ */
+export function sessionTitleOf(
+  t: PlansTranslator,
+  sessionId: string,
+  latestSession: PlanSessionResponse | null | undefined
+): string {
+  if (latestSession?.sessionId === sessionId) {
+    return latestSession.title?.trim() || t("detail.latestSessionUntitled");
+  }
+  return t("detail.anotherSession");
+}
+
 /** A version as the select lists it: number, source, session and time. */
 export function versionLabel(
   t: PlansTranslator,
   tTime: TimeTranslator,
-  version: PlanVersionSummaryResponse
+  version: PlanVersionSummaryResponse,
+  latestSession: PlanSessionResponse | null | undefined = null
 ): string {
   return [
     t("detail.versionNumber", { number: version.number }),
     t(`detail.source.${version.source}`),
-    versionOrigin(t, version),
+    versionOrigin(t, version, latestSession),
     dateTimeText(tTime, version.capturedAt),
   ].join(" · ");
 }
 
 /** The session that captured a version; an agent run's version has none. */
-function versionOrigin(t: PlansTranslator, version: PlanVersionSummaryResponse): string {
-  if (version.sessionId) return t("detail.versionSession", { id: version.sessionId.slice(0, 8) });
+function versionOrigin(
+  t: PlansTranslator,
+  version: PlanVersionSummaryResponse,
+  latestSession: PlanSessionResponse | null | undefined
+): string {
+  if (version.sessionId) {
+    return t("detail.versionSession", {
+      session: sessionTitleOf(t, version.sessionId, latestSession),
+    });
+  }
   return t(
     version.source === "AGENT_RUN" ? "detail.versionNoSession" : "detail.versionSessionDeleted"
   );

@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -38,6 +39,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
+import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunSweepService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
@@ -77,6 +79,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     private final FileScopeOverlap fileScopeOverlap;
     private final AgentPlanVersionRepository agentPlanVersionRepository;
     private final AgentRunService agentRunService;
+    private final AgentReviewService agentReviewService;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -211,6 +214,52 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
             }
         }
         return read;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public int askForMissingReviews() {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.REVIEW_ASKS_STARTED);
+
+        // Every open pull request of an agent run may wait for the reviewer agent's verdict on its head.
+        List<AgentPullRequest> openPullRequests =
+                agentPullRequestRepository.findAllByStateOrderByCreatedAtAsc(AgentPullRequestState.OPEN);
+        // Ask for each head that still waits, each on its own, so one failure leaves the others to be asked for.
+        int asked = askForEachWaitingHead(openPullRequests);
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.REVIEW_ASKS_DONE,
+                openPullRequests.size(), asked);
+        return asked;
+    }
+
+    /**
+     * Asks the reviewer agent for a review of each pull request whose head waits for a verdict, as
+     * {@link AgentReviewService#askForMissingReview} decides. A pull request of an organization without the GitHub
+     * integration cannot be read, so it is skipped, as {@link #reconcilePullRequests} skips it.
+     *
+     * @return the reviews asked for
+     */
+    private int askForEachWaitingHead(List<AgentPullRequest> openPullRequests) {
+        int asked = 0;
+        // Each pull request is asked for on its own.
+        for (AgentPullRequest pullRequest : openPullRequests) {
+            // Without the GitHub integration the pull request cannot be read.
+            if (!githubClient.isEnabledFor(pullRequest.getOrganizationId())) {
+                continue;
+            }
+            try {
+                // A head that is not due, or that the rules ask no review for, is not asked for.
+                if (agentReviewService.askForMissingReview(pullRequest)) {
+                    asked++;
+                }
+            } catch (RuntimeException e) {
+                // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the other pull
+                // requests must still be asked for, and the next sweep tries this one again.
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                        AgentRunSweepServiceLogConstant.REVIEW_ASK_FAILED, e, pullRequest.getId());
+            }
+        }
+        return asked;
     }
 
     /**

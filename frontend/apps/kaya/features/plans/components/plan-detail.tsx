@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
+import { RepositoryLink, SessionLink, UserLink } from "@/components/common";
 import { Button } from "@oba/ui/sky/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@oba/ui/sky/card";
@@ -29,13 +30,20 @@ import type {
   PlanFeedbackResponse,
   PlanHandoffResponse,
   PlanKind,
+  PlanSessionResponse,
   PlanVersionSummaryResponse,
 } from "../schemas";
-import { REVIEW_VARIANTS, referenceName } from "./plan-data";
-import { agentDecisionNote, mayWithdraw, planRefusalText, versionLabel } from "./plan-detail-data";
+import {
+  agentDecisionNote,
+  mayWithdraw,
+  planRefusalText,
+  sessionTitleOf,
+  versionLabel,
+} from "./plan-detail-data";
 import { PlanDocument } from "./plan-document";
 import { PlanFeedbackForm } from "./plan-feedback-form";
 import { PlanPack } from "./plan-pack";
+import { PlanReviewBadge } from "./plan-review-badge";
 import { HandoffStatusBadge, PlanOutlineView } from "./plan-outline-view";
 import { rangeText } from "./line-selection";
 
@@ -48,24 +56,22 @@ function Meta({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function SessionLink({ sessionId }: { sessionId: string }) {
-  return (
-    <Link
-      href={`/sessions/${encodeURIComponent(sessionId)}`}
-      className="font-mono text-xs hover:underline"
-    >
-      {sessionId.slice(0, 8)}
-    </Link>
-  );
-}
-
 /**
  * Whether feedback has reached a session, and which one. An agent plan's
  * decision reaches its agent with the run it queues, and its comments stay
  * in Kaya, so no session receives either.
  */
-function DeliveryState({ feedback, kind }: { feedback: PlanFeedbackResponse; kind: PlanKind }) {
+function DeliveryState({
+  feedback,
+  kind,
+  latestSession,
+}: {
+  feedback: PlanFeedbackResponse;
+  kind: PlanKind;
+  latestSession: PlanSessionResponse | null | undefined;
+}) {
   const t = useTranslations("plans.feedbackList");
+  const tPlans = useTranslations("plans");
   const tTime = useTranslations("time");
   if (kind === "AGENT") {
     return feedback.decision === "COMMENT" ? null : (
@@ -80,7 +86,16 @@ function DeliveryState({ feedback, kind }: { feedback: PlanFeedbackResponse; kin
   return (
     <span className="text-muted-foreground text-xs">
       {sessionId
-        ? t.rich("deliveredTo", { time, session: () => <SessionLink sessionId={sessionId} /> })
+        ? t.rich("deliveredTo", {
+            time,
+            session: () => (
+              <SessionLink
+                sessionId={sessionId}
+                title={sessionTitleOf(tPlans, sessionId, latestSession)}
+                startedAt={null}
+              />
+            ),
+          })
         : t("deliveredToSession", { time })}
     </span>
   );
@@ -129,6 +144,8 @@ export type PlanFeedbackListProps = {
   /** The version on screen; feedback given on another is marked with its version. */
   shownVersion: number;
   userId: string;
+  /** The session of the latest version, whose title names a delivery to it. */
+  latestSession?: PlanSessionResponse | null;
 };
 
 /** Every feedback of the plan, newest first, with its delivery and the reviewer's own withdraw. */
@@ -138,6 +155,7 @@ export function PlanFeedbackList({
   feedback,
   shownVersion,
   userId,
+  latestSession = null,
 }: PlanFeedbackListProps) {
   const t = useTranslations("plans");
   const tTime = useTranslations("time");
@@ -149,7 +167,7 @@ export function PlanFeedbackList({
       {[...feedback].reverse().map((item: PlanFeedbackResponse) => (
         <li key={item.id} className="flex flex-col gap-1.5 rounded-md border p-3">
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-medium">{referenceName(item.reviewer)}</span>
+            <UserLink userId={item.reviewer.id} name={item.reviewer.name} className="font-medium" />
             <span>{t(`feedbackList.decision.${item.decision}`)}</span>
             {item.versionNumber !== shownVersion && (
               <Badge variant="muted">
@@ -176,7 +194,7 @@ export function PlanFeedbackList({
           {item.comment && (
             <p className="text-sm break-words whitespace-pre-wrap">{item.comment}</p>
           )}
-          <DeliveryState feedback={item} kind={kind} />
+          <DeliveryState feedback={item} kind={kind} latestSession={latestSession} />
         </li>
       ))}
     </ol>
@@ -366,19 +384,25 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
           <div className="mt-2 flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary">{t(`kind.${plan.kind}`)}</Badge>
-              <Badge variant={REVIEW_VARIANTS[plan.reviewState]}>
-                {t(`reviewState.${plan.reviewState}`)}
-              </Badge>
+              <PlanReviewBadge state={plan.reviewState} />
             </div>
             {plan.path && (
               <code className="text-muted-foreground font-mono text-sm break-all">{plan.path}</code>
             )}
             <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3 lg:grid-cols-6">
-              <Meta label={t("fields.repository")}>{referenceName(plan.repository)}</Meta>
+              <Meta label={t("fields.repository")}>
+                <RepositoryLink repositoryId={plan.repository.id} name={plan.repository.name} />
+              </Meta>
               <Meta label={t("fields.pack")}>
                 <PlanPack pack={plan.pack} spec={plan.kind === "SPEC"} />
               </Meta>
-              <Meta label={t("fields.user")}>{referenceName(plan.user)}</Meta>
+              <Meta label={t("fields.user")}>
+                <UserLink
+                  userId={plan.user.id}
+                  name={plan.user.name}
+                  agent={plan.kind === "AGENT"}
+                />
+              </Meta>
               {plan.kind === "AGENT" ? (
                 <Meta label={t("fields.ticket")}>
                   <TicketCell
@@ -394,8 +418,14 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
                   <Meta label={t("fields.latestSession")}>
                     {session ? (
                       <>
-                        <SessionLink sessionId={session.sessionId} />{" "}
-                        {t(session.ended ? "detail.sessionEnded" : "detail.sessionRunning")}
+                        <SessionLink
+                          sessionId={session.sessionId}
+                          title={session.title}
+                          startedAt={null}
+                        />{" "}
+                        <span className="text-muted-foreground">
+                          {t(session.ended ? "detail.sessionEnded" : "detail.sessionNotEnded")}
+                        </span>
                       </>
                     ) : (
                       t("detail.sessionDeleted")
@@ -425,7 +455,7 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
             >
               {[...plan.versions].reverse().map((entry: PlanVersionSummaryResponse) => (
                 <option key={entry.number} value={entry.number}>
-                  {versionLabel(t, tTime, entry)}
+                  {versionLabel(t, tTime, entry, plan.latestSession)}
                   {entry.number === plan.latestVersionNumber ? ` ${t("detail.latest")}` : ""}
                 </option>
               ))}
@@ -460,6 +490,7 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
           feedback={plan.feedback}
           shownVersion={version}
           userId={identity.me.id}
+          latestSession={plan.latestSession}
         />
       </section>
     </div>

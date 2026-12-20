@@ -252,12 +252,13 @@ describe("TicketRuns", () => {
   });
 
   /**
-   * Each run state shows its badge label, next to the run's kind and its agent's name.
+   * Each run state shows its badge label, next to the run's kind and its agent's name. A plan run
+   * that succeeded says it submitted a plan, so it does not read as a finished ticket.
    */
   test.each([
     ["QUEUED", "Queued"],
     ["RUNNING", "Running"],
-    ["SUCCEEDED", "Succeeded"],
+    ["SUCCEEDED", "Plan submitted"],
     ["FAILED", "Failed"],
     ["TIMED_OUT", "Timed out"],
     ["CANCELLED", "Cancelled"],
@@ -273,7 +274,7 @@ describe("TicketRuns", () => {
    * as superseded, and the plan text shows.
    */
   test.each([
-    ["OPEN", "Open"],
+    ["OPEN", "Waiting for review"],
     ["APPROVED", "Approved"],
     ["CHANGES_REQUESTED", "Changes requested"],
     [null, "Superseded"],
@@ -429,15 +430,17 @@ describe("TicketRuns", () => {
   });
 
   /**
-   * A running run whose session waits for a person shows the "Waiting for you" badge; a running run
-   * that does not wait shows none.
+   * A running run whose session waits for a person shows the "Waiting for input" badge, not
+   * "Waiting for you", because the reader is not who it waits for; a running run that does not
+   * wait shows none.
    */
   test("marks a running run whose session waits for a person as a waiting session is marked", () => {
     const html = render({
       runs: [run({ state: "RUNNING", kayaSessionId: "session-1", waiting: true })],
     });
-    expect(html).toContain("Waiting for you");
-    expect(render({ runs: [run({ state: "RUNNING" })] })).not.toContain("Waiting for you");
+    expect(html).toContain("Waiting for input");
+    expect(html).not.toContain("Waiting for you");
+    expect(render({ runs: [run({ state: "RUNNING" })] })).not.toContain("Waiting for input");
   });
 
   /**
@@ -512,21 +515,20 @@ describe("TicketRuns", () => {
   });
 
   /**
-   * A run whose agent name is null or missing names its agent by the first eight characters of the
-   * agent's id.
+   * A run whose agent name is null or missing names its agent as unknown, never by its id, and
+   * still links to that agent's runs.
    */
   test.each([
     ["null", null],
     ["missing", undefined],
-  ] as const)(
-    "shows a short form of the agent's id when the run's agent name is %s",
-    (_name, agentName) => {
-      const html = render({
-        runs: [run({ agentUserId: "9f8e7d6c-0000-4000-8000-000000000003", agentName })],
-      });
-      expect(html).toContain(">Agent 9f8e7d6c<");
-    }
-  );
+  ] as const)("names an unknown agent when the run's agent name is %s", (_name, agentName) => {
+    const html = render({
+      runs: [run({ agentUserId: "9f8e7d6c-0000-4000-8000-000000000003", agentName })],
+    });
+    expect(html).toContain(">Unknown user<");
+    expect(html).toContain('href="/runs?agentUserId=9f8e7d6c-0000-4000-8000-000000000003"');
+    expect(html).not.toContain(">Agent 9f8e7d6c<");
+  });
 
   /**
    * Without an agent the reader may start, Start shows no picker and no button, says who may start
@@ -583,11 +585,13 @@ describe("TicketRuns", () => {
   });
 
   /**
-   * An open run offers Cancel; a failed newest run offers Retry and shows its failure reason
-   * escaped, as text.
+   * An open run offers Cancel, which asks before it stops the agent; a failed newest run offers
+   * Retry and shows its failure reason escaped, as text.
    */
   test("offers Cancel on an open run and Retry on the newest failed run", () => {
-    expect(render({ runs: [run({ state: "RUNNING" })] })).toContain(">Cancel run<");
+    const open = render({ runs: [run({ state: "RUNNING" })] });
+    expect(open).toContain(">Cancel run<");
+    expect(section(open, "agent-runs-title")).toContain('aria-haspopup="dialog"');
     const failed = render({ runs: [run({ state: "FAILED", failureReason: "Tests <failed>" })] });
     expect(failed).toContain(">Retry<");
     expect(failed).toContain("Tests &lt;failed&gt;");
@@ -630,7 +634,8 @@ describe("TicketRuns", () => {
    */
   test("shows the pull request's state and CI, and the way to review only while it is open", () => {
     const open = render({ pullRequest: pullRequest() });
-    expect(open).toContain("acme/api #7");
+    expect(open).toContain(">acme/api</a> #7");
+    expect(open).toContain('href="https://github.com/acme/api"');
     expect(open).toContain(">Open<");
     expect(open).toContain(">CI passed<");
     expect(open).toContain('href="https://github.com/acme/api/pull/7"');
@@ -700,10 +705,64 @@ describe("TicketRuns", () => {
   });
 
   /**
-   * The pull request section counts the fix pushes against their limit.
+   * The pull request section counts the pushes against their limit and says what the limit does.
    */
-  test("shows the fix pushes of the pull request against their limit", () => {
+  test("shows the pushes of the pull request against their limit", () => {
     const html = render({ pullRequest: pullRequest({ fixRunsUsed: 3 }) });
-    expect(html).toContain("Fix pushes: 3 of 10.");
+    expect(html).toContain(
+      "Pushes: 3 of 10 allowed. At 10, the ticket goes back to TODO for a person."
+    );
+  });
+
+  /**
+   * A reader who may not decide on the plan is offered to view the waiting version, not to review it.
+   */
+  test("offers to view, not review, the waiting version to a reader who may not decide", () => {
+    const html = render({ plans: [plan(2, "OPEN")], callerCanDecide: false });
+    expect(html).toContain("View plan v2");
+    expect(html).not.toContain("Review plan v2");
+  });
+
+  /**
+   * The flow status at the top names the current step and says in one sentence why the ticket
+   * waits; a stopped run shows its failure reason in words, with the raw code kept on hover.
+   */
+  test("says where the ticket stands and why it waits", () => {
+    const review = section(render({ plans: [plan(2, "OPEN")], runs: [run()] }), "agent-flow-title");
+    expect(review).toContain(">Waiting<");
+    expect(review).toContain('aria-current="step"');
+    expect(review).toContain("Waiting for the review of plan v2.");
+
+    const failed = section(
+      render({
+        runs: [run({ kind: "BUILD", state: "FAILED", failureReason: "DEADLINE_PASSED" })],
+      }),
+      "agent-flow-title"
+    );
+    expect(failed).toContain(">Stopped<");
+    expect(failed).toContain("The build run failed, so the work stopped.");
+    expect(failed).toContain("The run did not finish before its deadline.");
+    expect(failed).toContain('title="DEADLINE_PASSED"');
+    expect(failed).toContain("Use Retry on the newest run below to run it again.");
+
+    const merged = section(
+      render({ runs: [run({ kind: "BUILD" })], pullRequest: pullRequest({ state: "MERGED" }) }),
+      "agent-flow-title"
+    );
+    expect(merged).toContain(">Done<");
+    expect(merged).toContain("Pull request #7 is merged.");
+    expect(merged).not.toContain('aria-current="step"');
+  });
+
+  /**
+   * A build run names the plan version it works from and links to that version's card on the page.
+   */
+  test("links a build run to the plan version it works from", () => {
+    const html = render({
+      plans: [plan(1, null), plan(2, "APPROVED")],
+      runs: [run({ kind: "BUILD", planId: "version-2" })],
+    });
+    expect(section(html, "agent-runs-title")).toContain('href="#plan-version-2"');
+    expect(html).toContain('id="plan-version-2"');
   });
 });

@@ -55,11 +55,11 @@ describe("LessonDecisionButtons", () => {
     expect(html).not.toContain("Retire");
   });
 
-  /** Approving an approved lesson again says its count restarts; retiring it asks why. */
-  test("an approved lesson: Approve again restarts the count, Retire asks why", () => {
+  /** Resetting an approved lesson says its repeat count restarts; retiring it asks why. */
+  test("an approved lesson: Reset repeat count restarts the count, Retire asks why", () => {
     const html = markup(<LessonDecisionButtons lessonId="l-1" status="APPROVED" />);
-    expect(html).toContain("<h2>Approve this lesson again</h2>");
-    expect(html).toContain("recurrence count starts again from zero");
+    expect(html).toContain("<h2>Reset the repeat count</h2>");
+    expect(html).toContain("repeat count starts again from zero");
     expect(html).toContain("<h2>Retire this lesson</h2>");
     expect(html).toContain("Why it is retired");
     expect(html).not.toContain("Reject");

@@ -7,6 +7,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,7 +28,9 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
@@ -39,6 +42,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
+import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -52,6 +56,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.AT;
 import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunSweepServiceLogConstant.APPROVED_BUILD_FAILED;
+import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunSweepServiceLogConstant.REVIEW_ASK_FAILED;
+import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.openPullRequest;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -105,6 +111,8 @@ class AgentRunSweepServiceImplUnitTest {
     private AgentPlanVersionRepository agentPlanVersionRepository;
     @Mock
     private AgentRunService agentRunService;
+    @Mock
+    private AgentReviewService agentReviewService;
 
     private AgentPullRequestProperties properties;
     private AgentRunSweepServiceImpl service;
@@ -116,7 +124,7 @@ class AgentRunSweepServiceImplUnitTest {
         service = new AgentRunSweepServiceImpl(agentRunRepository, agentTicketReader, agentPullRequestRepository, agentPullRequestService,
                 properties, agentRunTicketReporter, agentTicketLock, githubClient, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService, fileScopeOverlap,
-                agentPlanVersionRepository, agentRunService);
+                agentPlanVersionRepository, agentRunService, agentReviewService);
     }
 
     @Nested
@@ -416,6 +424,73 @@ class AgentRunSweepServiceImplUnitTest {
         private void approvedWithoutBuild(AgentPlanVersion... plans) {
             when(agentPlanVersionRepository.findApprovedWithoutBuild(PlanReviewState.APPROVED, AgentRunKind.BUILD,
                     AgentRunConstant.OPEN_STATES)).thenReturn(List.of(plans));
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking the reviewer agent for the reviews agent pull requests still wait for")
+    class AskForMissingReviews {
+
+        /** Each open pull request of an organization with GitHub is handed on, and only the asks made are counted. */
+        @Test
+        @DisplayName("Each open pull request with GitHub is asked for, and only the asks made count")
+        void openPullRequests_asksForEachAndCountsTheAsksMade() {
+            // Arrange: two open pull requests, of which only the first gets an ask.
+            AgentPullRequest asked = openPullRequest(ORGANIZATION_ID, TICKET_ID, UUID.randomUUID());
+            AgentPullRequest notDue = openPullRequest(ORGANIZATION_ID, TICKET_ID, UUID.randomUUID());
+            when(agentPullRequestRepository.findAllByStateOrderByCreatedAtAsc(AgentPullRequestState.OPEN))
+                    .thenReturn(List.of(asked, notDue));
+            when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
+            when(agentReviewService.askForMissingReview(asked)).thenReturn(true);
+            when(agentReviewService.askForMissingReview(notDue)).thenReturn(false);
+
+            // Act: the sweep asks for the missing reviews.
+            int count = service.askForMissingReviews();
+
+            // Assert: both were handed on, and one ask was counted.
+            assertEquals(1, count);
+            verify(agentReviewService).askForMissingReview(notDue);
+        }
+
+        /** An organization without the GitHub integration cannot be read, so its pull requests are skipped. */
+        @Test
+        @DisplayName("A pull request of an organization without GitHub is not asked for")
+        void githubNotEnabled_asksNothing() {
+            // Arrange: one open pull request of an organization without GitHub.
+            AgentPullRequest pullRequest = openPullRequest(ORGANIZATION_ID, TICKET_ID, UUID.randomUUID());
+            when(agentPullRequestRepository.findAllByStateOrderByCreatedAtAsc(AgentPullRequestState.OPEN))
+                    .thenReturn(List.of(pullRequest));
+            when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(false);
+
+            // Act: the sweep asks for the missing reviews.
+            int count = service.askForMissingReviews();
+
+            // Assert: nothing was asked for.
+            assertEquals(0, count);
+            verifyNoInteractions(agentReviewService);
+        }
+
+        /** A failure for one pull request is logged at error and the next one is still asked for. */
+        @Test
+        @DisplayName("A failed ask is logged at error and the other pull requests are still asked for")
+        void oneAskFails_logsItAtErrorAndAsksForTheOthers() {
+            // Arrange: two open pull requests, the first of which fails.
+            AgentPullRequest failing = openPullRequest(ORGANIZATION_ID, TICKET_ID, UUID.randomUUID());
+            AgentPullRequest asked = openPullRequest(ORGANIZATION_ID, TICKET_ID, UUID.randomUUID());
+            when(agentPullRequestRepository.findAllByStateOrderByCreatedAtAsc(AgentPullRequestState.OPEN))
+                    .thenReturn(List.of(failing, asked));
+            when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
+            IllegalStateException failure = new IllegalStateException("GitHub unavailable");
+            when(agentReviewService.askForMissingReview(failing)).thenThrow(failure);
+            when(agentReviewService.askForMissingReview(asked)).thenReturn(true);
+
+            // Act: the sweep asks for the missing reviews.
+            int count = service.askForMissingReviews();
+
+            // Assert: the second ask counted, and the failure was logged with its pull request.
+            assertEquals(1, count);
+            verify(loggingService).error(any(), eq(LogLayer.SERVICE), eq(REVIEW_ASK_FAILED), eq(failure),
+                    eq(failing.getId()));
         }
     }
 
