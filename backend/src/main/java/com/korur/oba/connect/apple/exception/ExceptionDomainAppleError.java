@@ -9,10 +9,11 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
  *
  * The not found and state codes answer the administrator's requests on the organization's one
  * connection. The API codes answer an administrator who uploaded a key or certificate Ulak cannot use, so the
- * upload can be fixed. The internal codes mark a stored or generated credential that no longer
- * reads, which only a server fault explains. The state code marks a connection that cannot push yet. The
- * upstream codes mark a call to Apple that failed, or a push Apple refused or did not take. No code names
- * the value, and the log line before each refusal names which credential was read.
+ * upload can be fixed, and a Mac whose ACME request is too large to be checked. The internal codes mark
+ * a stored or generated credential that no longer reads, which only a server fault explains. The state code
+ * marks a connection that cannot push yet. The upstream codes mark a call to Apple that failed, or a push
+ * Apple refused or did not take. No code names the value, and the log line before each refusal names which
+ * credential was read.
  */
 public enum ExceptionDomainAppleError implements ExceptionDomainError {
 
@@ -68,6 +69,8 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     API_APPLE_APNS_TOPIC_MISSING("APL_API_007",
             "The certificate is not an MDM push certificate: its subject has no com.apple.mgmt. topic.",
             ExceptionCategory.API),
+    API_APPLE_ACME_BODY_TOO_LARGE("APL_API_008",
+            "The ACME request body is larger than the limit.", ExceptionCategory.API),
 
     // ── State (APL_STA) ─────────────────────────────────────────────────────
     STA_APPLE_APNS_CERTIFICATE_MISSING("APL_STA_005",
