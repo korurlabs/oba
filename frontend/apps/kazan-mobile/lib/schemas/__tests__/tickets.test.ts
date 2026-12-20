@@ -49,6 +49,7 @@ describe("subTicketSchema", () => {
         { ...SUB_TICKET, id: "t-3", key: "KZN-3", sprint: null },
       ],
       sprint: { id: "s-1", name: "Sprint 14" },
+      version: 0,
     });
     expect(detail.subTickets?.map((sub) => sub.sprint?.name ?? null)).toEqual(["Sprint 15", null]);
   });
@@ -87,6 +88,14 @@ const INCIDENT_DETAIL = {
   labels: [],
   sprint: { id: "s-1", name: "Sprint 14", status: "ACTIVE" },
   backlog: null,
+  playbookId: null,
+  playbookKey: null,
+  playbookTitle: null,
+  control: null,
+  vulnerability: null,
+  drill: null,
+  hasAgentRuns: false,
+  version: 4,
 };
 
 describe("ticketDetailSchema incident texts", () => {
@@ -105,6 +114,29 @@ describe("ticketDetailSchema incident texts", () => {
     });
     expect(detail.rca).toBe("The token cache expired under load.");
     expect(detail.lessonsLearned).toBe("Alert on cache misses.");
+  });
+});
+
+describe("ticketDetailSchema full update fields", () => {
+  it("reads the version and the linked ids a full update sends back", () => {
+    const detail = ticketDetailSchema.parse({
+      ...INCIDENT_DETAIL,
+      playbookId: "pb-1",
+      control: { id: "c-1", key: "A.5.1", name: "Policies" },
+      vulnerability: { id: "v-1", key: "KVLN-3", title: "Old TLS" },
+      reviewers: [{ id: "r-row", userId: "u-9", email: null, firstName: null, lastName: null }],
+    });
+    expect(detail.version).toBe(4);
+    expect(detail.playbookId).toBe("pb-1");
+    expect(detail.control?.id).toBe("c-1");
+    expect(detail.vulnerability?.id).toBe("v-1");
+    expect(detail.reviewers?.[0]?.userId).toBe("u-9");
+  });
+
+  it("refuses a detail without a version, which no full update can be built from", () => {
+    const withoutVersion: Record<string, unknown> = { ...INCIDENT_DETAIL };
+    delete withoutVersion.version;
+    expect(ticketDetailSchema.safeParse(withoutVersion).success).toBe(false);
   });
 });
 

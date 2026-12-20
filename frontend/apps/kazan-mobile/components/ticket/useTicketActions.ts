@@ -325,7 +325,7 @@ export function useTicketActions({
           }),
         () =>
           write({
-            body: { clearMilestone: true },
+            body: { milestoneId: null },
             optimistic: (detail) => ({ ...detail, milestone: null }),
           })
       );

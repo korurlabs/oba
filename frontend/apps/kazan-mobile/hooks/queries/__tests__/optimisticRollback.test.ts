@@ -131,12 +131,32 @@ let failWith: number | null = null;
 let gate: Promise<void> | null = null;
 let announced: string[] = [];
 let toasts: (string | null)[] = [];
+let requests: { method: string; url: string; data: unknown }[] = [];
+
+/** The detail a ticket read or write answers with, as `TicketDetailResponse` holds it. */
+function detailAnswer(ticketId: string, status: string): unknown {
+  return {
+    id: ticketId,
+    createdAt: "2026-11-01T09:00:00Z",
+    updatedAt: "2026-11-01T09:00:00Z",
+    title: "Ticket",
+    key: "KZN-1",
+    type: "INCIDENT",
+    status,
+    priority: "P2",
+    missionRank: "M",
+    dueDate: null,
+    board: { id: BOARD, name: "Board", slug: "board" },
+    version: 1,
+  };
+}
 
 beforeEach(() => {
   failWith = null;
   gate = null;
   announced = [];
   toasts = [];
+  requests = [];
   api.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
     const respond = (status: number, data: unknown): AxiosResponse => ({
       config,
@@ -144,6 +164,11 @@ beforeEach(() => {
       statusText: String(status),
       headers: {},
       data,
+    });
+    requests.push({
+      method: config.method ?? "",
+      url: config.url ?? "",
+      data: typeof config.data === "string" ? JSON.parse(config.data) : config.data,
     });
     if (gate) await gate;
     if (failWith !== null) {
@@ -154,6 +179,12 @@ beforeEach(() => {
         {},
         respond(failWith, { error: { code: "TKT_VAL_002", message: "Not allowed" } })
       );
+    }
+    const url: string = config.url ?? "";
+    const ticketRead: RegExpMatchArray | null = url.match(/\/tickets\/([^/]+)(\/status)?$/);
+    if (ticketRead) {
+      const status: string = config.method === "get" ? "IN_REVIEW" : "DONE";
+      return respond(200, { success: true, data: detailAnswer(ticketRead[1]!, status) });
     }
     return respond(200, { success: true, data: [] });
   };
@@ -207,6 +238,49 @@ describe("a refused board move", () => {
     });
     const after = client.getQueryData<BoardTicket[]>(key)!;
     expect(after.find((row) => row.id === "a")?.status).toBe("DONE");
+  });
+
+  it("sends an incident set to Done as the full update of the ticket it reads first", async () => {
+    const { client, before } = seeded();
+    const move = renderHook(client, () => useTicketMove(BOARD));
+    await move.mutateAsync({
+      kind: "status",
+      ticket: before[0]!,
+      boardId: BOARD,
+      target: { status: "DONE", beforeId: null } as never,
+      incidentClose: { rca: "Expired token cache.", lessonsLearned: "Alert on misses." },
+    });
+    expect(requests.map((request) => `${request.method} ${request.url}`)).toEqual([
+      `get /kazan/boards/${BOARD}/tickets/a`,
+      `put /kazan/boards/${BOARD}/tickets/a`,
+    ]);
+    expect(requests[1]!.data).toMatchObject({
+      title: "Ticket",
+      type: "INCIDENT",
+      status: "DONE",
+      rca: "Expired token cache.",
+      lessonsLearned: "Alert on misses.",
+      assigneeIds: [],
+      version: 1,
+    });
+  });
+
+  it("sends a status drop to the status route alone, without a version", async () => {
+    const { client, before } = seeded();
+    const move = renderHook(client, () => useTicketMove(BOARD));
+    await move.mutateAsync({
+      kind: "status",
+      ticket: before[0]!,
+      boardId: BOARD,
+      target: { status: "IN_REVIEW", beforeId: null } as never,
+    });
+    expect(requests).toEqual([
+      {
+        method: "put",
+        url: `/kazan/boards/${BOARD}/tickets/a/status`,
+        data: { status: "IN_REVIEW" },
+      },
+    ]);
   });
 
   it("leaves the failure to the caller's toast instead of announcing it twice", async () => {

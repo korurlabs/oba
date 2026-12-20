@@ -108,12 +108,36 @@ export const subTicketSchema = z.object({
   sprint: ticketSprintSchema.nullable().optional(),
 });
 
+/** The id of a linked record (`ComplianceRequirementControlResponse`, `VulnerabilitySummaryResponse`). */
+const linkedRecordSchema = z.object({ id: z.string() });
+
+/**
+ * The fields of `TicketDrillResponse` a full update sends back: the stored
+ * drill details of a DRILL ticket, which the API requires on every update.
+ */
+export const ticketDrillSchema = z.object({
+  type: z.string(),
+  runbookId: z.string().nullable().optional(),
+  playbookId: z.string().nullable().optional(),
+  intervalMonths: z.number().nullable().optional(),
+  hypothesis: z.string().nullable().optional(),
+  scope: z.string().nullable().optional(),
+  allowedFaults: z.string().nullable().optional(),
+  abortConditions: z.string().nullable().optional(),
+  rollback: z.string().nullable().optional(),
+});
+
+export type TicketDrill = z.infer<typeof ticketDrillSchema>;
+
 /**
  * `TicketDetailResponse` of `GET /kazan/boards/{boardId}/tickets/{ticketId}`.
  * `dueDate`, `createdAt` and `updatedAt` are instants. Exactly one of `sprint`
  * and `backlog` is set. `description` is Markdown, as the web editor writes it.
  * `rca` and `lessonsLearned` are the root cause analysis and lessons learned
  * an incident needs before it can be set to Done; null until written.
+ * `version` goes back with a full update, which the API refuses with 409
+ * when the ticket changed since it was read. `control` and `vulnerability`
+ * are read only for their ids, which a full update sends back.
  */
 export const ticketDetailSchema = z.object({
   id: z.string(),
@@ -140,6 +164,14 @@ export const ticketDetailSchema = z.object({
   labels: z.array(ticketOptionSchema).nullable().optional(),
   sprint: ticketSprintSchema.nullable().optional(),
   backlog: z.object({ id: z.string() }).nullable().optional(),
+  percentage: z.number().nullable().optional(),
+  weight: z.number().nullable().optional(),
+  playbookId: z.string().nullable().optional(),
+  reviewers: z.array(ticketPersonSchema).nullable().optional(),
+  control: linkedRecordSchema.nullable().optional(),
+  vulnerability: linkedRecordSchema.nullable().optional(),
+  drill: ticketDrillSchema.nullable().optional(),
+  version: z.number(),
 });
 
 export type TicketDetail = z.infer<typeof ticketDetailSchema>;
@@ -171,6 +203,13 @@ export const TICKET_BACKLOG_STATUS_CODE = "KAZ_VAL_062";
  * blank fields (`rca`, `lessonsLearned`).
  */
 export const INCIDENT_CLOSE_REQUIRES_RCA_CODE = "KAZ_VAL_063";
+
+/**
+ * The 409 for a full update whose `version` is no longer the stored one:
+ * someone changed the ticket since it was read, so the write is refused
+ * instead of overwriting that change.
+ */
+export const TICKET_VERSION_OUTDATED_CODE = "KAZ_STA_043";
 
 /** The longest comment the API accepts (`CommentCreateRequest.content`). */
 export const COMMENT_CONTENT_MAX = 10_000;

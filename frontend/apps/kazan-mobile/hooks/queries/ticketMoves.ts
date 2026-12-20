@@ -16,7 +16,7 @@ import {
 import type { IncidentCloseValues } from "@/components/ticket/incidentCloseModel";
 import { toast } from "@/components/ui/toast";
 import type { TicketTarget } from "@/hooks/queries/bulkResult";
-import type { TicketUpdateBody } from "@/hooks/queries/ticketActions";
+import { putTicketChanges, type TicketUpdateBody } from "@/hooks/queries/ticketActions";
 import { boardTicketKeys } from "@/hooks/queries/boards";
 import { invalidateTicketViews, ticketKeys } from "@/hooks/queries/tickets";
 import { translate } from "@/i18n";
@@ -77,15 +77,25 @@ function listParams(key: QueryKey): Record<string, string> {
   return params && typeof params === "object" ? (params as Record<string, string>) : {};
 }
 
+/**
+ * Sets a ticket's status: alone through the status route, or, for an
+ * incident set to Done, as a full update with the root cause analysis and
+ * lessons learned the API requires with it.
+ */
+async function sendStatus(
+  boardId: string,
+  ticketId: string,
+  status: string,
+  incidentClose: IncidentCloseValues | undefined
+): Promise<void> {
+  await putTicketChanges({ boardId, ticketId }, { status, ...incidentClose });
+}
+
 async function sendMove(move: TicketMove): Promise<void> {
   const { ticket, boardId } = move;
   if (move.kind === "status") {
     if (move.target.status !== ticket.status) {
-      await api.put(
-        API_ROUTES.tickets.byId(boardId, ticket.id),
-        { status: move.target.status, ...move.incidentClose },
-        { _silentErrors: true }
-      );
+      await sendStatus(boardId, ticket.id, move.target.status, move.incidentClose);
     }
     if (move.order !== undefined) {
       await api.put(
@@ -103,17 +113,13 @@ async function sendMove(move: TicketMove): Promise<void> {
   );
   const moved: TicketDetail = readData(ticketDetailSchema, response.data);
   if (move.status && moved.status !== move.status) {
-    await api.put(
-      API_ROUTES.tickets.byId(boardId, ticket.id),
-      { status: move.status, ...move.incidentClose },
-      { _silentErrors: true }
-    );
+    await sendStatus(boardId, ticket.id, move.status, move.incidentClose);
   }
 }
 
 /**
  * Moves tickets on the board view of `viewBoardId`: a status move
- * (`PUT .../{ticketId}` with the status, then `PUT .../{ticketId}/order`) or
+ * (`PUT .../{ticketId}/status`, then `PUT .../{ticketId}/order`) or
  * a placement move between a sprint and the backlog (`POST .../{ticketId}/move`
  * with the order of the slot). Every cached ticket list of the board shows the
  * move at once and goes back to what it was when the API refuses it.
@@ -193,7 +199,9 @@ export interface BoardTicketUpdate {
 }
 
 /**
- * `PUT .../tickets/{ticketId}` from the board view of `viewBoardId`. Every
+ * A field change from the board view of `viewBoardId`: the ticket is read
+ * and its full update sent (`putTicketChanges`), as the card holds too few
+ * fields to send one. Every
  * cached ticket list of that view shows the change at once and goes back to
  * what it was when the API refuses it; a child board's ticket is cached under
  * the view's board, so the view's key is the one patched. Silent: the caller
@@ -205,9 +213,7 @@ export function useUpdateBoardTicket(viewBoardId: string) {
   const boardKey: QueryKey = boardTicketKeys.board(orgId ?? "", viewBoardId);
   return useMutation<void, Error, BoardTicketUpdate, { snapshot: Snapshot }>({
     mutationFn: async ({ target, body }) => {
-      await api.put(API_ROUTES.tickets.byId(target.boardId, target.ticketId), body, {
-        _silentErrors: true,
-      });
+      await putTicketChanges(target, body);
     },
     onMutate: async ({ target, optimistic }) => {
       await queryClient.cancelQueries({ queryKey: boardKey });

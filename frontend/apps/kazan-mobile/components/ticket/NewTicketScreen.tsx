@@ -88,7 +88,7 @@ import {
   ticketAttachmentExists,
   uploadTicketAttachments,
 } from "@/hooks/queries/attachments";
-import type { TicketUpdateBody } from "@/hooks/queries/ticketActions";
+import { putTicketUpdate } from "@/hooks/queries/ticketActions";
 import {
   useBacklog,
   useBoardLabels,
@@ -106,15 +106,13 @@ import { useOnlineWriteGuard } from "@/hooks/useOnlineWriteGuard";
 import { useOrganizationRole } from "@/hooks/useOrganizationRole";
 import { useRecentBoards } from "@/hooks/useRecentBoards";
 import { useTranslation, type TranslationKey } from "@/i18n";
-import { api, readData, toApiError, type ApiError } from "@/lib/api";
-import { API_ROUTES } from "@/lib/apiRoutes";
+import { toApiError, type ApiError } from "@/lib/api";
 import { useActiveOrganizationId } from "@/lib/organizationStore";
 import type { BoardOption, Milestone, Sprint } from "@/lib/schemas/boards";
 import type { ChatAttachmentResponse, ChatLocalFile } from "@/lib/schemas/chat";
 import {
   TICKET_DESCRIPTION_MAX,
   TICKET_TITLE_MAX,
-  ticketDetailSchema,
   type PendingImage,
   type TicketDetail,
 } from "@/lib/schemas/tickets";
@@ -158,9 +156,9 @@ function storedImage(attachments: readonly ChatAttachmentResponse[]): UploadedIm
 }
 
 /**
- * `PUT /kazan/boards/{boardId}/tickets/{ticketId}` with only the
- * description, for the ticket Create has just made, once its images carry
- * their links. Sent with `_silentErrors`: Create reports the outcome in its
+ * `PUT /kazan/boards/{boardId}/tickets/{ticketId}` for the ticket Create
+ * has just made, once its images carry their links: the full update of the
+ * created ticket with the new description and the version Create returned. Sent with `_silentErrors`: Create reports the outcome in its
  * one result toast. The answer replaces the cached ticket, so the ticket
  * screen that opens next shows the images and never the temporary tags.
  */
@@ -168,13 +166,8 @@ function useSaveCreatedDescription() {
   const queryClient = useQueryClient();
   const orgId: string | null = useActiveOrganizationId();
   return useMutation<TicketDetail, Error, { ticket: TicketDetail; description: string }>({
-    mutationFn: async ({ ticket, description }) => {
-      const body: TicketUpdateBody = { description };
-      const response = await api.put(API_ROUTES.tickets.byId(ticket.board.id, ticket.id), body, {
-        _silentErrors: true,
-      });
-      return readData(ticketDetailSchema, response.data);
-    },
+    mutationFn: ({ ticket, description }) =>
+      putTicketUpdate({ boardId: ticket.board.id, ticketId: ticket.id }, ticket, { description }),
     onSuccess: (saved) => {
       if (orgId) {
         queryClient.setQueryData<TicketDetail>(
