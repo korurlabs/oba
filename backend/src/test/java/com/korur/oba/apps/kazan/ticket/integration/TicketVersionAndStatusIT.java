@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * The version of a ticket and its status endpoint, through the real application and database: a full update
  * that names an outdated version is refused with 409 KAZ_STA_043 and stores nothing, the answers of a status
- * change, a full update and an order change carry the version raised by their own write, a move to DONE
+ * change, a full update, a move and an order change carry the version raised by their own write, a move to DONE
  * publishes the done event, a GUEST is refused on the status endpoint and a MEMBER of the board may change a
  * status.
  */
@@ -109,6 +109,25 @@ class TicketVersionAndStatusIT extends AbstractTenantIT {
         answer.andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"))
                 .andExpect(jsonPath("$.data.version").value(readVersion + 1));
+        assertThat(versionOf(readTicket(ticketId))).isEqualTo(readVersion + 1);
+    }
+
+    @Test
+    @DisplayName("A move to another sprint answers the version plus one, so the client can save from the answer")
+    void moveTicket_toOtherSprint_answersTheReadVersionPlusOne() throws Exception {
+        // Arrange
+        String ticketId = createTicket("Original");
+        long readVersion = versionOf(readTicket(ticketId));
+        String otherSprintId = read(mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/sprints"),
+                        owner.jwt(), "{\"name\":\"Next sprint\"}"))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act
+        ResultActions answer = mockMvc.perform(in(tenant, post(boardTickets(ticketId) + "/move"), owner.jwt(),
+                "{\"sprintId\":\"" + otherSprintId + "\"}"));
+
+        // Assert
+        answer.andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(readVersion + 1));
         assertThat(versionOf(readTicket(ticketId))).isEqualTo(readVersion + 1);
     }
 

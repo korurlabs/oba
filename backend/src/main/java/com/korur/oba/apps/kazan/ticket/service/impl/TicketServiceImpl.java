@@ -729,6 +729,10 @@ public class TicketServiceImpl implements TicketService {
             ticket = ticketValidator.ensureTicketExists(boardId, ticketId);
         }
 
+        // A move raises the version, which Hibernate sets only when it flushes, so the answer carries the version
+        // the client sends on its next save.
+        ticketRepository.flush();
+
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_MOVED, ticketId, ticket.getId());
 
