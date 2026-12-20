@@ -56,7 +56,7 @@ import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @Service
 @RequiredArgsConstructor
@@ -159,6 +159,9 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
                 message.messageType());
         // Keep the enrollment as it was, for the audit row of the promotion.
         Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(enrollment);
+        // A renewal keeps the Mac's escrowed bootstrap token, which no TokenUpdate carries; the push values
+        // copied with it are overwritten by this TokenUpdate below.
+        copyValuesOfRenewedEnrollment(enrollment, enrollmentToEnd);
         // End the older enrollment first, because the database allows one ACTIVE enrollment per device.
         endEnrollmentBeforePromotion(enrollment, enrollmentToEnd, now);
         // Its open commands follow the promoted enrollment as renewal or re-enrollment requires.
@@ -206,7 +209,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         // Keep the enrollment as it was, for the audit row of the promotion.
         Map<String, Object> promotionOldValues = deviceEnrollmentMapper.toAuditValues(enrollment);
         // A renewal promoted without a TokenUpdate takes the push values of the enrollment it renews.
-        copyPushValuesOfRenewedEnrollment(enrollment, enrollmentToEnd);
+        copyValuesOfRenewedEnrollment(enrollment, enrollmentToEnd);
         // End the renewed enrollment first, because the database allows one ACTIVE enrollment per device.
         endEnrollmentBeforePromotion(enrollment, enrollmentToEnd, now);
         // The renewal takes over every open command of the renewed enrollment.
@@ -259,13 +262,13 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     }
 
     /**
-     * Gives a renewal promoted by a message other than TokenUpdate the push values of the enrollment it
-     * renews, so the Mac stays reachable before it sends its next TokenUpdate.
+     * Gives a promoted renewal the push values and the bootstrap token of the enrollment it renews, so the
+     * Mac stays reachable before its next TokenUpdate and keeps the token it escrowed once.
      */
-    private void copyPushValuesOfRenewedEnrollment(DeviceEnrollment enrollment,
+    private void copyValuesOfRenewedEnrollment(DeviceEnrollment enrollment,
             Optional<DeviceEnrollment> enrollmentToEnd) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
-                "copyPushValuesOfRenewedEnrollment", enrollment.getId());
+                "copyValuesOfRenewedEnrollment", enrollment.getId());
         // Only a renewal that ends an ACTIVE enrollment takes over its push values.
         if (enrollmentToEnd.isPresent() && enrollment.getRenewsEnrollmentId() != null) {
             DeviceEnrollment renewed = enrollmentToEnd.get();
@@ -275,7 +278,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
             enrollment.setBootstrapTokenEncrypted(renewed.getBootstrapTokenEncrypted());
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
-                "copyPushValuesOfRenewedEnrollment", enrollment.getId());
+                "copyValuesOfRenewedEnrollment", enrollment.getId());
     }
 
     /**
@@ -294,10 +297,15 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
             if (enrollment.getRenewsEnrollmentId() != null) {
                 reason = DeviceDeactivationReason.RENEWED;
             }
+            Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(ended);
             ended.setStatus(DeviceEnrollmentStatus.INACTIVE);
             ended.setDeactivationReason(reason);
             ended.setDeactivatedAt(now);
             deviceEnrollmentRepository.saveAndFlush(ended);
+            // The audit trail shows when and why the older identity of the Mac stopped working.
+            auditService.logInCurrentTransaction(auditLogMapper.toRequest(ended.getOrganizationId(), null,
+                    DeviceCheckInConstant.AUDIT_ACTION_ENDED, DeviceCheckInConstant.AUDIT_ENTITY_TYPE, ended.getId(),
+                    oldValues, deviceEnrollmentMapper.toAuditValues(ended)));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
                 "endEnrollmentBeforePromotion", enrollment.getId());
@@ -359,9 +367,14 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
                 "voidUnpromotedEnrollments", unpromoted.size());
         // Void each unpromoted enrollment of the Mac.
         for (DeviceEnrollment voided : unpromoted) {
+            Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(voided);
             voided.setStatus(DeviceEnrollmentStatus.INACTIVE);
             voided.setDeactivationReason(DeviceDeactivationReason.VOIDED);
             voided.setDeactivatedAt(now);
+            // The audit trail shows that the identity was ended by the check-out, never used.
+            auditService.logInCurrentTransaction(auditLogMapper.toRequest(voided.getOrganizationId(), null,
+                    DeviceCheckInConstant.AUDIT_ACTION_VOIDED, DeviceCheckInConstant.AUDIT_ENTITY_TYPE,
+                    voided.getId(), oldValues, deviceEnrollmentMapper.toAuditValues(voided)));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
                 "voidUnpromotedEnrollments", unpromoted.size());

@@ -250,6 +250,9 @@ class DeviceCheckInServiceImplUnitTest {
             verify(auditLogMapper).toRequest(eq(ORGANIZATION_ID), eq(null),
                     eq(DeviceCheckInConstant.AUDIT_ACTION_ACTIVATED), eq(DeviceCheckInConstant.AUDIT_ENTITY_TYPE),
                     eq(authenticated.getId()), any(), any());
+            verify(auditLogMapper).toRequest(eq(ORGANIZATION_ID), eq(null),
+                    eq(DeviceCheckInConstant.AUDIT_ACTION_ENDED), eq(DeviceCheckInConstant.AUDIT_ENTITY_TYPE),
+                    eq(older.getId()), any(), any());
         }
 
         @Test
@@ -291,6 +294,7 @@ class DeviceCheckInServiceImplUnitTest {
             // Arrange
             DeviceEnrollment renewed = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
             renewed.setPushToken("token-of-the-renewed-enrollment");
+            renewed.setBootstrapTokenEncrypted("escrowed-by-the-mac");
             DeviceEnrollment renewal = enrollment(DeviceEnrollmentStatus.PENDING, renewed.getId());
             activeEnrollmentIs(renewed);
 
@@ -304,6 +308,10 @@ class DeviceCheckInServiceImplUnitTest {
             verify(deviceCommandRepository, never()).cancelOpenCommands(any(), anyCollection(), any(), any());
             assertEquals(DeviceEnrollmentStatus.ACTIVE, renewal.getStatus());
             assertEquals(PUSH_TOKEN, renewal.getPushToken());
+            assertEquals("escrowed-by-the-mac", renewal.getBootstrapTokenEncrypted());
+            verify(auditLogMapper).toRequest(eq(ORGANIZATION_ID), eq(null),
+                    eq(DeviceCheckInConstant.AUDIT_ACTION_ENDED), eq(DeviceCheckInConstant.AUDIT_ENTITY_TYPE),
+                    eq(renewed.getId()), any(), any());
         }
 
         @Test
@@ -399,6 +407,9 @@ class DeviceCheckInServiceImplUnitTest {
             verify(auditLogMapper).toRequest(eq(ORGANIZATION_ID), eq(null),
                     eq(DeviceCheckInConstant.AUDIT_ACTION_CHECKED_OUT), eq(DeviceCheckInConstant.AUDIT_ENTITY_TYPE),
                     eq(active.getId()), any(), any());
+            verify(auditLogMapper).toRequest(eq(ORGANIZATION_ID), eq(null),
+                    eq(DeviceCheckInConstant.AUDIT_ACTION_VOIDED), eq(DeviceCheckInConstant.AUDIT_ENTITY_TYPE),
+                    eq(unpromoted.getId()), any(), any());
             verifyNoInteractions(appleConnectionQueryService);
         }
 
