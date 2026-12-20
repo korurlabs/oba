@@ -123,7 +123,10 @@
       "queued": "Queued",
       "took": "Took {duration}",
       "runningFor": "Running for {duration}",
-      "fromPlan": "Works from <link>plan v{version}</link>"
+      "fromPlan": "Works from <link>plan v{version}</link>",
+      "cancelTitle": "Cancel the {kind, select, PLAN {plan run} BUILD {build run} FIX {run that fixes the review comments} other {run that fixes the failed checks}} of {agent}?",
+      "cancelDescription": "The agent stops working on this run, and its session ends if it started. A person can retry the run later.",
+      "keepRunning": "Keep it"
     },
     "plans": {
       "title": "Plans",
@@ -216,7 +219,8 @@
         "pullRequestClosed": "Pull request #{number} was closed without a merge.",
         "merged": "Pull request #{number} is merged. The agent's work on this ticket is done."
       }
-    }
+    },
+    "agentUnknown": "an unknown agent"
   },
   "pages": {
     "description": "The agents log of your organization: every Claude Code session, its subagents and the skills they loaded.",

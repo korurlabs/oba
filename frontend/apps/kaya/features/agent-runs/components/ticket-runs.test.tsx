@@ -585,11 +585,13 @@ describe("TicketRuns", () => {
   });
 
   /**
-   * An open run offers Cancel; a failed newest run offers Retry and shows its failure reason
-   * escaped, as text.
+   * An open run offers Cancel, which asks before it stops the agent; a failed newest run offers
+   * Retry and shows its failure reason escaped, as text.
    */
   test("offers Cancel on an open run and Retry on the newest failed run", () => {
-    expect(render({ runs: [run({ state: "RUNNING" })] })).toContain(">Cancel run<");
+    const open = render({ runs: [run({ state: "RUNNING" })] });
+    expect(open).toContain(">Cancel run<");
+    expect(section(open, "agent-runs-title")).toContain('aria-haspopup="dialog"');
     const failed = render({ runs: [run({ state: "FAILED", failureReason: "Tests <failed>" })] });
     expect(failed).toContain(">Retry<");
     expect(failed).toContain("Tests &lt;failed&gt;");

@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { RelativeTime, UserLink } from "@/components/common";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { duration } from "@/features/sessions/components/session-data";
 import { dateTimeText } from "@/lib/format-time";
 
@@ -75,7 +76,7 @@ export function AgentRunHistory({
               run={run}
               plan={runPlanVersion(run, plans)}
               now={now}
-              onCancel={isOpenRun(run) ? () => cancel.mutate(run.id) : undefined}
+              onCancel={isOpenRun(run) ? () => cancel.mutateAsync(run.id) : undefined}
               isCancelling={cancel.isPending && cancel.variables === run.id}
               onRetry={canRetry && index === 0 ? () => retry.mutate() : undefined}
               isRetrying={retry.isPending}
@@ -104,7 +105,8 @@ function AgentRunRow({
   /** The plan version the run works from; undefined for a plan run or a version not on the page. */
   plan: AgentPlanResponse | undefined;
   now: number;
-  onCancel?: () => void;
+  /** Cancels the run; a refusal keeps the confirmation open with the reason. */
+  onCancel?: () => Promise<unknown>;
   isCancelling: boolean;
   onRetry?: () => void;
   isRetrying: boolean;
@@ -164,16 +166,24 @@ function AgentRunRow({
               {t("retry")}
             </Button>
           )}
+          {/* One click would stop an agent mid-run, so Cancel asks first. */}
           {onCancel && (
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={onCancel}
-              disabled={isCancelling}
-            >
-              {t("cancel")}
-            </Button>
+            <ConfirmDialog
+              trigger={
+                <Button type="button" size="xs" variant="outline" disabled={isCancelling}>
+                  {t("cancel")}
+                </Button>
+              }
+              title={t("cancelTitle", {
+                kind: run.kind,
+                agent: run.agentName?.trim() || tRuns("agentUnknown"),
+              })}
+              description={t("cancelDescription")}
+              confirmLabel={t("cancel")}
+              cancelLabel={t("keepRunning")}
+              destructive
+              onConfirm={onCancel}
+            />
           )}
         </span>
       </div>
