@@ -71,6 +71,11 @@ public class RepositoryQueryServiceImpl implements RepositoryQueryService {
 
     @Override
     public List<Repository> getEntitiesByIds(UUID organizationId, Collection<UUID> repositoryIds) {
+        // The organization's repositories among the ids; an id of another organization stays unknown.
+        return findRepositoriesOfTheOrganization(organizationId, repositoryIds);
+    }
+
+    private List<Repository> findRepositoriesOfTheOrganization(UUID organizationId, Collection<UUID> repositoryIds) {
         // Without ids there is nothing to read, so no query runs.
         if (repositoryIds.isEmpty()) {
             return List.of();

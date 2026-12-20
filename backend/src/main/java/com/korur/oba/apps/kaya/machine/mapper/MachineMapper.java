@@ -7,7 +7,6 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -50,7 +49,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * A machine response shows the machine's live token and whether its user is still a member of the organization, which
  * this mapper reads through {@link ApiTokenQueryService} and {@link KayaUserQueryService}, once for a whole list. The
  * usage and the session count come from the caller, for the reasons given on {@link #toResponses}; the caller leaves
- * the count null where the reader may not see it.
+ * the count null where the reader may not see it. The usage itself is built here, from the snapshots and machines
+ * the usage query service reads, as given on {@link #toUsageResponse}.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -169,52 +169,49 @@ public class MachineMapper {
     }
 
     /**
-     * Maps one usage window of a subscription, the five-hour or the seven-day one.
+     * Purpose:
+     * Maps the usage of one machine's subscription as its newest snapshot reports it: whether the usage is known and
+     * why not, when and by which machine it was reported, the other active machines on the same subscription, and
+     * both usage windows judged against now.
      *
-     * @param usedPercentage how much of the window is used; null once the window was reset
-     * @param resetsAt       when the window resets
-     * @param reset          whether the reset time has passed
-     * @return the window
-     */
-    public MachineUsageWindowResponse toUsageWindowResponse(BigDecimal usedPercentage, Instant resetsAt,
-            boolean reset) {
-        return MachineUsageWindowResponse.builder()
-                .usedPercentage(usedPercentage)
-                .resetsAt(resetsAt)
-                .reset(reset)
-                .build();
-    }
-
-    /**
-     * Maps another machine that shares the subscription.
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.machine.service.impl.MachineUsageQueryServiceImpl} for every machine
+     * of a list. The snapshot and the active machines of the subscription are rows of the machine domain's own
+     * repositories, which that service already read for the whole list in one query each; this mapper reads no
+     * repository, and the usage service cannot be injected here because it injects this mapper. The moment the
+     * windows are judged against is the moment of the request, which the caller reads once from the clock so that
+     * every machine of one list is judged against the same instant.
      *
-     * @param machine the other machine
-     * @return the shared machine
-     */
-    public MachineUsageSharedResponse toUsageSharedResponse(Machine machine) {
-        return MachineUsageSharedResponse.builder()
-                .machineId(machine.getId())
-                .machineName(machine.getMachineName())
-                .build();
-    }
-
-    /**
-     * Maps the usage of a machine's subscription as the newest snapshot reported it.
-     *
-     * @param state      whether the usage is known, and why not
-     * @param snapshot   the newest snapshot; null while no machine reported one
-     * @param sharedWith the other machines on the same subscription
-     * @param fiveHour   the five-hour window; null while unknown
-     * @param sevenDay   the seven-day window; null while unknown
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param machine                   the machine the usage is shown for
+     * @param snapshot                  the newest snapshot of its subscription, or its own snapshot while it reported
+     *                                  no subscription; null while no machine reported one
+     * @param machinesOnTheSubscription the active machines on the machine's subscription, the machine itself
+     *                                  included; empty while it reported no subscription
+     * @param now                       the moment of the request; a window whose reset time is at or before it is
+     *                                  shown reset, without a percentage
      * @return the usage
      */
-    public MachineUsageResponse toUsageResponse(MachineUsageState state, MachineUsageSnapshot snapshot,
-            List<MachineUsageSharedResponse> sharedWith, MachineUsageWindowResponse fiveHour,
-            MachineUsageWindowResponse sevenDay) {
+    public MachineUsageResponse toUsageResponse(Machine machine, MachineUsageSnapshot snapshot,
+            List<Machine> machinesOnTheSubscription, Instant now) {
+        // Whether the usage is known, and why not: a machine without a subscription, or a subscription no machine
+        // reported usage for yet
+        MachineUsageState state = selectMachineUsageState(machine, snapshot);
+
+        // The other active machines on the subscription, which share its limits
+        List<MachineUsageSharedResponse> sharedWith = buildSharedWith(machine, machinesOnTheSubscription);
+
         // When and by which machine the usage was reported; nothing while no machine reported it
         Instant capturedAt = findCapturedAt(snapshot);
         UUID reportedByMachineId = findReportingMachineId(snapshot);
         String reportedByMachineName = findReportingMachineName(snapshot);
+
+        // Each window as the snapshot reports it; a window past its reset time shows reset, without its old percentage
+        MachineUsageWindowResponse fiveHour = buildFiveHourWindow(snapshot, now);
+        MachineUsageWindowResponse sevenDay = buildSevenDayWindow(snapshot, now);
 
         return MachineUsageResponse.builder()
                 .state(state)
@@ -228,10 +225,88 @@ public class MachineMapper {
     }
 
     /**
-     * Maps a machine and the token it authenticated with to the principal of the request.
+     * Purpose:
+     * Maps the usage of one subscription as its newest snapshot across the organization's machines reports it, for
+     * the account list and the account page.
      *
-     * @param machine the machine
-     * @param tokenId the token
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.machine.service.impl.MachineUsageQueryServiceImpl} for every account
+     * of a list. The snapshot is a row of the machine domain's own repository, which that service already read for
+     * the whole list in one query; this mapper reads no repository, and the usage service cannot be injected here
+     * because it injects this mapper. The usage belongs to the account rather than to one machine, so no machine
+     * shares it. The moment the windows are judged against comes from the caller, as on {@link #toUsageResponse}.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param snapshot the newest snapshot of the subscription; null while no machine reported one
+     * @param now      the moment of the request; a window whose reset time is at or before it is shown reset,
+     *                 without a percentage
+     * @return the usage
+     */
+    public MachineUsageResponse toAccountUsageResponse(MachineUsageSnapshot snapshot, Instant now) {
+        // Whether the usage is known: a subscription no machine reported usage for yet is not
+        MachineUsageState state = selectAccountUsageState(snapshot);
+
+        // When and by which machine the usage was reported; nothing while no machine reported it
+        Instant capturedAt = findCapturedAt(snapshot);
+        UUID reportedByMachineId = findReportingMachineId(snapshot);
+        String reportedByMachineName = findReportingMachineName(snapshot);
+
+        // Each window as the snapshot reports it; a window past its reset time shows reset, without its old percentage
+        MachineUsageWindowResponse fiveHour = buildFiveHourWindow(snapshot, now);
+        MachineUsageWindowResponse sevenDay = buildSevenDayWindow(snapshot, now);
+
+        return MachineUsageResponse.builder()
+                .state(state)
+                .capturedAt(capturedAt)
+                .reportedByMachineId(reportedByMachineId)
+                .reportedByMachineName(reportedByMachineName)
+                .sharedWith(List.of())
+                .fiveHour(fiveHour)
+                .sevenDay(sevenDay)
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps another machine that shares a subscription, by its id and name.
+     *
+     * Bigger picture:
+     * The usage of a machine lists the other active machines on its subscription this way, because they share its
+     * limits; {@link #toUsageResponse} builds that list with it.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param machine the other machine
+     * @return the shared machine
+     */
+    public MachineUsageSharedResponse toUsageSharedResponse(Machine machine) {
+        return MachineUsageSharedResponse.builder()
+                .machineId(machine.getId())
+                .machineName(machine.getMachineName())
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps a machine and the token a request authenticated with to the principal of that request.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.machine.service.impl.MachineQueryServiceImpl#findActivePrincipal}
+     * once the token handler has verified a machine token. The token id names the credential this request
+     * presented, so it belongs to the request rather than to the stored machine; a fresh lookup of the machine's live
+     * token could name another token once the machine's token was rotated.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param machine the machine the token belongs to
+     * @param tokenId the id of the token the request presented
      * @return the principal
      */
     public MachinePrincipal toPrincipal(Machine machine, UUID tokenId) {
@@ -245,24 +320,53 @@ public class MachineMapper {
     }
 
     /**
-     * Puts a new machine together with the token secret, which is shown this once.
+     * Purpose:
+     * Answers the registration of a machine with the machine as its page shows it and the token secret, which is
+     * shown this once.
      *
-     * @param machine   the new machine
-     * @param plaintext the token secret
+     * Bigger picture:
+     * Called inside the registration transaction of
+     * {@link com.korur.oba.apps.kaya.machine.service.impl.MachineServiceImpl#createMachine}. The machine is mapped
+     * by {@link #toResponse}, which reads its live token, the one just issued, and its user's membership status.
+     * The usage comes from the caller for the reason given on {@link #toResponses}. The secret exists only at issue
+     * time: the token module stores its hash alone, so nothing could look the secret up later.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param machine   the machine just registered or reactivated
+     * @param usage     the usage of its subscription
+     * @param plaintext the token secret, as issued
      * @return the created machine
      */
-    public MachineCreatedResponse toCreatedResponse(MachineResponse machine, String plaintext) {
+    public MachineCreatedResponse toCreatedResponse(Machine machine, MachineUsageResponse usage, String plaintext) {
+        // The machine as its page shows it, with a session count of zero: a new machine has recorded no session yet,
+        // and the caller registers it for themselves or, as an admin, for another user, so the count is theirs to read
+        MachineResponse machineResponse = toResponse(machine, usage, 0L);
+
         return MachineCreatedResponse.builder()
-                .machine(machine)
+                .machine(machineResponse)
                 .token(plaintext)
                 .build();
     }
 
     /**
-     * Maps a new token of a machine with its secret, which is shown this once.
+     * Purpose:
+     * Answers a new token of a machine with its secret, which is shown this once, and the token's id, prefix and
+     * expiry.
      *
+     * Bigger picture:
+     * Called inside the rotation transaction of
+     * {@link com.korur.oba.apps.kaya.machine.service.impl.MachineServiceImpl#rotateToken}. The secret exists only at
+     * issue time: the token module stores its hash alone, so nothing could look the secret up later.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param token     the new token
-     * @param plaintext the token secret
+     * @param plaintext the token secret, as issued
      * @return the created token
      */
     public MachineTokenCreatedResponse toTokenCreatedResponse(ApiToken token, String plaintext) {
@@ -275,8 +379,19 @@ public class MachineMapper {
     }
 
     /**
-     * Maps the machine counts of one user.
+     * Purpose:
+     * Maps the machine counts of one user: how many machines the user has, how many of them are active, and when one
+     * was last seen.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.machine.service.impl.MachineQueryServiceImpl#getUserSummaries}, which
+     * counts the machines of a whole list of users in one query, for the domains that show people with their
+     * machines.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param summary the counted row
      * @return the user's summary
      */
@@ -290,8 +405,18 @@ public class MachineMapper {
     }
 
     /**
-     * Maps the machine counts of one subscription.
+     * Purpose:
+     * Maps the machine counts of one subscription: how many machines sign in with it and how many of them are
+     * active.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.machine.service.impl.MachineQueryServiceImpl#getAccountSummaries},
+     * which counts the machines of a whole list of accounts in one query, for the account list and the account page.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param summary the counted row
      * @return the subscription's summary
      */
@@ -415,5 +540,77 @@ public class MachineMapper {
             return null;
         }
         return snapshot.getMachine().getMachineName();
+    }
+
+    private MachineUsageState selectMachineUsageState(Machine machine, MachineUsageSnapshot snapshot) {
+        // A reported snapshot makes the usage known
+        if (snapshot != null) {
+            return MachineUsageState.KNOWN;
+        }
+        // Without one, a machine that never reported its subscription has no subscription to show usage for
+        if (machine.getAccount() == null) {
+            return MachineUsageState.NO_ACCOUNT;
+        }
+        return MachineUsageState.NO_SNAPSHOT;
+    }
+
+    private MachineUsageState selectAccountUsageState(MachineUsageSnapshot snapshot) {
+        // A subscription no machine reported usage for yet has no known usage
+        if (snapshot == null) {
+            return MachineUsageState.NO_SNAPSHOT;
+        }
+        return MachineUsageState.KNOWN;
+    }
+
+    private List<MachineUsageSharedResponse> buildSharedWith(Machine machine, List<Machine> machinesOnTheSubscription) {
+        List<MachineUsageSharedResponse> sharedWith = new ArrayList<>();
+        // Every active machine on the subscription shares its limits
+        for (Machine other : machinesOnTheSubscription) {
+            // The machine itself is not listed as sharing its own subscription
+            if (!other.getId().equals(machine.getId())) {
+                sharedWith.add(toUsageSharedResponse(other));
+            }
+        }
+        return sharedWith;
+    }
+
+    private MachineUsageWindowResponse buildFiveHourWindow(MachineUsageSnapshot snapshot, Instant now) {
+        // Nothing is known about the window while no machine reported a snapshot or the snapshot gave no reset time
+        if (snapshot == null || snapshot.getFiveHourResetsAt() == null) {
+            return null;
+        }
+        // A window whose reset time has passed no longer holds its stored percentage, so it shows reset without one
+        if (!snapshot.getFiveHourResetsAt().isAfter(now)) {
+            return MachineUsageWindowResponse.builder()
+                    .usedPercentage(null)
+                    .resetsAt(snapshot.getFiveHourResetsAt())
+                    .reset(true)
+                    .build();
+        }
+        return MachineUsageWindowResponse.builder()
+                .usedPercentage(snapshot.getFiveHourUsedPercentage())
+                .resetsAt(snapshot.getFiveHourResetsAt())
+                .reset(false)
+                .build();
+    }
+
+    private MachineUsageWindowResponse buildSevenDayWindow(MachineUsageSnapshot snapshot, Instant now) {
+        // Nothing is known about the window while no machine reported a snapshot or the snapshot gave no reset time
+        if (snapshot == null || snapshot.getSevenDayResetsAt() == null) {
+            return null;
+        }
+        // A window whose reset time has passed no longer holds its stored percentage, so it shows reset without one
+        if (!snapshot.getSevenDayResetsAt().isAfter(now)) {
+            return MachineUsageWindowResponse.builder()
+                    .usedPercentage(null)
+                    .resetsAt(snapshot.getSevenDayResetsAt())
+                    .reset(true)
+                    .build();
+        }
+        return MachineUsageWindowResponse.builder()
+                .usedPercentage(snapshot.getSevenDayUsedPercentage())
+                .resetsAt(snapshot.getSevenDayResetsAt())
+                .reset(false)
+                .build();
     }
 }

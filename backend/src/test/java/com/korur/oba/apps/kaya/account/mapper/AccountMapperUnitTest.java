@@ -143,6 +143,33 @@ class AccountMapperUnitTest {
         }
 
         @Test
+        @DisplayName("A person who uses two accounts is shown on both, and the list still reads the counts and usage once")
+        void samePersonOnTwoAccounts_isShownOnBothWithOneLookupEach() {
+            // Arrange: one person uses both accounts of the list; neither has machines or usage.
+            UUID organizationId = UUID.randomUUID();
+            User ada = aPerson();
+            Account first = anAccount(organizationId, "ada@example.com");
+            Account second = anAccount(organizationId, "ada-work@example.com");
+            AccountUser firstLink = aLink(ada, first);
+            AccountUser secondLink = aLink(ada, second);
+            List<UUID> listedAccounts = List.of(first.getId(), second.getId());
+            when(machineQueryService.getAccountSummaries(organizationId, listedAccounts)).thenReturn(Map.of());
+            when(machineUsageQueryService.usageForAccounts(organizationId, listedAccounts, NOW)).thenReturn(Map.of());
+
+            // Act: the account list shows both accounts.
+            List<AccountListResponse> rows = accountMapper.toListResponses(List.of(first, second),
+                    Map.of(first.getId(), List.of(firstLink), second.getId(), List.of(secondLink)));
+
+            // Assert: one lookup per kind for the whole list.
+            verify(machineQueryService, times(1)).getAccountSummaries(any(), any());
+            verify(machineUsageQueryService, times(1)).usageForAccounts(any(), any(), any());
+            // Assert: the person shows on both rows, with the same name.
+            assertEquals(List.of(anEmbeddedUser(firstLink)), rows.get(0).users());
+            assertEquals(List.of(anEmbeddedUser(secondLink)), rows.get(1).users());
+            assertEquals(ada.getId(), rows.get(1).users().getFirst().userId());
+        }
+
+        @Test
         @DisplayName("An organization without accounts gets no rows")
         void noAccounts_giveNoRows() {
             // Act: an organization without accounts.

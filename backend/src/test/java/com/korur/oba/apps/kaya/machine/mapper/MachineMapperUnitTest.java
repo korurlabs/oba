@@ -72,6 +72,9 @@ class MachineMapperUnitTest {
 
     private static final Instant CREATED_AT = Instant.parse("2026-12-01T08:00:00Z");
     private static final Instant UPDATED_AT = Instant.parse("2026-12-01T09:30:00Z");
+    private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
+    private static final Instant WINDOW_RESET_BEFORE = Instant.parse("2026-12-01T09:45:00Z");
+    private static final Instant WINDOW_RESETS_LATER = Instant.parse("2026-12-03T08:00:00Z");
 
     @Mock
     private ApiTokenQueryService apiTokenQueryService;
@@ -170,6 +173,30 @@ class MachineMapperUnitTest {
             assertEquals(token.getId(), responses.get(1).token().id());
             assertEquals(OrganizationMemberStatus.ACTIVE, responses.get(1).memberStatus());
             assertNull(responses.get(2).memberStatus());
+        }
+
+        @Test
+        @DisplayName("A person with two machines on the list is asked about once")
+        void samePersonOnTwoMachines_isAskedAboutOnce() {
+            // Arrange: one person has two machines on the list.
+            UUID organizationId = UUID.randomUUID();
+            User ada = aPerson();
+            Machine first = aMachine(ada, "ada-macbook", organizationId);
+            Machine second = aMachine(ada, "ada-imac", organizationId);
+            when(apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(first.getId(), second.getId())))
+                    .thenReturn(List.of());
+            when(kayaUserQueryService.getMemberStatuses(organizationId, Set.of(ada.getId())))
+                    .thenReturn(Map.of(ada.getId(), OrganizationMemberStatus.ACTIVE));
+
+            // Act: the machine list shows both machines.
+            List<MachineResponse> responses = machineMapper.toResponses(List.of(first, second), Map.of(), Map.of());
+
+            // Assert: the person is asked about once, and both machines show the person and the membership.
+            verify(kayaUserQueryService, times(1)).getMemberStatuses(organizationId, Set.of(ada.getId()));
+            assertEquals(ada.getId(), responses.get(0).userId());
+            assertEquals(ada.getId(), responses.get(1).userId());
+            assertEquals(OrganizationMemberStatus.ACTIVE, responses.get(0).memberStatus());
+            assertEquals(OrganizationMemberStatus.ACTIVE, responses.get(1).memberStatus());
         }
 
         @Test
@@ -334,24 +361,6 @@ class MachineMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Showing one usage window of a subscription")
-    class ToUsageWindowResponse {
-
-        @Test
-        @DisplayName("The used percentage, the reset time and whether it passed are copied")
-        void window_carriesEveryField() {
-            // Act
-            MachineUsageWindowResponse window = machineMapper.toUsageWindowResponse(new BigDecimal("37.5"),
-                    UPDATED_AT, true);
-
-            // Assert
-            assertEquals(new BigDecimal("37.5"), window.usedPercentage());
-            assertEquals(UPDATED_AT, window.resetsAt());
-            assertTrue(window.reset());
-        }
-    }
-
-    @Nested
     @DisplayName("Showing another machine on the same subscription")
     class ToUsageSharedResponse {
 
@@ -375,44 +384,126 @@ class MachineMapperUnitTest {
     class ToUsageResponse {
 
         @Test
-        @DisplayName("A known usage shows when and by which machine it was reported, with both windows")
+        @DisplayName("A known usage shows when and by which machine it was reported, the machines sharing it and both windows")
         void reportedUsage_carriesEveryField() {
-            // Arrange
+            // Arrange: two active machines on one subscription; the other one reported the usage before both resets.
+            Machine machine = aMachine(aPerson(), "ada-macbook");
+            machine.setAccount(anAccount());
             Machine reporter = aMachine(aPerson(), "ada-imac");
-            MachineUsageSnapshot snapshot = MachineUsageSnapshot.builder().machine(reporter).capturedAt(UPDATED_AT)
-                    .build();
-            MachineUsageSharedResponse shared = new MachineUsageSharedResponse(reporter.getId(), "ada-imac");
-            MachineUsageWindowResponse fiveHour = new MachineUsageWindowResponse(new BigDecimal("12"), UPDATED_AT,
-                    false);
-            MachineUsageWindowResponse sevenDay = new MachineUsageWindowResponse(new BigDecimal("40"), UPDATED_AT,
-                    false);
+            MachineUsageSnapshot snapshot = aSnapshot(reporter, WINDOW_RESETS_LATER, WINDOW_RESETS_LATER);
 
-            // Act
-            MachineUsageResponse usage = machineMapper.toUsageResponse(MachineUsageState.KNOWN, snapshot,
-                    List.of(shared), fiveHour, sevenDay);
+            // Act: the machine shows its usage now.
+            MachineUsageResponse usage = machineMapper.toUsageResponse(machine, snapshot, List.of(machine, reporter),
+                    NOW);
 
-            // Assert
+            // Assert: the report, and the other machine as sharing the subscription, without the machine itself.
             assertEquals(MachineUsageState.KNOWN, usage.state());
             assertEquals(UPDATED_AT, usage.capturedAt());
             assertEquals(reporter.getId(), usage.reportedByMachineId());
             assertEquals("ada-imac", usage.reportedByMachineName());
-            assertEquals(List.of(shared), usage.sharedWith());
-            assertSame(fiveHour, usage.fiveHour());
-            assertSame(sevenDay, usage.sevenDay());
+            assertEquals(List.of(new MachineUsageSharedResponse(reporter.getId(), "ada-imac")), usage.sharedWith());
+            // Assert: both windows, neither reset yet.
+            assertEquals(new MachineUsageWindowResponse(new BigDecimal("12"), WINDOW_RESETS_LATER, false),
+                    usage.fiveHour());
+            assertEquals(new MachineUsageWindowResponse(new BigDecimal("40"), WINDOW_RESETS_LATER, false),
+                    usage.sevenDay());
         }
 
         @Test
-        @DisplayName("A usage no machine reported yet shows no report time and no reporting machine")
-        void noSnapshot_showsNoReport() {
-            // Act
-            MachineUsageResponse usage = machineMapper.toUsageResponse(MachineUsageState.NO_SNAPSHOT, null,
-                    List.of(), null, null);
+        @DisplayName("A window whose reset time has passed shows reset, without its old percentage")
+        void windowPastItsReset_showsResetWithoutPercentage() {
+            // Arrange: the five-hour window reset before now, the seven-day window resets later.
+            Machine machine = aMachine(aPerson(), "ada-macbook");
+            machine.setAccount(anAccount());
+            MachineUsageSnapshot snapshot = aSnapshot(machine, WINDOW_RESET_BEFORE, WINDOW_RESETS_LATER);
 
-            // Assert
+            // Act: the machine shows its usage now.
+            MachineUsageResponse usage = machineMapper.toUsageResponse(machine, snapshot, List.of(machine), NOW);
+
+            // Assert: the five-hour window is reset without a percentage; the seven-day window keeps its own.
+            assertEquals(new MachineUsageWindowResponse(null, WINDOW_RESET_BEFORE, true), usage.fiveHour());
+            assertEquals(new MachineUsageWindowResponse(new BigDecimal("40"), WINDOW_RESETS_LATER, false),
+                    usage.sevenDay());
+            assertTrue(usage.sharedWith().isEmpty());
+        }
+
+        @Test
+        @DisplayName("A machine that never reported its subscription has no account to show usage for")
+        void machineWithoutSubscription_showsNoAccount() {
+            // Arrange: a machine without a subscription and without a snapshot of its own.
+            Machine machine = aMachine(aPerson(), "ada-macbook");
+
+            // Act: the machine shows its usage now.
+            MachineUsageResponse usage = machineMapper.toUsageResponse(machine, null, List.of(), NOW);
+
+            // Assert: no account, no report and no windows.
+            assertEquals(MachineUsageState.NO_ACCOUNT, usage.state());
+            assertNull(usage.capturedAt());
+            assertNull(usage.reportedByMachineId());
+            assertNull(usage.reportedByMachineName());
+            assertTrue(usage.sharedWith().isEmpty());
+            assertNull(usage.fiveHour());
+            assertNull(usage.sevenDay());
+        }
+
+        @Test
+        @DisplayName("A subscription no machine reported usage for yet shows no snapshot")
+        void subscriptionWithoutSnapshot_showsNoSnapshot() {
+            // Arrange: a machine on a subscription that has no snapshot yet.
+            Machine machine = aMachine(aPerson(), "ada-macbook");
+            machine.setAccount(anAccount());
+
+            // Act: the machine shows its usage now.
+            MachineUsageResponse usage = machineMapper.toUsageResponse(machine, null, List.of(machine), NOW);
+
+            // Assert: no snapshot, no report and no windows.
+            assertEquals(MachineUsageState.NO_SNAPSHOT, usage.state());
+            assertNull(usage.capturedAt());
+            assertNull(usage.reportedByMachineId());
+            assertNull(usage.fiveHour());
+            assertNull(usage.sevenDay());
+        }
+    }
+
+    @Nested
+    @DisplayName("Showing the usage of a subscription on the account list and page")
+    class ToAccountUsageResponse {
+
+        @Test
+        @DisplayName("A known usage shows when and by which machine it was reported and both windows, shared with no machine")
+        void reportedUsage_carriesEveryField() {
+            // Arrange: a machine reported the subscription's usage; the five-hour window reset before now.
+            Machine reporter = aMachine(aPerson(), "ada-imac");
+            MachineUsageSnapshot snapshot = aSnapshot(reporter, WINDOW_RESET_BEFORE, WINDOW_RESETS_LATER);
+
+            // Act: the account shows its usage now.
+            MachineUsageResponse usage = machineMapper.toAccountUsageResponse(snapshot, NOW);
+
+            // Assert: every field.
+            assertEquals(MachineUsageState.KNOWN, usage.state());
+            assertEquals(UPDATED_AT, usage.capturedAt());
+            assertEquals(reporter.getId(), usage.reportedByMachineId());
+            assertEquals("ada-imac", usage.reportedByMachineName());
+            assertTrue(usage.sharedWith().isEmpty());
+            assertEquals(new MachineUsageWindowResponse(null, WINDOW_RESET_BEFORE, true), usage.fiveHour());
+            assertEquals(new MachineUsageWindowResponse(new BigDecimal("40"), WINDOW_RESETS_LATER, false),
+                    usage.sevenDay());
+        }
+
+        @Test
+        @DisplayName("A subscription no machine reported usage for yet shows no snapshot")
+        void noSnapshot_showsNoSnapshot() {
+            // Act: the account shows its usage now.
+            MachineUsageResponse usage = machineMapper.toAccountUsageResponse(null, NOW);
+
+            // Assert: no snapshot, no report and no windows.
             assertEquals(MachineUsageState.NO_SNAPSHOT, usage.state());
             assertNull(usage.capturedAt());
             assertNull(usage.reportedByMachineId());
             assertNull(usage.reportedByMachineName());
+            assertTrue(usage.sharedWith().isEmpty());
+            assertNull(usage.fiveHour());
+            assertNull(usage.sevenDay());
         }
     }
 
@@ -444,17 +535,29 @@ class MachineMapperUnitTest {
     class ToCreatedResponse {
 
         @Test
-        @DisplayName("The machine and the secret are put together")
+        @DisplayName("The machine as its page shows it, with no sessions yet, and the secret are put together")
         void machineAndSecret_arePutTogether() {
-            // Arrange
-            MachineResponse machine = MachineResponse.builder().id(UUID.randomUUID()).build();
+            // Arrange: a machine just registered, with the token just issued and its user an active member.
+            Machine machine = aMachine(aPerson(), "ada-macbook");
+            ApiToken token = aToken(machine);
+            MachineUsageResponse usage = MachineUsageResponse.builder().state(MachineUsageState.NO_ACCOUNT).build();
+            when(apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(machine.getId())))
+                    .thenReturn(List.of(token));
+            when(kayaUserQueryService.getMemberStatuses(machine.getOrganizationId(),
+                    List.of(machine.getUser().getId())))
+                    .thenReturn(Map.of(machine.getUser().getId(), OrganizationMemberStatus.ACTIVE));
 
-            // Act
-            MachineCreatedResponse created = machineMapper.toCreatedResponse(machine, "oba_kaya_secret");
+            // Act: the registration answers.
+            MachineCreatedResponse created = machineMapper.toCreatedResponse(machine, usage, "oba_kaya_secret");
 
-            // Assert
-            assertSame(machine, created.machine());
+            // Assert: the secret, and the machine with its token, usage, membership and a session count of zero.
             assertEquals("oba_kaya_secret", created.token());
+            assertEquals(machine.getId(), created.machine().id());
+            assertEquals("ada-macbook", created.machine().machineName());
+            assertEquals(token.getId(), created.machine().token().id());
+            assertSame(usage, created.machine().usage());
+            assertEquals(OrganizationMemberStatus.ACTIVE, created.machine().memberStatus());
+            assertEquals(0L, created.machine().sessionCount());
         }
     }
 
@@ -567,6 +670,19 @@ class MachineMapperUnitTest {
                 .build();
         account.setId(UUID.randomUUID());
         return account;
+    }
+
+    /** A snapshot the machine reported, 12 percent into the five-hour window and 40 into the seven-day one. */
+    private static MachineUsageSnapshot aSnapshot(Machine reporter, Instant fiveHourResetsAt,
+            Instant sevenDayResetsAt) {
+        return MachineUsageSnapshot.builder()
+                .machine(reporter)
+                .capturedAt(UPDATED_AT)
+                .fiveHourUsedPercentage(new BigDecimal("12"))
+                .fiveHourResetsAt(fiveHourResetsAt)
+                .sevenDayUsedPercentage(new BigDecimal("40"))
+                .sevenDayResetsAt(sevenDayResetsAt)
+                .build();
     }
 
     private static ApiToken aToken() {
