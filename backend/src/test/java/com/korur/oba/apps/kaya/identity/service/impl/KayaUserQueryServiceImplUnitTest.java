@@ -89,14 +89,15 @@ class KayaUserQueryServiceImplUnitTest {
             User livePerson = named("Grace", "Hopper", "grace@example.com");
             UUID unknownId = UUID.randomUUID();
             List<UUID> ids = List.of(deletedPerson.getId(), livePerson.getId(), unknownId);
-            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(ids)).thenReturn(List.of(deletedPerson, livePerson));
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, ids))
+                    .thenReturn(List.of(deletedPerson, livePerson));
 
             // Act
             Map<UUID, String> names = service.getDisplayNamesIncludingDeleted(organizationId, ids);
 
-            // Assert: both people are named through the lookup that includes deleted rows.
+            // Assert: both people are named through the lookup of the organization that includes deleted rows.
             assertEquals(Map.of(deletedPerson.getId(), "Ada Lovelace", livePerson.getId(), "Grace Hopper"), names);
-            verify(userQueryService).getUserEntitiesByIdsIncludingDeleted(ids);
+            verify(userQueryService).getUserEntitiesByIdsIncludingDeleted(organizationId, ids);
             verifyNoMoreInteractions(userQueryService);
         }
 
@@ -104,13 +105,14 @@ class KayaUserQueryServiceImplUnitTest {
         @DisplayName("A person without a name in the profile is named by the sign-in email")
         void personWithoutProfileName_isNamedByEmail() {
             // Arrange: a person imported before their first sign-in, deleted since.
+            UUID organizationId = UUID.randomUUID();
             User imported = named(null, null, "imported@example.com");
             imported.setDeleted(true);
             List<UUID> ids = List.of(imported.getId());
-            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(ids)).thenReturn(List.of(imported));
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, ids)).thenReturn(List.of(imported));
 
             // Act
-            Map<UUID, String> names = service.getDisplayNamesIncludingDeleted(UUID.randomUUID(), ids);
+            Map<UUID, String> names = service.getDisplayNamesIncludingDeleted(organizationId, ids);
 
             // Assert
             assertEquals(Map.of(imported.getId(), "imported@example.com"), names);

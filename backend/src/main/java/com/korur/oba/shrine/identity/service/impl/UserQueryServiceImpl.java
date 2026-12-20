@@ -69,9 +69,9 @@ public class UserQueryServiceImpl implements UserQueryService {
     }
 
     @Override
-    public List<User> getUserEntitiesByIdsIncludingDeleted(Collection<UUID> userIds) {
-        // The people with the ids, those who left included, so history keeps their names
-        return findUsersIncludingDeleted(userIds);
+    public List<User> getUserEntitiesByIdsIncludingDeleted(UUID organizationId, Collection<UUID> userIds) {
+        // The people and agents of the organization with the ids, those who left included, so history keeps their names
+        return findUsersOfTheOrganizationIncludingDeleted(organizationId, userIds);
     }
 
     @Override
@@ -133,11 +133,11 @@ public class UserQueryServiceImpl implements UserQueryService {
         return user;
     }
 
-    private List<User> findUsersIncludingDeleted(Collection<UUID> userIds) {
+    private List<User> findUsersOfTheOrganizationIncludingDeleted(UUID organizationId, Collection<UUID> userIds) {
         // No ids means no query: an empty IN list is not valid SQL
         if (userIds.isEmpty()) {
             return List.of();
         }
-        return userRepository.findAllByIdIncludingDeleted(userIds);
+        return userRepository.findAllByIdInOrganizationIncludingDeleted(organizationId, userIds);
     }
 }

@@ -96,8 +96,9 @@ public class KayaUserQueryServiceImpl implements KayaUserQueryService {
 
     @Override
     public Map<UUID, String> getDisplayNamesIncludingDeleted(UUID organizationId, Collection<UUID> userIds) {
-        // The users are read past the soft delete, so a person who left is still found.
-        List<User> users = userQueryService.getUserEntitiesByIdsIncludingDeleted(userIds);
+        // Only the organization's members, removed ones included, and its agents are read, past the soft
+        // delete, so a person who left is still found and another organization's people are not.
+        List<User> users = userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, userIds);
 
         // Every user found keeps a name, a deleted one too; an unknown id has no user and no entry.
         return buildDisplayNames(users);

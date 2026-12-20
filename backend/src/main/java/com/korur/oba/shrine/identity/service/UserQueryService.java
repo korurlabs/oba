@@ -50,24 +50,27 @@ public interface UserQueryService {
 
     /**
      * Purpose:
-     * Retrieves users by id whether or not they are deleted, for a domain that shows who made its
-     * rows: a person who left keeps the name they had there.
+     * Retrieves the users with the given ids that belong to the organization, whether or not they are
+     * deleted, for a domain that shows who made its rows: a person who left keeps the name they had there.
      *
      * Bigger picture:
      * {@link #getUserEntitiesByIds} leaves deleted users out, which suits a lookup of who may act now.
      * This one serves names on history, such as the people behind Kaya's versions and reviews, where
-     * the person who made a change stays its author after leaving. It reads past the soft delete
-     * filter through
-     * {@link com.korur.oba.shrine.identity.repository.UserRepository#findAllByIdIncludingDeleted}.
+     * the person who made a change stays its author after leaving. The lookup is limited to the members
+     * of the organization, removed members included, and to its agents, so an id of another
+     * organization's user finds nothing. It reads past the soft delete filter through
+     * {@link com.korur.oba.shrine.identity.repository.UserRepository#findAllByIdInOrganizationIncludingDeleted}.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
-     * @param userIds the user ids; may be empty
-     * @return the users found, deleted ones included; an unknown id has no user
+     * @param organizationId the organization the users belong to, as members or as agents
+     * @param userIds        the user ids; may be empty
+     * @return the users of the organization found, deleted ones included; an unknown id, or an id of a
+     *         user outside the organization, has no user
      */
-    List<User> getUserEntitiesByIdsIncludingDeleted(Collection<UUID> userIds);
+    List<User> getUserEntitiesByIdsIncludingDeleted(UUID organizationId, Collection<UUID> userIds);
 
     /**
      * Finds a user by email (case-insensitive).

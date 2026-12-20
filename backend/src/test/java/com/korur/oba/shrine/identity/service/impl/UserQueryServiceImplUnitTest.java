@@ -217,21 +217,24 @@ class UserQueryServiceImplUnitTest {
     class GetUserEntitiesByIdsIncludingDeleted {
 
         @Test
-        @DisplayName("A deleted and a live person are both found in one lookup that includes deleted rows")
+        @DisplayName("A deleted and a live person are both found in one lookup of the organization that includes deleted rows")
         void deletedAndLivePeople_areBothFound() {
-            // Arrange: one person left the platform, the other is still there.
+            // Arrange: in one organization, one person left the platform and the other is still there.
+            UUID organizationId = UUID.randomUUID();
             User deletedPerson = user();
             deletedPerson.setDeleted(true);
             User livePerson = user();
             List<UUID> ids = List.of(deletedPerson.getId(), livePerson.getId());
-            when(userRepository.findAllByIdIncludingDeleted(ids)).thenReturn(List.of(deletedPerson, livePerson));
+            when(userRepository.findAllByIdInOrganizationIncludingDeleted(organizationId, ids))
+                    .thenReturn(List.of(deletedPerson, livePerson));
 
             // Act
-            List<User> people = userQueryService.getUserEntitiesByIdsIncludingDeleted(ids);
+            List<User> people = userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, ids);
 
-            // Assert: both come back, and the lookup that hides deleted rows is never used.
+            // Assert: both come back through the lookup scoped to the organization, and the lookup that
+            // hides deleted rows is never used.
             assertThat(people).containsExactly(deletedPerson, livePerson);
-            verify(userRepository).findAllByIdIncludingDeleted(ids);
+            verify(userRepository).findAllByIdInOrganizationIncludingDeleted(organizationId, ids);
             verifyNoMoreInteractions(userRepository);
         }
 
@@ -242,7 +245,7 @@ class UserQueryServiceImplUnitTest {
             List<UUID> ids = List.of();
 
             // Act
-            List<User> people = userQueryService.getUserEntitiesByIdsIncludingDeleted(ids);
+            List<User> people = userQueryService.getUserEntitiesByIdsIncludingDeleted(UUID.randomUUID(), ids);
 
             // Assert
             assertThat(people).isEmpty();
