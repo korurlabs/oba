@@ -1,33 +1,34 @@
 "use client";
 
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import type { DeviceSortBy, SortDirection } from "../schemas";
+import type { SortDirection } from "../schemas";
 
-interface DeviceSortHeaderProps {
+interface DeviceSortHeaderProps<TField extends string> {
   label: string;
-  field: DeviceSortBy;
-  sortBy: DeviceSortBy;
+  field: TField;
+  sortBy: TField;
   sortDirection: SortDirection;
   /**
    * Names the column's sort state and what a click does, such as "Sort by
    * Model" or "Model, sorted ascending. Sort descending" on the sorted column.
    */
   sortLabel: string;
-  onSort: (field: DeviceSortBy) => void;
+  onSort: (field: TField) => void;
 }
 
 /**
- * A column header that sorts the list on the server. The arrow shows the
+ * A column header that sorts a device table on the server, the list or a
+ * Mac's command history. The arrow shows the
  * current direction on the sorted column; the others show a neutral arrow.
  */
-export function DeviceSortHeader({
+export function DeviceSortHeader<TField extends string>({
   label,
   field,
   sortBy,
   sortDirection,
   sortLabel,
   onSort,
-}: DeviceSortHeaderProps) {
+}: DeviceSortHeaderProps<TField>) {
   const isSorted = sortBy === field;
   const Icon = !isSorted ? ArrowUpDown : sortDirection === "asc" ? ArrowUp : ArrowDown;
 

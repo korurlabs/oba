@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { ApiError } from "@oba/shared/api/axios";
 import { DEVICE_KEYS } from "./query-keys";
 
 // React Query is replaced by a recorder: the hooks hand their options back,
@@ -87,5 +88,51 @@ describe("device queries", () => {
       enabled: true,
     });
     expect(build<QueryOptions>(() => hooks.useDevice(null, ID)).enabled).toBe(false);
+  });
+});
+
+describe("useAssignDeviceOwner", () => {
+  const assign = () => build<MutationOptions>(() => hooks.useAssignDeviceOwner(ORG, ID));
+
+  test("refreshes the device and every page of the list", async () => {
+    await assign().onSuccess(undefined, undefined as never);
+
+    expect(toasts).toEqual([{ kind: "success", message: "ownerSuccess" }]);
+    expect(invalidated).toEqual([DEVICE_KEYS.detail(ORG, ID), DEVICE_KEYS.lists(ORG)]);
+  });
+
+  test("names an owner who is not an active member and keeps the caches", async () => {
+    await assign().onError(
+      new ApiError("Not found", { status: 404, code: "DEV_NOT_002" }),
+      undefined as never
+    );
+
+    expect(toasts).toEqual([{ kind: "error", message: "ownerNotFound" }]);
+    expect(invalidated).toEqual([]);
+    expect(removed).toEqual([]);
+  });
+
+  test("drops a device that no longer exists and refreshes the list", async () => {
+    await assign().onError(
+      new ApiError("Not found", { status: 404, code: "DEV_NOT_001" }),
+      undefined as never
+    );
+
+    expect(toasts).toEqual([{ kind: "error", message: "notFound" }]);
+    expect(removed).toEqual([DEVICE_KEYS.detail(ORG, ID)]);
+    expect(invalidated).toEqual([DEVICE_KEYS.lists(ORG)]);
+  });
+
+  test("shows the API's message for any other refusal, else the fallback", async () => {
+    await assign().onError(
+      new ApiError("Insufficient role", { status: 403, code: "ORG_SEC_003" }),
+      undefined as never
+    );
+    await assign().onError(new Error(""), undefined as never);
+
+    expect(toasts).toEqual([
+      { kind: "error", message: "Insufficient role" },
+      { kind: "error", message: "ownerError" },
+    ]);
   });
 });

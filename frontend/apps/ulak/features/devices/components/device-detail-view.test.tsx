@@ -3,13 +3,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ApiError } from "@oba/shared/api/axios";
 import type { DeviceDetail } from "../schemas";
 
-// The device hook is replaced by a fixed answer, so the test reads the view's
-// states and details.
+// The device hook is replaced by a fixed answer; the command history and the
+// owner dialog are stubs, so the test reads the view's states and details.
 type DeviceResult = { data?: { data: DeviceDetail }; isLoading: boolean; error: Error | null };
 let result: DeviceResult;
 
 const actualIntl = { ...(await import("next-intl")) };
 const actualHooks = { ...(await import("../hooks/use-device")) };
+const actualCommands = { ...(await import("./device-commands")) };
+const actualDialog = { ...(await import("./device-owner-dialog")) };
 const actualDateFormat = { ...(await import("@oba/shared/i18n/use-date-format")) };
 const actualLoadError = {
   ...(await import("@/features/organizations/components/organization-load-error")),
@@ -23,6 +25,14 @@ mock.module("next-intl", () => ({
 mock.module("../hooks/use-device", () => ({
   ...actualHooks,
   useDevice: () => ({ ...result, refetch: () => undefined }),
+}));
+mock.module("./device-commands", () => ({
+  ...actualCommands,
+  DeviceCommands: () => <p>commands</p>,
+}));
+mock.module("./device-owner-dialog", () => ({
+  ...actualDialog,
+  DeviceOwnerDialog: () => null,
 }));
 mock.module("@oba/shared/i18n/use-date-format", () => ({
   ...actualDateFormat,
@@ -39,6 +49,8 @@ mock.module("@/features/organizations/components/organization-load-error", () =>
 afterAll(() => {
   mock.module("next-intl", () => actualIntl);
   mock.module("../hooks/use-device", () => actualHooks);
+  mock.module("./device-commands", () => actualCommands);
+  mock.module("./device-owner-dialog", () => actualDialog);
   mock.module("@oba/shared/i18n/use-date-format", () => actualDateFormat);
   mock.module("@/features/organizations/components/organization-load-error", () => actualLoadError);
 });
@@ -74,7 +86,7 @@ beforeEach(() => {
 });
 
 describe("DeviceDetailView", () => {
-  test("shows the details, the suggested owner and the enrollment", () => {
+  test("shows the details, the suggested owner, the enrollment and the history", () => {
     const html = render();
 
     expect(html).toContain("C02XG2JHJG5J");
@@ -82,11 +94,13 @@ describe("DeviceDetailView", () => {
       "detail.osVersionBuild:{&quot;version&quot;:&quot;15.2&quot;,&quot;build&quot;:&quot;24C101&quot;}"
     );
     expect(html).toContain("suggestedOwner:{&quot;email&quot;:&quot;ada@example.com&quot;}");
+    expect(html).toContain("detail.assignOwner");
     expect(html).toContain("at(2026-12-20T09:15:00Z)");
     expect(html).toContain("on(2027-12-20T00:00:00Z)");
+    expect(html).toContain("commands");
   });
 
-  test("names the assigned owner", () => {
+  test("names the assigned owner and offers to change it", () => {
     result.data = {
       data: {
         ...device,
@@ -96,6 +110,7 @@ describe("DeviceDetailView", () => {
 
     const html = render();
     expect(html).toContain("Ada Lovelace");
+    expect(html).toContain("detail.changeOwner");
   });
 
   test("reads a Mac without inventory or enrollment as not reported", () => {

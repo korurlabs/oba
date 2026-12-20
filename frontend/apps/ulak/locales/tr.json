@@ -921,7 +921,65 @@
       "noEnrollment": "Etkin kayıt yok",
       "awaitingConfiguration": "Kurulum Yardımcısı'nda bekliyor",
       "certificateNotAfter": "Sertifika bitişi",
-      "firstSeen": "İlk görülme"
+      "firstSeen": "İlk görülme",
+      "assignOwner": "Sahip ata",
+      "changeOwner": "Sahibi değiştir",
+      "ownerTitle": "Sahip ata",
+      "ownerDescription": "{serial} Mac'ini kullanan kişiyi seçin.",
+      "owner": "Sahip",
+      "ownerPlaceholder": "Bir üye seçin",
+      "membersLoadError": "Üyeler yüklenemedi",
+      "noMembers": "Kuruluşun etkin üyesi yok",
+      "ownerRequired": "Bir sahip seçin",
+      "cancel": "İptal",
+      "save": "Kaydet",
+      "saving": "Kaydediliyor...",
+      "ownerSuccess": "Sahip atandı",
+      "ownerNotFound": "Bu kişi kuruluşun etkin bir üyesi değil",
+      "ownerError": "Sahip atanamadı"
+    },
+    "commands": {
+      "title": "Komut geçmişi",
+      "loading": "Komutlar yükleniyor",
+      "emptyTitle": "Henüz komut yok",
+      "emptyDescription": "Bu Mac'e gönderilen komutlar burada görünür.",
+      "errorReported": "Hata bildirildi",
+      "requestedBySystem": "Ulak",
+      "columns": {
+        "requestType": "Komut",
+        "status": "Durum",
+        "requestedBy": "İsteyen",
+        "createdAt": "Kuyruğa alındı",
+        "sentAt": "Gönderildi",
+        "completedAt": "Tamamlandı"
+      },
+      "statuses": {
+        "QUEUED": "Kuyrukta",
+        "SENT": "Gönderildi",
+        "ACKNOWLEDGED": "Tamamlandı",
+        "ERROR": "Başarısız",
+        "COMMAND_FORMAT_ERROR": "Okunamadı",
+        "NOT_NOW": "Ertelendi",
+        "CANCELED": "İptal edildi",
+        "EXPIRED": "Süresi doldu"
+      },
+      "types": {
+        "DEVICE_INFORMATION": "Cihaz bilgisi",
+        "SECURITY_INFO": "Güvenlik bilgisi",
+        "INSTALLED_APPLICATION_LIST": "Yüklü uygulamalar",
+        "INSTALL_PROFILE": "Profil yükle",
+        "REMOVE_PROFILE": "Profil kaldır",
+        "INSTALL_ENTERPRISE_APPLICATION": "Uygulama yükle",
+        "DEVICE_LOCK": "Kilitle",
+        "ERASE_DEVICE": "Sil",
+        "DEVICE_CONFIGURED": "Kurulumu bitir",
+        "DECLARATIVE_MANAGEMENT": "Bildirime dayalı yönetim",
+        "ROTATE_FILEVAULT_KEY": "FileVault anahtarını yenile"
+      },
+      "pagination": {
+        "label": "Komut sayfaları",
+        "summary": "Sayfa {page} / {pages} · {total} komut"
+      }
     }
   }
 }

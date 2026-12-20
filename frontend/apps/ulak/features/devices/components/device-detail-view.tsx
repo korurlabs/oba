@@ -1,15 +1,20 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { isApiError } from "@oba/shared/api/axios";
+import { Button } from "@oba/ui/sky/button";
 import { EmptyState, TableLoading } from "@oba/ui/sky/page-states";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
 import { useDevice } from "../hooks/use-device";
 import { DEVICE_NOT_FOUND } from "../lib/device-errors";
+import { DeviceCommands } from "./device-commands";
 import { DeviceDetails } from "./device-details";
+import { DeviceOwnerDialog } from "./device-owner-dialog";
 
 /**
- * One Mac of the organization and its details. A Mac that is missing, deleted or of another
+ * One Mac of the organization: its details with the owner assignment, then
+ * its command history. A Mac that is missing, deleted or of another
  * organization reads as not found; any other failure offers a retry.
  */
 export function DeviceDetailView({
@@ -20,6 +25,7 @@ export function DeviceDetailView({
   deviceId: string;
 }) {
   const t = useTranslations("devices");
+  const [isOwnerOpen, setOwnerOpen] = useState(false);
   const { data: response, isLoading, error, refetch } = useDevice(organizationId, deviceId);
   const device = response?.data;
 
@@ -33,5 +39,23 @@ export function DeviceDetailView({
 
   if (!device) return <OrganizationLoadError onRetry={() => void refetch()} />;
 
-  return <DeviceDetails device={device} />;
+  return (
+    <div className="flex flex-col gap-8">
+      <DeviceDetails
+        device={device}
+        ownerAction={
+          <Button variant="outline" size="xs" onClick={() => setOwnerOpen(true)}>
+            {device.owner ? t("detail.changeOwner") : t("detail.assignOwner")}
+          </Button>
+        }
+      />
+      <DeviceCommands organizationId={organizationId} deviceId={deviceId} />
+      <DeviceOwnerDialog
+        organizationId={organizationId}
+        device={device}
+        open={isOwnerOpen}
+        onOpenChange={setOwnerOpen}
+      />
+    </div>
+  );
 }
