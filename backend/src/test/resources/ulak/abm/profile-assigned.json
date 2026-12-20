@@ -1,0 +1,7 @@
+{
+  "profile_uuid" : "PROFILE0000000000000000000000002",
+  "devices" : {
+    "C02TESTSER01" : "SUCCESS",
+    "C02TESTSER02" : "FAILED"
+  }
+}

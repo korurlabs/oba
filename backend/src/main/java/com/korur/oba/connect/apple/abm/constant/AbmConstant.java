@@ -2,6 +2,7 @@ package com.korur.oba.connect.apple.abm.constant;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -19,6 +20,10 @@ public final class AbmConstant {
     public static final String BASE_URL = "https://mdmenrollment.apple.com";
     public static final String SESSION_PATH = "/session";
     public static final String ACCOUNT_PATH = "/account";
+    public static final String FETCH_DEVICES_PATH = "/server/devices";
+    public static final String SYNC_DEVICES_PATH = "/devices/sync";
+    public static final String PROFILE_PATH = "/profile";
+    public static final String PROFILE_DEVICES_PATH = "/profile/devices";
 
     // ── Headers ─────────────────────────────────────────────────────────────
     public static final String SESSION_HEADER = "X-ADM-Auth-Session";
@@ -42,6 +47,15 @@ public final class AbmConstant {
     public static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
     // A page of 1000 devices is far below this; anything larger is not an answer Apple publishes.
     public static final int MAX_ANSWER_BYTES = 4 * 1024 * 1024;
+    // Apple's largest page; fewer calls for the same list.
+    public static final int DEVICE_PAGE_LIMIT = 1000;
+    // Too many requests and service unavailable: Apple did not process the call and asks to come back.
+    public static final Set<Integer> RETRIED_STATUSES = Set.of(429, 503);
+    // Attempts of one call answered 429 or 503, the first included.
+    public static final int MAX_ATTEMPTS = 3;
+    public static final Duration FIRST_BACKOFF = Duration.ofSeconds(1);
+    // A wait Apple asks for beyond this keeps a request thread too long, so the call fails instead.
+    public static final Duration MAX_RETRY_AFTER = Duration.ofSeconds(10);
 
     // ── Server token ────────────────────────────────────────────────────────
     public static final String SERVER_TOKEN_LABEL = "ABM server token";
