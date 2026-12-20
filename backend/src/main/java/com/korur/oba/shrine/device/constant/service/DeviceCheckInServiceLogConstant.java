@@ -1,0 +1,21 @@
+package com.korur.oba.shrine.device.constant.service;
+
+/**
+ * Log messages of the check-in service. They give ids, message types and statuses, never a push token,
+ * push magic or serial number.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class DeviceCheckInServiceLogConstant {
+
+    private DeviceCheckInServiceLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String CHECK_IN_RECEIVED = "Handling a device check-in: enrollmentId={}, messageType={}";
+    public static final String CHECK_IN_HANDLED =
+            "Handled a device check-in: enrollmentId={}, messageType={}, enrollmentStatus={}";
+    public static final String ENROLLMENT_PROMOTED =
+            "Promoted a device enrollment: enrollmentId={}, previousEnrollmentId={}, reason={}";
+    public static final String ENROLLMENT_CHECKED_OUT =
+            "Checked out a device enrollment: enrollmentId={}, voidedEnrollments={}, canceledCommands={}";
+}
