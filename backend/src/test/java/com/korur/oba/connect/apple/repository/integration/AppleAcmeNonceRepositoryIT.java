@@ -26,6 +26,7 @@ import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -149,6 +150,41 @@ class AppleAcmeNonceRepositoryIT extends ObaIntegrationTest {
 
             // Assert
             assertEquals(0, spent);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Deleting the expired nonces of one connection and leaving every other nonce.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Deleting expired nonces")
+    class DeleteExpired {
+
+        @Test
+        @DisplayName("Only the expired nonces of the connection are deleted")
+        void expiredNoncesOfConnection_areDeleted() {
+            // Arrange: an expired and a live nonce on the connection, an expired one on another.
+            AppleAcmeNonce expired = appleAcmeNonceRepository.saveAndFlush(
+                    AppleAcmeTestData.aNonce(connection, now.minus(1, ChronoUnit.MINUTES)));
+            AppleAcmeNonce live = appleAcmeNonceRepository.saveAndFlush(
+                    AppleAcmeTestData.aNonce(connection, now.plus(1, ChronoUnit.HOURS)));
+            AppleAcmeNonce otherExpired = appleAcmeNonceRepository.saveAndFlush(
+                    AppleAcmeTestData.aNonce(otherConnection, now.minus(1, ChronoUnit.MINUTES)));
+
+            // Act
+            int deleted = inTransaction(() -> appleAcmeNonceRepository.deleteExpired(connection.getId(), now));
+
+            // Assert
+            assertEquals(1, deleted);
+            assertFalse(appleAcmeNonceRepository.existsById(expired.getId()));
+            assertTrue(appleAcmeNonceRepository.existsById(live.getId()));
+            assertTrue(appleAcmeNonceRepository.existsById(otherExpired.getId()));
         }
     }
 }
