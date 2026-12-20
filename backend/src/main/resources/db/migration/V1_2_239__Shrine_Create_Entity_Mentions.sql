@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Create Entity Mentions
--- V1_2_238__Shrine_Create_Entity_Mentions.sql
+-- V1_2_239__Shrine_Create_Entity_Mentions.sql
 --
 -- An entity mention records that the text of one entity (the source) refers to
 -- another entity (the target), so the target can list where it is mentioned.
