@@ -921,7 +921,65 @@
       "noEnrollment": "Geen actieve aanmelding",
       "awaitingConfiguration": "Wacht in de configuratie-assistent",
       "certificateNotAfter": "Certificaat verloopt",
-      "firstSeen": "Eerst gezien"
+      "firstSeen": "Eerst gezien",
+      "assignOwner": "Eigenaar toewijzen",
+      "changeOwner": "Eigenaar wijzigen",
+      "ownerTitle": "Eigenaar toewijzen",
+      "ownerDescription": "Kies de persoon die de Mac {serial} gebruikt.",
+      "owner": "Eigenaar",
+      "ownerPlaceholder": "Kies een lid",
+      "membersLoadError": "De leden konden niet worden geladen",
+      "noMembers": "De organisatie heeft geen actieve leden",
+      "ownerRequired": "Kies een eigenaar",
+      "cancel": "Annuleren",
+      "save": "Opslaan",
+      "saving": "Opslaan...",
+      "ownerSuccess": "Eigenaar toegewezen",
+      "ownerNotFound": "Deze persoon is geen actief lid van de organisatie",
+      "ownerError": "De eigenaar kon niet worden toegewezen"
+    },
+    "commands": {
+      "title": "Opdrachtgeschiedenis",
+      "loading": "Opdrachten laden",
+      "emptyTitle": "Nog geen opdrachten",
+      "emptyDescription": "Opdrachten die naar deze Mac zijn gestuurd verschijnen hier.",
+      "errorReported": "Fout gemeld",
+      "requestedBySystem": "Ulak",
+      "columns": {
+        "requestType": "Opdracht",
+        "status": "Status",
+        "requestedBy": "Aangevraagd door",
+        "createdAt": "In wachtrij",
+        "sentAt": "Verstuurd",
+        "completedAt": "Afgerond"
+      },
+      "statuses": {
+        "QUEUED": "In wachtrij",
+        "SENT": "Verstuurd",
+        "ACKNOWLEDGED": "Uitgevoerd",
+        "ERROR": "Mislukt",
+        "COMMAND_FORMAT_ERROR": "Onleesbaar",
+        "NOT_NOW": "Uitgesteld",
+        "CANCELED": "Geannuleerd",
+        "EXPIRED": "Verlopen"
+      },
+      "types": {
+        "DEVICE_INFORMATION": "Apparaatgegevens",
+        "SECURITY_INFO": "Beveiligingsgegevens",
+        "INSTALLED_APPLICATION_LIST": "Geïnstalleerde apps",
+        "INSTALL_PROFILE": "Profiel installeren",
+        "REMOVE_PROFILE": "Profiel verwijderen",
+        "INSTALL_ENTERPRISE_APPLICATION": "App installeren",
+        "DEVICE_LOCK": "Vergrendelen",
+        "ERASE_DEVICE": "Wissen",
+        "DEVICE_CONFIGURED": "Configuratie afronden",
+        "DECLARATIVE_MANAGEMENT": "Declaratief beheer",
+        "ROTATE_FILEVAULT_KEY": "FileVault-sleutel vernieuwen"
+      },
+      "pagination": {
+        "label": "Pagina's met opdrachten",
+        "summary": "Pagina {page} van {pages} · {total} opdrachten"
+      }
     }
   }
 }

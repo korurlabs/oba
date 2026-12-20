@@ -921,7 +921,65 @@
       "noEnrollment": "No active enrollment",
       "awaitingConfiguration": "Waiting in Setup Assistant",
       "certificateNotAfter": "Certificate ends",
-      "firstSeen": "First seen"
+      "firstSeen": "First seen",
+      "assignOwner": "Assign owner",
+      "changeOwner": "Change owner",
+      "ownerTitle": "Assign owner",
+      "ownerDescription": "Choose the person who uses the Mac {serial}.",
+      "owner": "Owner",
+      "ownerPlaceholder": "Choose a member",
+      "membersLoadError": "The members could not be loaded",
+      "noMembers": "The organization has no active members",
+      "ownerRequired": "Choose an owner",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving...",
+      "ownerSuccess": "Owner assigned",
+      "ownerNotFound": "This person is not an active member of the organization",
+      "ownerError": "The owner could not be assigned"
+    },
+    "commands": {
+      "title": "Command history",
+      "loading": "Loading commands",
+      "emptyTitle": "No commands yet",
+      "emptyDescription": "Commands sent to this Mac appear here.",
+      "errorReported": "Error reported",
+      "requestedBySystem": "Ulak",
+      "columns": {
+        "requestType": "Command",
+        "status": "Status",
+        "requestedBy": "Requested by",
+        "createdAt": "Queued",
+        "sentAt": "Sent",
+        "completedAt": "Completed"
+      },
+      "statuses": {
+        "QUEUED": "Queued",
+        "SENT": "Sent",
+        "ACKNOWLEDGED": "Done",
+        "ERROR": "Failed",
+        "COMMAND_FORMAT_ERROR": "Unreadable",
+        "NOT_NOW": "Postponed",
+        "CANCELED": "Canceled",
+        "EXPIRED": "Expired"
+      },
+      "types": {
+        "DEVICE_INFORMATION": "Device information",
+        "SECURITY_INFO": "Security information",
+        "INSTALLED_APPLICATION_LIST": "Installed apps",
+        "INSTALL_PROFILE": "Install profile",
+        "REMOVE_PROFILE": "Remove profile",
+        "INSTALL_ENTERPRISE_APPLICATION": "Install app",
+        "DEVICE_LOCK": "Lock",
+        "ERASE_DEVICE": "Erase",
+        "DEVICE_CONFIGURED": "Finish setup",
+        "DECLARATIVE_MANAGEMENT": "Declarative management",
+        "ROTATE_FILEVAULT_KEY": "Rotate FileVault key"
+      },
+      "pagination": {
+        "label": "Command pages",
+        "summary": "Page {page} of {pages} · {total} commands"
+      }
     }
   }
 }
