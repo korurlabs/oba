@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.ticket.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -20,6 +21,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 /**
  * Response payload for the all-tickets listing, including sprint and backlog data.
  */
+@Builder
 @Schema(description = "All ticket list response")
 public record AllTicketListResponse(
 
