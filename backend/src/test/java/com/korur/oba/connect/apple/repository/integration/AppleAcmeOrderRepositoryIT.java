@@ -164,7 +164,7 @@ class AppleAcmeOrderRepositoryIT extends ObaIntegrationTest {
             AppleAcmeOrder saved = appleAcmeOrderRepository.saveAndFlush(order);
 
             // Assert
-            assertEquals(1, count("SELECT COUNT(*) FROM shrine.apple_acme_orders WHERE id = ? AND status = 'PENDING'",
+            assertEquals(1, count("SELECT COUNT(*) FROM connect.apple_acme_orders WHERE id = ? AND status = 'PENDING'",
                     saved.getId()));
         }
     }

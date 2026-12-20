@@ -228,13 +228,13 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
     private UUID aBackupRunOwnedBy(UUID owner) {
         UUID connectionId = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO shrine.azure_connections (id, name, tenant_id, client_id, subject, status, organization_id)
+                INSERT INTO connect.azure_connections (id, name, tenant_id, client_id, subject, status, organization_id)
                 VALUES (?, ?, ?, ?, ?, 'CONNECTED'::shrine_azure_connection_status_enum, ?)
                 """, connectionId, "Connection " + connectionId, UUID.randomUUID(), UUID.randomUUID(),
                 "subject-" + connectionId, owner);
         UUID subscriptionId = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO shrine.azure_connection_subscriptions (subscription_id, display_name, state, connection_id)
+                INSERT INTO connect.azure_connection_subscriptions (subscription_id, display_name, state, connection_id)
                 VALUES (?, 'Production', 'Enabled', ?)
                 """, subscriptionId, connectionId);
         UUID sourceId = UUID.randomUUID();

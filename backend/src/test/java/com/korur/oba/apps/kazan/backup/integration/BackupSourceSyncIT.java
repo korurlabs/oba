@@ -157,7 +157,7 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
     @Test
     void sync_connectionNoLongerConnected_storesFailingWithTheCode() throws Exception {
         UUID sourceId = insertSource(organizationId, connectionId, "Lost");
-        jdbcTemplate.update("UPDATE shrine.azure_connections SET status = 'FAILING' WHERE id = ?", connectionId);
+        jdbcTemplate.update("UPDATE connect.azure_connections SET status = 'FAILING' WHERE id = ?", connectionId);
 
         MvcResult result = sync(sourceId);
 
@@ -222,7 +222,7 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
 
     @Test
     void create_connectionNotConnected_answers409AndSavesNothing() throws Exception {
-        jdbcTemplate.update("UPDATE shrine.azure_connections SET status = 'FAILING' WHERE id = ?", connectionId);
+        jdbcTemplate.update("UPDATE connect.azure_connections SET status = 'FAILING' WHERE id = ?", connectionId);
 
         MvcResult result = create(resourceId(subscriptionId, "failing-db"), null, 409);
 
