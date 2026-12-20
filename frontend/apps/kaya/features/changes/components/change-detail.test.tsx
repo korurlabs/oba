@@ -377,6 +377,20 @@ describe("ChangeDetail", () => {
     expect(other).not.toContain("data-rebase-dialog");
   });
 
+  /** A rule names where it breaks, so the repository and packs link to their pages and a bare rule code reads as words. */
+  test("a broken rule links its repository and packs and never shows a raw rule code", () => {
+    const html = render("ADMIN", {
+      ...IN_REVIEW,
+      violations: [
+        { path: "AGENTS.md", rule: "DUPLICATE_PATH", repositoryId: "repo-1", ownerIds: ["p-1"] },
+      ],
+    });
+    expect(html).toContain("Duplicate path");
+    expect(html).not.toContain("DUPLICATE_PATH");
+    expect(html).toContain('href="/repositories/repo-1"');
+    expect(html).toContain('Pack <a class="hover:underline" href="/packs?pack=p-1">village</a>');
+  });
+
   test("the proposer sees the rules their change breaks; nobody sees another's checks", () => {
     const draft: ChangeDetailResponse = {
       ...IN_REVIEW,

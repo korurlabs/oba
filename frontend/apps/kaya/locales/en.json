@@ -1420,6 +1420,10 @@
       "commentRequired": "Enter a comment."
     },
     "violationsTitle": "{count, plural, one {The change breaks a rule} other {The change breaks rules}}",
+    "violation": {
+      "repository": "Repository",
+      "packs": "{count, plural, one {Pack} other {Packs}}"
+    },
     "diff": {
       "change": {
         "ADDED": "Added",

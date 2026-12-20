@@ -259,7 +259,7 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
   const router = useRouter();
   const change = useChange(versionId);
   const people = usePeopleLookup();
-  const { owners, error: ownersError } = useOwners();
+  const { owners, repositories, error: ownersError } = useOwners();
   const restore = useRestoreVersion();
   const openChange = useOpenChange().change;
   const now = useNow(60_000);
@@ -408,6 +408,8 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
         <Violations
           violations={violations}
           title={ownDraft ? draftViolationsTitle(t, violations.length) : undefined}
+          owners={owners}
+          repositories={repositories}
         />
       )}
 

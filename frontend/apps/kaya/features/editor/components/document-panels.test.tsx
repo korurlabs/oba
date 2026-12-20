@@ -113,7 +113,8 @@ describe("ChecksPanel", () => {
     expect(html).toContain('role="alert"');
     expect(html).toContain(".agents/rules/x.md");
     expect(html).toContain("Name the &lt;path&gt; clearly");
-    expect(html).toContain("NAME");
+    // A rule without a message reads as words, never as its code.
+    expect(html).toContain(">Name</li>");
   });
 });
 
