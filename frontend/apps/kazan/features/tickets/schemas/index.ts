@@ -783,8 +783,7 @@ export const ticketDrillResponseSchema = z.object({
 
 /**
  * Expiration details of an EXPIRATION ticket. The asset key and name are null
- * for a reader below MEMBER or a deleted asset. `previous*` is set on a ticket
- * a renewal opened, `next*` once this ticket's completion opened the next one.
+ * for a reader below MEMBER or a deleted asset.
  */
 export const ticketExpirationResponseSchema = z.object({
   type: TicketExpirationTypeSchema,
@@ -794,10 +793,6 @@ export const ticketExpirationResponseSchema = z.object({
   assetId: z.string().nullable().optional(),
   assetKey: z.string().nullable().optional(),
   assetName: z.string().nullable().optional(),
-  previousTicketId: z.string().nullable().optional(),
-  previousTicketKey: z.string().nullable().optional(),
-  nextTicketId: z.string().nullable().optional(),
-  nextTicketKey: z.string().nullable().optional(),
 });
 
 // NOTE: LabelResponse is imported as a type from labels/schemas.

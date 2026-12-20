@@ -1867,7 +1867,7 @@ export function useTicketForm({
             ...vulnerabilityLink,
             ...playbookLink,
             ...ticketDrillRequestFields(data, ticket?.drill),
-            ...ticketExpirationRequestFields(data),
+            ...ticketExpirationRequestFields(data, ticket?.expiration),
           }),
           batched: true,
         });

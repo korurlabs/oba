@@ -47,10 +47,6 @@ const savedExpiration: NonNullable<TicketDetailResponse["expiration"]> = {
   assetId: "asset-1",
   assetKey: "KAST-07",
   assetName: "api.korur.com",
-  previousTicketId: null,
-  previousTicketKey: null,
-  nextTicketId: null,
-  nextTicketKey: null,
 };
 
 function Harness({

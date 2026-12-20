@@ -1,4 +1,4 @@
-import { endOfDay, parseISO, startOfDay } from "date-fns";
+import { endOfDay, isSameDay, parseISO, startOfDay } from "date-fns";
 import {
   TICKET_EXPIRATION_FIRST_REMINDER_DAYS_DEFAULT,
   TicketType,
@@ -64,9 +64,12 @@ export function expiresAtOfPickedDay(day: Date): string {
  * of another type leaves it out, so the base request keeps the stored null.
  * An update replaces the stored details whole, so an empty interval or asset
  * goes as null and clears it.
+ * An update resends the stored instant while the picked day is unchanged: a
+ * moved expiry starts the reminder steps again, so an unrelated save keeps it.
  */
 export function ticketExpirationRequestFields(
-  values: Pick<TicketFormValues, "type"> & TicketExpirationFormValues
+  values: Pick<TicketFormValues, "type"> & TicketExpirationFormValues,
+  stored?: TicketExpirationResponse | null
 ): { expiration?: TicketExpirationRequest } {
   if (
     values.type !== TicketType.EXPIRATION ||
@@ -79,7 +82,10 @@ export function ticketExpirationRequestFields(
   return {
     expiration: {
       type: values.expirationType,
-      expiresAt: expiresAtOfPickedDay(values.expirationExpiresOn),
+      expiresAt:
+        stored && isSameDay(values.expirationExpiresOn, parseISO(stored.expiresAt))
+          ? stored.expiresAt
+          : expiresAtOfPickedDay(values.expirationExpiresOn),
       firstReminderDays: values.expirationFirstReminderDays,
       renewalMonths: values.expirationRenewalMonths ?? null,
       assetId: values.expirationAssetId || null,

@@ -78,10 +78,6 @@ const storedExpiration: TicketExpirationResponse = {
   assetId: "asset-2",
   assetKey: "KAST-02",
   assetName: "korur.com",
-  previousTicketId: null,
-  previousTicketKey: null,
-  nextTicketId: null,
-  nextTicketKey: null,
 };
 
 describe("expiresAtOfPickedDay", () => {
@@ -152,6 +148,24 @@ describe("ticketExpirationRequestFields", () => {
     expect(
       ticketExpirationRequestFields(completeValues({ expirationFirstReminderDays: undefined }))
     ).toEqual({});
+  });
+
+  test("resends the stored instant while the picked day is unchanged, so the expiry never moves", () => {
+    setTimeZone("Europe/Amsterdam");
+    const stored = { ...storedExpiration, expiresAt: "2027-03-15T14:30:00Z" };
+    expect(ticketExpirationRequestFields(completeValues(), stored).expiration?.expiresAt).toBe(
+      "2027-03-15T14:30:00Z"
+    );
+  });
+
+  test("sends the end of the new day once the picked day changes", () => {
+    setTimeZone("Europe/Amsterdam");
+    const stored = { ...storedExpiration, expiresAt: "2027-03-15T14:30:00Z" };
+    const fields = ticketExpirationRequestFields(
+      completeValues({ expirationExpiresOn: new Date(2027, 2, 16) }),
+      stored
+    );
+    expect(fields.expiration?.expiresAt).toBe("2027-03-16T22:59:59.999Z");
   });
 });
 
