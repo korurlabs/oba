@@ -71,7 +71,7 @@ describe("ApplePushStep: first certificate", () => {
     const html = render();
 
     const download = html.indexOf(texts.download);
-    const portal = html.indexOf(texts.portalStep.replace("'", "&#x27;"));
+    const portal = html.indexOf(texts.portalStep.replaceAll("'", "&#x27;"));
     const upload = html.indexOf(texts.upload);
     expect(download).toBeGreaterThan(-1);
     expect(portal).toBeGreaterThan(download);
