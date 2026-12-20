@@ -18,7 +18,8 @@ import com.korur.oba.shrine.device.dto.DeviceAbmEntry;
  *
  * Bigger picture:
  * A sync page may name one Mac more than once, oldest change first; only the latest change of each Mac
- * is its current state, so every Mac becomes one entry.
+ * is its current state, so every Mac becomes one entry. The list can also hold iPhones, iPads and Apple TVs,
+ * which Ulak does not manage; they become no entry.
  * Kept final with a private constructor to prevent instantiation or extension.
  *
  * @docType STANDARD
@@ -33,7 +34,7 @@ public final class DeviceAbmUtil {
     }
 
     /**
-     * Builds one entry per Mac of a page from its latest change.
+     * Builds one entry per Mac of a page from its latest change; devices of another family are left out.
      *
      * @param devices the page's devices, or null when Apple listed none
      * @param now     the time of the read, for a change Apple gave no date
@@ -46,12 +47,39 @@ public final class DeviceAbmUtil {
         return buildEntryList(latestChanges, now);
     }
 
+    /**
+     * Counts the changes of a page that are not about a Mac, so the sync can report what it left out.
+     *
+     * @param devices the page's devices, or null when Apple listed none
+     * @return the number of changes whose device family is not Mac
+     */
+    public static int countNonMacDevices(List<AbmDevice> devices) {
+        int count = 0;
+        if (devices == null) {
+            return count;
+        }
+        for (AbmDevice device : devices) {
+            if (!isMac(device)) {
+                count = count + 1;
+            }
+        }
+        return count;
+    }
+
+    private static boolean isMac(AbmDevice device) {
+        return DeviceAbmConstant.DEVICE_FAMILY_MAC.equals(device.deviceFamily());
+    }
+
     private static Map<String, AbmDevice> selectLatestChanges(List<AbmDevice> devices) {
         Map<String, AbmDevice> latestChanges = new LinkedHashMap<>();
         if (devices == null) {
             return latestChanges;
         }
         for (AbmDevice device : devices) {
+            // Ulak manages Macs only.
+            if (!isMac(device)) {
+                continue;
+            }
             AbmDevice earlier = latestChanges.get(device.serialNumber());
             // A later change wins; an equal or missing date keeps Apple's order, so the later entry wins.
             if (earlier == null || earlier.opDate() == null || device.opDate() == null

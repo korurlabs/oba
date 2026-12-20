@@ -36,6 +36,11 @@ class DeviceAbmUtilUnitTest {
                 null, null, ASSIGNED, null, opType, opDate);
     }
 
+    private static AbmDevice aDeviceOfFamily(String serialNumber, String deviceFamily) {
+        return new AbmDevice(serialNumber, "Model", null, null, null, "iOS", deviceFamily, null, null,
+                null, null, ASSIGNED, null, null, null);
+    }
+
     @Nested
     @DisplayName("buildEntries")
     class BuildEntries {
@@ -71,6 +76,24 @@ class DeviceAbmUtilUnitTest {
         }
 
         @Test
+        @DisplayName("iPhones, iPads, Apple TVs and devices without a family give no entries")
+        void nonMacDevices_giveNoEntries() {
+            // Arrange: a page with one Mac among devices Ulak does not manage.
+            List<AbmDevice> page = List.of(
+                    aDeviceOfFamily("F2LA", "iPhone"),
+                    aDeviceOfFamily("DMPB", "iPad"),
+                    aDeviceOfFamily("C07C", "AppleTV"),
+                    aDeviceOfFamily("X01D", null),
+                    aChange("C02E", null, null, null, null));
+
+            // Act: build the entries.
+            List<DeviceAbmEntry> entries = DeviceAbmUtil.buildEntries(page, NOW);
+
+            // Assert: only the Mac is kept.
+            assertThat(entries).containsExactly(new DeviceAbmEntry("C02E", ASSIGNED, null, null));
+        }
+
+        @Test
         @DisplayName("A page without devices gives no entries")
         void emptyPage_givesNoEntries() {
             // Arrange and Act: Apple left the list out.
@@ -78,6 +101,34 @@ class DeviceAbmUtilUnitTest {
 
             // Assert: nothing to store.
             assertThat(entries).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("countNonMacDevices")
+    class CountNonMacDevices {
+
+        @Test
+        @DisplayName("Counts every change that is not about a Mac")
+        void mixedPage_countsNonMacs() {
+            // Arrange: two devices Ulak does not manage and one Mac.
+            List<AbmDevice> page = List.of(
+                    aDeviceOfFamily("F2LA", "iPhone"),
+                    aDeviceOfFamily("DMPB", "iPad"),
+                    aChange("C02E", null, null, null, null));
+
+            // Act: count them.
+            int count = DeviceAbmUtil.countNonMacDevices(page);
+
+            // Assert: the iPhone and the iPad.
+            assertThat(count).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("A page without devices counts none")
+        void emptyPage_countsNone() {
+            // Act and Assert: Apple left the list out.
+            assertThat(DeviceAbmUtil.countNonMacDevices(null)).isZero();
         }
     }
 }

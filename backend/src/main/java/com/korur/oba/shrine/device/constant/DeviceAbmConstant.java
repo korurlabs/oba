@@ -28,6 +28,9 @@ public final class DeviceAbmConstant {
     public static final int PROFILE_BATCH_SIZE = 1000;
 
     // ── Apple's words ───────────────────────────────────────────────────────
+    // Apple's device family of a Mac. An MDM server can also hold iPhones, iPads and Apple TVs, which
+    // Ulak does not manage: they get no device row and never the Mac enrollment profile.
+    public static final String DEVICE_FAMILY_MAC = "Mac";
     // A sync reports a Mac removed from the MDM server with this operation.
     public static final String OP_TYPE_DELETED = "deleted";
     // Apple reports a profile that was removed from a Mac with this status; the Mac then holds none.
