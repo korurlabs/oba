@@ -82,4 +82,15 @@ public final class NvdConstant {
 
     // ── Import ──────────────────────────────────────────────────────────────
     public static final String IMPORT_LOCK_KEY = "nvd-cve-import";
+    // How far back the first import of an application reads NVD's changes: a year covers the CVEs of
+    // every version a maintained Mac still runs.
+    public static final Duration FIRST_IMPORT_LOOKBACK = Duration.ofDays(365);
+    // NVD refuses a change window longer than 120 days.
+    public static final Duration MAX_WINDOW = Duration.ofDays(120);
+    // Each window starts a little before the last one ended, so a change NVD indexed late is not missed.
+    public static final Duration WINDOW_OVERLAP = Duration.ofHours(1);
+    // Requests per run, so a run without an API key holds the scheduler for about three minutes; the
+    // first import of every application spreads over a few runs.
+    public static final int MAX_REQUESTS_PER_RUN = 30;
+    public static final String IMPORT_CRON_PROPERTY = "${scheduling.nvd-cve-import.cron:0 30 */6 * * *}";
 }
