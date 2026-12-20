@@ -21,6 +21,8 @@ import java.security.cert.X509Certificate;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -36,8 +38,10 @@ import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
 import com.korur.oba.connect.apple.enums.AppleCredentialSource;
+import com.korur.oba.connect.apple.enums.AppleExpiringCredential;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.helper.ApnsCsrSigner;
+import com.korur.oba.connect.apple.helper.AppleConnectionCheckHelper;
 import com.korur.oba.connect.apple.helper.AppleConnectionKeyGenerator;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
@@ -287,6 +291,24 @@ public class AppleConnectionServiceImpl implements AppleConnectionService {
         return appleConnectionMapper.toResponse(stored);
     }
 
+    @Override
+    @Transactional
+    public void recordCheckResult(UUID organizationId, UUID connectionId, String checkedServerTokenEncrypted,
+                                  String accountCallError) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionServiceLogConstant.CHECK_RESULT_RECORDING,
+                connectionId);
+        // The time the credentials' ends are judged at, and the verified time of a success.
+        Instant now = Instant.now(clock);
+        // The row locked and read again, so the result lands on what an upload stored meanwhile.
+        Optional<AppleConnection> found = appleConnectionRepository.findByIdAndOrganizationIdForUpdate(connectionId,
+                organizationId);
+        // An ended credential first, then a refused account call of the token still stored.
+        String checkError = findCheckError(found, checkedServerTokenEncrypted, accountCallError, now);
+        // Store the state the check found.
+        storeCheckResult(connectionId, found, checkError, now);
+    }
+
     /**
      * Reads the uploaded server token as it came. A part the server cannot read back is a server fault, not
      * the admin's, so it is logged at ERROR and answered with 500; the file's content is never logged.
@@ -330,6 +352,54 @@ public class AppleConnectionServiceImpl implements AppleConnectionService {
             connection.setStatus(AppleConnectionStatus.CONNECTED);
             connection.setLastError(null);
         }
+    }
+
+    /**
+     * The error the check stores: the first ended credential, else the account call's refusal while the
+     * refused token is still the stored one. A token replaced meanwhile was accepted by Apple at its upload,
+     * so the refusal of the old one no longer describes the connection.
+     */
+    private static String findCheckError(Optional<AppleConnection> found, String checkedServerTokenEncrypted,
+                                          String accountCallError, Instant now) {
+        if (found.isEmpty()) {
+            return null;
+        }
+        AppleExpiringCredential expired = AppleConnectionCheckHelper.findExpiredCredential(found.get(), now);
+        if (expired != null) {
+            return expired.getExpiredError().getCode();
+        }
+        if (accountCallError != null
+                && Objects.equals(checkedServerTokenEncrypted, found.get().getAbmServerTokenEncrypted())) {
+            return accountCallError;
+        }
+        return null;
+    }
+
+    /**
+     * Sets FAILING with the check's error, or after a clean check marks the connection CONNECTED and
+     * verified when it is complete. An error another step stored, which the check does not test, is kept.
+     */
+    private void storeCheckResult(UUID connectionId, Optional<AppleConnection> found, String checkError,
+                                  Instant now) {
+        if (found.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                    AppleConnectionServiceLogConstant.CHECK_RESULT_SKIPPED_CONNECTION_GONE, connectionId);
+            return;
+        }
+        AppleConnection connection = found.get();
+        if (checkError != null) {
+            connection.setStatus(AppleConnectionStatus.FAILING);
+            connection.setLastError(checkError);
+        } else if (connection.getLastError() == null
+                || AppleConnectionCheckHelper.isCheckError(connection.getLastError())) {
+            markConnectedWhenComplete(connection);
+            if (connection.getStatus() == AppleConnectionStatus.CONNECTED) {
+                connection.setLastVerifiedAt(now);
+            }
+        }
+        appleConnectionRepository.save(connection);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionServiceLogConstant.CHECK_RESULT_RECORDED,
+                connectionId, connection.getStatus(), connection.getLastError());
     }
 
     /**

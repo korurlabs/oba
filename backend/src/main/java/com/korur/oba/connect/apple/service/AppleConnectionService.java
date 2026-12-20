@@ -123,4 +123,25 @@ public interface AppleConnectionService {
      *         refuses the token or cannot be reached
      */
     AppleConnectionResponse uploadAbmToken(User actor, UUID organizationId, UUID connectionId, MultipartFile file);
+
+    /**
+     * Purpose:
+     * Stores the result of the daily check of one connection.
+     *
+     * Bigger picture:
+     * The check calls Apple before this runs, so no row lock waits on Apple; here the row is locked and
+     * read again, and the result is judged on what it holds now. An ended credential sets FAILING with
+     * that credential's error code. A refused account call sets FAILING with its error code, unless an
+     * upload replaced the token meanwhile, which Apple accepted. Otherwise the connection becomes
+     * CONNECTED, verified now, when it holds an unexpired token and push certificate; an error another
+     * step stored stays until the upload that fixes it. A connection deleted meanwhile is skipped.
+     *
+     * @param organizationId              organization of the connection
+     * @param connectionId                ID of the connection
+     * @param checkedServerTokenEncrypted the stored token the account call used, null when none was made
+     * @param accountCallError            error code of the refused account call, null when it succeeded or
+     *                                    none was made
+     */
+    void recordCheckResult(UUID organizationId, UUID connectionId, String checkedServerTokenEncrypted,
+                           String accountCallError);
 }
