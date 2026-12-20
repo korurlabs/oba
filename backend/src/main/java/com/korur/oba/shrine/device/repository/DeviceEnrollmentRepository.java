@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -89,4 +90,23 @@ public interface DeviceEnrollmentRepository
      */
     Optional<DeviceEnrollment> findByDeviceIdAndOrganizationIdAndStatus(UUID deviceId, UUID organizationId,
             DeviceEnrollmentStatus status);
+
+    /**
+     * Purpose:
+     * Tells whether the organization has an enrollment in one of the statuses.
+     *
+     * Bigger picture:
+     * Called with PENDING, AUTHENTICATED and ACTIVE before the organization's Apple connection is
+     * deleted: those enrollments rely on the connection's device CA and escrow key, so deleting it
+     * would strand every such Mac.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @param statuses       the statuses that count
+     * @return true when at least one enrollment of the organization has one of the statuses
+     */
+    boolean existsByOrganizationIdAndStatusIn(UUID organizationId, Collection<DeviceEnrollmentStatus> statuses);
 }

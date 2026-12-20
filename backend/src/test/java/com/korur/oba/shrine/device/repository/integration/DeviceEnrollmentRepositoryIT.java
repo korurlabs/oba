@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,6 +27,7 @@ import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -622,6 +624,81 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
 
             // Assert: nothing is found.
             assertTrue(found.isEmpty());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Telling whether an organization still has an enrollment in one of the open statuses, the check
+     * before its Apple connection may be deleted.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Telling whether the organization has an open enrollment")
+    class ExistsByOrganizationIdAndStatusIn {
+
+        // The statuses in which a Mac still depends on the organization's Apple connection.
+        private final List<DeviceEnrollmentStatus> openStatuses = List.of(DeviceEnrollmentStatus.PENDING,
+                DeviceEnrollmentStatus.AUTHENTICATED, DeviceEnrollmentStatus.ACTIVE);
+
+        @Test
+        @DisplayName("A PENDING enrollment counts as open")
+        void pendingEnrollment_isFound() {
+            // Arrange: the Mac has a certificate issued but not yet used.
+            deviceEnrollmentRepository.saveAndFlush(anEnrollment(organization, device));
+
+            // Act: the organization is checked for an open enrollment.
+            boolean found = deviceEnrollmentRepository.existsByOrganizationIdAndStatusIn(organization.getId(),
+                    openStatuses);
+
+            // Assert: the PENDING enrollment counts.
+            assertTrue(found);
+        }
+
+        @Test
+        @DisplayName("An ACTIVE enrollment counts as open")
+        void activeEnrollment_isFound() {
+            // Arrange: the Mac is managed.
+            deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(organization, device));
+
+            // Act: the organization is checked for an open enrollment.
+            boolean found = deviceEnrollmentRepository.existsByOrganizationIdAndStatusIn(organization.getId(),
+                    openStatuses);
+
+            // Assert: the ACTIVE enrollment counts.
+            assertTrue(found);
+        }
+
+        @Test
+        @DisplayName("Only INACTIVE enrollments do not count")
+        void onlyInactiveEnrollments_areNotFound() {
+            // Arrange: the Mac's only enrollment has ended.
+            deviceEnrollmentRepository.saveAndFlush(anInactiveEnrollment(organization, device));
+
+            // Act: the organization is checked for an open enrollment.
+            boolean found = deviceEnrollmentRepository.existsByOrganizationIdAndStatusIn(organization.getId(),
+                    openStatuses);
+
+            // Assert: nothing open is found.
+            assertFalse(found);
+        }
+
+        @Test
+        @DisplayName("An ACTIVE enrollment of another organization does not count")
+        void activeEnrollmentOfOtherOrganization_isNotFound() {
+            // Arrange: only the first organization's Mac is managed.
+            deviceEnrollmentRepository.saveAndFlush(anActiveEnrollment(organization, device));
+
+            // Act: the other organization is checked for an open enrollment.
+            boolean found = deviceEnrollmentRepository.existsByOrganizationIdAndStatusIn(otherOrganization.getId(),
+                    openStatuses);
+
+            // Assert: the other organization has none.
+            assertFalse(found);
         }
     }
 

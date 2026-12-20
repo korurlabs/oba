@@ -1,0 +1,21 @@
+package com.korur.oba.shrine.device.constant.service;
+
+/**
+ * Purpose:
+ * Log messages of the reads of device enrollments. They name ids and counts, never a certificate or
+ * a push token.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+public final class DeviceEnrollmentQueryServiceLogConstant {
+
+    private DeviceEnrollmentQueryServiceLogConstant() {
+        // Private constructor to prevent instantiation
+    }
+
+    public static final String OPEN_ENROLLMENT_CHECKING = "Checking for an open device enrollment";
+    public static final String OPEN_ENROLLMENT_CHECKED = "Checked for an open device enrollment: found={}";
+}
