@@ -286,24 +286,8 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         final Specification<Ticket> spec = TicketSpecification.filterBy(boardIds,
                 backlogIds, queryRequest);
         List<Ticket> tickets = ticketRepository.findAll(spec, sortResolver.toSort(queryRequest));
-        // Read the controls and vulnerabilities of the whole list, sub-tickets included, one call each.
-        TicketComplianceLinksInternal complianceLinks = ticketComplianceLinkReader.readLinks(organizationId,
-                user.getId(), tickets);
-        return buildTicketList(tickets, complianceLinks);
-    }
-
-    /**
-     * Maps each ticket of a board list, in list order, with the control summaries read
-     * for the whole list.
-     */
-    private List<TicketListResponse> buildTicketList(List<Ticket> tickets,
-                                                     TicketComplianceLinksInternal complianceLinks) {
-        List<TicketListResponse> ticketList = new ArrayList<>();
-        // Answer every ticket in list order, each with its own control.
-        for (Ticket ticket : tickets) {
-            ticketList.add(ticketMapper.toListResponse(ticket, complianceLinks));
-        }
-        return ticketList;
+        // Map the whole list, reading the controls and vulnerabilities once, sub-tickets included.
+        return ticketMapper.toListResponses(organizationId, user.getId(), tickets);
     }
 
     @Override
@@ -328,7 +312,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         // Build specification and query tickets.
         final Specification<Ticket> spec = TicketSpecification.filterByBoards(effectiveBoardIds, queryRequest);
         List<Ticket> tickets = ticketRepository.findAll(spec, sortResolver.toSort(queryRequest));
-        return tickets.stream().map(ticketMapper::toAllTicketListResponse).toList();
+        return ticketMapper.toAllTicketListResponses(tickets);
     }
 
     @Override
@@ -455,10 +439,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         final Specification<Ticket> spec = TicketSpecification.filterByBoardsAssigneeAndStatuses(
                 memberBoardIds, userId, List.of(TicketStatus.IN_PROGRESS));
         Pageable firstPage = PageRequest.of(0, limit, Sort.by(Sort.Direction.ASC, TicketConstant.FIELD_TICKET_KEY));
-        return ticketRepository.findAll(spec, firstPage)
-                .stream()
-                .map(ticketMapper::toAllTicketListResponse)
-                .toList();
+        return ticketMapper.toAllTicketListResponses(ticketRepository.findAll(spec, firstPage).getContent());
     }
 
     @Override

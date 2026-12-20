@@ -191,13 +191,14 @@ class TicketQueryServiceImplUnitTest {
                     queryRequest.getSprintId(), queryRequest.getBacklogId());
             when(ticketRepository.findAll(any(Specification.class), any(Sort.class)))
                     .thenReturn(List.of(ticket));
-            when(ticketMapper.toListResponse(eq(ticket), any())).thenReturn(expectedResponse);
+            when(ticketMapper.toListResponses(organizationId, user.getId(), List.of(ticket)))
+                    .thenReturn(List.of(expectedResponse));
 
             // Act
             List<TicketListResponse> result = ticketQueryServiceImpl.listTickets(user, organizationId, boardId, queryRequest);
 
             // Assert
-            assertNotNull(result);
+            assertThat(result).containsExactly(expectedResponse);
             verify(boardAccessService).verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.VIEWER);
             verify(ticketValidator).ensureTicketHasCorrectPlacement(
                     queryRequest.getSprintId(), queryRequest.getBacklogId());
@@ -782,7 +783,7 @@ class TicketQueryServiceImplUnitTest {
             Ticket subTicket = Ticket.builder().title("Sub").key("B-2").type(TicketType.FEATURE).build();
             AllTicketListResponse mapped = mock(AllTicketListResponse.class);
             when(boardMemberQueryService.getMemberBoardIds(userId, organizationId)).thenReturn(List.of(boardId));
-            when(ticketMapper.toAllTicketListResponse(subTicket)).thenReturn(mapped);
+            when(ticketMapper.toAllTicketListResponses(List.of(subTicket))).thenReturn(List.of(mapped));
             try (MockedStatic<TicketSpecification> specification = mockStatic(TicketSpecification.class)) {
                 Specification<Ticket> built = mock(Specification.class);
                 specification.when(() -> TicketSpecification.filterByBoardsAssigneeAndStatuses(
