@@ -76,6 +76,10 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
             ExceptionCategory.API),
     API_APPLE_ACME_BODY_TOO_LARGE("APL_API_008",
             "The ACME request body is larger than the limit.", ExceptionCategory.API),
+    API_APPLE_ACME_PAYLOAD_MALFORMED("APL_API_009",
+            "The ACME request payload could not be read.", ExceptionCategory.API),
+    API_APPLE_ACME_ACCOUNT_MISSING("APL_API_010",
+            "No ACME account exists for this key.", ExceptionCategory.API),
 
     // ── State (APL_STA) ─────────────────────────────────────────────────────
     STA_APPLE_APNS_CERTIFICATE_MISSING("APL_STA_005",
@@ -108,7 +112,9 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     INT_APPLE_APNS_REQUEST_FAILED("APL_INT_004",
             "The push certificate request could not be created.", ExceptionCategory.INT),
     INT_APPLE_ENROLLMENT_PROFILE_FAILED("APL_INT_005",
-            "The enrollment profile could not be built or signed.", ExceptionCategory.INT);
+            "The enrollment profile could not be built or signed.", ExceptionCategory.INT),
+    INT_APPLE_ACME_ACCOUNT_KEY_UNREADABLE("APL_INT_007",
+            "A verified ACME account key could not be read.", ExceptionCategory.INT);
 
     private final String code;
     private final String message;

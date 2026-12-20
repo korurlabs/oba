@@ -13,8 +13,12 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.constant.validator.AppleAcmeRequestValidatorLogConstant;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
+import com.korur.oba.connect.apple.dto.request.AppleAcmeNewAccountRequest;
+import com.korur.oba.connect.apple.entity.AppleAcmeAccount;
+import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
+import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -69,6 +73,32 @@ public class AppleAcmeRequestValidator {
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
                 AppleAcmeRequestValidatorLogConstant.CONNECTION_RESOLVED, requestPath, connection.isPresent());
         return connection;
+    }
+
+    /**
+     * Purpose:
+     * Ensures a new-account request may create an account when its key has none.
+     *
+     * Bigger picture:
+     * With onlyReturnExisting a Mac asks for its account without creating one (RFC 8555 section 7.3.1),
+     * so a key without an account answers 400 and nothing is stored.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param connectionId the connection of the request
+     * @param request      the new-account payload
+     * @param existing     the account of the key, if any
+     * @throws BadRequestException API_APPLE_ACME_ACCOUNT_MISSING when none exists and none may be created
+     */
+    public void ensureAccountMayBeCreated(UUID connectionId, AppleAcmeNewAccountRequest request,
+                                          Optional<AppleAcmeAccount> existing) {
+        if (existing.isEmpty() && Boolean.TRUE.equals(request.onlyReturnExisting())) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeRequestValidatorLogConstant.ACCOUNT_MISSING,
+                    connectionId);
+            throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_ACCOUNT_MISSING);
+        }
     }
 
     private static Optional<UUID> selectConnectionId(boolean acmeConfigured, String requestPath) {

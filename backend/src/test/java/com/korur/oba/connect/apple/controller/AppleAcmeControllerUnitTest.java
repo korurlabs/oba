@@ -1,0 +1,132 @@
+package com.korur.oba.connect.apple.controller;
+
+// 1. Framework-level
+import org.springframework.core.MethodParameter;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.support.WebDataBinderFactory;
+import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
+
+// 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+// 3. Java SDK
+import java.net.URI;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.connect.apple.dto.AppleAcmeAccountRegistration;
+import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
+import com.korur.oba.connect.apple.helper.AppleAcmeUrlHelper;
+import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
+import com.korur.oba.connect.apple.service.AppleAcmeAccountService;
+import com.korur.oba.connect.apple.service.AppleAcmeNonceService;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Purpose:
+ * The signed ACME endpoints, dispatched through a standalone MockMvc with the JWS chain's principal, so
+ * the status codes and headers are those a Mac gets.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Apple ACME signed endpoints")
+class AppleAcmeControllerUnitTest {
+
+    private static final String ORIGIN = "https://api.example.test";
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final UUID connectionId = UUID.randomUUID();
+    private final UUID accountId = UUID.randomUUID();
+    private final UlakAcmePrincipal principal =
+            new UlakAcmePrincipal(organizationId, connectionId, null, "{}", "{}");
+
+    @Mock
+    private AppleAcmeAccountService appleAcmeAccountService;
+
+    @Mock
+    private AppleAcmeNonceService appleAcmeNonceService;
+
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        HandlerMethodArgumentResolver principalResolver = new HandlerMethodArgumentResolver() {
+            @Override
+            public boolean supportsParameter(MethodParameter parameter) {
+                return parameter.hasParameterAnnotation(AuthenticationPrincipal.class);
+            }
+
+            @Override
+            public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
+                                          NativeWebRequest request, WebDataBinderFactory binderFactory) {
+                return principal;
+            }
+        };
+        AppleAcmeUrlHelper urlHelper = new AppleAcmeUrlHelper(
+                new ApplePlatformSettings(null, null, URI.create(ORIGIN)));
+        mockMvc = MockMvcBuilders.standaloneSetup(new AppleAcmeController(appleAcmeAccountService,
+                        appleAcmeNonceService, urlHelper, new LoggingService()))
+                .setCustomArgumentResolvers(principalResolver)
+                .build();
+    }
+
+    private String path(String resource) {
+        return "/ulak/acme/" + connectionId + "/" + resource;
+    }
+
+    @Nested
+    @DisplayName("new-account")
+    class NewAccount {
+
+        @Test
+        @DisplayName("A new key answers 201 with the account URL, a fresh nonce and the index link")
+        void newKey_answers201() throws Exception {
+            // Arrange
+            when(appleAcmeAccountService.registerAccount(principal))
+                    .thenReturn(new AppleAcmeAccountRegistration(accountId, true));
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act & Assert
+            mockMvc.perform(post(path("new-account")))
+                    .andExpect(status().isCreated())
+                    .andExpect(header().string("Location", ORIGIN + path("account/" + accountId)))
+                    .andExpect(header().string("Replay-Nonce", "next-nonce"))
+                    .andExpect(header().string("Link", "<" + ORIGIN + path("directory") + ">;rel=\"index\""))
+                    .andExpect(jsonPath("$.status").value("valid"));
+        }
+
+        @Test
+        @DisplayName("A known key answers 200 with its existing account")
+        void knownKey_answers200() throws Exception {
+            // Arrange
+            when(appleAcmeAccountService.registerAccount(principal))
+                    .thenReturn(new AppleAcmeAccountRegistration(accountId, false));
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act & Assert
+            mockMvc.perform(post(path("new-account")))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Location", ORIGIN + path("account/" + accountId)));
+        }
+    }
+}
