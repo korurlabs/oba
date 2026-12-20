@@ -6,6 +6,7 @@ package com.korur.oba.shrine.device.constant;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.util.regex.Pattern;
 
 // 4. Internal
 
@@ -32,6 +33,17 @@ public final class DeviceSecretRevealConstant {
     // ── Request ─────────────────────────────────────────────────────────────
     public static final int REASON_MAX_LENGTH = 500;
     public static final String RESPONSE_FILEVAULT_KEY_REVEALED = "FileVault recovery key revealed successfully";
+
+    // ── Response headers ────────────────────────────────────────────────────
+    // HTTP/1.0 caches ignore Cache-Control; these match the headers Spring Security sets on every
+    // other answer, which it leaves out once a controller sets Cache-Control itself.
+    public static final String PRAGMA_NO_CACHE = "no-cache";
+    public static final String EXPIRES_ALREADY = "0";
+
+    // ── Recovery key ────────────────────────────────────────────────────────
+    // A personal recovery key is 24 letters and digits in six hyphenated groups of four, the form the
+    // user types at the Mac's unlock screen.
+    public static final Pattern RECOVERY_KEY_FORMAT = Pattern.compile("[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5}");
 
     // ── Audit ───────────────────────────────────────────────────────────────
     public static final String AUDIT_ACTION_FILEVAULT_KEY_REVEALED = "DEVICE_FILEVAULT_KEY_REVEALED";

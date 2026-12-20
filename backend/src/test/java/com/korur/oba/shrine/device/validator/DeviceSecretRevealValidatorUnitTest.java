@@ -6,12 +6,17 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
@@ -21,15 +26,18 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.entity.DeviceFileVaultKey;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceFileVaultKeyRepository;
 
 /**
- * The rules of a secret reveal: the organization's hourly budget of five and an escrowed key.
+ * The rules of a secret reveal: the organization's hourly budget of five, an escrowed key and a
+ * well-formed opened key.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Secret reveal rules")
@@ -100,6 +108,35 @@ class DeviceSecretRevealValidatorUnitTest {
                     .isInstanceOf(NotFoundException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainDeviceError.NOT_FILEVAULT_KEY_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureRecoveryKeyFormat")
+    class EnsureRecoveryKeyFormat {
+
+        private final UUID fileVaultKeyId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("Six hyphenated groups of four letters and digits pass")
+        void wellFormedKey_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureRecoveryKeyFormat("AB12-CD34-EF56-GH78-IJ90-KL12", deviceId,
+                    fileVaultKeyId)).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"ab12-cd34-ef56-gh78-ij90-kl12", "AB12CD34EF56GH78IJ90KL12", "AB12-CD34-EF56-GH78-IJ90",
+                "AB12-CD34-EF56-GH78-IJ90-KL12-MN34", "AB12-CD34-EF56-GH78-IJ90-KL1!", " AB12-CD34-EF56-GH78-IJ90-KL12",
+                "<plist version=\"1.0\"></plist>", ""})
+        @DisplayName("Text other than a recovery key answers 500 APL_INT_001, logged with ids only")
+        void malformedKey_answersInternalError(String openedText) {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureRecoveryKeyFormat(openedText, deviceId, fileVaultKeyId))
+                    .isInstanceOf(InternalServerErrorException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.INT_APPLE_STORED_CREDENTIAL_UNREADABLE.getCode());
+            verify(loggingService).error(any(), any(), any(String.class), eq(deviceId), eq(fileVaultKeyId));
         }
     }
 }

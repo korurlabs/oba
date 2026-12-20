@@ -10,8 +10,10 @@ import lombok.RequiredArgsConstructor;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -23,8 +25,9 @@ import com.korur.oba.shrine.device.repository.DeviceFileVaultKeyRepository;
 
 /**
  * Purpose:
- * The rules of revealing a Mac's secret: the organization has reveal budget left, and the secret
- * exists. Each refusal is logged at info before the throw and returns no secret.
+ * The rules of revealing a Mac's secret: the organization has reveal budget left, the secret
+ * exists, and the opened secret has its expected form. Each refusal is logged before the throw and
+ * returns no secret.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -71,5 +74,23 @@ public class DeviceSecretRevealValidator {
                             DeviceSecretRevealValidatorLogConstant.FILEVAULT_KEY_NOT_ESCROWED, deviceId);
                     return new NotFoundException(ExceptionDomainDeviceError.NOT_FILEVAULT_KEY_FOUND);
                 });
+    }
+
+    /**
+     * Ensures an opened recovery key is in the form the user types at the Mac, so an envelope that
+     * opened to something else is never shown, audited or counted as a reveal.
+     *
+     * @param recoveryKey    the opened recovery key; never logged
+     * @param deviceId       the device ID
+     * @param fileVaultKeyId the ID of the escrowed key row the text was opened from
+     * @throws InternalServerErrorException APL_INT_001 when the text is not a recovery key
+     */
+    public void ensureRecoveryKeyFormat(String recoveryKey, UUID deviceId, UUID fileVaultKeyId) {
+        if (DeviceSecretRevealConstant.RECOVERY_KEY_FORMAT.matcher(recoveryKey).matches()) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                DeviceSecretRevealValidatorLogConstant.RECOVERY_KEY_MALFORMED, deviceId, fileVaultKeyId);
+        throw new InternalServerErrorException(ExceptionDomainAppleError.INT_APPLE_STORED_CREDENTIAL_UNREADABLE);
     }
 }
