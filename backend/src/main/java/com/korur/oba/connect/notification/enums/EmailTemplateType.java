@@ -31,6 +31,7 @@ public enum EmailTemplateType {
 
     // Ulak devices
     DEVICE_FILEVAULT_KEY_REVEALED("device-filevault-key-revealed"),
+    APPLE_CREDENTIAL_ENDING("apple-credential-ending"),
 
     // System
     SYSTEM_NOTIFICATION("system-notification");
