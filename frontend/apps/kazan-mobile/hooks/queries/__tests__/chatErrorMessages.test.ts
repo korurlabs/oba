@@ -42,7 +42,10 @@ mock.module("@/components/ui/toast", () => ({
   toast: { error: () => undefined, success: () => undefined, info: () => undefined },
 }));
 mock.module("expo-crypto", () => ({ randomUUID: () => "uuid-1" }));
-mock.module("@/i18n", () => ({ translate: (key: string) => key }));
+mock.module("@/i18n", () => ({
+  translate: (key: string) => key,
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
 mock.module("expo-router", () => ({ useIsFocused: () => true }));
 
 const { ApiError } = await import("@/lib/api");

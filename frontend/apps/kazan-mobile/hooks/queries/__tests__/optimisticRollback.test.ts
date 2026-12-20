@@ -13,10 +13,14 @@ import { CHANNEL_ID, ME, ORG_ID, chatMessage } from "@/components/chat/__tests__
 import type { ChatMessageListData } from "@/hooks/queries/chatCache";
 import type { BoardTicket } from "@/lib/schemas/boards";
 
+const alerts: unknown[][] = [];
+const shownErrors: { message: string; options?: unknown }[] = [];
+
 // The same stubs as lib/__tests__/api.test.ts: lib/api.ts loads the env,
 // SecureStore and Keycloak discovery at import.
 mock.module("react-native", () => ({
   Platform: { OS: "ios" },
+  Alert: { alert: (...args: unknown[]) => alerts.push(args) },
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
 }));
 
@@ -52,10 +56,17 @@ mock.module("expo-auth-session", () => ({
 
 // The mutations import the toast host and the translator, which pull in the native UI.
 mock.module("@/components/ui/toast", () => ({
-  toast: { error: () => undefined, success: () => undefined, info: () => undefined },
+  toast: {
+    error: (message: string, options?: unknown) => shownErrors.push({ message, options }),
+    success: () => undefined,
+    info: () => undefined,
+  },
 }));
 mock.module("expo-crypto", () => ({ randomUUID: () => "uuid-1" }));
-mock.module("@/i18n", () => ({ translate: (key: string) => key }));
+mock.module("@/i18n", () => ({
+  translate: (key: string) => key,
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
 
 // A chat query hook asks the router whether its screen is focused; every screen is.
 mock.module("expo-router", () => ({ useIsFocused: () => true }));
@@ -81,6 +92,7 @@ mock.module("react", () => ({
   ...react,
   default: react,
   useRef: <T>(initial: T) => ({ current: initial }),
+  useCallback: <T>(callback: T): T => callback,
 }));
 
 const organizationStore = await import("@/lib/organizationStore");
@@ -95,6 +107,9 @@ const { boardTicketKeys } = await import("@/hooks/queries/boards");
 const { chatKeys } = await import("@/hooks/queries/chatCache");
 const { useToggleChatReaction } = await import("@/hooks/queries/chatMutations");
 const { useTicketMove } = await import("@/hooks/queries/ticketMoves");
+const { useUpdateTicket } = await import("@/hooks/queries/ticketActions");
+const { ticketKeys } = await import("@/hooks/queries/tickets");
+const { useWriteFailure } = await import("@/components/ticket/useWriteFailure");
 const { userKeys } = await import("@/hooks/queries/users");
 
 const BOARD = "board-1";
@@ -128,6 +143,7 @@ function newClient(): QueryClient {
 }
 
 let failWith: number | null = null;
+let failCode = "TKT_VAL_002";
 let gate: Promise<void> | null = null;
 let announced: string[] = [];
 let toasts: (string | null)[] = [];
@@ -153,6 +169,9 @@ function detailAnswer(ticketId: string, status: string): unknown {
 
 beforeEach(() => {
   failWith = null;
+  failCode = "TKT_VAL_002";
+  alerts.length = 0;
+  shownErrors.length = 0;
   gate = null;
   announced = [];
   toasts = [];
@@ -177,7 +196,7 @@ beforeEach(() => {
         AxiosError.ERR_BAD_REQUEST,
         { ...config, headers: config.headers ?? new AxiosHeaders() } as InternalAxiosRequestConfig,
         {},
-        respond(failWith, { error: { code: "TKT_VAL_002", message: "Not allowed" } })
+        respond(failWith, { error: { code: failCode, message: "Not allowed" } })
       );
     }
     const url: string = config.url ?? "";
@@ -360,5 +379,39 @@ describe("a refused reaction", () => {
     expect(reactions(client, messageKey)).toEqual([
       { emoji: "👍", count: 1, reactedByMe: true, userIds: [ME] },
     ]);
+  });
+});
+
+describe("a ticket update refused as outdated", () => {
+  const REF = { boardId: BOARD, ticketId: "t1" };
+
+  it("alerts without Retry and reads the ticket again", async () => {
+    const client: QueryClient = newClient();
+    const detailKey = ticketKeys.detail(ORG_ID, BOARD, "t1");
+    client.setQueryData(detailKey, detailAnswer("t1", "TODO"));
+    failWith = 409;
+    failCode = "KAZ_STA_043";
+    const update = renderHook(client, () => useUpdateTicket(REF));
+    const fail = renderHook(client, () => useWriteFailure());
+    let caught: unknown;
+    await update
+      .mutateAsync({
+        body: { title: "Renamed" } as never,
+        optimistic: (current) => ({ ...current, title: "Renamed" }),
+      })
+      .catch((error: unknown) => {
+        caught = error;
+      });
+    expect(caught).toBeDefined();
+    fail(caught, "put", () => undefined);
+    expect(alerts).toEqual([
+      [
+        "ticketVersionOutdatedTitle",
+        "ticketVersionOutdatedMessage",
+        [{ text: "ticketVersionOutdatedConfirm" }],
+      ],
+    ]);
+    expect(shownErrors).toEqual([]);
+    expect(client.getQueryState(detailKey)?.isInvalidated).toBe(true);
   });
 });

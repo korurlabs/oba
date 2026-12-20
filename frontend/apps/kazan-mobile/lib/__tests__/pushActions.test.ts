@@ -46,7 +46,10 @@ mock.module("expo-auth-session", () => ({
 mock.module("expo-application", () => ({}));
 mock.module("expo-constants", () => ({ default: { expoConfig: null, easConfig: null } }));
 mock.module("expo-crypto", () => ({ randomUUID: () => "uuid-1" }));
-mock.module("@/i18n", () => ({ translate: (key: string) => key }));
+mock.module("@/i18n", () => ({
+  translate: (key: string) => key,
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
 
 const scheduled: Notifications.NotificationRequestInput[] = [];
 const dismissed: string[] = [];
