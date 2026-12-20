@@ -50,6 +50,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
+import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
@@ -74,6 +75,7 @@ import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class AgentReviewServiceImplUnitTest {
@@ -135,7 +137,8 @@ class AgentReviewServiceImplUnitTest {
         properties.setAgentUserId(reviewerAgentUserId);
         service = new AgentReviewServiceImpl(agentReviewValidator, githubReviewerClient, agentPullRequestRepository,
                 agentRunRepository, agentPullRequestService, new AgentRunMapper(mock(KayaUserQueryService.class),
-                        mock(AgentTicketReader.class), mock(AgentRunSessionLinker.class)), properties,
+                        mock(UserQueryService.class), mock(AgentTicketReader.class), mock(AgentRunSessionLinker.class),
+                        new AgentPullRequestProperties()), properties,
                 agentRoutineService, new TransactionTemplate(transactionManager), Clock.fixed(NOW, ZoneOffset.UTC),
                 loggingService);
     }

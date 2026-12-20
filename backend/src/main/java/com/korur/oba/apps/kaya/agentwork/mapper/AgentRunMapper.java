@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -33,6 +34,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunQueueResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentTicketRef;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentChatInput;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
@@ -41,23 +43,31 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
+import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
-import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.constant.UserConstant;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
- * Maps agent runs, plan versions and linked pull requests to the responses of the
- * agent run API, to the ticket's runs in Kaya and to the parts of a run's brief.
+ * Purpose:
+ * Maps agent runs, plan versions and linked pull requests to the responses of the agent run API, to the ticket's
+ * agent work in Kaya, to the rows of the runs list and to the parts of a run's brief.
  *
- * A row of the runs list names its agent, ticket and Kaya session, which this mapper reads through
- * {@link KayaUserQueryService}, {@link AgentTicketReader} and {@link AgentRunSessionLinker} once per page. The
- * other responses get those values from the caller. Each field is set by name, so a reader sees every value a
- * client receives.
+ * Bigger picture:
+ * The agent work services call it inside their transactions. It looks up what a response names itself: the
+ * agents' names through {@link KayaUserQueryService}, the people who decided plan versions through
+ * {@link UserQueryService}, tickets through {@link AgentTicketReader}, Kaya sessions through
+ * {@link AgentRunSessionLinker} and the push limit of a pull request from {@link AgentPullRequestProperties}, once
+ * per response however many runs it holds. A caller passes in only the rows the agent work reads from its own
+ * tables, the plan versions it reads through a reader whose services use this mapper, and its decisions on what
+ * the reader may see. Each field is set by name, so a reader sees every value a client receives.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -68,23 +78,45 @@ import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 @RequiredArgsConstructor
 public class AgentRunMapper {
 
+    // Names the agents of runs, by the name Kaya shows for every user.
     private final KayaUserQueryService kayaUserQueryService;
+    // Reads the people who decided plan versions, whose first and last names the plans show.
+    private final UserQueryService userQueryService;
     // Names the tickets of runs, which live in the ticket app.
     private final AgentTicketReader agentTicketReader;
     // Links each run to the Kaya session that recorded it, by the rule the run pages share.
     private final AgentRunSessionLinker agentRunSessionLinker;
+    // The pushes a pull request may get before a person takes over.
+    private final AgentPullRequestProperties agentPullRequestProperties;
 
     // -------------Responses-----------//
 
     /**
-     * Maps a run without its served ticket text and fire bookkeeping.
+     * Purpose:
+     * Maps a run as the agent run API answers a person: with its agent's name, its session link, its Kaya session
+     * and why it failed, without its served ticket text and fire bookkeeping.
      *
-     * @param run           the run
-     * @param agentName     the display name of the run's agent; null when the agent was deleted
-     * @param session       the Kaya session that recorded the run's session on the web, and whether the run
-     *                      waits there; null when none did
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunServiceImpl} after a person starts a
+     * plan run, retries a run or cancels one, inside its transaction. The run carries its agent's name because Kaya
+     * shows the organization's agent list to an ADMIN or OWNER only. The name and the Kaya session are read here,
+     * one lookup each, since one run is mapped.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param run the run
+     * @return the run with its agent's name; no name when the agent was deleted
      */
-    public AgentRunResponse toResponse(AgentRun run, String agentName, AgentRunSession session) {
+    public AgentRunResponse toResponse(AgentRun run) {
+        // The name of the run's agent; a deleted agent has none
+        String agentName = kayaUserQueryService.getDisplayNames(run.getOrganizationId(), Set.of(run.getAgentUserId()))
+                .get(run.getAgentUserId());
+
+        // The Kaya session that recorded the run's session on the web, and whether the run waits there
+        AgentRunSession session = agentRunSessionLinker.sessionOf(run);
+
         // A run Kaya holds no recording of has no Kaya session and does not wait there
         AgentRunSession recordedSession = selectRecordedSession(session);
 
@@ -114,20 +146,35 @@ public class AgentRunMapper {
     }
 
     /**
-     * Maps a run for an agent session, without its session link: the run it may start next, and the run it just
-     * finished or failed. The link holds the id of the session the run's fire started, the one session
+     * Purpose:
+     * Maps a run for an agent session, without its session link and failure detail: the run it may start next,
+     * and the run it just finished or failed.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunQueryServiceImpl#findNext} and by
+     * {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunServiceImpl} when an agent ends a run, inside
+     * their transactions. The link holds the id of the session the run's fire started, the one session
      * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator} lets start the run and push as it, and
-     * every session of the agent may ask for the next run or end a running one with the same machine token.
+     * every session of the agent may ask for the next run or end a running one with the same machine token. The
+     * failure detail stays out for the same reason: it is free text the agent's session wrote, see
+     * {@link AgentRun#getFailureDetail()}, and the session that failed the run already knows it. The agent's name
+     * and the Kaya session are read here, one lookup each, since one run is mapped.
      *
-     * The ticket's runs in Kaya use it too, for a run of an agent whose sessions the reader may not read. The
-     * failure detail is left out for the same reason as the link: it is free text the agent's session wrote, see
-     * {@link AgentRun#getFailureDetail()}, and the session that failed the run already knows it.
-     *
-     * @param run       the run
-     * @param agentName the display name of the run's agent
-     * @param session   the Kaya session that recorded the run's session on the web; null when none did
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param run the run
+     * @return the run without its session link and failure detail
      */
-    public AgentRunResponse toNextResponse(AgentRun run, String agentName, AgentRunSession session) {
+    public AgentRunResponse toNextResponse(AgentRun run) {
+        // The name of the run's agent; a deleted agent has none
+        String agentName = kayaUserQueryService.getDisplayNames(run.getOrganizationId(), Set.of(run.getAgentUserId()))
+                .get(run.getAgentUserId());
+
+        // The Kaya session that recorded the run's session on the web, and whether the run waits there
+        AgentRunSession session = agentRunSessionLinker.sessionOf(run);
+
         // A run Kaya holds no recording of has no Kaya session and does not wait there
         AgentRunSession recordedSession = selectRecordedSession(session);
 
@@ -202,22 +249,84 @@ public class AgentRunMapper {
     }
 
     /**
-     * Maps why a QUEUED run has not started yet: the answer to its latest fire, the fires that count against
-     * its limit, and the ticket a build is held for because both change the same files.
+     * Purpose:
+     * Maps everything the ticket's runs in Kaya show: the ticket's key, title and status, its runs, its plan
+     * versions with their deciders and whether the ticket changed since each, its pull request with the pushes
+     * it may get, why its queued run has not started yet, whether the reader may decide a plan and which agents
+     * the reader may start.
      *
-     * @param run              the QUEUED run
-     * @param waitingForTicket the ticket row the run is held for, also a deleted one; null when it is held for
-     *                         none or the row was removed
+     * Bigger picture:
+     * Called inside the read-only transaction of
+     * {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentWorkQueryServiceImpl#getAgentWork}, after it
+     * checked that the reader may read the ticket's agent work. The agents' names, the Kaya sessions, the deciders
+     * and the ticket a queued build is held for are read here, one lookup per kind for the whole page. The
+     * service passes in what this mapper may not read itself: the runs and the pull request come from the agent
+     * work's own tables, which the service already read for its access check, and the plan versions come from
+     * {@link com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader}, whose plan services use this mapper, so
+     * reading them from here would make a bean cycle. The session reader, the decide flag and the startable
+     * agents are the service's decisions on what this reader may see and do.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param ticket          the live ticket the page is about
+     * @param runs            the ticket's runs, newest first
+     * @param plans           the ticket's plan versions, newest first
+     * @param pullRequest     the open pull request of the ticket's runs, else the newest one; null when no run
+     *                        opened one
+     * @param reader          whose sessions the reader may read; a run of another agent shows none of its session
+     * @param callerCanDecide whether the reader may approve a plan or request changes
+     * @param startableAgents the ticket's agents the reader may start, in any order
+     * @return the ticket's agent work as the page shows it
      */
-    public AgentRunQueueResponse toQueueResponse(AgentRun run, AgentTicketView waitingForTicket) {
-        // The key of the ticket the build is held for; a run held for none, or for a removed ticket, names none
-        String waitingForTicketKey = selectWaitingForTicketKey(waitingForTicket);
+    public AgentWorkResponse toWorkResponse(AgentTicketView ticket, List<AgentRun> runs,
+            List<AgentPlanVersionView> plans, AgentPullRequest pullRequest, SessionReaderInternal reader,
+            boolean callerCanDecide, List<User> startableAgents) {
+        // The display names of the ticket's agents, read once for all runs; a deleted agent has none
+        Map<UUID, String> agentNames = kayaUserQueryService.getDisplayNames(ticket.organizationId(),
+                selectAgentIds(runs));
 
-        return AgentRunQueueResponse.builder()
-                .fireStatus(run.getFireStatus())
-                .fireCount(run.getFireCount())
-                .waitingForTicketId(run.getWaitingForTicketId())
-                .waitingForTicketKey(waitingForTicketKey)
+        // The Kaya session that recorded each run, and whether the run waits there for a person
+        Map<UUID, AgentRunSession> sessions = agentRunSessionLinker.sessionsOf(ticket.organizationId(), runs);
+
+        // Each run with its agent's name; only a reader of its agent's sessions sees what its session left on it
+        List<AgentRunResponse> runResponses = buildWorkRuns(runs, agentNames, sessions, reader);
+
+        // The people who decided the ticket's plan versions, read in one lookup
+        Map<UUID, User> decidersById = findDeciders(plans);
+
+        // The digest of the ticket's title and description now, which each plan compares with the text its run read
+        String ticketTextDigestNow = AgentRunTicketText.sha256(ticket.title(), ticket.description());
+
+        // Each plan version with its decider, the ticket text its plan run read and whether the ticket changed since
+        List<AgentPlanResponse> planResponses = buildWorkPlans(plans, runs, decidersById, ticketTextDigestNow);
+
+        // The ticket's queued run, the one whose wait the page explains
+        AgentRun queuedRun = selectQueuedRun(runs);
+
+        // The ticket that queued build is held for because both change the same files, also a deleted one
+        AgentTicketView waitingForTicket = findWaitingForTicket(ticket.organizationId(), queuedRun);
+
+        // Why the queued run has not started yet, so a person sees what it waits on
+        AgentRunQueueResponse queue = buildWorkQueue(queuedRun, waitingForTicket);
+
+        // The pull request with how many of its pushes were used, so a person sees how close it is to the limit
+        AgentPullRequestResponse pullRequestResponse = buildPullRequest(pullRequest);
+
+        // The agents the reader may start, by the name their runs show, so a person can pick their own
+        List<AgentRef> startableAgentPicks = buildStartableAgents(startableAgents);
+
+        return AgentWorkResponse.builder()
+                .runs(runResponses)
+                .plans(planResponses)
+                .pullRequest(pullRequestResponse)
+                .callerCanDecide(callerCanDecide)
+                .startableAgents(startableAgentPicks)
+                .queue(queue)
+                .ticketKey(ticket.key())
+                .ticketTitle(ticket.title())
+                .ticketStatus(ticket.stage())
                 .build();
     }
 
@@ -248,77 +357,6 @@ public class AgentRunMapper {
                 .state(review.state())
                 .url(review.htmlUrl())
                 .autoMerge(autoMerge)
-                .build();
-    }
-
-    // -------------Ticket runs-----------//
-
-    /**
-     * Maps a plan version as the ticket's runs in Kaya show it.
-     *
-     * @param plan          the plan version
-     * @param decider       the person who decided it; null while undecided
-     * @param planRun       the plan run that stored it, which holds the ticket text it read; null when gone
-     * @param ticketChanged whether the ticket's title or description changed after that run read them
-     */
-    public AgentPlanResponse toPlanResponse(AgentPlanVersionView plan, User decider, AgentRun planRun,
-            boolean ticketChanged) {
-        // The paths the plan may change, in their stored order
-        List<String> fileScope = selectFileScopePaths(plan.row().getFileScope());
-
-        // Who decided the version, by name; an undecided version, or a decider without a profile, names nobody
-        String decidedByFirstName = selectDeciderFirstName(decider);
-        String decidedByLastName = selectDeciderLastName(decider);
-
-        // When the decision was given and what it said; an undecided version has neither
-        Instant decidedAt = selectDecidedAt(plan.decision());
-        String decisionComment = selectDecisionComment(plan.decision());
-
-        // The ticket text the plan run read; a plan run that is gone shows none
-        String servedTitle = selectServedTitle(planRun);
-        String servedDescription = selectServedDescription(planRun);
-
-        return AgentPlanResponse.builder()
-                .id(plan.row().getId())
-                .planId(plan.row().getPlanId())
-                .versionNumber(plan.row().getVersionNumber())
-                .repositoryFullName(plan.row().getRepositoryFullName())
-                .content(plan.content())
-                .sha256(plan.contentSha256())
-                .fileScope(fileScope)
-                .reviewState(plan.reviewState())
-                .decidedByFirstName(decidedByFirstName)
-                .decidedByLastName(decidedByLastName)
-                .decidedAt(decidedAt)
-                .decisionComment(decisionComment)
-                .createdAt(plan.row().getCreatedAt())
-                .ticketChanged(ticketChanged)
-                .servedTitle(servedTitle)
-                .servedDescription(servedDescription)
-                .build();
-    }
-
-    /**
-     * Maps a pull request of the ticket's agent runs as the ticket's runs in Kaya show it. The review comments of a
-     * pending send and the head that changed agent configuration are left out: the page shows neither.
-     *
-     * @param pullRequest the pull request
-     * @param maxFixRuns  the pushes a pull request may get before a person takes over, as configured in
-     *                    {@link com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties}
-     */
-    public AgentPullRequestResponse toPullRequestResponse(AgentPullRequest pullRequest, int maxFixRuns) {
-        return AgentPullRequestResponse.builder()
-                .repositoryFullName(pullRequest.getRepositoryFullName())
-                .number(pullRequest.getNumber())
-                .url(pullRequest.getUrl())
-                .headBranch(pullRequest.getHeadBranch())
-                .headSha(pullRequest.getHeadSha())
-                .authorLogin(pullRequest.getAuthorLogin())
-                .state(pullRequest.getState())
-                .ciState(pullRequest.getCiState())
-                .fixRunsUsed(pullRequest.getFixRunsUsed())
-                .maxFixRuns(maxFixRuns)
-                .conflictHeadSha(pullRequest.getConflictHeadSha())
                 .build();
     }
 
@@ -432,6 +470,14 @@ public class AgentRunMapper {
                 .build();
     }
 
+    private AgentRunSession selectRecordedSession(AgentRunSession session) {
+        // A run without a recording is shown as not waiting, so the page never asks a person to answer it
+        if (session == null) {
+            return new AgentRunSession(null, false);
+        }
+        return session;
+    }
+
     private UUID selectOrganizationId(List<AgentRun> runs) {
         // An empty page names no organization; its lookups then have no ids and ask nothing
         if (runs.isEmpty()) {
@@ -479,148 +525,304 @@ public class AgentRunMapper {
             Map<UUID, AgentTicketView> ticketsById, Map<UUID, AgentRunSession> sessions,
             Map<UUID, AgentPullRequest> pullRequestsByRun) {
         List<AgentRunListResponse> rows = new ArrayList<>();
-        // One row per run, with the names, ticket, session and pull request read for the page
+        // One row per run, with the names, tickets, sessions and pull requests read for the page
         for (AgentRun run : runs) {
-            String agentName = agentNames.get(run.getAgentUserId());
-            AgentTicketView ticket = selectTicketOfRun(run, ticketsById);
-            AgentRunQueueResponse queue = buildQueue(run, ticketsById);
-            rows.add(buildListRow(run, agentName, ticket, sessions.get(run.getId()),
-                    pullRequestsByRun.get(run.getId()), queue));
+            AgentTicketView ticket = null;
+            // A run whose ticket row was removed names no ticket; the map read for the page may refuse a null key
+            if (run.getTicketId() != null) {
+                ticket = ticketsById.get(run.getTicketId());
+            }
+
+            String ticketKey = null;
+            UUID ticketBoardId = null;
+            String ticketTitle = null;
+            // The ticket's key, board and current title; a ticket row removed since names none of them
+            if (ticket != null) {
+                ticketKey = ticket.key();
+                ticketBoardId = ticket.boardId();
+                ticketTitle = ticket.title();
+            }
+
+            AgentTicketView waitingForTicket = null;
+            // Only a QUEUED build is held for a ticket; a run held for none names none, and the map may refuse a
+            // null key
+            if (run.getState() == AgentRunState.QUEUED && run.getWaitingForTicketId() != null) {
+                waitingForTicket = ticketsById.get(run.getWaitingForTicketId());
+            }
+
+            String waitingForTicketKey = null;
+            // A run held for a ticket whose row was removed names no key
+            if (waitingForTicket != null) {
+                waitingForTicketKey = waitingForTicket.key();
+            }
+
+            AgentRunQueueResponse queue = null;
+            // Only a QUEUED run waits to start, so only it has a queue to explain
+            if (run.getState() == AgentRunState.QUEUED) {
+                queue = AgentRunQueueResponse.builder()
+                        .fireStatus(run.getFireStatus())
+                        .fireCount(run.getFireCount())
+                        .waitingForTicketId(run.getWaitingForTicketId())
+                        .waitingForTicketKey(waitingForTicketKey)
+                        .build();
+            }
+
+            AgentRunSession session = sessions.get(run.getId());
+            String kayaSessionId = null;
+            boolean waiting = false;
+            // A run Kaya holds no recording of has no Kaya session and is shown as not waiting, so the list never
+            // asks a person to answer it
+            if (session != null) {
+                kayaSessionId = session.kayaSessionId();
+                waiting = session.waiting();
+            }
+
+            AgentPullRequest pullRequest = pullRequestsByRun.get(run.getId());
+            String pullRequestUrl = null;
+            Integer pullRequestNumber = null;
+            AgentPullRequestState pullRequestState = null;
+            AgentPullRequestCiState pullRequestCiState = null;
+            // The pull request the run opened, by URL, number, state and check verdict; a run that opened none
+            // shows none
+            if (pullRequest != null) {
+                pullRequestUrl = pullRequest.getUrl();
+                pullRequestNumber = pullRequest.getNumber();
+                pullRequestState = pullRequest.getState();
+                pullRequestCiState = pullRequest.getCiState();
+            }
+
+            rows.add(AgentRunListResponse.builder()
+                    .id(run.getId())
+                    .kind(run.getKind())
+                    .state(run.getState())
+                    .agentUserId(run.getAgentUserId())
+                    .agentName(agentNames.get(run.getAgentUserId()))
+                    .ticketId(run.getTicketId())
+                    .ticketKey(ticketKey)
+                    .boardId(ticketBoardId)
+                    .createdAt(run.getCreatedAt())
+                    .startedAt(run.getStartedAt())
+                    .finishedAt(run.getFinishedAt())
+                    .kayaSessionId(kayaSessionId)
+                    .waiting(waiting)
+                    .pullRequestUrl(pullRequestUrl)
+                    .queue(queue)
+                    .failureReason(run.getFailureReason())
+                    .ticketTitle(ticketTitle)
+                    .pullRequestNumber(pullRequestNumber)
+                    .pullRequestState(pullRequestState)
+                    .pullRequestCiState(pullRequestCiState)
+                    .build());
         }
         return rows;
     }
 
-    private AgentRunListResponse buildListRow(AgentRun run, String agentName, AgentTicketView ticket,
-            AgentRunSession session, AgentPullRequest pullRequest, AgentRunQueueResponse queue) {
-        // The ticket's key, board and current title; a ticket row removed since names none of them
-        String ticketKey = selectTicketKey(ticket);
-        UUID ticketBoardId = selectTicketBoard(ticket);
-        String ticketTitle = selectTicketTitle(ticket);
+    private List<AgentRunResponse> buildWorkRuns(List<AgentRun> runs, Map<UUID, String> agentNames,
+            Map<UUID, AgentRunSession> sessions, SessionReaderInternal reader) {
+        List<AgentRunResponse> responses = new ArrayList<>(runs.size());
+        // One response per run, in the given order, with its agent's name
+        for (AgentRun run : runs) {
+            // The session link, the Kaya session, the waiting state and the failure detail open, describe or were
+            // written by the agent's session, so only a reader of that agent's sessions sees them
+            boolean readerSeesTheSession = reader.canRead(run.getAgentUserId());
+            AgentRunSession session = sessions.get(run.getId());
+            String sessionUrl = null;
+            String kayaSessionId = null;
+            boolean waiting = false;
+            String failureDetail = null;
+            // A reader of the agent's sessions sees the link the run's fire started and what its session wrote
+            if (readerSeesTheSession) {
+                sessionUrl = run.getSessionUrl();
+                failureDetail = run.getFailureDetail();
+            }
+            // A run Kaya holds no recording of has no Kaya session and is shown as not waiting
+            if (readerSeesTheSession && session != null) {
+                kayaSessionId = session.kayaSessionId();
+                waiting = session.waiting();
+            }
 
-        // A run Kaya holds no recording of has no Kaya session and does not wait there
-        AgentRunSession recordedSession = selectRecordedSession(session);
+            responses.add(AgentRunResponse.builder()
+                    .id(run.getId())
+                    .ticketId(run.getTicketId())
+                    .agentUserId(run.getAgentUserId())
+                    .agentName(agentNames.get(run.getAgentUserId()))
+                    .kind(run.getKind())
+                    .state(run.getState())
+                    .planId(run.getPlanId())
+                    .sessionUrl(sessionUrl)
+                    .kayaSessionId(kayaSessionId)
+                    .waiting(waiting)
+                    .failureReason(run.getFailureReason())
+                    .createdAt(run.getCreatedAt())
+                    .startedAt(run.getStartedAt())
+                    .deadlineAt(run.getDeadlineAt())
+                    .finishedAt(run.getFinishedAt())
+                    .workflowPath(AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind()))
+                    .releaseNumber(run.getReleaseNumber())
+                    .failureDetail(failureDetail)
+                    .build());
+        }
+        return responses;
+    }
 
-        // The pull request the run opened, by URL, number, state and check verdict; a run that opened none shows none
-        String pullRequestUrl = selectPullRequestUrl(pullRequest);
-        Integer pullRequestNumber = selectPullRequestNumber(pullRequest);
-        AgentPullRequestState pullRequestState = selectPullRequestState(pullRequest);
-        AgentPullRequestCiState pullRequestCiState = selectPullRequestCiState(pullRequest);
+    private Map<UUID, User> findDeciders(List<AgentPlanVersionView> plans) {
+        List<UUID> peopleWhoDecided = new ArrayList<>();
+        // An undecided version has no decider, and a person who decided several versions is read once
+        for (AgentPlanVersionView plan : plans) {
+            if (plan.decision() != null && !peopleWhoDecided.contains(plan.decision().reviewer().id())) {
+                peopleWhoDecided.add(plan.decision().reviewer().id());
+            }
+        }
+        Map<UUID, User> decidersById = new HashMap<>();
+        // Without a decided version there is nobody to read, so no query runs
+        if (peopleWhoDecided.isEmpty()) {
+            return decidersById;
+        }
+        // Every decider by id, so each version finds its own
+        for (User decider : userQueryService.getUserEntitiesByIds(peopleWhoDecided)) {
+            decidersById.put(decider.getId(), decider);
+        }
+        return decidersById;
+    }
 
-        return AgentRunListResponse.builder()
-                .id(run.getId())
-                .kind(run.getKind())
-                .state(run.getState())
-                .agentUserId(run.getAgentUserId())
-                .agentName(agentName)
-                .ticketId(run.getTicketId())
-                .ticketKey(ticketKey)
-                .boardId(ticketBoardId)
-                .createdAt(run.getCreatedAt())
-                .startedAt(run.getStartedAt())
-                .finishedAt(run.getFinishedAt())
-                .kayaSessionId(recordedSession.kayaSessionId())
-                .waiting(recordedSession.waiting())
-                .pullRequestUrl(pullRequestUrl)
-                .queue(queue)
-                .failureReason(run.getFailureReason())
-                .ticketTitle(ticketTitle)
-                .pullRequestNumber(pullRequestNumber)
-                .pullRequestState(pullRequestState)
-                .pullRequestCiState(pullRequestCiState)
+    private List<AgentPlanResponse> buildWorkPlans(List<AgentPlanVersionView> plans, List<AgentRun> runs,
+            Map<UUID, User> decidersById, String ticketTextDigestNow) {
+        Map<UUID, AgentRun> runsById = new HashMap<>();
+        // The ticket's runs by id, so each version finds the plan run that stored it
+        for (AgentRun run : runs) {
+            runsById.put(run.getId(), run);
+        }
+        List<AgentPlanResponse> responses = new ArrayList<>(plans.size());
+        // One response per plan version, in the given order
+        for (AgentPlanVersionView plan : plans) {
+            List<String> fileScope = List.of();
+            // The paths the plan may change, in their stored order; a version stored without them shows none
+            if (plan.row().getFileScope() != null) {
+                fileScope = Arrays.asList(plan.row().getFileScope());
+            }
+
+            Instant decidedAt = null;
+            String decisionComment = null;
+            User decider = null;
+            // When the decision was given, what it said and who gave it; an undecided version has none of them
+            if (plan.decision() != null) {
+                decidedAt = plan.decision().createdAt();
+                decisionComment = plan.decision().comment();
+                decider = decidersById.get(plan.decision().reviewer().id());
+            }
+
+            String decidedByFirstName = null;
+            String decidedByLastName = null;
+            // The decider by name; a decider who is gone, or has no profile, names nobody
+            if (decider != null && decider.getProfile() != null) {
+                decidedByFirstName = decider.getProfile().getFirstName();
+                decidedByLastName = decider.getProfile().getLastName();
+            }
+
+            AgentRun planRun = runsById.get(plan.row().getRunId());
+            String servedTitle = null;
+            String servedDescription = null;
+            // The ticket text the plan run read; a plan run that is gone shows none
+            if (planRun != null) {
+                servedTitle = planRun.getServedTitle();
+                servedDescription = planRun.getServedDescription();
+            }
+
+            // The ticket changed since the plan when its text now gives another digest than the one the plan run
+            // read; a version stored without that digest counts as changed
+            boolean ticketChanged = !ticketTextDigestNow.equals(plan.row().getTicketSha256());
+
+            responses.add(AgentPlanResponse.builder()
+                    .id(plan.row().getId())
+                    .planId(plan.row().getPlanId())
+                    .versionNumber(plan.row().getVersionNumber())
+                    .repositoryFullName(plan.row().getRepositoryFullName())
+                    .content(plan.content())
+                    .sha256(plan.contentSha256())
+                    .fileScope(fileScope)
+                    .reviewState(plan.reviewState())
+                    .decidedByFirstName(decidedByFirstName)
+                    .decidedByLastName(decidedByLastName)
+                    .decidedAt(decidedAt)
+                    .decisionComment(decisionComment)
+                    .createdAt(plan.row().getCreatedAt())
+                    .ticketChanged(ticketChanged)
+                    .servedTitle(servedTitle)
+                    .servedDescription(servedDescription)
+                    .build());
+        }
+        return responses;
+    }
+
+    private AgentRun selectQueuedRun(List<AgentRun> runs) {
+        // The runs come newest first and a ticket has at most one open run, so the first QUEUED one is the one
+        for (AgentRun run : runs) {
+            if (run.getState() == AgentRunState.QUEUED) {
+                return run;
+            }
+        }
+        return null;
+    }
+
+    private AgentTicketView findWaitingForTicket(UUID organizationId, AgentRun queuedRun) {
+        // A ticket without a queued run, or a queued build held for no ticket, waits for none
+        if (queuedRun == null || queuedRun.getWaitingForTicketId() == null) {
+            return null;
+        }
+        // The ticket row also when it was deleted, so the queue still names it by key
+        return agentTicketReader.findAllByIds(organizationId, Set.of(queuedRun.getWaitingForTicketId()))
+                .get(queuedRun.getWaitingForTicketId());
+    }
+
+    private AgentRunQueueResponse buildWorkQueue(AgentRun queuedRun, AgentTicketView waitingForTicket) {
+        // A ticket without a QUEUED run has no wait to explain
+        if (queuedRun == null) {
+            return null;
+        }
+        String waitingForTicketKey = null;
+        // A build held for no ticket, or for a ticket whose row was removed, names no key
+        if (waitingForTicket != null) {
+            waitingForTicketKey = waitingForTicket.key();
+        }
+        return AgentRunQueueResponse.builder()
+                .fireStatus(queuedRun.getFireStatus())
+                .fireCount(queuedRun.getFireCount())
+                .waitingForTicketId(queuedRun.getWaitingForTicketId())
+                .waitingForTicketKey(waitingForTicketKey)
                 .build();
     }
 
-    private AgentTicketView selectTicketOfRun(AgentRun run, Map<UUID, AgentTicketView> ticketsById) {
-        // A run whose ticket row was removed names none; the map read for the page may refuse a null key
-        if (run.getTicketId() == null) {
-            return null;
-        }
-        return ticketsById.get(run.getTicketId());
-    }
-
-    private AgentRunQueueResponse buildQueue(AgentRun run, Map<UUID, AgentTicketView> ticketsById) {
-        // Only a QUEUED run waits to start, so only it has a queue to explain
-        if (run.getState() != AgentRunState.QUEUED) {
-            return null;
-        }
-        AgentTicketView waitingForTicket = null;
-        // A build held for no ticket names none; the map read for the page may refuse a null key
-        if (run.getWaitingForTicketId() != null) {
-            waitingForTicket = ticketsById.get(run.getWaitingForTicketId());
-        }
-        return toQueueResponse(run, waitingForTicket);
-    }
-
-    private AgentRunSession selectRecordedSession(AgentRunSession session) {
-        // A run without a recording is shown as not waiting, so the list never asks a person to answer it
-        if (session == null) {
-            return new AgentRunSession(null, false);
-        }
-        return session;
-    }
-
-    private String selectTicketKey(AgentTicketView ticket) {
-        // A ticket row removed since has no key to show
-        if (ticket == null) {
-            return null;
-        }
-        return ticket.key();
-    }
-
-    private UUID selectTicketBoard(AgentTicketView ticket) {
-        // A ticket row removed since has no board to link to
-        if (ticket == null) {
-            return null;
-        }
-        return ticket.boardId();
-    }
-
-    private String selectTicketTitle(AgentTicketView ticket) {
-        // A ticket row removed since has no title to show
-        if (ticket == null) {
-            return null;
-        }
-        return ticket.title();
-    }
-
-    private String selectPullRequestUrl(AgentPullRequest pullRequest) {
-        // A run that opened no pull request links to none
+    private AgentPullRequestResponse buildPullRequest(AgentPullRequest pullRequest) {
+        // A ticket whose runs opened no pull request shows none
         if (pullRequest == null) {
             return null;
         }
-        return pullRequest.getUrl();
+        // The review comments of a pending send and the head that changed agent configuration stay out: the page
+        // shows neither
+        return AgentPullRequestResponse.builder()
+                .repositoryFullName(pullRequest.getRepositoryFullName())
+                .number(pullRequest.getNumber())
+                .url(pullRequest.getUrl())
+                .headBranch(pullRequest.getHeadBranch())
+                .headSha(pullRequest.getHeadSha())
+                .authorLogin(pullRequest.getAuthorLogin())
+                .state(pullRequest.getState())
+                .ciState(pullRequest.getCiState())
+                .fixRunsUsed(pullRequest.getFixRunsUsed())
+                .maxFixRuns(agentPullRequestProperties.getMaxFixRuns())
+                .conflictHeadSha(pullRequest.getConflictHeadSha())
+                .build();
     }
 
-    private Integer selectPullRequestNumber(AgentPullRequest pullRequest) {
-        // A run that opened no pull request has no number to show
-        if (pullRequest == null) {
-            return null;
+    private List<AgentRef> buildStartableAgents(List<User> agents) {
+        List<AgentRef> picks = new ArrayList<>(agents.size());
+        // Each agent with the name its runs show
+        for (User agent : agents) {
+            picks.add(toAgentRef(agent));
         }
-        return pullRequest.getNumber();
-    }
-
-    private AgentPullRequestState selectPullRequestState(AgentPullRequest pullRequest) {
-        // A run that opened no pull request has no state to show
-        if (pullRequest == null) {
-            return null;
-        }
-        return pullRequest.getState();
-    }
-
-    private AgentPullRequestCiState selectPullRequestCiState(AgentPullRequest pullRequest) {
-        // A run that opened no pull request has no check verdict to show
-        if (pullRequest == null) {
-            return null;
-        }
-        return pullRequest.getCiState();
-    }
-
-    private String selectWaitingForTicketKey(AgentTicketView waitingForTicket) {
-        // A run held for no ticket, or for a ticket whose row was removed, names no key
-        if (waitingForTicket == null) {
-            return null;
-        }
-        return waitingForTicket.key();
+        // Ordered by name, ignoring case, so a person finds an agent by its name
+        picks.sort(Comparator.comparing(AgentRef::name, String.CASE_INSENSITIVE_ORDER));
+        return picks;
     }
 
     private List<String> selectFileScopePaths(String[] paths) {
@@ -629,54 +831,6 @@ public class AgentRunMapper {
             return List.of();
         }
         return Arrays.asList(paths);
-    }
-
-    private String selectDeciderFirstName(User decider) {
-        // An undecided version, or a decider without a profile, names no first name
-        if (decider == null || decider.getProfile() == null) {
-            return null;
-        }
-        return decider.getProfile().getFirstName();
-    }
-
-    private String selectDeciderLastName(User decider) {
-        // An undecided version, or a decider without a profile, names no last name
-        if (decider == null || decider.getProfile() == null) {
-            return null;
-        }
-        return decider.getProfile().getLastName();
-    }
-
-    private Instant selectDecidedAt(PlanFeedbackResponse decision) {
-        // An undecided version has no decision time
-        if (decision == null) {
-            return null;
-        }
-        return decision.createdAt();
-    }
-
-    private String selectDecisionComment(PlanFeedbackResponse decision) {
-        // An undecided version has no decision comment
-        if (decision == null) {
-            return null;
-        }
-        return decision.comment();
-    }
-
-    private String selectServedTitle(AgentRun planRun) {
-        // A plan run that is gone no longer shows the title it read
-        if (planRun == null) {
-            return null;
-        }
-        return planRun.getServedTitle();
-    }
-
-    private String selectServedDescription(AgentRun planRun) {
-        // A plan run that is gone no longer shows the description it read
-        if (planRun == null) {
-            return null;
-        }
-        return planRun.getServedDescription();
     }
 
     private List<AgentPlanVersionRef> buildPlanVersionRefs(List<AgentPlanVersionView> plans) {

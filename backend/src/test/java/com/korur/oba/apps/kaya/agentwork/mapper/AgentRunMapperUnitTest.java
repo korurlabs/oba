@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -35,6 +36,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunQueueResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentTicketRef;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentChatInput;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
@@ -45,12 +47,15 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
+import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
@@ -58,12 +63,14 @@ import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * The display name of a run's agent and owner reaches comments on public GitHub repositories, so it is
- * never the user's email address. A run response carries the agent name its caller read, and none for a
+ * never the user's email address. A run response carries the agent name the mapper read, and none for a
  * deleted agent. A plan version a brief serves carries every feedback people gave on it, so a plan run that
- * plans again answers all of it. A page of the runs list reads its agents, tickets and sessions once.
+ * plans again answers all of it. A page of the runs list and the agent work of a ticket read their agents,
+ * tickets and sessions once.
  */
 @ExtendWith(MockitoExtension.class)
 class AgentRunMapperUnitTest {
@@ -81,11 +88,18 @@ class AgentRunMapperUnitTest {
     @Mock
     private AgentRunSessionLinker agentRunSessionLinker;
 
+    @Mock
+    private UserQueryService userQueryService;
+
+    private final AgentPullRequestProperties agentPullRequestProperties = new AgentPullRequestProperties();
+
     private AgentRunMapper agentRunMapper;
 
     @BeforeEach
     void setUp() {
-        agentRunMapper = new AgentRunMapper(kayaUserQueryService, agentTicketReader, agentRunSessionLinker);
+        agentPullRequestProperties.setMaxFixRuns(10);
+        agentRunMapper = new AgentRunMapper(kayaUserQueryService, userQueryService, agentTicketReader,
+                agentRunSessionLinker, agentPullRequestProperties);
     }
 
     private static User aUserNamed(String firstName, String lastName) {
@@ -141,6 +155,11 @@ class AgentRunMapperUnitTest {
                 decision, comment, lineStart, lineEnd, quote, Instant.parse("2026-12-01T10:00:00Z"), null, null);
     }
 
+    private static PlanFeedbackResponse aDecisionBy(User decider, PlanFeedbackDecision decision, String comment) {
+        return new PlanFeedbackResponse(UUID.randomUUID(), 2, new PlanReferenceResponse(decider.getId(), "Ada", null),
+                decision, comment, null, null, null, Instant.parse("2026-12-01T10:00:00Z"), null, null);
+    }
+
     private static AgentPlanVersion aPlanVersionRow(String[] fileScope) {
         return AgentPlanVersion.builder()
                 .id(UUID.randomUUID())
@@ -170,10 +189,12 @@ class AgentRunMapperUnitTest {
         void failedRunWithSession_carriesEveryField() {
             // Arrange: a run that failed with a reason and a detail, recorded by a Kaya session that waits.
             AgentRun run = aFailedBuildRun();
+            when(kayaUserQueryService.getDisplayNames(run.getOrganizationId(), Set.of(run.getAgentUserId())))
+                    .thenReturn(Map.of(run.getAgentUserId(), "Builder"));
+            when(agentRunSessionLinker.sessionOf(run)).thenReturn(new AgentRunSession("kaya-session", true));
 
             // Act: the run is mapped as a reader of its session sees it.
-            AgentRunResponse response = agentRunMapper.toResponse(run, "Builder",
-                    new AgentRunSession("kaya-session", true));
+            AgentRunResponse response = agentRunMapper.toResponse(run);
 
             // Assert: every field of the run is shown, with the agent name, the session and the build workflow.
             assertThat(response.id()).isEqualTo(run.getId());
@@ -199,11 +220,11 @@ class AgentRunMapperUnitTest {
         @Test
         @DisplayName("A run that no Kaya session recorded has no Kaya session id and is not waiting")
         void noKayaSession_isNotWaiting() {
-            // Arrange: a queued run no Kaya session recorded.
+            // Arrange: a queued run no Kaya session recorded, so the session lookup finds none.
             AgentRun run = aQueuedBuildRun();
 
-            // Act: the run is mapped without a session.
-            AgentRunResponse response = agentRunMapper.toResponse(run, "Builder", null);
+            // Act: the run is mapped.
+            AgentRunResponse response = agentRunMapper.toResponse(run);
 
             // Assert: no session is named and the run does not wait.
             assertThat(response.kayaSessionId()).isNull();
@@ -213,11 +234,11 @@ class AgentRunMapperUnitTest {
         @Test
         @DisplayName("A run of a deleted agent carries no agent name but keeps the agent's id")
         void deletedAgent_carriesNoNameButKeepsTheAgentId() {
-            // Arrange: a run whose agent was deleted, so the caller found no name.
+            // Arrange: a run whose agent was deleted, so the name lookup finds none.
             AgentRun run = aQueuedBuildRun();
 
-            // Act: the run is mapped without an agent name.
-            AgentRunResponse response = agentRunMapper.toResponse(run, null, null);
+            // Act: the run is mapped.
+            AgentRunResponse response = agentRunMapper.toResponse(run);
 
             // Assert: the name is missing and the agent's id stays.
             assertThat(response.agentName()).isNull();
@@ -235,10 +256,12 @@ class AgentRunMapperUnitTest {
         void failedRunWithSession_leavesTheLinkAndTheDetailOut() {
             // Arrange: a run that failed with a reason and a detail, with a session link, recorded by a Kaya session.
             AgentRun run = aFailedBuildRun();
+            when(kayaUserQueryService.getDisplayNames(run.getOrganizationId(), Set.of(run.getAgentUserId())))
+                    .thenReturn(Map.of(run.getAgentUserId(), "Builder"));
+            when(agentRunSessionLinker.sessionOf(run)).thenReturn(new AgentRunSession("kaya-session", true));
 
-            // Act: the run is mapped as a reader who may not read its session sees it.
-            AgentRunResponse response = agentRunMapper.toNextResponse(run, "Builder",
-                    new AgentRunSession("kaya-session", true));
+            // Act: the run is mapped for an agent session.
+            AgentRunResponse response = agentRunMapper.toNextResponse(run);
 
             // Assert: the link and the detail, both written by or opening the agent's session, are left out.
             assertThat(response.sessionUrl()).isNull();
@@ -265,11 +288,11 @@ class AgentRunMapperUnitTest {
         @Test
         @DisplayName("A run that no Kaya session recorded has no Kaya session id and is not waiting")
         void noKayaSession_isNotWaiting() {
-            // Arrange: a queued run no Kaya session recorded.
+            // Arrange: a queued run no Kaya session recorded, so the session lookup finds none.
             AgentRun run = aQueuedBuildRun();
 
-            // Act: the run is mapped without a session.
-            AgentRunResponse response = agentRunMapper.toNextResponse(run, "Builder", null);
+            // Act: the run is mapped for an agent session.
+            AgentRunResponse response = agentRunMapper.toNextResponse(run);
 
             // Assert: no session is named and the run does not wait.
             assertThat(response.kayaSessionId()).isNull();
@@ -426,46 +449,280 @@ class AgentRunMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Explaining why a queued run has not started yet")
-    class ToQueueResponse {
+    @DisplayName("Mapping the agent work of a ticket to the ticket's runs page")
+    class ToWorkResponse {
+
+        /** A reader of every session of the organization, as an ADMIN or OWNER is. */
+        private SessionReaderInternal aReaderOfEverySession() {
+            return new SessionReaderInternal(true, Set.of(UUID.randomUUID()));
+        }
+
+        /** A plan run of the build's ticket and agent, which read an earlier text of the ticket when it started. */
+        private AgentRun aPlanRunBefore(AgentRun build) {
+            AgentRun planRun = aQueuedBuildRun();
+            planRun.setOrganizationId(build.getOrganizationId());
+            planRun.setTicketId(build.getTicketId());
+            planRun.setAgentUserId(build.getAgentUserId());
+            planRun.setKind(AgentRunKind.PLAN);
+            planRun.setState(AgentRunState.SUCCEEDED);
+            planRun.setServedTitle("Show why a run failed");
+            planRun.setServedDescription("The runs list names the reason.");
+            return planRun;
+        }
 
         @Test
-        @DisplayName("A build held for another ticket names that ticket by key, with the latest fire answer and count")
-        void buildHeldForAnotherTicket_namesThatTicketByKey() {
-            // Arrange
-            // A queued build was rate-limited once and is held for a ticket that changes the same files.
-            AgentRun run = aQueuedBuildRun();
-            run.setFireStatus(RoutineFireStatus.RATE_LIMITED);
-            run.setFireCount(1);
+        @DisplayName("A ticket with runs, a decided plan, a held build and a pull request shows every field of its page")
+        void ticketWithEveryKindOfWork_showsEveryField() {
+            // Arrange: a plan approved by Ada Lovelace and made from older ticket text, a build that failed after it
+            // opened a pull request, and a retried build held for another ticket; the reader reads every session.
+            AgentRun failedBuild = aFailedBuildRun();
+            UUID organizationId = failedBuild.getOrganizationId();
+            AgentRun planRun = aPlanRunBefore(failedBuild);
             UUID heldForTicketId = UUID.randomUUID();
-            run.setWaitingForTicketId(heldForTicketId);
+            AgentRun heldBuild = aQueuedBuildRun();
+            heldBuild.setOrganizationId(organizationId);
+            heldBuild.setTicketId(failedBuild.getTicketId());
+            heldBuild.setAgentUserId(failedBuild.getAgentUserId());
+            heldBuild.setFireStatus(RoutineFireStatus.RATE_LIMITED);
+            heldBuild.setFireCount(1);
+            heldBuild.setWaitingForTicketId(heldForTicketId);
+            List<AgentRun> runs = List.of(heldBuild, failedBuild, planRun);
+            User decider = aUserNamed("Ada", "Lovelace");
+            PlanFeedbackResponse approval = aDecisionBy(decider, PlanFeedbackDecision.APPROVE, "Ship it.");
+            AgentPlanVersion row = aPlanVersionRow(new String[] {"src/", "docs/"});
+            row.setRunId(planRun.getId());
+            row.setTicketSha256(AgentRunTicketText.sha256(planRun.getServedTitle(), planRun.getServedDescription()));
+            AgentPlanVersionView plan = new AgentPlanVersionView(row, "# Plan", "b".repeat(64),
+                    PlanReviewState.APPROVED, approval, List.of(approval));
+            AgentPullRequest pullRequest = aPullRequestOpenedBy(failedBuild);
+            pullRequest.setAuthorLogin("oba-agent-1");
+            pullRequest.setCiState(AgentPullRequestCiState.RED);
+            pullRequest.setFixRunsUsed(3);
+            pullRequest.setConflictHeadSha(AgentPullRequestMocks.OTHER_SHA);
+            User reviewerAgent = aUserNamed("reviewer", null);
+            User builderAgent = aUserNamed("Builder", null);
             AgentTicketView heldForTicket = new AgentTicketView(heldForTicketId, "KZN-312", "Title", null,
-                    AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), UUID.randomUUID(), false);
+                    AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), organizationId, false);
+            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(failedBuild.getAgentUserId())))
+                    .thenReturn(Map.of(failedBuild.getAgentUserId(), "Builder"));
+            when(agentRunSessionLinker.sessionsOf(organizationId, runs))
+                    .thenReturn(Map.of(failedBuild.getId(), new AgentRunSession("kaya-session", true)));
+            when(userQueryService.getUserEntitiesByIds(List.of(decider.getId()))).thenReturn(List.of(decider));
+            when(agentTicketReader.findAllByIds(organizationId, Set.of(heldForTicketId)))
+                    .thenReturn(Map.of(heldForTicketId, heldForTicket));
 
-            // Act: the queue of the run is mapped with the ticket it is held for.
-            AgentRunQueueResponse queue = agentRunMapper.toQueueResponse(run, heldForTicket);
+            // Act: the ticket's agent work is mapped for a reader who may decide and may start both agents.
+            AgentWorkResponse work = agentRunMapper.toWorkResponse(aTicketOf(failedBuild), runs, List.of(plan),
+                    pullRequest, aReaderOfEverySession(), true, List.of(reviewerAgent, builderAgent));
 
-            // Assert: the queue names the fire answer, the count and the ticket by id and key.
+            // Assert: the page names the ticket as it is now, the decide flag and the agents ordered by name.
+            assertThat(work.ticketKey()).isEqualTo("KZN-311");
+            assertThat(work.ticketTitle()).isEqualTo("Show why runs fail");
+            assertThat(work.ticketStatus()).isEqualTo(AgentTicketStage.IN_PROGRESS);
+            assertThat(work.callerCanDecide()).isTrue();
+            assertThat(work.startableAgents()).containsExactly(new AgentRef(builderAgent.getId(), "Builder"),
+                    new AgentRef(reviewerAgent.getId(), "reviewer"));
+            // Assert: the runs come in the given order, and the failed build shows every field with its session.
+            assertThat(work.runs()).extracting(AgentRunResponse::id)
+                    .containsExactly(heldBuild.getId(), failedBuild.getId(), planRun.getId());
+            AgentRunResponse shownBuild = work.runs().get(1);
+            assertThat(shownBuild.ticketId()).isEqualTo(failedBuild.getTicketId());
+            assertThat(shownBuild.agentUserId()).isEqualTo(failedBuild.getAgentUserId());
+            assertThat(shownBuild.agentName()).isEqualTo("Builder");
+            assertThat(shownBuild.kind()).isEqualTo(AgentRunKind.BUILD);
+            assertThat(shownBuild.state()).isEqualTo(AgentRunState.FAILED);
+            assertThat(shownBuild.planId()).isEqualTo(failedBuild.getPlanId());
+            assertThat(shownBuild.sessionUrl()).isEqualTo("https://claude.ai/code/session_01Fired");
+            assertThat(shownBuild.kayaSessionId()).isEqualTo("kaya-session");
+            assertThat(shownBuild.waiting()).isTrue();
+            assertThat(shownBuild.failureReason()).isEqualTo("VERIFICATION_FAILED");
+            assertThat(shownBuild.createdAt()).isEqualTo(failedBuild.getCreatedAt());
+            assertThat(shownBuild.startedAt()).isEqualTo(failedBuild.getStartedAt());
+            assertThat(shownBuild.deadlineAt()).isEqualTo(failedBuild.getDeadlineAt());
+            assertThat(shownBuild.finishedAt()).isEqualTo(failedBuild.getFinishedAt());
+            assertThat(shownBuild.workflowPath()).isEqualTo(BUILD_WORKFLOW_PATH);
+            assertThat(shownBuild.releaseNumber()).isEqualTo(12);
+            assertThat(shownBuild.failureDetail()).isEqualTo("mvn clean verify failed: 3 tests");
+            // Assert: the plan version shows every field, its decider and the ticket text its run read.
+            assertThat(work.plans()).hasSize(1);
+            AgentPlanResponse shownPlan = work.plans().getFirst();
+            assertThat(shownPlan.id()).isEqualTo(row.getId());
+            assertThat(shownPlan.planId()).isEqualTo(row.getPlanId());
+            assertThat(shownPlan.versionNumber()).isEqualTo(2);
+            assertThat(shownPlan.repositoryFullName()).isEqualTo("korurlabs/loop-it");
+            assertThat(shownPlan.content()).isEqualTo("# Plan");
+            assertThat(shownPlan.sha256()).isEqualTo("b".repeat(64));
+            assertThat(shownPlan.fileScope()).containsExactly("src/", "docs/");
+            assertThat(shownPlan.reviewState()).isEqualTo(PlanReviewState.APPROVED);
+            assertThat(shownPlan.decidedByFirstName()).isEqualTo("Ada");
+            assertThat(shownPlan.decidedByLastName()).isEqualTo("Lovelace");
+            assertThat(shownPlan.decidedAt()).isEqualTo(approval.createdAt());
+            assertThat(shownPlan.decisionComment()).isEqualTo("Ship it.");
+            assertThat(shownPlan.createdAt()).isEqualTo(row.getCreatedAt());
+            assertThat(shownPlan.ticketChanged()).isTrue();
+            assertThat(shownPlan.servedTitle()).isEqualTo("Show why a run failed");
+            assertThat(shownPlan.servedDescription()).isEqualTo("The runs list names the reason.");
+            // Assert: the queue explains the held build by its fire answer, its count and the other ticket's key.
+            AgentRunQueueResponse queue = work.queue();
             assertThat(queue.fireStatus()).isEqualTo(RoutineFireStatus.RATE_LIMITED);
             assertThat(queue.fireCount()).isEqualTo(1);
             assertThat(queue.waitingForTicketId()).isEqualTo(heldForTicketId);
             assertThat(queue.waitingForTicketKey()).isEqualTo("KZN-312");
+            // Assert: the pull request shows every field, the pushes used of the configured ten and its conflict head.
+            AgentPullRequestResponse shownPullRequest = work.pullRequest();
+            assertThat(shownPullRequest.repositoryFullName()).isEqualTo(AgentPullRequestMocks.REPOSITORY);
+            assertThat(shownPullRequest.number()).isEqualTo(7);
+            assertThat(shownPullRequest.url()).isEqualTo("https://github.com/korurlabs/loop-it/pull/7");
+            assertThat(shownPullRequest.headBranch()).isEqualTo(AgentPullRequestMocks.HEAD_BRANCH);
+            assertThat(shownPullRequest.headSha()).isEqualTo(AgentPullRequestMocks.HEAD_SHA);
+            assertThat(shownPullRequest.authorLogin()).isEqualTo("oba-agent-1");
+            assertThat(shownPullRequest.state()).isEqualTo(AgentPullRequestState.OPEN);
+            assertThat(shownPullRequest.ciState()).isEqualTo(AgentPullRequestCiState.RED);
+            assertThat(shownPullRequest.fixRunsUsed()).isEqualTo(3);
+            assertThat(shownPullRequest.maxFixRuns()).isEqualTo(10);
+            assertThat(shownPullRequest.conflictHeadSha()).isEqualTo(AgentPullRequestMocks.OTHER_SHA);
         }
 
         @Test
-        @DisplayName("A run held for no ticket and never fired names no ticket and no fire answer")
-        void noWaitingTicket_leavesTheKeyNull() {
-            // Arrange: a queued run that was never fired and waits for no ticket.
-            AgentRun run = aQueuedBuildRun();
+        @DisplayName("A run of an agent whose sessions the reader may not read shows its reason but nothing its session "
+                + "left")
+        void runOfAgentTheReaderMayNotRead_hidesTheSessionAndTheDetail() {
+            // Arrange: a failed build recorded by a waiting Kaya session; the reader reads only their own sessions.
+            AgentRun failedBuild = aFailedBuildRun();
+            List<AgentRun> runs = List.of(failedBuild);
+            when(agentRunSessionLinker.sessionsOf(failedBuild.getOrganizationId(), runs))
+                    .thenReturn(Map.of(failedBuild.getId(), new AgentRunSession("kaya-session", true)));
+            SessionReaderInternal readerOfOwnSessions = new SessionReaderInternal(false, Set.of(UUID.randomUUID()));
 
-            // Act: the queue of the run is mapped without a ticket.
-            AgentRunQueueResponse queue = agentRunMapper.toQueueResponse(run, null);
+            // Act: the ticket's agent work is mapped for that reader.
+            AgentWorkResponse work = agentRunMapper.toWorkResponse(aTicketOf(failedBuild), runs, List.of(), null,
+                    readerOfOwnSessions, false, List.of());
 
-            // Assert: no ticket is named, no fire answer is given and no fire was counted.
+            // Assert: the reason is shown; the session link, the Kaya session, the waiting state and the detail are not.
+            AgentRunResponse shownBuild = work.runs().getFirst();
+            assertThat(shownBuild.failureReason()).isEqualTo("VERIFICATION_FAILED");
+            assertThat(shownBuild.sessionUrl()).isNull();
+            assertThat(shownBuild.kayaSessionId()).isNull();
+            assertThat(shownBuild.waiting()).isFalse();
+            assertThat(shownBuild.failureDetail()).isNull();
+        }
+
+        @Test
+        @DisplayName("A ticket no agent worked on shows no runs, plans, queue or pull request and reads no decider")
+        void ticketWithoutAgentWork_showsNoneAndReadsNoDeciderOrHeldTicket() {
+            // Arrange: a ticket without runs, plans or a pull request; the reader may start no agent.
+            AgentTicketView ticket = aTicketOf(aQueuedBuildRun());
+
+            // Act: the ticket's agent work is mapped.
+            AgentWorkResponse work = agentRunMapper.toWorkResponse(ticket, List.of(), List.of(), null,
+                    aReaderOfEverySession(), false, List.of());
+
+            // Assert: nothing is shown and no decider or held ticket is read.
+            assertThat(work.runs()).isEmpty();
+            assertThat(work.plans()).isEmpty();
+            assertThat(work.queue()).isNull();
+            assertThat(work.pullRequest()).isNull();
+            assertThat(work.startableAgents()).isEmpty();
+            assertThat(work.callerCanDecide()).isFalse();
+            verifyNoInteractions(userQueryService, agentTicketReader);
+        }
+
+        @Test
+        @DisplayName("A plan version made from the ticket's current title and description is not marked changed")
+        void versionMadeFromTheCurrentText_isNotMarkedChanged() {
+            // Arrange: a version whose digest matches the ticket's title and description now.
+            AgentTicketView ticket = aTicketOf(aQueuedBuildRun());
+            AgentPlanVersion row = aPlanVersionRow(new String[] {"src/"});
+            row.setTicketSha256(AgentRunTicketText.sha256(ticket.title(), ticket.description()));
+            AgentPlanVersionView plan = new AgentPlanVersionView(row, "# Plan", "b".repeat(64), PlanReviewState.OPEN,
+                    null, List.of());
+
+            // Act: the ticket's agent work is mapped.
+            AgentWorkResponse work = agentRunMapper.toWorkResponse(ticket, List.of(), List.of(plan), null,
+                    aReaderOfEverySession(), false, List.of());
+
+            // Assert: the version is not marked changed.
+            assertThat(work.plans().getFirst().ticketChanged()).isFalse();
+        }
+
+        @Test
+        @DisplayName("An undecided version stored without a scope or digest, whose plan run is gone, names no decision")
+        void undecidedVersionWithoutPlanRun_namesNoDecisionOrServedText() {
+            // Arrange: an undecided version stored without a file scope or ticket digest, whose plan run is gone.
+            AgentTicketView ticket = aTicketOf(aQueuedBuildRun());
+            AgentPlanVersionView plan = new AgentPlanVersionView(aPlanVersionRow(null), "# Plan", "b".repeat(64),
+                    PlanReviewState.OPEN, null, List.of());
+
+            // Act: the ticket's agent work is mapped.
+            AgentWorkResponse work = agentRunMapper.toWorkResponse(ticket, List.of(), List.of(plan), null,
+                    aReaderOfEverySession(), false, List.of());
+
+            // Assert: the scope is empty, no decision or served text is named, and the version counts as changed.
+            AgentPlanResponse shownPlan = work.plans().getFirst();
+            assertThat(shownPlan.fileScope()).isEmpty();
+            assertThat(shownPlan.decidedByFirstName()).isNull();
+            assertThat(shownPlan.decidedByLastName()).isNull();
+            assertThat(shownPlan.decidedAt()).isNull();
+            assertThat(shownPlan.decisionComment()).isNull();
+            assertThat(shownPlan.servedTitle()).isNull();
+            assertThat(shownPlan.servedDescription()).isNull();
+            assertThat(shownPlan.ticketChanged()).isTrue();
+            verifyNoInteractions(userQueryService);
+        }
+
+        @Test
+        @DisplayName("A decider without a profile is named by neither first nor last name")
+        void deciderWithoutProfile_namesNoDecider() {
+            // Arrange: a version approved by a user who has no profile.
+            User decider = User.builder().id(UUID.randomUUID()).email(EMAIL).profile(null).build();
+            PlanFeedbackResponse approval = aDecisionBy(decider, PlanFeedbackDecision.APPROVE, null);
+            AgentPlanVersionView plan = new AgentPlanVersionView(aPlanVersionRow(null), "# Plan", "b".repeat(64),
+                    PlanReviewState.APPROVED, approval, List.of(approval));
+            when(userQueryService.getUserEntitiesByIds(List.of(decider.getId()))).thenReturn(List.of(decider));
+
+            // Act: the ticket's agent work is mapped.
+            AgentWorkResponse work = agentRunMapper.toWorkResponse(aTicketOf(aQueuedBuildRun()), List.of(),
+                    List.of(plan), null, aReaderOfEverySession(), false, List.of());
+
+            // Assert: no name is shown, but the decision time is.
+            AgentPlanResponse shownPlan = work.plans().getFirst();
+            assertThat(shownPlan.decidedByFirstName()).isNull();
+            assertThat(shownPlan.decidedByLastName()).isNull();
+            assertThat(shownPlan.decidedAt()).isEqualTo(approval.createdAt());
+        }
+
+        @Test
+        @DisplayName("A queued run held for no ticket and never fired names no ticket and no fire answer")
+        void queuedRunHeldForNoTicket_namesNoTicketAndNoFireAnswer() {
+            // Arrange: the ticket's only run is queued, was never fired and waits for no ticket.
+            AgentRun queuedRun = aQueuedBuildRun();
+
+            // Act: the ticket's agent work is mapped.
+            AgentWorkResponse work = agentRunMapper.toWorkResponse(aTicketOf(queuedRun), List.of(queuedRun),
+                    List.of(), null, aReaderOfEverySession(), false, List.of());
+
+            // Assert: the queue names no ticket and no fire answer, and no held ticket is read.
+            AgentRunQueueResponse queue = work.queue();
             assertThat(queue.waitingForTicketId()).isNull();
             assertThat(queue.waitingForTicketKey()).isNull();
             assertThat(queue.fireStatus()).isNull();
             assertThat(queue.fireCount()).isZero();
+            verifyNoInteractions(agentTicketReader);
+        }
+
+        @Test
+        @DisplayName("A pull request without a conflict report shows no conflict head")
+        void pullRequestWithoutConflict_showsNoConflictHead() {
+            // Arrange: a freshly linked pull request of the ticket's build.
+            AgentRun build = aQueuedBuildRun();
+            AgentPullRequest pullRequest = aPullRequestOpenedBy(build);
+
+            // Act: the ticket's agent work is mapped with that pull request.
+            AgentWorkResponse work = agentRunMapper.toWorkResponse(aTicketOf(build), List.of(), List.of(),
+                    pullRequest, aReaderOfEverySession(), false, List.of());
+
+            // Assert: no conflict head is shown.
+            assertThat(work.pullRequest().conflictHeadSha()).isNull();
         }
     }
 
@@ -513,131 +770,6 @@ class AgentRunMapperUnitTest {
             assertThat(answer.state()).isEqualTo("APPROVED");
             assertThat(answer.url()).isEqualTo("https://github.com/korurlabs/loop-it/pull/7#review-42");
             assertThat(answer.autoMerge()).isEqualTo(AgentReviewAutoMerge.ENABLED);
-        }
-    }
-
-    @Nested
-    @DisplayName("Showing a plan version on the ticket's runs")
-    class ToPlanResponse {
-
-        @Test
-        @DisplayName("A decided version shows every field, who decided it, when and why, and the text its run read")
-        void decidedVersion_showsEveryField() {
-            // Arrange
-            // A version sent back by Ada Lovelace, stored by a plan run that read the ticket's earlier text.
-            AgentPlanVersion row = aPlanVersionRow(new String[] {"src/", "docs/"});
-            PlanFeedbackResponse sentBack = aFeedbackItem(PlanFeedbackDecision.REQUEST_CHANGES, "Keep the old lookup.",
-                    null, null, null);
-            AgentPlanVersionView plan = new AgentPlanVersionView(row, "# Plan", "b".repeat(64),
-                    PlanReviewState.CHANGES_REQUESTED, sentBack, List.of(sentBack));
-            User decider = aUserNamed("Ada", "Lovelace");
-            AgentRun planRun = aFailedBuildRun();
-
-            // Act: the version is mapped with its decider and its plan run, after the ticket changed.
-            AgentPlanResponse shown = agentRunMapper.toPlanResponse(plan, decider, planRun, true);
-
-            // Assert: every field is shown, with the decision and the ticket text the run read.
-            assertThat(shown.id()).isEqualTo(row.getId());
-            assertThat(shown.planId()).isEqualTo(row.getPlanId());
-            assertThat(shown.versionNumber()).isEqualTo(2);
-            assertThat(shown.repositoryFullName()).isEqualTo("korurlabs/loop-it");
-            assertThat(shown.content()).isEqualTo("# Plan");
-            assertThat(shown.sha256()).isEqualTo("b".repeat(64));
-            assertThat(shown.fileScope()).containsExactly("src/", "docs/");
-            assertThat(shown.reviewState()).isEqualTo(PlanReviewState.CHANGES_REQUESTED);
-            assertThat(shown.decidedByFirstName()).isEqualTo("Ada");
-            assertThat(shown.decidedByLastName()).isEqualTo("Lovelace");
-            assertThat(shown.decidedAt()).isEqualTo(sentBack.createdAt());
-            assertThat(shown.decisionComment()).isEqualTo("Keep the old lookup.");
-            assertThat(shown.createdAt()).isEqualTo(row.getCreatedAt());
-            assertThat(shown.ticketChanged()).isTrue();
-            assertThat(shown.servedTitle()).isEqualTo("Show why a run failed");
-            assertThat(shown.servedDescription()).isEqualTo("The runs list names the reason.");
-        }
-
-        @Test
-        @DisplayName("An undecided version whose plan run is gone names no decider, decision or served text")
-        void undecidedVersionWithoutPlanRun_namesNoDecisionOrServedText() {
-            // Arrange: an undecided version stored without a file scope, whose plan run is gone.
-            AgentPlanVersion row = aPlanVersionRow(null);
-            AgentPlanVersionView plan = new AgentPlanVersionView(row, "# Plan", "b".repeat(64), PlanReviewState.OPEN,
-                    null, List.of());
-
-            // Act: the version is mapped without a decider and without a plan run.
-            AgentPlanResponse shown = agentRunMapper.toPlanResponse(plan, null, null, false);
-
-            // Assert: the scope is empty and no decision or served text is named.
-            assertThat(shown.fileScope()).isEmpty();
-            assertThat(shown.decidedByFirstName()).isNull();
-            assertThat(shown.decidedByLastName()).isNull();
-            assertThat(shown.decidedAt()).isNull();
-            assertThat(shown.decisionComment()).isNull();
-            assertThat(shown.servedTitle()).isNull();
-            assertThat(shown.servedDescription()).isNull();
-            assertThat(shown.ticketChanged()).isFalse();
-        }
-
-        @Test
-        @DisplayName("A decider without a profile is named by neither first nor last name")
-        void deciderWithoutProfile_namesNoDecider() {
-            // Arrange: a version approved by a user who has no profile.
-            PlanFeedbackResponse approval = aFeedbackItem(PlanFeedbackDecision.APPROVE, null, null, null, null);
-            AgentPlanVersionView plan = new AgentPlanVersionView(aPlanVersionRow(null), "# Plan", "b".repeat(64),
-                    PlanReviewState.APPROVED, approval, List.of(approval));
-            User decider = User.builder().id(UUID.randomUUID()).email(EMAIL).profile(null).build();
-
-            // Act: the version is mapped with that decider.
-            AgentPlanResponse shown = agentRunMapper.toPlanResponse(plan, decider, null, false);
-
-            // Assert: no name is shown, but the decision time is.
-            assertThat(shown.decidedByFirstName()).isNull();
-            assertThat(shown.decidedByLastName()).isNull();
-            assertThat(shown.decidedAt()).isEqualTo(approval.createdAt());
-        }
-    }
-
-    @Nested
-    @DisplayName("Showing the pull request of a ticket's runs")
-    class ToPullRequestResponse {
-
-        @Test
-        @DisplayName("The pull request shows every field, the pushes used, the limit and the conflict head")
-        void pullRequestWithPushesAndConflict_showsEveryField() {
-            // Arrange: a pull request with three pushes, green checks and a reported merge conflict.
-            AgentPullRequest pullRequest = aPullRequestOpenedBy(aQueuedBuildRun());
-            pullRequest.setAuthorLogin("oba-agent-1");
-            pullRequest.setCiState(AgentPullRequestCiState.GREEN);
-            pullRequest.setFixRunsUsed(3);
-            pullRequest.setConflictHeadSha(AgentPullRequestMocks.OTHER_SHA);
-
-            // Act: the pull request is mapped with a limit of ten pushes.
-            AgentPullRequestResponse shown = agentRunMapper.toPullRequestResponse(pullRequest, 10);
-
-            // Assert: every field is shown, with both counts and the conflict head.
-            assertThat(shown.repositoryFullName()).isEqualTo(AgentPullRequestMocks.REPOSITORY);
-            assertThat(shown.number()).isEqualTo(7);
-            assertThat(shown.url()).isEqualTo("https://github.com/korurlabs/loop-it/pull/7");
-            assertThat(shown.headBranch()).isEqualTo(AgentPullRequestMocks.HEAD_BRANCH);
-            assertThat(shown.headSha()).isEqualTo(AgentPullRequestMocks.HEAD_SHA);
-            assertThat(shown.authorLogin()).isEqualTo("oba-agent-1");
-            assertThat(shown.state()).isEqualTo(AgentPullRequestState.OPEN);
-            assertThat(shown.ciState()).isEqualTo(AgentPullRequestCiState.GREEN);
-            assertThat(shown.fixRunsUsed()).isEqualTo(3);
-            assertThat(shown.maxFixRuns()).isEqualTo(10);
-            assertThat(shown.conflictHeadSha()).isEqualTo(AgentPullRequestMocks.OTHER_SHA);
-        }
-
-        @Test
-        @DisplayName("A pull request without a conflict report shows no conflict head")
-        void pullRequestWithoutConflict_showsNoConflictHead() {
-            // Arrange: a freshly linked pull request.
-            AgentPullRequest pullRequest = aPullRequestOpenedBy(aQueuedBuildRun());
-
-            // Act: the pull request is mapped.
-            AgentPullRequestResponse shown = agentRunMapper.toPullRequestResponse(pullRequest, 10);
-
-            // Assert: no conflict head is shown.
-            assertThat(shown.conflictHeadSha()).isNull();
         }
     }
 

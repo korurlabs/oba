@@ -75,12 +75,10 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
-import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
-import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
@@ -190,10 +188,6 @@ class AgentRunServiceImplUnitTest {
     @Mock
     private AgentRunTicketReporter agentRunTicketReporter;
     @Mock
-    private AgentRunSessionLinker agentRunSessionLinker;
-    @Mock
-    private RunAgentReader runAgentReader;
-    @Mock
     private AgentRunQueryService agentRunQueryService;
     @Mock
     private UserQueryService userQueryService;
@@ -223,8 +217,7 @@ class AgentRunServiceImplUnitTest {
                 repositoryQueryService, agentRunProperties, agentRoutineService, agentTicketLock,
                 applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
-                githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunSessionLinker, runAgentReader,
-                agentRunQueryService, userQueryService);
+                githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunQueryService, userQueryService);
     }
 
     // ---------- fixtures ----------
@@ -1626,13 +1619,13 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, null, AgentRunKind.BUILD,
                     AgentRunState.SUCCEEDED, planId, null, null, false, null, run.getCreatedAt(), null, null, NOW, null, null, null);
-            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(response);
+            when(agentRunMapper.toNextResponse(run)).thenReturn(response);
 
             AgentRunResponse result = service.finish(agent(), run.getId(),
                     new AgentRunFinishRequest(PULL_REQUEST_URL));
 
             assertThat(result).isEqualTo(response);
-            verify(agentRunMapper, never()).toResponse(any(), any(), any());
+            verify(agentRunMapper, never()).toResponse(any());
             ArgumentCaptor<AgentPullRequest> stored = ArgumentCaptor.forClass(AgentPullRequest.class);
             InOrder order = inOrder(githubClient, agentTicketLock, agentPullRequestRepository, agentRunRepository);
             order.verify(githubClient).getPullRequest(GITHUB_REPOSITORY, NUMBER);
@@ -1856,7 +1849,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
                     AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
-            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
+            when(agentRunMapper.toNextResponse(run)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
                     agentId, null, AgentRunKind.BUILD, AgentRunState.SUCCEEDED, planId, null, null, false, null,
                     run.getCreatedAt(), null, null, NOW, null, null, null));
 
@@ -1881,7 +1874,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
                     AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
-            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
+            when(agentRunMapper.toNextResponse(run)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
                     agentId, null, AgentRunKind.BUILD, AgentRunState.SUCCEEDED, planId, null, null, false, null,
                     run.getCreatedAt(), null, null, NOW, null, null, null));
 
@@ -2107,12 +2100,12 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, null, AgentRunKind.BUILD,
                     AgentRunState.FAILED, null, null, null, false, REASON, run.getCreatedAt(), null, null, NOW, null, null, null);
-            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(response);
+            when(agentRunMapper.toNextResponse(run)).thenReturn(response);
 
             AgentRunResponse result = service.fail(agent, run.getId(), new AgentRunFailRequest(REASON, DETAIL));
 
             assertThat(result).isEqualTo(response);
-            verify(agentRunMapper, never()).toResponse(any(), any(), any());
+            verify(agentRunMapper, never()).toResponse(any());
             verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
                     String.format(AgentRunConstant.COMMENT_RUN_FAILED, AgentRunKind.BUILD, REASON, SESSION_URL));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
@@ -2197,7 +2190,7 @@ class AgentRunServiceImplUnitTest {
             when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
-            when(agentRunMapper.toNextResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
+            when(agentRunMapper.toNextResponse(run)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
                     agentId, null, AgentRunKind.BUILD, AgentRunState.FAILED, null, SESSION_URL, null, false, REASON,
                     run.getCreatedAt(), null, null, NOW, null, null, null));
 
@@ -2480,7 +2473,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, null, AgentRunKind.BUILD,
                     AgentRunState.CANCELLED, null, null, null, false, null, run.getCreatedAt(), null, null, NOW, null, null, null);
-            when(agentRunMapper.toResponse(run, null, null)).thenReturn(response);
+            when(agentRunMapper.toResponse(run)).thenReturn(response);
 
             AgentRunResponse result = service.cancelByUser(person, organizationId, boardId, ticketId, run.getId());
 
@@ -2507,32 +2500,12 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, null, AgentRunKind.BUILD,
                     AgentRunState.CANCELLED, null, null, null, false, null, run.getCreatedAt(), null, null, NOW, null, null, null);
-            when(agentRunMapper.toResponse(run, null, null)).thenReturn(response);
+            when(agentRunMapper.toResponse(run)).thenReturn(response);
 
             AgentRunResponse result = service.cancelByUser(person(), organizationId, boardId, ticketId, run.getId());
 
             assertThat(result).isEqualTo(response);
             verifyNoInteractions(applicationEventPublisher);
-        }
-
-        /**
-         * A person's cancel answers with the stored run mapped with its agent's name, as the run agent reader gives it.
-         */
-        @Test
-        void cancelByUser_mapsTheRunWithItsAgent() {
-            UUID boardId = boardOfTheTicket();
-            AgentRun run = storedRun(AgentRunState.QUEUED);
-            endsAsCancelled(run, 1);
-            when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
-            when(runAgentReader.agentNameOf(run)).thenReturn("Builder");
-            AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, "Builder",
-                    AgentRunKind.BUILD, AgentRunState.CANCELLED, null, null, null, false, null, run.getCreatedAt(), null,
-                    null, NOW, null, null, null);
-            when(agentRunMapper.toResponse(run, "Builder", null)).thenReturn(response);
-
-            AgentRunResponse result = service.cancelByUser(person(), organizationId, boardId, ticketId, run.getId());
-
-            assertThat(result).isEqualTo(response);
         }
 
         // The end applies only to a QUEUED or RUNNING run, so a run that already ended keeps its end.

@@ -10,7 +10,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -43,8 +42,6 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
-import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
-import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
@@ -57,7 +54,6 @@ import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
-import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -98,8 +94,6 @@ class AgentRunQueryServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
     @Mock
-    private AgentRunSessionLinker agentRunSessionLinker;
-    @Mock
     private AgentPullRequestRepository agentPullRequestRepository;
     @Mock
     private GithubApprovalsClient githubApprovalsClient;
@@ -121,20 +115,10 @@ class AgentRunQueryServiceImplUnitTest {
     void setUp() {
         service = new AgentRunQueryServiceImpl(agentRunRepository, agentTicketReader,
                 agentPlanVersionRepository, agentPlanReader, agentRunMapper,
-                userQueryService, new AgentRunValidator(agentRunRepository, loggingService), agentRunSessionLinker,
+                userQueryService, new AgentRunValidator(agentRunRepository, loggingService),
                 agentPullRequestRepository, agentPullRequestProperties, agentRunProperties, githubApprovalsClient,
                 githubClient, loggingService, agentChatInputQueryService);
         agentPullRequestProperties.setMaxFixRuns(MAX_PUSHES);
-    }
-
-    private void planMadeFrom(String title, String description) {
-        AgentPlanVersion plan = AgentPlanVersion.builder()
-                .id(planId)
-                .organizationId(organizationId)
-                .ticketId(ticketId)
-                .ticketSha256(AgentRunTicketText.sha256(title, description))
-                .build();
-        when(agentPlanVersionRepository.findById(planId)).thenReturn(Optional.of(plan));
     }
 
     private AgentTicketView ticket(String key, String title, String description) {
@@ -142,66 +126,12 @@ class AgentRunQueryServiceImplUnitTest {
                 UUID.randomUUID(), organizationId, false);
     }
 
-    private void ticketReads(String title, String description) {
-        when(agentTicketReader.findLive(organizationId, ticketId))
-                .thenReturn(Optional.of(ticket("KZN-311", title, description)));
-    }
-
     /**
-     * A ticket whose title and description still match the digest the plan was made from counts as unchanged since the
-     * plan.
+     * The oldest queued run of the calling agent that waits for no other ticket is mapped without its session link, as
+     * an agent session may read no session.
      */
     @Test
-    void isTicketChangedSincePlan_ticketUnchanged_returnsFalse() {
-        planMadeFrom(TITLE, DESCRIPTION);
-        ticketReads(TITLE, DESCRIPTION);
-
-        assertThat(service.isTicketChangedSincePlan(organizationId, planId)).isFalse();
-    }
-
-    /**
-     * A ticket whose description was extended after the plan no longer matches the plan's digest and counts as changed,
-     * so the approver sees that the plan was made from older text.
-     */
-    @Test
-    void isTicketChangedSincePlan_descriptionEditedAfterThePlan_returnsTrue() {
-        planMadeFrom(TITLE, DESCRIPTION);
-        ticketReads(TITLE, DESCRIPTION + " Also Excel.");
-
-        assertThat(service.isTicketChangedSincePlan(organizationId, planId)).isTrue();
-    }
-
-    /**
-     * A ticket that is no longer live counts as changed since the plan.
-     */
-    @Test
-    void isTicketChangedSincePlan_ticketDeleted_returnsTrue() {
-        planMadeFrom(TITLE, DESCRIPTION);
-        when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
-
-        assertThat(service.isTicketChangedSincePlan(organizationId, planId)).isTrue();
-    }
-
-    /**
-     * A plan version stored for another organization is unknown to the caller's organization: the check throws a not
-     * found exception.
-     */
-    @Test
-    void isTicketChangedSincePlan_planOfAnotherOrganization_throws404() {
-        when(agentPlanVersionRepository.findById(planId)).thenReturn(Optional.of(AgentPlanVersion.builder()
-                .id(planId).organizationId(UUID.randomUUID()).ticketId(ticketId).build()));
-
-        assertThatThrownBy(() -> service.isTicketChangedSincePlan(organizationId, planId))
-                .isInstanceOf(NotFoundException.class);
-    }
-
-    // The next run is read among the caller's own runs, so the caller is the run's agent and is not looked up.
-    /**
-     * The oldest queued run of the calling agent that waits for no other ticket is mapped, without its session link,
-     * with the caller's first name as the agent name, and no user is looked up.
-     */
-    @Test
-    void findNext_queuedRun_mapsItWithTheCallersName() {
+    void findNext_queuedRun_mapsItWithoutItsSessionLink() {
         UUID agentId = UUID.randomUUID();
         User agent = User.builder().id(agentId).kind(UserKind.AGENT)
                 .profile(UserProfile.builder().firstName("Builder").build())
@@ -214,10 +144,10 @@ class AgentRunQueryServiceImplUnitTest {
                 .thenReturn(Optional.of(run));
         AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, "Builder", AgentRunKind.PLAN,
                 AgentRunState.QUEUED, null, null, null, false, null, null, null, null, null, null, null, null);
-        when(agentRunMapper.toNextResponse(run, "Builder", null)).thenReturn(response);
+        when(agentRunMapper.toNextResponse(run)).thenReturn(response);
 
         assertThat(service.findNext(agent)).contains(response);
-        verifyNoInteractions(userQueryService);
+        verify(agentRunMapper, never()).toResponse(any());
     }
 
     // ---------- push allowance ----------

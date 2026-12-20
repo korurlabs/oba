@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.List;
@@ -22,6 +23,7 @@ import com.korur.oba.shrine.agent.enums.AgentTicketStage;
  * {@link com.korur.oba.shrine.agent.service.AgentTicketReader}, so the page heads its runs with the ticket as it
  * is now without a second request to the ticket app.
  */
+@Builder
 @Schema(description = "Agent work of a ticket")
 public record AgentWorkResponse(
         @Schema(description = "Runs of the ticket, newest first")

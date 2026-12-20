@@ -58,13 +58,12 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
-import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
-import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
@@ -106,8 +105,6 @@ class AgentWorkQueryServiceImplUnitTest {
     @Mock
     private AgentPullRequestRepository agentPullRequestRepository;
     @Mock
-    private AgentRunQueryService agentRunQueryService;
-    @Mock
     private AgentTicketReader agentTicketReader;
     @Mock
     private AgentRunValidator agentRunValidator;
@@ -121,8 +118,6 @@ class AgentWorkQueryServiceImplUnitTest {
     private LoggingService loggingService;
     @Mock
     private AgentRunSessionLinker agentRunSessionLinker;
-    @Mock
-    private RunAgentReader runAgentReader;
     @Mock
     private SessionQueryService sessionQueryService;
     @Mock
@@ -140,10 +135,10 @@ class AgentWorkQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
-                new AgentPullRequestProperties(), agentRunQueryService,
-                new AgentRunMapper(kayaUserQueryService, agentTicketReader, agentRunSessionLinker), agentTicketReader,
-                agentRunValidator, userAccessHelper, organizationMemberQueryService, userQueryService, loggingService,
-                agentRunSessionLinker, runAgentReader, sessionQueryService, new SortResolver(new LoggingService()));
+                new AgentRunMapper(kayaUserQueryService, userQueryService, agentTicketReader, agentRunSessionLinker,
+                        new AgentPullRequestProperties()),
+                agentTicketReader, agentRunValidator, userAccessHelper, organizationMemberQueryService,
+                userQueryService, loggingService, sessionQueryService, new SortResolver(new LoggingService()));
         // Every session is readable unless a test narrows the reader.
         lenient().when(sessionQueryService.getReader(any(), eq(organizationId)))
                 .thenReturn(new SessionReaderInternal(true, Set.of(callerId)));
@@ -237,15 +232,17 @@ class AgentWorkQueryServiceImplUnitTest {
         UUID deciderId = UUID.randomUUID();
         AgentPlanVersionView rejected = decided(firstPlanRun, 1, null, deciderId,
                 AT.minusSeconds(5400), "Keep the old lookup.");
+        // The older version was made from the ticket's title and description as they are now; the newer one from
+        // other text.
+        rejected.row().setTicketSha256(AgentRunTicketText.sha256("Title", null));
         AgentPlanVersionView proposed = plan(secondPlanRun, 2, PlanReviewState.OPEN);
+        proposed.row().setTicketSha256(AgentRunTicketText.sha256(TITLE, DESCRIPTION));
         User decider = User.builder().id(deciderId).kind(UserKind.HUMAN)
                 .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
         when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId))
                 .thenReturn(List.of(secondPlanRun, firstPlanRun));
         when(agentPlanReader.listOfTicket(ticketId)).thenReturn(List.of(rejected, proposed));
         when(userQueryService.getUserEntitiesByIds(List.of(deciderId))).thenReturn(List.of(decider));
-        when(agentRunQueryService.isTicketChangedSincePlan(organizationId, proposed.row().getId())).thenReturn(true);
-        when(agentRunQueryService.isTicketChangedSincePlan(organizationId, rejected.row().getId())).thenReturn(false);
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
@@ -450,16 +447,17 @@ class AgentWorkQueryServiceImplUnitTest {
         AgentRun buildRun = run(AgentRunKind.BUILD, AgentRunState.SUCCEEDED, AT);
         AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT.minusSeconds(3600));
         AgentRun runOfDeletedAgent = run(AgentRunKind.PLAN, AgentRunState.CANCELLED, AT.minusSeconds(7200));
-        runOfDeletedAgent.setAgentUserId(UUID.randomUUID());
+        UUID deletedAgentId = UUID.randomUUID();
+        runOfDeletedAgent.setAgentUserId(deletedAgentId);
         List<AgentRun> runs = List.of(buildRun, planRun, runOfDeletedAgent);
         when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(runs);
-        when(runAgentReader.agentNamesOf(organizationId, runs)).thenReturn(Map.of(agentId, "Builder"));
+        when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(agentId, deletedAgentId)))
+                .thenReturn(Map.of(agentId, "Builder"));
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
         assertThat(response.runs()).extracting(AgentRunResponse::agentName).containsExactly("Builder", "Builder", null);
-        verify(runAgentReader, times(1)).agentNamesOf(organizationId, runs);
-        verify(runAgentReader, never()).agentNameOf(any());
+        verify(kayaUserQueryService, times(1)).getDisplayNames(any(), any());
     }
 
     /**
