@@ -19,6 +19,10 @@ public final class DeviceCommandServiceLogConstant {
     public static final String COMMAND_QUEUEING = "Queueing device command: deviceId={}, requestType={}";
     public static final String COMMAND_QUEUED =
             "Queued device command: commandUuid={}, deviceId={}, enrollmentId={}, requestType={}";
+    public static final String PUSH_TARGET_READING = "Reading the push target: enrollmentId={}";
+    public static final String PUSH_TARGET_READ = "Read the push target: enrollmentId={}, pushable={}";
+    public static final String PUSH_TOKEN_CLEARING = "Clearing the push token Apple refused: enrollmentId={}";
+    public static final String PUSH_TOKEN_CLEARED = "Cleared the push token Apple refused: enrollmentId={}, cleared={}";
     public static final String COMMAND_HISTORY_READING = "Reading device command history: deviceId={}";
     public static final String COMMAND_HISTORY_READ = "Read device command history: deviceId={}, commands={}";
 }

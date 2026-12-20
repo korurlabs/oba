@@ -6,9 +6,11 @@ package com.korur.oba.shrine.device.service;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.device.dto.DevicePushTarget;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 
 /**
@@ -43,4 +45,23 @@ public interface DeviceCommandQueryService {
      *         organization has no live device with the ID
      */
     List<DeviceCommand> getCommandHistory(UUID organizationId, UUID deviceId);
+
+    /**
+     * Purpose:
+     * Reads what an MDM push to an enrollment of the organization needs.
+     *
+     * Bigger picture:
+     * A push goes only to an ACTIVE enrollment that holds a push token and push magic: an ended
+     * enrollment must not wake the Mac, and a Mac whose token Apple refused is reached again after its
+     * next TokenUpdate.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization that manages the Mac
+     * @param enrollmentId   the enrollment to wake
+     * @return the push target, empty when the enrollment is missing, not ACTIVE or has no token or magic
+     */
+    Optional<DevicePushTarget> findPushTarget(UUID organizationId, UUID enrollmentId);
 }

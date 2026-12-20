@@ -50,4 +50,23 @@ public interface DeviceCommandService {
      */
     DeviceCommand enqueue(UUID organizationId, UUID deviceId, DeviceCommandRequestType requestType,
             String payloadPlist);
+
+    /**
+     * Purpose:
+     * Forgets the push token Apple refused for an enrollment of the organization.
+     *
+     * Bigger picture:
+     * Apple refuses a token the Mac no longer uses; pushing it again only fails. The Mac sends a new
+     * token in its next TokenUpdate, and a token stored since the refused push is kept.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization that manages the Mac
+     * @param enrollmentId   the enrollment whose token Apple refused
+     * @param rejectedToken  the token Apple refused
+     * @return true when the token was cleared, false when the enrollment already holds another one
+     */
+    boolean clearRejectedPushToken(UUID organizationId, UUID enrollmentId, String rejectedToken);
 }

@@ -3,6 +3,9 @@ package com.korur.oba.shrine.device.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
@@ -109,4 +112,28 @@ public interface DeviceEnrollmentRepository
      * @return true when at least one enrollment of the organization has one of the statuses
      */
     boolean existsByOrganizationIdAndStatusIn(UUID organizationId, Collection<DeviceEnrollmentStatus> statuses);
+
+    /**
+     * Purpose:
+     * Clears the push token of an enrollment of the organization, but only while it still holds the token
+     * Apple refused.
+     *
+     * Bigger picture:
+     * The comparison runs in the update itself, so a TokenUpdate that stored a fresh token after the push
+     * left is never wiped by the late answer to the old one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param id             the enrollment ID
+     * @param organizationId the organization that manages the Mac
+     * @param pushToken      the token Apple refused
+     * @return 1 when the token was cleared, 0 when the enrollment holds another token or none
+     */
+    @Modifying
+    @Query("UPDATE DeviceEnrollment e SET e.pushToken = NULL "
+            + "WHERE e.id = :id AND e.organizationId = :organizationId AND e.pushToken = :pushToken")
+    int clearPushToken(@Param("id") UUID id, @Param("organizationId") UUID organizationId,
+            @Param("pushToken") String pushToken);
 }

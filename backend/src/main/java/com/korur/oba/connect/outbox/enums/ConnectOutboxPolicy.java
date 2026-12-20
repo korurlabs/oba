@@ -51,6 +51,16 @@ public enum ConnectOutboxPolicy {
     INTELLIGENCE(
             ConnectOutboxSystem.INTELLIGENCE,
             3, new int[]{ 5, 30, 60 }
+    ),
+
+    /**
+     * Apple Push Notification service (MDM pushes to Macs).
+     * 3 retries over ~1 hour: the client already retried briefly, and the hourly re-push of the
+     * device scheduler wakes a Mac whose push stayed undelivered.
+     */
+    APPLE(
+            ConnectOutboxSystem.APPLE,
+            3, new int[]{ 5, 15, 30 }
     );
 
     private final ConnectOutboxSystem system;

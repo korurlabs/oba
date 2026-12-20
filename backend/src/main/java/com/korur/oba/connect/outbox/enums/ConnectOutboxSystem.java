@@ -11,5 +11,6 @@ public enum ConnectOutboxSystem {
     NOTIFICATION,
     AZURE_BLOB_STORAGE,
     KUBERNETES,
-    INTELLIGENCE
+    INTELLIGENCE,
+    APPLE
 }
