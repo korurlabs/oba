@@ -12,6 +12,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.dto.DeviceSignerEnrollment;
 
 /**
  * Purpose:
@@ -69,4 +70,18 @@ public interface DeviceEnrollmentQueryService {
      * @return the due enrollments
      */
     List<DeviceEnrollment> listDueForInventory(Instant askedBefore, int limit);
+
+    /**
+     * Purpose:
+     * Finds the enrollment an identity certificate was issued for.
+     *
+     * Bigger picture:
+     * Issuance records the certificate's fingerprint on the PENDING enrollment, so a certificate with no
+     * row was never issued through enrollment, even when a device CA signed it. The caller compares the
+     * enrollment's organization with the path connection's before it trusts the message.
+     *
+     * @param identityCertificateSha256 the SHA-256 of the certificate's DER in lowercase hex
+     * @return the enrollment, empty when no enrollment has that certificate
+     */
+    Optional<DeviceSignerEnrollment> findSignerEnrollment(String identityCertificateSha256);
 }

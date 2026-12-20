@@ -35,6 +35,7 @@ import com.korur.oba.connect.apple.enums.AppleCredentialSource;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
 import com.korur.oba.connect.apple.helper.FileVaultRecoveryKeyDecryptor;
+import com.korur.oba.connect.apple.dto.AppleMdmConnection;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.mdm.validator.EnrollmentProfileValidator;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
@@ -53,7 +54,8 @@ import com.korur.oba.dojo.security.service.AESEncryptionService;
  *
  * Bigger picture:
  * Every read by id goes through {@link AppleConnectionValidator#ensureConnectionExists}, which loads the
- * connection by id and organization, so another organization's connection answers 404.
+ * connection by id and organization, so another organization's connection answers 404. The one
+ * exception is the device path, which has no organization of its own: there the connection defines it.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -206,6 +208,34 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
                     exception.getClass().getSimpleName());
             throw new InternalServerErrorException(ExceptionDomainAppleError.INT_APPLE_STORED_CREDENTIAL_UNREADABLE);
         }
+    }
+
+    @Override
+    public Optional<AppleMdmConnection> findMdmConnection(UUID connectionId) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.MDM_CONNECTION_FINDING, connectionId);
+        // The ID alone names the connection; its organization comes from the row.
+        Optional<AppleConnection> connection = appleConnectionRepository.findById(connectionId);
+        // Read the device CA the Mac's identity must chain to.
+        X509Certificate deviceCaCertificate = readDeviceCaCertificate(connection);
+        // Hand on the organization, the anchor and the push topic, never a key.
+        Optional<AppleMdmConnection> mdmConnection =
+                appleConnectionMapper.toMdmConnection(connection, deviceCaCertificate);
+        // Record whether it was found.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.MDM_CONNECTION_FOUND, connectionId, mdmConnection.isPresent());
+        return mdmConnection;
+    }
+
+    private X509Certificate readDeviceCaCertificate(Optional<AppleConnection> connection) {
+        if (connection.isEmpty()) {
+            return null;
+        }
+        String label = String.format(AppleConnectionKeyConstant.CERTIFICATE_LABEL_FORMAT,
+                AppleConnectionKeyRole.DEVICE_CA.getLabel());
+        return appleCredentialHelper.readCertificate(AppleCredentialSource.STORED, label,
+                connection.get().getDeviceCaCertificate());
     }
 
     private static List<AppleConnection> selectConnections(Optional<AppleConnection> connection) {
