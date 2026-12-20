@@ -14,24 +14,16 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
-import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
@@ -42,10 +34,8 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.dojo.util.NumberUtil;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
@@ -64,8 +54,6 @@ import com.korur.oba.apps.kaya.plan.dto.response.PlanListResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVerdictResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionContentResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionDiffResponse;
-import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanHandoffResponse;
-import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanSessionResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanVersionSummaryResponse;
 import com.korur.oba.apps.kaya.plan.entity.Plan;
@@ -80,14 +68,11 @@ import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
 import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
 import com.korur.oba.apps.kaya.plan.specification.PlanSpecification;
 import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
-import com.korur.oba.apps.kaya.pack.entity.Pack;
-import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.repository.constant.RepositoryConstant;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.helper.RemoteUrlHelper;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
-import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.apps.kaya.version.helper.UnifiedDiff;
@@ -100,7 +85,6 @@ import com.korur.oba.shrine.agent.service.AgentTicketReader;
 public class PlanQueryServiceImpl implements PlanQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(PlanQueryServiceImpl.class);
-    private static final Pattern UNIT_NUMBER = Pattern.compile(PlanConstant.UNIT_NUMBER_PATTERN);
 
     private final PlanRepository planRepository;
     private final PlanVersionRepository planVersionRepository;
@@ -108,7 +92,6 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     private final SessionQueryService sessionQueryService;
     private final KayaUserQueryService kayaUserQueryService;
     private final RepositoryQueryService repositoryQueryService;
-    private final PackQueryService packQueryService;
     private final OrganizationAccessQueryService organizationAccessQueryService;
     private final UserAccessHelper userAccessHelper;
     private final DeliveryProposalProperties deliveryProposalProperties;
@@ -117,8 +100,6 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     private final SortResolver sortResolver;
     // Names the ticket of an agent plan, which lives in the ticket app.
     private final AgentTicketReader agentTicketReader;
-    // Reads what people asked of the agent about an agent plan's ticket, kept by agent work.
-    private final AgentChatInputQueryService agentChatInputQueryService;
     private final PlanValidator planValidator;
     // Lets only the configured reviewer agent read an agent's plan for its verdict.
     private final AgentReviewValidator agentReviewValidator;
@@ -145,56 +126,31 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         // offers neither its agent nor its repository or pack. A plan row holds no version content, so the
         // organization's plans are read whole.
         List<Plan> plans = planRepository.findAll(readablePlans(user, organizationId));
-        Set<UUID> repositoryIds = plans.stream().map(Plan::getRepositoryId).collect(Collectors.toSet());
-        Set<UUID> packIds = plans.stream().map(Plan::getPackId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<UUID> userIds = plans.stream().map(Plan::getUserId).collect(Collectors.toSet());
-        return planMapper.toFiltersResponse(
-                references(repositoryIds, repositoryNames(organizationId)),
-                references(packIds, packNames(organizationId, packIds)),
-                userReferences(userIds, kayaUserQueryService.getDisplayNames(organizationId, userIds),
-                        kayaUserQueryService.getKinds(userIds)));
+
+        // The repositories, packs and users of those plans, named by the mapper.
+        return planMapper.toFiltersResponse(plans);
     }
 
     @Override
     public PlanDetailResponse getPlan(User user, UUID organizationId, UUID planId) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.READING_PLAN, planId, organizationId, user.getId());
+        // The plan, when the user may read it.
         Plan plan = getReadableEntity(user, organizationId, planId);
+
+        // Its versions and feedback, oldest first.
         List<PlanVersion> versions = planVersionRepository.findByPlanIdOrderByNumberAsc(plan.getId());
         List<PlanFeedback> feedback = planFeedbackRepository.findByPlanIdOrderByCreatedAtAscIdAsc(plan.getId());
 
-        Set<UUID> sessionRowIds = new HashSet<>();
-        versions.stream().map(PlanVersion::getSessionId).filter(Objects::nonNull).forEach(sessionRowIds::add);
-        if (plan.getLatestSessionId() != null) {
-            sessionRowIds.add(plan.getLatestSessionId());
-        }
         // The plan stays team-visible, but its sessions only to whoever may read them: below ADMIN the
         // reader's own sessions and those of their agents.
         SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
-        Map<UUID, Session> sessions = findReadableSessions(reader, organizationId, sessionRowIds);
-        Session latestSession = plan.getLatestSessionId() == null ? null : sessions.get(plan.getLatestSessionId());
 
-        List<PlanHandoffResponse> handoffs = featureHandoffs(reader, organizationId, plan);
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, List.of(plan.getUserId()));
-        // An agent plan names its ticket by key and board, so the page can link to the ticket's runs.
-        AgentTicketView ticket = findAgentPlanTicket(organizationId, plan);
-        // An agent plan shows what people asked of its agent about the ticket, so its deciders see the real text.
-        List<AgentChatInputRef> chatInputs = findChatInputsForAgentPlan(organizationId, plan);
-        return planMapper.toDetailResponse(plan,
-                planMapper.toReferenceResponse(plan.getRepositoryId(),
-                        repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()).getName()),
-                plan.getPackId() == null ? null : planMapper.toReferenceResponse(plan.getPackId(),
-                        packQueryService.getEntityById(organizationId, plan.getPackId()).getName()),
-                userReference(plan.getUserId(), userNames, kayaUserQueryService.getKinds(userNames.keySet())),
-                latestSession == null ? null : planMapper.toSessionResponse(latestSession),
-                versions.stream().map(version -> planMapper.toVersionSummaryResponse(version,
-                        version.getSessionId() == null || !sessions.containsKey(version.getSessionId()) ? null
-                                : sessions.get(version.getSessionId()).getSessionId())).toList(),
-                readableFeedbackResponses(reader, plan, feedbackResponses(versions, feedback)),
-                handoffs,
-                planningHandoffPath(plan, handoffs),
-                canApprove(user, organizationId, plan),
-                ticket,
-                chatInputs);
+        // Whether the reader may approve the latest version, so the page offers Approve exactly when the API
+        // accepts it.
+        boolean canApprove = canApprove(user, organizationId, plan);
+
+        // The page, with every name the mapper reads and every session the reader may read.
+        return planMapper.toDetailResponse(plan, versions, feedback, reader, canApprove);
     }
 
     /**
@@ -209,60 +165,6 @@ public class PlanQueryServiceImpl implements PlanQueryService {
             return null;
         }
         return sessionQueryService.getReadableEntityBySessionId(user, organizationId, sessionId).getId();
-    }
-
-    /**
-     * Resolves the plan's sessions through {@link SessionQueryService#findEntitiesByIds} and keeps those the
-     * reader may read, so neither a version nor the latest session names a session of another member.
-     *
-     * @return the readable sessions by row id; a deleted or unreadable session is absent
-     */
-    private Map<UUID, Session> findReadableSessions(SessionReaderInternal reader, UUID organizationId,
-            Set<UUID> sessionRowIds) {
-        Map<UUID, Session> readableSessions = new HashMap<>();
-        // Keep each session the reader may read; the others stay unnamed on the page.
-        for (Session session : sessionQueryService.findEntitiesByIds(organizationId, sessionRowIds).values()) {
-            if (reader.canRead(session.getUserId())) {
-                readableSessions.put(session.getId(), session);
-            }
-        }
-        return readableSessions;
-    }
-
-    /**
-     * The plan's feedback as the reader may see it. Feedback is delivered only to sessions of the plan's
-     * user, so the session that received it is named only when the reader may read that user's sessions;
-     * the feedback itself and when it was delivered stay visible to every member.
-     *
-     * @return the feedback unchanged for a reader of the plan user's sessions, otherwise without deliveredSessionId
-     */
-    private List<PlanFeedbackResponse> readableFeedbackResponses(SessionReaderInternal reader, Plan plan,
-            List<PlanFeedbackResponse> feedback) {
-        // A reader of the plan user's sessions sees which session received each item.
-        if (reader.canRead(plan.getUserId())) {
-            return feedback;
-        }
-        List<PlanFeedbackResponse> withoutSessions = new ArrayList<>();
-        // Drop the receiving session of every item and keep the rest of it.
-        for (PlanFeedbackResponse item : feedback) {
-            withoutSessions.add(planMapper.toFeedbackResponseWithoutDelivery(item));
-        }
-        return withoutSessions;
-    }
-
-    /**
-     * Finds what people asked of the agent about an agent plan's ticket through
-     * {@link AgentChatInputQueryService#findNewestChatInputs}: the inputs the ticket's next plan run reads.
-     *
-     * @return the newest 20 inputs of active members, oldest first; empty for a plan of another kind, which has no
-     *         ticket
-     */
-    private List<AgentChatInputRef> findChatInputsForAgentPlan(UUID organizationId, Plan plan) {
-        // Only an agent plan has a ticket; the other kinds have no input.
-        if (plan.getTicketId() == null) {
-            return List.of();
-        }
-        return agentChatInputQueryService.findNewestChatInputs(organizationId, plan.getTicketId());
     }
 
     /**
@@ -388,8 +290,15 @@ public class PlanQueryServiceImpl implements PlanQueryService {
 
     @Override
     public List<PlanFeedbackResponse> getFeedback(UUID planId) {
-        return feedbackResponses(planVersionRepository.findByPlanIdOrderByNumberAsc(planId),
-                planFeedbackRepository.findByPlanIdOrderByCreatedAtAscIdAsc(planId));
+        // The plan, which names the organization of its reviewers.
+        Optional<Plan> plan = planRepository.findById(planId);
+
+        // Its versions and feedback, oldest first.
+        List<PlanVersion> versions = planVersionRepository.findByPlanIdOrderByNumberAsc(planId);
+        List<PlanFeedback> feedback = planFeedbackRepository.findByPlanIdOrderByCreatedAtAscIdAsc(planId);
+
+        // The feedback with its version numbers and reviewers, named by the mapper.
+        return buildFeedbackResponses(plan, versions, feedback);
     }
 
     @Override
@@ -575,74 +484,20 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         return organizationAccessQueryService.verifyTenantAccess(user, organizationId).getRole().isAtLeast(OrganizationMemberRole.ADMIN);
     }
 
-    /** The feedback of a plan with its version numbers and reviewer names. */
-    private List<PlanFeedbackResponse> feedbackResponses(List<PlanVersion> versions, List<PlanFeedback> feedback) {
-        Map<UUID, Integer> numberByVersion = versions.stream()
-                .collect(Collectors.toMap(PlanVersion::getId, PlanVersion::getNumber));
-        // A plan has a handful of reviewers, so each is read once.
-        Map<UUID, String> reviewerNames = new HashMap<>();
-        for (PlanFeedback item : feedback) {
-            reviewerNames.computeIfAbsent(item.getReviewerId(), id -> UserDisplayNameHelper.displayNameOf(kayaUserQueryService.getEntityById(id)));
-        }
-        // Whether each reviewer is a person or an agent, read in one query for all of them.
-        Map<UUID, UserKind> reviewerKinds = kayaUserQueryService.getKinds(reviewerNames.keySet());
-        return feedback.stream()
-                .map(item -> planMapper.toFeedbackResponse(item, numberByVersion.get(item.getVersionId()),
-                        userReference(item.getReviewerId(), reviewerNames, reviewerKinds)))
-                .toList();
-    }
-
     /**
-     * The newest snapshot of each handoff of the plan's feature that a session the reader may read
-     * captured, with the unit of the spec each one implements. A plan without a feature has none.
+     * The feedback of a plan as {@link PlanMapper#toFeedbackResponses} names it. The caller resolved the plan
+     * before, so a plan missing now was deleted with its organization in between, and that delete took its
+     * feedback with it.
+     *
+     * @return the feedback, oldest first; empty when the plan is gone
      */
-    private List<PlanHandoffResponse> featureHandoffs(SessionReaderInternal reader, UUID organizationId, Plan plan) {
-        if (plan.getFeature() == null) {
+    private List<PlanFeedbackResponse> buildFeedbackResponses(Optional<Plan> plan, List<PlanVersion> versions,
+            List<PlanFeedback> feedback) {
+        // A plan deleted since the caller read it has no feedback left to show.
+        if (plan.isEmpty()) {
             return List.of();
         }
-        return sessionQueryService.findFeatureHandoffs(reader, organizationId, plan.getRepositoryId(), plan.getFeature()).stream()
-                .map(handoff -> planMapper.toHandoffResponse(handoff, unitNumberOf(handoff)))
-                .toList();
-    }
-
-    /**
-     * The planning handoff of the feature, when it still names the spec's path: the feature was
-     * linked from it, but a newer capture may have dropped the spec.
-     */
-    private static String planningHandoffPath(Plan plan, List<PlanHandoffResponse> handoffs) {
-        if (plan.getKind() != PlanKind.SPEC || plan.getFeature() == null) {
-            return null;
-        }
-        String planningPath = plan.getFeature() + PlanConstant.HANDOFF_PATH_SEPARATOR + PlanConstant.PLANNING_HANDOFF_FILE;
-        return handoffs.stream()
-                .filter(handoff -> handoff.path().equals(planningPath) && handoff.content().contains(plan.getPath()))
-                .map(PlanHandoffResponse::path)
-                .findFirst()
-                .orElse(null);
-    }
-
-    /**
-     * The first "unit N" of a handoff's "Scope given" section, which names the implementation unit
-     * of the spec the handoff belongs to.
-     */
-    private static Integer unitNumberOf(SessionHandoffResponse handoff) {
-        boolean inScope = false;
-        for (String line : handoff.content().replace("\r\n", "\n").split("\n", -1)) {
-            if (line.startsWith(PlanConstant.SECTION_PREFIX)) {
-                if (inScope) {
-                    return null;
-                }
-                inScope = line.strip().equals(PlanConstant.SCOPE_GIVEN_HEADING);
-                continue;
-            }
-            if (inScope) {
-                Matcher unit = UNIT_NUMBER.matcher(line);
-                if (unit.find()) {
-                    return NumberUtil.parseInt(unit.group(1)).orElse(null);
-                }
-            }
-        }
-        return null;
+        return planMapper.toFeedbackResponses(plan.get(), versions, feedback);
     }
 
     private Map<UUID, Session> latestSessionsOf(UUID organizationId, List<Plan> plans) {
@@ -699,51 +554,5 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         return webUrl.endsWith(PlanConstant.URL_PATH_SEPARATOR)
                 ? webUrl.substring(0, webUrl.length() - PlanConstant.URL_PATH_SEPARATOR.length())
                 : webUrl;
-    }
-
-    private Map<UUID, String> repositoryNames(UUID organizationId) {
-        return repositoryQueryService.getRepositories(organizationId).stream()
-                .collect(Collectors.toMap(RepositoryResponse::id, RepositoryResponse::name, (first, second) -> first));
-    }
-
-    /** The names of the given packs of the organization by id, read in one query. */
-    private Map<UUID, String> packNames(UUID organizationId, Collection<UUID> packIds) {
-        return packQueryService.getEntitiesByIds(organizationId, packIds).stream()
-                .collect(Collectors.toMap(Pack::getId, Pack::getName, (first, second) -> first));
-    }
-
-    private PlanReferenceResponse reference(UUID id, Map<UUID, String> names) {
-        return id == null ? null : planMapper.toReferenceResponse(id, names.get(id));
-    }
-
-    /** A reference to a user of a plan with its name and kind; null when the plan names no such user. */
-    private PlanReferenceResponse userReference(UUID id, Map<UUID, String> names, Map<UUID, UserKind> kinds) {
-        // Without a user the plan names nobody.
-        if (id == null) {
-            return null;
-        }
-        return planMapper.toUserReferenceResponse(id, names.get(id), kinds.get(id));
-    }
-
-    /** The users of the filter with their names and kinds, in the order of {@link #references}. */
-    private List<PlanReferenceResponse> userReferences(Collection<UUID> ids, Map<UUID, String> names,
-            Map<UUID, UserKind> kinds) {
-        List<PlanReferenceResponse> userReferences = new ArrayList<>();
-        // Name every user with its kind, so the filter can mark the agents.
-        for (UUID id : ids) {
-            userReferences.add(planMapper.toUserReferenceResponse(id, names.get(id), kinds.get(id)));
-        }
-        // By name, unknown names last, then by id, like the other filters.
-        userReferences.sort(Comparator.comparing(PlanReferenceResponse::name,
-                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)).thenComparing(PlanReferenceResponse::id));
-        return userReferences;
-    }
-
-    private List<PlanReferenceResponse> references(Collection<UUID> ids, Map<UUID, String> names) {
-        return ids.stream()
-                .map(id -> reference(id, names))
-                .sorted(Comparator.comparing(PlanReferenceResponse::name, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
-                        .thenComparing(PlanReferenceResponse::id))
-                .toList();
     }
 }

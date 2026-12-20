@@ -772,6 +772,10 @@ class LessonQueryServiceImplUnitTest {
             when(sessionQueryService.findEntityBySessionId(organizationId, sessionId)).thenReturn(Optional.of(session));
         }
 
+        private void givenLessonSessions(String sessionId, Map<String, Session> sessions) {
+            when(sessionQueryService.findEntitiesBySessionIds(organizationId, Set.of(sessionId))).thenReturn(sessions);
+        }
+
         private LessonDetailResponse detailOf(Lesson lesson, List<LessonEvidence> evidence) {
             when(lessonRepository.findByIdAndOrganizationId(lesson.getId(), organizationId)).thenReturn(Optional.of(lesson));
             when(lessonEvidenceRepository.findTop50ByLessonIdOrderByCreatedAtDescIdDesc(lesson.getId())).thenReturn(evidence);
@@ -796,7 +800,7 @@ class LessonQueryServiceImplUnitTest {
                 // Arrange
                 givenReader(memberReader);
                 Lesson lesson = lessonOf(colleagueId, "claude-1");
-                givenKnownSession("claude-1", sessionOf(colleagueId, "claude-1"));
+                givenLessonSessions("claude-1", Map.of("claude-1", sessionOf(colleagueId, "claude-1")));
 
                 // Act
                 LessonDetailResponse response = detailOf(lesson, List.of());
@@ -812,7 +816,7 @@ class LessonQueryServiceImplUnitTest {
                 // Arrange
                 givenReader(memberReader);
                 Lesson lesson = lessonOf(member.getId(), "claude-2");
-                givenKnownSession("claude-2", sessionOf(member.getId(), "claude-2"));
+                givenLessonSessions("claude-2", Map.of("claude-2", sessionOf(member.getId(), "claude-2")));
 
                 // Act
                 LessonDetailResponse response = detailOf(lesson, List.of());
@@ -829,7 +833,7 @@ class LessonQueryServiceImplUnitTest {
                 // Arrange
                 givenReader(memberReader);
                 Lesson lesson = lessonOf(ownedAgentId, "claude-3");
-                givenKnownSession("claude-3", sessionOf(ownedAgentId, "claude-3"));
+                givenLessonSessions("claude-3", Map.of("claude-3", sessionOf(ownedAgentId, "claude-3")));
 
                 // Act
                 LessonDetailResponse response = detailOf(lesson, List.of());
@@ -846,8 +850,8 @@ class LessonQueryServiceImplUnitTest {
                 givenReader(memberReader);
                 Lesson colleaguesLesson = lessonOf(colleagueId, "claude-4");
                 Lesson ownLesson = lessonOf(member.getId(), "claude-5");
-                when(sessionQueryService.findEntityBySessionId(organizationId, "claude-4")).thenReturn(Optional.empty());
-                when(sessionQueryService.findEntityBySessionId(organizationId, "claude-5")).thenReturn(Optional.empty());
+                givenLessonSessions("claude-4", Map.of());
+                givenLessonSessions("claude-5", Map.of());
 
                 // Act
                 LessonDetailResponse colleagues = detailOf(colleaguesLesson, List.of());
@@ -865,7 +869,7 @@ class LessonQueryServiceImplUnitTest {
                 // Arrange
                 givenReader(adminReader);
                 Lesson lesson = lessonOf(colleagueId, "claude-6");
-                givenKnownSession("claude-6", sessionOf(colleagueId, "claude-6"));
+                givenLessonSessions("claude-6", Map.of("claude-6", sessionOf(colleagueId, "claude-6")));
 
                 // Act
                 LessonDetailResponse response = detailOf(lesson, List.of());

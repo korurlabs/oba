@@ -22,7 +22,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
-import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -127,9 +126,7 @@ public class PlanServiceImpl implements PlanService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_RECORDED,
                 user.getId(), request.decision(), planId, version.getNumber(), plan.getReviewState());
         // Show the reviewer the feedback as stored, with the reviewer's name as its author.
-        return planMapper.toFeedbackResponse(feedback, version.getNumber(),
-                planMapper.toUserReferenceResponse(user.getId(), UserDisplayNameHelper.displayNameOf(user),
-                        user.getKind()));
+        return planMapper.toFeedbackResponse(feedback, version);
     }
 
     @Override

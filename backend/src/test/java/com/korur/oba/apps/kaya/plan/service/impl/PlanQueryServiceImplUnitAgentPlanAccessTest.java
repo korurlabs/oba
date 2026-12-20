@@ -34,14 +34,12 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.mock_data.IdentityMocks;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
-import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanQueryRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFiltersResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanListResponse;
@@ -93,8 +91,6 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
     @Mock
     private RepositoryQueryService repositoryQueryService;
     @Mock
-    private PackQueryService packQueryService;
-    @Mock
     private OrganizationAccessQueryService organizationAccessQueryService;
     @Mock
     private UserAccessHelper userAccessHelper;
@@ -104,8 +100,6 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
     private PlanMapper planMapper;
     @Mock
     private AgentTicketReader agentTicketReader;
-    @Mock
-    private AgentChatInputQueryService agentChatInputQueryService;
 
     private PlanQueryServiceImpl planQueryService;
     private Organization organization;
@@ -115,9 +109,9 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
     @BeforeEach
     void setUp() {
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
-                sessionQueryService, kayaUserQueryService, repositoryQueryService, packQueryService,
+                sessionQueryService, kayaUserQueryService, repositoryQueryService,
                 organizationAccessQueryService, userAccessHelper, deliveryProposalProperties, planMapper,
-                new LoggingService(), new SortResolver(new LoggingService()), agentTicketReader, agentChatInputQueryService,
+                new LoggingService(), new SortResolver(new LoggingService()), agentTicketReader,
                 new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class));
         organization = IdentityMocks.organization(OrganizationStatus.ACTIVE);
         reader = IdentityMocks.user("ada@example.com");
@@ -227,15 +221,15 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
         private final UUID personId = UUID.randomUUID();
         private final UUID repositoryId = UUID.randomUUID();
 
+        /** The plans the reader's rule lets through, which the mapper then names as filter options. */
         @SuppressWarnings("unchecked")
-        private void givenReadablePlans(Plan... plans) {
-            when(planRepository.findAll(any(Specification.class))).thenReturn(List.of(plans));
-            when(planMapper.toReferenceResponse(any(), any())).thenAnswer(invocation ->
-                    new PlanReferenceResponse(invocation.getArgument(0), invocation.getArgument(1), null));
-            when(planMapper.toUserReferenceResponse(any(), any(), any())).thenAnswer(invocation ->
-                    new PlanReferenceResponse(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
-            when(planMapper.toFiltersResponse(any(), any(), any())).thenAnswer(invocation ->
-                    new PlanFiltersResponse(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
+        private PlanFiltersResponse givenReadablePlans(List<Plan> plans) {
+            when(planRepository.findAll(any(Specification.class))).thenReturn(plans);
+            PlanFiltersResponse options = new PlanFiltersResponse(
+                    List.of(new PlanReferenceResponse(repositoryId, "village", null)), List.of(),
+                    List.of(new PlanReferenceResponse(personId, "Bo", UserKind.HUMAN)));
+            when(planMapper.toFiltersResponse(plans)).thenReturn(options);
+            return options;
         }
 
         private Plan sessionPlanOfAPerson() {
@@ -244,43 +238,47 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
         }
 
         /**
-         * The filter options for a MEMBER who owns no agent come only from the plans the reader may see: the person and
-         * repository of a SESSION plan, and no packs. The plans are read only through the one query that applies the
-         * reader's rule, so no option comes from an AGENT plan the reader may not see.
+         * The filter options for a MEMBER who owns no agent come only from the plans the reader may see. The plans
+         * are read only through the one query that applies the reader's rule, so no option comes from an AGENT plan
+         * the reader may not see.
          */
         @Test
+        @DisplayName("A member gets the options of the plans the reader's rule lets through")
         @SuppressWarnings("unchecked")
         void memberReader_offersOnlyTheValuesOfThePlansTheReaderMaySee() {
+            // Arrange: a MEMBER without agents, who may see one SESSION plan of a person.
             readerHasRole(OrganizationMemberRole.MEMBER);
             when(userAccessHelper.findOwnedAgentIds(reader, organization.getId())).thenReturn(Set.of());
-            givenReadablePlans(sessionPlanOfAPerson());
-            when(kayaUserQueryService.getDisplayNames(organization.getId(), Set.of(personId)))
-                    .thenReturn(Map.of(personId, "Bo"));
-            when(kayaUserQueryService.getKinds(Set.of(personId))).thenReturn(Map.of(personId, UserKind.HUMAN));
+            List<Plan> readablePlans = List.of(sessionPlanOfAPerson());
+            PlanFiltersResponse expected = givenReadablePlans(readablePlans);
 
-            PlanFiltersResponse result = planQueryService.getFilters(reader, organization.getId());
+            // Act: the MEMBER opens the filter options.
+            PlanFiltersResponse options = planQueryService.getFilters(reader, organization.getId());
 
-            assertEquals(List.of(new PlanReferenceResponse(personId, "Bo", UserKind.HUMAN)), result.users());
-            assertEquals(List.of(repositoryId), result.repositories().stream().map(PlanReferenceResponse::id).toList());
-            assertEquals(List.of(), result.packs());
+            // Assert: the options name exactly the readable plans, read through the reader's rule only.
+            assertSame(expected, options);
+            verify(planMapper).toFiltersResponse(readablePlans);
             verify(userAccessHelper).findOwnedAgentIds(reader, organization.getId());
-            // The options never come from a query that skips the reader's rule.
             verify(planRepository).findAll(any(Specification.class));
             verifyNoMoreInteractions(planRepository);
         }
 
         /**
-         * The filter options for an ADMIN come from every plan, here the person of a SESSION plan, without looking up
-         * owned agents.
+         * The filter options for an ADMIN come from every plan, without looking up owned agents.
          */
         @Test
+        @DisplayName("An admin gets the options of every plan without an owned-agent lookup")
         void adminReader_readsEveryPlanWithoutLookingUpOwnedAgents() {
+            // Arrange: an ADMIN, who may see every plan.
             readerHasRole(OrganizationMemberRole.ADMIN);
-            givenReadablePlans(sessionPlanOfAPerson());
+            List<Plan> readablePlans = List.of(sessionPlanOfAPerson());
+            PlanFiltersResponse expected = givenReadablePlans(readablePlans);
 
-            PlanFiltersResponse result = planQueryService.getFilters(reader, organization.getId());
+            // Act: the ADMIN opens the filter options.
+            PlanFiltersResponse options = planQueryService.getFilters(reader, organization.getId());
 
-            assertEquals(List.of(personId), result.users().stream().map(PlanReferenceResponse::id).toList());
+            // Assert: the options of every plan, and no owned agents were looked up.
+            assertSame(expected, options);
             verify(userAccessHelper, never()).findOwnedAgentIds(any(), any());
         }
     }
@@ -317,9 +315,9 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
             PlanVersionContentResponse expected = new PlanVersionContentResponse(1, "# Plan");
             when(planMapper.toVersionContentResponse(version)).thenReturn(expected);
 
-            PlanVersionContentResponse result = planQueryService.getVersion(reader, organization.getId(), plan.getId(), 1);
+            PlanVersionContentResponse content = planQueryService.getVersion(reader, organization.getId(), plan.getId(), 1);
 
-            assertSame(expected, result);
+            assertSame(expected, content);
             verify(userAccessHelper).requireAdminOrAgentOwner(reader, organization.getId(), List.of(agentUserId));
         }
 
@@ -386,9 +384,9 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
             PlanVersionDiffResponse expected = new PlanVersionDiffResponse(1, "");
             when(planMapper.toVersionDiffResponse(1, "")).thenReturn(expected);
 
-            PlanVersionDiffResponse result = planQueryService.getDiff(reader, organization.getId(), plan.getId(), 1);
+            PlanVersionDiffResponse diff = planQueryService.getDiff(reader, organization.getId(), plan.getId(), 1);
 
-            assertSame(expected, result);
+            assertSame(expected, diff);
         }
     }
 

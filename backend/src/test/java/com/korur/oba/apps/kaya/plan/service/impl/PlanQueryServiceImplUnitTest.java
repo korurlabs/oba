@@ -106,11 +106,11 @@ class PlanQueryServiceImplUnitTest {
     void setUp() {
         // The web app's address ends in a slash, which the plan page must not double.
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
-                sessionQueryService, kayaUserQueryService, repositoryQueryService, packQueryService,
+                sessionQueryService, kayaUserQueryService, repositoryQueryService,
                 organizationAccessQueryService, userAccessHelper, new DeliveryProposalProperties("https://kaya.example.com/"),
-                new PlanMapper(repositoryQueryService, packQueryService, kayaUserQueryService, agentTicketReader),
-                new LoggingService(), new SortResolver(new LoggingService()),
-                agentTicketReader, agentChatInputQueryService,
+                new PlanMapper(repositoryQueryService, packQueryService, kayaUserQueryService, agentTicketReader,
+                        agentChatInputQueryService, sessionQueryService),
+                new LoggingService(), new SortResolver(new LoggingService()), agentTicketReader,
                 new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class));
     }
 

@@ -9,6 +9,8 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -19,6 +21,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
+import com.korur.oba.apps.kaya.lesson.dto.internal.LessonEvidenceViewInternal;
 import com.korur.oba.apps.kaya.lesson.dto.internal.LessonReaderViewInternal;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryProjection;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
@@ -43,11 +46,16 @@ import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
- * Maps lessons to responses and requests to lessons, field by field. A row of the lesson list names its
- * repository, author and reviewer, which this mapper reads through {@link RepositoryQueryService} and
- * {@link KayaUserQueryService} once per page. The other responses get those names from the caller. The
- * lesson's session, its recurrence count and what the signed-in user may do with it always come from the
- * caller, for the reasons given on {@link #toListResponses}.
+ * Purpose:
+ * Maps lessons to responses and requests to lessons, field by field, so a reader sees every value a client
+ * receives.
+ *
+ * Bigger picture:
+ * A lesson keeps plain ids of other domains. This mapper names them itself: repositories through
+ * {@link RepositoryQueryService}, and authors, reviewers and evidence senders with whether each is a person or
+ * an agent through {@link KayaUserQueryService}, once per page or lesson. The lesson's session, its recurrence
+ * count, its evidence and what the signed-in user may do with it always come from the caller, for the reasons
+ * given on {@link #toListResponses}.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -58,52 +66,13 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 @RequiredArgsConstructor
 public class LessonMapper {
 
+    // Filter options by name, unknown names last, then by id, so the order stays the same between reads.
+    private static final Comparator<LessonReferenceResponse> BY_NAME_THEN_ID = Comparator
+            .comparing(LessonReferenceResponse::name, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+            .thenComparing(LessonReferenceResponse::id);
+
     private final RepositoryQueryService repositoryQueryService;
     private final KayaUserQueryService kayaUserQueryService;
-
-    /**
-     * A reference to a repository a lesson names, by id and name.
-     *
-     * @param id   the repository
-     * @param name its name; null when the repository is gone
-     * @return the reference
-     */
-    public LessonReferenceResponse toReferenceResponse(UUID id, String name) {
-        return LessonReferenceResponse.builder()
-                .id(id)
-                .name(name)
-                .build();
-    }
-
-    /**
-     * A reference to a user a lesson names, with its {@link UserKind}, so the lesson pages can mark agents.
-     *
-     * @param id       the user
-     * @param name     the display name; null for a user who left the organization
-     * @param userKind whether the user is a person or an agent; null when no longer known
-     * @return the reference
-     */
-    public LessonReferenceResponse toUserReferenceResponse(UUID id, String name, UserKind userKind) {
-        return LessonReferenceResponse.builder()
-                .id(id)
-                .name(name)
-                .userKind(userKind)
-                .build();
-    }
-
-    /**
-     * The session a lesson came from.
-     *
-     * @param session the session
-     * @return the session reference
-     */
-    public LessonSessionResponse toSessionResponse(Session session) {
-        return LessonSessionResponse.builder()
-                .id(session.getId())
-                .sessionId(session.getSessionId())
-                .title(session.getTitle())
-                .build();
-    }
 
     /**
      * Purpose:
@@ -149,82 +118,101 @@ public class LessonMapper {
     }
 
     /**
-     * Maps a lesson to its detail page, with the events that led to it.
+     * Purpose:
+     * Maps a lesson to its detail page: the lesson with its repository, author and reviewer by name, the session
+     * and what the reader may do with the lesson, its recurrence count and the events that led to it.
      *
-     * @param lesson          the lesson
-     * @param repository      its repository; null for a lesson of the whole organization
-     * @param user            the user who wrote it
-     * @param claudeSessionId its session id; null where the reader may not read that user's sessions
-     * @param session         its session; null when unknown or not readable
-     * @param canEdit         whether the reader may edit it
-     * @param decidedBy       who approved or rejected it; null while undecided
-     * @param recurrences     how often a later event repeated it
-     * @param canDecide       whether the reader may approve or reject it
-     * @param evidence        the events the reader may see
-     * @return the detail
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.lesson.service.impl.LessonQueryServiceImpl} for the web page and
+     * for the CLI's show. The repository and every user the page names, the evidence senders included, are read
+     * here in one lookup per kind. What depends on the reader comes from the caller, for the reasons given on
+     * {@link #toListResponses}: the session and what the reader may do, and which events the reader may see with
+     * which session ids. The events and the recurrence count come from the lesson domain's own evidence table,
+     * which the lesson query service reads and this mapper cannot reach without a bean cycle.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param lesson      the lesson
+     * @param readerView  what the reader sees of the lesson and may do with it
+     * @param evidence    the events the reader may see, newest first, each with the session id the reader may see
+     * @param recurrences how often a later event repeated the lesson
+     * @return the lesson's detail page as the reader may see it
      */
-    public LessonDetailResponse toDetailResponse(Lesson lesson, LessonReferenceResponse repository,
-            LessonReferenceResponse user, String claudeSessionId, LessonSessionResponse session, boolean canEdit,
-            LessonReferenceResponse decidedBy, long recurrences, boolean canDecide,
-            List<LessonEvidenceResponse> evidence) {
+    public LessonDetailResponse toDetailResponse(Lesson lesson, LessonReaderViewInternal readerView,
+            List<LessonEvidenceViewInternal> evidence, long recurrences) {
+        // The repository by name, ARCHIVED ones included; a lesson of the whole organization names none
+        Map<UUID, String> repositoryNames = findRepositoryNames(lesson.getOrganizationId(),
+                selectRepositoryIds(List.of(lesson)));
+        LessonReferenceResponse repository = buildRepositoryReference(lesson.getRepositoryId(), repositoryNames);
+
+        // The author, the reviewer and the senders of the events with their names and whether each is a person
+        // or an agent, one lookup each
+        Set<UUID> userIds = selectUserIds(List.of(lesson));
+        userIds.addAll(selectEvidenceUserIds(evidence));
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(lesson.getOrganizationId(), userIds);
+        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
+        LessonReferenceResponse user = buildUserReference(lesson.getUserId(), userNames, userKinds);
+        LessonReferenceResponse decidedBy = buildUserReference(lesson.getDecidedByUserId(), userNames, userKinds);
+
+        // The session the reader may see; none when Kaya does not know it or the reader may not read it
+        LessonSessionResponse session = buildSession(readerView.session());
+
         return LessonDetailResponse.builder()
                 .id(lesson.getId())
                 .title(lesson.getTitle())
                 .body(lesson.getBody())
                 .repository(repository)
                 .user(user)
-                .claudeSessionId(claudeSessionId)
+                .claudeSessionId(readerView.claudeSessionId())
                 .createdAt(lesson.getCreatedAt())
                 .updatedAt(lesson.getUpdatedAt())
-                .canEdit(canEdit)
+                .canEdit(readerView.canEdit())
                 .session(session)
                 .status(lesson.getStatus())
                 .decidedBy(decidedBy)
                 .decidedAt(lesson.getDecidedAt())
                 .decisionReason(lesson.getDecisionReason())
                 .recurrences(recurrences)
-                .canDecide(canDecide)
-                .evidence(evidence)
+                .canDecide(readerView.canDecide())
+                .evidence(buildEvidenceRows(evidence, userNames, userKinds))
                 .build();
     }
 
     /**
-     * One event of a lesson for its reviewer. The user arrives as a reference the service resolved,
-     * because the entity holds only the id and the name comes from the organization's members. The
-     * session id arrives apart from the evidence, because the service leaves it out for a reader who
-     * may not read that user's sessions.
+     * Purpose:
+     * Maps the repositories and authors of an organization's lessons to the options of the lesson filter, each
+     * by name and sorted by it, and each author with whether it is a person or an agent.
      *
-     * @param evidence        the event
-     * @param user            the user who sent it; null when the event names none
-     * @param claudeSessionId its session id; null where the reader may not read it
-     * @return the event response
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.lesson.service.impl.LessonQueryServiceImpl#getFilters} with the
+     * distinct ids its lessons name, which the lesson query service reads from the lesson domain's own table.
+     * The names are read here in one lookup per kind, ARCHIVED repositories included, so a lesson of an archived
+     * repository can still be found.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the lessons
+     * @param repositoryIds  the distinct repositories the lessons name
+     * @param userIds        the distinct authors of the lessons
+     * @return the options, each list sorted by name with unknown names last, then by id
      */
-    public LessonEvidenceResponse toEvidenceResponse(LessonEvidence evidence, LessonReferenceResponse user,
-            String claudeSessionId) {
-        return LessonEvidenceResponse.builder()
-                .id(evidence.getId())
-                .kind(evidence.getKind())
-                .source(evidence.getSource())
-                .url(evidence.getUrl())
-                .excerpt(evidence.getExcerpt())
-                .user(user)
-                .claudeSessionId(claudeSessionId)
-                .createdAt(evidence.getCreatedAt())
-                .build();
-    }
+    public LessonFiltersResponse toFiltersResponse(UUID organizationId, List<UUID> repositoryIds,
+            List<UUID> userIds) {
+        // The repositories by name, in one lookup
+        Map<UUID, String> repositoryNames = findRepositoryNames(organizationId, repositoryIds);
 
-    /**
-     * Puts together the options of the lesson filter.
-     *
-     * @param repositories the repositories to filter by
-     * @param users        the users to filter by
-     * @return the filter options
-     */
-    public LessonFiltersResponse toFiltersResponse(List<LessonReferenceResponse> repositories,
-            List<LessonReferenceResponse> users) {
+        // The authors with their display names and whether each is a person or an agent
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
+        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
+
+        // A repository has no kind; only the authors are marked as a person or an agent
         return LessonFiltersResponse.builder()
-                .repositories(repositories)
-                .users(users)
+                .repositories(buildFilterOptions(repositoryIds, repositoryNames, Map.of()))
+                .users(buildFilterOptions(userIds, userNames, userKinds))
                 .build();
     }
 
@@ -436,7 +424,18 @@ public class LessonMapper {
         return userIds;
     }
 
-    private Map<UUID, String> findRepositoryNames(UUID organizationId, Set<UUID> repositoryIds) {
+    private Set<UUID> selectEvidenceUserIds(List<LessonEvidenceViewInternal> evidence) {
+        Set<UUID> userIds = new HashSet<>();
+        // The sender of each event; an event that names nobody adds none
+        for (LessonEvidenceViewInternal item : evidence) {
+            if (item.evidence().getUserId() != null) {
+                userIds.add(item.evidence().getUserId());
+            }
+        }
+        return userIds;
+    }
+
+    private Map<UUID, String> findRepositoryNames(UUID organizationId, Collection<UUID> repositoryIds) {
         Map<UUID, String> repositoryNames = new HashMap<>();
         // The repositories of the organization among the ids, ARCHIVED ones included, read in one query
         for (Repository repository : repositoryQueryService.getEntitiesByIds(organizationId, repositoryIds)) {
@@ -445,52 +444,16 @@ public class LessonMapper {
         return repositoryNames;
     }
 
-    private List<LessonListResponse> buildListRows(List<Lesson> lessons, Map<UUID, String> repositoryNames,
-            Map<UUID, String> userNames, Map<UUID, UserKind> userKinds,
-            Map<UUID, LessonReaderViewInternal> readerViews, Map<UUID, Long> recurrences) {
-        List<LessonListResponse> rows = new ArrayList<>();
-        // One row per lesson, with the names read for the page and what the reader sees of it
-        for (Lesson lesson : lessons) {
-            rows.add(buildListRow(lesson, buildReference(lesson.getRepositoryId(), repositoryNames),
-                    buildUserReference(lesson.getUserId(), userNames, userKinds),
-                    buildUserReference(lesson.getDecidedByUserId(), userNames, userKinds),
-                    readerViews.get(lesson.getId()), countRecurrences(lesson, recurrences)));
-        }
-        return rows;
-    }
-
-    private LessonListResponse buildListRow(Lesson lesson, LessonReferenceResponse repository,
-            LessonReferenceResponse user, LessonReferenceResponse decidedBy, LessonReaderViewInternal readerView,
-            long recurrences) {
-        // The session the reader may see; none when Kaya does not know it or the reader may not read it
-        LessonSessionResponse session = buildSession(readerView.session());
-
-        return LessonListResponse.builder()
-                .id(lesson.getId())
-                .title(lesson.getTitle())
-                .body(lesson.getBody())
-                .repository(repository)
-                .user(user)
-                .claudeSessionId(readerView.claudeSessionId())
-                .createdAt(lesson.getCreatedAt())
-                .updatedAt(lesson.getUpdatedAt())
-                .canEdit(readerView.canEdit())
-                .session(session)
-                .status(lesson.getStatus())
-                .decidedBy(decidedBy)
-                .decidedAt(lesson.getDecidedAt())
-                .decisionReason(lesson.getDecisionReason())
-                .recurrences(recurrences)
-                .canDecide(readerView.canDecide())
-                .build();
-    }
-
-    private LessonReferenceResponse buildReference(UUID id, Map<UUID, String> names) {
+    private LessonReferenceResponse buildRepositoryReference(UUID id, Map<UUID, String> names) {
         // A lesson of the whole organization names no repository
         if (id == null) {
             return null;
         }
-        return toReferenceResponse(id, names.get(id));
+        return LessonReferenceResponse.builder()
+                .id(id)
+                .name(names.get(id))
+                .userKind(null)
+                .build();
     }
 
     private LessonReferenceResponse buildUserReference(UUID id, Map<UUID, String> names, Map<UUID, UserKind> kinds) {
@@ -498,7 +461,11 @@ public class LessonMapper {
         if (id == null) {
             return null;
         }
-        return toUserReferenceResponse(id, names.get(id), kinds.get(id));
+        return LessonReferenceResponse.builder()
+                .id(id)
+                .name(names.get(id))
+                .userKind(kinds.get(id))
+                .build();
     }
 
     private LessonSessionResponse buildSession(Session session) {
@@ -506,15 +473,122 @@ public class LessonMapper {
         if (session == null) {
             return null;
         }
-        return toSessionResponse(session);
+        return LessonSessionResponse.builder()
+                .id(session.getId())
+                .sessionId(session.getSessionId())
+                .title(session.getTitle())
+                .build();
     }
 
-    private long countRecurrences(Lesson lesson, Map<UUID, Long> recurrences) {
-        // A lesson no later event repeated has no count of its own
-        Long count = recurrences.get(lesson.getId());
-        if (count == null) {
-            return 0L;
+    private List<LessonEvidenceResponse> buildEvidenceRows(List<LessonEvidenceViewInternal> evidence,
+            Map<UUID, String> userNames, Map<UUID, UserKind> userKinds) {
+        List<LessonEvidenceResponse> rows = new ArrayList<>();
+        // One row per event the reader may see, in the given order
+        for (LessonEvidenceViewInternal item : evidence) {
+            // The sender by name and kind; an event that names nobody shows none
+            UUID senderId = item.evidence().getUserId();
+            LessonReferenceResponse sender = null;
+            if (senderId != null) {
+                sender = LessonReferenceResponse.builder()
+                        .id(senderId)
+                        .name(userNames.get(senderId))
+                        .userKind(userKinds.get(senderId))
+                        .build();
+            }
+            rows.add(LessonEvidenceResponse.builder()
+                    .id(item.evidence().getId())
+                    .kind(item.evidence().getKind())
+                    .source(item.evidence().getSource())
+                    .url(item.evidence().getUrl())
+                    .excerpt(item.evidence().getExcerpt())
+                    .user(sender)
+                    .claudeSessionId(item.claudeSessionId())
+                    .createdAt(item.evidence().getCreatedAt())
+                    .build());
         }
-        return count;
+        return rows;
+    }
+
+    private List<LessonReferenceResponse> buildFilterOptions(List<UUID> ids, Map<UUID, String> names,
+            Map<UUID, UserKind> kinds) {
+        List<LessonReferenceResponse> options = new ArrayList<>();
+        // One option per id, by name; an id no longer known keeps its place without a name
+        for (UUID id : ids) {
+            options.add(LessonReferenceResponse.builder()
+                    .id(id)
+                    .name(names.get(id))
+                    .userKind(kinds.get(id))
+                    .build());
+        }
+        // By name, unknown names last, then by id
+        options.sort(BY_NAME_THEN_ID);
+        return options;
+    }
+
+    private List<LessonListResponse> buildListRows(List<Lesson> lessons, Map<UUID, String> repositoryNames,
+            Map<UUID, String> userNames, Map<UUID, UserKind> userKinds,
+            Map<UUID, LessonReaderViewInternal> readerViews, Map<UUID, Long> recurrences) {
+        List<LessonListResponse> rows = new ArrayList<>();
+        // One row per lesson, with the names read for the page and what the reader sees of it
+        for (Lesson lesson : lessons) {
+            // A lesson of the whole organization names no repository
+            LessonReferenceResponse repository = null;
+            if (lesson.getRepositoryId() != null) {
+                repository = LessonReferenceResponse.builder()
+                        .id(lesson.getRepositoryId())
+                        .name(repositoryNames.get(lesson.getRepositoryId()))
+                        .userKind(null)
+                        .build();
+            }
+            // The author; a lesson always has one, but a row without one names nobody
+            LessonReferenceResponse user = null;
+            if (lesson.getUserId() != null) {
+                user = LessonReferenceResponse.builder()
+                        .id(lesson.getUserId())
+                        .name(userNames.get(lesson.getUserId()))
+                        .userKind(userKinds.get(lesson.getUserId()))
+                        .build();
+            }
+            // The reviewer, once someone approved or rejected the lesson
+            LessonReferenceResponse decidedBy = null;
+            if (lesson.getDecidedByUserId() != null) {
+                decidedBy = LessonReferenceResponse.builder()
+                        .id(lesson.getDecidedByUserId())
+                        .name(userNames.get(lesson.getDecidedByUserId()))
+                        .userKind(userKinds.get(lesson.getDecidedByUserId()))
+                        .build();
+            }
+            // The session the reader may see; none when Kaya does not know it or the reader may not read it
+            LessonReaderViewInternal readerView = readerViews.get(lesson.getId());
+            LessonSessionResponse session = null;
+            if (readerView.session() != null) {
+                session = LessonSessionResponse.builder()
+                        .id(readerView.session().getId())
+                        .sessionId(readerView.session().getSessionId())
+                        .title(readerView.session().getTitle())
+                        .build();
+            }
+            // A lesson no later event repeated has no count of its own
+            long recurrenceCount = recurrences.getOrDefault(lesson.getId(), 0L);
+            rows.add(LessonListResponse.builder()
+                    .id(lesson.getId())
+                    .title(lesson.getTitle())
+                    .body(lesson.getBody())
+                    .repository(repository)
+                    .user(user)
+                    .claudeSessionId(readerView.claudeSessionId())
+                    .createdAt(lesson.getCreatedAt())
+                    .updatedAt(lesson.getUpdatedAt())
+                    .canEdit(readerView.canEdit())
+                    .session(session)
+                    .status(lesson.getStatus())
+                    .decidedBy(decidedBy)
+                    .decidedAt(lesson.getDecidedAt())
+                    .decisionReason(lesson.getDecisionReason())
+                    .recurrences(recurrenceCount)
+                    .canDecide(readerView.canDecide())
+                    .build());
+        }
+        return rows;
     }
 }

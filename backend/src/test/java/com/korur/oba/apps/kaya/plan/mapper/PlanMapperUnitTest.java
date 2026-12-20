@@ -13,7 +13,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -25,6 +28,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
+import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
@@ -56,18 +60,21 @@ import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.apps.kaya.plan.enums.PlanVersionSource;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
+import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
+import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
+import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
- * Every response of a plan carries each field the client shows. The feedback of a plan for a reader who may not
- * read the plan user's sessions keeps everything the reviewer wrote. A row of the plans list names the ticket of an
- * agent plan by key and board, and a page of the list reads its names and tickets once. The reviewer agent's verdict
- * is stored like a person's feedback.
+ * Every response of a plan carries each field the client shows. The mapper names repositories, packs, users and
+ * reviewers itself, once per page or plan, and the page of a plan names a session only where the reader may read
+ * it. A row of the plans list names the ticket of an agent plan by key and board. The reviewer agent's verdict is
+ * stored like a person's feedback.
  */
 @ExtendWith(MockitoExtension.class)
 class PlanMapperUnitTest {
@@ -88,11 +95,18 @@ class PlanMapperUnitTest {
     @Mock
     private AgentTicketReader agentTicketReader;
 
+    @Mock
+    private AgentChatInputQueryService agentChatInputQueryService;
+
+    @Mock
+    private SessionQueryService sessionQueryService;
+
     private PlanMapper planMapper;
 
     @BeforeEach
     void setUp() {
-        planMapper = new PlanMapper(repositoryQueryService, packQueryService, kayaUserQueryService, agentTicketReader);
+        planMapper = new PlanMapper(repositoryQueryService, packQueryService, kayaUserQueryService, agentTicketReader,
+                agentChatInputQueryService, sessionQueryService);
     }
 
     private static Plan aPlan(PlanKind kind, UUID ticketId) {
@@ -155,49 +169,15 @@ class PlanMapperUnitTest {
         return Pack.builder().id(id).name(name).build();
     }
 
-    private static PlanReferenceResponse aReference(String name) {
-        return new PlanReferenceResponse(UUID.randomUUID(), name, null);
-    }
-
-    @Nested
-    @DisplayName("Naming a repository, pack, user or reviewer")
-    class ToReferenceResponse {
-
-        @Test
-        @DisplayName("A reference carries the id and the name, and no user kind")
-        void idAndName_areBothCarried() {
-            // Arrange: the id of a repository and its name.
-            UUID repositoryId = UUID.randomUUID();
-
-            // Act: the reference is built.
-            PlanReferenceResponse reference = planMapper.toReferenceResponse(repositoryId, "korurlabs/loop-it");
-
-            // Assert: both are carried, and a repository has no user kind.
-            assertEquals(repositoryId, reference.id());
-            assertEquals("korurlabs/loop-it", reference.name());
-            assertNull(reference.userKind());
-        }
-    }
-
-    @Nested
-    @DisplayName("Building a reference to a user")
-    class ToUserReferenceResponse {
-
-        @Test
-        @DisplayName("A user reference carries the id, the name and whether the user is an agent")
-        void idNameAndKind_areAllCarried() {
-            // Arrange: the id of an agent user and its name.
-            UUID agentId = UUID.randomUUID();
-
-            // Act: the reference is built.
-            PlanReferenceResponse reference = planMapper.toUserReferenceResponse(agentId, "reviewer-agent-1",
-                    UserKind.AGENT);
-
-            // Assert: all three are carried.
-            assertEquals(agentId, reference.id());
-            assertEquals("reviewer-agent-1", reference.name());
-            assertEquals(UserKind.AGENT, reference.userKind());
-        }
+    private static Session aSession(UUID userId) {
+        return Session.builder()
+                .id(UUID.randomUUID())
+                .sessionId("session-1")
+                .userId(userId)
+                .title("Plan the lookup")
+                .ended(true)
+                .branch("feat/lookup")
+                .build();
     }
 
     @Nested
@@ -286,7 +266,9 @@ class PlanMapperUnitTest {
             List<PlanListResponse> rows = planMapper.toListResponses(List.of(first, second));
 
             // Assert: both rows carry the names, in the page's order, read in one lookup each.
-            assertEquals(List.of(first.getId(), second.getId()), rows.stream().map(PlanListResponse::id).toList());
+            assertEquals(2, rows.size());
+            assertEquals(first.getId(), rows.get(0).id());
+            assertEquals(second.getId(), rows.get(1).id());
             assertEquals("korurlabs/loop-it", rows.get(1).repository().name());
             assertEquals("Ada Lovelace", rows.get(1).user().name());
             verify(repositoryQueryService).getEntitiesByIds(organizationId, Set.of(first.getRepositoryId()));
@@ -308,35 +290,49 @@ class PlanMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Building the detail of a plan")
+    @DisplayName("Building the page of a plan")
     class ToDetailResponse {
 
+        private final SessionReaderInternal readsEverySession = new SessionReaderInternal(true, Set.of());
+
         @Test
-        @DisplayName("The detail of an agent plan shows every field, its ticket and everything the caller read")
+        @DisplayName("The page of an agent plan shows every field, its ticket, its sessions and what people asked")
         void agentPlanWithEverything_showsEveryField() {
-            // Arrange
-            // An agent plan of a ticket, with its names, latest session, versions, feedback, handoffs and chat.
+            // Arrange: an agent plan of a ticket with one version, delivered feedback of Bo and a handoff of unit 2,
+            // read by a reader of every session.
             UUID ticketId = UUID.randomUUID();
             UUID boardId = UUID.randomUUID();
             Plan plan = aPlan(PlanKind.AGENT, ticketId);
-            PlanReferenceResponse repository = aReference("korurlabs/loop-it");
-            PlanReferenceResponse pack = aReference("Kaya");
-            PlanReferenceResponse user = aReference("Ada Lovelace");
-            PlanSessionResponse latestSession = new PlanSessionResponse("session-1", "Plan the lookup", false,
-                    "feat/x");
-            List<PlanVersionSummaryResponse> versions = List.of(
-                    new PlanVersionSummaryResponse(1, PlanVersionSource.FILE, "session-1", CREATED_AT, 10));
-            List<PlanFeedbackResponse> feedback = List.of(new PlanFeedbackResponse(UUID.randomUUID(), 1,
-                    aReference("Bo"), PlanFeedbackDecision.COMMENT, "Nice", null, null, null, CREATED_AT, null, null));
-            List<PlanHandoffResponse> handoffs = List.of(new PlanHandoffResponse("handoffs/x/1.md", "DONE", 1, "# 1"));
+            UUID organizationId = plan.getOrganizationId();
+            Session session = aSession(plan.getUserId());
+            plan.setLatestSessionId(session.getId());
+            PlanVersion version = aPlanVersion();
+            version.setSessionId(session.getId());
+            PlanFeedback feedback = aDeliveredFeedback();
+            feedback.setVersionId(version.getId());
+            UUID reviewerId = feedback.getReviewerId();
+            SessionHandoffResponse handoff = new SessionHandoffResponse("lookup/backend/api.md", "DONE",
+                    "# API\n\n## Scope given\n\nTask: unit 2 of the spec.\n", CREATED_AT);
             List<AgentChatInputRef> chatInputs = List.of(new AgentChatInputRef("Ada", "Keep it small", CREATED_AT));
+            when(repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()))
+                    .thenReturn(aRepository(plan.getRepositoryId(), "korurlabs/loop-it"));
+            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(plan.getUserId(), reviewerId)))
+                    .thenReturn(Map.of(plan.getUserId(), "oba-agent-1", reviewerId, "Bo"));
+            when(kayaUserQueryService.getKinds(Set.of(plan.getUserId(), reviewerId)))
+                    .thenReturn(Map.of(plan.getUserId(), UserKind.AGENT, reviewerId, UserKind.HUMAN));
+            when(agentTicketReader.findAllByIds(organizationId, List.of(ticketId)))
+                    .thenReturn(Map.of(ticketId, aTicket(ticketId, boardId)));
+            when(agentChatInputQueryService.findNewestChatInputs(organizationId, ticketId)).thenReturn(chatInputs);
+            when(sessionQueryService.findEntitiesByIds(organizationId, Set.of(session.getId())))
+                    .thenReturn(Map.of(session.getId(), session));
+            when(sessionQueryService.findFeatureHandoffs(readsEverySession, organizationId, plan.getRepositoryId(),
+                    "lookup")).thenReturn(List.of(handoff));
 
-            // Act: the plan is mapped to its detail.
-            PlanDetailResponse detail = planMapper.toDetailResponse(plan, repository, pack, user, latestSession,
-                    versions, feedback, handoffs, "handoffs/x/planning.md", true, aTicket(ticketId, boardId),
-                    chatInputs);
+            // Act: the plan is mapped to its page for a reader who may approve it.
+            PlanDetailResponse detail = planMapper.toDetailResponse(plan, List.of(version), List.of(feedback),
+                    readsEverySession, true);
 
-            // Assert: every field of the plan and everything passed in is shown.
+            // Assert: every field is shown, with the names and kinds, the ticket, the sessions and the handoff's unit.
             assertEquals(plan.getId(), detail.id());
             assertEquals(PlanKind.AGENT, detail.kind());
             assertEquals("Change the lookup", detail.title());
@@ -344,81 +340,97 @@ class PlanMapperUnitTest {
             assertEquals(ticketId, detail.ticketId());
             assertEquals("KZN-311", detail.ticketKey());
             assertEquals(boardId, detail.ticketBoardId());
-            assertEquals(repository, detail.repository());
-            assertEquals(pack, detail.pack());
-            assertEquals(user, detail.user());
+            assertEquals(new PlanReferenceResponse(plan.getRepositoryId(), "korurlabs/loop-it", null),
+                    detail.repository());
+            assertNull(detail.pack());
+            assertEquals(new PlanReferenceResponse(plan.getUserId(), "oba-agent-1", UserKind.AGENT), detail.user());
             assertEquals(PlanReviewState.CHANGES_REQUESTED, detail.reviewState());
             assertEquals(3, detail.latestVersionNumber());
             assertEquals(2, detail.openFeedbackCount());
             assertEquals(plan.getLastChangedAt(), detail.lastChangedAt());
             assertEquals("lookup", detail.feature());
-            assertEquals(latestSession, detail.latestSession());
-            assertEquals(versions, detail.versions());
-            assertEquals(feedback, detail.feedback());
-            assertEquals(handoffs, detail.handoffs());
-            assertEquals("handoffs/x/planning.md", detail.planningHandoffPath());
+            assertEquals(new PlanSessionResponse("session-1", "Plan the lookup", true, "feat/lookup"),
+                    detail.latestSession());
+            assertEquals(List.of(new PlanVersionSummaryResponse(2, PlanVersionSource.FILE, "session-1",
+                    version.getCapturedAt(), 2)), detail.versions());
+            assertEquals(List.of(new PlanFeedbackResponse(feedback.getId(), 2,
+                    new PlanReferenceResponse(reviewerId, "Bo", UserKind.HUMAN), PlanFeedbackDecision.REQUEST_CHANGES,
+                    "Split step 3", 3, 4, "quoted text", CREATED_AT, DELIVERED_AT, "session-of-ada")), detail.feedback());
+            assertEquals(List.of(new PlanHandoffResponse("lookup/backend/api.md", "DONE", 2, handoff.content())),
+                    detail.handoffs());
+            assertNull(detail.planningHandoffPath());
             assertTrue(detail.canApprove());
             assertEquals(chatInputs, detail.chatInputs());
         }
 
         @Test
-        @DisplayName("The detail of a plan without a ticket names no ticket key and no board")
-        void planWithoutTicket_namesNoTicketKeyOrBoard() {
-            // Arrange: a session plan, which has no ticket.
+        @DisplayName("A reader of none of the plan's sessions sees the plan without any of its sessions")
+        void readerOfOtherSessions_seesNoSessionOfThePlan() {
+            // Arrange: a session plan whose version a session of its user wrote and whose feedback that session
+            // received, read by a member who reads only the sessions of someone else.
             Plan plan = aPlan(PlanKind.SESSION, null);
+            plan.setFeature(null);
+            UUID organizationId = plan.getOrganizationId();
+            Session session = aSession(plan.getUserId());
+            plan.setLatestSessionId(session.getId());
+            PlanVersion version = aPlanVersion();
+            version.setSessionId(session.getId());
+            PlanFeedback feedback = aDeliveredFeedback();
+            feedback.setVersionId(version.getId());
+            SessionReaderInternal readsOtherSessions = new SessionReaderInternal(false, Set.of(UUID.randomUUID()));
+            when(repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()))
+                    .thenReturn(aRepository(plan.getRepositoryId(), "korurlabs/loop-it"));
+            when(sessionQueryService.findEntitiesByIds(organizationId, Set.of(session.getId())))
+                    .thenReturn(Map.of(session.getId(), session));
 
-            // Act: the plan is mapped to its detail without a ticket.
-            PlanDetailResponse detail = planMapper.toDetailResponse(plan, null, null, null, null, List.of(), List.of(),
-                    List.of(), null, false, null, List.of());
+            // Act: the plan is mapped to its page for that reader, who may not approve it.
+            PlanDetailResponse detail = planMapper.toDetailResponse(plan, List.of(version), List.of(feedback),
+                    readsOtherSessions, false);
 
-            // Assert: no ticket is named.
+            // Assert: no session is named, the feedback keeps when it was delivered, and no handoff is read.
+            assertNull(detail.latestSession());
+            assertNull(detail.versions().getFirst().sessionId());
+            assertNull(detail.feedback().getFirst().deliveredSessionId());
+            assertEquals(DELIVERED_AT, detail.feedback().getFirst().deliveredAt());
+            assertTrue(detail.handoffs().isEmpty());
+            assertFalse(detail.canApprove());
+            verify(sessionQueryService, never()).findFeatureHandoffs(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("The page of a spec about a pack names the pack and the planning handoff that names the spec")
+        void specAboutAPack_namesThePackAndItsPlanningHandoff() {
+            // Arrange: a spec about a pack, without versions or feedback, whose feature's planning handoff names
+            // the spec's path.
+            Plan plan = aPlan(PlanKind.SPEC, null);
+            plan.setPackId(UUID.randomUUID());
+            UUID organizationId = plan.getOrganizationId();
+            SessionHandoffResponse planning = new SessionHandoffResponse("lookup/planning.md", "DONE",
+                    "Spec: " + plan.getPath(), CREATED_AT);
+            when(repositoryQueryService.getEntityById(organizationId, plan.getRepositoryId()))
+                    .thenReturn(aRepository(plan.getRepositoryId(), "korurlabs/loop-it"));
+            when(packQueryService.getEntityById(organizationId, plan.getPackId()))
+                    .thenReturn(aPack(plan.getPackId(), "Kaya"));
+            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(plan.getUserId())))
+                    .thenReturn(Map.of(plan.getUserId(), "Ada Lovelace"));
+            when(kayaUserQueryService.getKinds(Set.of(plan.getUserId())))
+                    .thenReturn(Map.of(plan.getUserId(), UserKind.HUMAN));
+            when(sessionQueryService.findFeatureHandoffs(readsEverySession, organizationId, plan.getRepositoryId(),
+                    "lookup")).thenReturn(List.of(planning));
+
+            // Act: the spec is mapped to its page.
+            PlanDetailResponse detail = planMapper.toDetailResponse(plan, List.of(), List.of(), readsEverySession,
+                    true);
+
+            // Assert: the pack and the planning handoff are named; no ticket, input or unit is.
+            assertEquals(new PlanReferenceResponse(plan.getPackId(), "Kaya", null), detail.pack());
+            assertEquals(new PlanReferenceResponse(plan.getUserId(), "Ada Lovelace", UserKind.HUMAN), detail.user());
+            assertEquals("lookup/planning.md", detail.planningHandoffPath());
+            assertNull(detail.handoffs().getFirst().unitNumber());
             assertNull(detail.ticketKey());
             assertNull(detail.ticketBoardId());
-            assertFalse(detail.canApprove());
-        }
-    }
-
-    @Nested
-    @DisplayName("Showing the latest session of a plan")
-    class ToSessionResponse {
-
-        @Test
-        @DisplayName("A session shows its Claude Code id, title, whether it ended and its branch")
-        void endedSession_showsEveryField() {
-            // Arrange: an ended session on a feature branch.
-            Session session = Session.builder().sessionId("session-1").title("Plan the lookup").ended(true)
-                    .branch("feat/lookup").build();
-
-            // Act: the session is mapped.
-            PlanSessionResponse shown = planMapper.toSessionResponse(session);
-
-            // Assert: every field is shown.
-            assertEquals("session-1", shown.sessionId());
-            assertEquals("Plan the lookup", shown.title());
-            assertTrue(shown.ended());
-            assertEquals("feat/lookup", shown.branch());
-        }
-    }
-
-    @Nested
-    @DisplayName("Listing a version of a plan")
-    class ToVersionSummaryResponse {
-
-        @Test
-        @DisplayName("A version shows its number, source, session, capture time and line count")
-        void version_showsEveryField() {
-            // Arrange: the second version of a plan, captured from a file.
-            PlanVersion version = aPlanVersion();
-
-            // Act: the version is mapped with the Claude Code id of its session.
-            PlanVersionSummaryResponse summary = planMapper.toVersionSummaryResponse(version, "session-1");
-
-            // Assert: every field is shown.
-            assertEquals(2, summary.number());
-            assertEquals(PlanVersionSource.FILE, summary.source());
-            assertEquals("session-1", summary.sessionId());
-            assertEquals(version.getCapturedAt(), summary.capturedAt());
-            assertEquals(2, summary.lineCount());
+            assertTrue(detail.chatInputs().isEmpty());
+            verifyNoInteractions(agentTicketReader, agentChatInputQueryService);
         }
     }
 
@@ -458,23 +470,26 @@ class PlanMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Showing feedback on a version")
+    @DisplayName("Showing feedback a reviewer just gave")
     class ToFeedbackResponse {
 
         @Test
-        @DisplayName("Feedback shows everything the reviewer wrote, the reviewer, and when and where it was delivered")
+        @DisplayName("Feedback shows everything the reviewer wrote, its version, the reviewer and its delivery")
         void deliveredFeedback_showsEveryField() {
-            // Arrange: delivered feedback on version two by Bo.
+            // Arrange: delivered feedback of Bo, a person without a profile name, on version two.
             PlanFeedback feedback = aDeliveredFeedback();
-            PlanReferenceResponse reviewer = aReference("Bo");
+            User reviewer = User.builder().id(feedback.getReviewerId()).email("bo@example.com").kind(UserKind.HUMAN)
+                    .build();
+            when(kayaUserQueryService.getEntityById(feedback.getReviewerId())).thenReturn(reviewer);
 
-            // Act: the feedback is mapped.
-            PlanFeedbackResponse shown = planMapper.toFeedbackResponse(feedback, 2, reviewer);
+            // Act: the feedback is mapped with its version.
+            PlanFeedbackResponse shown = planMapper.toFeedbackResponse(feedback, aPlanVersion());
 
-            // Assert: every field is shown.
+            // Assert: every field is shown, the reviewer by display name and kind.
             assertEquals(feedback.getId(), shown.id());
             assertEquals(2, shown.versionNumber());
-            assertEquals(reviewer, shown.reviewer());
+            assertEquals(new PlanReferenceResponse(feedback.getReviewerId(), "bo@example.com", UserKind.HUMAN),
+                    shown.reviewer());
             assertEquals(PlanFeedbackDecision.REQUEST_CHANGES, shown.decision());
             assertEquals("Split step 3", shown.comment());
             assertEquals(3, shown.lineStart());
@@ -487,48 +502,57 @@ class PlanMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Building feedback without the session that received it")
-    class ToFeedbackResponseWithoutDelivery {
+    @DisplayName("Listing every feedback item of a plan")
+    class ToFeedbackResponses {
 
         @Test
-        @DisplayName("The receiving session is dropped and every other field is kept")
-        void deliveredFeedback_dropsOnlyTheDeliveredSessionId() {
-            // Arrange: feedback delivered to a session of the plan's user.
-            PlanFeedbackResponse feedback = new PlanFeedbackResponse(UUID.randomUUID(), 2, aReference("Bo"),
+        @DisplayName("Each item names its version and its reviewer, read once for the plan, and its receiving session")
+        void feedbackOfTwoReviewers_namesEachAndKeepsTheirSessions() {
+            // Arrange: Bo commented on version one, and the reviewer agent sent version two back, which a session
+            // received.
+            Plan plan = aPlan(PlanKind.AGENT, UUID.randomUUID());
+            UUID organizationId = plan.getOrganizationId();
+            PlanVersion first = PlanVersion.builder().id(UUID.randomUUID()).number(1).build();
+            PlanVersion second = aPlanVersion();
+            UUID boId = UUID.randomUUID();
+            PlanFeedback comment = PlanFeedback.builder().id(UUID.randomUUID()).versionId(first.getId())
+                    .reviewerId(boId).decision(PlanFeedbackDecision.COMMENT).comment("Nice").createdAt(CREATED_AT)
+                    .build();
+            PlanFeedback changes = aDeliveredFeedback();
+            changes.setVersionId(second.getId());
+            UUID agentId = changes.getReviewerId();
+            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(boId, agentId)))
+                    .thenReturn(Map.of(boId, "Bo", agentId, "reviewer-agent-1"));
+            when(kayaUserQueryService.getKinds(Set.of(boId, agentId)))
+                    .thenReturn(Map.of(boId, UserKind.HUMAN, agentId, UserKind.AGENT));
+
+            // Act: the plan's feedback is mapped.
+            List<PlanFeedbackResponse> items = planMapper.toFeedbackResponses(plan, List.of(first, second),
+                    List.of(comment, changes));
+
+            // Assert: both items in order, each with every field, the receiving session included.
+            assertEquals(2, items.size());
+            assertEquals(new PlanFeedbackResponse(comment.getId(), 1,
+                    new PlanReferenceResponse(boId, "Bo", UserKind.HUMAN), PlanFeedbackDecision.COMMENT, "Nice", null,
+                    null, null, CREATED_AT, null, null), items.get(0));
+            assertEquals(new PlanFeedbackResponse(changes.getId(), 2,
+                    new PlanReferenceResponse(agentId, "reviewer-agent-1", UserKind.AGENT),
                     PlanFeedbackDecision.REQUEST_CHANGES, "Split step 3", 3, 4, "quoted text", CREATED_AT,
-                    DELIVERED_AT, "session-of-ada");
-
-            // Act: the feedback is mapped for a reader who may not read that session.
-            PlanFeedbackResponse withoutDelivery = planMapper.toFeedbackResponseWithoutDelivery(feedback);
-
-            // Assert: only the session is dropped.
-            assertNull(withoutDelivery.deliveredSessionId());
-            assertEquals(feedback.id(), withoutDelivery.id());
-            assertEquals(2, withoutDelivery.versionNumber());
-            assertEquals(feedback.reviewer(), withoutDelivery.reviewer());
-            assertEquals(PlanFeedbackDecision.REQUEST_CHANGES, withoutDelivery.decision());
-            assertEquals("Split step 3", withoutDelivery.comment());
-            assertEquals(3, withoutDelivery.lineStart());
-            assertEquals(4, withoutDelivery.lineEnd());
-            assertEquals("quoted text", withoutDelivery.quote());
-            assertEquals(CREATED_AT, withoutDelivery.createdAt());
-            assertEquals(DELIVERED_AT, withoutDelivery.deliveredAt());
+                    DELIVERED_AT, "session-of-ada"), items.get(1));
         }
 
         @Test
-        @DisplayName("Feedback that waits for delivery stays without a session and without a delivery time")
-        void waitingFeedback_staysUndelivered() {
-            // Arrange: feedback not yet delivered.
-            PlanFeedbackResponse feedback = new PlanFeedbackResponse(UUID.randomUUID(), 1, aReference("Bo"),
-                    PlanFeedbackDecision.COMMENT, "Nice", null, null, null, CREATED_AT, null, null);
+        @DisplayName("A plan without feedback has no items")
+        void planWithoutFeedback_hasNoItems() {
+            // Arrange: a plan with one version and no feedback.
+            Plan plan = aPlan(PlanKind.SPEC, null);
 
-            // Act: the feedback is mapped for a reader who may not read the plan user's sessions.
-            PlanFeedbackResponse withoutDelivery = planMapper.toFeedbackResponseWithoutDelivery(feedback);
+            // Act: the plan's feedback is mapped.
+            List<PlanFeedbackResponse> items = planMapper.toFeedbackResponses(plan, List.of(aPlanVersion()),
+                    List.of());
 
-            // Assert: it stays undelivered.
-            assertNull(withoutDelivery.deliveredSessionId());
-            assertNull(withoutDelivery.deliveredAt());
-            assertEquals("Nice", withoutDelivery.comment());
+            // Assert: no items.
+            assertTrue(items.isEmpty());
         }
     }
 
@@ -565,46 +589,55 @@ class PlanMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Showing a handoff of a plan")
-    class ToHandoffResponse {
-
-        @Test
-        @DisplayName("A handoff shows its path, status, unit number and content")
-        void handoff_showsEveryField() {
-            // Arrange: the handoff of unit two.
-            SessionHandoffResponse handoff = new SessionHandoffResponse("handoffs/x/2.md", "PARTIAL", "# 2",
-                    CREATED_AT);
-
-            // Act: the handoff is mapped with its unit number.
-            PlanHandoffResponse shown = planMapper.toHandoffResponse(handoff, 2);
-
-            // Assert: every field is shown.
-            assertEquals("handoffs/x/2.md", shown.path());
-            assertEquals("PARTIAL", shown.status());
-            assertEquals(2, shown.unitNumber());
-            assertEquals("# 2", shown.content());
-        }
-    }
-
-    @Nested
     @DisplayName("Offering the filters of the plans list")
     class ToFiltersResponse {
 
         @Test
-        @DisplayName("The filters offer the repositories, packs and users given")
-        void filters_offerEveryList() {
-            // Arrange: one repository, one pack and one user.
-            List<PlanReferenceResponse> repositories = List.of(aReference("korurlabs/loop-it"));
-            List<PlanReferenceResponse> packs = List.of(aReference("Kaya"));
-            List<PlanReferenceResponse> users = List.of(aReference("Ada Lovelace"));
+        @DisplayName("The options name the plans' repositories, packs and users, by name with unknown names last")
+        void plansOfTwoRepositories_offerTheirOptionsByName() {
+            // Arrange: two plans in "village" by Bo and by an agent, and a spec about the pack "Kaya" by Ada in a
+            // repository no longer found.
+            Plan first = aPlan(PlanKind.SESSION, null);
+            UUID organizationId = first.getOrganizationId();
+            Plan second = aPlan(PlanKind.AGENT, UUID.randomUUID());
+            second.setOrganizationId(organizationId);
+            second.setRepositoryId(first.getRepositoryId());
+            Plan third = aPlan(PlanKind.SPEC, null);
+            third.setOrganizationId(organizationId);
+            third.setPackId(UUID.randomUUID());
+            when(repositoryQueryService.getEntitiesByIds(organizationId,
+                    Set.of(first.getRepositoryId(), third.getRepositoryId())))
+                    .thenReturn(List.of(aRepository(first.getRepositoryId(), "village")));
+            when(packQueryService.getEntitiesByIds(organizationId, Set.of(third.getPackId())))
+                    .thenReturn(List.of(aPack(third.getPackId(), "Kaya")));
+            Set<UUID> userIds = Set.of(first.getUserId(), second.getUserId(), third.getUserId());
+            when(kayaUserQueryService.getDisplayNames(organizationId, userIds)).thenReturn(Map.of(
+                    first.getUserId(), "Bo", second.getUserId(), "oba-agent-1", third.getUserId(), "Ada"));
+            when(kayaUserQueryService.getKinds(userIds)).thenReturn(Map.of(first.getUserId(), UserKind.HUMAN,
+                    second.getUserId(), UserKind.AGENT, third.getUserId(), UserKind.HUMAN));
 
-            // Act: the filters are mapped.
-            PlanFiltersResponse filters = planMapper.toFiltersResponse(repositories, packs, users);
+            // Act: the plans are mapped to the filter options.
+            PlanFiltersResponse options = planMapper.toFiltersResponse(List.of(first, second, third));
 
-            // Assert: each list is offered.
-            assertEquals(repositories, filters.repositories());
-            assertEquals(packs, filters.packs());
-            assertEquals(users, filters.users());
+            // Assert: each option once, by name, the unknown repository last, and every user with its kind.
+            assertEquals(List.of(new PlanReferenceResponse(first.getRepositoryId(), "village", null),
+                    new PlanReferenceResponse(third.getRepositoryId(), null, null)), options.repositories());
+            assertEquals(List.of(new PlanReferenceResponse(third.getPackId(), "Kaya", null)), options.packs());
+            assertEquals(List.of(new PlanReferenceResponse(third.getUserId(), "Ada", UserKind.HUMAN),
+                    new PlanReferenceResponse(first.getUserId(), "Bo", UserKind.HUMAN),
+                    new PlanReferenceResponse(second.getUserId(), "oba-agent-1", UserKind.AGENT)), options.users());
+        }
+
+        @Test
+        @DisplayName("No plans offer no options")
+        void noPlans_offerNoOptions() {
+            // Act: an empty list of plans is mapped to the filter options.
+            PlanFiltersResponse options = planMapper.toFiltersResponse(List.of());
+
+            // Assert: every list is empty.
+            assertTrue(options.repositories().isEmpty());
+            assertTrue(options.packs().isEmpty());
+            assertTrue(options.users().isEmpty());
         }
     }
 

@@ -94,12 +94,12 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
                 loggingService);
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository,
                 mock(PlanFeedbackRepository.class), mock(SessionQueryService.class), mock(KayaUserQueryService.class),
-                repositoryQueryService, mock(PackQueryService.class), mock(OrganizationAccessQueryService.class),
+                repositoryQueryService, mock(OrganizationAccessQueryService.class),
                 mock(UserAccessHelper.class), new DeliveryProposalProperties("https://kaya.example.com/"),
                 new PlanMapper(repositoryQueryService, mock(PackQueryService.class),
-                        mock(KayaUserQueryService.class), agentTicketReader),
-                loggingService, new SortResolver(loggingService),
-                agentTicketReader, mock(AgentChatInputQueryService.class),
+                        mock(KayaUserQueryService.class), agentTicketReader, mock(AgentChatInputQueryService.class),
+                        mock(SessionQueryService.class)),
+                loggingService, new SortResolver(loggingService), agentTicketReader,
                 new PlanValidator(planVersionRepository, loggingService), agentReviewValidator);
     }
 

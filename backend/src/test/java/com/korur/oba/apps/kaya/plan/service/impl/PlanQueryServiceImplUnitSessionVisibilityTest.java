@@ -123,11 +123,11 @@ class PlanQueryServiceImplUnitSessionVisibilityTest {
     @BeforeEach
     void setUp() {
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
-                sessionQueryService, kayaUserQueryService, repositoryQueryService, packQueryService,
+                sessionQueryService, kayaUserQueryService, repositoryQueryService,
                 organizationAccessQueryService, userAccessHelper, new DeliveryProposalProperties("https://kaya.example.com/"),
-                new PlanMapper(repositoryQueryService, packQueryService, kayaUserQueryService, agentTicketReader),
-                new LoggingService(), new SortResolver(new LoggingService()),
-                agentTicketReader, agentChatInputQueryService,
+                new PlanMapper(repositoryQueryService, packQueryService, kayaUserQueryService, agentTicketReader,
+                        agentChatInputQueryService, sessionQueryService),
+                new LoggingService(), new SortResolver(new LoggingService()), agentTicketReader,
                 new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class));
     }
 
@@ -173,7 +173,6 @@ class PlanQueryServiceImplUnitSessionVisibilityTest {
                 .thenReturn(Map.of(adaSession.getId(), adaSession));
         lenient().when(repositoryQueryService.getEntityById(organizationId, repositoryId)).thenReturn(
                 RepositoryMocks.repository(organizationId, "git@example:village.git", RepositoryStatus.ACTIVE));
-        lenient().when(kayaUserQueryService.getEntityById(bo.getId())).thenReturn(bo);
         return new StoredPlan(plan, adaSession, feedback);
     }
 
@@ -357,8 +356,9 @@ class PlanQueryServiceImplUnitSessionVisibilityTest {
         @Test
         @DisplayName("The reviewer agent's read keeps the session that received each item")
         void reviewerAgentRead_keepsDeliveredSessionId() {
-            // Arrange
+            // Arrange: the reviewer agent's read loads the plan by id alone, for the organization it names.
             StoredPlan stored = aSpecPlanOfAdaWithDeliveredFeedback();
+            when(planRepository.findById(stored.plan().getId())).thenReturn(Optional.of(stored.plan()));
 
             // Act
             List<PlanFeedbackResponse> feedback = planQueryService.getFeedback(stored.plan().getId());
