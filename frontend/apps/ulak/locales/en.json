@@ -8,6 +8,7 @@
     "humans": "Humans",
     "groups": "Groups",
     "legalEntities": "Legal entities",
+    "devices": "Devices",
     "access": "Access",
     "invitations": "Invitations",
     "integrations": "Integrations",
@@ -870,6 +871,38 @@
       "runbookExistingKeys": "Existing runbooks keep their keys, such as KRBK-07. Only new runbooks get the new prefix, and their numbers continue.",
       "updateSuccess": "Kazan settings saved.",
       "updateError": "The Kazan settings could not be saved."
+    }
+  },
+  "devices": {
+    "searchLabel": "Search by serial number or name",
+    "loading": "Loading devices",
+    "emptyTitle": "No devices yet",
+    "emptyDescription": "Macs appear here once they enroll through Apple Business.",
+    "filteredTitle": "No devices match",
+    "columns": {
+      "serialNumber": "Serial number",
+      "name": "Name",
+      "owner": "Owner",
+      "model": "Model",
+      "osVersion": "macOS",
+      "status": "Status",
+      "lastCheckIn": "Last check-in"
+    },
+    "statuses": {
+      "PENDING": "Pending",
+      "ENROLLED": "Enrolled",
+      "UNENROLLED": "Unenrolled"
+    },
+    "sortBy": "Sort by {column}",
+    "notReported": "Not reported",
+    "unassigned": "Unassigned",
+    "suggestedOwner": "Suggested: {email}",
+    "neverCheckedIn": "Never",
+    "pagination": {
+      "label": "Device pages",
+      "previous": "Previous",
+      "next": "Next",
+      "summary": "Page {page} of {pages} · {total} devices"
     }
   }
 }

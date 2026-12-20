@@ -1,6 +1,16 @@
 "use client";
 
-import { Bot, KeyRound, Landmark, Mail, Plug, Settings, Users, UsersRound } from "lucide-react";
+import {
+  Bot,
+  KeyRound,
+  Landmark,
+  Laptop,
+  Mail,
+  Plug,
+  Settings,
+  Users,
+  UsersRound,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
@@ -56,6 +66,7 @@ export function UlakShell({
         { label: t("humans"), href: "/humans", icon: Users },
         { label: t("groups"), href: "/groups", icon: UsersRound },
         { label: t("legalEntities"), href: "/legal-entities", icon: Landmark },
+        { label: t("devices"), href: "/devices", icon: Laptop },
         { label: t("access"), href: "/access", icon: KeyRound },
         { label: t("invitations"), href: "/invitations", icon: Mail },
       ],

@@ -115,6 +115,9 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
       return [azureConnectionsQuery(organizationId)];
     case "appleIntegration":
       return [appleConnectionsQuery(organizationId)];
+    // The device page prefetches its list itself, because the list's key
+    // carries the filters, sort and page of the URL.
+    case "devices":
     case "settings":
       return [];
     case "appSettings":

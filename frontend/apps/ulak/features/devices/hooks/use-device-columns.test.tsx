@@ -1,0 +1,117 @@
+import { afterAll, describe, expect, mock, test } from "bun:test";
+import type { ReactElement, ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { ColumnDef } from "@tanstack/react-table";
+import type { DeviceListItem, DeviceSortBy } from "../schemas";
+
+const actualIntl = { ...(await import("next-intl")) };
+const actualDateFormat = { ...(await import("@oba/shared/i18n/use-date-format")) };
+
+mock.module("next-intl", () => ({
+  ...actualIntl,
+  useTranslations: () => (key: string, values?: Record<string, string>) =>
+    values ? `${key}:${JSON.stringify(values)}` : key,
+}));
+mock.module("@oba/shared/i18n/use-date-format", () => ({
+  ...actualDateFormat,
+  useDateFormat: () => ({ formatDateTime: (value: string) => `at(${value})` }),
+}));
+
+afterAll(() => {
+  mock.module("next-intl", () => actualIntl);
+  mock.module("@oba/shared/i18n/use-date-format", () => actualDateFormat);
+});
+
+const { useDeviceColumns } = await import("./use-device-columns");
+
+const device: DeviceListItem = {
+  id: "dev-1",
+  serialNumber: "C02XG2JHJG5J",
+  name: "Design MacBook",
+  model: "Mac14,2",
+  osVersion: "15.2",
+  owner: { id: "user-1", firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" },
+  suggestedOwnerEmail: "ada@example.com",
+  status: "ENROLLED",
+  lastCheckInAt: "2026-12-20T09:15:00Z",
+};
+
+type Columns = ColumnDef<DeviceListItem, unknown>[];
+type CellFn = (context: { row: { original: DeviceListItem } }) => ReactNode;
+type HeaderFn = () => ReactElement<{ field: DeviceSortBy; sortBy: DeviceSortBy }>;
+
+function columnsFor(sortBy: DeviceSortBy = "serialNumber"): Columns {
+  let columns: Columns = [];
+  function Probe() {
+    columns = useDeviceColumns({ sortBy, sortDirection: "asc", onSort: () => undefined });
+    return null;
+  }
+  renderToStaticMarkup(<Probe />);
+  return columns;
+}
+
+function cell(id: string, row: DeviceListItem): string {
+  const column = columnsFor().find((candidate) => candidate.id === id);
+  const render = column?.cell as CellFn;
+  return renderToStaticMarkup(<>{render({ row: { original: row } })}</>);
+}
+
+describe("useDeviceColumns", () => {
+  test("shows serial, name, owner, model, macOS, status and last check-in in that order", () => {
+    expect(columnsFor().map((column) => column.id)).toEqual([
+      "serialNumber",
+      "name",
+      "owner",
+      "model",
+      "osVersion",
+      "status",
+      "lastCheckInAt",
+    ]);
+  });
+
+  test("every column but the owner sorts, and the sorted one is marked", () => {
+    const columns = columnsFor("model");
+    const sortable = columns.filter((column) => typeof column.header === "function");
+
+    expect(sortable.map((column) => column.id)).not.toContain("owner");
+    expect(sortable).toHaveLength(6);
+    const model = columns.find((column) => column.id === "model");
+    expect(renderToStaticMarkup((model?.header as HeaderFn)())).toContain('aria-pressed="true"');
+    const serial = columns.find((column) => column.id === "serialNumber");
+    expect(renderToStaticMarkup((serial?.header as HeaderFn)())).toContain('aria-pressed="false"');
+  });
+
+  test("an assigned owner shows the name and the email", () => {
+    const html = cell("owner", device);
+
+    expect(html).toContain("Ada Lovelace");
+    expect(html).toContain("ada@example.com");
+  });
+
+  test("without an owner the reported email is a suggestion, and without either it is unassigned", () => {
+    expect(cell("owner", { ...device, owner: null })).toContain(
+      "suggestedOwner:{&quot;email&quot;:&quot;ada@example.com&quot;}"
+    );
+    expect(cell("owner", { ...device, owner: null, suggestedOwnerEmail: null })).toContain(
+      "unassigned"
+    );
+  });
+
+  test("the status reads as its label", () => {
+    expect(cell("status", device)).toContain("statuses.ENROLLED");
+    expect(cell("status", { ...device, status: "PENDING" })).toContain("statuses.PENDING");
+  });
+
+  test("the last check-in is formatted for the viewer, and a Mac that never checked in says so", () => {
+    expect(cell("lastCheckInAt", device)).toContain("at(2026-12-20T09:15:00Z)");
+    expect(cell("lastCheckInAt", { ...device, lastCheckInAt: null })).toContain("neverCheckedIn");
+  });
+
+  test("a value the Mac has not reported yet reads as not reported", () => {
+    const fresh = { ...device, name: null, model: null, osVersion: null };
+
+    expect(cell("name", fresh)).toContain("notReported");
+    expect(cell("model", fresh)).toContain("notReported");
+    expect(cell("osVersion", fresh)).toContain("notReported");
+  });
+});
