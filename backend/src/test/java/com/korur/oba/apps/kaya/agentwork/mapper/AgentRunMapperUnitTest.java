@@ -724,6 +724,33 @@ class AgentRunMapperUnitTest {
         }
 
         @Test
+        @DisplayName("A person who decided two versions is read once and named on both")
+        void oneDeciderOfTwoVersions_isReadOnce() {
+            // Arrange: Ada sent the first version back and approved the second.
+            User decider = aUserNamed("Ada", "Lovelace");
+            PlanFeedbackResponse changes = aDecisionBy(decider, PlanFeedbackDecision.REQUEST_CHANGES, "Split it");
+            PlanFeedbackResponse approval = aDecisionBy(decider, PlanFeedbackDecision.APPROVE, null);
+            AgentPlanVersionView second = new AgentPlanVersionView(aPlanVersionRow(null), "# Plan v2", "b".repeat(64),
+                    PlanReviewState.APPROVED, approval, List.of(approval));
+            AgentPlanVersionView first = new AgentPlanVersionView(aPlanVersionRow(null), "# Plan v1", "a".repeat(64),
+                    null, changes, List.of(changes));
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(List.of(decider.getId())))
+                    .thenReturn(List.of(decider));
+
+            // Act: the ticket's agent work is mapped with both versions, newest first.
+            AgentWorkResponse work = agentRunMapper.toWorkResponse(aTicketOf(aQueuedBuildRun()), List.of(),
+                    List.of(second, first), null, aReaderOfEverySession(), false, List.of());
+
+            // Assert: both versions name Ada, who was read in one lookup of one person.
+            assertThat(work.plans()).hasSize(2);
+            assertThat(work.plans().get(0).decidedByFirstName()).isEqualTo("Ada");
+            assertThat(work.plans().get(0).decidedByLastName()).isEqualTo("Lovelace");
+            assertThat(work.plans().get(1).decidedByFirstName()).isEqualTo("Ada");
+            assertThat(work.plans().get(1).decidedByLastName()).isEqualTo("Lovelace");
+            verify(userQueryService).getUserEntitiesByIdsIncludingDeleted(List.of(decider.getId()));
+        }
+
+        @Test
         @DisplayName("A queued run held for no ticket and never fired names no ticket and no fire answer")
         void queuedRunHeldForNoTicket_namesNoTicketAndNoFireAnswer() {
             // Arrange: the ticket's only run is queued, was never fired and waits for no ticket.

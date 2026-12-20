@@ -33,6 +33,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
+import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
@@ -106,7 +107,7 @@ class PlanServiceImplUnitTest {
                 new PlanValidator(planVersionRepository, loggingService), mock(AgentReviewValidator.class),
                 new PlanMapper(mock(RepositoryQueryService.class), mock(PackQueryService.class), kayaUserQueryService,
                         mock(AgentTicketReader.class), mock(AgentChatInputQueryService.class),
-                        mock(SessionQueryService.class)),
+                        mock(SessionQueryService.class), new DeliveryProposalProperties("https://kaya.example.com")),
                 loggingService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -190,8 +191,6 @@ class PlanServiceImplUnitTest {
             Session session = aSessionOfTheMachineUser();
             Plan plan = aLockedPlanWrittenBy(machineUserId, session, PlanReviewState.OPEN);
             aStoredVersion(plan, 2);
-            // The plan's page is known to the plan query service.
-            when(planQueryService.getPlanPageUrl(plan.getId())).thenReturn(PLAN_PAGE_URL + plan.getId());
 
             // Act: the user approves version 2 in the terminal.
             PlanVerdictResponse verdict = planService.approveFromSession(machine, plan.getId(),

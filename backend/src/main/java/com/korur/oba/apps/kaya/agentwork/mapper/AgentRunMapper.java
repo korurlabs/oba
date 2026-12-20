@@ -333,9 +333,21 @@ public class AgentRunMapper {
     }
 
     /**
-     * Maps a stored plan version to the answer of its submit.
+     * Purpose:
+     * Maps a plan version an agent just submitted to the answer of its submit: the version, its plan, its number,
+     * the digest of its content and where the plan's review stands.
      *
-     * @param plan the plan version
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunServiceImpl} once the plan run's
+     * version is stored, inside its transaction. The version view carries everything shown, so nothing is read
+     * here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param plan the stored plan version with its content digest and review state
+     * @return the answer of the submit
      */
     public AgentPlanVersionResponse toPlanVersionResponse(AgentPlanVersionView plan) {
         return AgentPlanVersionResponse.builder()
@@ -348,10 +360,22 @@ public class AgentRunMapper {
     }
 
     /**
-     * Maps the review GitHub stored for the reviewer agent to the answer of its post.
+     * Purpose:
+     * Maps the review GitHub stored for the reviewer agent to the answer of its post: the review's id, state and
+     * link, and what became of GitHub's auto-merge after it.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentReviewServiceImpl} after the review is
+     * posted. The review is GitHub's answer to that post, and the auto-merge outcome exists only at that moment:
+     * it is what the service's request to GitHub just did, and nothing stores it to read back.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param review    the review as {@link com.korur.oba.connect.github.client.GithubReviewerClient} returned it
      * @param autoMerge what became of GitHub's auto-merge after the review
+     * @return the answer of the post
      */
     public AgentReviewResponse toReviewResponse(GithubReviewPayload review, AgentReviewAutoMerge autoMerge) {
         return AgentReviewResponse.builder()
@@ -365,9 +389,21 @@ public class AgentRunMapper {
     // -------------Brief parts-----------//
 
     /**
-     * Maps a plan version as a brief serves it.
+     * Purpose:
+     * Maps a plan version as a run's brief serves it: its number, repository, content and digest, the paths it
+     * may change, where its review stands and the feedback people gave on it.
      *
-     * @param plan the plan version
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunQueryServiceImpl#getBrief} for the
+     * approved plan a build or fix run follows, and by {@link #toPlanVersionRefs} for a plan run. The version view
+     * carries everything served, so nothing is read here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param plan the plan version with its content and feedback
+     * @return the version as the brief serves it
      */
     public AgentPlanVersionRef toPlanVersionRef(AgentPlanVersionView plan) {
         // The paths the plan may change, in their stored order
@@ -385,9 +421,20 @@ public class AgentRunMapper {
     }
 
     /**
-     * Maps plan versions as a brief serves them, in the given order.
+     * Purpose:
+     * Maps the earlier plan versions of a ticket as a plan run's brief serves them, in the given order.
      *
-     * @param plans the plan versions
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunQueryServiceImpl#getBrief}, so a
+     * plan run that plans again answers every earlier version and all feedback given on it. Each version view
+     * carries everything served, so nothing is read here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param plans the ticket's plan versions
+     * @return each version as the brief serves it, in the same order
      */
     public List<AgentPlanVersionRef> toPlanVersionRefs(List<AgentPlanVersionView> plans) {
         // Each version as a brief serves it, in the given order
@@ -395,9 +442,19 @@ public class AgentRunMapper {
     }
 
     /**
-     * Maps what a person asked of the agent about a ticket, as a plan run's brief and the ticket's plan serve it.
+     * Purpose:
+     * Maps what a person asked of the agent about a ticket to the author's name, the text and when it was given.
      *
+     * Bigger picture:
+     * Used by {@link #toChatInputRefs} for a plan run's brief and the ticket's plan page. The input keeps the
+     * author's name as it was when the person wrote it, so nothing is read here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param input the kept chat input
+     * @return the input as the brief and the plan page serve it
      */
     public AgentChatInputRef toChatInputRef(AgentChatInput input) {
         return AgentChatInputRef.builder()
@@ -408,9 +465,20 @@ public class AgentRunMapper {
     }
 
     /**
-     * Maps chat inputs as a brief serves them, in the given order.
+     * Purpose:
+     * Maps what people asked of the agent about a ticket, in the given order.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentChatInputQueryServiceImpl} with the
+     * newest inputs, oldest first, which a plan run's brief and the ticket's plan page serve. Each input carries
+     * everything served, so nothing is read here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param inputs the kept chat inputs
+     * @return each input as served, in the same order
      */
     public List<AgentChatInputRef> toChatInputRefs(List<AgentChatInput> inputs) {
         // Each chat input as a brief serves it, in the given order
@@ -418,10 +486,23 @@ public class AgentRunMapper {
     }
 
     /**
-     * Maps the ticket with the title and description the run serves, never the ticket's current text.
+     * Purpose:
+     * Maps the ticket of a run as its brief serves it, with the title and description the run serves, never the
+     * ticket's current text.
      *
-     * @param ticket the run's ticket
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunQueryServiceImpl#getBrief}. The
+     * ticket is the live one that service read and checked is still open, the check that decides whether the agent
+     * gets a brief at all. The run is a row of the agent work's own run table that service read, and it keeps the
+     * text it served when it started, so the brief stays the text the run was started on.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param ticket the run's ticket, checked open
      * @param run    the started run, which holds the served text
+     * @return the ticket as the brief serves it
      */
     public AgentTicketRef toTicketRef(AgentTicketView ticket, AgentRun run) {
         // The title and description come from the run, which keeps the text it served when it started
@@ -435,11 +516,20 @@ public class AgentRunMapper {
     }
 
     /**
-     * The name a run's comments show for a user: first and last name, or the one that is set. An agent
-     * keeps its name as its first name. The name reaches comments on public GitHub repositories, so it is
-     * never an email address: a user without a name, or with an email address as a name part, shows a
-     * generic label, because a user has no public handle to show instead.
+     * Purpose:
+     * Builds the name a run's comments show for a user: first and last name, or the one that is set. An agent keeps
+     * its name as its first name.
      *
+     * Bigger picture:
+     * The name reaches comments on public GitHub repositories, so it is never an email address: a user without a
+     * name, or with an email address as a name part, shows a generic label, because a user has no public handle to
+     * show instead. A run's brief names its agent and the agent's owner with it, and what people ask of an agent
+     * keeps its author by this name.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param user the agent or its owner
      * @return the display name, never an email address
      */
@@ -457,8 +547,17 @@ public class AgentRunMapper {
     }
 
     /**
-     * Maps an agent to the pick a person makes, with the name its runs show.
+     * Purpose:
+     * Maps an agent to the pick a person makes when starting a run, with the name its runs show.
      *
+     * Bigger picture:
+     * Used for the agents the reader may start on a ticket's agent work page, so a person finds an agent by the
+     * same name its runs' comments show. The agent carries everything shown, so nothing is read here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param agent the agent user
      * @return the agent's ID and display name
      */

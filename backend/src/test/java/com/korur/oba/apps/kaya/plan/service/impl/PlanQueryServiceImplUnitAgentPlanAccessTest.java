@@ -60,7 +60,6 @@ import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.entity.Organization;
@@ -98,8 +97,6 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
     private DeliveryProposalProperties deliveryProposalProperties;
     @Mock
     private PlanMapper planMapper;
-    @Mock
-    private AgentTicketReader agentTicketReader;
 
     private PlanQueryServiceImpl planQueryService;
     private Organization organization;
@@ -111,7 +108,7 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
                 sessionQueryService, kayaUserQueryService, repositoryQueryService,
                 organizationAccessQueryService, userAccessHelper, deliveryProposalProperties, planMapper,
-                new LoggingService(), new SortResolver(new LoggingService()), agentTicketReader,
+                new LoggingService(), new SortResolver(new LoggingService()),
                 new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class));
         organization = IdentityMocks.organization(OrganizationStatus.ACTIVE);
         reader = IdentityMocks.user("ada@example.com");
@@ -207,9 +204,8 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
             Page<PlanListResponse> page = planQueryService.listPlans(reader, organization.getId(),
                     new PlanQueryRequest());
 
-            // Assert: one mapper call for the page, no ticket lookup in the service, the page's position and total.
+            // Assert: one mapper call for the page, the page's position and total.
             verify(planMapper).toListResponses(List.of(agentPlan, specPlan));
-            verifyNoInteractions(agentTicketReader);
             assertEquals(secondPage, page.getPageable());
             assertEquals(5, page.getTotalElements());
         }
@@ -380,9 +376,9 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
         void agentPlanReaderAllowed_returnsTheDiff() {
             Plan plan = givenPlan(PlanKind.AGENT);
             givenAgentsOfPlan(plan);
-            givenVersion(plan, 1);
+            PlanVersion firstVersion = givenVersion(plan, 1);
             PlanVersionDiffResponse expected = new PlanVersionDiffResponse(1, "");
-            when(planMapper.toVersionDiffResponse(1, "")).thenReturn(expected);
+            when(planMapper.toFirstVersionDiffResponse(firstVersion)).thenReturn(expected);
 
             PlanVersionDiffResponse diff = planQueryService.getDiff(reader, organization.getId(), plan.getId(), 1);
 

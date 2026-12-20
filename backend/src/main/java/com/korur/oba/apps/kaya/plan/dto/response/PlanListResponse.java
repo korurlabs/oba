@@ -16,7 +16,12 @@ import com.korur.oba.apps.kaya.plan.enums.PlanKind;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 
 /**
- * One row of the plans list. A row of an agent plan also names its ticket by key and board, read through
+ * Purpose:
+ * One row of the plans list: the plan with its repository, pack and user by name, and for an agent plan the key
+ * and board of its ticket.
+ *
+ * Bigger picture:
+ * Built by {@link com.korur.oba.apps.kaya.plan.mapper.PlanMapper#toListResponses}, which reads the tickets through
  * {@link com.korur.oba.shrine.agent.service.AgentTicketReader} for the whole page at once, so the list can link
  * the plan to its ticket and its ticket's runs without a request per row.
  *

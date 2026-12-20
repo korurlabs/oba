@@ -34,6 +34,7 @@ import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
@@ -113,7 +114,8 @@ class PlanServiceImplUnitReviewerAgentTest {
                 new PlanValidator(planVersionRepository, loggingService), agentReviewValidator,
                 new PlanMapper(mock(RepositoryQueryService.class), mock(PackQueryService.class),
                         mock(KayaUserQueryService.class), mock(AgentTicketReader.class),
-                        mock(AgentChatInputQueryService.class), mock(SessionQueryService.class)),
+                        mock(AgentChatInputQueryService.class), mock(SessionQueryService.class),
+                        new DeliveryProposalProperties("https://kaya.example.com")),
                 loggingService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

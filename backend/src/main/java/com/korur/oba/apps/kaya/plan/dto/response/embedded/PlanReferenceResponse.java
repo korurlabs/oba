@@ -23,8 +23,15 @@ public record PlanReferenceResponse(
         String name,
 
         /**
+         * Purpose:
          * Whether a referenced user is a person or an agent, as a {@link UserKind}; null when the reference
-         * names a repository or a pack, or an id with no user. A user who left keeps the kind.
+         * names a repository or a pack, or an id with no user.
+         *
+         * Bigger picture:
+         * The plans list, its filters and a plan's page mark the agents among the users and reviewers they name,
+         * so a reader tells an agent's plan or feedback from a person's. The plan mapper reads the kind through
+         * {@link com.korur.oba.apps.kaya.identity.service.KayaUserQueryService#getKinds}, deleted users included,
+         * so a user who left keeps the kind.
          *
          * @docType STANDARD
          * @author Kadir Kara

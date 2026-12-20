@@ -26,7 +26,6 @@ import java.util.stream.Collectors;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
@@ -61,6 +60,7 @@ import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 import com.korur.oba.apps.kaya.plan.enums.PlanKind;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
+import com.korur.oba.apps.kaya.plan.helper.PlanPageUrlHelper;
 import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
@@ -75,9 +75,6 @@ import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
-import com.korur.oba.apps.kaya.version.helper.UnifiedDiff;
-import com.korur.oba.shrine.agent.dto.AgentTicketView;
-import com.korur.oba.shrine.agent.service.AgentTicketReader;
 
 @Service
 @RequiredArgsConstructor
@@ -98,8 +95,6 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     private final PlanMapper planMapper;
     private final LoggingService loggingService;
     private final SortResolver sortResolver;
-    // Names the ticket of an agent plan, which lives in the ticket app.
-    private final AgentTicketReader agentTicketReader;
     private final PlanValidator planValidator;
     // Lets only the configured reviewer agent read an agent's plan for its verdict.
     private final AgentReviewValidator agentReviewValidator;
@@ -167,20 +162,6 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         return sessionQueryService.getReadableEntityBySessionId(user, organizationId, sessionId).getId();
     }
 
-    /**
-     * Finds the ticket of an agent plan through {@link AgentTicketReader#findAllByIds}, the read that still
-     * names a ticket deleted since.
-     *
-     * @return the ticket; null for a plan of another kind, which has no ticket, and when the ticket row was removed
-     */
-    private AgentTicketView findAgentPlanTicket(UUID organizationId, Plan plan) {
-        // Only an agent plan has a ticket; the other kinds name none.
-        if (plan.getTicketId() == null) {
-            return null;
-        }
-        return agentTicketReader.findAllByIds(organizationId, List.of(plan.getTicketId())).get(plan.getTicketId());
-    }
-
     @Override
     public PlanVersionContentResponse getVersion(User user, UUID organizationId, UUID planId, int number) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.READING_VERSION, number, planId, organizationId);
@@ -194,12 +175,11 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         Plan plan = getReadableEntity(user, organizationId, planId);
         PlanVersion version = getVersionEntity(plan, number);
         if (version.getNumber() == 1) {
-            return planMapper.toVersionDiffResponse(version.getNumber(), "");
+            return planMapper.toFirstVersionDiffResponse(version);
         }
         PlanVersion previous = getVersionEntity(plan, version.getNumber() - 1);
-        String path = plan.getKind() == PlanKind.SPEC ? plan.getPath() : PlanConstant.SESSION_PLAN_DIFF_PATH;
-        return planMapper.toVersionDiffResponse(version.getNumber(),
-                UnifiedDiff.diff(path, previous.getContent(), version.getContent()));
+        // The change from the version before, which the mapper works out for the plan's kind.
+        return planMapper.toVersionDiffResponse(plan, version, previous);
     }
 
     @Override
@@ -223,16 +203,9 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         agentReviewValidator.ensureRepositoryListed(repository);
         // The version the review fire named, which must be a version of this plan.
         PlanVersion version = planValidator.ensureVersionOfThePlan(reviewer.getId(), plan, versionId);
-        // The plan is judged against the ticket it was written for; a ticket removed since names none.
-        AgentTicketView ticket = findAgentPlanTicket(organizationId, plan);
-        // Show the version with whether it still takes a verdict.
-        return planMapper.toAgentPlanReviewResponse(plan, version, isLatestVersion(plan, version), ticket,
-                repository);
-    }
-
-    /** Whether the version is the plan's latest, the only version a verdict is given on. */
-    private static boolean isLatestVersion(Plan plan, PlanVersion version) {
-        return version.getNumber() == plan.getLatestVersionNumber();
+        // Show the version with the ticket it was written for and whether it still takes a verdict, both read by
+        // the mapper.
+        return planMapper.toAgentPlanReviewResponse(plan, version, repository);
     }
 
     /**
@@ -280,7 +253,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
 
     @Override
     public String getPlanPageUrl(UUID planId) {
-        return webOrigin() + PlanConstant.PLAN_PAGE_PATH + planId;
+        return PlanPageUrlHelper.buildPlanPageUrl(deliveryProposalProperties.webUrl(), planId);
     }
 
     @Override
@@ -333,7 +306,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
                             && wanted.contains(session.getSessionId());
                 })
                 .toList();
-        return pendingOf(principal, matching, sessions);
+        return pendingOf(principal, matching);
     }
 
     @Override
@@ -390,7 +363,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         List<PlanVerdictResponse> verdictList = new ArrayList<>();
         // Describe every plan in the same order.
         for (Plan plan : plansTheSessionShows) {
-            verdictList.add(planMapper.toVerdictResponse(plan, getPlanPageUrl(plan.getId())));
+            verdictList.add(planMapper.toVerdictResponse(plan));
         }
         return verdictList;
     }
@@ -425,7 +398,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
                             && branch.equals(session.getBranch());
                 })
                 .toList();
-        return pendingOf(principal, matching, sessions);
+        return pendingOf(principal, matching);
     }
 
     /**
@@ -514,8 +487,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
      * is no longer a live user is left out too, since nothing then shows that a person wrote it. Such
      * rows stay pending and are never delivered.
      */
-    private List<PlanFeedbackDeliveryResponse> pendingOf(MachinePrincipal principal, List<Plan> plans,
-            Map<UUID, Session> sessions) {
+    private List<PlanFeedbackDeliveryResponse> pendingOf(MachinePrincipal principal, List<Plan> plans) {
         if (plans.isEmpty()) {
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.PENDING_RESOLVED, 0,
                     principal.userId(), principal.organizationId());
@@ -531,28 +503,18 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         }
         List<PlanFeedback> feedback = planFeedbackRepository.findByPlanIdInAndReviewerIdInAndDeliveredAtIsNullOrderByCreatedAtAscIdAsc(
                 plansById.keySet(), reviewers.keySet(), Limit.of(PlanConstant.DELIVERY_ITEMS_MAX));
-        Map<UUID, Integer> numberByVersion = planVersionRepository.findAllById(
-                        feedback.stream().map(PlanFeedback::getVersionId).collect(Collectors.toSet())).stream()
-                .collect(Collectors.toMap(PlanVersion::getId, PlanVersion::getNumber));
-        String origin = webOrigin();
-        List<PlanFeedbackDeliveryResponse> responses = feedback.stream()
-                .map(item -> {
-                    Plan plan = plansById.get(item.getPlanId());
-                    return planMapper.toDeliveryResponse(item, plan, origin + PlanConstant.PLAN_PAGE_PATH + plan.getId(),
-                            numberByVersion.get(item.getVersionId()), sessions.get(plan.getLatestSessionId()).getSessionId(),
-                            UserDisplayNameHelper.displayNameOf(reviewers.get(item.getReviewerId())));
-                })
-                .toList();
+        Set<UUID> feedbackVersionIds = new HashSet<>();
+        // The versions the feedback was given on, each read once.
+        for (PlanFeedback item : feedback) {
+            feedbackVersionIds.add(item.getVersionId());
+        }
+        List<PlanVersion> versions = planVersionRepository.findAllById(feedbackVersionIds);
+        // Each item with its plan's page, its version numbers, the receiving session and the reviewer's name, which
+        // the mapper reads for the whole delivery.
+        List<PlanFeedbackDeliveryResponse> responses = planMapper.toDeliveryResponses(feedback, plans, versions);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.PENDING_RESOLVED, responses.size(),
                 principal.userId(), principal.organizationId());
         return responses;
     }
 
-    /** The web app's origin without a trailing slash, so the plan page path joins it once. */
-    private String webOrigin() {
-        String webUrl = deliveryProposalProperties.webUrl();
-        return webUrl.endsWith(PlanConstant.URL_PATH_SEPARATOR)
-                ? webUrl.substring(0, webUrl.length() - PlanConstant.URL_PATH_SEPARATOR.length())
-                : webUrl;
-    }
 }

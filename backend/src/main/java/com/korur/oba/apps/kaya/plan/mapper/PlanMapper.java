@@ -20,10 +20,12 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
+import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
+import com.korur.oba.apps.kaya.plan.constant.PlanConstant;
 import com.korur.oba.apps.kaya.plan.dto.request.AgentPlanReviewDecisionRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.AgentPlanReviewDecisionResponse;
@@ -47,13 +49,16 @@ import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 import com.korur.oba.apps.kaya.plan.enums.AgentPlanReviewDecision;
 import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
+import com.korur.oba.apps.kaya.plan.enums.PlanKind;
 import com.korur.oba.apps.kaya.plan.helper.PlanHandoffHelper;
+import com.korur.oba.apps.kaya.plan.helper.PlanPageUrlHelper;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
+import com.korur.oba.apps.kaya.version.helper.UnifiedDiff;
 import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
@@ -70,10 +75,12 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * {@link RepositoryQueryService}, packs through {@link PackQueryService}, users and reviewers with whether each
  * is a person or an agent through {@link KayaUserQueryService}, an agent plan's ticket through
  * {@link AgentTicketReader}, what people asked of its agent through {@link AgentChatInputQueryService}, and the
- * plan's sessions and feature handoffs through {@link SessionQueryService}, once per page or plan. Only the
- * plan's own versions and feedback come from the caller: the plan query service that reads them uses this
- * mapper, so this mapper cannot read them back through it. Which sessions the reader may read and whether the
- * reader may approve are access decisions that service makes and passes in.
+ * plan's sessions and feature handoffs through {@link SessionQueryService}, once per page or plan. It builds the
+ * link to a plan's page with {@link PlanPageUrlHelper} from {@link DeliveryProposalProperties}. Only the plan's
+ * own rows come from the caller: the plans, versions and feedback the plan services read from the plan's
+ * repositories, since the plan query service that reads them uses this mapper, so this mapper cannot read them
+ * back through it. Which sessions the reader may read and whether the reader may approve are access decisions
+ * that service makes and passes in.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -98,6 +105,8 @@ public class PlanMapper {
     private final AgentChatInputQueryService agentChatInputQueryService;
     // Reads the plan's sessions and the handoffs of its feature, as far as the reader may read them.
     private final SessionQueryService sessionQueryService;
+    // The web app's origin, under which every plan has its page.
+    private final DeliveryProposalProperties deliveryProposalProperties;
 
     /**
      * Purpose:
@@ -228,6 +237,22 @@ public class PlanMapper {
                 .build();
     }
 
+    /**
+     * Purpose:
+     * Maps one version of a plan to its number and full content, as the plan page shows it when a reader opens
+     * that version.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.plan.service.impl.PlanQueryServiceImpl#getVersion} after it found
+     * the plan readable. The version carries everything shown, so nothing is read here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param version the version the reader opened
+     * @return the version's number and content
+     */
     public PlanVersionContentResponse toVersionContentResponse(PlanVersion version) {
         return PlanVersionContentResponse.builder()
                 .number(version.getNumber())
@@ -235,9 +260,59 @@ public class PlanMapper {
                 .build();
     }
 
-    public PlanVersionDiffResponse toVersionDiffResponse(int number, String diff) {
+    /**
+     * Purpose:
+     * Maps the first version of a plan to its diff, which is empty: no version came before it.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.plan.service.impl.PlanQueryServiceImpl#getDiff} after it found the
+     * plan readable and read the version. The plan page shows the first version's content instead of a change.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param version the plan's first version
+     * @return the version's number with an empty diff
+     */
+    public PlanVersionDiffResponse toFirstVersionDiffResponse(PlanVersion version) {
+        // The first version has no version before it, so it changes nothing yet
         return PlanVersionDiffResponse.builder()
-                .number(number)
+                .number(version.getNumber())
+                .diff(PlanConstant.FIRST_VERSION_DIFF)
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps a version of a plan to the unified diff against the version before it, so the plan page shows what
+     * changed between the two.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.plan.service.impl.PlanQueryServiceImpl#getDiff} after it found the
+     * plan readable. Both versions are rows of the plan's own version repository, which that service reads and
+     * which this mapper cannot read back through it, since that service uses this mapper. The diff is worked out
+     * here with {@link UnifiedDiff}.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param plan            the plan, whose kind decides the path the diff names
+     * @param version         the version whose change is shown, any but the first
+     * @param previousVersion the version just before it
+     * @return the version's number with its diff; an empty diff when the two contents are equal
+     */
+    public PlanVersionDiffResponse toVersionDiffResponse(Plan plan, PlanVersion version,
+            PlanVersion previousVersion) {
+        // A spec's diff names the spec's file; a session or agent plan has no file and names the session plan file
+        String path = selectDiffPath(plan);
+
+        // The lines that changed from the version before to this one
+        String diff = UnifiedDiff.diff(path, previousVersion.getContent(), version.getContent());
+
+        return PlanVersionDiffResponse.builder()
+                .number(version.getNumber())
                 .diff(diff)
                 .build();
     }
@@ -321,6 +396,27 @@ public class PlanMapper {
         return buildFeedbackRows(feedback, versionNumbers, reviewerNames, reviewerKinds, true);
     }
 
+    /**
+     * Purpose:
+     * Maps the feedback a reviewer gives on a version of a plan to the feedback row to store, with everything the
+     * request carried.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.plan.service.impl.PlanServiceImpl} when a person gives feedback and
+     * when the reviewer agent gives its verdict, inside the transaction that stores it. The plan and the version
+     * are rows of the plan's own repositories that service read and checked the request against, and the reviewer
+     * is the caller it acts for, so their ids come from it. Nothing is read here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param planId     the plan the feedback is about
+     * @param versionId  the version the feedback is given on
+     * @param reviewerId the person or agent giving the feedback
+     * @param request    what the reviewer wrote
+     * @return the feedback to store, not yet delivered
+     */
     public PlanFeedback toFeedbackEntity(UUID planId, UUID versionId, UUID reviewerId, PlanFeedbackRequest request) {
         return PlanFeedback.builder()
                 .planId(planId)
@@ -376,30 +472,67 @@ public class PlanMapper {
     }
 
     /**
-     * The feedback as the CLI injects it into a session. The plan gives the kind, path and latest
-     * version; the feedback gives everything the reviewer wrote.
+     * Purpose:
+     * Maps the undelivered feedback a session's CLI asked for to what the CLI hands the session: per item the
+     * plan's kind, path, page and latest version, the version the feedback was given on, the session that receives
+     * it, the reviewer by name and everything the reviewer wrote.
+     *
+     * Bigger picture:
+     * Called inside the read-only transaction of
+     * {@link com.korur.oba.apps.kaya.plan.service.impl.PlanQueryServiceImpl#getPendingFeedback}, which already
+     * picked the plans whose latest session receives the feedback and the feedback of people only. The plans,
+     * the feedback and its versions are rows of the plan's own repositories that service read, and this mapper
+     * cannot read them back through it, since that service uses this mapper. The receiving sessions and the
+     * reviewers are read here, one lookup each for the whole delivery, and each plan's page link is built here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param feedback the undelivered feedback, oldest first
+     * @param plans    the plans of one organization the feedback is about
+     * @param versions the versions the feedback was given on
+     * @return one delivery per feedback item, in the same order
      */
-    public PlanFeedbackDeliveryResponse toDeliveryResponse(PlanFeedback feedback, Plan plan, String planUrl,
-            int versionNumber, String sessionId, String reviewerName) {
-        return PlanFeedbackDeliveryResponse.builder()
-                .id(feedback.getId())
-                .planId(plan.getId())
-                .planUrl(planUrl)
-                .kind(plan.getKind())
-                .path(plan.getPath())
-                .versionNumber(versionNumber)
-                .latestVersionNumber(plan.getLatestVersionNumber())
-                .sessionId(sessionId)
-                .reviewerName(reviewerName)
-                .decision(feedback.getDecision())
-                .comment(feedback.getComment())
-                .lineStart(feedback.getLineStart())
-                .lineEnd(feedback.getLineEnd())
-                .quote(feedback.getQuote())
-                .createdAt(feedback.getCreatedAt())
-                .build();
+    public List<PlanFeedbackDeliveryResponse> toDeliveryResponses(List<PlanFeedback> feedback, List<Plan> plans,
+            List<PlanVersion> versions) {
+        // The organization of the plans; every plan of one delivery belongs to the machine's organization
+        UUID organizationId = selectOrganizationId(plans);
+
+        // The plans by id, so each item finds the plan it was given on
+        Map<UUID, Plan> plansById = selectPlansById(plans);
+
+        // The version number of each feedback item
+        Map<UUID, Integer> versionNumbers = selectVersionNumbers(versions);
+
+        // The latest session of each plan, the session the CLI hands its feedback to, read in one lookup
+        Map<UUID, Session> latestSessions = sessionQueryService.findEntitiesByIds(organizationId,
+                selectLatestSessionIds(plans));
+
+        // The reviewers, read in one lookup; only people's feedback is delivered, so each is a person
+        Map<UUID, User> reviewers = kayaUserQueryService.getHumanEntitiesByIds(selectReviewerIds(feedback));
+
+        // One delivery per item, in the order given, each with its plan's page and its reviewer by name
+        return buildDeliveryRows(feedback, plansById, versionNumbers, latestSessions, reviewers);
     }
 
+    /**
+     * Purpose:
+     * Maps how many feedback items a session's CLI acknowledged to the answer of its acknowledgement.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.plan.controller.PlanDeliveryController} once the acknowledgement is
+     * stored. The session id is the one the CLI sent and the count is how many items that acknowledgement marked
+     * delivered just now; neither is stored as one row to read, so both come from the caller.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param sessionId    the session that acknowledged the items
+     * @param acknowledged how many items were marked delivered
+     * @return the acknowledgement's answer
+     */
     public PlanFeedbackAckResponse toAckResponse(String sessionId, int acknowledged) {
         return PlanFeedbackAckResponse.builder()
                 .sessionId(sessionId)
@@ -407,8 +540,27 @@ public class PlanMapper {
                 .build();
     }
 
-    /** A plan a session wrote, as the session's CLI shows it while the session waits for the verdict. */
-    public PlanVerdictResponse toVerdictResponse(Plan plan, String planUrl) {
+    /**
+     * Purpose:
+     * Maps a plan a session wrote to what the session's CLI shows while the session waits for the verdict: the
+     * plan, its page, its latest version and its review state.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.plan.service.impl.PlanQueryServiceImpl#getSessionPlans} and by
+     * {@link com.korur.oba.apps.kaya.plan.service.impl.PlanServiceImpl} after the plan's user approved it in the
+     * session. The link to the plan's page is built here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param plan the plan the session wrote
+     * @return the plan as the session shows it
+     */
+    public PlanVerdictResponse toVerdictResponse(Plan plan) {
+        // The plan's page in the web app, where people review it
+        String planUrl = PlanPageUrlHelper.buildPlanPageUrl(deliveryProposalProperties.webUrl(), plan.getId());
+
         return PlanVerdictResponse.builder()
                 .planId(plan.getId())
                 .kind(plan.getKind())
@@ -419,8 +571,27 @@ public class PlanMapper {
     }
 
     /**
-     * The approval the plan's own user gave in the terminal of the session that wrote the plan. It counts
-     * as delivered to that session at once: the session gave it, so the CLI never hands it back.
+     * Purpose:
+     * Maps the approval the plan's own user gave in the terminal of the session that wrote the plan to the
+     * feedback row to store. It counts as delivered to that session at once: the session gave it, so the CLI
+     * never hands it back.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.plan.service.impl.PlanServiceImpl} inside the transaction that
+     * stores the approval. The plan and the approved version are rows of the plan's own repositories that service
+     * read and checked, the reviewer is the plan's user it acts for, and the delivery time and session exist only
+     * at that moment: the approval is given now, by that session. Nothing is read here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param planId             the plan approved
+     * @param versionId          the version approved
+     * @param reviewerId         the plan's user, who approved it
+     * @param deliveredAt        when the approval was given
+     * @param deliveredSessionId the session that gave it
+     * @return the approval to store, already delivered
      */
     public PlanFeedback toSessionApprovalEntity(UUID planId, UUID versionId, UUID reviewerId, Instant deliveredAt,
             String deliveredSessionId) {
@@ -435,12 +606,35 @@ public class PlanMapper {
     }
 
     /**
-     * A version of an {@link com.korur.oba.apps.kaya.plan.enums.PlanKind#AGENT} plan as the reviewer agent reads it,
-     * with the ticket it was written for and the repository it changes, which the caller resolves.
+     * Purpose:
+     * Maps a version of an {@link PlanKind#AGENT} plan to what the reviewer agent reads for its verdict: the
+     * version, whether it is the plan's latest, the ticket it was written for, the repository it changes and its
+     * content.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.plan.service.impl.PlanQueryServiceImpl#getAgentPlanReview}. The
+     * version is a row of the plan's own version repository that service read and checked against the plan. The
+     * repository name comes from that service too: it works the name out from the plan's repository before it reads
+     * the version, because
+     * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#ensureRepositoryListed} refuses a plan
+     * of a repository the reviewer agent does not review on that name, before anything of the version is read. The
+     * ticket is read here, deleted ones included, and whether the version is the latest is worked out here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param plan       the agent plan
+     * @param version    the version the review fire named
+     * @param repository the repository the plan changes, as "owner/name"
+     * @return the version as the reviewer agent reads it
      */
-    public AgentPlanReviewResponse toAgentPlanReviewResponse(Plan plan, PlanVersion version, boolean latest,
-            AgentTicketView ticket, String repository) {
-        // The ticket the plan was written for; a ticket removed since names none
+    public AgentPlanReviewResponse toAgentPlanReviewResponse(Plan plan, PlanVersion version, String repository) {
+        // Whether the version is the plan's latest, the only version a verdict is given on
+        boolean latest = isLatestVersion(plan, version);
+
+        // The ticket the plan was written for, deleted ones included; a ticket row removed since names none
+        AgentTicketView ticket = findTicket(plan);
         AgentPlanReviewTicketResponse reviewTicket = buildReviewTicket(ticket);
 
         return AgentPlanReviewResponse.builder()
@@ -454,6 +648,22 @@ public class PlanMapper {
                 .build();
     }
 
+    /**
+     * Purpose:
+     * Maps the ticket of an agent plan to the key, title and description the reviewer agent judges the plan
+     * against.
+     *
+     * Bigger picture:
+     * Part of {@link #toAgentPlanReviewResponse}, which reads the ticket. The ticket carries everything shown, so
+     * nothing is read here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param ticket the ticket the plan was written for
+     * @return the ticket as the reviewer agent reads it
+     */
     public AgentPlanReviewTicketResponse toAgentPlanReviewTicketResponse(AgentTicketView ticket) {
         return AgentPlanReviewTicketResponse.builder()
                 .key(ticket.key())
@@ -463,13 +673,27 @@ public class PlanMapper {
     }
 
     /**
-     * The reviewer agent's verdict as the feedback a person gives on a version, so the plan's own checks and
-     * storage apply to it unchanged. Each {@link AgentPlanReviewDecision} has the
-     * {@link com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision} of the same name. A blank comment becomes
-     * none, so an approval without words is stored like a person's and a request for changes without words is
-     * refused like a person's. The verdict speaks about the whole version, so it names no lines and quotes nothing.
+     * Purpose:
+     * Maps the reviewer agent's verdict to the feedback a person gives on a version, so the plan's own checks and
+     * storage apply to it unchanged. Each {@link AgentPlanReviewDecision} has the {@link PlanFeedbackDecision} of
+     * the same name. A blank comment becomes none, so an approval without words is stored like a person's and a
+     * request for changes without words is refused like a person's. The verdict speaks about the whole version,
+     * so it names no lines and quotes nothing.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.plan.service.impl.PlanServiceImpl} before it checks and stores the
+     * verdict. The version is the plan's latest, a row of the plan's own version repository that service read to
+     * check the verdict against, and the feedback names it by number.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param request the reviewer agent's verdict
+     * @param version the version the verdict is given on
+     * @return the verdict as a person's feedback on that version
      */
-    public PlanFeedbackRequest toFeedbackRequest(AgentPlanReviewDecisionRequest request, int versionNumber) {
+    public PlanFeedbackRequest toFeedbackRequest(AgentPlanReviewDecisionRequest request, PlanVersion version) {
         // The person's decision of the same name as the agent's verdict
         PlanFeedbackDecision decision = selectFeedbackDecision(request.decision());
 
@@ -477,7 +701,7 @@ public class PlanMapper {
         String comment = TextUtil.blankToNull(request.comment());
 
         return PlanFeedbackRequest.builder()
-                .versionNumber(versionNumber)
+                .versionNumber(version.getNumber())
                 .decision(decision)
                 .comment(comment)
                 .lineStart(null)
@@ -486,7 +710,24 @@ public class PlanMapper {
                 .build();
     }
 
-    /** The reviewer agent's verdict as stored: the feedback on the version, with the verdict the agent gave. */
+    /**
+     * Purpose:
+     * Maps the reviewer agent's stored verdict to the answer of its post: the plan, the version, the verdict the
+     * agent gave and the stored feedback.
+     *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.plan.service.impl.PlanServiceImpl} once the verdict is stored as
+     * feedback. The verdict is the one the agent's request carried, which exists only in that request: the stored
+     * feedback keeps it as the {@link PlanFeedbackDecision} of the same name. Nothing is read here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param feedback the stored feedback
+     * @param decision the verdict the agent gave
+     * @return the answer of the verdict's post
+     */
     public AgentPlanReviewDecisionResponse toAgentPlanReviewDecisionResponse(PlanFeedback feedback,
             AgentPlanReviewDecision decision) {
         return AgentPlanReviewDecisionResponse.builder()
@@ -832,6 +1073,71 @@ public class PlanMapper {
             return null;
         }
         return toAgentPlanReviewTicketResponse(ticket);
+    }
+
+    private boolean isLatestVersion(Plan plan, PlanVersion version) {
+        // The plan keeps the number of its latest version, the only version a verdict is given on
+        return version.getNumber() == plan.getLatestVersionNumber();
+    }
+
+    private String selectDiffPath(Plan plan) {
+        // A spec is a file in the repository, so its diff names that file
+        if (plan.getKind() == PlanKind.SPEC) {
+            return plan.getPath();
+        }
+        // A session or agent plan has no file of its own, so its diff names the session plan file
+        return PlanConstant.SESSION_PLAN_DIFF_PATH;
+    }
+
+    private Map<UUID, Plan> selectPlansById(List<Plan> plans) {
+        Map<UUID, Plan> plansById = new HashMap<>();
+        // Every plan by its id, so each feedback item finds the plan it is about
+        for (Plan plan : plans) {
+            plansById.put(plan.getId(), plan);
+        }
+        return plansById;
+    }
+
+    private Set<UUID> selectLatestSessionIds(List<Plan> plans) {
+        Set<UUID> latestSessionIds = new HashSet<>();
+        // The session that wrote each plan's latest version, which receives the plan's feedback; a plan whose
+        // latest session was deleted names none
+        for (Plan plan : plans) {
+            if (plan.getLatestSessionId() != null) {
+                latestSessionIds.add(plan.getLatestSessionId());
+            }
+        }
+        return latestSessionIds;
+    }
+
+    private List<PlanFeedbackDeliveryResponse> buildDeliveryRows(List<PlanFeedback> feedback,
+            Map<UUID, Plan> plansById, Map<UUID, Integer> versionNumbers, Map<UUID, Session> latestSessions,
+            Map<UUID, User> reviewers) {
+        List<PlanFeedbackDeliveryResponse> rows = new ArrayList<>();
+        // One delivery per feedback item, oldest first, as the CLI hands them to the session
+        for (PlanFeedback item : feedback) {
+            Plan plan = plansById.get(item.getPlanId());
+            // The session the item is handed to: the one that wrote the plan's latest version
+            Session latestSession = latestSessions.get(plan.getLatestSessionId());
+            rows.add(PlanFeedbackDeliveryResponse.builder()
+                    .id(item.getId())
+                    .planId(plan.getId())
+                    .planUrl(PlanPageUrlHelper.buildPlanPageUrl(deliveryProposalProperties.webUrl(), plan.getId()))
+                    .kind(plan.getKind())
+                    .path(plan.getPath())
+                    .versionNumber(versionNumbers.get(item.getVersionId()))
+                    .latestVersionNumber(plan.getLatestVersionNumber())
+                    .sessionId(latestSession.getSessionId())
+                    .reviewerName(UserDisplayNameHelper.displayNameOf(reviewers.get(item.getReviewerId())))
+                    .decision(item.getDecision())
+                    .comment(item.getComment())
+                    .lineStart(item.getLineStart())
+                    .lineEnd(item.getLineEnd())
+                    .quote(item.getQuote())
+                    .createdAt(item.getCreatedAt())
+                    .build());
+        }
+        return rows;
     }
 
     private PlanFeedbackDecision selectFeedbackDecision(AgentPlanReviewDecision decision) {
