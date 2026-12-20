@@ -10,6 +10,8 @@ public final class DeviceControllerLogConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
+    public static final String LIST_REQUEST = "Received request to list devices";
+    public static final String LIST_COMPLETED = "List devices request completed: count={}";
     public static final String OWNER_ASSIGN_REQUEST = "Received request to assign the owner of device {}";
     public static final String OWNER_ASSIGN_COMPLETED = "Assign the owner of device {} request completed";
 }

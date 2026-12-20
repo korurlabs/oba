@@ -14,6 +14,32 @@ public final class DeviceConstant {
     public static final String DEVICES_PATH = "/devices";
     public static final String OWNER_PATH = "/{deviceId}/owner";
 
+    // ── Entity fields the list filters and sorts by ─────────────────────────
+    public static final String FIELD_ID = "id";
+    public static final String FIELD_ORGANIZATION_ID = "organizationId";
+    public static final String FIELD_SERIAL_NUMBER = "serialNumber";
+    public static final String FIELD_NAME = "name";
+    public static final String FIELD_MODEL = "model";
+    public static final String FIELD_OS_VERSION = "osVersion";
+    public static final String FIELD_OWNER_USER_ID = "ownerUserId";
+    public static final String FIELD_STATUS = "status";
+    public static final String FIELD_LAST_CHECK_IN_AT = "lastCheckInAt";
+    public static final String FIELD_CREATED_AT = "createdAt";
+
+    // ── List search ─────────────────────────────────────────────────────────
+    public static final int SEARCH_MAX_LENGTH = 100;
+    public static final String SEARCH_BLANK_MESSAGE = "Search can not be empty; leave it out to list every device";
+    public static final String SEARCH_SIZE_MESSAGE = "Search can not be longer than 100 characters";
+    // The width of devices.os_version, so a longer filter can match nothing.
+    public static final int OS_VERSION_MAX_LENGTH = 32;
+    public static final String OS_VERSION_BLANK_MESSAGE = "macOS version can not be empty; leave it out to list "
+            + "every version";
+    public static final String OS_VERSION_SIZE_MESSAGE = "macOS version can not be longer than 32 characters";
+    public static final String LIKE_WILDCARD = "%";
+    public static final char LIKE_ESCAPE = '\\';
+    public static final String LIKE_SPECIAL_CHARACTERS_PATTERN = "([\\\\%_])";
+    public static final String LIKE_ESCAPED_REPLACEMENT = "\\\\$1";
+
     // ── Audit ───────────────────────────────────────────────────────────────
     public static final String AUDIT_ENTITY_TYPE = "Device";
     public static final String AUDIT_ACTION_OWNER_ASSIGNED = "DEVICE_OWNER_ASSIGNED";

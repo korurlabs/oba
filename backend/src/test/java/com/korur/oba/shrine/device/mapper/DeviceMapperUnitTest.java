@@ -10,10 +10,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,15 +24,18 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
+import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
- * Unit tests of {@link DeviceMapper}: the owner response and the audit values of an owner change.
+ * Unit tests of {@link DeviceMapper}: the list rows, the owner response and the audit values of an owner
+ * change.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -82,6 +87,121 @@ class DeviceMapperUnitTest {
     private Device anOwnedDevice() {
         return Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID()).serialNumber("C02TEST0001")
                 .ownerUserId(ownerUserId).suggestedOwnerEmail("reported@example.com").build();
+    }
+
+    /**
+     * Purpose:
+     * The rows of the device list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("toListResponses")
+    class ToListResponses {
+
+        /**
+         * Purpose:
+         * Every field of a row is filled from the device and its owner's user.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("Fills every field of a row from the device and its owner")
+        void ownedDevice_fillsEveryField() {
+            // Arrange
+            Instant lastCheckIn = Instant.parse("2026-12-20T09:15:00Z");
+            Device device = Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID())
+                    .serialNumber("C02TEST0001").name("Ayse's MacBook").model("Mac14,2").osVersion("15.2")
+                    .ownerUserId(ownerUserId).suggestedOwnerEmail("reported@example.com")
+                    .status(DeviceStatus.ENROLLED).lastCheckInAt(lastCheckIn).build();
+            User owner = User.builder().id(ownerUserId).email("owner@example.com")
+                    .profile(UserProfile.builder().firstName("Ayse").lastName("Yilmaz").build()).build();
+            when(userQueryService.getUserEntitiesByIds(List.of(ownerUserId))).thenReturn(List.of(owner));
+
+            // Act
+            List<DeviceListResponse> rows = mapper.toListResponses(List.of(device));
+
+            // Assert
+            assertThat(rows).hasSize(1);
+            DeviceListResponse row = rows.getFirst();
+            assertThat(row.id()).isEqualTo(device.getId());
+            assertThat(row.serialNumber()).isEqualTo("C02TEST0001");
+            assertThat(row.name()).isEqualTo("Ayse's MacBook");
+            assertThat(row.model()).isEqualTo("Mac14,2");
+            assertThat(row.osVersion()).isEqualTo("15.2");
+            assertThat(row.suggestedOwnerEmail()).isEqualTo("reported@example.com");
+            assertThat(row.status()).isEqualTo(DeviceStatus.ENROLLED);
+            assertThat(row.lastCheckInAt()).isEqualTo(lastCheckIn);
+            assertThat(row.owner().id()).isEqualTo(ownerUserId);
+            assertThat(row.owner().firstName()).isEqualTo("Ayse");
+            assertThat(row.owner().lastName()).isEqualTo("Yilmaz");
+            assertThat(row.owner().email()).isEqualTo("owner@example.com");
+        }
+
+        /**
+         * Purpose:
+         * The owners of a page are read in one lookup, each once, and the rows keep the page order.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("Reads the owners of a page in one lookup and keeps the page order")
+        void pageWithSharedOwner_readsOwnersOnce() {
+            // Arrange
+            UUID goneUserId = UUID.randomUUID();
+            Device first = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0001")
+                    .ownerUserId(ownerUserId).build();
+            Device unowned = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0002").build();
+            Device second = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0003")
+                    .ownerUserId(ownerUserId).build();
+            Device goneOwner = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0004")
+                    .ownerUserId(goneUserId).build();
+            User owner = User.builder().id(ownerUserId).email("owner@example.com").build();
+            when(userQueryService.getUserEntitiesByIds(List.of(ownerUserId, goneUserId))).thenReturn(List.of(owner));
+
+            // Act
+            List<DeviceListResponse> rows = mapper.toListResponses(List.of(first, unowned, second, goneOwner));
+
+            // Assert: one lookup for every owner on the page.
+            verify(userQueryService).getUserEntitiesByIds(List.of(ownerUserId, goneUserId));
+            // Assert: rows in page order, a shared owner on both, none on the unowned Mac, the id of a gone user.
+            assertThat(rows).extracting(DeviceListResponse::serialNumber)
+                    .containsExactly("C02TEST0001", "C02TEST0002", "C02TEST0003", "C02TEST0004");
+            assertThat(rows.get(0).owner().email()).isEqualTo("owner@example.com");
+            assertThat(rows.get(1).owner()).isNull();
+            assertThat(rows.get(2).owner().email()).isEqualTo("owner@example.com");
+            assertThat(rows.get(3).owner().id()).isEqualTo(goneUserId);
+            assertThat(rows.get(3).owner().email()).isNull();
+        }
+
+        /**
+         * Purpose:
+         * An empty page maps to no rows and looks no user up.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
+        @Test
+        @DisplayName("An empty page has no rows and looks no user up")
+        void emptyPage_hasNoRows() {
+            // Act
+            List<DeviceListResponse> rows = mapper.toListResponses(new ArrayList<>());
+
+            // Assert
+            assertThat(rows).isEmpty();
+            verifyNoInteractions(userQueryService);
+        }
     }
 
     /**
