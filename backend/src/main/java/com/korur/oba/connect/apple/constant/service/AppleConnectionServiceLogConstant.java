@@ -1,0 +1,20 @@
+package com.korur.oba.connect.apple.constant.service;
+
+/**
+ * Log message constants for the writes to Apple connections. They name ids and statuses, never a key,
+ * a certificate or a token.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class AppleConnectionServiceLogConstant {
+
+    private AppleConnectionServiceLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String CONNECTION_CREATING = "Creating Apple connection";
+    public static final String CONNECTION_CREATED = "Apple connection created: connectionId={}";
+    public static final String CONNECTION_DELETING = "Deleting Apple connection: connectionId={}";
+    public static final String CONNECTION_DELETED = "Apple connection deleted: connectionId={}";
+    public static final String CONNECTION_CREATE_RACE_LOST =
+            "Apple connection not created, a concurrent request created the organization's connection first";
+}

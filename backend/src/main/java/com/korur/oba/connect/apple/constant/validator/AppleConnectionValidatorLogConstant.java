@@ -11,4 +11,8 @@ public final class AppleConnectionValidatorLogConstant {
     }
 
     public static final String CONNECTION_NOT_FOUND = "Apple connection not found: connectionId={}";
+    public static final String CONNECTION_EXISTS =
+            "Apple connection not created, the organization already has one: connectionId={}";
+    public static final String CONNECTION_IN_USE =
+            "Apple connection not deleted, Macs of the organization are still enrolled: connectionId={}";
 }

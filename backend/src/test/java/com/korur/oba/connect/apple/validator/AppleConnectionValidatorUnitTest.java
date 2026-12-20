@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
@@ -21,12 +22,15 @@ import java.util.UUID;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 
 /**
  * Purpose:
- * Pins that another organization's Apple connection reads as missing.
+ * Pins the rules of an organization's Apple connection: another organization's connection reads as
+ * missing, an organization has one connection, and an enrolled Mac blocks the delete.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -44,13 +48,17 @@ class AppleConnectionValidatorUnitTest {
     private AppleConnectionRepository appleConnectionRepository;
 
     @Mock
+    private DeviceEnrollmentQueryService deviceEnrollmentQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     private AppleConnectionValidator validator;
 
     @BeforeEach
     void setUp() {
-        validator = new AppleConnectionValidator(appleConnectionRepository, loggingService);
+        validator = new AppleConnectionValidator(appleConnectionRepository, deviceEnrollmentQueryService,
+                loggingService);
     }
 
     private AppleConnection aConnection() {
@@ -88,6 +96,63 @@ class AppleConnectionValidatorUnitTest {
                     .isInstanceOf(NotFoundException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureNoConnectionYet")
+    class EnsureNoConnectionYet {
+
+        @Test
+        @DisplayName("An organization without a connection passes")
+        void noConnection_passes() {
+            // Arrange: the organization has no connection.
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensureNoConnectionYet(organizationId)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A second connection is refused with a conflict")
+        void existingConnection_isConflict() {
+            // Arrange: the organization already has its connection.
+            when(appleConnectionRepository.findByOrganizationId(organizationId))
+                    .thenReturn(Optional.of(aConnection()));
+
+            // Act and Assert: the check answers APL_STA_001.
+            assertThatThrownBy(() -> validator.ensureNoConnectionYet(organizationId))
+                    .isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.STA_APPLE_CONNECTION_EXISTS.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureNoEnrolledMac")
+    class EnsureNoEnrolledMac {
+
+        @Test
+        @DisplayName("A connection whose organization has no open enrollment may be deleted")
+        void noOpenEnrollment_passes() {
+            // Arrange: every enrollment of the organization has ended.
+            when(deviceEnrollmentQueryService.hasOpenEnrollment(organizationId)).thenReturn(false);
+
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensureNoEnrolledMac(aConnection())).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A connection whose organization still has an enrolled Mac is refused with a conflict")
+        void openEnrollment_isConflict() {
+            // Arrange: a Mac of the organization is still enrolled.
+            when(deviceEnrollmentQueryService.hasOpenEnrollment(organizationId)).thenReturn(true);
+
+            // Act and Assert: the check answers APL_STA_002.
+            assertThatThrownBy(() -> validator.ensureNoEnrolledMac(aConnection()))
+                    .isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.STA_APPLE_CONNECTION_IN_USE.getCode());
         }
     }
 }

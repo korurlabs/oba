@@ -1,0 +1,297 @@
+package com.korur.oba.connect.apple.service.impl;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+// 2. Third-party
+import org.hibernate.exception.ConstraintViolationException;
+
+// 3. Java SDK
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
+import com.korur.oba.connect.apple.entity.AppleConnection;
+import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
+import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
+import com.korur.oba.connect.apple.helper.AppleConnectionKeyGenerator;
+import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
+import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
+import com.korur.oba.connect.apple.validator.AppleConnectionValidator;
+import com.korur.oba.dojo.audit.dto.request.AuditLogRequest;
+import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
+import com.korur.oba.dojo.audit.service.AuditService;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.entity.Organization;
+import com.korur.oba.shrine.organization.service.OrganizationQueryService;
+
+/**
+ * Purpose:
+ * Pins the admin's create and delete of an organization's Apple connection: the keys are generated
+ * inside the create, a second connection and a connection with enrolled Macs are refused, and each
+ * write records exactly one audit row in its own transaction.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Writing an Apple connection")
+class AppleConnectionServiceImplUnitTest {
+
+    private static final String ORGANIZATION_NAME = "Korur B.V.";
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final UUID connectionId = UUID.randomUUID();
+
+    @Mock
+    private AppleConnectionRepository appleConnectionRepository;
+
+    @Mock
+    private AppleConnectionValidator appleConnectionValidator;
+
+    @Mock
+    private AppleConnectionKeyGenerator appleConnectionKeyGenerator;
+
+    @Mock
+    private OrganizationQueryService organizationQueryService;
+
+    @Mock
+    private AuditService auditService;
+
+    @Mock
+    private AuditLogMapper auditLogMapper;
+
+    @Mock
+    private LoggingService loggingService;
+
+    private User actor;
+    private AppleConnectionServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        actor = User.builder().build();
+        actor.setId(UUID.randomUUID());
+        service = new AppleConnectionServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
+                appleConnectionValidator, appleConnectionKeyGenerator, organizationQueryService, auditService,
+                auditLogMapper, loggingService);
+    }
+
+    // A stored connection of the organization, as create left it.
+    private AppleConnection aStoredConnection() {
+        return AppleConnection.builder()
+                .id(connectionId)
+                .organizationId(organizationId)
+                .deviceCaNotAfter(Instant.parse("2046-12-20T09:30:00Z"))
+                .profileSigningNotAfter(Instant.parse("2031-12-20T09:30:00Z"))
+                .filevaultEscrowNotAfter(Instant.parse("2046-12-20T09:30:00Z"))
+                .abmNotAfter(Instant.parse("2031-12-20T09:30:00Z"))
+                .build();
+    }
+
+    // A stand-in for the request the audit mapper builds.
+    private static AuditLogRequest anAuditRequest() {
+        return new AuditLogRequest(UUID.randomUUID(), UUID.randomUUID(), "ACTION", "AppleConnection",
+                UUID.randomUUID(), null, null);
+    }
+
+    @Nested
+    @DisplayName("createConnection")
+    class CreateConnection {
+
+        @Test
+        @DisplayName("A new connection is created PENDING with its keys, its creator and one audit row")
+        void noConnectionYet_createsPendingConnectionWithAudit() {
+            // Arrange: the organization has no connection; the store returns what it is given, with an id.
+            when(organizationQueryService.getOrganizationEntityById(organizationId))
+                    .thenReturn(Organization.builder().name(ORGANIZATION_NAME).build());
+            when(appleConnectionRepository.saveAndFlush(any(AppleConnection.class))).thenAnswer(invocation -> {
+                AppleConnection saved = invocation.getArgument(0);
+                saved.setId(connectionId);
+                return saved;
+            });
+            AuditLogRequest auditRequest = anAuditRequest();
+            when(auditLogMapper.toRequest(eq(organizationId), eq(actor.getId()), eq("APPLE_CONNECTION_CREATED"),
+                    eq("AppleConnection"), eq(connectionId), isNull(), anyMap())).thenReturn(auditRequest);
+
+            // Act: the admin creates the connection.
+            AppleConnectionResponse response = service.createConnection(actor, organizationId);
+
+            // Assert: the keys were generated for the organization's connection, under its name.
+            ArgumentCaptor<AppleConnection> generated = ArgumentCaptor.forClass(AppleConnection.class);
+            verify(appleConnectionKeyGenerator).generateKeys(generated.capture(), eq(ORGANIZATION_NAME));
+            assertThat(generated.getValue().getOrganizationId()).isEqualTo(organizationId);
+            assertThat(generated.getValue().getCreatedById()).isEqualTo(actor.getId());
+            // Assert: the response is the new PENDING connection.
+            assertThat(response.id()).isEqualTo(connectionId);
+            assertThat(response.status()).isEqualTo(AppleConnectionStatus.PENDING);
+            // Assert: one audit row in the create's transaction.
+            verify(auditService).logInCurrentTransaction(auditRequest);
+            verify(auditService, never()).log(any());
+        }
+
+        @Test
+        @DisplayName("The keys are generated after the one-connection check and before the row is written")
+        void keysGenerated_betweenCheckAndSave() {
+            // Arrange: the organization has no connection.
+            when(organizationQueryService.getOrganizationEntityById(organizationId))
+                    .thenReturn(Organization.builder().name(ORGANIZATION_NAME).build());
+            when(appleConnectionRepository.saveAndFlush(any(AppleConnection.class))).thenAnswer(invocation -> {
+                AppleConnection saved = invocation.getArgument(0);
+                saved.setId(connectionId);
+                return saved;
+            });
+
+            // Act: the admin creates the connection.
+            service.createConnection(actor, organizationId);
+
+            // Assert: check, generate, save, in that order.
+            InOrder order = inOrder(appleConnectionValidator, appleConnectionKeyGenerator, appleConnectionRepository);
+            order.verify(appleConnectionValidator).ensureNoConnectionYet(organizationId);
+            order.verify(appleConnectionKeyGenerator).generateKeys(any(AppleConnection.class), eq(ORGANIZATION_NAME));
+            order.verify(appleConnectionRepository).saveAndFlush(any(AppleConnection.class));
+        }
+
+        @Test
+        @DisplayName("A second connection is refused before any key is generated")
+        void existingConnection_isRefusedWithoutKeys() {
+            // Arrange: the organization already has its connection.
+            doThrow(new ConflictException(ExceptionDomainAppleError.STA_APPLE_CONNECTION_EXISTS))
+                    .when(appleConnectionValidator).ensureNoConnectionYet(organizationId);
+
+            // Act and Assert: the create answers APL_STA_001.
+            assertThatThrownBy(() -> service.createConnection(actor, organizationId))
+                    .isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.STA_APPLE_CONNECTION_EXISTS.getCode());
+            // Assert: no key, no row, no audit.
+            verifyNoInteractions(appleConnectionKeyGenerator, appleConnectionRepository, auditService);
+        }
+
+        @Test
+        @DisplayName("A concurrent create that won the race answers the same conflict and writes no audit row")
+        void lostRace_answersConflict() {
+            // Arrange: the unique constraint refuses the row a concurrent create already wrote.
+            when(organizationQueryService.getOrganizationEntityById(organizationId))
+                    .thenReturn(Organization.builder().name(ORGANIZATION_NAME).build());
+            ConstraintViolationException violation = new ConstraintViolationException("duplicate",
+                    new SQLException("duplicate"), "apple_connections_organization_id_uk");
+            when(appleConnectionRepository.saveAndFlush(any(AppleConnection.class)))
+                    .thenThrow(new DataIntegrityViolationException("duplicate", violation));
+
+            // Act and Assert: the create answers APL_STA_001.
+            assertThatThrownBy(() -> service.createConnection(actor, organizationId))
+                    .isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.STA_APPLE_CONNECTION_EXISTS.getCode());
+            // Assert: no audit row.
+            verifyNoInteractions(auditService);
+        }
+
+        @Test
+        @DisplayName("Another integrity failure goes up as it is")
+        void otherIntegrityFailure_isRethrown() {
+            // Arrange: the store refuses the row for another constraint.
+            when(organizationQueryService.getOrganizationEntityById(organizationId))
+                    .thenReturn(Organization.builder().name(ORGANIZATION_NAME).build());
+            ConstraintViolationException violation = new ConstraintViolationException("fk",
+                    new SQLException("fk"), "apple_connections_organization_id_fk");
+            DataIntegrityViolationException failure = new DataIntegrityViolationException("fk", violation);
+            when(appleConnectionRepository.saveAndFlush(any(AppleConnection.class))).thenThrow(failure);
+
+            // Act and Assert: the same exception goes up.
+            assertThatThrownBy(() -> service.createConnection(actor, organizationId)).isSameAs(failure);
+        }
+    }
+
+    @Nested
+    @DisplayName("deleteConnection")
+    class DeleteConnection {
+
+        @Test
+        @DisplayName("A connection without enrolled Macs is deleted with one audit row of what it held")
+        void noEnrolledMac_deletesWithAudit() {
+            // Arrange: the organization has the connection and no enrolled Mac.
+            AppleConnection connection = aStoredConnection();
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            AuditLogRequest auditRequest = anAuditRequest();
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Map<String, Object>> oldValues = ArgumentCaptor.forClass(Map.class);
+            when(auditLogMapper.toRequest(eq(organizationId), eq(actor.getId()), eq("APPLE_CONNECTION_DELETED"),
+                    eq("AppleConnection"), eq(connectionId), oldValues.capture(), isNull())).thenReturn(auditRequest);
+
+            // Act: the admin deletes the connection.
+            service.deleteConnection(actor, organizationId, connectionId);
+
+            // Assert: the row is deleted after the enrollment check.
+            InOrder order = inOrder(appleConnectionValidator, appleConnectionRepository);
+            order.verify(appleConnectionValidator).ensureNoEnrolledMac(connection);
+            order.verify(appleConnectionRepository).delete(connection);
+            // Assert: one audit row in the delete's transaction, naming what was deleted.
+            verify(auditService).logInCurrentTransaction(auditRequest);
+            assertThat(oldValues.getValue()).containsEntry("deviceCaNotAfter", "2046-12-20T09:30:00Z");
+        }
+
+        @Test
+        @DisplayName("A connection of another organization is refused as not found and nothing is deleted")
+        void connectionOfAnotherOrganization_isNotFound() {
+            // Arrange: the organization has no connection with the id.
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId))
+                    .thenThrow(new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND));
+
+            // Act and Assert: the delete answers APL_NOT_001.
+            assertThatThrownBy(() -> service.deleteConnection(actor, organizationId, connectionId))
+                    .isInstanceOf(NotFoundException.class);
+            // Assert: nothing deleted, no audit.
+            verifyNoInteractions(appleConnectionRepository, auditService);
+        }
+
+        @Test
+        @DisplayName("A connection with an enrolled Mac is refused and nothing is deleted or audited")
+        void enrolledMac_isRefused() {
+            // Arrange: a Mac of the organization is still enrolled.
+            AppleConnection connection = aStoredConnection();
+            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            doThrow(new ConflictException(ExceptionDomainAppleError.STA_APPLE_CONNECTION_IN_USE))
+                    .when(appleConnectionValidator).ensureNoEnrolledMac(connection);
+
+            // Act and Assert: the delete answers APL_STA_002.
+            assertThatThrownBy(() -> service.deleteConnection(actor, organizationId, connectionId))
+                    .isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.STA_APPLE_CONNECTION_IN_USE.getCode());
+            // Assert: nothing deleted, no audit.
+            verify(appleConnectionRepository, never()).delete(any(AppleConnection.class));
+            verifyNoInteractions(auditService);
+        }
+    }
+}

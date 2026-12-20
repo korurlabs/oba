@@ -28,6 +28,7 @@ import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.connect.apple.validator.AppleConnectionValidator;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 
 /**
  * Purpose:
@@ -51,6 +52,9 @@ class AppleConnectionQueryServiceImplUnitTest {
     private AppleConnectionRepository appleConnectionRepository;
 
     @Mock
+    private DeviceEnrollmentQueryService deviceEnrollmentQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     private AppleConnectionQueryServiceImpl service;
@@ -58,7 +62,7 @@ class AppleConnectionQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         AppleConnectionValidator validator = new AppleConnectionValidator(appleConnectionRepository,
-                loggingService);
+                deviceEnrollmentQueryService, loggingService);
         service = new AppleConnectionQueryServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
                 validator, loggingService);
     }

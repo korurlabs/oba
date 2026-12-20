@@ -5,14 +5,17 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,13 +32,16 @@ import com.korur.oba.connect.apple.constant.controller.AppleConnectionController
 import com.korur.oba.connect.apple.constant.controller.AppleConnectionControllerResponseConstant;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
+import com.korur.oba.connect.apple.service.AppleConnectionService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.annotation.GetUser;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.util.ResponseUtil;
+import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
@@ -61,6 +67,7 @@ public class AppleConnectionController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AppleConnectionController.class);
 
+    private final AppleConnectionService appleConnectionService;
     private final AppleConnectionQueryService appleConnectionQueryService;
     private final LoggingService loggingService;
 
@@ -119,6 +126,71 @@ public class AppleConnectionController {
                 AppleConnectionControllerLogConstant.CONNECTION_GET_COMPLETED, connectionId);
 
         return ResponseUtil.ok(AppleConnectionControllerResponseConstant.RESPONSE_CONNECTION_RETRIEVED, response);
+    }
+
+    /**
+     * Creates the organization's connection with its generated key pairs.
+     */
+    @PostMapping
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Create Apple connection", description = "Adds the organization's one connection, "
+            + "PENDING, and generates its device CA, profile signing, FileVault escrow and Apple Business key "
+            + "pairs; takes no body; organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "409", description = "The organization already has a connection "
+                    + "(APL_STA_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error, among them key pairs that "
+                    + "could not be generated (APL_INT_003)")
+    })
+    public ResponseEntity<CustomResponse<AppleConnectionResponse>> createConnection(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                AppleConnectionControllerLogConstant.CONNECTION_CREATE_REQUEST);
+
+        AppleConnectionResponse response = appleConnectionService.createConnection(user, organizationId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                AppleConnectionControllerLogConstant.CONNECTION_CREATE_COMPLETED, response.id());
+
+        return ResponseUtil.created(AppleConnectionControllerResponseConstant.RESPONSE_CONNECTION_CREATED, response);
+    }
+
+    /**
+     * Deletes the organization's connection with every key it holds.
+     */
+    @DeleteMapping(AppleConnectionConstant.CONNECTION_PATH)
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Delete Apple connection", description = "Removes the connection with its keys, "
+            + "refused while a Mac of the organization is enrolled; organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Connection not found or of another organization "
+                    + "(APL_NOT_001)"),
+            @ApiResponse(responseCode = "409", description = "An enrollment of the organization is PENDING, "
+                    + "AUTHENTICATED or ACTIVE (APL_STA_002)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<Void>> deleteConnection(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID connectionId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                AppleConnectionControllerLogConstant.CONNECTION_DELETE_REQUEST, connectionId);
+
+        appleConnectionService.deleteConnection(user, organizationId, connectionId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                AppleConnectionControllerLogConstant.CONNECTION_DELETE_COMPLETED, connectionId);
+
+        return ResponseUtil.ok(AppleConnectionControllerResponseConstant.RESPONSE_CONNECTION_DELETED);
     }
 
     /**
