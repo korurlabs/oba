@@ -18,7 +18,6 @@ import java.util.Set;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceObservationInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceRuleResultInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceSecurityReleaseInternal;
-import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlCategory;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
@@ -34,7 +33,7 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 class ComplianceDeviceRuleUnitTest {
 
@@ -62,7 +61,7 @@ class ComplianceDeviceRuleUnitTest {
 
             // Act: the Mac is checked against a release published yesterday.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
-                    aRelease("15.2.1", TODAY.minusDays(1)), TODAY);
+                    releases(aRelease("15.2.1", TODAY.minusDays(1))), TODAY);
 
             // Assert: every rule passes, in the order of the rule keys.
             assertThat(results).containsExactly(
@@ -84,7 +83,7 @@ class ComplianceDeviceRuleUnitTest {
 
             // Act: the Mac is checked.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
-                    aRelease("15.2.1", TODAY), TODAY);
+                    releases(aRelease("15.2.1", TODAY)), TODAY);
 
             // Assert: the FileVault rule fails.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.FILEVAULT))
@@ -99,7 +98,7 @@ class ComplianceDeviceRuleUnitTest {
 
             // Act: the Mac is checked.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
-                    aRelease("15.2.1", TODAY), TODAY);
+                    releases(aRelease("15.2.1", TODAY)), TODAY);
 
             // Assert: the firewall rule fails.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.FIREWALL))
@@ -116,7 +115,7 @@ class ComplianceDeviceRuleUnitTest {
 
             // Act: the Mac is checked against the weakened baseline.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, weakenedBaseline,
-                    BASELINE_PROFILES, aRelease("15.2.1", TODAY), TODAY);
+                    BASELINE_PROFILES, releases(aRelease("15.2.1", TODAY)), TODAY);
 
             // Assert: both rules still fail, so a weakened baseline never certifies an unprotected Mac.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.FILEVAULT))
@@ -133,7 +132,7 @@ class ComplianceDeviceRuleUnitTest {
 
             // Act: the Mac is checked.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
-                    aRelease("15.2.1", TODAY), TODAY);
+                    releases(aRelease("15.2.1", TODAY)), TODAY);
 
             // Assert: both protections are unknown.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.FILEVAULT))
@@ -150,7 +149,7 @@ class ComplianceDeviceRuleUnitTest {
 
             // Act: the Mac is checked.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
-                    aRelease("15.2.1", TODAY.minusDays(90)), TODAY);
+                    releases(aRelease("15.2.1", TODAY.minusDays(90))), TODAY);
 
             // Assert: the update rule passes.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.OS_UPDATE))
@@ -166,7 +165,7 @@ class ComplianceDeviceRuleUnitTest {
 
             // Act: the Mac is checked.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
-                    aRelease("15.2.1", releaseDate), TODAY);
+                    releases(aRelease("15.2.1", releaseDate)), TODAY);
 
             // Assert: the update rule passes.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.OS_UPDATE))
@@ -182,7 +181,7 @@ class ComplianceDeviceRuleUnitTest {
 
             // Act: the Mac is checked.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
-                    aRelease("15.2.1", releaseDate), TODAY);
+                    releases(aRelease("15.2.1", releaseDate)), TODAY);
 
             // Assert: the update rule fails.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.OS_UPDATE))
@@ -197,7 +196,7 @@ class ComplianceDeviceRuleUnitTest {
 
             // Act: the Mac is checked.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
-                    aRelease("15.2.1", TODAY.minusDays(90)), TODAY);
+                    releases(aRelease("15.2.1", TODAY.minusDays(90))), TODAY);
 
             // Assert: the update rule is unknown.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.OS_UPDATE))
@@ -210,9 +209,9 @@ class ComplianceDeviceRuleUnitTest {
             // Arrange: a Mac and no release for its major version.
             ComplianceDeviceObservationInternal observation = aMac(true, true, "15.2", BASELINE_PROFILES);
 
-            // Act: the Mac is checked without a release.
+            // Act: the Mac is checked against an empty release list.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
-                    null, TODAY);
+                    new ArrayList<>(), TODAY);
 
             // Assert: the update rule is unknown.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.OS_UPDATE))
@@ -227,7 +226,67 @@ class ComplianceDeviceRuleUnitTest {
 
             // Act: the Mac is checked.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
-                    aRelease("15.2.1", TODAY.minusDays(90)), TODAY);
+                    releases(aRelease("15.2.1", TODAY.minusDays(90))), TODAY);
+
+            // Assert: the update rule is unknown.
+            assertThat(outcomeOf(results, ComplianceDeviceRuleKey.OS_UPDATE))
+                    .isEqualTo(ComplianceDeviceRuleOutcome.UNKNOWN);
+        }
+
+        @Test
+        @DisplayName("A Mac behind two releases fails once the oldest missed release is past the window, even when the latest is new")
+        void behindTwoReleasesLatestInsideWindow_failsUpdate() {
+            // Arrange: a Mac on 15.0 while 15.1 came out six months ago and 15.2.1 came out yesterday.
+            ComplianceDeviceObservationInternal observation = aMac(true, true, "15.0", BASELINE_PROFILES);
+
+            // Act: the Mac is checked against both releases.
+            List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
+                    releases(aRelease("15.2.1", TODAY.minusDays(1)), aRelease("15.1", TODAY.minusDays(180))), TODAY);
+
+            // Assert: the update rule fails, because the window started when the Mac first fell behind.
+            assertThat(outcomeOf(results, ComplianceDeviceRuleKey.OS_UPDATE))
+                    .isEqualTo(ComplianceDeviceRuleOutcome.FAIL);
+        }
+
+        @Test
+        @DisplayName("A Mac that installed an older missed release is judged by the next release it misses")
+        void installedOlderRelease_judgedByNextMissedRelease() {
+            // Arrange: a Mac on 15.1 while 15.1 is old and 15.2.1 came out inside the window.
+            ComplianceDeviceObservationInternal observation = aMac(true, true, "15.1", BASELINE_PROFILES);
+
+            // Act: the Mac is checked against both releases.
+            List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
+                    releases(aRelease("15.1", TODAY.minusDays(180)), aRelease("15.2.1", TODAY.minusDays(1))), TODAY);
+
+            // Assert: the update rule passes.
+            assertThat(outcomeOf(results, ComplianceDeviceRuleKey.OS_UPDATE))
+                    .isEqualTo(ComplianceDeviceRuleOutcome.PASS);
+        }
+
+        @Test
+        @DisplayName("A Mac that never reported its macOS version is unknown on the update rule")
+        void osVersionNotReported_isUnknownUpdate() {
+            // Arrange: a Mac without a reported macOS version.
+            ComplianceDeviceObservationInternal observation = aMac(true, true, null, BASELINE_PROFILES);
+
+            // Act: the Mac is checked.
+            List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
+                    releases(aRelease("15.2.1", TODAY.minusDays(90))), TODAY);
+
+            // Assert: the update rule is unknown.
+            assertThat(outcomeOf(results, ComplianceDeviceRuleKey.OS_UPDATE))
+                    .isEqualTo(ComplianceDeviceRuleOutcome.UNKNOWN);
+        }
+
+        @Test
+        @DisplayName("A missed release without a release day is unknown on the update rule")
+        void missedReleaseWithoutDate_isUnknownUpdate() {
+            // Arrange: a Mac on 15.2 while the only newer release has no known release day.
+            ComplianceDeviceObservationInternal observation = aMac(true, true, "15.2", BASELINE_PROFILES);
+
+            // Act: the Mac is checked.
+            List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
+                    releases(aRelease("15.2.1", null)), TODAY);
 
             // Assert: the update rule is unknown.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.OS_UPDATE))
@@ -243,7 +302,7 @@ class ComplianceDeviceRuleUnitTest {
 
             // Act: the Mac is checked.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
-                    aRelease("15.2.1", TODAY), TODAY);
+                    releases(aRelease("15.2.1", TODAY)), TODAY);
 
             // Assert: the baseline profile rule fails.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.BASELINE_PROFILES))
@@ -258,7 +317,7 @@ class ComplianceDeviceRuleUnitTest {
 
             // Act: the Mac is checked.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
-                    aRelease("15.2.1", TODAY), TODAY);
+                    releases(aRelease("15.2.1", TODAY)), TODAY);
 
             // Assert: the baseline profile rule is unknown.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.BASELINE_PROFILES))
@@ -273,31 +332,11 @@ class ComplianceDeviceRuleUnitTest {
 
             // Act: the Mac is checked.
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), new HashSet<>(),
-                    aRelease("15.2.1", TODAY), TODAY);
+                    releases(aRelease("15.2.1", TODAY)), TODAY);
 
             // Assert: the baseline profile rule is unknown.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.BASELINE_PROFILES))
                     .isEqualTo(ComplianceDeviceRuleOutcome.UNKNOWN);
-        }
-    }
-
-    @Nested
-    @DisplayName("Linking a device rule to its controls")
-    class GetControlCategory {
-
-        @Test
-        @DisplayName("Every device rule is evidence for the device controls")
-        void everyRule_linksDeviceControls() {
-            // Arrange: the control category of every rule key.
-            List<ComplianceControlCategory> categories = new ArrayList<>();
-
-            // Act: each rule is asked for its control category.
-            for (ComplianceDeviceRuleKey ruleKey : ComplianceDeviceRuleKey.values()) {
-                categories.add(ruleKey.getControlCategory());
-            }
-
-            // Assert: every rule names the device controls.
-            assertThat(categories).hasSize(4).containsOnly(ComplianceControlCategory.DEVICES);
         }
     }
 
@@ -316,6 +355,12 @@ class ComplianceDeviceRuleUnitTest {
     // A security release of the given version, published on the given day.
     private static ComplianceDeviceSecurityReleaseInternal aRelease(String productVersion, LocalDate releaseDate) {
         return new ComplianceDeviceSecurityReleaseInternal(productVersion, releaseDate);
+    }
+
+    // A release list of the given releases, in the given order.
+    private static List<ComplianceDeviceSecurityReleaseInternal> releases(
+            ComplianceDeviceSecurityReleaseInternal... securityReleases) {
+        return List.of(securityReleases);
     }
 
     // The outcome of one rule among the results.

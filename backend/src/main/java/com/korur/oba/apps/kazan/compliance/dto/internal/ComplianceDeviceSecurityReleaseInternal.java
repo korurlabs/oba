@@ -11,16 +11,17 @@ import java.time.LocalDate;
 
 /**
  * Purpose:
- * Holds the latest Apple security release of one macOS major version and the day Apple published it.
+ * Holds one Apple security release of macOS and the day Apple published it.
  *
  * Bigger picture:
- * The update rule compares a Mac with the release of its own major version: a Mac on macOS 14 is judged by the
- * latest macOS 14 release, not by macOS 15, because Apple keeps patching older majors.
+ * The update rule compares a Mac with the releases of its own major version: a Mac on macOS 14 is judged by the
+ * macOS 14 releases, not by macOS 15, because Apple keeps patching older majors. The oldest release the Mac misses
+ * starts its update window.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  * @param productVersion the release's macOS version such as 15.2.1
  * @param releaseDate    the day Apple published the release
  */

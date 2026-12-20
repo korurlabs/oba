@@ -13,7 +13,7 @@ package com.korur.oba.apps.kazan.compliance.enums;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 public enum ComplianceDeviceRuleKey {
 
@@ -24,8 +24,8 @@ public enum ComplianceDeviceRuleKey {
     // of the SecurityInfo inventory.
     FIREWALL(ComplianceControlCategory.DEVICES),
 
-    // macOS runs the latest security release of its major version, or that release is still inside the baseline's
-    // update window. Reads the device's macOS version and Apple's security releases.
+    // macOS runs the latest security release of its major version, or the oldest release it misses is still inside
+    // the baseline's update window. Reads the device's macOS version and Apple's security releases.
     OS_UPDATE(ComplianceControlCategory.DEVICES),
 
     // Every profile of the device baseline is installed, so the Mac enforces what the organization set. Reads the

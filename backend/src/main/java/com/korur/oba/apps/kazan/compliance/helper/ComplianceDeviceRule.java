@@ -11,12 +11,12 @@ import java.util.List;
 import java.util.Set;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceDeviceRuleConstant;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceObservationInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceRuleResultInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceSecurityReleaseInternal;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
+import com.korur.oba.apps.kazan.compliance.util.ComplianceDeviceVersionUtil;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 
 /**
@@ -25,19 +25,16 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
  * window and every baseline profile installed.
  *
  * Bigger picture:
- * The rules state what the device controls of the organization expect of each Mac, and each result is evidence for
- * the controls of the category its key names ({@link ComplianceDeviceRuleKey#getControlCategory()}). The check
- * writes no control outcome: control outcomes stay set by hand, and the results only back them with evidence. The
- * rule is pure, like the other rules of this package: the caller reads the Mac, the baseline and the latest
- * security release, and passes today's business day, so the same inputs always give the same results. The rule
- * parameters come from the organization's effective device baseline, read through
- * {@link com.korur.oba.shrine.device.service.DeviceBaselineQueryService}. A value the Mac never reported gives
- * UNKNOWN, never PASS.
+ * Each result is evidence for the controls of the category its key names
+ * ({@link ComplianceDeviceRuleKey#getControlCategory()}); the check writes no control outcome, which stays set by
+ * hand. The rule is pure: the caller reads the Mac, the baseline (through
+ * {@link com.korur.oba.shrine.device.service.DeviceBaselineQueryService}) and Apple's security releases and passes
+ * today's business day, so the same inputs always give the same results. An unreported value gives UNKNOWN.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @Component
 public class ComplianceDeviceRule {
@@ -48,24 +45,24 @@ public class ComplianceDeviceRule {
      *
      * Bigger picture:
      * FileVault and the firewall are checked whatever the baseline asks the Mac to enforce, so an OWNER who turns
-     * enforcement off still sees the Mac fail. The update window comes from the baseline: a Mac behind the latest
-     * release of its major version passes until that release is older than the window.
+     * enforcement off still sees the Mac fail. The update window comes from the baseline: a Mac behind on its major
+     * version passes until the oldest release it misses is older than the window.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-21
      * @param observation   what the Mac last reported
      * @param baseline      the organization's effective device baseline
      * @param baselineProfileIdentifiers the identifiers of the profiles the baseline installs on every Mac
-     * @param latestRelease the latest security release of the Mac's major version, or null when unknown
+     * @param securityReleases Apple's security releases of any major version, or null when unknown
      * @param today         the current business day
      * @return the results, one per rule in the order of {@link ComplianceDeviceRuleKey}
      */
     public List<ComplianceDeviceRuleResultInternal> checkDevice(ComplianceDeviceObservationInternal observation,
                                                                 DeviceBaselineEntry baseline,
                                                                 Set<String> baselineProfileIdentifiers,
-                                                                ComplianceDeviceSecurityReleaseInternal latestRelease,
+                                                                List<ComplianceDeviceSecurityReleaseInternal> securityReleases,
                                                                 LocalDate today) {
         // FileVault must be on, whatever the baseline asks the Mac to enforce.
         ComplianceDeviceRuleOutcome fileVault = judgeSwitchedOn(observation.fileVaultEnabled());
@@ -73,11 +70,18 @@ public class ComplianceDeviceRule {
         // The application firewall must be on, whatever the baseline asks the Mac to enforce.
         ComplianceDeviceRuleOutcome firewall = judgeSwitchedOn(observation.firewallEnabled());
 
-        // Whether the Mac already runs the latest security release of its major version.
-        Boolean onLatestRelease = isOnLatestRelease(observation.osVersion(), latestRelease);
+        // The major version of the Mac's macOS, the version Apple publishes security releases per.
+        Integer installedMajor = ComplianceDeviceVersionUtil.findMajorVersion(observation.osVersion());
 
-        // A Mac behind that release passes while the release is younger than the baseline's update window.
-        ComplianceDeviceRuleOutcome osUpdate = judgeUpdate(onLatestRelease, latestRelease,
+        // Whether Apple's release list knows the Mac's major version at all.
+        boolean majorVersionReleased = isMajorVersionReleased(installedMajor, securityReleases);
+
+        // The oldest release of the Mac's major version it has not installed yet.
+        ComplianceDeviceSecurityReleaseInternal oldestMissedRelease = selectOldestMissedRelease(
+                observation.osVersion(), installedMajor, securityReleases);
+
+        // A Mac behind passes while that release is younger than the baseline's update window.
+        ComplianceDeviceRuleOutcome osUpdate = judgeUpdate(majorVersionReleased, oldestMissedRelease,
                 baseline.updateDeadlineDays(), today);
 
         // Every baseline profile must be installed on the Mac.
@@ -119,53 +123,72 @@ public class ComplianceDeviceRule {
 
     /**
      * Purpose:
-     * Tells whether the Mac's macOS version is at least the latest security release of its major version.
+     * Tells whether Apple's release list knows the Mac's major version.
      *
      * Bigger picture:
-     * Versions compare number by number, a missing number counting as zero, so 15.2 equals 15.2.0. A release of
-     * another major version says nothing about the Mac, and a version in an unknown shape cannot be compared;
-     * both give null, which the update rule turns into UNKNOWN.
+     * Apple keeps patching older majors, so only a release of the Mac's own major version can judge it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param osVersion     the Mac's macOS version, or null when not reported
-     * @param latestRelease the latest security release of the Mac's major version, or null when unknown
-     * @return true when up to date, false when behind, null when the two cannot be compared
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param installedMajor   the major number of the Mac's macOS, or null when unreadable
+     * @param securityReleases Apple's security releases of any major version
+     * @return true when at least one release of the Mac's major version is known
      */
-    private Boolean isOnLatestRelease(String osVersion, ComplianceDeviceSecurityReleaseInternal latestRelease) {
-        // Without the Mac's version or a release there is nothing to compare.
-        if (osVersion == null || latestRelease == null || latestRelease.productVersion() == null) {
-            return null;
+    private boolean isMajorVersionReleased(Integer installedMajor,
+                                           List<ComplianceDeviceSecurityReleaseInternal> securityReleases) {
+        // A Mac without a readable version or without a release list cannot be placed.
+        if (installedMajor == null || securityReleases == null) {
+            return false;
         }
-        // A version in another shape cannot be compared number by number.
-        if (!ComplianceDeviceRuleConstant.MACOS_VERSION.matcher(osVersion).matches()
-                || !ComplianceDeviceRuleConstant.MACOS_VERSION.matcher(latestRelease.productVersion()).matches()) {
-            return null;
-        }
-        String[] installedNumbers = osVersion.split(ComplianceDeviceRuleConstant.MACOS_VERSION_SEPARATOR);
-        String[] releaseNumbers = latestRelease.productVersion()
-                .split(ComplianceDeviceRuleConstant.MACOS_VERSION_SEPARATOR);
-        // A release of another major version says nothing about this Mac.
-        if (Integer.parseInt(installedNumbers[0]) != Integer.parseInt(releaseNumbers[0])) {
-            return null;
-        }
-        // The first number that differs decides; a missing number counts as zero.
-        for (int position = 1; position < ComplianceDeviceRuleConstant.MACOS_VERSION_PARTS; position++) {
-            int installedNumber = 0;
-            if (position < installedNumbers.length) {
-                installedNumber = Integer.parseInt(installedNumbers[position]);
-            }
-            int releaseNumber = 0;
-            if (position < releaseNumbers.length) {
-                releaseNumber = Integer.parseInt(releaseNumbers[position]);
-            }
-            if (installedNumber != releaseNumber) {
-                return installedNumber > releaseNumber;
+        for (ComplianceDeviceSecurityReleaseInternal securityRelease : securityReleases) {
+            if (installedMajor.equals(ComplianceDeviceVersionUtil.findMajorVersion(securityRelease.productVersion()))) {
+                return true;
             }
         }
-        return true;
+        return false;
+    }
+
+    /**
+     * Purpose:
+     * Finds the oldest release of the Mac's major version that the Mac has not installed.
+     *
+     * Bigger picture:
+     * Starting the window at the latest release would let a Mac that never updates pass again after every release.
+     * A missed release with a release day wins over one without, which leaves the window unplaced.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param osVersion        the Mac's macOS version, or null when not reported
+     * @param installedMajor   the major number of the Mac's macOS, or null when unreadable
+     * @param securityReleases Apple's security releases of any major version
+     * @return the oldest missed release, or null when the Mac misses none
+     */
+    private ComplianceDeviceSecurityReleaseInternal selectOldestMissedRelease(
+            String osVersion, Integer installedMajor, List<ComplianceDeviceSecurityReleaseInternal> securityReleases) {
+        ComplianceDeviceSecurityReleaseInternal oldestMissedRelease = null;
+        if (installedMajor == null || securityReleases == null) {
+            return oldestMissedRelease;
+        }
+        for (ComplianceDeviceSecurityReleaseInternal securityRelease : securityReleases) {
+            // Only a newer release of the Mac's own major version is missed.
+            Integer comparison = ComplianceDeviceVersionUtil.compareVersions(securityRelease.productVersion(),
+                    osVersion);
+            if (comparison == null || comparison <= 0 || !installedMajor.equals(
+                    ComplianceDeviceVersionUtil.findMajorVersion(securityRelease.productVersion()))) {
+                continue;
+            }
+            if (oldestMissedRelease == null) {
+                oldestMissedRelease = securityRelease;
+            } else if (securityRelease.releaseDate() != null && (oldestMissedRelease.releaseDate() == null
+                    || securityRelease.releaseDate().isBefore(oldestMissedRelease.releaseDate()))) {
+                oldestMissedRelease = securityRelease;
+            }
+        }
+        return oldestMissedRelease;
     }
 
     /**
@@ -173,35 +196,36 @@ public class ComplianceDeviceRule {
      * Judges whether the Mac's macOS is inside the update window of the baseline.
      *
      * Bigger picture:
-     * Apple's release day starts the window, so every Mac gets the same days to update after a release, whenever
-     * it last checked in.
+     * Apple's release day of the oldest release the Mac misses starts the window, so every Mac gets the same days to
+     * update after it first falls behind, whenever it last checked in.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param onLatestRelease    whether the Mac runs the latest release, or null when that cannot be told
-     * @param latestRelease      the latest security release of the Mac's major version
-     * @param updateDeadlineDays the days a Mac may stay behind a release
-     * @param today              the current business day
+     * @updated 2026-12-21
+     * @param majorVersionReleased whether Apple's release list knows the Mac's major version
+     * @param oldestMissedRelease  the oldest release of that major version the Mac misses, or null when none
+     * @param updateDeadlineDays   the days a Mac may stay behind a release
+     * @param today                the current business day
      * @return PASS when up to date or inside the window, FAIL when past it, UNKNOWN when it cannot be told
      */
-    private ComplianceDeviceRuleOutcome judgeUpdate(Boolean onLatestRelease,
-                                                    ComplianceDeviceSecurityReleaseInternal latestRelease,
+    private ComplianceDeviceRuleOutcome judgeUpdate(boolean majorVersionReleased,
+                                                    ComplianceDeviceSecurityReleaseInternal oldestMissedRelease,
                                                     int updateDeadlineDays, LocalDate today) {
-        // A version that cannot be compared with the release cannot be judged.
-        if (onLatestRelease == null) {
+        // A Mac that cannot be placed against Apple's releases cannot be judged.
+        if (!majorVersionReleased) {
             return ComplianceDeviceRuleOutcome.UNKNOWN;
         }
-        if (onLatestRelease) {
+        // A Mac that misses no release is up to date.
+        if (oldestMissedRelease == null) {
             return ComplianceDeviceRuleOutcome.PASS;
         }
         // Without the release day the window cannot be placed.
-        if (latestRelease.releaseDate() == null) {
+        if (oldestMissedRelease.releaseDate() == null) {
             return ComplianceDeviceRuleOutcome.UNKNOWN;
         }
         // The window ends the given number of days after Apple's release day.
-        if (today.isBefore(latestRelease.releaseDate().plusDays(updateDeadlineDays))) {
+        if (today.isBefore(oldestMissedRelease.releaseDate().plusDays(updateDeadlineDays))) {
             return ComplianceDeviceRuleOutcome.PASS;
         }
         return ComplianceDeviceRuleOutcome.FAIL;
