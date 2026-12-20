@@ -15,6 +15,8 @@ import com.korur.oba.apps.kaya.review.dto.request.ChangeQueryRequest;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeDetailResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeResponse;
 import com.korur.oba.apps.kaya.review.dto.response.FileHistoryResponse;
+import com.korur.oba.apps.kaya.version.dto.request.VersionQueryRequest;
+import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 
 /**
  * The changes of an organization: every version with its status, source, proposer and
@@ -35,6 +37,28 @@ public interface ReviewQueryService {
      * @return a page of changes, each with its reviews
      */
     Page<ChangeResponse> getChanges(UUID organizationId, ChangeQueryRequest request);
+
+    /**
+     * Purpose:
+     * Lists the versions of the organization as
+     * {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getVersions(UUID,
+     * VersionQueryRequest)} does, each approved version with the person who approved it, which only its
+     * APPROVE review records. The approvals and their reviewers' names are read once for the whole page.
+     *
+     * Bigger picture:
+     * The versions list endpoint calls it: the list belongs to the version domain, but the approver lives
+     * in the reviews, and reading it here keeps the version domain free of reviews. Each copy is built by
+     * {@link com.korur.oba.apps.kaya.review.mapper.ReviewMapper#toApprovedVersion}.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the request
+     * @param request        the paging and the filters
+     * @return one page of versions, newest number first
+     */
+    Page<VersionResponse> getVersionsWithApprovers(UUID organizationId, VersionQueryRequest request);
 
     /**
      * Reads one change for its review screen: for a version in review, the rules an approval

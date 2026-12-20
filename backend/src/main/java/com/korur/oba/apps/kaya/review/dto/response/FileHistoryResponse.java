@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.review.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -19,6 +20,7 @@ import com.korur.oba.apps.kaya.version.enums.VersionStatus;
  * One version in the history of a file, with who proposed it and who reviewed it, for the version
  * menu and the history panel of a document.
  */
+@Builder
 @Schema(description = "A version that added, changed or deleted the file, with its reviews")
 public record FileHistoryResponse(
         @Schema(description = "Version id", example = "6b0e2f4a-1c3d-4e5f-8a9b-0c1d2e3f4a5b")

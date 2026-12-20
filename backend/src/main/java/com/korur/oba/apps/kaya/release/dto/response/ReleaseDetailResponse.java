@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.release.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -17,6 +18,7 @@ import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
 /**
  * One signed release of a repository with its signature and the paths it delivers.
  */
+@Builder
 @Schema(description = "A signed release of a repository with its signature and delivered paths")
 public record ReleaseDetailResponse(
         @Schema(description = "Release id", example = "3e4f5a6b-7c8d-4e9f-0a1b-2c3d4e5f6a7b")

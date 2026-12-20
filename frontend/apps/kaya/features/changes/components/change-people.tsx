@@ -9,15 +9,18 @@ import { approvalState, personReference, type PeopleLookup } from "./change-data
 /** A proposer or reviewer by name, linked to their sessions, or to their runs for an agent. */
 export function ChangePerson({
   userId,
+  name,
   people,
   className,
 }: {
   userId: string;
+  /** The name the API sent with the id; the member and agent lists name the user without it. */
+  name?: string | null;
   people: PeopleLookup;
   className?: string;
 }) {
   const t = useTranslations("changes");
-  const person = personReference(t, userId, people);
+  const person = personReference(t, userId, people, name);
   if (person.kind === "loading") return <NamePlaceholder label={t("people.loading")} />;
   return <UserLink userId={userId} name={person.name} agent={person.agent} className={className} />;
 }
@@ -64,7 +67,7 @@ export function ApprovalText({
       return (
         <>
           {t.rich("approval.approvedBy", {
-            who: () => <ChangePerson userId={state.reviewerId} people={people} />,
+            who: () => <ChangePerson userId={state.reviewerId} name={state.name} people={people} />,
           })}
         </>
       );

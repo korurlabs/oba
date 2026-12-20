@@ -39,6 +39,7 @@ import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.apps.kaya.review.service.ReviewQueryService;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.version.constant.controller.VersionControllerLogConstant;
 import com.korur.oba.apps.kaya.version.constant.controller.VersionControllerResponseConstant;
@@ -53,7 +54,9 @@ import com.korur.oba.apps.kaya.version.service.VersionService;
 /**
  * The versions of the packs of the organization named by the X-Organization-ID header:
  * the history, one version with its rendered files, one file, the diff of two versions, and the
- * restore of an earlier released version as a new draft. Every member may use them.
+ * restore of an earlier released version as a new draft. Every member may use them. The list
+ * is read through {@link ReviewQueryService}, because only a version's APPROVE review records who
+ * approved it.
  */
 @RestController
 @RequiredArgsConstructor
@@ -65,10 +68,12 @@ public class VersionController {
 
     private final VersionService versionService;
     private final VersionQueryService versionQueryService;
+    private final ReviewQueryService reviewQueryService;
     private final LoggingService loggingService;
 
     /**
-     * Lists the versions of the organization, newest number first.
+     * Lists the versions of the organization, newest number first, each with its proposer's name,
+     * its base number and, once approved, who approved it.
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -86,7 +91,7 @@ public class VersionController {
             @Valid @ModelAttribute @ParameterObject VersionQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, VersionControllerLogConstant.VERSION_LIST_REQUEST,
                 organizationId, request);
-        Page<VersionResponse> response = versionQueryService.getVersions(organizationId, request);
+        Page<VersionResponse> response = reviewQueryService.getVersionsWithApprovers(organizationId, request);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, VersionControllerLogConstant.VERSION_LIST_COMPLETED,
                 response.getNumberOfElements(), organizationId);
         return ResponseUtil.ok(VersionControllerResponseConstant.RESPONSE_VERSIONS_RETRIEVED, response);

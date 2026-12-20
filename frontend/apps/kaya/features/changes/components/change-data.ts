@@ -18,6 +18,7 @@ import {
   type ChangeQueryRequest,
   type ChangeResponse,
   type ChangeTranslator,
+  type ReviewResponse,
 } from "../schemas";
 
 type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "secondary";
@@ -105,11 +106,21 @@ export type PeopleLookup = {
 export type PersonReference =
   { kind: "loading" } | { kind: "known"; name: string | null; agent: boolean };
 
+/**
+ * `name` is the one the API sent with the id, so it shows at once. The lists
+ * then only tell whether the user is an agent, whose link opens its runs;
+ * until they answer, the link opens the person's sessions. Without a sent
+ * name the user no longer exists or the answer named nobody, and the lists
+ * decide the word.
+ */
 export function personReference(
   t: ChangeTranslator,
   userId: string,
-  people: PeopleLookup
+  people: PeopleLookup,
+  name?: string | null
 ): PersonReference {
+  const sent = name?.trim();
+  if (sent) return { kind: "known", name: sent, agent: people.agents.has(userId) };
   if (!people.ready) return { kind: "loading" };
   const member = people.members.get(userId);
   if (member !== undefined) return { kind: "known", name: member, agent: false };
@@ -126,13 +137,13 @@ export function personReference(
 /**
  * Where a change stands on approval. Only a change in review waits for
  * someone, so only then the required role shows; an approved or superseded
- * one names who approved it, from its APPROVE review. A seed version is
- * approved on import without a review.
+ * one names who approved it, as the version records it, else from its
+ * APPROVE review. A seed version is approved on import without a review.
  */
 export type ApprovalState =
   | { kind: "notSubmitted" }
   | { kind: "needs"; role: "OWNER" | "ADMIN" }
-  | { kind: "approvedBy"; reviewerId: string }
+  | { kind: "approvedBy"; reviewerId: string; name: string | null }
   | { kind: "imported" }
   | { kind: "approved" }
   | { kind: "rejected" };
@@ -140,18 +151,27 @@ export type ApprovalState =
 export function approvalState(
   change: Pick<ChangeResponse, "version" | "requiredRole" | "reviews">
 ): ApprovalState {
-  const { status, source } = change.version;
+  const { status, source, approvedBy, approvedByName } = change.version;
   if (status === "DRAFT") return { kind: "notSubmitted" };
   if (status === "IN_REVIEW") {
     return { kind: "needs", role: change.requiredRole === "OWNER" ? "OWNER" : "ADMIN" };
   }
   if (status === "REJECTED") return { kind: "rejected" };
-  // Reviews come oldest first, so the last approval is the one that counts.
-  let approverId: string | null = null;
-  for (const review of change.reviews) {
-    if (review.decision === "APPROVE") approverId = review.reviewerId;
+  if (approvedBy) {
+    return { kind: "approvedBy", reviewerId: approvedBy, name: approvedByName ?? null };
   }
-  if (approverId !== null) return { kind: "approvedBy", reviewerId: approverId };
+  // Reviews come oldest first, so the last approval is the one that counts.
+  let approval: ReviewResponse | null = null;
+  for (const review of change.reviews) {
+    if (review.decision === "APPROVE") approval = review;
+  }
+  if (approval !== null) {
+    return {
+      kind: "approvedBy",
+      reviewerId: approval.reviewerId,
+      name: approval.reviewerName ?? null,
+    };
+  }
   return source === "SEED" ? { kind: "imported" } : { kind: "approved" };
 }
 

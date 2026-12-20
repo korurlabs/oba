@@ -20,6 +20,8 @@ public final class ReleaseServiceLogConstant {
 
     // --- Pack order ---
     public static final String LISTING_PACKS = "Listing the packs repository {} of organization {} composes";
+    public static final String LISTING_PACKS_WITH_MOUNTS = "Listing the packs of organization {} with their mounts and last change";
+    public static final String PACKS_WITH_MOUNTS_LISTED = "Listed {} packs of organization {}, {} with a current version";
     public static final String REPLACING_PACKS = "User {} replacing the packs of repository {} of organization {} with {}";
     public static final String PACKS_UNCHANGED = "Packs of repository {} of organization {} unchanged; no release";
     public static final String PACK_NOT_FOUND = "Pack {} not found in organization {}";
@@ -55,6 +57,13 @@ public final class ReleaseServiceLogConstant {
     public static final String RELEASE_MANIFEST_WRITE_FAILED = "Writing the manifest or pack versions of release {} of repository {} failed";
     public static final String LISTING_RELEASES = "Listing releases of repository {} of organization {} with {}";
     public static final String READING_RELEASE = "Reading release {} of repository {} of organization {}";
+    public static final String RELEASES_LISTED = "Listed {} releases of {} of repository {} of organization {}";
+    public static final String BUILDING_RELEASE_RESPONSES = "Building {} release responses in organization {}";
+    public static final String RELEASE_RESPONSES_BUILT = "Built {} release responses in organization {}";
+    public static final String COUNTING_COMPOSING_REPOSITORIES = "Counting the repositories that compose {} packs of organization {}";
+    public static final String COMPOSING_REPOSITORIES_COUNTED = "Counted the composing repositories of {} packs of organization {}, {} reaching a required pack";
+    public static final String READING_PACK_MOUNTS = "Reading the repositories that list {} packs";
+    public static final String PACK_MOUNTS_READ = "Read {} repository pack rows of {} packs";
     public static final String RELEASE_NOT_FOUND = "Release {} of repository {} not found in organization {}";
     public static final String RELEASE_ID_NOT_FOUND = "Release {} not found in organization {}";
 

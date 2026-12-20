@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.version.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -18,6 +19,7 @@ import com.korur.oba.apps.kaya.version.enums.VersionStatus;
  * A {@link com.korur.oba.apps.kaya.version.entity.Version} with the file list its stored files render,
  * each a {@link VersionFileResponse}.
  */
+@Builder
 @Schema(description = "A version of a pack with its rendered file list")
 public record VersionDetailResponse(
         @Schema(description = "Version id", example = "6b0e2f4a-1c3d-4e5f-8a9b-0c1d2e3f4a5b")

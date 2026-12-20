@@ -270,6 +270,26 @@ describe("personReference", () => {
     });
   });
 
+  /**
+   * A name the API sent shows at once, even before the lists answer; the agent
+   * list still marks an agent, and a blank name counts as none.
+   */
+  test("a sent name shows at once, and the agent list marks an agent", () => {
+    expect(personReference(t, "u-new", { ...people, ready: false }, "Ada Lovelace")).toEqual({
+      kind: "known",
+      name: "Ada Lovelace",
+      agent: false,
+    });
+    expect(personReference(t, "u-bot", people, "build-agent")).toEqual({
+      kind: "known",
+      name: "build-agent",
+      agent: true,
+    });
+    expect(personReference(t, "u-ada", { ...people, ready: false }, " ")).toEqual({
+      kind: "loading",
+    });
+  });
+
   /** A user in neither list is former only when the agents were read; a failed read names nobody. */
   test("a missing user is former, maybe an agent, or unknown after a failed read", () => {
     expect(personReference(t, "u-x", people)).toEqual({
@@ -326,13 +346,36 @@ describe("approvalState", () => {
     expect(approvalState(change("APPROVED", [earlier, approve]))).toEqual({
       kind: "approvedBy",
       reviewerId: "u-bob",
+      name: null,
     });
     expect(approvalState(change("SUPERSEDED", [approve]))).toEqual({
       kind: "approvedBy",
       reviewerId: "u-bob",
+      name: null,
     });
     expect(approvalState(change("APPROVED", [], "SEED"))).toEqual({ kind: "imported" });
     expect(approvalState(change("APPROVED"))).toEqual({ kind: "approved" });
+  });
+
+  /** The approver the version records wins over the reviews, and either one carries the sent name. */
+  test("the recorded approver wins, and the approval review gives its reviewer's name", () => {
+    const recorded: Change = {
+      ...change("APPROVED", [approve]),
+      version: {
+        status: "APPROVED",
+        source: "MANUAL",
+        approvedBy: "u-ann",
+        approvedByName: "Ann",
+      } as Change["version"],
+    };
+    expect(approvalState(recorded)).toEqual({
+      kind: "approvedBy",
+      reviewerId: "u-ann",
+      name: "Ann",
+    });
+    expect(
+      approvalState(change("APPROVED", [{ ...approve, reviewerName: "Bob Builder" }]))
+    ).toEqual({ kind: "approvedBy", reviewerId: "u-bob", name: "Bob Builder" });
   });
 });
 

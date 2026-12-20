@@ -11,6 +11,8 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -93,6 +95,16 @@ public class KayaUserQueryServiceImpl implements KayaUserQueryService {
     }
 
     @Override
+    public Map<UUID, String> getDisplayNamesIncludingDeleted(UUID organizationId, Collection<UUID> userIds) {
+        // Only the organization's members, removed ones included, and its agents are read, past the soft
+        // delete, so a person who left is still found and another organization's people are not.
+        List<User> users = userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, userIds);
+
+        // Every user found keeps a name, a deleted one too; an unknown id has no user and no entry.
+        return buildDisplayNames(users);
+    }
+
+    @Override
     public Map<UUID, User> getHumanEntitiesByIds(Collection<UUID> userIds) {
         if (userIds.isEmpty()) {
             return Map.of();
@@ -100,6 +112,14 @@ public class KayaUserQueryServiceImpl implements KayaUserQueryService {
         return userQueryService.getUserEntitiesByIds(new ArrayList<>(userIds)).stream()
                 .filter(user -> user.getKind() == UserKind.HUMAN)
                 .collect(Collectors.toMap(User::getId, Function.identity()));
+    }
+
+    private Map<UUID, String> buildDisplayNames(List<User> users) {
+        Map<UUID, String> displayNames = new HashMap<>();
+        for (User user : users) {
+            displayNames.put(user.getId(), UserDisplayNameHelper.displayNameOf(user));
+        }
+        return displayNames;
     }
 
     private void ensureMember(UUID organizationId, UUID userId) {

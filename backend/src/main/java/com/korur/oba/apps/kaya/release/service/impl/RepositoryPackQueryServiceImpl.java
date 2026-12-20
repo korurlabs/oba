@@ -44,6 +44,8 @@ import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
+import com.korur.oba.apps.kaya.version.entity.Version;
+import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 
 /**
  * Implements {@link RepositoryPackQueryService} over the repository-pack table, limited to the
@@ -59,6 +61,7 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
     private final RepositoryPackRepository repositoryPackRepository;
     private final ReleaseRepository releaseRepository;
     private final PackQueryService packQueryService;
+    private final VersionQueryService versionQueryService;
     private final ReleaseQueryService releaseQueryService;
     private final RepositoryQueryService repositoryQueryService;
     private final ReleaseMapper releaseMapper;
@@ -67,18 +70,90 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
 
     @Override
     public List<PackResponse> getPacksWithMountPaths(UUID organizationId) {
-        List<UUID> repositoryIds = repositoryQueryService.getRepositories(organizationId).stream()
-                .map(RepositoryResponse::id)
-                .toList();
-        Map<UUID, Set<String>> folders = new LinkedHashMap<>();
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.LISTING_PACKS_WITH_MOUNTS, organizationId);
+        // The live packs of the organization, by name.
+        List<Pack> packs = packQueryService.getLiveEntities(organizationId);
+        // The folders each pack is mounted in, across the organization's repositories.
+        Map<UUID, List<String>> mountPaths = findMountPaths(organizationId);
+        // The current version of every pack, read once for the list: its decision is the pack's last change.
+        List<Version> currentVersions = versionQueryService.getEntitiesByIds(organizationId,
+                selectCurrentVersions(packs));
+        // Put every pack together with its folders and its last change.
+        List<PackResponse> responses = packMapper.toListResponses(packs, mountPaths, currentVersions);
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACKS_WITH_MOUNTS_LISTED,
+                responses.size(), organizationId, currentVersions.size());
+        return responses;
+    }
+
+    /**
+     * Purpose:
+     * Reads the folders every pack is mounted in, in any repository of the organization.
+     *
+     * Bigger picture:
+     * The folders live in the repository-pack table of this domain, so they are read here and
+     * passed to {@link PackMapper}, which reads no repository.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization
+     * @return the distinct folders per pack id, sorted; a pack mounted in no folder is left out
+     */
+    private Map<UUID, List<String>> findMountPaths(UUID organizationId) {
+        List<UUID> repositoryIds = new ArrayList<>();
+        // Every repository of the organization may mount a pack in a folder.
+        for (RepositoryResponse repository : repositoryQueryService.getRepositories(organizationId)) {
+            repositoryIds.add(repository.id());
+        }
+        Map<UUID, Set<String>> folders = new HashMap<>();
+        // An organization without repositories mounts nothing, and an empty id list is not queried.
         if (!repositoryIds.isEmpty()) {
-            for (RepositoryPack row : repositoryPackRepository.findByRepositoryIdInAndRootPathIsNotNullOrderByRootPathAsc(repositoryIds)) {
-                folders.computeIfAbsent(row.getPackId(), packId -> new TreeSet<>()).add(row.getRootPath());
+            // Collect each pack's folders once each, sorted.
+            for (RepositoryPack row : repositoryPackRepository.findByRepositoryIdInAndRootPathIsNotNullOrderByRootPathAsc(
+                    repositoryIds)) {
+                Set<String> packFolders = folders.get(row.getPackId());
+                // The first folder of a pack opens its set.
+                if (packFolders == null) {
+                    packFolders = new TreeSet<>();
+                    folders.put(row.getPackId(), packFolders);
+                }
+                packFolders.add(row.getRootPath());
             }
         }
-        return packQueryService.getPacks(organizationId).stream()
-                .map(pack -> folders.containsKey(pack.id()) ? pack.withMountPaths(new ArrayList<>(folders.get(pack.id()))) : pack)
-                .toList();
+        Map<UUID, List<String>> mountPaths = new HashMap<>();
+        // Hand each pack's folders on as a list, in their sorted order.
+        for (Map.Entry<UUID, Set<String>> packFolders : folders.entrySet()) {
+            mountPaths.put(packFolders.getKey(), new ArrayList<>(packFolders.getValue()));
+        }
+        return mountPaths;
+    }
+
+    /**
+     * Purpose:
+     * Picks the current version of every pack that has one.
+     *
+     * Bigger picture:
+     * A step of {@link #getPacksWithMountPaths}, so the current versions of the whole list are read in
+     * one call to {@link VersionQueryService#getEntitiesByIds}; the pack mapper names their proposers.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param packs the packs of the list
+     * @return the current version ids
+     */
+    private Set<UUID> selectCurrentVersions(List<Pack> packs) {
+        Set<UUID> currentVersions = new LinkedHashSet<>();
+        // Look at every pack of the list.
+        for (Pack pack : packs) {
+            // A pack without an approved version has no current version yet.
+            if (pack.getCurrentVersionId() != null) {
+                currentVersions.add(pack.getCurrentVersionId());
+            }
+        }
+        return currentVersions;
     }
 
     @Override

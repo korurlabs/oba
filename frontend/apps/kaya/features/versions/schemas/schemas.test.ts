@@ -11,6 +11,7 @@ import {
   utf8Bytes,
   versionDetailResponseSchema,
   versionFileContentResponseSchema,
+  versionResponseSchema,
 } from ".";
 
 const VERSION = {
@@ -42,6 +43,30 @@ describe("versions and files", () => {
       expect(versionDetailResponseSchema.safeParse({ ...VERSION, source }).success).toBe(true);
     }
     expect(versionDetailResponseSchema.safeParse({ ...VERSION, source: "WEB" }).success).toBe(
+      false
+    );
+  });
+
+  /** The names, the approver and the base number are left out when null, so each may be missing. */
+  test("reads a version with or without its people's names, approver and base number", () => {
+    const named = versionResponseSchema.parse({
+      ...VERSION,
+      status: "APPROVED",
+      baseVersionId: "v-0",
+      proposedByName: "Ada Lovelace",
+      approvedBy: "u-2",
+      approvedByName: "Grace Hopper",
+      baseVersionNumber: 1,
+    });
+    expect(named.proposedByName).toBe("Ada Lovelace");
+    expect(named.approvedBy).toBe("u-2");
+    expect(named.approvedByName).toBe("Grace Hopper");
+    expect(named.baseVersionNumber).toBe(1);
+    const bare = versionResponseSchema.parse(VERSION);
+    expect(bare.proposedByName).toBeUndefined();
+    expect(bare.approvedBy).toBeUndefined();
+    expect(bare.baseVersionNumber).toBeUndefined();
+    expect(versionResponseSchema.safeParse({ ...VERSION, baseVersionNumber: "1" }).success).toBe(
       false
     );
   });

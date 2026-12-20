@@ -29,6 +29,7 @@ const SUPERSEDED: ChangeResponse = {
   },
   requiredRole: "OWNER",
   reviews: [],
+  repositoryCount: 3,
 };
 
 const READY: PeopleLookup = {
@@ -39,11 +40,15 @@ const READY: PeopleLookup = {
   agents: new Map(),
 };
 
-function render(people: PeopleLookup, owners = [{ id: "p-1", name: "village" }]) {
+function render(
+  people: PeopleLookup,
+  owners = [{ id: "p-1", name: "village" }],
+  change: ChangeResponse = SUPERSEDED
+) {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
       <ChangeRows
-        changes={[SUPERSEDED]}
+        changes={[change]}
         owners={owners as never}
         ownersFailed={false}
         people={people}
@@ -67,6 +72,49 @@ describe("ChangeRows", () => {
     expect(html).toContain('href="/changes/v-6">Version 6</a>');
     expect(html).toContain('href="/packs?pack=p-1">village</a>');
     expect(html).toContain('href="/?userId=u-ada">Ada</a>');
+  });
+
+  /** The name the API sent shows without waiting for the member list, linked by the user id. */
+  test("a proposer named by the API shows at once", () => {
+    const html = render({ ...READY, ready: false }, undefined, {
+      ...SUPERSEDED,
+      version: { ...SUPERSEDED.version, proposedBy: "u-grace", proposedByName: "Grace Hopper" },
+    });
+    expect(html).toContain('href="/?userId=u-grace">Grace Hopper</a>');
+    expect(html).not.toContain("Loading the name");
+  });
+
+  /** The row says how many repositories compose the change's pack today. */
+  test("a change says how many repositories it affects", () => {
+    expect(render(READY)).toContain("Affects 3 repositories");
+    expect(render(READY, undefined, { ...SUPERSEDED, repositoryCount: 1 })).toContain(
+      "Affects 1 repository"
+    );
+    expect(render(READY, undefined, { ...SUPERSEDED, repositoryCount: 0 })).toContain(
+      "Affects no repository"
+    );
+  });
+
+  /** A server that sends no count leaves the line out, never "Affects NaN repositories". */
+  test("a change without a count shows no reach line", () => {
+    const html = render(READY, undefined, { ...SUPERSEDED, repositoryCount: undefined });
+    expect(html).not.toContain("Affects");
+    expect(html).not.toContain("NaN");
+  });
+
+  /** An approver the version records shows by the name the API sent. */
+  test("an approved change names the approver the version records", () => {
+    const html = render(READY, undefined, {
+      ...SUPERSEDED,
+      version: {
+        ...SUPERSEDED.version,
+        source: "MANUAL",
+        approvedBy: "u-bob",
+        approvedByName: "Bob",
+      },
+    });
+    expect(html).toContain('Approved by <a title="Sessions of Bob"');
+    expect(html).toContain('href="/?userId=u-bob">Bob</a>');
   });
 
   /**

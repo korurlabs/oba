@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.release.dto.embedded;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.List;
@@ -18,6 +19,7 @@ import com.korur.oba.apps.kaya.render.enums.FileMode;
  * owner and its version, the override marker and the narrowing project stay on the server for the
  * size shown beside each rule and the origin of each file.
  */
+@Builder
 @Schema(description = "A delivered path of a release")
 public record ReleaseEntry(
         @Schema(description = "Path relative to the repository root", example = ".agents/rules/core.md")

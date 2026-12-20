@@ -64,6 +64,21 @@ describe("packs", () => {
     ).toBe(true);
   });
 
+  /** Only the pack list says when and by whom a pack last changed; elsewhere the fields are left out. */
+  test("reads a pack with or without its last change", () => {
+    const listed = packResponseSchema.parse({
+      ...PACK,
+      lastChangedAt: "2026-12-18T14:02:00Z",
+      lastChangedBy: "u-1",
+      lastChangedByName: "Ada Lovelace",
+    });
+    expect(listed.lastChangedAt).toBe("2026-12-18T14:02:00Z");
+    expect(listed.lastChangedBy).toBe("u-1");
+    expect(listed.lastChangedByName).toBe("Ada Lovelace");
+    expect(packResponseSchema.parse(PACK).lastChangedAt).toBeUndefined();
+    expect(packResponseSchema.safeParse({ ...PACK, lastChangedAt: 5 }).success).toBe(false);
+  });
+
   test("a repository's packs come with their mount folder and its newest release, null before the first", () => {
     const entry = { ...PACK, mountPaths: undefined };
     const order = {

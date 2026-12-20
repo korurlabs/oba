@@ -44,7 +44,10 @@ export type ChangeRowsProps = {
   now: number;
 };
 
-/** The changes as table rows: version and pack, status, source, proposer, reason, approval and when. */
+/**
+ * The changes as table rows: version, pack and how many repositories it
+ * reaches, status, source, proposer, reason, approval and when.
+ */
 export function ChangeRows({ changes, owners, ownersFailed, people, now }: ChangeRowsProps) {
   const t = useTranslations("changes");
   return (
@@ -81,6 +84,11 @@ export function ChangeRows({ changes, owners, ownersFailed, people, now }: Chang
                     className="text-muted-foreground"
                   />
                 </div>
+                {change.repositoryCount != null && (
+                  <div className="text-muted-foreground text-xs" title={t("repositoryCountHint")}>
+                    {t("list.repositoryCount", { count: change.repositoryCount })}
+                  </div>
+                )}
               </TableCell>
               <TableCell>
                 <div className="flex flex-col items-start gap-1">
@@ -96,7 +104,11 @@ export function ChangeRows({ changes, owners, ownersFailed, people, now }: Chang
               </TableCell>
               <TableCell className="whitespace-nowrap">{t(`source.${version.source}`)}</TableCell>
               <TableCell className="whitespace-nowrap">
-                <ChangePerson userId={version.proposedBy} people={people} />
+                <ChangePerson
+                  userId={version.proposedBy}
+                  name={version.proposedByName}
+                  people={people}
+                />
               </TableCell>
               <TableCell className="max-w-sm whitespace-normal">
                 {version.reason ? (

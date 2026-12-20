@@ -17,10 +17,10 @@ afterAll(() => {
 
 const { MemberLink } = await import("./member-link");
 
-function markup(userId: string): string {
+function markup(userId: string, name?: string | null): string {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale={LOCALE} messages={messages} timeZone="UTC">
-      <MemberLink userId={userId} />
+      <MemberLink userId={userId} name={name} />
     </NextIntlClientProvider>
   );
 }
@@ -38,6 +38,15 @@ describe("MemberLink", () => {
     const html = markup("u-1");
     expect(html).toContain("Unknown user");
     expect(html).not.toContain("former member");
+  });
+
+  /** A name the API sent shows at once, even while the list loads; a blank one counts as none. */
+  test("a sent name shows without waiting for the member list", () => {
+    members = { data: undefined, error: null };
+    const html = markup("u-bot", "build-agent");
+    expect(html).toContain('href="/?userId=u-bot">build-agent</a>');
+    expect(html).not.toContain("Loading the name");
+    expect(markup("u-1", " ")).toContain("Loading the name");
   });
 
   test("a listed member shows by name and one missing from the answer as a former member", () => {

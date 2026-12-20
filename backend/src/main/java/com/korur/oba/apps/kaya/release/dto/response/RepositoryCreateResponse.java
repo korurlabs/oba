@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.release.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 
@@ -14,6 +15,7 @@ import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
  * A repository just connected to the organization and its first release. The release is never
  * null: a connect that would give the repository no release is refused and connects nothing.
  */
+@Builder
 @Schema(description = "A connected repository and its first release")
 public record RepositoryCreateResponse(
         @Schema(description = "The connected repository, ACTIVE")

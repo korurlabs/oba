@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.pack.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -14,6 +15,7 @@ import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 /**
  * One repository that composes a pack, with the folder it mounts the pack in and its latest release.
  */
+@Builder
 @Schema(description = "A repository that composes the pack")
 public record PackRepositoryResponse(
         @Schema(description = "Repository id", example = "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b")
