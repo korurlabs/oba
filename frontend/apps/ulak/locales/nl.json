@@ -906,6 +906,22 @@
       "previous": "Vorige",
       "next": "Volgende",
       "summary": "Pagina {page} van {pages} · {total} apparaten"
+    },
+    "detail": {
+      "title": "Apparaat",
+      "back": "Terug naar apparaten",
+      "loading": "Apparaat laden",
+      "notFound": "Apparaat niet gevonden",
+      "notFoundDescription": "Deze Mac bestaat niet, is verwijderd of hoort bij een andere organisatie.",
+      "detailsTitle": "Gegevens",
+      "osVersionBuild": "{version} ({build})",
+      "enrollment": "Aanmelding",
+      "enrolledAt": "Actief sinds {date}",
+      "enrollmentActive": "Actief",
+      "noEnrollment": "Geen actieve aanmelding",
+      "awaitingConfiguration": "Wacht in de configuratie-assistent",
+      "certificateNotAfter": "Certificaat verloopt",
+      "firstSeen": "Eerst gezien"
     }
   }
 }

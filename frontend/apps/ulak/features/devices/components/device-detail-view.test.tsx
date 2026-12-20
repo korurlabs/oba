@@ -1,0 +1,133 @@
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ApiError } from "@oba/shared/api/axios";
+import type { DeviceDetail } from "../schemas";
+
+// The device hook is replaced by a fixed answer, so the test reads the view's
+// states and details.
+type DeviceResult = { data?: { data: DeviceDetail }; isLoading: boolean; error: Error | null };
+let result: DeviceResult;
+
+const actualIntl = { ...(await import("next-intl")) };
+const actualHooks = { ...(await import("../hooks/use-device")) };
+const actualDateFormat = { ...(await import("@oba/shared/i18n/use-date-format")) };
+const actualLoadError = {
+  ...(await import("@/features/organizations/components/organization-load-error")),
+};
+
+mock.module("next-intl", () => ({
+  ...actualIntl,
+  useTranslations: () => (key: string, values?: Record<string, string>) =>
+    values ? `${key}:${JSON.stringify(values)}` : key,
+}));
+mock.module("../hooks/use-device", () => ({
+  ...actualHooks,
+  useDevice: () => ({ ...result, refetch: () => undefined }),
+}));
+mock.module("@oba/shared/i18n/use-date-format", () => ({
+  ...actualDateFormat,
+  useDateFormat: () => ({
+    formatDateTime: (value: string) => `at(${value})`,
+    formatDate: (value: string) => `on(${value})`,
+  }),
+}));
+mock.module("@/features/organizations/components/organization-load-error", () => ({
+  ...actualLoadError,
+  OrganizationLoadError: () => <p>load-error</p>,
+}));
+
+afterAll(() => {
+  mock.module("next-intl", () => actualIntl);
+  mock.module("../hooks/use-device", () => actualHooks);
+  mock.module("@oba/shared/i18n/use-date-format", () => actualDateFormat);
+  mock.module("@/features/organizations/components/organization-load-error", () => actualLoadError);
+});
+
+const { DeviceDetailView } = await import("./device-detail-view");
+
+const device: DeviceDetail = {
+  id: "dev-1",
+  serialNumber: "C02XG2JHJG5J",
+  udid: "00008112-000A1C2E3F4B5C6D",
+  name: "Design MacBook",
+  model: "Mac14,2",
+  osVersion: "15.2",
+  osBuild: "24C101",
+  owner: null,
+  suggestedOwnerEmail: "ada@example.com",
+  status: "ENROLLED",
+  lastCheckInAt: "2026-12-20T09:15:00Z",
+  createdAt: "2026-12-19T10:00:00Z",
+  activeEnrollment: {
+    id: "enr-1",
+    enrolledAt: "2026-12-20T08:00:00Z",
+    certificateNotAfter: "2027-12-20T00:00:00Z",
+    awaitingConfiguration: false,
+  },
+};
+
+const render = () =>
+  renderToStaticMarkup(<DeviceDetailView organizationId="org-1" deviceId="dev-1" />);
+
+beforeEach(() => {
+  result = { data: { data: device }, isLoading: false, error: null };
+});
+
+describe("DeviceDetailView", () => {
+  test("shows the details, the suggested owner and the enrollment", () => {
+    const html = render();
+
+    expect(html).toContain("C02XG2JHJG5J");
+    expect(html).toContain(
+      "detail.osVersionBuild:{&quot;version&quot;:&quot;15.2&quot;,&quot;build&quot;:&quot;24C101&quot;}"
+    );
+    expect(html).toContain("suggestedOwner:{&quot;email&quot;:&quot;ada@example.com&quot;}");
+    expect(html).toContain("at(2026-12-20T09:15:00Z)");
+    expect(html).toContain("on(2027-12-20T00:00:00Z)");
+  });
+
+  test("names the assigned owner", () => {
+    result.data = {
+      data: {
+        ...device,
+        owner: { id: "user-1", firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" },
+      },
+    };
+
+    const html = render();
+    expect(html).toContain("Ada Lovelace");
+  });
+
+  test("reads a Mac without inventory or enrollment as not reported", () => {
+    result.data = {
+      data: {
+        ...device,
+        name: null,
+        osVersion: null,
+        osBuild: null,
+        lastCheckInAt: null,
+        activeEnrollment: null,
+      },
+    };
+
+    const html = render();
+    expect(html).toContain("notReported");
+    expect(html).toContain("neverCheckedIn");
+    expect(html).toContain("detail.noEnrollment");
+    expect(html).not.toContain("detail.certificateNotAfter");
+  });
+
+  test("shows the loading, not-found and error states", () => {
+    result = { isLoading: true, error: null };
+    expect(render()).toContain("detail.loading");
+
+    result = {
+      isLoading: false,
+      error: new ApiError("Not found", { status: 404, code: "DEV_NOT_001" }),
+    };
+    expect(render()).toContain("detail.notFound");
+
+    result = { isLoading: false, error: new ApiError("Boom", { status: 500 }) };
+    expect(render()).toContain("load-error");
+  });
+});

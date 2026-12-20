@@ -15,6 +15,7 @@ import { GroupsTab } from "@/features/organizations/components/organization-grou
 import { AccessTab } from "@/features/organizations/components/organization-access-tab";
 import { AgentsTab } from "@/features/agents/components/organization-agents-tab";
 import { DevicesTab } from "@/features/devices/components/devices-tab";
+import { DeviceDetailView } from "@/features/devices/components/device-detail-view";
 import { IntegrationsTab } from "@/features/integrations/components/integrations-tab";
 import { AzureConnectionsTab } from "@/features/integrations/components/azure-connections-tab";
 import { AppleConnectionTab } from "@/features/integrations/components/apple-connection-tab";
@@ -31,6 +32,7 @@ export type OrganizationSection =
   | "groups"
   | "legalEntities"
   | "devices"
+  | "device"
   | "access"
   | "invitations"
   | "integrations"
@@ -47,6 +49,7 @@ const SECTION_TITLE_KEYS = {
   groups: "groups",
   legalEntities: "legalEntities",
   devices: "devices",
+  device: "devices",
   access: "access",
   invitations: "invitations",
   integrations: "integrations",
@@ -62,6 +65,7 @@ const ADMIN_ONLY_SECTIONS: readonly OrganizationSection[] = [
   "agents",
   "groups",
   "devices",
+  "device",
   "access",
   "appSettings",
   "integrations",
@@ -88,15 +92,22 @@ const SECTION_DESCRIPTION_KEYS: Partial<
  * The heading of a section that is one page below its menu entry, in place of
  * the menu label, such as one app's settings below Organization settings.
  */
-const SECTION_HEADING_KEYS: Partial<Record<OrganizationSection, "appSettings.kazan.title">> = {
+const SECTION_HEADING_KEYS: Partial<
+  Record<OrganizationSection, "appSettings.kazan.title" | "devices.detail.title">
+> = {
   kazanSettings: "appSettings.kazan.title",
+  device: "devices.detail.title",
 };
 
 /** The page a section below its menu entry leads back to, and the back link's text. */
 const SECTION_BACK: Partial<
-  Record<OrganizationSection, { href: string; labelKey: "appSettings.back" }>
+  Record<
+    OrganizationSection,
+    { href: string; labelKey: "appSettings.back" | "devices.detail.back" }
+  >
 > = {
   kazanSettings: { href: "/settings/apps", labelKey: "appSettings.back" },
+  device: { href: "/devices", labelKey: "devices.detail.back" },
 };
 
 /** The sections under the Organization settings tab row, one tab each. */
@@ -107,7 +118,7 @@ const TABBED_SECTIONS: ReadonlySet<OrganizationSection> = new Set(["settings", "
  * the page's name, the organization's name, and for some sections a line on
  * what the section holds.
  *
- * OWNER and ADMIN get edit controls. Agents, Groups, Devices, Access, App settings and the integrations
+ * OWNER and ADMIN get edit controls. Agents, Groups, Devices, a device, Access, App settings and the integrations
  * answer not found to anyone else, and Legal entities to a GUEST, because the API lets only those
  * roles read them. The role comes from the current-user ("me") query: while it
  * loads the skeleton shows, and when no user could be loaded an error with a
@@ -117,7 +128,14 @@ const TABBED_SECTIONS: ReadonlySet<OrganizationSection> = new Set(["settings", "
  * The page's server component prefetches the organization and the section's
  * lists, so the first paint needs no client request.
  */
-export function CurrentOrganizationPage({ section }: { section: OrganizationSection }) {
+export function CurrentOrganizationPage({
+  section,
+  deviceId,
+}: {
+  section: OrganizationSection;
+  /** The Mac the device section shows. */
+  deviceId?: string;
+}) {
   const t = useTranslations();
   const organizationId = useOrganizationId();
   const {
@@ -195,6 +213,7 @@ export function CurrentOrganizationPage({ section }: { section: OrganizationSect
           organizationId={organizationId}
           canEdit={canEdit}
           organization={organization}
+          deviceId={deviceId}
         />
       )}
     </div>
@@ -206,11 +225,13 @@ function SectionBody({
   organizationId,
   canEdit,
   organization,
+  deviceId,
 }: {
   section: OrganizationSection;
   organizationId: string;
   canEdit: boolean;
   organization: OrganizationDetail;
+  deviceId?: string;
 }) {
   switch (section) {
     case "agents":
@@ -223,6 +244,10 @@ function SectionBody({
       return <LegalEntitiesTab organizationId={organizationId} canEdit={canEdit} />;
     case "devices":
       return <DevicesTab organizationId={organizationId} />;
+    case "device":
+      return deviceId ? (
+        <DeviceDetailView organizationId={organizationId} deviceId={deviceId} />
+      ) : null;
     case "access":
       return <AccessTab organizationId={organizationId} />;
     case "invitations":

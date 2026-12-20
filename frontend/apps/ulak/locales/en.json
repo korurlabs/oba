@@ -906,6 +906,22 @@
       "previous": "Previous",
       "next": "Next",
       "summary": "Page {page} of {pages} · {total} devices"
+    },
+    "detail": {
+      "title": "Device",
+      "back": "Back to devices",
+      "loading": "Loading device",
+      "notFound": "Device not found",
+      "notFoundDescription": "This Mac does not exist, was removed, or belongs to another organization.",
+      "detailsTitle": "Details",
+      "osVersionBuild": "{version} ({build})",
+      "enrollment": "Enrollment",
+      "enrolledAt": "Active since {date}",
+      "enrollmentActive": "Active",
+      "noEnrollment": "No active enrollment",
+      "awaitingConfiguration": "Waiting in Setup Assistant",
+      "certificateNotAfter": "Certificate ends",
+      "firstSeen": "First seen"
     }
   }
 }

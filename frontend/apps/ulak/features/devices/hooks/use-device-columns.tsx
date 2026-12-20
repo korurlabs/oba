@@ -5,26 +5,16 @@ import { useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Badge } from "@oba/ui/sky/badge";
+import { Link } from "@oba/shared/libs/i18n/navigation";
 import { DeviceSortHeader } from "../components/device-sort-header";
-import type { DeviceListItem, DeviceSortBy, DeviceStatus, SortDirection } from "../schemas";
+import { ownerName } from "../lib/device-owner";
+import { DEVICE_STATUS_VARIANTS } from "../lib/device-status";
+import type { DeviceListItem, DeviceSortBy, SortDirection } from "../schemas";
 
 interface DeviceColumnsOptions {
   sortBy: DeviceSortBy;
   sortDirection: SortDirection;
   onSort: (field: DeviceSortBy) => void;
-}
-
-/** Healthy reads green, an unfinished enrollment amber, a Mac no longer managed grey. */
-const STATUS_VARIANTS = {
-  ENROLLED: "success",
-  PENDING: "warning",
-  UNENROLLED: "muted",
-} as const satisfies Record<DeviceStatus, "success" | "warning" | "muted">;
-
-/** The owner's name, or the email when the profile has no name. */
-function ownerName(owner: NonNullable<DeviceListItem["owner"]>): string | null {
-  const name = [owner.firstName, owner.lastName].filter(Boolean).join(" ").trim();
-  return name || owner.email;
 }
 
 /**
@@ -63,9 +53,12 @@ export function useDeviceColumns({ sortBy, sortDirection, onSort }: DeviceColumn
         id: "serialNumber",
         header: () => header("serialNumber", t("columns.serialNumber")),
         cell: ({ row }) => (
-          <span className="text-foreground font-mono text-sm font-medium">
+          <Link
+            href={`/devices/${row.original.id}`}
+            className="text-foreground font-mono text-sm font-medium hover:underline"
+          >
             {row.original.serialNumber}
-          </span>
+          </Link>
         ),
       },
       {
@@ -122,7 +115,7 @@ export function useDeviceColumns({ sortBy, sortDirection, onSort }: DeviceColumn
         id: "status",
         header: () => header("status", t("columns.status")),
         cell: ({ row }) => (
-          <Badge variant={STATUS_VARIANTS[row.original.status]}>
+          <Badge variant={DEVICE_STATUS_VARIANTS[row.original.status]}>
             {t(`statuses.${row.original.status}`)}
           </Badge>
         ),
