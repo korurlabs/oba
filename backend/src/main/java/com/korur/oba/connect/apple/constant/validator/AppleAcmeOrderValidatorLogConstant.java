@@ -1,0 +1,15 @@
+package com.korur.oba.connect.apple.constant.validator;
+
+/**
+ * Log message constants for the ACME order checks. They name ids and counts, never a ClientIdentifier.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class AppleAcmeOrderValidatorLogConstant {
+
+    private AppleAcmeOrderValidatorLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String IDENTIFIERS_REFUSED = "Refused ACME order identifiers of account {}: count={}";
+    public static final String REQUEST_NOT_LIVE = "Refused an ACME order of account {}: no live enrollment request";
+}

@@ -1,0 +1,94 @@
+package com.korur.oba.connect.apple.service.impl;
+
+// 1. Framework-level
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+import org.apache.commons.codec.digest.DigestUtils;
+
+// 3. Java SDK
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Optional;
+
+// 4. Internal
+import com.korur.oba.connect.apple.constant.AppleAcmeConstant;
+import com.korur.oba.connect.apple.constant.service.AppleAcmeOrderServiceLogConstant;
+import com.korur.oba.connect.apple.dto.AppleAcmeCreatedOrder;
+import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
+import com.korur.oba.connect.apple.dto.request.AppleAcmeNewOrderRequest;
+import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
+import com.korur.oba.connect.apple.helper.AppleAcmePayloadHelper;
+import com.korur.oba.connect.apple.mapper.AppleAcmeOrderMapper;
+import com.korur.oba.connect.apple.repository.AppleAcmeOrderRepository;
+import com.korur.oba.connect.apple.service.AppleAcmeOrderService;
+import com.korur.oba.connect.apple.validator.AppleAcmeOrderValidator;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.service.AESEncryptionService;
+import com.korur.oba.shrine.device.dto.LiveEnrollmentRequest;
+import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class AppleAcmeOrderServiceImpl implements AppleAcmeOrderService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AppleAcmeOrderServiceImpl.class);
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final AppleAcmeOrderRepository appleAcmeOrderRepository;
+    private final AppleAcmePayloadHelper appleAcmePayloadHelper;
+    private final AppleAcmeOrderValidator appleAcmeOrderValidator;
+    private final AppleAcmeOrderMapper appleAcmeOrderMapper;
+    private final DeviceEnrollmentQueryService deviceEnrollmentQueryService;
+    private final AESEncryptionService aesEncryptionService;
+    private final LoggingService loggingService;
+
+    @Override
+    public AppleAcmeCreatedOrder createOrder(UlakAcmePrincipal principal) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeOrderServiceLogConstant.ORDER_CREATING,
+                principal.accountId());
+        // Read the one ClientIdentifier the order names.
+        AppleAcmeNewOrderRequest request =
+                appleAcmePayloadHelper.readPayload(principal.payload(), AppleAcmeNewOrderRequest.class);
+        String clientIdentifier = appleAcmeOrderValidator.ensureSingleClientIdentifier(principal.accountId(), request);
+        // It must belong to a live enrollment request of the connection's organization.
+        Optional<LiveEnrollmentRequest> found = deviceEnrollmentQueryService.findLiveRequest(
+                principal.organizationId(), DigestUtils.sha256Hex(clientIdentifier));
+        LiveEnrollmentRequest enrollmentRequest = appleAcmeOrderValidator.ensureLiveRequest(principal.accountId(),
+                found);
+        // Store the order with a fresh challenge token.
+        AppleAcmeOrder saved = appleAcmeOrderRepository.save(buildOrder(principal, enrollmentRequest,
+                clientIdentifier));
+        // Record the outcome.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeOrderServiceLogConstant.ORDER_CREATED,
+                saved.getId(), principal.accountId(), enrollmentRequest.id());
+        return new AppleAcmeCreatedOrder(saved.getId(), appleAcmeOrderMapper.toOrderResponse(saved));
+    }
+
+    private AppleAcmeOrder buildOrder(UlakAcmePrincipal principal, LiveEnrollmentRequest enrollmentRequest,
+                                      String clientIdentifier) {
+        return AppleAcmeOrder.builder()
+                .organizationId(principal.organizationId())
+                .connectionId(principal.connectionId())
+                .accountId(principal.accountId())
+                .enrollmentRequestId(enrollmentRequest.id())
+                .clientIdentifierEncrypted(aesEncryptionService.encrypt(clientIdentifier))
+                .serialNumber(enrollmentRequest.serialNumber())
+                .challengeToken(generateChallengeToken())
+                .expiresAt(Instant.now().plus(AppleAcmeConstant.ORDER_LIFETIME))
+                .build();
+    }
+
+    private static String generateChallengeToken() {
+        byte[] random = new byte[AppleAcmeConstant.CHALLENGE_TOKEN_BYTES];
+        RANDOM.nextBytes(random);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+    }
+}

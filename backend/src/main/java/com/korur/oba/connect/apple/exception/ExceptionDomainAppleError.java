@@ -42,6 +42,8 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
             "The ACME request payload could not be read.", ExceptionCategory.API),
     API_APPLE_ACME_ACCOUNT_MISSING("APL_API_010",
             "No ACME account exists for this key.", ExceptionCategory.API),
+    API_APPLE_ACME_IDENTIFIER_REJECTED("APL_API_011",
+            "The order must name one permanent-identifier with a live ClientIdentifier.", ExceptionCategory.API),
 
     // ── Internal (APL_INT) ──────────────────────────────────────────────────
     INT_APPLE_STORED_CREDENTIAL_UNREADABLE("APL_INT_001",

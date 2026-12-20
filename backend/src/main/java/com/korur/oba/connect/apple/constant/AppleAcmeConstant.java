@@ -37,6 +37,14 @@ public final class AppleAcmeConstant {
     // ── Statuses ────────────────────────────────────────────────────────────
     public static final String STATUS_VALID = "valid";
 
+    // ── Orders ──────────────────────────────────────────────────────────────
+    // Apple's ACME client sends the profile's ClientIdentifier as the value of this identifier type.
+    public static final String IDENTIFIER_PERMANENT = "permanent-identifier";
+    // A Mac completes its order within seconds of placing it; an hour covers a slow network and retries.
+    public static final Duration ORDER_LIFETIME = Duration.ofHours(1);
+    // 256 random bits, base64url without padding: 43 characters, within the token column.
+    public static final int CHALLENGE_TOKEN_BYTES = 32;
+
     // ── Nonces ──────────────────────────────────────────────────────────────
     // A Mac uses a nonce in its next request, seconds later; a short life keeps the table small and a
     // captured nonce useless soon after.
