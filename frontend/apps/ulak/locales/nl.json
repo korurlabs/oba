@@ -894,6 +894,9 @@
       "UNENROLLED": "Afgemeld"
     },
     "sortBy": "Sorteren op {column}",
+    "sortedAscending": "{column}, oplopend gesorteerd. Aflopend sorteren",
+    "sortedDescending": "{column}, aflopend gesorteerd. Oplopend sorteren",
+    "ownersLoadError": "De leden konden niet worden geladen",
     "notReported": "Niet gemeld",
     "unassigned": "Niet toegewezen",
     "suggestedOwner": "Voorgesteld: {email}",

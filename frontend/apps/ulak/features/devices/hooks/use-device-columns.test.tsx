@@ -2,7 +2,7 @@ import { afterAll, describe, expect, mock, test } from "bun:test";
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ColumnDef } from "@tanstack/react-table";
-import type { DeviceListItem, DeviceSortBy } from "../schemas";
+import type { DeviceListItem, DeviceSortBy, SortDirection } from "../schemas";
 
 const actualIntl = { ...(await import("next-intl")) };
 const actualDateFormat = { ...(await import("@oba/shared/i18n/use-date-format")) };
@@ -40,10 +40,13 @@ type Columns = ColumnDef<DeviceListItem, unknown>[];
 type CellFn = (context: { row: { original: DeviceListItem } }) => ReactNode;
 type HeaderFn = () => ReactElement<{ field: DeviceSortBy; sortBy: DeviceSortBy }>;
 
-function columnsFor(sortBy: DeviceSortBy = "serialNumber"): Columns {
+function columnsFor(
+  sortBy: DeviceSortBy = "serialNumber",
+  sortDirection: SortDirection = "asc"
+): Columns {
   let columns: Columns = [];
   function Probe() {
-    columns = useDeviceColumns({ sortBy, sortDirection: "asc", onSort: () => undefined });
+    columns = useDeviceColumns({ sortBy, sortDirection, onSort: () => undefined });
     return null;
   }
   renderToStaticMarkup(<Probe />);
@@ -79,6 +82,21 @@ describe("useDeviceColumns", () => {
     expect(renderToStaticMarkup((model?.header as HeaderFn)())).toContain('aria-pressed="true"');
     const serial = columns.find((column) => column.id === "serialNumber");
     expect(renderToStaticMarkup((serial?.header as HeaderFn)())).toContain('aria-pressed="false"');
+  });
+
+  test("the sorted column's label names its direction, the others offer to sort", () => {
+    const headerOf = (columns: Columns, id: string) =>
+      renderToStaticMarkup((columns.find((column) => column.id === id)?.header as HeaderFn)());
+
+    expect(headerOf(columnsFor("model", "asc"), "model")).toContain(
+      'aria-label="sortedAscending:{&quot;column&quot;:&quot;columns.model&quot;}"'
+    );
+    expect(headerOf(columnsFor("model", "desc"), "model")).toContain(
+      'aria-label="sortedDescending:{&quot;column&quot;:&quot;columns.model&quot;}"'
+    );
+    expect(headerOf(columnsFor("model", "desc"), "name")).toContain(
+      'aria-label="sortBy:{&quot;column&quot;:&quot;columns.name&quot;}"'
+    );
   });
 
   test("an assigned owner shows the name and the email", () => {

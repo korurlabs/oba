@@ -8,7 +8,10 @@ interface DeviceSortHeaderProps {
   field: DeviceSortBy;
   sortBy: DeviceSortBy;
   sortDirection: SortDirection;
-  /** Names what a click does, such as "Sort by Model". */
+  /**
+   * Names the column's sort state and what a click does, such as "Sort by
+   * Model" or "Model, sorted ascending. Sort descending" on the sorted column.
+   */
   sortLabel: string;
   onSort: (field: DeviceSortBy) => void;
 }

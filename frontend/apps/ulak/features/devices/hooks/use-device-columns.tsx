@@ -38,13 +38,21 @@ export function useDeviceColumns({ sortBy, sortDirection, onSort }: DeviceColumn
   const { formatDateTime } = useDateFormat();
 
   return useMemo<ColumnDef<DeviceListItem, unknown>[]>(() => {
+    // The sorted column's label names its direction, which the arrow shows
+    // only to sighted users, and what the next click does.
+    const sortLabel = (field: DeviceSortBy, label: string) => {
+      if (field !== sortBy) return t("sortBy", { column: label });
+      return sortDirection === "asc"
+        ? t("sortedAscending", { column: label })
+        : t("sortedDescending", { column: label });
+    };
     const header = (field: DeviceSortBy, label: string) => (
       <DeviceSortHeader
         label={label}
         field={field}
         sortBy={sortBy}
         sortDirection={sortDirection}
-        sortLabel={t("sortBy", { column: label })}
+        sortLabel={sortLabel(field, label)}
         onSort={onSort}
       />
     );

@@ -894,6 +894,9 @@
       "UNENROLLED": "Kaydı silindi"
     },
     "sortBy": "{column} sütununa göre sırala",
+    "sortedAscending": "{column}, artan sıralı. Azalan sırala",
+    "sortedDescending": "{column}, azalan sıralı. Artan sırala",
+    "ownersLoadError": "Üyeler yüklenemedi",
     "notReported": "Bildirilmedi",
     "unassigned": "Atanmadı",
     "suggestedOwner": "Önerilen: {email}",

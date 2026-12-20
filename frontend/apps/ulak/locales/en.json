@@ -894,6 +894,9 @@
       "UNENROLLED": "Unenrolled"
     },
     "sortBy": "Sort by {column}",
+    "sortedAscending": "{column}, sorted ascending. Sort descending",
+    "sortedDescending": "{column}, sorted descending. Sort ascending",
+    "ownersLoadError": "The members could not be loaded",
     "notReported": "Not reported",
     "unassigned": "Unassigned",
     "suggestedOwner": "Suggested: {email}",

@@ -44,7 +44,7 @@ export function DevicesTab({ organizationId }: { organizationId: string }) {
 
   const query = useMemo(() => toDeviceQuery(filters), [filters]);
   const { data: response, isLoading, isError, refetch } = useDevices(organizationId, query);
-  const { data: membersResponse } = useOrganizationMembers(organizationId);
+  const { data: membersResponse, isError: isMembersError } = useOrganizationMembers(organizationId);
 
   // A stable handler keeps the column memo, so the cells do not remount.
   const { sortBy, sortDirection } = filters;
@@ -89,6 +89,9 @@ export function DevicesTab({ organizationId }: { organizationId: string }) {
       value: filters.owner,
       onChange: (value) => void setFilters({ owner: value, page: 1 }),
       options: ownerOptions,
+      // Without the members the owner filter has no options; it says why
+      // instead of looking like an organization without members.
+      error: isMembersError && !membersResponse ? t("ownersLoadError") : null,
     },
   ];
 

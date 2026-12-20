@@ -15,6 +15,7 @@ type ListResult = {
 };
 
 let list: ListResult;
+let members: { data?: { data: unknown[] }; isError: boolean };
 let lastQuery: DeviceQueryRequest | undefined;
 
 const actualIntl = { ...(await import("next-intl")) };
@@ -23,6 +24,7 @@ const actualColumns = { ...(await import("../hooks/use-device-columns")) };
 const actualMembers = {
   ...(await import("@/features/organizations/hooks/use-organization-members")),
 };
+const actualFilterPopover = { ...(await import("@oba/ui/sky/filter-popover")) };
 const actualTable = { ...(await import("@/components/data-table")) };
 const actualLoadError = {
   ...(await import("@/features/organizations/components/organization-load-error")),
@@ -45,7 +47,20 @@ mock.module("../hooks/use-device-columns", () => ({
 }));
 mock.module("@/features/organizations/hooks/use-organization-members", () => ({
   ...actualMembers,
-  useOrganizationMembers: () => ({ data: { data: [] } }),
+  useOrganizationMembers: () => members,
+}));
+// The popover prints each category's error, which it shows above the options.
+mock.module("@oba/ui/sky/filter-popover", () => ({
+  ...actualFilterPopover,
+  FilterPopover: ({ categories }: { categories: { key: string; error?: string | null }[] }) => (
+    <>
+      {categories.map((category) =>
+        category.error ? (
+          <p key={category.key}>{`${category.key}-error:${category.error}`}</p>
+        ) : null
+      )}
+    </>
+  ),
 }));
 mock.module("@/components/data-table", () => ({
   ...actualTable,
@@ -74,6 +89,7 @@ afterAll(() => {
   mock.module("../hooks/use-device-columns", () => actualColumns);
   mock.module("@/features/organizations/hooks/use-organization-members", () => actualMembers);
   mock.module("@/components/data-table", () => actualTable);
+  mock.module("@oba/ui/sky/filter-popover", () => actualFilterPopover);
   mock.module("@/features/organizations/components/organization-load-error", () => actualLoadError);
 });
 
@@ -112,6 +128,7 @@ function render(searchParams = ""): string {
 beforeEach(() => {
   list = { data: { data: [device] }, isLoading: false, isError: false, refetch: () => undefined };
   lastQuery = undefined;
+  members = { data: { data: [] }, isError: false };
 });
 
 describe("DevicesTab", () => {
@@ -163,6 +180,16 @@ describe("DevicesTab", () => {
 
     list = { data: { data: [device] }, isLoading: false, isError: true, refetch: () => undefined };
     expect(render()).toContain("rows:C02XG2JHJG5J");
+  });
+
+  test("a failed members load says so in the owner filter, a failed refetch does not", () => {
+    expect(render()).not.toContain("owner-error");
+
+    members = { isError: true };
+    expect(render()).toContain("owner-error:ownersLoadError");
+
+    members = { data: { data: [] }, isError: true };
+    expect(render()).not.toContain("owner-error");
   });
 
   test("shows the pages only when there is more than one", () => {
