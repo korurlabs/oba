@@ -5,6 +5,8 @@ package com.korur.oba.apps.kazan.ticket.dto.request;
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -33,7 +35,7 @@ import com.korur.oba.dojo.constant.CommonConstant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @Schema(description = "Ticket update request; the full ticket, null clears an optional field")
 public record TicketUpdateRequest(
@@ -100,8 +102,12 @@ public record TicketUpdateRequest(
                 example = "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f")
         UUID parentTicketId,
 
-        // Completion percentage; null resets it to 0.
-        @Schema(description = "Completion percentage; null resets it to 0", nullable = true, example = "40")
+        // Completion percentage; the column has no empty state, so the client sends back the value it read.
+        @Schema(description = "Completion percentage from 0 to 100", requiredMode = Schema.RequiredMode.REQUIRED,
+                minimum = "0", maximum = "100", example = "40")
+        @NotNull(message = "Percentage is required")
+        @Min(value = 0, message = "Percentage must be at least 0")
+        @Max(value = 100, message = "Percentage must be at most 100")
         Integer percentage,
 
         // Weight for prioritization; null removes it.

@@ -4,6 +4,8 @@ package com.korur.oba.apps.kazan.ticket.integration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -33,7 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * The version of a ticket and its status endpoint, through the real application and database: a full update
- * that names an outdated version is refused with 409 KAZ_STA_043 and stores nothing, the answers of a status
+ * that names an outdated version is refused with 409 KAZ_STA_043 and stores nothing, one without a percentage
+ * or with one outside 0 to 100 is refused with 400 and stores nothing, the answers of a status
  * change, a full update, a move and an order change carry the version raised by their own write, a move to DONE
  * publishes the done event, a GUEST is refused on the status endpoint and a MEMBER of the board may change a
  * status.
@@ -93,6 +96,36 @@ class TicketVersionAndStatusIT extends AbstractTenantIT {
         // Assert
         answer.andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(readVersion + 1));
         assertThat(versionOf(readTicket(ticketId))).isEqualTo(readVersion + 1);
+    }
+
+    @Test
+    @DisplayName("A full update without a percentage answers 400 and stores nothing")
+    void updateTicket_nullPercentage_answers400AndStoresNothing() throws Exception {
+        // Arrange
+        String ticketId = createTicket("Original");
+
+        // Act: the client sends the percentage as null.
+        ResultActions answer = putFrom(ticketId, readTicket(ticketId), "{\"title\":\"Renamed\",\"percentage\":null}");
+
+        // Assert
+        answer.andExpect(status().isBadRequest());
+        assertThat(storedTitle(ticketId)).isEqualTo("Original");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 101})
+    @DisplayName("A full update with a percentage below 0 or above 100 answers 400 and stores nothing")
+    void updateTicket_percentageOutOfRange_answers400AndStoresNothing(int percentage) throws Exception {
+        // Arrange
+        String ticketId = createTicket("Original");
+
+        // Act
+        ResultActions answer = putFrom(ticketId, readTicket(ticketId),
+                "{\"title\":\"Renamed\",\"percentage\":" + percentage + "}");
+
+        // Assert
+        answer.andExpect(status().isBadRequest());
+        assertThat(storedTitle(ticketId)).isEqualTo("Original");
     }
 
     @Test

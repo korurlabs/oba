@@ -245,9 +245,9 @@ public interface TicketMapper {
 
     /**
      * Applies a full update to an existing ticket: every plain field is written as sent, so a null optional field
-     * (description, weight, due date, root cause analysis, lessons learned) is cleared and a null percentage
-     * resets it to 0.
-     * <p>
+     * (description, weight, due date, root cause analysis, lessons learned) is cleared. The percentage is required
+     * and range checked on the request, so it is copied as sent.
+     *
      * Relational fields (sprint, backlog, project, milestone, parent, links) referenced by ID in the request are
      * resolved in the service layer, which also applies the status, since a status change carries its own rules.
      * The version is checked against the stored one and bumped by Hibernate, never copied. The root cause analysis
@@ -256,7 +256,7 @@ public interface TicketMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-21
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "key", ignore = true)
@@ -287,7 +287,6 @@ public interface TicketMapper {
     @Mapping(target = "vulnerabilityId", ignore = true)
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "version", ignore = true)
-    @Mapping(source = "percentage", target = "percentage", defaultValue = "0")
     void updateEntity(@MappingTarget Ticket ticket, TicketUpdateRequest request);
 
     /**
