@@ -3,7 +3,6 @@ package com.korur.oba.dojo.logging.enums;
 // 1. Framework-level
 
 // 2. Third-party
-import lombok.Getter;
 
 // 3. Java SDK
 import java.util.Map;
@@ -24,7 +23,6 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>The domain is stored as an MDC field in JSON structured logging output.</p>
  */
-@Getter
 public final class LogPrefix {
 
     private static final String BASE_PACKAGE = "com.korur.oba.";
@@ -35,6 +33,10 @@ public final class LogPrefix {
 
     private LogPrefix(String domain) {
         this.domain = domain;
+    }
+
+    public String getDomain() {
+        return domain;
     }
 
     /**
