@@ -103,6 +103,8 @@ public class DeviceSecretRevealServiceImpl implements DeviceSecretRevealService 
         // Remove the storage wrapping and open the key with the organization's escrow pair.
         String recoveryKey = appleConnectionQueryService.openFileVaultRecoveryKey(organizationId,
                 aesEncryptionService.decrypt(escrowedKey.getRecoveryKeyCmsEncrypted()));
+        // Only a well-formed key is revealed; anything else is a server fault and nothing is recorded.
+        deviceSecretRevealValidator.ensureRecoveryKeyFormat(recoveryKey, deviceId, escrowedKey.getId());
         // Record the reveal; it counts against the budget from now on.
         DeviceSecretReveal reveal = deviceSecretRevealRepository.save(DeviceSecretReveal.builder()
                 .organizationId(organizationId)

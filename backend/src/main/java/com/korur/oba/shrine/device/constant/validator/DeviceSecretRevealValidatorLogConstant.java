@@ -17,4 +17,6 @@ public final class DeviceSecretRevealValidatorLogConstant {
 
     public static final String REVEAL_BUDGET_SPENT = "Secret reveal refused, budget spent: reveals={}, budget={}";
     public static final String FILEVAULT_KEY_NOT_ESCROWED = "No FileVault recovery key escrowed: deviceId={}";
+    public static final String RECOVERY_KEY_MALFORMED = "Opened FileVault recovery key is not in the recovery key "
+            + "format: deviceId={}, fileVaultKeyId={}";
 }

@@ -52,7 +52,7 @@ class DeviceFileVaultKeyRevealIT extends ObaIntegrationTest {
 
     private static final Instant TEN_YEARS_ON = Instant.now().plus(3650, ChronoUnit.DAYS);
     private static final Credential ESCROW = AppleCredentialTestData.rsa("Ulak FileVault Escrow", TEN_YEARS_ON);
-    private static final String RECOVERY_KEY = "plain-recovery-key-that-must-never-be-printed";
+    private static final String RECOVERY_KEY = "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF";
     private static final String REASON_BODY = "{\"reason\":\"The user is locked out\"}";
     private static final String REVEALS_OF_ORGANIZATION =
             "SELECT count(*) FROM shrine.device_secret_reveals WHERE organization_id = ?";

@@ -55,7 +55,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @DisplayName("Secret reveal endpoints")
 class DeviceSecretRevealControllerUnitTest {
 
-    private static final String RECOVERY_KEY = "plain-recovery-key-that-must-never-be-printed";
+    private static final String RECOVERY_KEY = "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF";
     private static final String REASON_BODY = "{\"reason\":\"Ayse is locked out of her Mac\"}";
 
     private final UUID organizationId = UUID.randomUUID();
@@ -111,7 +111,7 @@ class DeviceSecretRevealControllerUnitTest {
         }
 
         @Test
-        @DisplayName("The key is answered once with Cache-Control no-store")
+        @DisplayName("The key is answered once with Cache-Control no-store, Pragma no-cache and Expires 0")
         void reveal_answersTheKeyNotStored() throws Exception {
             // Arrange
             when(deviceSecretRevealService.revealFileVaultKey(user, organizationId, deviceId,
@@ -124,6 +124,8 @@ class DeviceSecretRevealControllerUnitTest {
                             .contentType(MediaType.APPLICATION_JSON).content(REASON_BODY))
                     .andExpect(status().isOk())
                     .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                    .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"))
+                    .andExpect(header().string(HttpHeaders.EXPIRES, "0"))
                     .andExpect(jsonPath("$.data.recoveryKey").value(RECOVERY_KEY))
                     .andExpect(jsonPath("$.data.serialNumber").value("C02XK1ABJGH5"));
         }

@@ -2,6 +2,7 @@ package com.korur.oba.shrine.device.controller;
 
 // 1. Framework-level
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,7 +46,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Reveals a Mac's secrets to an organization OWNER who gives a reason.
  *
  * Bigger picture:
- * The answer carries a secret, so it is marked no-store and no browser or proxy keeps a copy.
+ * The answer carries a secret, so it is marked no-store, with Pragma and Expires for HTTP/1.0 caches,
+ * and no browser or proxy keeps a copy.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -98,9 +100,13 @@ public class DeviceSecretRevealController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 DeviceSecretRevealControllerLogConstant.FILEVAULT_KEY_REVEAL_COMPLETED, deviceId);
 
-        // The usual envelope, marked no-store because it carries the key.
+        // The usual envelope, marked not to be cached because it carries the key.
         ResponseEntity<CustomResponse<DeviceFileVaultKeyRevealResponse>> body =
                 ResponseUtil.ok(DeviceSecretRevealConstant.RESPONSE_FILEVAULT_KEY_REVEALED, response);
-        return ResponseEntity.status(body.getStatusCode()).cacheControl(CacheControl.noStore()).body(body.getBody());
+        return ResponseEntity.status(body.getStatusCode())
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.PRAGMA, DeviceSecretRevealConstant.PRAGMA_NO_CACHE)
+                .header(HttpHeaders.EXPIRES, DeviceSecretRevealConstant.EXPIRES_ALREADY)
+                .body(body.getBody());
     }
 }

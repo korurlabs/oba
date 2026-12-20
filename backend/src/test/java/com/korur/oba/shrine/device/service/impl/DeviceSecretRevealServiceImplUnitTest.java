@@ -39,6 +39,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.connect.notification.dto.EmailRequest;
 import com.korur.oba.connect.notification.enums.EmailTemplateType;
@@ -50,6 +51,7 @@ import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.device.dto.response.DeviceFileVaultKeyRevealResponse;
@@ -80,7 +82,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 class DeviceSecretRevealServiceImplUnitTest {
 
     // Plain words, so a leak into a log, the audit row or an email is easy to spot.
-    private static final String RECOVERY_KEY = "plain-recovery-key-that-must-never-be-printed";
+    private static final String RECOVERY_KEY = "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF";
     private static final String ESCROWED_CMS = "escrowed-cms-that-must-never-be-printed";
     private static final String REASON = "Ayse is locked out of her Mac";
     private static final String SERIAL_NUMBER = "C02XK1ABJGH5";
@@ -252,6 +254,34 @@ class DeviceSecretRevealServiceImplUnitTest {
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainDeviceError.NOT_FILEVAULT_KEY_FOUND.getCode());
             assertNothingRevealed();
+        }
+
+        @Test
+        @DisplayName("A stored key that opens to something other than a recovery key answers 500 APL_INT_001 "
+                + "and records, audits and sends nothing")
+        void malformedOpenedKey_answersInternalError() {
+            // Arrange: budget left and a key that opens, but not to a recovery key.
+            givenTheDeviceWithRevealsInTheLastHour(0);
+            DeviceFileVaultKey escrowedKey = anEscrowedKey();
+            when(deviceFileVaultKeyRepository.findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId,
+                    organizationId)).thenReturn(Optional.of(escrowedKey));
+            when(appleConnectionQueryService.openFileVaultRecoveryKey(organizationId, ESCROWED_CMS))
+                    .thenReturn("text-that-is-not-a-recovery-key");
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.revealFileVaultKey(actor, organizationId, deviceId, REASON))
+                    .isInstanceOf(InternalServerErrorException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.INT_APPLE_STORED_CREDENTIAL_UNREADABLE.getCode());
+            verify(deviceSecretRevealRepository, never()).save(any());
+            verifyNoInteractions(auditService, outboxEventService);
+            // The failure is logged with ids only.
+            verify(loggingService).error(any(), any(), any(String.class), eq(deviceId), eq(escrowedKey.getId()));
+            for (Invocation invocation : mockingDetails(loggingService).getInvocations()) {
+                for (Object argument : invocation.getArguments()) {
+                    assertThat(String.valueOf(argument)).doesNotContain("text-that-is-not-a-recovery-key");
+                }
+            }
         }
 
         @Test
