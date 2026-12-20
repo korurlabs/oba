@@ -2478,7 +2478,8 @@
       "sources": {
         "MANUAL": "Handmatig",
         "AZURE": "Azure",
-        "GITHUB": "GitHub"
+        "GITHUB": "GitHub",
+        "ULAK": "Ulak"
       },
       "discoveryStatuses": {
         "NEW": "Nieuw",
@@ -2582,7 +2583,8 @@
         "AZURE_POSTGRESQL_SERVER": "PostgreSQL-server",
         "AZURE_STORAGE_ACCOUNT": "Opslagaccount",
         "GITHUB_ORGANIZATION": "GitHub-organisatie",
-        "GITHUB_REPOSITORY": "GitHub-repository"
+        "GITHUB_REPOSITORY": "GitHub-repository",
+        "ULAK_DEVICE": "Mac"
       }
     },
     "risks": {
