@@ -31,13 +31,15 @@ describe("playbookLinkUpdate", () => {
 
   test("no playbook clears a stored one and sends nothing without one", () => {
     expect(playbookLinkUpdate(TicketType.INCIDENT, TICKET_NO_PLAYBOOK_VALUE, "pb-1")).toEqual({
-      clearPlaybook: true,
+      playbookId: null,
     });
     expect(playbookLinkUpdate(TicketType.INCIDENT, TICKET_NO_PLAYBOOK_VALUE, null)).toEqual({});
   });
 
-  test("a ticket moved off INCIDENT sends no playbook fields, since the server drops the playbook", () => {
-    expect(playbookLinkUpdate(TicketType.FEATURE, "pb-2", "pb-1")).toEqual({});
-    expect(playbookLinkUpdate(TicketType.FEATURE, TICKET_NO_PLAYBOOK_VALUE, "pb-1")).toEqual({});
+  test("a ticket of another type sends a null playbook, the only value the server accepts", () => {
+    expect(playbookLinkUpdate(TicketType.FEATURE, "pb-2", "pb-1")).toEqual({ playbookId: null });
+    expect(playbookLinkUpdate(TicketType.FEATURE, TICKET_NO_PLAYBOOK_VALUE, null)).toEqual({
+      playbookId: null,
+    });
   });
 });

@@ -12,7 +12,12 @@ import { parseISO } from "date-fns";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import type { TicketUser } from "@/types/ticket";
-import type { TicketListResponse, TicketDetailResponse, TicketFormValues } from "@/features/tickets/schemas";
+import type {
+  TicketListResponse,
+  TicketDetailResponse,
+  TicketFormValues,
+  TicketUpdateRequest,
+} from "@/features/tickets/schemas";
 import {
   ticketFormSchema,
   TICKET_BACKLOG_SPRINT_VALUE,
@@ -38,8 +43,12 @@ import {
   useBulkMoveTickets,
   useUpdateTicket,
   useUpdateTicketOrder,
+  useUpdateTicketStatus,
   resyncTicketAction,
 } from "./use-tickets";
+import { TICKET_KEYS } from "./query-keys";
+import { getTicketById } from "../api";
+import { toTicketUpdateRequest } from "../lib/ticket-update-payload";
 import { useBoardMembers } from "@/features/boards/hooks/use-board-members";
 import { hasKazanAccess } from "@/lib/kazan-member-access";
 import { useBoardViewerIds } from "@/features/boards/hooks/use-board-role";
@@ -704,6 +713,28 @@ export function useTicketForm({
     onBeforeInvalidate: () => onOpenChange(false),
   });
   const updateTicketMutation = useUpdateTicket();
+  const updateTicketStatusMutation = useUpdateTicketStatus();
+
+  /**
+   * Reads a ticket's detail from the server, past the cache, as the base of a
+   * full update the cached detail cannot give: a ticket this save just
+   * created or moved (a move raises its version), or a sub-ticket of which
+   * only the list row is cached. Rejects like the request does.
+   */
+  const fetchTicketDetail = async (
+    detailBoardId: string,
+    detailTicketId: string,
+  ): Promise<TicketDetailResponse> => {
+    const response = await queryClient.fetchQuery({
+      queryKey: TICKET_KEYS.detail(detailBoardId, detailTicketId),
+      queryFn: () => getTicketById(detailBoardId, detailTicketId),
+      staleTime: 0,
+    });
+    if (!response.data) {
+      throw new Error(t("kazan.tickets.messages.ticketLoadFailed"));
+    }
+    return response.data;
+  };
   // The same mutation the backlog and sprint tables use for a row drag, so a
   // sub-ticket drag gets the same optimistic reorder, rollback and resync.
   const updateTicketOrderMutation = useUpdateTicketOrder();
@@ -1006,7 +1037,7 @@ export function useTicketForm({
   const watchedSprintId = form.watch("sprintId");
   const watchedParentId = form.watch("parentId");
   // The loaded ticket has a parent and the Parent field now says "none": the
-  // save sends `clearParent`.
+  // save sends a null parent.
   const isUnparenting =
     mode === "edit" &&
     !!ticket?.parentTicketId &&
@@ -1403,10 +1434,11 @@ export function useTicketForm({
             return t("ticket.markdown.descriptionTooLong");
           }
           try {
+            const createdDetail = await fetchTicketDetail(targetBoardId, createdId);
             await updateTicketMutation.mutateAsync({
               boardId: targetBoardId,
               ticketId: createdId,
-              data: { description: committedDescription },
+              data: toTicketUpdateRequest(createdDetail, { description: committedDescription }),
               batched: true,
               silentError: true,
             });
@@ -1509,40 +1541,39 @@ export function useTicketForm({
             ? data.parentId
             : undefined;
 
-        // The PUT carries `parentTicketId` ONLY when the parent actually
-        // changed. `TicketServiceImpl.updateTicket` re-derives placement from
-        // that field whenever it is non-null -- the ticket takes its new
-        // parent's sprint or backlog -- so a save that merely repeats the
-        // current parent would drag the ticket back onto the parent's
-        // placement. Omitting the field leaves the parent as it is.
+        // The update replaces the whole ticket, built from the detail with the
+        // form's values laid over it. The parent is laid over it only when it
+        // changed, so the parent the detail holds goes back as it was.
         //
         // A re-parent places the ticket with its new parent on the server, and
         // the Placement field already holds that placement (it follows a new
         // parent), so a re-parent sends no move.
         //
-        // Clearing a parent ("none") cannot be said with `parentTicketId`,
-        // because an omitted field means "unchanged", so it maps to
-        // `clearParent` instead. It is sent only when the ticket has a parent
-        // to clear. The backend then gives the ticket its parent's placement,
-        // and resets its status to TODO when that placement is a backlog.
+        // Clearing a parent ("none") sends a null parent, only when the ticket
+        // has one to clear. The ticket then becomes top-level, and its status
+        // is reset to TODO when it sits in a backlog.
         const submittedParentId =
           parentTicketId === (ticket?.parentTicketId ?? undefined)
             ? undefined
             : parentTicketId;
         const clearParent = !parentTicketId && !!ticket?.parentTicketId ? true : undefined;
+        const parentChange: Partial<TicketUpdateRequest> = submittedParentId
+          ? { parentTicketId: submittedParentId }
+          : clearParent
+            ? { parentTicketId: null }
+            : {};
 
-        // The milestone is sent only when it changed: re-sending the current
-        // one would have the server re-check that it may still be attached,
-        // which fails for a CLOSED or no longer related milestone the user
-        // did not touch. "None" maps to `clearMilestone`, because an omitted
-        // `milestoneId` means "unchanged".
+        // The milestone is laid over the detail only when it changed, so a
+        // move to another board that dropped it is not undone. "None" sends a
+        // null milestone, only when the ticket has one to clear.
         const currentMilestoneId = ticket?.milestone?.id;
         const wantsNoMilestone = data.milestoneId === TICKET_NO_MILESTONE_VALUE;
-        const submittedMilestoneId =
+        const milestoneChange: Partial<TicketUpdateRequest> =
           data.milestoneId && !wantsNoMilestone && data.milestoneId !== currentMilestoneId
-            ? data.milestoneId
-            : undefined;
-        const clearMilestone = wantsNoMilestone && !!currentMilestoneId ? true : undefined;
+            ? { milestoneId: data.milestoneId }
+            : wantsNoMilestone && !!currentMilestoneId
+              ? { milestoneId: null }
+              : {};
         const controlLink = controlLinkUpdate(data.controlId, ticket?.control?.id);
         const vulnerabilityLink = vulnerabilityLinkUpdate(
           data.vulnerabilityId,
@@ -1572,7 +1603,7 @@ export function useTicketForm({
           incidentClose = values;
         }
 
-        // 1. Upload any pending images first so the PATCH carries the
+        // 1. Upload any pending images first so the update carries the
         //    resolved description (real Azure URLs + data-attachment-id
         //    on the <img> nodes). On upload failure, surface the toast
         //    and bail BEFORE touching the ticket -- the user can retry,
@@ -1659,12 +1690,12 @@ export function useTicketForm({
           return { status: moveResponse?.data?.status };
         };
 
-        // Move BEFORE the field PATCH for a TOP-LEVEL ticket. Both orderings
+        // Move BEFORE the field update for a TOP-LEVEL ticket. Both orderings
         // are forced, in opposite directions, and getting this wrong loses
         // data silently in both:
         //
         //   Top-level, leaving the backlog: `TicketStatusNormalizer` resets
-        //   the status of any top-level ticket saved without a sprint. PATCH
+        //   the status of any top-level ticket saved without a sprint. Update
         //   first and the status lands while the ticket is STILL backlog
         //   placed, so the normalizer rewrites it to TODO and the later move
         //   carries that TODO into the sprint -- the status the form accepted
@@ -1672,7 +1703,7 @@ export function useTicketForm({
         //   the ticket where the status is legal before the status is written.
         //
         //   Top-level, bound FOR the backlog: `submittedStatus` is coerced to
-        //   TODO for this direction. PATCH first and a move that never runs
+        //   TODO for this direction. Update first and a move that never runs
         //   leaves that TODO written onto a ticket still sitting in its
         //   sprint, where the normalizer does not apply -- a DONE ticket is
         //   silently downgraded by a save that visibly failed. Moving first
@@ -1711,13 +1742,31 @@ export function useTicketForm({
         }
         const savedBoardId = isBoardChange ? selectedBoardId : effectiveBoardId;
 
-        // 2. PATCH the ticket with the resolved description. A rejection
+        // 2. Replace the ticket with the resolved description. A rejection
         //    throws to the outer catch; `useUpdateTicket.onError` toasts it.
+        //    A move made before raised the ticket's version, and a move to
+        //    another board may have dropped its project and milestone, so the
+        //    detail is read again after one. Without a move the loaded detail
+        //    is the base, and a change someone saved since is refused (409).
+        const movedBeforeUpdate = (placementChanged && !movesAfterUpdate) || isBoardChange;
+        let baseDetail: TicketDetailResponse;
+        if (movedBeforeUpdate || !ticket) {
+          try {
+            baseDetail = await fetchTicketDetail(savedBoardId, activeTicketId);
+          } catch (loadError) {
+            // No mutation reports a failed read, so it is toasted here; the
+            // outer catch only logs.
+            toast.error(t("kazan.tickets.messages.ticketLoadFailed"));
+            throw loadError;
+          }
+        } else {
+          baseDetail = ticket;
+        }
         sentTicketRequest = true;
         const updateResponse = await updateTicketMutation.mutateAsync({
           boardId: savedBoardId,
           ticketId: activeTicketId,
-          data: {
+          data: toTicketUpdateRequest(baseDetail, {
             title: data.title,
             description: resolvedDescription,
             type: data.type,
@@ -1728,22 +1777,20 @@ export function useTicketForm({
             rca: incidentClose?.rca,
             lessonsLearned: incidentClose?.lessonsLearned,
             percentage: data.percentage,
-            weight: data.weight,
+            weight: data.weight ?? null,
             missionRank: data.missionRank,
             dueDate: data.dueDate ? data.dueDate.toISOString() : null,
             assigneeIds: data.assigneeIds ?? [],
             reviewerIds: data.reviewerIds ?? [],
             labelIds: data.labelIds ?? [],
-            parentTicketId: submittedParentId,
-            clearParent,
-            projectId: data.projectId,
-            milestoneId: submittedMilestoneId,
-            clearMilestone,
+            projectId: data.projectId ?? null,
+            ...parentChange,
+            ...milestoneChange,
             ...controlLink,
             ...vulnerabilityLink,
             ...playbookLink,
             ...ticketDrillRequestFields(data, ticket?.drill),
-          },
+          }),
           batched: true,
         });
         // The new description is saved, so a retry of this save must not
@@ -1760,7 +1807,7 @@ export function useTicketForm({
         //    is never coerced for one.
         //
         //    A ticket this save detaches must move afterwards: on
-        //    `clearParent` the backend puts it on its parent's placement,
+        //    a null parent the backend puts it on its parent's placement,
         //    which would undo a move made first. Its status, held back from the
         //    update, is written once it is in a sprint, unless the move already
         //    left it there. A move into the backlog resets it to TODO, the only
@@ -1773,8 +1820,8 @@ export function useTicketForm({
           try {
             const moved = await runPlacementMove();
             if (!moved) return false;
-            if (defersStatus && !wantsBacklog && moved.status !== data.status) {
-              await updateTicketMutation.mutateAsync({
+            if (defersStatus && !wantsBacklog && data.status && moved.status !== data.status) {
+              await updateTicketStatusMutation.mutateAsync({
                 boardId: effectiveBoardId,
                 ticketId: activeTicketId,
                 data: { status: data.status },
@@ -1783,7 +1830,7 @@ export function useTicketForm({
             }
             return true;
           } catch (moveError) {
-            // `useMoveTicket.onError` or `useUpdateTicket.onError` has
+            // `useMoveTicket.onError` or `useUpdateTicketStatus.onError` has
             // already shown the error toast.
             devError("Placement move after ticket update failed:", moveError);
             return false;
@@ -1853,8 +1900,8 @@ export function useTicketForm({
         onTicketUpdated?.();
       }
     } catch (error) {
-      // Only a rejected ticket mutation reaches this catch, and its hook's
-      // `onError` has already shown the error toast; a create refused for its
+      // Only a rejected ticket mutation, or the detail read before the
+      // update, reaches this catch, and each has already shown its toast; a create refused for its
       // missing rank, or any save refused for its control, vulnerability or
       // playbook, also marks the field here, so the user sees what to fix. A
       // drill names its playbook in the drill section, an incident in its own field.
@@ -1921,11 +1968,22 @@ export function useTicketForm({
     await deleteTicketMutation.mutateAsync({ boardId: effectiveBoardId, ticketId: ticket.id });
   };
 
+  // Only the sub-ticket's list row is cached, so the full update is built
+  // from its detail, read just before. A failed read is toasted here, since
+  // no mutation runs to report it.
   const handleUpdateSubTicketTitle = async (subTicketId: string, title: string) => {
+    let subTicketDetail: TicketDetailResponse;
+    try {
+      subTicketDetail = await fetchTicketDetail(effectiveBoardId, subTicketId);
+    } catch (loadError) {
+      devError("Sub-ticket detail load before a title update failed:", loadError);
+      toast.error(t("kazan.tickets.messages.ticketLoadFailed"));
+      return;
+    }
     await updateTicketMutation.mutateAsync({
       boardId: effectiveBoardId,
       ticketId: subTicketId,
-      data: { title },
+      data: toTicketUpdateRequest(subTicketDetail, { title }),
     });
   };
 

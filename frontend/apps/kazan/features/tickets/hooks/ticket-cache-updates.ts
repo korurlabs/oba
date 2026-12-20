@@ -579,14 +579,15 @@ export function restoreTicketCaches(queryClient: QueryClient, snapshot: TicketCa
 
 // ── Optimistic operations ───────────────────────────────────────────
 
-export function toTicketListPatch(data: TicketUpdateRequest): TicketListPatch {
+export function toTicketListPatch(data: Partial<TicketUpdateRequest>): TicketListPatch {
   const patch: TicketListPatch = {};
   if (data.title !== undefined) patch.title = data.title;
   if (data.type !== undefined) patch.type = data.type;
   if (data.status !== undefined) patch.status = data.status;
   if (data.priority !== undefined) patch.priority = data.priority;
   if (data.missionRank !== undefined) patch.missionRank = data.missionRank;
-  if (data.percentage !== undefined) patch.percentage = data.percentage;
+  // A null percentage resets the stored one to 0.
+  if (data.percentage !== undefined) patch.percentage = data.percentage ?? 0;
   // The server sets a DONE ticket to 100 percent, whatever percentage the request sends.
   if (data.status === "DONE") patch.percentage = 100;
   if (data.weight !== undefined) patch.weight = data.weight;
@@ -594,7 +595,7 @@ export function toTicketListPatch(data: TicketUpdateRequest): TicketListPatch {
   return patch;
 }
 
-export function toTicketDetailPatch(data: TicketUpdateRequest): TicketDetailPatch {
+export function toTicketDetailPatch(data: Partial<TicketUpdateRequest>): TicketDetailPatch {
   const patch: TicketDetailPatch = { ...toTicketListPatch(data) };
   if (data.description !== undefined) patch.description = data.description;
   if (data.rca !== undefined) patch.rca = data.rca;
@@ -611,7 +612,7 @@ export function toTicketDetailPatch(data: TicketUpdateRequest): TicketDetailPatc
 export function applyOptimisticTicketUpdate(
   queryClient: QueryClient,
   ticketId: string,
-  data: TicketUpdateRequest
+  data: Partial<TicketUpdateRequest>
 ): TicketCacheSnapshot {
   const writer = createCacheWriter(queryClient);
   const listPatch = toTicketListPatch(data);

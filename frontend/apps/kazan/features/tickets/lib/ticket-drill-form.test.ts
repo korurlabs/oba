@@ -10,6 +10,7 @@ import {
   TicketDrillType,
   TicketDrillTypeSchema,
   TicketPriority,
+  TicketStatus,
   TicketType,
   ticketCreateRequestSchema,
   ticketFormSchema,
@@ -219,15 +220,44 @@ describe("ticket request schemas", () => {
     ...CHAOS_REQUEST_FIELDS,
   };
 
+  // The update replaces the whole ticket, so its base carries every field.
+  const updateBase = {
+    ...base,
+    description: null,
+    type: TicketType.DRILL,
+    status: TicketStatus.TODO,
+    priority: TicketPriority.MEDIUM,
+    projectId: null,
+    milestoneId: null,
+    controlId: null,
+    vulnerabilityId: null,
+    playbookId: null,
+    parentTicketId: null,
+    percentage: 0,
+    weight: null,
+    rca: null,
+    lessonsLearned: null,
+    dueDate: null,
+    assigneeIds: [],
+    reviewerIds: [],
+    labelIds: [],
+    version: 0,
+  };
+
   test("carry a procedure test and a chaos experiment with the server's limits", () => {
-    for (const schema of [ticketCreateRequestSchema, ticketUpdateRequestSchema]) {
-      expect(schema.safeParse({ ...base, drill: procedureDrill }).success).toBe(true);
-      expect(schema.safeParse({ ...base, drill: chaosDrill }).success).toBe(true);
+    const cases = [
+      { schema: ticketCreateRequestSchema, request: base },
+      { schema: ticketUpdateRequestSchema, request: updateBase },
+    ];
+    for (const { schema, request } of cases) {
+      expect(schema.safeParse({ ...request, drill: procedureDrill }).success).toBe(true);
+      expect(schema.safeParse({ ...request, drill: chaosDrill }).success).toBe(true);
       expect(
-        schema.safeParse({ ...base, drill: { ...procedureDrill, intervalMonths: 37 } }).success
+        schema.safeParse({ ...request, drill: { ...procedureDrill, intervalMonths: 37 } }).success
       ).toBe(false);
       expect(
-        schema.safeParse({ ...base, drill: { ...chaosDrill, rollback: "a".repeat(5001) } }).success
+        schema.safeParse({ ...request, drill: { ...chaosDrill, rollback: "a".repeat(5001) } })
+          .success
       ).toBe(false);
     }
   });

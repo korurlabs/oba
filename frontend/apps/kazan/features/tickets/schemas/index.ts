@@ -187,44 +187,49 @@ export const ticketCreateRequestSchema = z.object({
   drill: ticketDrillRequestSchema.optional(),
 });
 
+/**
+ * The whole ticket as it is to be stored (PUT .../tickets/{ticketId}): every
+ * field is sent, null clears an optional field and `[]` empties a list. Build
+ * it with `toTicketUpdateRequest` from the detail, so the fields a caller does
+ * not change go back as they were read. `version` is the detail's version; a
+ * ticket changed since is refused with 409 `KAZ_STA_043`. The placement
+ * changes only through move, and a status alone through the status endpoint.
+ */
 export const ticketUpdateRequestSchema = z.object({
-  title: z.string().max(255).optional(),
-  description: z.string().max(10000).optional(),
-  type: TicketTypeSchema.optional(),
-  status: TicketStatusSchema.optional(),
-  priority: TicketPrioritySchema.optional(),
-  sprintId: z.string().optional(),
-  backlogId: z.string().optional(),
-  parentTicketId: z.string().optional(),
-  /** Detaches the parent ticket; wins over `parentTicketId` when both are sent. */
-  clearParent: z.boolean().optional(),
-  projectId: z.string().optional(),
-  milestoneId: z.string().optional(),
-  /** Detaches the milestone; wins over `milestoneId` when both are sent. */
-  clearMilestone: z.boolean().optional(),
-  /** Omitted keeps the current control link. */
-  controlId: z.string().optional(),
-  /** Detaches the control; wins over `controlId` when both are sent. */
-  clearControl: z.boolean().optional(),
-  /** Omitted keeps the current vulnerability link. */
-  vulnerabilityId: z.string().optional(),
-  /** Detaches the vulnerability; wins over `vulnerabilityId` when both are sent. */
-  clearVulnerability: z.boolean().optional(),
-  /** Absent keeps the incident's stored playbook; sent, it replaces it. */
-  playbookId: z.string().optional(),
-  /** Detaches the playbook; wins over `playbookId` when both are sent. */
-  clearPlaybook: z.boolean().optional(),
-  percentage: z.number().optional(),
-  weight: z.number().optional(),
-  missionRank: MissionRankSchema.optional(),
-  dueDate: z.string().nullable().optional(),
-  rca: z.string().max(10000).optional(),
-  lessonsLearned: z.string().max(10000).optional(),
-  assigneeIds: z.array(z.string()).optional(),
-  reviewerIds: z.array(z.string()).optional(),
-  labelIds: z.array(z.string()).optional(),
-  /** Absent keeps the stored drill details; sent, it replaces them as a whole. */
-  drill: ticketDrillRequestSchema.optional(),
+  title: z.string().min(1).max(255),
+  /** Null removes it; the server refuses a blank text. */
+  description: z.string().max(10000).nullable(),
+  type: TicketTypeSchema,
+  status: TicketStatusSchema,
+  priority: TicketPrioritySchema,
+  projectId: z.string().nullable(),
+  milestoneId: z.string().nullable(),
+  /** The compliance control the ticket implements; null detaches it. */
+  controlId: z.string().nullable(),
+  /** The vulnerability the ticket fixes; null detaches it. */
+  vulnerabilityId: z.string().nullable(),
+  /** The playbook an incident follows; the server refuses it on any other type (422 `KAZ_VAL_096`). */
+  playbookId: z.string().nullable(),
+  /** Null makes the ticket a top-level ticket. */
+  parentTicketId: z.string().nullable(),
+  /** Null resets it to 0. */
+  percentage: z.number().int().nullable(),
+  weight: z.number().nullable(),
+  missionRank: MissionRankSchema,
+  rca: z.string().max(10000).nullable(),
+  lessonsLearned: z.string().max(10000).nullable(),
+  dueDate: z.string().nullable(),
+  assigneeIds: z.array(z.string()),
+  reviewerIds: z.array(z.string()),
+  labelIds: z.array(z.string()),
+  /** Required for a DRILL ticket and refused on any other type; replaces the stored details whole. */
+  drill: ticketDrillRequestSchema.nullable(),
+  version: z.number().int(),
+});
+
+/** A status change alone (PUT .../tickets/{ticketId}/status); it carries no version. */
+export const ticketStatusUpdateRequestSchema = z.object({
+  status: TicketStatusSchema,
 });
 
 // ── Form Schema (used by the ticket form for client-side validation) ──
@@ -717,12 +722,15 @@ export const ticketDetailResponseSchema = z.object({
   playbookKey: z.string().nullable().optional(),
   playbookTitle: z.string().nullable().optional(),
   hasAgentRuns: z.boolean(),
+  /** Sent back with a full update, so a change saved meanwhile is refused instead of overwritten. */
+  version: z.number(),
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
 
 export type TicketCreateRequest = z.infer<typeof ticketCreateRequestSchema>;
 export type TicketUpdateRequest = z.infer<typeof ticketUpdateRequestSchema>;
+export type TicketStatusUpdateRequest = z.infer<typeof ticketStatusUpdateRequestSchema>;
 export type TicketMoveRequest = z.infer<typeof ticketMoveRequestSchema>;
 export type TicketBulkMoveRequest = z.infer<typeof ticketBulkMoveRequestSchema>;
 export type TicketBulkMoveResponse = z.infer<typeof ticketBulkMoveResponseSchema>;

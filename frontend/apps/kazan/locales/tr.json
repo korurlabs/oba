@@ -1012,6 +1012,7 @@
         "milestoneCleared": "{count, plural, one {# bilet} other {# bilet}} kilometre taşını kaybetti, çünkü kilometre taşı hedef panoya veya ilişkili bir panoya ait değil: {keys}",
         "backlogStatusNotAllowed": "Backlog'daki bir bilet yalnızca Yapılacak durumunda olabilir. Önce bir sprinte taşıyın, sonra durumunu değiştirin.",
         "incidentCloseRequiresRca": "Bir olay, kök neden analizi (RCA) ve çıkarılan dersler doldurulmadan Tamamlandı durumuna alınamaz.",
+        "versionOutdated": "Bu bilet bu arada başka biri tarafından değiştirildi. Yeniden yüklendi; değişikliğinizi tekrar uygulayın.",
         "controlNotFound": "Kontrol bu kuruluşa ait değil. Silinmiş olabilir; başka bir kontrol seçin.",
         "vulnerabilityNotFound": "Güvenlik açığı bu kuruluşa ait değil. Silinmiş olabilir; başka bir güvenlik açığı seçin.",
         "playbookNotFound": "Playbook bu organizasyonun etkin bir playbook'u değil. Silinmiş olabilir; başka bir playbook seçin.",

@@ -9,6 +9,7 @@ import {
   ticketUpdateRequestSchema,
 } from "../schemas";
 import { controlIdForCreate, controlLinkUpdate } from "./control-link";
+import { toTicketUpdateRequest } from "./ticket-update-payload";
 import { isControlRejected } from "./ticket-errors";
 
 const CONTROL = { id: "control-1", key: "KCTL-01", name: "Access review", outcome: "PASS" as const };
@@ -25,44 +26,22 @@ describe("controlIdForCreate", () => {
 });
 
 describe("controlLinkUpdate", () => {
-  test("sends nothing when the control did not change, so the link is kept", () => {
-    expect(controlLinkUpdate("control-1", "control-1")).toEqual({
-      controlId: undefined,
-      clearControl: undefined,
-    });
+  test("leaves an unchanged control out, so the detail's link is sent back", () => {
+    expect(controlLinkUpdate("control-1", "control-1")).toEqual({});
   });
 
   test("sends a new control", () => {
-    expect(controlLinkUpdate("control-2", "control-1")).toEqual({
-      controlId: "control-2",
-      clearControl: undefined,
-    });
-    expect(controlLinkUpdate("control-2", undefined)).toEqual({
-      controlId: "control-2",
-      clearControl: undefined,
-    });
+    expect(controlLinkUpdate("control-2", "control-1")).toEqual({ controlId: "control-2" });
+    expect(controlLinkUpdate("control-2", undefined)).toEqual({ controlId: "control-2" });
   });
 
-  test("clears the control when no control is chosen for a linked ticket", () => {
-    expect(controlLinkUpdate(TICKET_NO_CONTROL_VALUE, "control-1")).toEqual({
-      controlId: undefined,
-      clearControl: true,
-    });
+  test("clears the control with null when none is chosen for a linked ticket", () => {
+    expect(controlLinkUpdate(TICKET_NO_CONTROL_VALUE, "control-1")).toEqual({ controlId: null });
   });
 
-  /**
-   * A guest receives no control, so the form shows no control even for a
-   * linked ticket; the save must not clear the link the guest cannot see.
-   */
-  test("sends nothing for no control on a ticket without a known control", () => {
-    expect(controlLinkUpdate(TICKET_NO_CONTROL_VALUE, undefined)).toEqual({
-      controlId: undefined,
-      clearControl: undefined,
-    });
-    expect(controlLinkUpdate(undefined, undefined)).toEqual({
-      controlId: undefined,
-      clearControl: undefined,
-    });
+  test("leaves the control out for none on a ticket without one", () => {
+    expect(controlLinkUpdate(TICKET_NO_CONTROL_VALUE, undefined)).toEqual({});
+    expect(controlLinkUpdate(undefined, undefined)).toEqual({});
   });
 });
 
@@ -79,6 +58,7 @@ describe("ticket control schemas", () => {
     priority: "MEDIUM",
     percentage: 0,
     hasAgentRuns: false,
+    version: 0,
   };
 
   test("the detail and list read a linked control", () => {
@@ -94,10 +74,10 @@ describe("ticket control schemas", () => {
     expect(ticketDetailResponseSchema.parse({ ...detail, control: null }).control).toBeNull();
   });
 
-  test("the update request carries the control and its clear flag", () => {
-    expect(
-      ticketUpdateRequestSchema.parse({ controlId: "control-1", clearControl: true }),
-    ).toEqual({ controlId: "control-1", clearControl: true });
+  test("the full update request clears the control with null", () => {
+    const parsed = ticketDetailResponseSchema.parse(detail);
+    const request = toTicketUpdateRequest(parsed, { controlId: null });
+    expect(ticketUpdateRequestSchema.parse(request).controlId).toBeNull();
   });
 });
 
