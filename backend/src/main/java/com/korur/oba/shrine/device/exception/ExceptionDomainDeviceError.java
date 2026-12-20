@@ -29,6 +29,9 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     // ── Not Found (DEV_NOT) ─────────────────────────────────────────────────
     // Also the answer for a device of another organization, so an id reveals nothing to another tenant.
     NOT_DEVICE_FOUND("DEV_NOT_001", "Device not found.", ExceptionCategory.NOT),
+    // An owner must be an active person of the device's organization; a user of another organization
+    // answers the same, so the check reveals nothing about other tenants.
+    NOT_DEVICE_OWNER_FOUND("DEV_NOT_002", "Owner not found.", ExceptionCategory.NOT),
 
     // ── State (DEV_STA) ─────────────────────────────────────────────────────
     // A command is always sent to the Mac's current enrollment; without one there is nobody to send it to.

@@ -1,0 +1,14 @@
+package com.korur.oba.shrine.device.constant.controller;
+
+/**
+ * Response message constants for the device controller.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class DeviceControllerResponseConstant {
+
+    private DeviceControllerResponseConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String RESPONSE_OWNER_ASSIGNED = "Device owner assigned successfully";
+}

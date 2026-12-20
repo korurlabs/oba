@@ -21,4 +21,7 @@ public final class DeviceExceptionLogConstant {
 
     /** A command refused because the device has no ACTIVE enrollment to send it to. */
     public static final String DEVICE_NOT_ENROLLED = "Device has no active enrollment: id={}, organizationId={}";
+
+    /** An owner refused because the user is not an active person of the device's organization. */
+    public static final String DEVICE_OWNER_NOT_FOUND = "Device owner not found: userId={}, organizationId={}";
 }

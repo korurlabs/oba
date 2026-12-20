@@ -1,0 +1,15 @@
+package com.korur.oba.shrine.device.constant.controller;
+
+/**
+ * Log message constants for the device controller.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class DeviceControllerLogConstant {
+
+    private DeviceControllerLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String OWNER_ASSIGN_REQUEST = "Received request to assign the owner of device {}";
+    public static final String OWNER_ASSIGN_COMPLETED = "Assign the owner of device {} request completed";
+}
