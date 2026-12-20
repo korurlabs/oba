@@ -21,7 +21,9 @@ const EVERYDAY = [
   {
     id: "create",
     command:
-      'oba kazan ticket create --title "Login crash" --type BUG --priority HIGH \\\n  --status TODO --mission-rank S',
+      "oba kazan ticket create <<'EOF'\n" +
+      '{"title": "Login crash", "type": "BUG", "priority": "HIGH", "status": "TODO", "missionRank": "S"}\n' +
+      "EOF",
   },
   { id: "update", command: "oba kazan ticket update OPS-42 --status IN_REVIEW" },
   { id: "comment", command: 'oba kazan comment add OPS-42 --content "Deployed to staging."' },

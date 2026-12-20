@@ -1083,11 +1083,24 @@ oba kazan playbook delete KPBK-01 --yes                     # owner or admin
 - Every write sends the whole set of controls the playbook implements (`controlIds`). `--control`, repeatable, takes a control key (`KCTL-07`) or an id; a key resolves to exactly one control of the organization through the exact `key` filter or exits 2 before anything is written, and a name is refused before anything is written. A playbook has at most 50 controls. `create` without `--control` sends an empty set. On `update` the `--control` values give the whole new set, `--clear-controls` unlinks all, and without either the stored controls are read and sent back, so a plain update never unlinks them. A control that is no control of the organization is refused with `KAZ_VAL_108`, and the error names the refused ids.
 - `delete` asks on a terminal unless `--yes`. The API refuses it with `KAZ_STA_042` while an open incident or drill ticket or an alert route uses the playbook, and the error lists the tickets under `ticketKeys` and the routed systems under `alertRouteSystemKeys`. The runbooks stay.
 
+## Kazan tickets
+
+```sh
+oba kazan ticket create --assignee ada@example.com --attach ./screenshot.png <<'EOF'
+{"title": "Login crash", "type": "BUG", "priority": "HIGH", "status": "TODO", "missionRank": "S"}
+EOF
+oba kazan ticket create < ticket.json
+```
+
+- `create` reads the ticket as one JSON object on stdin, with the keys of the API's create request; `oba kazan ticket create --help` lists them from the live API and marks the required ones. An unknown key, at the top level or in `drill`, is refused with the closest field name, and so is a value of the wrong JSON type or an enum value not spelled as the API spells it. A terminal on stdin is refused. Agents and scripts pass the object as a quoted heredoc and people typing by hand redirect a file, so that it lands neither in `ps` nor in the shell history.
+- Flags carry only links and files. `--assignee` and `--reviewer` (e-mails or user ids, comma-separated), `--milestone`, `--control`, `--vulnerability`, `--playbook`, `--runbook`, `--parent` and `--sprint` name another record by key, name or e-mail; each is resolved before anything is created, a key that matches nothing exits 2, and each excludes the key it fills (`assigneeIds`, `reviewerIds`, `milestoneId`, `controlId`, `vulnerabilityId`, `playbookId` or `drill.playbookId`, `drill.runbookId`, `parentTicketId`, `sprintId`): `give the control either as --control or as controlId, not both`. An empty flag is refused. `--attach` adds a local file to the new ticket.
+
 ## Kazan incident playbooks
 
 ```sh
-oba kazan ticket create --title "Files encrypted on fs-01" --type INCIDENT --priority P1 --status TODO \
-  --mission-rank M --playbook KPBK-01
+oba kazan ticket create --playbook KPBK-01 <<'EOF'
+{"title": "Files encrypted on fs-01", "type": "INCIDENT", "priority": "P1", "status": "TODO", "missionRank": "M"}
+EOF
 oba kazan ticket update OPS-42 --playbook KPBK-02
 oba kazan ticket update OPS-42 --clear-playbook
 ```
@@ -1099,20 +1112,26 @@ oba kazan ticket update OPS-42 --clear-playbook
 ## Kazan drill tickets
 
 ```sh
-oba kazan ticket create --title "Restore drill" --type DRILL --priority MEDIUM --status TODO --mission-rank S \
-  --drill-type PROCEDURE_TEST --runbook KRBK-03 --interval-months 6 --control KCTL-52
-oba kazan ticket create --title "Ransomware exercise" --type DRILL --priority MEDIUM --status TODO --mission-rank M \
-  --drill-type RESPONSE_EXERCISE --playbook KPBK-01 --interval-months 12
-oba kazan ticket create --title "Database failover" --type DRILL --priority MEDIUM --status TODO --mission-rank M \
-  --drill-type CHAOS_EXPERIMENT --hypothesis "Writes resume within 60 seconds" \
-  --chaos-scope "Staging database cluster" --allowed-faults "Stop the primary node" \
-  --abort-conditions "Errors above 5% for 2 minutes" --rollback "Start the primary node again"
+oba kazan ticket create --runbook KRBK-03 --control KCTL-52 <<'EOF'
+{"title": "Restore drill", "type": "DRILL", "priority": "MEDIUM", "status": "TODO", "missionRank": "S",
+ "drill": {"type": "PROCEDURE_TEST", "intervalMonths": 6}}
+EOF
+oba kazan ticket create --playbook KPBK-01 <<'EOF'
+{"title": "Ransomware exercise", "type": "DRILL", "priority": "MEDIUM", "status": "TODO", "missionRank": "M",
+ "drill": {"type": "RESPONSE_EXERCISE", "intervalMonths": 12}}
+EOF
+oba kazan ticket create <<'EOF'
+{"title": "Database failover", "type": "DRILL", "priority": "MEDIUM", "status": "TODO", "missionRank": "M",
+ "drill": {"type": "CHAOS_EXPERIMENT", "hypothesis": "Writes resume within 60 seconds",
+  "scope": "Staging database cluster", "allowedFaults": "Stop the primary node",
+  "abortConditions": "Errors above 5% for 2 minutes", "rollback": "Start the primary node again"}}
+EOF
 oba kazan ticket update OPS-42 --interval-months 0          # one-off from now on
 ```
 
 - A `DRILL` ticket carries a drill type, an optional interval of 1 to 36 months (the next drill ticket opens that long after completion) and what its type needs. A `PROCEDURE_TEST` asks whether the team can still carry out a runbook and names that runbook. A `RESPONSE_EXERCISE` asks whether the team handles a whole situation end to end and names the playbook it rehearses (`--playbook`). A `CHAOS_EXPERIMENT` asks whether the system survives an injected fault, follows no runbook, and states its hypothesis (`--hypothesis`), scope (`--chaos-scope`, not `--scope`, which reads as an agent plan's file scope), allowed faults (`--allowed-faults`), abort conditions (`--abort-conditions`) and rollback (`--rollback`); its `--playbook` is optional and names the response under test. The control the drill proves is the ticket's `--control`, as on any ticket.
 - `--runbook` and `--playbook` take a key or an id. A key resolves to exactly one runbook or playbook of the organization through the exact `key` filter; one that matches nothing exits 2 before anything is written.
-- `create` with `--type DRILL` needs `--drill-type`; a `PROCEDURE_TEST` needs `--runbook` and refuses `--playbook` and the five experiment flags, a `RESPONSE_EXERCISE` needs `--playbook` and refuses `--runbook` and the five, a `CHAOS_EXPERIMENT` needs all five (a blank value counts as missing, and the error names each missing flag), takes an optional `--playbook` and refuses `--runbook`. The drill flags on any other ticket type are refused, and `--playbook` on any type but `INCIDENT` and `DRILL`. All of this is checked before any call. The five values are sent trimmed. The description is what you write: the server adds nothing, and the agent reads the steps of a procedure test with `oba kazan runbook get` and the runbooks of a playbook with `oba kazan playbook get`.
+- `create` of a `DRILL` needs `drill` with its `type`; a `PROCEDURE_TEST` needs its runbook (`--runbook` or `drill.runbookId`) and refuses a playbook and the five experiment keys, a `RESPONSE_EXERCISE` needs its playbook (`--playbook` or `drill.playbookId`) and refuses a runbook and the five, a `CHAOS_EXPERIMENT` needs `hypothesis`, `scope`, `allowedFaults`, `abortConditions` and `rollback` (a blank value counts as missing, and the error names each missing key), takes an optional playbook and refuses a runbook. `drill` and `--runbook` on any other ticket type are refused, and `--playbook` on any type but `INCIDENT` and `DRILL`. All of this is checked before any call. The description is what you write: the server adds nothing, and the agent reads the steps of a procedure test with `oba kazan runbook get` and the runbooks of a playbook with `oba kazan playbook get`.
 - `update` sends the drill as a whole, as the API replaces it: a drill flag not given keeps the ticket's current value, read from the ticket first, and `--interval-months 0` makes the drill one-off. The drill type after the update decides what is kept, and every stored link it forbids is dropped: a `PROCEDURE_TEST` keeps its runbook and drops the playbook and the five experiment fields, a `RESPONSE_EXERCISE` keeps its playbook and drops the runbook and the five, a `CHAOS_EXPERIMENT` keeps the five fields and its playbook, if any, and drops the runbook. A playbook moves along between a response exercise and a chaos experiment. `--clear-playbook` drops the playbook of a chaos experiment and is refused on a response exercise. A move to `PROCEDURE_TEST` without a runbook, to `RESPONSE_EXERCISE` without a playbook, or to `CHAOS_EXPERIMENT` with a field still empty, is refused before the update is sent, and so is a flag the type does not take. A ticket without a drill needs `--drill-type` and the flags of that type. A type other than `DRILL` clears the drill on the server.
 - `get` prints `Drill Type`, `Runbook` for a procedure test and `Playbook` for a response exercise or a chaos experiment with one (key and title, or the id with `(deleted)`), `Interval` (`every 6 months` or `one-off`), `Previous Drill` and `Next Drill` when the series has them, and for a chaos experiment `Hypothesis`, `Scope`, `Allowed Faults`, `Abort Conditions` and `Rollback` in full, line breaks kept. `--json` prints `drill` as the API sends it.
 

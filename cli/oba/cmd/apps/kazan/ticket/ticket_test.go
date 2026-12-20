@@ -334,7 +334,7 @@ func TestCreateHelpListsTheLiveFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"oba kazan ticket create --assignee ada@example.com", `"missionRank": string,  (required)`,
+	for _, want := range []string{"oba kazan ticket create --runbook KRBK-03", `"missionRank": string,  (required)`,
 		`"dueDate": string (date-time)`, `under "drill"`, `"scope": string`, "--assignee", "--sprint", "--attach",
 		`"type": "PROCEDURE_TEST" | "RESPONSE_EXERCISE" | "CHAOS_EXPERIMENT",  (required)`} {
 		if !strings.Contains(out, want) {
