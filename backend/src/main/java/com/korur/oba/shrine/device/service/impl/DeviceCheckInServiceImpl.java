@@ -11,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,11 +25,9 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceCheckInConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceCheckInServiceLogConstant;
-import com.korur.oba.shrine.device.constant.validator.DeviceCheckInValidatorLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
-import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
@@ -89,322 +86,292 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
 
     @Override
     @Transactional
-    public void checkIn(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
-        DeviceCheckInMessageType messageType = message.messageType();
+    public void authenticate(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
         // Record what was asked by ids only; the message carries the Mac's push secrets.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_RECEIVED,
-                principal.enrollmentId(), messageType);
-        // Ulak never serves a user channel, so such a message changes nothing.
-        boolean userChannel = messageType == DeviceCheckInMessageType.USER_AUTHENTICATE || message.userChannel();
-        deviceCheckInValidator.ensureDeviceChannel(userChannel, principal.enrollmentId(), messageType);
-        // Authenticate and TokenUpdate name the push topic, which must be the connection's own.
-        if (messageType != DeviceCheckInMessageType.CHECK_OUT) {
-            ensureConnectionTopic(principal, message);
-        }
-        // Lock the device first, so no two transitions of one Mac interleave.
-        Device device = lockDevice(principal, messageType);
-        // Re-read the signer's enrollment under the lock; the signature check saw an older state.
-        DeviceEnrollment enrollment = readEnrollment(principal, messageType);
-        Instant now = Instant.now();
-        if (messageType == DeviceCheckInMessageType.AUTHENTICATE) {
-            authenticate(device, enrollment, message, now);
-        } else if (messageType == DeviceCheckInMessageType.TOKEN_UPDATE) {
-            updateToken(device, enrollment, message, now);
-        } else {
-            checkOut(device, enrollment, now);
-        }
-        device.setLastCheckInAt(now);
-        // Record the outcome by ids and the new status only.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_HANDLED,
-                enrollment.getId(), messageType, enrollment.getStatus());
-    }
-
-    /**
-     * Purpose:
-     * Refuses a message whose push topic is not the topic of the path connection's push certificate.
-     *
-     * Bigger picture:
-     * A Mac enrolled under the connection listens on that topic; another topic means a profile of
-     * another push certificate, which Ulak could never reach.
-     *
-     * @param principal the verified signer
-     * @param message   the message
-     */
-    private void ensureConnectionTopic(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
+                principal.enrollmentId(), message.messageType());
+        // Ulak never serves a user channel, so UserAuthenticate changes nothing and answers 410.
+        deviceCheckInValidator.ensureDeviceChannel(message, principal.enrollmentId());
+        // The push topic must be the one of the path connection's push certificate.
         Optional<AppleMdmConnection> connection = appleConnectionQueryService.findMdmConnection(
                 principal.connectionId());
-        boolean topicMatches = connection.isPresent() && connection.get().apnsTopic() != null
-                && connection.get().apnsTopic().equals(message.topic());
-        deviceCheckInValidator.ensureRule(topicMatches, principal.enrollmentId(), message.messageType(),
-                DeviceCheckInValidatorLogConstant.RULE_TOPIC);
-    }
-
-    /**
-     * Purpose:
-     * Locks the signer's device row, or refuses with 401 when the device is gone.
-     *
-     * @param principal   the verified signer
-     * @param messageType the kind of message
-     * @return the locked device
-     */
-    private Device lockDevice(UlakDevicePrincipal principal, DeviceCheckInMessageType messageType) {
-        Optional<Device> device = deviceRepository.findByIdAndOrganizationIdForUpdate(principal.deviceId(),
+        deviceCheckInValidator.ensureTopicOfConnection(connection, message, principal.enrollmentId());
+        // Lock the device first, so no two transitions of one Mac interleave.
+        Optional<Device> lockedDevice = deviceRepository.findByIdAndOrganizationIdForUpdate(principal.deviceId(),
                 principal.organizationId());
-        deviceCheckInValidator.ensureRule(device.isPresent(), principal.enrollmentId(), messageType,
-                DeviceCheckInValidatorLogConstant.RULE_DEVICE_MISSING);
-        return device.get();
-    }
-
-    /**
-     * Purpose:
-     * Reads the signer's enrollment, or refuses with 401 when it is gone, of another device or INACTIVE.
-     *
-     * Bigger picture:
-     * An INACTIVE enrollment never changes state again, so its certificate is refused even if it
-     * signed validly.
-     *
-     * @param principal   the verified signer
-     * @param messageType the kind of message
-     * @return the enrollment
-     */
-    private DeviceEnrollment readEnrollment(UlakDevicePrincipal principal, DeviceCheckInMessageType messageType) {
-        Optional<DeviceEnrollment> enrollment = deviceEnrollmentRepository.findByIdAndOrganizationId(
+        Device device = deviceCheckInValidator.ensureDeviceExists(lockedDevice, principal.enrollmentId(),
+                message.messageType());
+        // Re-read the signer's enrollment under the lock; the signature check saw an older state.
+        Optional<DeviceEnrollment> storedEnrollment = deviceEnrollmentRepository.findByIdAndOrganizationId(
                 principal.enrollmentId(), principal.organizationId());
-        boolean usable = enrollment.isPresent() && enrollment.get().getDeviceId().equals(principal.deviceId())
-                && enrollment.get().getStatus() != DeviceEnrollmentStatus.INACTIVE;
-        deviceCheckInValidator.ensureRule(usable, principal.enrollmentId(), messageType,
-                DeviceCheckInValidatorLogConstant.RULE_ENROLLMENT_MISSING);
-        return enrollment.get();
-    }
-
-    /**
-     * Purpose:
-     * Accepts Authenticate on a PENDING enrollment whose attested serial number and UDID the Mac
-     * reports, and records what the Mac says about itself.
-     *
-     * @param device     the locked device
-     * @param enrollment the signer's enrollment
-     * @param message    the Authenticate message
-     * @param now        the time of the check-in
-     */
-    private void authenticate(Device device, DeviceEnrollment enrollment, DeviceCheckInMessage message,
-            Instant now) {
-        DeviceCheckInMessageType messageType = message.messageType();
+        DeviceEnrollment enrollment = deviceCheckInValidator.ensureEnrollmentOfDevice(storedEnrollment, principal,
+                message.messageType());
         // Only an enrollment the Mac has not presented itself for yet takes Authenticate.
-        deviceCheckInValidator.ensureRule(enrollment.getStatus() == DeviceEnrollmentStatus.PENDING,
-                enrollment.getId(), messageType, DeviceCheckInValidatorLogConstant.RULE_STATUS);
+        deviceCheckInValidator.ensureAuthenticateAllowed(enrollment);
         // The Mac must be the one that attested at issuance.
-        boolean sameIdentity = enrollment.getAttestedSerialNumber().equals(message.serialNumber())
-                && enrollment.getAttestedUdid().equals(message.udid());
-        deviceCheckInValidator.ensureRule(sameIdentity, enrollment.getId(), messageType,
-                DeviceCheckInValidatorLogConstant.RULE_IDENTITY);
+        deviceCheckInValidator.ensureAttestedIdentity(enrollment, message);
+        Instant now = Instant.now();
+        // Keep the enrollment as it was, for the audit row.
         Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(enrollment);
+        // The Mac has presented itself; its first TokenUpdate makes the enrollment ACTIVE.
         enrollment.setStatus(DeviceEnrollmentStatus.AUTHENTICATED);
         // What the Mac reports about itself is shown on its device page.
         updateDeviceDetails(device, message);
-        writeAudit(enrollment, DeviceCheckInConstant.AUDIT_ACTION_AUTHENTICATED, oldValues);
+        device.setLastCheckInAt(now);
+        // A Mac has no user, so the audit row has no actor; it is written in the check-in's transaction.
+        auditService.logInCurrentTransaction(auditLogMapper.toRequest(enrollment.getOrganizationId(), null,
+                DeviceCheckInConstant.AUDIT_ACTION_AUTHENTICATED, DeviceCheckInConstant.AUDIT_ENTITY_TYPE,
+                enrollment.getId(), oldValues, deviceEnrollmentMapper.toAuditValues(enrollment)));
+        // Record the outcome by ids and the new status only.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_HANDLED,
+                enrollment.getId(), message.messageType(), enrollment.getStatus());
     }
 
-    /**
-     * Purpose:
-     * Stores the push token, push magic and topic of a TokenUpdate, first promoting the enrollment
-     * when it is not ACTIVE yet.
-     *
-     * Bigger picture:
-     * A Mac sends TokenUpdate again whenever its token changes and after a cleared token, so every
-     * TokenUpdate overwrites the stored values. A first enrollment must be AUTHENTICATED to promote; a
-     * renewal may promote from PENDING.
-     *
-     * @param device     the locked device
-     * @param enrollment the signer's enrollment
-     * @param message    the TokenUpdate message
-     * @param now        the time of the check-in
-     */
-    private void updateToken(Device device, DeviceEnrollment enrollment, DeviceCheckInMessage message,
-            Instant now) {
-        if (enrollment.getStatus() != DeviceEnrollmentStatus.ACTIVE) {
-            boolean promotable = enrollment.getRenewsEnrollmentId() != null
-                    || enrollment.getStatus() == DeviceEnrollmentStatus.AUTHENTICATED;
-            deviceCheckInValidator.ensureRule(promotable, enrollment.getId(), message.messageType(),
-                    DeviceCheckInValidatorLogConstant.RULE_STATUS);
-            promote(device, enrollment, message.messageType(), now);
-        }
+    @Override
+    @Transactional
+    public void updateToken(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
+        // Record what was asked by ids only; the message carries the Mac's push secrets.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_RECEIVED,
+                principal.enrollmentId(), message.messageType());
+        // A TokenUpdate naming a user belongs to a user channel, which Ulak never serves.
+        deviceCheckInValidator.ensureDeviceChannel(message, principal.enrollmentId());
+        // The push topic must be the one of the path connection's push certificate.
+        Optional<AppleMdmConnection> connection = appleConnectionQueryService.findMdmConnection(
+                principal.connectionId());
+        deviceCheckInValidator.ensureTopicOfConnection(connection, message, principal.enrollmentId());
+        // Lock the device first, so no two transitions of one Mac interleave.
+        Optional<Device> lockedDevice = deviceRepository.findByIdAndOrganizationIdForUpdate(principal.deviceId(),
+                principal.organizationId());
+        Device device = deviceCheckInValidator.ensureDeviceExists(lockedDevice, principal.enrollmentId(),
+                message.messageType());
+        // Re-read the signer's enrollment under the lock; the signature check saw an older state.
+        Optional<DeviceEnrollment> storedEnrollment = deviceEnrollmentRepository.findByIdAndOrganizationId(
+                principal.enrollmentId(), principal.organizationId());
+        DeviceEnrollment enrollment = deviceCheckInValidator.ensureEnrollmentOfDevice(storedEnrollment, principal,
+                message.messageType());
+        // A first enrollment must have passed Authenticate; a renewal may skip it.
+        deviceCheckInValidator.ensureTokenUpdateAllowed(enrollment);
+        Instant now = Instant.now();
+        // An enrollment that is not ACTIVE yet is promoted now, which ends the device's ACTIVE enrollment.
+        Optional<DeviceEnrollment> enrollmentToEnd = findEnrollmentToEnd(device, enrollment);
+        // A renewal must renew that ACTIVE enrollment, attested by the same Mac.
+        deviceCheckInValidator.ensureRenewsActiveEnrollment(device, enrollment, enrollmentToEnd,
+                message.messageType());
+        // Keep the enrollment as it was, for the audit row of the promotion.
+        Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(enrollment);
+        // End the older enrollment first, because the database allows one ACTIVE enrollment per device.
+        endEnrollmentBeforePromotion(enrollment, enrollmentToEnd, now);
+        // Its open commands follow the promoted enrollment as renewal or re-enrollment requires.
+        moveCommandsToPromotedEnrollment(enrollment, enrollmentToEnd, now);
+        // Make the enrollment ACTIVE, unless it already is.
+        activateEnrollment(device, enrollment, enrollmentToEnd, oldValues, now);
+        // A Mac sends TokenUpdate again whenever its token changes and after a cleared token, so every
+        // TokenUpdate overwrites the stored push values.
         enrollment.setPushTopic(message.topic());
         enrollment.setPushToken(message.pushToken());
         enrollment.setPushMagic(message.pushMagic());
         enrollment.setAwaitingConfiguration(message.awaitingConfiguration());
+        device.setLastCheckInAt(now);
+        // Record the outcome by ids and the new status only.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_HANDLED,
+                enrollment.getId(), message.messageType(), enrollment.getStatus());
     }
 
-    /**
-     * Purpose:
-     * Ends the Mac's management after it reports that its management profile was removed.
-     *
-     * Bigger picture:
-     * A renewal that has not been promoted yet is promoted first, so the CheckOut ends the identity the
-     * Mac uses and the renewed one with it. The device keeps its row and history as UNENROLLED.
-     *
-     * @param device     the locked device
-     * @param enrollment the signer's enrollment
-     * @param now        the time of the check-in
-     */
-    private void checkOut(Device device, DeviceEnrollment enrollment, Instant now) {
-        DeviceCheckInMessageType messageType = DeviceCheckInMessageType.CHECK_OUT;
-        if (enrollment.getStatus() != DeviceEnrollmentStatus.ACTIVE) {
-            // Only a renewal reaches ACTIVE on a message other than TokenUpdate.
-            deviceCheckInValidator.ensureRule(enrollment.getRenewsEnrollmentId() != null, enrollment.getId(),
-                    messageType, DeviceCheckInValidatorLogConstant.RULE_STATUS);
-            promote(device, enrollment, messageType, now);
-        }
+    @Override
+    @Transactional
+    public void checkOut(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
+        // Record what was asked by ids only.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_RECEIVED,
+                principal.enrollmentId(), message.messageType());
+        // A CheckOut naming a user belongs to a user channel, which Ulak never serves.
+        deviceCheckInValidator.ensureDeviceChannel(message, principal.enrollmentId());
+        // Lock the device first, so no two transitions of one Mac interleave.
+        Optional<Device> lockedDevice = deviceRepository.findByIdAndOrganizationIdForUpdate(principal.deviceId(),
+                principal.organizationId());
+        Device device = deviceCheckInValidator.ensureDeviceExists(lockedDevice, principal.enrollmentId(),
+                message.messageType());
+        // Re-read the signer's enrollment under the lock; the signature check saw an older state.
+        Optional<DeviceEnrollment> storedEnrollment = deviceEnrollmentRepository.findByIdAndOrganizationId(
+                principal.enrollmentId(), principal.organizationId());
+        DeviceEnrollment enrollment = deviceCheckInValidator.ensureEnrollmentOfDevice(storedEnrollment, principal,
+                message.messageType());
+        // Only an ACTIVE enrollment, or a renewal promoted by this CheckOut, has management to end.
+        deviceCheckInValidator.ensureCheckOutAllowed(enrollment);
+        Instant now = Instant.now();
+        // A renewal not promoted yet is promoted first, so the CheckOut ends the identity the Mac uses.
+        Optional<DeviceEnrollment> enrollmentToEnd = findEnrollmentToEnd(device, enrollment);
+        // A renewal must renew the device's ACTIVE enrollment, attested by the same Mac.
+        deviceCheckInValidator.ensureRenewsActiveEnrollment(device, enrollment, enrollmentToEnd,
+                message.messageType());
+        // Keep the enrollment as it was, for the audit row of the promotion.
+        Map<String, Object> promotionOldValues = deviceEnrollmentMapper.toAuditValues(enrollment);
+        // A renewal promoted without a TokenUpdate takes the push values of the enrollment it renews.
+        copyPushValuesOfRenewedEnrollment(enrollment, enrollmentToEnd);
+        // End the renewed enrollment first, because the database allows one ACTIVE enrollment per device.
+        endEnrollmentBeforePromotion(enrollment, enrollmentToEnd, now);
+        // The renewal takes over every open command of the renewed enrollment.
+        moveCommandsToPromotedEnrollment(enrollment, enrollmentToEnd, now);
+        // Make the renewal ACTIVE, unless the enrollment already is.
+        activateEnrollment(device, enrollment, enrollmentToEnd, promotionOldValues, now);
+        // Keep the enrollment as it was, for the audit row of the CheckOut.
         Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(enrollment);
-        deactivate(enrollment, DeviceDeactivationReason.CHECKED_OUT, now);
-        // Nothing may promote after management ended.
+        // The enrollment ends because the Mac removed its management profile.
+        enrollment.setStatus(DeviceEnrollmentStatus.INACTIVE);
+        enrollment.setDeactivationReason(DeviceDeactivationReason.CHECKED_OUT);
+        enrollment.setDeactivatedAt(now);
+        // Nothing may promote after management ended, so every unpromoted enrollment is voided.
         List<DeviceEnrollment> unpromoted = deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatusIn(
                 device.getId(), device.getOrganizationId(), UNPROMOTED_STATUSES);
-        for (DeviceEnrollment voided : unpromoted) {
-            deactivate(voided, DeviceDeactivationReason.VOIDED, now);
-        }
+        voidUnpromotedEnrollments(unpromoted, now);
+        // An open enrollment request of the Mac could start a new enrollment, so it ends too.
         deviceEnrollmentRequestRepository.expireOpenRequests(device.getOrganizationId(), device.getSerialNumber(),
                 now);
         // Commands of the ended enrollment can never be answered.
         int canceled = deviceCommandRepository.cancelOpenCommands(enrollment.getId(), OPEN_COMMAND_STATUSES,
                 DeviceCommandStatus.CANCELED, now);
+        // The device keeps its row and history, no longer managed.
         device.setStatus(DeviceStatus.UNENROLLED);
-        writeAudit(enrollment, DeviceCheckInConstant.AUDIT_ACTION_CHECKED_OUT, oldValues);
+        device.setLastCheckInAt(now);
+        // A Mac has no user, so the audit row has no actor; it is written in the check-in's transaction.
+        auditService.logInCurrentTransaction(auditLogMapper.toRequest(enrollment.getOrganizationId(), null,
+                DeviceCheckInConstant.AUDIT_ACTION_CHECKED_OUT, DeviceCheckInConstant.AUDIT_ENTITY_TYPE,
+                enrollment.getId(), oldValues, deviceEnrollmentMapper.toAuditValues(enrollment)));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.ENROLLMENT_CHECKED_OUT,
                 enrollment.getId(), unpromoted.size(), canceled);
+        // Record the outcome by ids and the new status only.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_HANDLED,
+                enrollment.getId(), message.messageType(), enrollment.getStatus());
+    }
+
+    /** The device's ACTIVE enrollment that promoting this enrollment ends; none when it is ACTIVE already. */
+    private Optional<DeviceEnrollment> findEnrollmentToEnd(Device device, DeviceEnrollment enrollment) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "findEnrollmentToEnd", enrollment.getId());
+        Optional<DeviceEnrollment> enrollmentToEnd = Optional.empty();
+        // Only an enrollment that is not ACTIVE yet is promoted and ends the one before it.
+        if (enrollment.getStatus() != DeviceEnrollmentStatus.ACTIVE) {
+            enrollmentToEnd = deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(device.getId(),
+                    device.getOrganizationId(), DeviceEnrollmentStatus.ACTIVE);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "findEnrollmentToEnd", enrollment.getId());
+        return enrollmentToEnd;
     }
 
     /**
-     * Purpose:
-     * Makes the enrollment the Mac's ACTIVE one and ends the ACTIVE one before it.
-     *
-     * Bigger picture:
-     * The older enrollment is written INACTIVE and flushed before the new one becomes ACTIVE, because
-     * the database allows one ACTIVE enrollment per device. A renewal requires the enrollment it renews
-     * to be that ACTIVE one, attested by the same Mac, and takes over all its open commands and, when the
-     * promoting message is not a TokenUpdate, its push values. Enrolling again moves only an open lock
-     * or erase to the new enrollment and cancels the old enrollment's other commands.
-     *
-     * @param device      the locked device
-     * @param enrollment  the enrollment to promote
-     * @param messageType the promoting message
-     * @param now         the time of the check-in
+     * Gives a renewal promoted by a message other than TokenUpdate the push values of the enrollment it
+     * renews, so the Mac stays reachable before it sends its next TokenUpdate.
      */
-    private void promote(Device device, DeviceEnrollment enrollment, DeviceCheckInMessageType messageType,
+    private void copyPushValuesOfRenewedEnrollment(DeviceEnrollment enrollment,
+            Optional<DeviceEnrollment> enrollmentToEnd) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "copyPushValuesOfRenewedEnrollment", enrollment.getId());
+        // Only a renewal that ends an ACTIVE enrollment takes over its push values.
+        if (enrollmentToEnd.isPresent() && enrollment.getRenewsEnrollmentId() != null) {
+            DeviceEnrollment renewed = enrollmentToEnd.get();
+            enrollment.setPushTopic(renewed.getPushTopic());
+            enrollment.setPushToken(renewed.getPushToken());
+            enrollment.setPushMagic(renewed.getPushMagic());
+            enrollment.setBootstrapTokenEncrypted(renewed.getBootstrapTokenEncrypted());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "copyPushValuesOfRenewedEnrollment", enrollment.getId());
+    }
+
+    /**
+     * Sets the older ACTIVE enrollment INACTIVE and flushes it before the promoted one becomes ACTIVE: a
+     * renewal ends it as RENEWED, enrolling again as REPLACED.
+     */
+    private void endEnrollmentBeforePromotion(DeviceEnrollment enrollment, Optional<DeviceEnrollment> enrollmentToEnd,
             Instant now) {
-        Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(enrollment);
-        Optional<DeviceEnrollment> previous = deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(
-                device.getId(), device.getOrganizationId(), DeviceEnrollmentStatus.ACTIVE);
-        boolean renewal = enrollment.getRenewsEnrollmentId() != null;
-        if (renewal) {
-            ensureRenewsActiveEnrollment(device, enrollment, previous, messageType);
-        }
-        UUID previousId = null;
-        DeviceDeactivationReason reason = DeviceDeactivationReason.REPLACED;
-        if (previous.isPresent()) {
-            DeviceEnrollment ended = previous.get();
-            previousId = ended.getId();
-            if (renewal) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "endEnrollmentBeforePromotion", enrollment.getId());
+        // A first enrollment of the Mac has no older enrollment to end.
+        if (enrollmentToEnd.isPresent()) {
+            DeviceEnrollment ended = enrollmentToEnd.get();
+            DeviceDeactivationReason reason = DeviceDeactivationReason.REPLACED;
+            // A renewal keeps the Mac's management; enrolling again replaces it.
+            if (enrollment.getRenewsEnrollmentId() != null) {
                 reason = DeviceDeactivationReason.RENEWED;
-                copyPushValues(ended, enrollment, messageType);
             }
-            deactivate(ended, reason, now);
+            ended.setStatus(DeviceEnrollmentStatus.INACTIVE);
+            ended.setDeactivationReason(reason);
+            ended.setDeactivatedAt(now);
             deviceEnrollmentRepository.saveAndFlush(ended);
-            moveCommands(previousId, enrollment.getId(), renewal, now);
         }
-        enrollment.setStatus(DeviceEnrollmentStatus.ACTIVE);
-        enrollment.setEnrolledAt(now);
-        // The device follows its newest ACTIVE enrollment.
-        device.setStatus(DeviceStatus.ENROLLED);
-        writeAudit(enrollment, DeviceCheckInConstant.AUDIT_ACTION_ACTIVATED, oldValues);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.ENROLLMENT_PROMOTED,
-                enrollment.getId(), previousId, reason);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "endEnrollmentBeforePromotion", enrollment.getId());
     }
 
     /**
-     * Purpose:
-     * Refuses a renewal whose renewed enrollment is not the device's ACTIVE one or was attested by
-     * another Mac.
-     *
-     * @param device      the locked device
-     * @param enrollment  the renewal
-     * @param previous    the device's ACTIVE enrollment, if any
-     * @param messageType the promoting message
+     * Moves the ended enrollment's commands to the promoted one: a renewal takes every open command, and
+     * enrolling again only an open lock or erase while the other open commands are cancelled.
      */
-    private void ensureRenewsActiveEnrollment(Device device, DeviceEnrollment enrollment,
-            Optional<DeviceEnrollment> previous, DeviceCheckInMessageType messageType) {
-        boolean renewsActive = previous.isPresent()
-                && previous.get().getId().equals(enrollment.getRenewsEnrollmentId())
-                && previous.get().getAttestedSerialNumber().equals(enrollment.getAttestedSerialNumber())
-                && previous.get().getAttestedUdid().equals(enrollment.getAttestedUdid())
-                && Objects.equals(device.getSerialNumber(), enrollment.getAttestedSerialNumber());
-        deviceCheckInValidator.ensureRule(renewsActive, enrollment.getId(), messageType,
-                DeviceCheckInValidatorLogConstant.RULE_RENEWED_ENROLLMENT);
-    }
-
-    /**
-     * Purpose:
-     * Gives a renewal promoted by a message other than TokenUpdate the push values of the enrollment
-     * it renews, so the Mac stays reachable before it sends its next TokenUpdate.
-     *
-     * @param renewed     the renewed enrollment
-     * @param renewal     the renewal being promoted
-     * @param messageType the promoting message
-     */
-    private static void copyPushValues(DeviceEnrollment renewed, DeviceEnrollment renewal,
-            DeviceCheckInMessageType messageType) {
-        if (messageType == DeviceCheckInMessageType.TOKEN_UPDATE) {
-            return;
+    private void moveCommandsToPromotedEnrollment(DeviceEnrollment enrollment,
+            Optional<DeviceEnrollment> enrollmentToEnd, Instant now) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "moveCommandsToPromotedEnrollment", enrollment.getId());
+        // Without an ended enrollment there is no command to move.
+        if (enrollmentToEnd.isPresent() && enrollment.getRenewsEnrollmentId() != null) {
+            deviceCommandRepository.moveRenewedCommands(enrollmentToEnd.get().getId(), enrollment.getId(),
+                    OPEN_COMMAND_STATUSES, DeviceCommandStatus.EXPIRED, now);
+        } else if (enrollmentToEnd.isPresent()) {
+            deviceCommandRepository.moveOpenCommands(enrollmentToEnd.get().getId(), enrollment.getId(),
+                    OPEN_COMMAND_STATUSES, COMMANDS_KEPT_ON_REPLACE, now);
+            deviceCommandRepository.cancelOpenCommands(enrollmentToEnd.get().getId(), OPEN_COMMAND_STATUSES,
+                    DeviceCommandStatus.CANCELED, now);
         }
-        renewal.setPushTopic(renewed.getPushTopic());
-        renewal.setPushToken(renewed.getPushToken());
-        renewal.setPushMagic(renewed.getPushMagic());
-        renewal.setBootstrapTokenEncrypted(renewed.getBootstrapTokenEncrypted());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "moveCommandsToPromotedEnrollment", enrollment.getId());
     }
 
-    /**
-     * Purpose:
-     * Moves the ended enrollment's commands to the promoted one, as renewal or re-enrollment requires.
-     *
-     * @param fromEnrollmentId the ended enrollment
-     * @param toEnrollmentId   the promoted enrollment
-     * @param renewal          whether the promoted enrollment renews the ended one
-     * @param now              the time of the check-in
-     */
-    private void moveCommands(UUID fromEnrollmentId, UUID toEnrollmentId, boolean renewal, Instant now) {
-        if (renewal) {
-            deviceCommandRepository.moveRenewedCommands(fromEnrollmentId, toEnrollmentId, OPEN_COMMAND_STATUSES,
-                    DeviceCommandStatus.EXPIRED, now);
-            return;
+    /** Makes a promoted enrollment the Mac's ACTIVE one and audits it; an ACTIVE enrollment stays as it is. */
+    private void activateEnrollment(Device device, DeviceEnrollment enrollment,
+            Optional<DeviceEnrollment> enrollmentToEnd, Map<String, Object> oldValues, Instant now) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "activateEnrollment", enrollment.getId());
+        // Only an enrollment that is not ACTIVE yet is promoted.
+        if (enrollment.getStatus() != DeviceEnrollmentStatus.ACTIVE) {
+            enrollment.setStatus(DeviceEnrollmentStatus.ACTIVE);
+            enrollment.setEnrolledAt(now);
+            // The device follows its newest ACTIVE enrollment.
+            device.setStatus(DeviceStatus.ENROLLED);
+            auditService.logInCurrentTransaction(auditLogMapper.toRequest(enrollment.getOrganizationId(), null,
+                    DeviceCheckInConstant.AUDIT_ACTION_ACTIVATED, DeviceCheckInConstant.AUDIT_ENTITY_TYPE,
+                    enrollment.getId(), oldValues, deviceEnrollmentMapper.toAuditValues(enrollment)));
+            UUID previousId = null;
+            DeviceDeactivationReason reason = DeviceDeactivationReason.REPLACED;
+            // Name the ended enrollment and why it ended, when there was one.
+            if (enrollmentToEnd.isPresent()) {
+                previousId = enrollmentToEnd.get().getId();
+                reason = enrollmentToEnd.get().getDeactivationReason();
+            }
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.ENROLLMENT_PROMOTED,
+                    enrollment.getId(), previousId, reason);
         }
-        deviceCommandRepository.moveOpenCommands(fromEnrollmentId, toEnrollmentId, OPEN_COMMAND_STATUSES,
-                COMMANDS_KEPT_ON_REPLACE, now);
-        deviceCommandRepository.cancelOpenCommands(fromEnrollmentId, OPEN_COMMAND_STATUSES,
-                DeviceCommandStatus.CANCELED, now);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "activateEnrollment", enrollment.getId());
     }
 
-    /**
-     * Purpose:
-     * Sets an enrollment INACTIVE with its reason.
-     *
-     * @param enrollment the enrollment
-     * @param reason     why it ends
-     * @param now        the time of the change
-     */
-    private static void deactivate(DeviceEnrollment enrollment, DeviceDeactivationReason reason, Instant now) {
-        enrollment.setStatus(DeviceEnrollmentStatus.INACTIVE);
-        enrollment.setDeactivationReason(reason);
-        enrollment.setDeactivatedAt(now);
+    /** Sets every enrollment that never became ACTIVE INACTIVE as VOIDED. */
+    private void voidUnpromotedEnrollments(List<DeviceEnrollment> unpromoted, Instant now) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "voidUnpromotedEnrollments", unpromoted.size());
+        // Void each unpromoted enrollment of the Mac.
+        for (DeviceEnrollment voided : unpromoted) {
+            voided.setStatus(DeviceEnrollmentStatus.INACTIVE);
+            voided.setDeactivationReason(DeviceDeactivationReason.VOIDED);
+            voided.setDeactivatedAt(now);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "voidUnpromotedEnrollments", unpromoted.size());
     }
 
-    /**
-     * Purpose:
-     * Records the model, macOS version and name an Authenticate reports, where the Mac sent them.
-     *
-     * @param device  the locked device
-     * @param message the Authenticate message
-     */
-    private static void updateDeviceDetails(Device device, DeviceCheckInMessage message) {
+    /** Records the model, macOS version and name an Authenticate reports, where the Mac sent them. */
+    private void updateDeviceDetails(Device device, DeviceCheckInMessage message) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "updateDeviceDetails", device.getId());
+        // A value the Mac left out keeps the stored one.
         if (message.model() != null) {
             device.setModel(message.model());
         }
@@ -417,20 +384,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         if (message.deviceName() != null) {
             device.setName(message.deviceName());
         }
-    }
-
-    /**
-     * Purpose:
-     * Writes the audit row of an enrollment transition in the check-in's transaction; a Mac has no user,
-     * so the row has no actor.
-     *
-     * @param enrollment the enrollment after the transition
-     * @param action     the audit action
-     * @param oldValues  the enrollment's audit values before the transition
-     */
-    private void writeAudit(DeviceEnrollment enrollment, String action, Map<String, Object> oldValues) {
-        auditService.logInCurrentTransaction(auditLogMapper.toRequest(enrollment.getOrganizationId(), null, action,
-                DeviceCheckInConstant.AUDIT_ENTITY_TYPE, enrollment.getId(), oldValues,
-                deviceEnrollmentMapper.toAuditValues(enrollment)));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "updateDeviceDetails", device.getId());
     }
 }

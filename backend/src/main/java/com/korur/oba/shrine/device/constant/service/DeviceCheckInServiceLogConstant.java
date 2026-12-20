@@ -18,4 +18,6 @@ public final class DeviceCheckInServiceLogConstant {
             "Promoted a device enrollment: enrollmentId={}, previousEnrollmentId={}, reason={}";
     public static final String ENROLLMENT_CHECKED_OUT =
             "Checked out a device enrollment: enrollmentId={}, voidedEnrollments={}, canceledCommands={}";
+    public static final String STEP_STARTING = "Starting a device check-in step: step={}, enrollmentId={}";
+    public static final String STEP_FINISHED = "Finished a device check-in step: step={}, enrollmentId={}";
 }

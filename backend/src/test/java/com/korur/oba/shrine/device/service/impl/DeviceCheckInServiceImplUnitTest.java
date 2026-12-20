@@ -154,79 +154,19 @@ class DeviceCheckInServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("Refusals before any change")
-    class Refusals {
-
-        @Test
-        @DisplayName("UserAuthenticate answers 410 and locks nothing")
-        void userAuthenticateIsGone() {
-            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
-            DeviceCheckInMessage message = new DeviceCheckInMessage(DeviceCheckInMessageType.USER_AUTHENTICATE,
-                    TOPIC, null, null, null, null, null, null, null, null, false, false);
-
-            assertThrows(GoneException.class, () -> service.checkIn(principal(active), message));
-
-            verifyNoInteractions(deviceRepository, auditService);
-        }
-
-        @Test
-        @DisplayName("A TokenUpdate naming a user answers 410 and stores no token")
-        void userTokenUpdateIsGone() {
-            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
-
-            assertThrows(GoneException.class, () -> service.checkIn(principal(active), tokenUpdate(TOPIC, true)));
-
-            assertNull(active.getPushToken());
-            verifyNoInteractions(deviceRepository);
-        }
-
-        @Test
-        @DisplayName("A topic other than the connection's push topic answers 401")
-        void otherTopicIsRefused() {
-            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
-
-            assertThrows(UnauthorizedException.class,
-                    () -> service.checkIn(principal(active), tokenUpdate("com.apple.mgmt.other", false)));
-
-            assertNull(active.getPushToken());
-            verifyNoInteractions(deviceRepository);
-        }
-
-        @Test
-        @DisplayName("A deleted device answers 401")
-        void deletedDeviceIsRefused() {
-            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
-            when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
-                    .thenReturn(Optional.empty());
-
-            assertThrows(UnauthorizedException.class, () -> service.checkIn(principal(active), checkOut()));
-
-            assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
-        }
-
-        @Test
-        @DisplayName("An enrollment that became INACTIVE meanwhile answers 401")
-        void inactiveEnrollmentIsRefused() {
-            DeviceEnrollment inactive = enrollment(DeviceEnrollmentStatus.INACTIVE, null);
-
-            assertThrows(UnauthorizedException.class,
-                    () -> service.checkIn(principal(inactive), tokenUpdate(TOPIC, false)));
-
-            assertNull(inactive.getPushToken());
-        }
-    }
-
-    @Nested
-    @DisplayName("Authenticate")
+    @DisplayName("authenticate")
     class Authenticate {
 
         @Test
         @DisplayName("A PENDING enrollment with the attested serial and UDID becomes AUTHENTICATED and is audited")
-        void authenticatesPendingEnrollment() {
+        void pendingEnrollment_becomesAuthenticated() {
+            // Arrange
             DeviceEnrollment pending = enrollment(DeviceEnrollmentStatus.PENDING, null);
 
-            service.checkIn(principal(pending), authenticate(SERIAL, UDID));
+            // Act
+            service.authenticate(principal(pending), authenticate(SERIAL, UDID));
 
+            // Assert
             assertEquals(DeviceEnrollmentStatus.AUTHENTICATED, pending.getStatus());
             assertEquals("15.2", device.getOsVersion());
             assertEquals("Test Mac", device.getName());
@@ -239,42 +179,60 @@ class DeviceCheckInServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("UserAuthenticate answers 410 and locks nothing")
+        void userAuthenticate_throwsGone() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCheckInMessage message = new DeviceCheckInMessage(DeviceCheckInMessageType.USER_AUTHENTICATE,
+                    TOPIC, null, null, null, null, null, null, null, null, false, false);
+
+            // Act and Assert
+            assertThrows(GoneException.class, () -> service.authenticate(principal(active), message));
+            verifyNoInteractions(deviceRepository, auditService);
+        }
+
+        @Test
         @DisplayName("Another serial number or UDID answers 401 and leaves the enrollment PENDING")
-        void otherIdentityIsRefused() {
+        void otherIdentity_throwsUnauthorized() {
+            // Arrange
             DeviceEnrollment pending = enrollment(DeviceEnrollmentStatus.PENDING, null);
 
+            // Act and Assert
             assertThrows(UnauthorizedException.class,
-                    () -> service.checkIn(principal(pending), authenticate(SERIAL, "ANOTHER-UDID")));
-
+                    () -> service.authenticate(principal(pending), authenticate(SERIAL, "ANOTHER-UDID")));
             assertEquals(DeviceEnrollmentStatus.PENDING, pending.getStatus());
             verifyNoInteractions(auditService);
         }
 
         @Test
         @DisplayName("Authenticate on an ACTIVE enrollment answers 401")
-        void activeEnrollmentIsRefused() {
+        void activeEnrollment_throwsUnauthorized() {
+            // Arrange
             DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
 
+            // Act and Assert
             assertThrows(UnauthorizedException.class,
-                    () -> service.checkIn(principal(active), authenticate(SERIAL, UDID)));
-
+                    () -> service.authenticate(principal(active), authenticate(SERIAL, UDID)));
             assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
         }
     }
 
     @Nested
-    @DisplayName("TokenUpdate")
-    class TokenUpdate {
+    @DisplayName("updateToken")
+    class UpdateToken {
 
         @Test
         @DisplayName("The first TokenUpdate makes the enrollment ACTIVE and replaces the older one, keeping its lock")
-        void promotesAndReplaces() {
+        void firstTokenUpdate_promotesAndReplaces() {
+            // Arrange
             DeviceEnrollment older = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
             DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
             activeEnrollmentIs(older);
 
-            service.checkIn(principal(authenticated), tokenUpdate(TOPIC, false));
+            // Act
+            service.updateToken(principal(authenticated), tokenUpdate(TOPIC, false));
 
+            // Assert
             assertEquals(DeviceEnrollmentStatus.INACTIVE, older.getStatus());
             assertEquals(DeviceDeactivationReason.REPLACED, older.getDeactivationReason());
             verify(deviceEnrollmentRepository).saveAndFlush(older);
@@ -289,75 +247,146 @@ class DeviceCheckInServiceImplUnitTest {
             assertEquals(TOPIC, authenticated.getPushTopic());
             assertTrue(authenticated.isAwaitingConfiguration());
             assertEquals(DeviceStatus.ENROLLED, device.getStatus());
+            verify(auditLogMapper).toRequest(eq(ORGANIZATION_ID), eq(null),
+                    eq(DeviceCheckInConstant.AUDIT_ACTION_ACTIVATED), eq(DeviceCheckInConstant.AUDIT_ENTITY_TYPE),
+                    eq(authenticated.getId()), any(), any());
+        }
+
+        @Test
+        @DisplayName("The first TokenUpdate of a Mac's first enrollment promotes it without ending another")
+        void firstEnrollment_promotesWithoutEnding() {
+            // Arrange
+            DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+            activeEnrollmentIs(null);
+
+            // Act
+            service.updateToken(principal(authenticated), tokenUpdate(TOPIC, false));
+
+            // Assert
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, authenticated.getStatus());
+            verify(deviceEnrollmentRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(deviceCommandRepository);
         }
 
         @Test
         @DisplayName("A TokenUpdate on an ACTIVE enrollment stores the new token and promotes nothing")
-        void storesTokenOnActiveEnrollment() {
+        void activeEnrollment_storesTokenOnly() {
+            // Arrange
             DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
             active.setPushToken(null);
 
-            service.checkIn(principal(active), tokenUpdate(TOPIC, false));
+            // Act
+            service.updateToken(principal(active), tokenUpdate(TOPIC, false));
 
+            // Assert
             assertEquals(PUSH_TOKEN, active.getPushToken());
             verify(deviceEnrollmentRepository, never()).saveAndFlush(any());
+            verify(deviceEnrollmentRepository, never()).findByDeviceIdAndOrganizationIdAndStatus(any(), any(), any());
             verifyNoInteractions(auditService);
         }
 
         @Test
+        @DisplayName("A PENDING renewal of the ACTIVE enrollment is promoted and takes over its commands")
+        void pendingRenewal_promotesAndTakesCommands() {
+            // Arrange
+            DeviceEnrollment renewed = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            renewed.setPushToken("token-of-the-renewed-enrollment");
+            DeviceEnrollment renewal = enrollment(DeviceEnrollmentStatus.PENDING, renewed.getId());
+            activeEnrollmentIs(renewed);
+
+            // Act
+            service.updateToken(principal(renewal), tokenUpdate(TOPIC, false));
+
+            // Assert
+            assertEquals(DeviceDeactivationReason.RENEWED, renewed.getDeactivationReason());
+            verify(deviceCommandRepository).moveRenewedCommands(eq(renewed.getId()), eq(renewal.getId()),
+                    anyCollection(), eq(DeviceCommandStatus.EXPIRED), any());
+            verify(deviceCommandRepository, never()).cancelOpenCommands(any(), anyCollection(), any(), any());
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, renewal.getStatus());
+            assertEquals(PUSH_TOKEN, renewal.getPushToken());
+        }
+
+        @Test
+        @DisplayName("A TokenUpdate naming a user answers 410 and stores no token")
+        void userChannel_throwsGone() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+
+            // Act and Assert
+            assertThrows(GoneException.class, () -> service.updateToken(principal(active), tokenUpdate(TOPIC, true)));
+            assertNull(active.getPushToken());
+            verifyNoInteractions(deviceRepository);
+        }
+
+        @Test
+        @DisplayName("A topic other than the connection's push topic answers 401")
+        void otherTopic_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class,
+                    () -> service.updateToken(principal(active), tokenUpdate("com.apple.mgmt.other", false)));
+            assertNull(active.getPushToken());
+            verifyNoInteractions(deviceRepository);
+        }
+
+        @Test
+        @DisplayName("An enrollment that became INACTIVE meanwhile answers 401")
+        void inactiveEnrollment_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment inactive = enrollment(DeviceEnrollmentStatus.INACTIVE, null);
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class,
+                    () -> service.updateToken(principal(inactive), tokenUpdate(TOPIC, false)));
+            assertNull(inactive.getPushToken());
+        }
+
+        @Test
         @DisplayName("A TokenUpdate on a PENDING first enrollment answers 401")
-        void pendingFirstEnrollmentIsRefused() {
+        void pendingFirstEnrollment_throwsUnauthorized() {
+            // Arrange
             DeviceEnrollment pending = enrollment(DeviceEnrollmentStatus.PENDING, null);
 
+            // Act and Assert
             assertThrows(UnauthorizedException.class,
-                    () -> service.checkIn(principal(pending), tokenUpdate(TOPIC, false)));
-
+                    () -> service.updateToken(principal(pending), tokenUpdate(TOPIC, false)));
             assertEquals(DeviceEnrollmentStatus.PENDING, pending.getStatus());
             assertNull(pending.getPushToken());
         }
 
         @Test
-        @DisplayName("A PENDING renewal of the ACTIVE enrollment is promoted and takes over its commands")
-        void promotesRenewal() {
-            DeviceEnrollment renewed = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
-            DeviceEnrollment renewal = enrollment(DeviceEnrollmentStatus.PENDING, renewed.getId());
-            activeEnrollmentIs(renewed);
-
-            service.checkIn(principal(renewal), tokenUpdate(TOPIC, false));
-
-            assertEquals(DeviceDeactivationReason.RENEWED, renewed.getDeactivationReason());
-            verify(deviceCommandRepository).moveRenewedCommands(eq(renewed.getId()), eq(renewal.getId()),
-                    anyCollection(), eq(DeviceCommandStatus.EXPIRED), any());
-            assertEquals(DeviceEnrollmentStatus.ACTIVE, renewal.getStatus());
-        }
-
-        @Test
         @DisplayName("A renewal whose renewed enrollment is no longer ACTIVE answers 401")
-        void renewalOfInactiveEnrollmentIsRefused() {
+        void renewalOfEndedEnrollment_throwsUnauthorized() {
+            // Arrange
             DeviceEnrollment renewal = enrollment(DeviceEnrollmentStatus.PENDING, UUID.randomUUID());
             activeEnrollmentIs(null);
 
+            // Act and Assert
             assertThrows(UnauthorizedException.class,
-                    () -> service.checkIn(principal(renewal), tokenUpdate(TOPIC, false)));
-
+                    () -> service.updateToken(principal(renewal), tokenUpdate(TOPIC, false)));
             assertEquals(DeviceEnrollmentStatus.PENDING, renewal.getStatus());
         }
     }
 
     @Nested
-    @DisplayName("CheckOut")
+    @DisplayName("checkOut")
     class CheckOut {
 
         @Test
         @DisplayName("Ends the ACTIVE enrollment, voids unpromoted ones, cancels commands and unenrolls the device")
-        void checksOut() {
+        void activeEnrollment_checksOut() {
+            // Arrange
             DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
             DeviceEnrollment unpromoted = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
             when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatusIn(eq(DEVICE_ID),
                     eq(ORGANIZATION_ID), anyCollection())).thenReturn(List.of(unpromoted));
 
-            service.checkIn(principal(active), checkOut());
+            // Act
+            service.checkOut(principal(active), checkOut());
 
+            // Assert
             assertEquals(DeviceEnrollmentStatus.INACTIVE, active.getStatus());
             assertEquals(DeviceDeactivationReason.CHECKED_OUT, active.getDeactivationReason());
             assertNotNull(active.getDeactivatedAt());
@@ -374,12 +403,48 @@ class DeviceCheckInServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A renewal is promoted with the renewed push values first, then checked out")
+        void pendingRenewal_promotesThenChecksOut() {
+            // Arrange
+            DeviceEnrollment renewed = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            renewed.setPushToken(PUSH_TOKEN);
+            DeviceEnrollment renewal = enrollment(DeviceEnrollmentStatus.PENDING, renewed.getId());
+            activeEnrollmentIs(renewed);
+
+            // Act
+            service.checkOut(principal(renewal), checkOut());
+
+            // Assert
+            assertEquals(DeviceDeactivationReason.RENEWED, renewed.getDeactivationReason());
+            verify(deviceCommandRepository).moveRenewedCommands(eq(renewed.getId()), eq(renewal.getId()),
+                    anyCollection(), eq(DeviceCommandStatus.EXPIRED), any());
+            assertEquals(PUSH_TOKEN, renewal.getPushToken());
+            assertNotNull(renewal.getEnrolledAt());
+            assertEquals(DeviceDeactivationReason.CHECKED_OUT, renewal.getDeactivationReason());
+            assertEquals(DeviceStatus.UNENROLLED, device.getStatus());
+        }
+
+        @Test
+        @DisplayName("A deleted device answers 401")
+        void deletedDevice_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class, () -> service.checkOut(principal(active), checkOut()));
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
+        }
+
+        @Test
         @DisplayName("CheckOut on an AUTHENTICATED first enrollment answers 401")
-        void authenticatedFirstEnrollmentIsRefused() {
+        void authenticatedFirstEnrollment_throwsUnauthorized() {
+            // Arrange
             DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
 
-            assertThrows(UnauthorizedException.class, () -> service.checkIn(principal(authenticated), checkOut()));
-
+            // Act and Assert
+            assertThrows(UnauthorizedException.class, () -> service.checkOut(principal(authenticated), checkOut()));
             assertEquals(DeviceEnrollmentStatus.AUTHENTICATED, authenticated.getStatus());
             assertEquals(DeviceStatus.PENDING, device.getStatus());
         }
