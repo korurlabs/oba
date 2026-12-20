@@ -32,9 +32,7 @@ import com.korur.oba.connect.apple.helper.AppleMdmPlistHelper;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
-import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
-import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.service.DeviceCheckInService;
@@ -154,12 +152,9 @@ class UlakMdmControllerUnitTest {
         void waitingCommand_returnsCommandPlist() {
             // Arrange
             DeviceConnectMessage message = new DeviceConnectMessage(DeviceConnectStatus.IDLE, null, null, null);
-            DeviceCommandDelivery delivery = new DeviceCommandDelivery(UUID.randomUUID(),
-                    DeviceCommandRequestType.DEVICE_INFORMATION, "<plist/>");
             byte[] command = {4, 5, 6};
             when(appleMdmPlistHelper.readConnect(BODY)).thenReturn(message);
-            when(deviceCheckInService.connect(PRINCIPAL, message)).thenReturn(Optional.of(delivery));
-            when(appleMdmPlistHelper.writeCommand(delivery)).thenReturn(command);
+            when(deviceCheckInService.connect(PRINCIPAL, message)).thenReturn(Optional.of(command));
 
             // Act
             ResponseEntity<byte[]> response = controller.connect(PRINCIPAL, BODY);

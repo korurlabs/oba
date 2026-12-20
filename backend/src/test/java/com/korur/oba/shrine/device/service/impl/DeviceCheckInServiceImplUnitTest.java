@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,14 +36,18 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.dto.AppleMdmConnection;
 import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
+import com.korur.oba.connect.apple.helper.AppleMdmPlistHelper;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.GoneException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.device.constant.DeviceCheckInConstant;
+import com.korur.oba.shrine.device.constant.service.DeviceCheckInServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
@@ -102,6 +107,8 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private AESEncryptionService aesEncryptionService;
     @Mock
+    private AppleMdmPlistHelper appleMdmPlistHelper;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -114,7 +121,7 @@ class DeviceCheckInServiceImplUnitTest {
         service = new DeviceCheckInServiceImpl(deviceRepository, deviceEnrollmentRepository, deviceCommandRepository,
                 deviceEnrollmentRequestRepository, new DeviceEnrollmentMapper(),
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
-                aesEncryptionService, loggingService);
+                aesEncryptionService, appleMdmPlistHelper, loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -491,6 +498,18 @@ class DeviceCheckInServiceImplUnitTest {
                 eq(owner.getId()), eq(ORGANIZATION_ID), anyCollection())).thenReturn(Optional.ofNullable(next));
     }
 
+    /** The commands the queue hands out in turn, as it would once each ended one leaves the statuses asked for. */
+    private void nextCommandsAre(DeviceEnrollment owner, DeviceCommand first, DeviceCommand second) {
+        when(deviceCommandRepository.findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+                eq(owner.getId()), eq(ORGANIZATION_ID), anyCollection()))
+                .thenReturn(Optional.of(first), Optional.of(second));
+    }
+
+    private void commandBodyIs(DeviceCommand command, String commandPlist, byte[] body) {
+        when(appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(command.getCommandUuid(),
+                command.getRequestType(), commandPlist))).thenReturn(Optional.ofNullable(body));
+    }
+
     private static DeviceConnectMessage report(DeviceConnectStatus status, DeviceCommand command) {
         return new DeviceConnectMessage(status, command.getCommandUuid(), "<plist>result</plist>",
                 "<plist>chain</plist>");
@@ -512,14 +531,15 @@ class DeviceCheckInServiceImplUnitTest {
             DeviceCommand queued = command(active, DeviceCommandStatus.QUEUED, null);
             nextCommandIs(active, queued);
             when(aesEncryptionService.decrypt("encrypted-command")).thenReturn("<plist>command</plist>");
+            byte[] body = {1, 2, 3};
+            commandBodyIs(queued, "<plist>command</plist>", body);
 
             // Act
-            Optional<DeviceCommandDelivery> delivery = service.connect(principal(active), idle());
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
 
             // Assert
             assertTrue(delivery.isPresent());
-            assertEquals(queued.getCommandUuid(), delivery.get().commandUuid());
-            assertEquals("<plist>command</plist>", delivery.get().commandPlist());
+            assertEquals(body, delivery.get());
             assertEquals(DeviceCommandStatus.SENT, queued.getStatus());
             assertNotNull(queued.getSentAt());
             assertNotNull(device.getLastCheckInAt());
@@ -536,7 +556,7 @@ class DeviceCheckInServiceImplUnitTest {
             nextCommandIs(active, null);
 
             // Act
-            Optional<DeviceCommandDelivery> delivery = service.connect(principal(active), idle());
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
 
             // Assert
             assertFalse(delivery.isPresent());
@@ -558,6 +578,106 @@ class DeviceCheckInServiceImplUnitTest {
             assertEquals(DeviceCommandStatus.ACKNOWLEDGED, sent.getStatus());
             assertEquals("encrypted-result", sent.getResultPlistEncrypted());
             assertNotNull(sent.getCompletedAt());
+        }
+
+        @Test
+        @DisplayName("After Acknowledged or Error the declined commands wait for the Mac's next Idle")
+        void reportOtherThanIdle_leavesDeclinedCommandsOut() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand acknowledged = command(active, DeviceCommandStatus.SENT, Instant.now());
+            DeviceCommand failed = command(active, DeviceCommandStatus.SENT, Instant.now());
+            nextCommandIs(active, null);
+
+            // Act
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, acknowledged));
+            service.connect(principal(active), report(DeviceConnectStatus.ERROR, failed));
+
+            // Assert
+            verify(deviceCommandRepository, times(2))
+                    .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(active.getId(),
+                            ORGANIZATION_ID, List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT));
+        }
+
+        @Test
+        @DisplayName("A payload that cannot be decrypted ends its command, the next one is sent and the report is kept")
+        void undecryptablePayload_endsCommandAndSendsNext() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand reported = command(active, DeviceCommandStatus.SENT, Instant.now());
+            DeviceCommand broken = command(active, DeviceCommandStatus.QUEUED, null);
+            broken.setPayloadPlistEncrypted("encrypted-with-a-lost-key");
+            DeviceCommand next = command(active, DeviceCommandStatus.QUEUED, null);
+            nextCommandsAre(active, broken, next);
+            when(aesEncryptionService.encrypt("<plist>result</plist>")).thenReturn("encrypted-result");
+            RuntimeException failure = new RuntimeException("Failed to decrypt data");
+            when(aesEncryptionService.decrypt("encrypted-with-a-lost-key")).thenThrow(failure);
+            when(aesEncryptionService.decrypt("encrypted-command")).thenReturn("<plist>command</plist>");
+            byte[] body = {7, 8};
+            commandBodyIs(next, "<plist>command</plist>", body);
+
+            // Act
+            Optional<byte[]> delivery =
+                    service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, reported));
+
+            // Assert
+            assertEquals(body, delivery.orElseThrow());
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, reported.getStatus());
+            assertEquals("encrypted-result", reported.getResultPlistEncrypted());
+            assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, broken.getStatus());
+            assertNotNull(broken.getCompletedAt());
+            assertNull(broken.getSentAt());
+            assertNull(broken.getErrorChain());
+            assertEquals(DeviceCommandStatus.SENT, next.getStatus());
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNDECRYPTABLE), eq(failure),
+                    eq(broken.getCommandUuid()));
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNREADABLE), eq(broken.getCommandUuid()),
+                    eq(broken.getRequestType()), eq(active.getId()));
+        }
+
+        @Test
+        @DisplayName("A payload that is no Command dictionary ends its command and the next one is sent")
+        void unreadablePayload_endsCommandAndSendsNext() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand broken = command(active, DeviceCommandStatus.SENT, Instant.now().minusSeconds(60));
+            DeviceCommand next = command(active, DeviceCommandStatus.QUEUED, null);
+            nextCommandsAre(active, broken, next);
+            when(aesEncryptionService.decrypt("encrypted-command")).thenReturn("<plist>command</plist>");
+            byte[] body = {9};
+            when(appleMdmPlistHelper.writeCommand(any(DeviceCommandDelivery.class))).thenReturn(Optional.empty(),
+                    Optional.of(body));
+
+            // Act
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
+
+            // Assert
+            assertEquals(body, delivery.orElseThrow());
+            assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, broken.getStatus());
+            assertNotNull(broken.getCompletedAt());
+            assertEquals(DeviceCommandStatus.SENT, next.getStatus());
+        }
+
+        @Test
+        @DisplayName("When every waiting payload is unreadable the commands end and nothing is handed out")
+        void onlyUnreadablePayloads_returnsEmpty() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand broken = command(active, DeviceCommandStatus.QUEUED, null);
+            broken.setPayloadPlistEncrypted(null);
+            when(deviceCommandRepository.findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+                    eq(active.getId()), eq(ORGANIZATION_ID), anyCollection()))
+                    .thenReturn(Optional.of(broken), Optional.empty());
+
+            // Act
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
+
+            // Assert
+            assertFalse(delivery.isPresent());
+            assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, broken.getStatus());
+            verifyNoInteractions(appleMdmPlistHelper);
         }
 
         @Test

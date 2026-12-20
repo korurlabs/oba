@@ -18,8 +18,6 @@ public final class AppleMdmRequestValidatorLogConstant {
     public static final String CONNECTION_RESOLVING = "Resolving the Apple connection of device path {}";
     public static final String CONNECTION_RESOLVED = "Resolved the Apple connection of device path {}: found={}";
     public static final String MESSAGE_REFUSED = "Refused a device message: {}";
-    public static final String STORED_COMMAND_UNREADABLE =
-            "The stored payload of command {} of type {} is no readable plist dictionary";
 
     public static final String REASON_BINARY_PLIST = "binary property list";
     public static final String REASON_MALFORMED_XML = "malformed XML";

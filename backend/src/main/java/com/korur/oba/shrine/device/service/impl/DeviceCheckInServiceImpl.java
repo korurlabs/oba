@@ -17,6 +17,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.dto.AppleMdmConnection;
 import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
+import com.korur.oba.connect.apple.helper.AppleMdmPlistHelper;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
@@ -78,13 +79,13 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     // An enrollment that has not become ACTIVE yet and is voided when the Mac's management ends.
     private static final List<DeviceEnrollmentStatus> UNPROMOTED_STATUSES =
             List.of(DeviceEnrollmentStatus.PENDING, DeviceEnrollmentStatus.AUTHENTICATED);
-    // A command the Mac may be given: never sent, sent but never answered (an Idle means the Mac holds no
-    // command, so the send was lost), or declined earlier with NotNow.
-    private static final List<DeviceCommandStatus> DELIVERABLE_STATUSES =
+    // On Idle the Mac may be given a command never sent, one sent but never answered (an Idle means the Mac
+    // holds no command, so the send was lost), or one it declined earlier with NotNow.
+    private static final List<DeviceCommandStatus> DELIVERABLE_ON_IDLE =
             List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
-    // Right after a NotNow the declined commands wait until the Mac connects again with Idle, so it is never
-    // handed back what it cannot run yet.
-    private static final List<DeviceCommandStatus> DELIVERABLE_AFTER_NOT_NOW =
+    // Apple's client sends Idle once it can run a declined command again, so after any report the declined
+    // commands wait for that Idle and the Mac is never handed back what it cannot run yet.
+    private static final List<DeviceCommandStatus> DELIVERABLE_AFTER_REPORT =
             List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT);
 
     private final DeviceRepository deviceRepository;
@@ -97,6 +98,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     private final AuditService auditService;
     private final AuditLogMapper auditLogMapper;
     private final AESEncryptionService aesEncryptionService;
+    private final AppleMdmPlistHelper appleMdmPlistHelper;
     private final LoggingService loggingService;
 
     @Override
@@ -263,7 +265,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
 
     @Override
     @Transactional
-    public Optional<DeviceCommandDelivery> connect(UlakDevicePrincipal principal, DeviceConnectMessage message) {
+    public Optional<byte[]> connect(UlakDevicePrincipal principal, DeviceConnectMessage message) {
         // Record what was asked by ids only; a command result can carry secrets of the Mac.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CONNECT_RECEIVED,
                 principal.enrollmentId(), message.status(), message.commandUuid());
@@ -300,10 +302,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         deviceCheckInValidator.ensureCommandAwaitingReport(reportedCommand, message, enrollment.getId());
         // Record the Mac's answer on the command.
         recordCommandStatus(reportedCommand, message, now);
-        // Choose the oldest command the Mac may run next.
-        Optional<DeviceCommand> nextCommand = selectNextCommand(enrollment, message);
-        // Hand it out, now SENT, with its Command dictionary in clear.
-        Optional<DeviceCommandDelivery> delivery = deliverCommand(nextCommand, now);
+        // Hand out the oldest command the Mac may run next, now SENT, as the body the Mac receives.
+        Optional<byte[]> delivery = deliverCommand(enrollment, message, now);
         device.setLastCheckInAt(now);
         // Record the outcome by ids and statuses only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CONNECT_HANDLED,
@@ -483,15 +483,14 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
                 "recordCommandStatus", message.commandUuid());
     }
 
-    /** The oldest command of the enrollment the Mac may run next, leaving out what it just declined. */
+    /** The oldest command of the enrollment the Mac may run next; declined ones only on Idle. */
     private Optional<DeviceCommand> selectNextCommand(DeviceEnrollment enrollment, DeviceConnectMessage message) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
                 "selectNextCommand", enrollment.getId());
-        List<DeviceCommandStatus> deliverableStatuses = DELIVERABLE_STATUSES;
-        // Apple's client connects again with Idle when it can run a declined command; offering it before
-        // then would only be declined again.
-        if (message.status() == DeviceConnectStatus.NOT_NOW) {
-            deliverableStatuses = DELIVERABLE_AFTER_NOT_NOW;
+        List<DeviceCommandStatus> deliverableStatuses = DELIVERABLE_AFTER_REPORT;
+        // A declined command offered before the Mac's next Idle would only be declined again.
+        if (message.status() == DeviceConnectStatus.IDLE) {
+            deliverableStatuses = DELIVERABLE_ON_IDLE;
         }
         Optional<DeviceCommand> nextCommand =
                 deviceCommandRepository.findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
@@ -501,25 +500,65 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         return nextCommand;
     }
 
-    /** Marks the next command SENT and returns its Command dictionary in clear; nothing when there is none. */
-    private Optional<DeviceCommandDelivery> deliverCommand(Optional<DeviceCommand> nextCommand, Instant now) {
+    /**
+     * Marks the next command SENT and returns the body the Mac receives; nothing when there is none. A
+     * command whose stored payload cannot be decrypted or read is ended and the next one taken, so one
+     * broken payload never blocks the commands behind it, a lock or an erase included.
+     */
+    private Optional<byte[]> deliverCommand(DeviceEnrollment enrollment, DeviceConnectMessage message,
+            Instant now) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
-                "deliverCommand", nextCommand.isPresent());
-        Optional<DeviceCommandDelivery> delivery = Optional.empty();
-        // The Mac's answer is accepted only for a command marked SENT to it.
-        if (nextCommand.isPresent()) {
+                "deliverCommand", enrollment.getId());
+        Optional<byte[]> delivery = Optional.empty();
+        Optional<DeviceCommand> nextCommand = selectNextCommand(enrollment, message);
+        // Each ended command leaves the deliverable statuses, so the loop ends when the queue runs out.
+        while (delivery.isEmpty() && nextCommand.isPresent()) {
             DeviceCommand command = nextCommand.get();
-            command.setStatus(DeviceCommandStatus.SENT);
-            command.setSentAt(now);
-            String commandPlist = aesEncryptionService.decrypt(command.getPayloadPlistEncrypted());
-            delivery = Optional.of(new DeviceCommandDelivery(command.getCommandUuid(), command.getRequestType(),
-                    commandPlist));
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.COMMAND_SENT,
-                    command.getCommandUuid(), command.getRequestType());
+            delivery = writeCommandBody(command);
+            // The Mac's answer is accepted only for a command marked SENT to it.
+            if (delivery.isPresent()) {
+                command.setStatus(DeviceCommandStatus.SENT);
+                command.setSentAt(now);
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.COMMAND_SENT,
+                        command.getCommandUuid(), command.getRequestType());
+            } else {
+                endUnreadableCommand(command, now);
+                nextCommand = selectNextCommand(enrollment, message);
+            }
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
-                "deliverCommand", delivery.isPresent());
+                "deliverCommand", enrollment.getId());
         return delivery;
+    }
+
+    /** The command's body for the Mac, or nothing when its stored payload cannot be decrypted or read. */
+    private Optional<byte[]> writeCommandBody(DeviceCommand command) {
+        String commandPlist;
+        try {
+            commandPlist = aesEncryptionService.decrypt(command.getPayloadPlistEncrypted());
+        } catch (RuntimeException e) {
+            // The caller ends the command; the failure names the command only, never its payload.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNDECRYPTABLE, e, command.getCommandUuid());
+            return Optional.empty();
+        }
+        // An empty payload holds no Command dictionary.
+        if (commandPlist == null || commandPlist.isBlank()) {
+            return Optional.empty();
+        }
+        return appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(command.getCommandUuid(),
+                command.getRequestType(), commandPlist));
+    }
+
+    /**
+     * Ends a command Ulak cannot hand out as COMMAND_FORMAT_ERROR without an ErrorChain, which tells it
+     * apart from one the Mac refused to read.
+     */
+    private void endUnreadableCommand(DeviceCommand command, Instant now) {
+        command.setStatus(DeviceCommandStatus.COMMAND_FORMAT_ERROR);
+        command.setCompletedAt(now);
+        loggingService.error(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNREADABLE,
+                command.getCommandUuid(), command.getRequestType(), command.getEnrollmentId());
     }
 
     /** Sets every enrollment that never became ACTIVE INACTIVE as VOIDED. */

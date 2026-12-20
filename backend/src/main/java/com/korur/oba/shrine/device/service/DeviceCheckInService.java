@@ -10,7 +10,6 @@ import java.util.Optional;
 // 4. Internal
 import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
-import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 
 /**
@@ -106,8 +105,10 @@ public interface DeviceCheckInService {
      * it, so a report on one of them is not lost. Acknowledged stores the result encrypted, Error and
      * CommandFormatError store the ErrorChain, and NotNow keeps the command open. The next command is the
      * oldest one of the enrollment the Mac has not answered: QUEUED, SENT but never answered, or NOT_NOW.
-     * After a NotNow the NOT_NOW commands are left out, so the Mac is never handed back what it just
-     * declined; Apple's client connects again with Idle when it can run them, and they are offered then.
+     * NOT_NOW commands are offered only on Idle, which is how Apple's client says it can run them again,
+     * so the Mac is never handed back what it declined while it is still busy. A command whose stored
+     * payload cannot be decrypted or read ends as COMMAND_FORMAT_ERROR and the next one is taken, so one
+     * broken payload never blocks the queue, nor loses the report of the same connect.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -115,10 +116,11 @@ public interface DeviceCheckInService {
      * @updated 2026-12-20
      * @param principal the verified signer
      * @param message   the connect message read from the body
-     * @return the next command, now SENT; empty when the Mac has none
+     * @return the next command as the property list body the Mac receives, now SENT; empty when the Mac
+     *         has none
      * @throws com.korur.oba.dojo.exception.internal.auth.UnauthorizedException when the enrollment's
      *         state or the renewed enrollment does not allow a connect, or the report names no command of
      *         the enrollment awaiting the Mac's answer
      */
-    Optional<DeviceCommandDelivery> connect(UlakDevicePrincipal principal, DeviceConnectMessage message);
+    Optional<byte[]> connect(UlakDevicePrincipal principal, DeviceConnectMessage message);
 }

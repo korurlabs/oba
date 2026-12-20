@@ -638,6 +638,33 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
         }
 
         @Test
+        @DisplayName("An unreadable stored payload ends its command, the next one is handed out and the report is kept")
+        void unreadablePayload_endsCommandAndHandsOutNext() throws Exception {
+            // Arrange
+            activateEnrollment();
+            DeviceCommand reported = saveDeliverableCommand(enrollment, DeviceCommandStatus.SENT, Instant.now());
+            DeviceCommand broken = saveCommand(enrollment, DeviceCommandRequestType.DEVICE_LOCK,
+                    DeviceCommandStatus.QUEUED, null, null);
+            jdbcTemplate.update("UPDATE shrine.device_commands SET payload_plist_encrypted = ? WHERE id = ?",
+                    aesEncryptionService.encrypt("not a property list"), broken.getId());
+            DeviceCommand next = saveDeliverableCommand(enrollment, DeviceCommandStatus.QUEUED, null);
+
+            // Act
+            ResultActions response = connectSigned(identity, connectBody("Acknowledged", reported.getCommandUuid(),
+                    "QueryResponses", new NSDictionary()));
+
+            // Assert
+            response.andExpect(status().isOk());
+            assertEquals(next.getCommandUuid().toString(),
+                    readCommand(response).objectForKey("CommandUUID").toJavaObject());
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, reloadCommand(reported).getStatus());
+            DeviceCommand ended = reloadCommand(broken);
+            assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, ended.getStatus());
+            assertNotNull(ended.getCompletedAt());
+            assertEquals(DeviceCommandStatus.SENT, reloadCommand(next).getStatus());
+        }
+
+        @Test
         @DisplayName("A report on an unknown command or one of another enrollment answers 401 and changes nothing")
         void unknownOrForeignCommand_isRefused() throws Exception {
             // Arrange

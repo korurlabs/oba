@@ -35,6 +35,7 @@ import static org.mockito.Mockito.verify;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -45,7 +46,6 @@ import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.connect.apple.validator.AppleMdmRequestValidator;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
-import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -380,7 +380,7 @@ class AppleMdmPlistHelperUnitTest {
                     DeviceCommandRequestType.DEVICE_INFORMATION, command.toXMLPropertyList());
 
             // Act
-            byte[] body = helper.writeCommand(delivery);
+            byte[] body = helper.writeCommand(delivery).orElseThrow();
 
             // Assert
             NSDictionary written = (NSDictionary) PropertyListParser.parse(body);
@@ -390,19 +390,17 @@ class AppleMdmPlistHelperUnitTest {
         }
 
         @Test
-        @DisplayName("A stored payload that is no dictionary fails with 500 without logging it")
-        void unreadablePayload_throwsInternalServerError() {
+        @DisplayName("A stored payload that is no dictionary gives no body and is never logged")
+        void unreadablePayload_returnsEmpty() {
             // Arrange
             DeviceCommandDelivery delivery = new DeviceCommandDelivery(UUID.randomUUID(),
                     DeviceCommandRequestType.DEVICE_LOCK, "not a plist " + SECRET_MARKER);
 
             // Act
-            assertThrows(InternalServerErrorException.class, () -> helper.writeCommand(delivery));
+            Optional<byte[]> body = helper.writeCommand(delivery);
 
             // Assert
-            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.VALIDATOR),
-                    eq(AppleMdmRequestValidatorLogConstant.STORED_COMMAND_UNREADABLE), eq(delivery.commandUuid()),
-                    eq(DeviceCommandRequestType.DEVICE_LOCK));
+            assertTrue(body.isEmpty());
             ArgumentCaptor<Object> logArguments = ArgumentCaptor.forClass(Object.class);
             verify(loggingService, atLeastOnce()).info(any(LogPrefix.class), any(LogLayer.class), anyString(),
                     logArguments.capture());

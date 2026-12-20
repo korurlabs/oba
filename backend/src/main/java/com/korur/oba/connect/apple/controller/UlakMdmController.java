@@ -28,7 +28,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
-import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.service.DeviceCheckInService;
 
@@ -123,7 +122,7 @@ public class UlakMdmController {
         // Read the message from the plist body; an unreadable one is refused before the device domain runs.
         DeviceConnectMessage message = appleMdmPlistHelper.readConnect(body);
         // Record the status and take the next command in one transaction.
-        Optional<DeviceCommandDelivery> delivery = deviceCheckInService.connect(principal, message);
+        Optional<byte[]> delivery = deviceCheckInService.connect(principal, message);
         // Answer with the command, or with an empty body when none is waiting.
         ResponseEntity<byte[]> response = buildConnectResponse(delivery);
 
@@ -145,11 +144,10 @@ public class UlakMdmController {
     }
 
     // The next command as an XML property list, or an empty body when the Mac has none.
-    private ResponseEntity<byte[]> buildConnectResponse(Optional<DeviceCommandDelivery> delivery) {
+    private ResponseEntity<byte[]> buildConnectResponse(Optional<byte[]> delivery) {
         if (delivery.isEmpty()) {
             return ResponseEntity.ok().build();
         }
-        byte[] command = appleMdmPlistHelper.writeCommand(delivery.get());
-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_XML).body(command);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_XML).body(delivery.get());
     }
 }
