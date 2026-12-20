@@ -14,35 +14,56 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
 )
 
-const createHelp = `Creates a ticket on the board --board names, else on the default board, in the backlog unless
-sprintId, backlogId or --sprint says otherwise. A sub-ticket (--parent) lives on its parent's board and in
-its parent's sprint or backlog.
+const createHelp = `Creates one ticket from one JSON object on stdin, on the board --board names, else on the default
+board, in the backlog unless sprintId, backlogId or --sprint says otherwise. A sub-ticket (--parent
+or parentTicketId) lives on its parent's board and in its parent's sprint or backlog.
 
-The ticket is one JSON object on stdin, keyed by the API's field names. Each --attach adds a local
-file to the new ticket; the files are checked before the ticket is created.
+The keys are the API's field names and the values go to the API unchanged; a key the API does not
+know, in the ticket or in its drill, is refused before anything is sent. title, type, priority,
+status and missionRank are required, and type, priority, status and missionRank take the API's
+spelling (TASK is now FEATURE). dueDate is an RFC 3339 instant, such as 2027-01-31T17:00:00+01:00.
 
---playbook (a playbook key, such as KPBK-01, or its id) names the playbook an INCIDENT is worked
-by; it resolves to exactly one playbook of the organization or exits 2 before anything is
-created, and the agent reads it with 'oba kazan playbook get'. Only INCIDENT and DRILL tickets
-take it.
+A DRILL ticket needs "drill" with its "type". A PROCEDURE_TEST needs its runbook and a
+RESPONSE_EXERCISE its playbook; a CHAOS_EXPERIMENT follows no runbook and needs hypothesis, scope,
+allowedFaults, abortConditions and rollback, none blank, and may name the playbook under test.
+intervalMonths (1 to 36) makes the drill recurring, null one-off. "drill" and --runbook on any
+other type, and --playbook on a type but INCIDENT and DRILL, are refused. All of this is checked
+before any call.
 
---vulnerability (a vulnerability key, such as KVE-07, or its id) names the vulnerability the
-ticket fixes; a key resolves to exactly one vulnerability of the organization or exits 2 before
-anything is created. 'oba kazan vulnerability get' lists the tickets that fix it.
+These flags name another record by key, name or e-mail and fill its id; each is resolved before
+anything is created, a key that matches nothing exits 2, and each excludes the key it fills:
+--assignee and --reviewer (assigneeIds, reviewerIds), --milestone (milestoneId), --control
+(controlId), --vulnerability (vulnerabilityId), --playbook (playbookId of an INCIDENT,
+drill.playbookId of a DRILL), --runbook (drill.runbookId), --parent (parentTicketId; a key also
+picks the board) and --sprint (sprintId). An empty flag is refused. The agent working the ticket
+reads a playbook with 'oba kazan playbook get' and a runbook with 'oba kazan runbook get'.
 
-With --attach and --json, the output is {"ticket": ..., "attachments": [...]}, plus
+Each --attach adds a local file to the new ticket; the files are checked before the ticket is
+created. With --attach and --json, the output is {"ticket": ..., "attachments": [...]}, plus
 "attachmentError" when the ticket was created but its files could not be attached.
 
-  oba kazan ticket create --assignee ada@example.com <<'EOF'
+Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
+quoted 'EOF' stops the shell from expanding $ and backticks inside it:
+
+  oba kazan ticket create --assignee ada@example.com --attach ./screenshot.png <<'EOF'
   {"title": "Login crash", "type": "BUG", "priority": "HIGH", "status": "TODO", "missionRank": "S"}
-  EOF`
+  EOF
+  oba kazan ticket create --runbook KRBK-03 --control KCTL-52 <<'EOF'
+  {"title": "Restore drill", "type": "DRILL", "priority": "MEDIUM", "status": "TODO", "missionRank": "S",
+   "drill": {"type": "PROCEDURE_TEST", "intervalMonths": 6}}
+  EOF
+
+People typing by hand write the object to a file and redirect it, because a heredoc typed at the
+prompt lands in the shell history:
+
+  oba kazan ticket create < ticket.json`
 
 func newCreateCmd() *cobra.Command {
 	var links linkFlags
 	var attach []string
 	cmd := &cobra.Command{
 		Use:   "create",
-		Short: "Create a ticket",
+		Short: "Create a ticket from one JSON object on stdin and its link flags",
 		Long:  createHelp,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
