@@ -61,6 +61,7 @@ class AgentReviewValidatorUnitTest {
     private static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
     private static final String OLDER_HEAD_SHA = "89abcdef0123456789abcdef0123456789abcdef";
     private static final String AUTHOR_LOGIN = "octo-dev";
+    private static final Instant NOW = Instant.parse("2026-12-10T12:00:00Z");
 
     @Mock
     private GithubClient githubClient;
@@ -127,6 +128,22 @@ class AgentReviewValidatorUnitTest {
     private static AgentPullRequest anAgentPullRequestAt(String recordedHeadSha) {
         return AgentPullRequest.builder().repositoryFullName(REPOSITORY).number(NUMBER).headSha(recordedHeadSha)
                 .build();
+    }
+
+    /** The row of an agent run's open pull request at the head, never asked for a review. */
+    private AgentPullRequest anAgentPullRequestNeverAsked() {
+        return AgentPullRequest.builder().organizationId(organizationId).repositoryFullName(REPOSITORY).number(NUMBER)
+                .headSha(HEAD_SHA).build();
+    }
+
+    /**
+     * The row of an agent run's open pull request at the head, whose last review ask was for the asked head, the
+     * given number of times, the given minutes ago.
+     */
+    private AgentPullRequest anAgentPullRequestAsked(String askedHeadSha, int asks, long minutesAgo) {
+        return AgentPullRequest.builder().organizationId(organizationId).repositoryFullName(REPOSITORY).number(NUMBER)
+                .headSha(HEAD_SHA).reviewFiredHeadSha(askedHeadSha).reviewFiredAt(NOW.minusSeconds(minutesAgo * 60))
+                .reviewFireCount(asks).build();
     }
 
     /** A pull request delivery of the action in the repository, opened by the author's login as a MEMBER. */
@@ -838,6 +855,165 @@ class AgentReviewValidatorUnitTest {
             assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED.getCode());
             assertThat(refusal.getErrorValues())
                     .isEqualTo(Map.of("headSha", OLDER_HEAD_SHA, "currentHeadSha", HEAD_SHA));
+        }
+    }
+
+    @Nested
+    @DisplayName("Whether the sweep asks for a review of an open pull request as GitHub shows it")
+    class IsOpenPullRequestReviewWanted {
+
+        /** An open pull request at the recorded head passes the same rules as a delivery. */
+        @Test
+        @DisplayName("An open pull request at the recorded head, into the default branch, by an active member wants a "
+                + "review")
+        void openAtTheRecordedHeadByAnActiveMember_wantsAReview() {
+            // Arrange: the author's login is on an active membership.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.of(member(OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE)));
+
+            // Act and Assert: the pull request wants a review.
+            assertThat(validator.isOpenPullRequestReviewWanted(anAgentPullRequestNeverAsked(),
+                    pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN), reviewerAgentId)).isTrue();
+        }
+
+        /** A draft is not ready, as for a delivery. */
+        @Test
+        @DisplayName("A draft wants no review, without a member lookup")
+        void draft_wantsNoReview() {
+            // Act and Assert: the draft wants no review.
+            assertThat(validator.isOpenPullRequestReviewWanted(anAgentPullRequestNeverAsked(),
+                    pullRequest(GithubPullRequestState.DRAFT, AUTHOR_LOGIN), reviewerAgentId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** The ask is about the head Kaya recorded; the next sweep records a moved head first. */
+        @Test
+        @DisplayName("A head that moved since Kaya recorded it wants no review yet, without a member lookup")
+        void headMoved_wantsNoReviewYet() {
+            // Arrange: Kaya recorded an older head than GitHub shows.
+            AgentPullRequest olderHead = AgentPullRequest.builder().organizationId(organizationId)
+                    .repositoryFullName(REPOSITORY).number(NUMBER).headSha(OLDER_HEAD_SHA).build();
+
+            // Act and Assert: the pull request wants no review yet.
+            assertThat(validator.isOpenPullRequestReviewWanted(olderHead,
+                    pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN), reviewerAgentId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+
+        /** The rules a delivery and the sweep share apply here too, the review list among them. */
+        @Test
+        @DisplayName("A repository off the review list wants no review, without a member lookup")
+        void repositoryNotListed_wantsNoReview() {
+            // Arrange: the review list names another repository.
+            properties.setRepositories(List.of("korurlabs/other"));
+
+            // Act and Assert: the pull request wants no review.
+            assertThat(validator.isOpenPullRequestReviewWanted(anAgentPullRequestNeverAsked(),
+                    pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN), reviewerAgentId)).isFalse();
+
+            // Assert: no member was looked up.
+            verifyNoInteractions(organizationMemberQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Whether the sweep is due to ask for a review of a head again")
+    class IsReviewAskDue {
+
+        /** A head nobody asked for yet, after a lost delivery, is asked for at once. */
+        @Test
+        @DisplayName("A head never asked for is due")
+        void neverAsked_isDue() {
+            // Act and Assert: the head is due.
+            assertThat(validator.isReviewAskDue(anAgentPullRequestNeverAsked(), reviewerAgentId, NOW)).isTrue();
+        }
+
+        /** A pushed head is a new head: the asks for the head before it do not count. */
+        @Test
+        @DisplayName("A head after one that was asked for as often as allowed, just now, is due")
+        void anotherHeadAsked_isDue() {
+            // Act and Assert: the new head is due.
+            assertThat(validator.isReviewAskDue(anAgentPullRequestAsked(OLDER_HEAD_SHA, 3, 1), reviewerAgentId, NOW))
+                    .isTrue();
+        }
+
+        /** The last ask may still bring its verdict while it is inside its wait. */
+        @Test
+        @DisplayName("A head asked for 29 minutes ago is not due")
+        void askedInsideTheWait_isNotDue() {
+            // Act and Assert: the head is not due.
+            assertThat(validator.isReviewAskDue(anAgentPullRequestAsked(HEAD_SHA, 1, 29), reviewerAgentId, NOW))
+                    .isFalse();
+        }
+
+        /** An ask that brought no verdict within its wait is made again. */
+        @Test
+        @DisplayName("A head asked for once, 31 minutes ago, is due")
+        void askedOnceAfterTheWait_isDue() {
+            // Act and Assert: the head is due.
+            assertThat(validator.isReviewAskDue(anAgentPullRequestAsked(HEAD_SHA, 1, 31), reviewerAgentId, NOW))
+                    .isTrue();
+        }
+
+        /** After the allowed asks a head without a verdict is left to a person. */
+        @Test
+        @DisplayName("A head asked for three times is not due, even long after the wait")
+        void askedAsOftenAsAllowed_isNotDue() {
+            // Act and Assert: the head is not due.
+            assertThat(validator.isReviewAskDue(anAgentPullRequestAsked(HEAD_SHA, 3, 600), reviewerAgentId, NOW))
+                    .isFalse();
+        }
+
+        /** A head the reviewer agent gave its verdict on is never asked for again. */
+        @Test
+        @DisplayName("A head with a verdict is not due")
+        void headWithAVerdict_isNotDue() {
+            // Arrange: the reviewer agent posted its verdict on the head after one ask.
+            AgentPullRequest reviewed = anAgentPullRequestAsked(HEAD_SHA, 1, 31);
+            reviewed.setReviewedHeadSha(HEAD_SHA);
+
+            // Act and Assert: the head is not due.
+            assertThat(validator.isReviewAskDue(reviewed, reviewerAgentId, NOW)).isFalse();
+        }
+
+        /** Without a reviewer agent, or for a repository off the review list, nobody is asked. */
+        @Test
+        @DisplayName("Without a reviewer agent or off the review list a head is not due")
+        void noReviewerOrNotListed_isNotDue() {
+            // Act and Assert: without a reviewer agent the head is not due.
+            assertThat(validator.isReviewAskDue(anAgentPullRequestNeverAsked(), null, NOW)).isFalse();
+
+            // Arrange: the review list names another repository.
+            properties.setRepositories(List.of("korurlabs/other"));
+
+            // Act and Assert: off the review list the head is not due.
+            assertThat(validator.isReviewAskDue(anAgentPullRequestNeverAsked(), reviewerAgentId, NOW)).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Whether an ask is the last one a head may get")
+    class IsLastReviewAsk {
+
+        /** With three asks allowed, the third ask for a head is its last. */
+        @Test
+        @DisplayName("The third ask for a head is the last, the second is not")
+        void thirdAsk_isTheLast() {
+            // Act and Assert: after two asks the next is the last, after one it is not.
+            assertThat(validator.isLastReviewAsk(anAgentPullRequestAsked(HEAD_SHA, 2, 31))).isTrue();
+            assertThat(validator.isLastReviewAsk(anAgentPullRequestAsked(HEAD_SHA, 1, 31))).isFalse();
+        }
+
+        /** The asks for an older head do not count toward a new head's asks. */
+        @Test
+        @DisplayName("The first ask for a new head is not the last")
+        void firstAskForANewHead_isNotTheLast() {
+            // Act and Assert: the first ask for the new head is not the last.
+            assertThat(validator.isLastReviewAsk(anAgentPullRequestAsked(OLDER_HEAD_SHA, 2, 31))).isFalse();
         }
     }
 }

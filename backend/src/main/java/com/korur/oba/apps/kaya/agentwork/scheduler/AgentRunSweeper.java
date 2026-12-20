@@ -25,8 +25,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Sweeps agent runs every 5 minutes, so nothing hangs silently: a fire that started no session is
  * repeated once and then fails as lost, a run past its deadline times out, a run whose ticket is
  * gone, DONE or unassigned is cancelled, an approved plan whose BUILD run was never queued gets it,
- * a queued run held back by the busy cap or the fire budget is fired once there is room, and every
- * open pull request of an agent run is read on GitHub to catch a lost delivery.
+ * a queued run held back by the busy cap or the fire budget is fired once there is room, every
+ * open pull request of an agent run is read on GitHub to catch a lost delivery, and the reviewer
+ * agent is asked again for a review of a head that still has no verdict.
  *
  * Every instance runs the sweep: each change is a conditional update that names the state it read,
  * so a second instance finds the run changed and does nothing. A step that fails is logged as an
@@ -73,8 +74,11 @@ public class AgentRunSweeper {
         int fired = step(AgentRunSweeperLogConstant.STEP_FIRE_QUEUED_RUNS, agentRunSweepService::fireQueuedRuns);
         int pullRequests = step(AgentRunSweeperLogConstant.STEP_RECONCILE_PULL_REQUESTS,
                 agentRunSweepService::reconcilePullRequests);
+        // After the read of every pull request, so a head moved by a lost delivery is the one asked for.
+        int reviews = step(AgentRunSweeperLogConstant.STEP_ASK_FOR_MISSING_REVIEWS,
+                agentRunSweepService::askForMissingReviews);
         loggingService.debug(LOG_PREFIX, LogLayer.SCHEDULER, AgentRunSweeperLogConstant.SWEPT,
-                recovered, timedOut, cancelled, builds, fired, pullRequests);
+                recovered, timedOut, cancelled, builds, fired, pullRequests, reviews);
     }
 
     private int step(String name, IntSupplier step) {

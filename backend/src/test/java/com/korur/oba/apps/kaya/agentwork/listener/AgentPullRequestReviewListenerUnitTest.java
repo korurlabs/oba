@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -17,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -33,6 +35,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.listener.AgentPullRequestReviewListenerLogConstant;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
+import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
@@ -53,6 +56,8 @@ class AgentPullRequestReviewListenerUnitTest {
     @Mock
     private AgentRoutineService agentRoutineService;
     @Mock
+    private AgentReviewService agentReviewService;
+    @Mock
     private LoggingService loggingService;
 
     private final UUID organizationId = UUID.randomUUID();
@@ -66,7 +71,7 @@ class AgentPullRequestReviewListenerUnitTest {
         properties.setAgentUserId(reviewerAgentUserId);
         properties.setRepositories(List.of(REPOSITORY));
         listener = new AgentPullRequestReviewListener(agentReviewValidator, properties, agentRoutineService,
-                loggingService);
+                agentReviewService, loggingService);
     }
 
     /** An opened, ready pull request into the default branch whose head branch lives in the repository itself. */
@@ -102,6 +107,25 @@ class AgentPullRequestReviewListenerUnitTest {
                     "number", NUMBER, "headSha", HEAD_SHA));
         }
 
+        /** The ask is recorded before the fire, so the sweep does not ask for the same head again within its wait. */
+        @Test
+        @DisplayName("A delivery that wants a review records the ask for its head before the reviewer is fired")
+        void reviewWanted_recordsTheAskBeforeTheFire() {
+            // Arrange: the delivery wants a review from the configured reviewer agent, and the routine starts.
+            GithubPullRequestEvent delivery = anOpenedPullRequest();
+            when(agentReviewValidator.isPullRequestReviewWanted(delivery, reviewerAgentUserId)).thenReturn(true);
+            when(agentRoutineService.fire(eq(organizationId), eq(reviewerAgentUserId), anyString()))
+                    .thenReturn(Optional.of(new RoutineFireResult(RoutineFireStatus.FIRED, 200, null, null)));
+
+            // Act: the delivery arrives.
+            listener.onPullRequest(delivery);
+
+            // Assert: the ask for the delivered head was recorded, and only then the reviewer fired.
+            InOrder order = inOrder(agentReviewService, agentRoutineService);
+            order.verify(agentReviewService).recordReviewAsk(organizationId, REPOSITORY, NUMBER, HEAD_SHA);
+            order.verify(agentRoutineService).fire(eq(organizationId), eq(reviewerAgentUserId), anyString());
+        }
+
         /** A delivery the review could not count for, or one with nobody to review it, uses up no fire. */
         @Test
         @DisplayName("A delivery that wants no review fires nothing")
@@ -113,8 +137,8 @@ class AgentPullRequestReviewListenerUnitTest {
             // Act: the delivery arrives.
             listener.onPullRequest(delivery);
 
-            // Assert: nothing was fired.
-            verifyNoInteractions(agentRoutineService);
+            // Assert: nothing was fired or recorded.
+            verifyNoInteractions(agentRoutineService, agentReviewService);
         }
 
         /** The validator is asked with no reviewer agent when none is configured, so it can say nobody is asked. */

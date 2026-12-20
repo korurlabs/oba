@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -50,8 +51,8 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  *
  * Every refusal here answers a request the agent may not make, an expected 4xx and no server fault, so it is
  * logged at warn. An auto-merge withheld after a posted approval is no refusal and is logged at info. A webhook
- * delivery that asks for no review has nobody to answer, so it is refused nothing, and only a missing reviewer agent
- * is logged, at debug. A blank token of the reviewer account is a server fault and is logged at error, the same way
+ * delivery or a sweep that asks for no review has nobody to answer, so it is refused nothing, and only a missing
+ * reviewer agent is logged, at debug. A blank token of the reviewer account is a server fault and is logged at error, the same way
  * the pull request approvals log a missing key of their GitHub App.
  */
 @Component
@@ -297,24 +298,106 @@ public class AgentReviewValidator {
         if (!isMergingIntoTheDefaultBranch(event.baseRef(), event.defaultBranch())) {
             return false;
         }
-        // A fork owner's pushes would otherwise fire the reviewer and use up its hourly fires, so only a head in the
-        // base repository is reviewed. A deleted fork names no head repository and counts as another one.
-        if (event.headRepository() == null || !event.headRepository().equalsIgnoreCase(context.repositoryFullName())) {
+        // The head repository, the reviewer agent, the review list and the author decide the same way for a pull
+        // request the sweep reads.
+        return isReviewWantedFor(context.organizationId(), context.deliveryId(), context.repositoryFullName(),
+                event.number(), event.headRepository(), event.authorLogin(), event.authorAssociation(),
+                reviewerAgentUserId);
+    }
+
+    /**
+     * Tells whether the sweep should ask the reviewer agent to review an agent run's open pull request as GitHub
+     * shows it now, by the same rules as {@link #isPullRequestReviewWanted} applies to a delivery, so a lost
+     * delivery is made up for exactly as the delivery would have asked. An open pull request that is no draft
+     * stands in for an action that brings a head to review. Nothing is refused here.
+     *
+     * @param agentPullRequest    the row Kaya keeps for the pull request, with the head it recorded
+     * @param pullRequest         the pull request as read from GitHub now
+     * @param reviewerAgentUserId the reviewer agent configured for this server, null when none is
+     * @return true when the pull request is open and no draft, GitHub's head is the one Kaya recorded, it merges
+     *         into the default branch, its head branch lives in the same repository, a reviewer agent is
+     *         configured, the repository is in the review list, and its author is an active member by
+     *         {@link #isAuthorAnActiveMember}
+     */
+    public boolean isOpenPullRequestReviewWanted(AgentPullRequest agentPullRequest,
+                                                 GithubPullRequestPayload pullRequest, UUID reviewerAgentUserId) {
+        // A closed, merged or draft pull request is not ready for a review; GitHub's draft flag shows as DRAFT.
+        if (pullRequest.state() != GithubPullRequestState.OPEN) {
             return false;
         }
-        // Without a configured reviewer agent there is nobody to ask.
-        if (reviewerAgentUserId == null) {
-            loggingService.debug(LOG_PREFIX, LogLayer.VALIDATOR,
-                    AgentReviewExceptionLogConstant.REVIEW_SKIPPED_NO_REVIEWER, context.deliveryId(),
-                    context.repositoryFullName(), event.number());
+        // The ask is about the head Kaya recorded and checked; a head that moved since is recorded by the next
+        // sweep and asked for then.
+        if (!pullRequest.headSha().equalsIgnoreCase(agentPullRequest.getHeadSha())) {
             return false;
         }
-        // The reviewer agent reviews only the repositories on the review list.
-        if (!isRepositoryListed(context.repositoryFullName())) {
+        // Only a merge into the default branch ships, and that branch's rules are the ones the approval counts for.
+        if (!isMergingIntoTheDefaultBranch(pullRequest.baseRef(), pullRequest.defaultBranch())) {
             return false;
         }
-        // A review is public text in the reviewer account's name, so only an active member's pull request gets one.
-        return isAuthorAnActiveMember(event.authorLogin(), event.authorAssociation(), context.organizationId());
+        // The head repository, the reviewer agent, the review list and the author decide as for a delivery; the
+        // sweep has no delivery to name.
+        return isReviewWantedFor(agentPullRequest.getOrganizationId(), null,
+                agentPullRequest.getRepositoryFullName(), pullRequest.number(), pullRequest.headRepository(),
+                pullRequest.authorLogin(), pullRequest.authorAssociation(), reviewerAgentUserId);
+    }
+
+    /**
+     * Tells whether the sweep is due to ask the reviewer agent again for a review of an agent run's pull request,
+     * so a GitHub delivery that was lost or blocked, or a reviewer session that failed, never leaves it waiting
+     * for good. Only facts Kaya holds are read, so GitHub is read only for a pull request that is due: the
+     * reviewer agent and the review list are checked here first, and {@link #isOpenPullRequestReviewWanted}
+     * checks them again with the rest of the rules.
+     *
+     * A head that was asked for gets time to be reviewed, {@link AgentReviewProperties#getRefireWait}, before it
+     * is asked for again, and after {@link AgentReviewProperties#getMaxFiresPerHead} asks it is left to a person,
+     * so a reviewer that keeps failing does not use up the routine's fires.
+     *
+     * @param agentPullRequest    the row Kaya keeps for the pull request, with its head, its last ask and the head
+     *                            of the reviewer agent's last verdict
+     * @param reviewerAgentUserId the reviewer agent configured for this server, null when none is
+     * @param now                 the moment the ask would be made
+     * @return true when a reviewer agent is configured, the repository is in the review list, Kaya recorded a head
+     *         that has no verdict yet, and that head was never asked for, or was asked for fewer times than allowed
+     *         and the last time at least the wait ago
+     */
+    public boolean isReviewAskDue(AgentPullRequest agentPullRequest, UUID reviewerAgentUserId, Instant now) {
+        // Without a configured reviewer agent there is nobody to ask, and an unlisted repository is not reviewed.
+        if (reviewerAgentUserId == null || !isRepositoryListed(agentPullRequest.getRepositoryFullName())) {
+            return false;
+        }
+        String headSha = agentPullRequest.getHeadSha();
+        // A head the reviewer agent gave its verdict on needs no other ask; a pull request without a recorded head
+        // names nothing to review.
+        if (headSha == null || headSha.equalsIgnoreCase(agentPullRequest.getReviewedHeadSha())) {
+            return false;
+        }
+        // A head nobody asked for yet is due at once.
+        if (!headSha.equalsIgnoreCase(agentPullRequest.getReviewFiredHeadSha())) {
+            return true;
+        }
+        // A head asked for as often as allowed is left to a person.
+        if (agentPullRequest.getReviewFireCount() >= agentReviewProperties.getMaxFiresPerHead()) {
+            return false;
+        }
+        // A head asked for less than the wait ago may still get its verdict from that ask.
+        return !agentPullRequest.getReviewFiredAt().isAfter(now.minus(agentReviewProperties.getRefireWait()));
+    }
+
+    /**
+     * Tells whether the ask about to be made for the row's head is the last one
+     * {@link AgentReviewProperties#getMaxFiresPerHead} allows, after which a head without a verdict is left to a
+     * person.
+     *
+     * @param agentPullRequest the row Kaya keeps for the pull request, with its head and its last ask
+     * @return true when no ask for that head may follow this one
+     */
+    public boolean isLastReviewAsk(AgentPullRequest agentPullRequest) {
+        // An ask for a head not asked for before is its first.
+        if (!agentPullRequest.getHeadSha().equalsIgnoreCase(agentPullRequest.getReviewFiredHeadSha())) {
+            return agentReviewProperties.getMaxFiresPerHead() <= 1;
+        }
+        // Any other ask follows the asks already made for that head.
+        return agentPullRequest.getReviewFireCount() + 1 >= agentReviewProperties.getMaxFiresPerHead();
     }
 
     /**
@@ -400,6 +483,36 @@ public class AgentReviewValidator {
             return false;
         }
         return true;
+    }
+
+    /**
+     * Tells whether the head repository, the reviewer agent, the review list and the author allow a review, the
+     * rules a delivery and the sweep share. The member lookup runs last, so most pull requests never reach it.
+     *
+     * @param deliveryId the GitHub delivery that asks, null when the sweep asks
+     * @return true when the head branch lives in the same repository, a reviewer agent is configured, the
+     *         repository is in the review list, and the author is an active member by {@link #isAuthorAnActiveMember}
+     */
+    private boolean isReviewWantedFor(UUID organizationId, String deliveryId, String repository, int number,
+                                      String headRepository, String authorLogin, String authorAssociation,
+                                      UUID reviewerAgentUserId) {
+        // A fork owner's pushes would otherwise fire the reviewer and use up its hourly fires, so only a head in the
+        // base repository is reviewed. A deleted fork names no head repository and counts as another one.
+        if (headRepository == null || !headRepository.equalsIgnoreCase(repository)) {
+            return false;
+        }
+        // Without a configured reviewer agent there is nobody to ask.
+        if (reviewerAgentUserId == null) {
+            loggingService.debug(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.REVIEW_SKIPPED_NO_REVIEWER, deliveryId, repository, number);
+            return false;
+        }
+        // The reviewer agent reviews only the repositories on the review list.
+        if (!isRepositoryListed(repository)) {
+            return false;
+        }
+        // A review is public text in the reviewer account's name, so only an active member's pull request gets one.
+        return isAuthorAnActiveMember(authorLogin, authorAssociation, organizationId);
     }
 
     /**

@@ -17,6 +17,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.listener.AgentPullRequestReviewListenerLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPullRequestReviewFireText;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
+import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
 import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
@@ -42,6 +43,11 @@ import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
  * configured in {@link AgentReviewProperties}; the repository is in the review list; and its author is an active
  * member, by the same rule as {@link AgentReviewValidator#isAuthorAnActiveMember}.
  *
+ * Before the fire the ask is recorded on the row of an agent run's pull request through
+ * {@link AgentReviewService#recordReviewAsk}, so the sweep, which asks again for a head that still has no verdict
+ * after a lost delivery or a failed reviewer session, does not ask for the same head before its wait has passed.
+ * The ask is recorded before the fire, so a record that fails leaves the head to the sweep instead of asking twice.
+ *
  * The webhook publishes its events outside a transaction, so this is a plain event listener, and it runs on the
  * routine executor, so the webhook's answer to GitHub never waits for the routine vendor and a failure here never
  * fails the delivery for the other listeners. It catches nothing: Spring's handler for an async method that
@@ -57,6 +63,7 @@ public class AgentPullRequestReviewListener {
     private final AgentReviewValidator agentReviewValidator;
     private final AgentReviewProperties agentReviewProperties;
     private final AgentRoutineService agentRoutineService;
+    private final AgentReviewService agentReviewService;
     private final LoggingService loggingService;
 
     /**
@@ -87,6 +94,9 @@ public class AgentPullRequestReviewListener {
             return;
         }
         GithubDeliveryContext context = event.context();
+        // Record the ask first, so the sweep does not ask for the same head again before its wait has passed.
+        agentReviewService.recordReviewAsk(context.organizationId(), context.repositoryFullName(), event.number(),
+                event.headSha());
         String fireText = JsonUtil.toJson(new AgentPullRequestReviewFireText(
                 AgentReviewConstant.PULL_REQUEST_REVIEW_FIRE_TEXT_VERSION,
                 AgentReviewConstant.PULL_REQUEST_REVIEW_FIRE_KIND, context.repositoryFullName(), event.number(),

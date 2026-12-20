@@ -17,7 +17,7 @@ public final class AgentRunSweeperLogConstant {
             "Agent run sweep is turned off: stalled fires, overdue runs and lost GitHub deliveries are not swept";
     public static final String STEP_FAILED = "Agent run sweep step failed: step={}";
     public static final String SWEPT = "Agent run sweep done: refired or lost={}, timed out={}, cancelled={}, "
-            + "approved builds queued={}, agents fired={}, pull requests={}";
+            + "approved builds queued={}, agents fired={}, pull requests={}, reviews asked={}";
 
     // Step names, as the failure log names them.
     public static final String STEP_RECOVER_FIRES = "recoverFires";
@@ -26,4 +26,5 @@ public final class AgentRunSweeperLogConstant {
     public static final String STEP_QUEUE_APPROVED_BUILDS = "queueApprovedBuilds";
     public static final String STEP_FIRE_QUEUED_RUNS = "fireQueuedRuns";
     public static final String STEP_RECONCILE_PULL_REQUESTS = "reconcilePullRequests";
+    public static final String STEP_ASK_FOR_MISSING_REVIEWS = "askForMissingReviews";
 }

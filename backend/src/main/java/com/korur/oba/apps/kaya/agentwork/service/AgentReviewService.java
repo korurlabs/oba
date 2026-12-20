@@ -5,15 +5,19 @@ package com.korur.oba.apps.kaya.agentwork.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewPostRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Command service for the reviews the reviewer agent posts on pull requests. GitHub holds the review; after an
- * approval of an agent's pull request that Kaya has cleared, GitHub's auto-merge is turned on as well.
+ * approval of an agent's pull request that Kaya has cleared, GitHub's auto-merge is turned on as well. For an agent
+ * run's pull request Kaya also keeps which head the reviewer agent was last asked to review and which head got its
+ * verdict, so the sweep asks again for a head that still waits for one.
  */
 public interface AgentReviewService {
 
@@ -53,4 +57,32 @@ public interface AgentReviewService {
      *         when GitHub may have stored the review without saying so
      */
     AgentReviewResponse post(User user, AgentReviewPostRequest request);
+
+    /**
+     * Records an ask for the reviewer agent's review of a head of an agent run's pull request, which a GitHub
+     * delivery makes before it fires the reviewer's routine, so the sweep does not ask for the same head again
+     * before its wait has passed. A pull request no agent run opened records nothing.
+     *
+     * @param organizationId     the organization of the GitHub delivery
+     * @param repositoryFullName the repository as "owner/name", in any case
+     * @param number             the pull request number
+     * @param headSha            the head the reviewer agent is asked to review
+     */
+    void recordReviewAsk(UUID organizationId, String repositoryFullName, int number, String headSha);
+
+    /**
+     * Asks the reviewer agent again for a review of an agent run's open pull request whose head has no verdict
+     * yet, so a GitHub delivery that was lost or blocked, or a reviewer session that failed, never leaves it
+     * waiting for good. The ask is made only when
+     * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isReviewAskDue} finds it due and
+     * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isOpenPullRequestReviewWanted} finds
+     * that the rules of a delivery hold for the pull request as GitHub shows it now. It is claimed before the
+     * reviewer's routine is fired, so a delivery or another instance's sweep that asked meanwhile is not repeated.
+     *
+     * @param agentPullRequest the row of the pull request as the sweep read it
+     * @return true when the ask was claimed and the reviewer's routine asked
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
+     *         AGW_GITHUB_PULL_REQUEST_NOT_FOUND when GitHub has no such pull request
+     */
+    boolean askForMissingReview(AgentPullRequest agentPullRequest);
 }

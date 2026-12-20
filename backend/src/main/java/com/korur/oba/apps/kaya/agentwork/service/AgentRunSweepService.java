@@ -54,4 +54,14 @@ public interface AgentRunSweepService {
      * @return the pull requests read
      */
     int reconcilePullRequests();
+
+    /**
+     * Asks the reviewer agent again for a review of every open pull request of an agent run whose head has no
+     * verdict yet, for the organization of the GitHub App, so a lost or blocked GitHub delivery or a reviewer
+     * session that failed never leaves it waiting for good. One head is asked for at most once per wait and only
+     * a few times in all, as {@link AgentReviewService#askForMissingReview} decides.
+     *
+     * @return the reviews asked for
+     */
+    int askForMissingReviews();
 }
