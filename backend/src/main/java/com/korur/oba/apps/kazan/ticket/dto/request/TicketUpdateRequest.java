@@ -24,7 +24,7 @@ import com.korur.oba.dojo.constant.CommonConstant;
 
 /**
  * The whole ticket as the client wants it stored, the body of PUT /kazan/boards/{boardId}/tickets/{ticketId}.
- * <p>
+ *
  * A full replacement: every field is sent, a null optional field clears it and an empty list removes every entry,
  * so a client sends back the values it read for the fields it does not change. The version is the one the client
  * read; a ticket changed since is refused, so two writers never overwrite each other silently. The sprint and
