@@ -17,38 +17,36 @@ import { ownerLabel } from "@/features/scope/components/owner-labels";
 import { useOwners } from "@/features/scope/hooks/use-owners";
 import type { Owner } from "@/features/scope/schemas";
 import { VersionStatusSchema, type VersionStatus } from "@/features/versions/schemas";
-import { useMembers } from "@/features/members/hooks/use-members";
+import { RelativeTime } from "@/components/common";
 import { filterLabels, ListPagination, withChosen } from "@/components/common/list-parts";
 import { describeError } from "@/lib/api/error-text";
-import { ageText } from "@/lib/format-time";
-import { memberName } from "@/lib/identity/member-name";
 import { useNow } from "@/lib/use-now";
 
+import { usePeopleLookup } from "../hooks/use-change-people";
 import { useChangeFilterParams } from "../hooks/use-change-filter-params";
 import { useChanges } from "../hooks/use-changes";
 import type { ChangeResponse } from "../schemas";
 import {
   STATUS_VARIANTS,
   STATUS_FILTERS,
-  approverText,
+  changeMoment,
   toChangeQuery,
-  versionOwnerLabel,
+  type PeopleLookup,
 } from "./change-data";
+import { ApprovalText, ChangePack, ChangePerson } from "./change-people";
 
 export type ChangeRowsProps = {
   changes: readonly ChangeResponse[];
-  /** Every pack, to name each change's pack; undefined while they load. */
+  /** Every pack, to name each change's pack; undefined while they load or after the read failed. */
   owners: readonly Owner[] | undefined;
-  memberNames: ReadonlyMap<string, string>;
+  ownersFailed: boolean;
+  people: PeopleLookup;
   now: number;
 };
 
-/** The changes as table rows: pack and number, status, source, proposer, reason, approver. */
-export function ChangeRows({ changes, owners, memberNames, now }: ChangeRowsProps) {
+/** The changes as table rows: version and pack, status, source, proposer, reason, approval and when. */
+export function ChangeRows({ changes, owners, ownersFailed, people, now }: ChangeRowsProps) {
   const t = useTranslations("changes");
-  const tScope = useTranslations("scope");
-  const tMember = useTranslations("memberName");
-  const tTime = useTranslations("time");
   return (
     <Table>
       <TableHeader>
@@ -65,41 +63,65 @@ export function ChangeRows({ changes, owners, memberNames, now }: ChangeRowsProp
       <TableBody>
         {changes.map((change: ChangeResponse) => {
           const { version } = change;
+          const moment = changeMoment(version);
           return (
             <TableRow key={version.id} className="align-top">
-              <TableCell className="font-medium">
+              <TableCell className="whitespace-nowrap">
                 <Link
                   href={`/changes/${encodeURIComponent(version.id)}`}
-                  className="hover:underline"
+                  className="font-medium hover:underline"
                 >
-                  {t("list.changeName", {
-                    owner: versionOwnerLabel(t, tScope, version, owners),
-                    number: version.number,
-                  })}
+                  {t("list.versionName", { number: version.number })}
                 </Link>
+                <div className="text-xs">
+                  <ChangePack
+                    packId={version.packId}
+                    owners={owners}
+                    ownersFailed={ownersFailed}
+                    className="text-muted-foreground"
+                  />
+                </div>
               </TableCell>
               <TableCell>
-                <Badge variant={STATUS_VARIANTS[version.status]}>
-                  {t(`status.${version.status}`)}
-                </Badge>
+                <div className="flex flex-col items-start gap-1">
+                  <Badge variant={STATUS_VARIANTS[version.status]}>
+                    {t(`status.${version.status}`)}
+                  </Badge>
+                  {version.executableChange && (
+                    <Badge variant="warning" title={t("executableHint")}>
+                      {t("executable")}
+                    </Badge>
+                  )}
+                </div>
               </TableCell>
               <TableCell className="whitespace-nowrap">{t(`source.${version.source}`)}</TableCell>
               <TableCell className="whitespace-nowrap">
-                {memberName(tMember, version.proposedBy, memberNames)}
+                <ChangePerson userId={version.proposedBy} people={people} />
               </TableCell>
-              <TableCell className="max-w-sm break-words whitespace-normal">
-                {version.reason ?? (
-                  <span className="text-muted-foreground">{t("list.notSubmitted")}</span>
+              <TableCell className="max-w-sm whitespace-normal">
+                {version.reason ? (
+                  <p className="line-clamp-2 break-words" title={version.reason}>
+                    {version.reason}
+                  </p>
+                ) : (
+                  <span className="text-muted-foreground">{t("list.noReason")}</span>
                 )}
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                <div>{approverText(t, change.requiredRole)}</div>
-                <div className="text-muted-foreground text-xs">
-                  {t("list.reviewCount", { count: change.reviews.length })}
+                <div>
+                  <ApprovalText change={change} people={people} />
                 </div>
+                {version.status === "IN_REVIEW" && change.reviews.length > 0 && (
+                  <div className="text-muted-foreground text-xs">
+                    {t("list.reviewCount", { count: change.reviews.length })}
+                  </div>
+                )}
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                {ageText(tTime, version.updatedAt ?? version.createdAt, now)}
+                <div className="text-muted-foreground text-xs">
+                  {t(`list.moment.${moment.kind}`)}
+                </div>
+                <RelativeTime value={moment.at} now={now} />
               </TableCell>
             </TableRow>
           );
@@ -168,14 +190,11 @@ function ChangeList({ tabs }: { tabs: ReactNode }) {
   const [filters, setFilters] = useChangeFilterParams();
   const changes = useChanges(toChangeQuery(filters));
   const { owners, error: ownersError } = useOwners();
-  const members = useMembers();
+  const people = usePeopleLookup();
   const now = useNow(60_000);
   const rows = changes.data?.data ?? [];
   const pagination = changes.data?.pagination ?? null;
-  const memberNames = new Map(
-    (members.data?.data ?? []).map((member) => [member.userId, member.displayName])
-  );
-  const lookupError = members.error ?? ownersError;
+  const lookupError = people.error ?? ownersError;
   const filtered = filters.status !== null || filters.packId !== null;
   const clear = () => void setFilters({ status: null, packId: null, page: 1 });
   const categories: FilterCategory[] = [
@@ -245,7 +264,13 @@ function ChangeList({ tabs }: { tabs: ReactNode }) {
           }}
         />
       ) : (
-        <ChangeRows changes={rows} owners={owners} memberNames={memberNames} now={now} />
+        <ChangeRows
+          changes={rows}
+          owners={owners}
+          ownersFailed={ownersError !== null}
+          people={people}
+          now={now}
+        />
       )}
       <ListPagination
         pagination={pagination}

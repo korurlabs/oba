@@ -19,13 +19,13 @@ import { scopeOfOwner, scopeValue } from "@/features/scope/components/scope-data
 import { usePackEffective } from "@/features/scope/hooks/use-effective";
 import { useOwners } from "@/features/scope/hooks/use-owners";
 import type { EffectiveItemResponse, Owner } from "@/features/scope/schemas";
-import { useMembers } from "@/features/members/hooks/use-members";
+import { RelativeTime } from "@/components/common";
 import { describeError } from "@/lib/api/error-text";
 import { ERROR_CODES, KayaApiError } from "@/lib/api/errors";
-import { dateTimeText } from "@/lib/format-time";
 import { useIdentity } from "@/lib/identity/identity-context";
-import { memberName } from "@/lib/identity/member-name";
+import { useNow } from "@/lib/use-now";
 
+import { usePeopleLookup } from "../hooks/use-change-people";
 import { useChange, useSubmitDraft } from "../hooks/use-changes";
 import { useDeleteDraft, useRestoreVersion } from "@/features/versions/hooks/use-versions";
 import type { ChangeDetailResponse, ChangeTranslator, ReviewResponse } from "../schemas";
@@ -37,7 +37,9 @@ import {
   versionOwnerLabel,
   mayRestore,
   reviewActions,
+  type PeopleLookup,
 } from "./change-data";
+import { ApprovalText, ChangePack, ChangePerson } from "./change-people";
 import { DiffView } from "./diff-view";
 import { CommentForm, ReviewButtons } from "./review-controls";
 import { Violations } from "./violations";
@@ -53,14 +55,14 @@ function Meta({ label, children }: { label: string; children: ReactNode }) {
 
 function Reviews({
   reviews,
-  memberNames,
+  people,
+  now,
 }: {
   reviews: readonly ReviewResponse[];
-  memberNames: ReadonlyMap<string, string>;
+  people: PeopleLookup;
+  now: number;
 }) {
   const t = useTranslations("changes");
-  const tMember = useTranslations("memberName");
-  const tTime = useTranslations("time");
   if (reviews.length === 0) {
     return <p className="text-muted-foreground text-sm">{t("detail.noReviews")}</p>;
   }
@@ -69,13 +71,13 @@ function Reviews({
       {reviews.map((review: ReviewResponse) => (
         <li key={review.id} className="flex flex-col gap-1 rounded-md border p-3">
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-medium">
-              {memberName(tMember, review.reviewerId, memberNames)}
-            </span>
+            <ChangePerson userId={review.reviewerId} people={people} className="font-medium" />
             <span>{t(`decision.${review.decision}`)}</span>
-            <span className="text-muted-foreground text-xs">
-              {dateTimeText(tTime, review.createdAt)}
-            </span>
+            <RelativeTime
+              value={review.createdAt}
+              now={now}
+              className="text-muted-foreground text-xs"
+            />
           </div>
           {review.comment && (
             <p className="text-sm break-words whitespace-pre-wrap">{review.comment}</p>
@@ -253,19 +255,15 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
   const t = useTranslations("changes");
   const tScope = useTranslations("scope");
   const tApi = useTranslations("apiErrors");
-  const tMember = useTranslations("memberName");
-  const tTime = useTranslations("time");
   const identity = useIdentity();
   const router = useRouter();
   const change = useChange(versionId);
-  const members = useMembers();
-  const { owners } = useOwners();
+  const people = usePeopleLookup();
+  const { owners, error: ownersError } = useOwners();
   const restore = useRestoreVersion();
   const openChange = useOpenChange().change;
+  const now = useNow(60_000);
   const detail = change.data?.data;
-  const memberNames = new Map(
-    (members.data?.data ?? []).map((member) => [member.userId, member.displayName])
-  );
 
   if (change.error !== null && detail === undefined) {
     const gone =
@@ -310,30 +308,63 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
               <Badge variant={STATUS_VARIANTS[version.status]}>
                 {t(`status.${version.status}`)}
               </Badge>
-              {version.executableChange && <Badge variant="warning">{t("executable")}</Badge>}
+              {version.executableChange && (
+                <Badge variant="warning" title={t("executableHint")}>
+                  {t("executable")}
+                </Badge>
+              )}
               {version.id === currentVersionId && (
                 <Badge variant="info">{t("detail.current")}</Badge>
               )}
             </div>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
-              <Meta label={t("detail.of")}>{ownerText}</Meta>
+              <Meta label={t("detail.of")}>
+                <ChangePack
+                  packId={version.packId}
+                  owners={owners}
+                  ownersFailed={ownersError !== null}
+                />
+              </Meta>
               <Meta label={t("detail.source")}>{t(`source.${version.source}`)}</Meta>
               <Meta label={t("detail.proposedBy")}>
-                {memberName(tMember, version.proposedBy, memberNames)}
+                <ChangePerson userId={version.proposedBy} people={people} />
               </Meta>
-              <Meta label={t("detail.approvalBy")}>{approverText(t, detail.requiredRole)}</Meta>
-              <Meta label={t("detail.created")}>{dateTimeText(tTime, version.createdAt)}</Meta>
+              <Meta label={t("detail.approvalBy")}>
+                <ApprovalText change={detail} people={people} />
+              </Meta>
+              {version.baseVersionId && (
+                <Meta label={t("detail.basedOn")}>
+                  <Link
+                    href={`/changes/${encodeURIComponent(version.baseVersionId)}`}
+                    className="hover:underline"
+                  >
+                    {t("detail.previousVersion")}
+                  </Link>
+                </Meta>
+              )}
+              <Meta label={t("detail.created")}>
+                <RelativeTime value={version.createdAt} now={now} />
+              </Meta>
               <Meta label={t("detail.submitted")}>
-                {version.submittedAt
-                  ? dateTimeText(tTime, version.submittedAt)
-                  : t("detail.notYet")}
+                <RelativeTime value={version.submittedAt} now={now} fallback={t("detail.notYet")} />
               </Meta>
               {version.decidedAt && (
-                <Meta label={t("detail.decided")}>{dateTimeText(tTime, version.decidedAt)}</Meta>
+                <Meta
+                  label={
+                    version.status === "APPROVED" || version.status === "SUPERSEDED"
+                      ? t("detail.approved")
+                      : t("detail.decided")
+                  }
+                >
+                  <RelativeTime value={version.decidedAt} now={now} />
+                </Meta>
               )}
             </dl>
             {version.reason && (
-              <p className="max-w-3xl text-sm break-words whitespace-pre-wrap">{version.reason}</p>
+              <div className="flex max-w-3xl flex-col gap-0.5">
+                <p className="text-muted-foreground text-xs">{t("detail.reason")}</p>
+                <p className="text-sm break-words whitespace-pre-wrap">{version.reason}</p>
+              </div>
             )}
           </div>
         }
@@ -395,7 +426,7 @@ export function ChangeDetail({ versionId }: { versionId: string }) {
 
       <section className="flex flex-col gap-3" aria-labelledby="reviews-title">
         <h2 id="reviews-title">{t("detail.reviews")}</h2>
-        <Reviews reviews={detail.reviews} memberNames={memberNames} />
+        <Reviews reviews={detail.reviews} people={people} now={now} />
         <CommentForm versionId={version.id} state={actions.comment} />
       </section>
     </div>
