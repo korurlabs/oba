@@ -1,0 +1,53 @@
+package com.korur.oba.connect.apple.service;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
+import com.korur.oba.shrine.identity.entity.User;
+
+/**
+ * Purpose:
+ * Writes to an organization's Apple connection: the admin's create and delete, each in one transaction
+ * with its audit row.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ * @see com.korur.oba.connect.apple.service.impl.AppleConnectionServiceImpl
+ */
+public interface AppleConnectionService {
+
+    /**
+     * Purpose:
+     * Creates the organization's one connection, PENDING, with its generated device CA, profile signing,
+     * FileVault escrow and Apple Business key pairs.
+     *
+     * @param actor          the admin creating it, stored as the creator and the audit actor
+     * @param organizationId organization of the request
+     * @return the new connection
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_APPLE_CONNECTION_EXISTS
+     *         when the organization already has a connection
+     */
+    AppleConnectionResponse createConnection(User actor, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Deletes the organization's connection with every key it holds.
+     *
+     * @param actor          the admin deleting it, the audit actor
+     * @param organizationId organization of the request
+     * @param connectionId   ID of the connection
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_APPLE_CONNECTION_FOUND
+     *         when the organization has no such connection
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_APPLE_CONNECTION_IN_USE
+     *         while an enrollment of the organization is PENDING, AUTHENTICATED or ACTIVE
+     */
+    void deleteConnection(User actor, UUID organizationId, UUID connectionId);
+}

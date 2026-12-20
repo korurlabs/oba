@@ -6,10 +6,14 @@ import org.springframework.stereotype.Component;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.connect.apple.constant.AppleConnectionConstant;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 
@@ -71,6 +75,37 @@ public class AppleConnectionMapper {
         return buildResponses(connections);
     }
 
+    /**
+     * Purpose:
+     * Describes a connection for an audit row: its status, the expiry of every credential and the push
+     * topic.
+     *
+     * Bigger picture:
+     * An unexpected token or certificate swap shows in the audit trail as a changed expiry or topic,
+     * without the trail ever holding key material.
+     *
+     * @param connection the connection
+     * @return the audit values, dates as ISO 8601 text in UTC and null where nothing is stored yet
+     */
+    public Map<String, Object> toAuditValues(AppleConnection connection) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put(AppleConnectionConstant.AUDIT_FIELD_STATUS, connection.getStatus().name());
+        values.put(AppleConnectionConstant.AUDIT_FIELD_DEVICE_CA_NOT_AFTER,
+                formatInstant(connection.getDeviceCaNotAfter()));
+        values.put(AppleConnectionConstant.AUDIT_FIELD_PROFILE_SIGNING_NOT_AFTER,
+                formatInstant(connection.getProfileSigningNotAfter()));
+        values.put(AppleConnectionConstant.AUDIT_FIELD_FILEVAULT_ESCROW_NOT_AFTER,
+                formatInstant(connection.getFilevaultEscrowNotAfter()));
+        values.put(AppleConnectionConstant.AUDIT_FIELD_ABM_CERTIFICATE_NOT_AFTER,
+                formatInstant(connection.getAbmNotAfter()));
+        values.put(AppleConnectionConstant.AUDIT_FIELD_ABM_TOKEN_NOT_AFTER,
+                formatInstant(connection.getAbmTokenNotAfter()));
+        values.put(AppleConnectionConstant.AUDIT_FIELD_APNS_CERTIFICATE_NOT_AFTER,
+                formatInstant(connection.getApnsCertificateNotAfter()));
+        values.put(AppleConnectionConstant.AUDIT_FIELD_APNS_TOPIC, connection.getApnsTopic());
+        return values;
+    }
+
     private List<AppleConnectionResponse> buildResponses(List<AppleConnection> connections) {
         List<AppleConnectionResponse> responses = new ArrayList<>();
         for (AppleConnection connection : connections) {
@@ -79,4 +114,11 @@ public class AppleConnectionMapper {
         return responses;
     }
 
+    // The audit column is JSON, so a date is stored as its ISO 8601 text; a missing one stays null.
+    private static String formatInstant(Instant value) {
+        if (value == null) {
+            return null;
+        }
+        return value.toString();
+    }
 }

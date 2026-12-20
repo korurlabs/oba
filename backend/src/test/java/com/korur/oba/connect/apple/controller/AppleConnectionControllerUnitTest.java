@@ -8,13 +8,22 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.support.WebDataBinderFactory;
+import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -32,11 +41,15 @@ import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
+import com.korur.oba.connect.apple.service.AppleConnectionService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.annotation.GetUser;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
+import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
@@ -59,15 +72,34 @@ class AppleConnectionControllerUnitTest {
     private final UUID connectionId = UUID.randomUUID();
 
     @Mock
+    private AppleConnectionService appleConnectionService;
+
+    @Mock
     private AppleConnectionQueryService appleConnectionQueryService;
 
+    private User user;
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
+        user = User.builder().build();
+        user.setId(UUID.randomUUID());
         LoggingService loggingService = new LoggingService();
-        mockMvc = MockMvcBuilders.standaloneSetup(new AppleConnectionController(
+        HandlerMethodArgumentResolver userResolver = new HandlerMethodArgumentResolver() {
+            @Override
+            public boolean supportsParameter(MethodParameter parameter) {
+                return parameter.hasParameterAnnotation(GetUser.class);
+            }
+
+            @Override
+            public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
+                                          NativeWebRequest request, WebDataBinderFactory binderFactory) {
+                return user;
+            }
+        };
+        mockMvc = MockMvcBuilders.standaloneSetup(new AppleConnectionController(appleConnectionService,
                         appleConnectionQueryService, loggingService))
+                .setCustomArgumentResolvers(userResolver)
                 .setControllerAdvice(new GlobalExceptionHandler(loggingService))
                 .build();
     }
@@ -103,7 +135,7 @@ class AppleConnectionControllerUnitTest {
             assertThat(access.value()).as(method.getName()).isEqualTo(OrganizationMemberRole.ADMIN);
             handlers++;
         }
-        assertThat(handlers).isEqualTo(3);
+        assertThat(handlers).isEqualTo(5);
     }
 
     @Nested
@@ -158,6 +190,67 @@ class AppleConnectionControllerUnitTest {
                             organizationId))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("APL_NOT_001"));
+        }
+    }
+
+    @Nested
+    @DisplayName("createConnection")
+    class CreateConnection {
+
+        @Test
+        @DisplayName("A create without a body answers 201 with the new connection")
+        void create_answersCreated() throws Exception {
+            // Arrange: the service creates the connection for the admin.
+            when(appleConnectionService.createConnection(user, organizationId)).thenReturn(aResponse());
+
+            // Act and Assert: 201 with the connection.
+            mockMvc.perform(post(PATH).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.id").value(connectionId.toString()));
+        }
+
+        @Test
+        @DisplayName("A second create answers 409 APL_STA_001")
+        void secondCreate_answersConflict() throws Exception {
+            // Arrange: the organization already has its connection.
+            when(appleConnectionService.createConnection(user, organizationId))
+                    .thenThrow(new ConflictException(ExceptionDomainAppleError.STA_APPLE_CONNECTION_EXISTS));
+
+            // Act and Assert: 409 with the code.
+            mockMvc.perform(post(PATH).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("APL_STA_001"));
+        }
+    }
+
+    @Nested
+    @DisplayName("deleteConnection")
+    class DeleteConnection {
+
+        @Test
+        @DisplayName("A delete answers 200 and is done by the service for the admin")
+        void delete_answersOk() throws Exception {
+            // Act and Assert: 200.
+            mockMvc.perform(delete(PATH + "/" + connectionId).header(CommonConstant.HEADER_ORGANIZATION_ID,
+                            organizationId))
+                    .andExpect(status().isOk());
+
+            // Assert: the service deleted the connection for the admin.
+            verify(appleConnectionService).deleteConnection(user, organizationId, connectionId);
+        }
+
+        @Test
+        @DisplayName("A delete while a Mac is enrolled answers 409 APL_STA_002")
+        void enrolledMac_answersConflict() throws Exception {
+            // Arrange: a Mac of the organization is enrolled.
+            doThrow(new ConflictException(ExceptionDomainAppleError.STA_APPLE_CONNECTION_IN_USE))
+                    .when(appleConnectionService).deleteConnection(user, organizationId, connectionId);
+
+            // Act and Assert: 409 with the code.
+            mockMvc.perform(delete(PATH + "/" + connectionId).header(CommonConstant.HEADER_ORGANIZATION_ID,
+                            organizationId))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("APL_STA_002"));
         }
     }
 
