@@ -7,7 +7,9 @@ import { EmptyState, TableLoading } from "@oba/ui/sky/page-states";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
 import { useAppleConnections, useCreateAppleConnection } from "../hooks/use-apple-connections";
 import { AppleBusinessStep } from "./apple-business-step";
+import { AppleConnectionDelete } from "./apple-connection-delete";
 import { AppleConnectionStatusSection } from "./apple-connection-status";
+import { ApplePushStep } from "./apple-push-step";
 
 interface AppleConnectionTabProps {
   organizationId: string;
@@ -15,8 +17,8 @@ interface AppleConnectionTabProps {
 
 /**
  * The organization's Apple connection, through which its Macs enroll: create
- * it, see its status and the expiry of every credential, and link it to Apple
- * Business. Shown only to an OWNER or ADMIN, the only roles the API lets read
+ * it, see its status and the expiry of every credential, link it to Apple
+ * Business and Apple Push, renew both, and delete it. Shown only to an OWNER or ADMIN, the only roles the API lets read
  * the connection, so every control is usable.
  */
 export function AppleConnectionTab({ organizationId }: AppleConnectionTabProps) {
@@ -43,6 +45,8 @@ export function AppleConnectionTab({ organizationId }: AppleConnectionTabProps) 
         <>
           <AppleConnectionStatusSection connection={connection} />
           <AppleBusinessStep organizationId={organizationId} connection={connection} />
+          <ApplePushStep organizationId={organizationId} connection={connection} />
+          <AppleConnectionDelete organizationId={organizationId} connection={connection} />
         </>
       ) : (
         <EmptyState

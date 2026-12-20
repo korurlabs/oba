@@ -120,3 +120,52 @@ export async function uploadAbmToken(organizationId: string, connectionId: strin
   );
   return res.data;
 }
+
+/**
+ * A new push certificate request, the base64 text to upload at
+ * identity.apple.com. Each call makes a new pending push key, so it is a POST
+ * with no body. As with the Apple Business certificate, the response type
+ * stays at its default: the text is not JSON, while a refusal arrives as the
+ * parsed error envelope.
+ */
+export async function createApnsRequest(organizationId: string, connectionId: string) {
+  const res = await api.post<string>(
+    API_ROUTES.appleConnections.apnsRequest(connectionId),
+    undefined,
+    organizationHeader(organizationId)
+  );
+  return res.data;
+}
+
+/**
+ * Uploads the push certificate (PEM) Apple issued for the pending request.
+ * The API keeps the active certificate unless this one matches the pending
+ * key and the connection's topic, and answers the updated connection.
+ */
+export async function uploadApnsCertificate(
+  organizationId: string,
+  connectionId: string,
+  file: File
+) {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await api.put<ApiResponse<AppleConnection>>(
+    API_ROUTES.appleConnections.apnsCertificate(connectionId),
+    formData,
+    {
+      headers: { "X-Organization-ID": organizationId, "Content-Type": "multipart/form-data" },
+    }
+  );
+  return res.data;
+}
+
+/** Deletes the connection with its keys; refused with `APL_STA_002` while a Mac is enrolled. */
+export async function deleteAppleConnection(
+  organizationId: string,
+  connectionId: string
+): Promise<void> {
+  await api.delete(
+    API_ROUTES.appleConnections.detail(connectionId),
+    organizationHeader(organizationId)
+  );
+}

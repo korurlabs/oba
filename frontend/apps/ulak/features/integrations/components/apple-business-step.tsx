@@ -6,7 +6,7 @@ import { Download, Upload } from "lucide-react";
 import { Button } from "@oba/ui/sky/button";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { useDownloadAbmCertificate, useUploadAbmToken } from "../hooks/use-apple-connections";
-import { isAbmTokenTooLarge } from "../lib/apple-errors";
+import { isAppleUploadTooLarge } from "../lib/apple-errors";
 import type { AppleConnection } from "../schemas";
 
 interface AppleBusinessStepProps {
@@ -33,7 +33,7 @@ export function AppleBusinessStep({ organizationId, connection }: AppleBusinessS
     // Cleared so that choosing the same file again after a refusal sends it again.
     event.target.value = "";
     if (!file) return;
-    if (isAbmTokenTooLarge(file)) {
+    if (isAppleUploadTooLarge(file)) {
       setFileError(t("fileTooLarge"));
       return;
     }
@@ -70,6 +70,9 @@ export function AppleBusinessStep({ organizationId, connection }: AppleBusinessS
               ? t("tokenExpires", { date: formatDate(connection.abmTokenNotAfter) })
               : t("noToken")}
           </span>
+          {connection.abmTokenNotAfter && (
+            <span className="text-muted-foreground">{t("renewHint")}</span>
+          )}
           <input
             id={inputId}
             type="file"
@@ -85,7 +88,7 @@ export function AppleBusinessStep({ organizationId, connection }: AppleBusinessS
               {upload.isPending
                 ? t("uploading")
                 : connection.abmTokenNotAfter
-                  ? t("replace")
+                  ? t("renew")
                   : t("upload")}
             </label>
           </Button>

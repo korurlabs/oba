@@ -1,18 +1,22 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
 import en from "@/locales/en.json";
+import nl from "@/locales/nl.json";
+import tr from "@/locales/tr.json";
 import {
-  ABM_TOKEN_MAX_BYTES,
+  APPLE_UPLOAD_MAX_BYTES,
   KNOWN_APPLE_ERRORS,
-  isAbmTokenTooLarge,
+  isAppleUploadTooLarge,
   isKnownAppleError,
   knownAppleErrorOf,
 } from "./apple-errors";
 
 describe("Apple connection errors", () => {
-  test("every known code has its own sentence", () => {
-    for (const code of KNOWN_APPLE_ERRORS) {
-      expect(en.integrations.apple.errors[code]).toBeString();
+  test("every known code has its own sentence in every language", () => {
+    for (const messages of [en, nl, tr]) {
+      for (const code of KNOWN_APPLE_ERRORS) {
+        expect(messages.integrations.apple.errors[code]).toBeString();
+      }
     }
   });
 
@@ -27,8 +31,8 @@ describe("Apple connection errors", () => {
     expect(isKnownAppleError(null)).toBe(false);
   });
 
-  test("a server token above 64 KiB is too large, one at the limit is not", () => {
-    expect(isAbmTokenTooLarge({ size: ABM_TOKEN_MAX_BYTES })).toBe(false);
-    expect(isAbmTokenTooLarge({ size: ABM_TOKEN_MAX_BYTES + 1 })).toBe(true);
+  test("an upload above 64 KiB is too large, one at the limit is not", () => {
+    expect(isAppleUploadTooLarge({ size: APPLE_UPLOAD_MAX_BYTES })).toBe(false);
+    expect(isAppleUploadTooLarge({ size: APPLE_UPLOAD_MAX_BYTES + 1 })).toBe(true);
   });
 });
