@@ -6,7 +6,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeAuthorizationResponse;
-import com.korur.oba.connect.apple.dto.response.AppleAcmeChallengeResponse;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeOrderResponse;
 
 /**
@@ -51,18 +50,4 @@ public interface AppleAcmeOrderQueryService {
      * @return the authorization object
      */
     AppleAcmeAuthorizationResponse getAuthorization(UlakAcmePrincipal principal, UUID orderId);
-
-    /**
-     * Purpose:
-     * Reads the challenge of an order.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param principal the verified request of a kid account
-     * @param orderId   the order, which is also the challenge id
-     * @return the challenge object
-     */
-    AppleAcmeChallengeResponse getChallenge(UlakAcmePrincipal principal, UUID orderId);
 }

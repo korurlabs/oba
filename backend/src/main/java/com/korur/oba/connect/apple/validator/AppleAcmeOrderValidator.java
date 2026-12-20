@@ -5,8 +5,12 @@ import org.springframework.stereotype.Component;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.codec.digest.DigestUtils;
 
 // 3. Java SDK
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,6 +18,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.constant.AppleAcmeConstant;
 import com.korur.oba.connect.apple.constant.validator.AppleAcmeOrderValidatorLogConstant;
+import com.korur.oba.connect.apple.dto.AppleAcmeAttestation;
 import com.korur.oba.connect.apple.dto.AppleAcmeIdentifier;
 import com.korur.oba.connect.apple.dto.request.AppleAcmeNewOrderRequest;
 import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
@@ -28,7 +33,8 @@ import com.korur.oba.shrine.device.dto.LiveEnrollmentRequest;
 
 /**
  * Purpose:
- * Checks ACME orders: what a new order may name, and who may read an order.
+ * Checks ACME orders: what a new order may name, who may read an order, and whether an attestation
+ * answers it.
  *
  * Bigger picture:
  * An order binds one Mac to one live enrollment request of the connection's organization, so it names
@@ -119,6 +125,83 @@ public class AppleAcmeOrderValidator {
             throw new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_ACME_ORDER_FOUND);
         }
         return order.get();
+    }
+
+    /**
+     * Purpose:
+     * Loads an order of the kid account and locks it until the transaction ends, so two answers to its
+     * challenge, or two finalize calls, run one after the other.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param orderId   the order, authorization or challenge id of the path
+     * @param accountId the kid account
+     * @return the locked order
+     * @throws NotFoundException NOT_APPLE_ACME_ORDER_FOUND when the account has no such order
+     */
+    public AppleAcmeOrder ensureOrderOfAccountForUpdate(UUID orderId, UUID accountId) {
+        Optional<AppleAcmeOrder> order = appleAcmeOrderRepository.findByIdAndAccountIdForUpdate(orderId, accountId);
+        if (order.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeOrderValidatorLogConstant.ORDER_NOT_FOUND,
+                    orderId, accountId);
+            throw new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_ACME_ORDER_FOUND);
+        }
+        return order.get();
+    }
+
+    /**
+     * Purpose:
+     * Ensures an order is still within its lifetime.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param order the order
+     * @param now   the time of the request
+     * @throws BadRequestException API_APPLE_ACME_ORDER_EXPIRED once it expired
+     */
+    public void ensureOrderLive(AppleAcmeOrder order, Instant now) {
+        if (now.isBefore(order.getExpiresAt())) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeOrderValidatorLogConstant.ORDER_EXPIRED,
+                order.getId());
+        throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_ORDER_EXPIRED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures a verified attestation was made for this order and this Mac.
+     *
+     * Bigger picture:
+     * The freshness value must be the SHA-256 of the order's challenge token, so an attestation of
+     * another order or an older one cannot be replayed. The attested serial must be the serial the
+     * order's ClientIdentifier was issued for at enroll, so a Mac can only obtain the identity Ulak
+     * expected for it. The UDID is recorded, not compared: enroll does not know it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param order       the order
+     * @param attestation the verified attestation
+     * @throws BadRequestException API_APPLE_ACME_ATTESTATION_REFUSED when it does not match
+     */
+    public void ensureAttestationMatchesOrder(AppleAcmeOrder order, AppleAcmeAttestation attestation) {
+        byte[] expectedFreshness = DigestUtils.sha256(order.getChallengeToken().getBytes(StandardCharsets.UTF_8));
+        boolean fresh = MessageDigest.isEqual(expectedFreshness, attestation.freshness());
+        boolean sameSerial = order.getSerialNumber().equals(attestation.serialNumber());
+        boolean udidPresent = !attestation.udid().isBlank();
+        if (fresh && sameSerial && udidPresent) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                AppleAcmeOrderValidatorLogConstant.ATTESTATION_MISMATCH, order.getId(), fresh, sameSerial,
+                udidPresent);
+        throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_ATTESTATION_REFUSED);
     }
 
     private static boolean isClientIdentifier(AppleAcmeIdentifier identifier) {

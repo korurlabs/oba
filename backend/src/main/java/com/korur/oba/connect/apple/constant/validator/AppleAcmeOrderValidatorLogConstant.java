@@ -13,4 +13,7 @@ public final class AppleAcmeOrderValidatorLogConstant {
     public static final String IDENTIFIERS_REFUSED = "Refused ACME order identifiers of account {}: count={}";
     public static final String REQUEST_NOT_LIVE = "Refused an ACME order of account {}: no live enrollment request";
     public static final String ORDER_NOT_FOUND = "ACME order {} not found for account {}";
+    public static final String ORDER_EXPIRED = "Refused ACME order {}: expired";
+    public static final String ATTESTATION_MISMATCH =
+            "Refused the attestation of ACME order {}: fresh={}, serialMatches={}, udidPresent={}";
 }

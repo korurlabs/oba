@@ -235,7 +235,7 @@ class AppleAcmeControllerUnitTest {
         @DisplayName("The challenge answers its token")
         void challengeRead_answersToken() throws Exception {
             // Arrange
-            when(appleAcmeOrderQueryService.getChallenge(principal, orderId)).thenReturn(
+            when(appleAcmeOrderService.answerChallenge(principal, orderId)).thenReturn(
                     new AppleAcmeChallengeResponse("device-attest-01", "url", "pending", "token-one"));
             when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
 

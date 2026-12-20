@@ -15,7 +15,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeAuthorizationResponse;
-import com.korur.oba.connect.apple.dto.response.AppleAcmeChallengeResponse;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeOrderResponse;
 import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
 import com.korur.oba.connect.apple.mapper.AppleAcmeOrderMapper;
@@ -97,23 +96,6 @@ class AppleAcmeOrderQueryServiceImplUnitTest {
 
             // Act & Assert
             assertThat(service.getAuthorization(principal, orderId)).isSameAs(response);
-        }
-    }
-
-    @Nested
-    @DisplayName("getChallenge")
-    class GetChallenge {
-
-        @Test
-        @DisplayName("The challenge of an order of the kid account is answered")
-        void challengeOfAccount_isAnswered() {
-            // Arrange
-            AppleAcmeChallengeResponse response = new AppleAcmeChallengeResponse("device-attest-01", "u", "pending", "t");
-            when(appleAcmeOrderValidator.ensureOrderOfAccount(orderId, accountId)).thenReturn(order);
-            when(appleAcmeOrderMapper.toChallengeResponse(order)).thenReturn(response);
-
-            // Act & Assert
-            assertThat(service.getChallenge(principal, orderId)).isSameAs(response);
         }
     }
 }

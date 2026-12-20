@@ -115,6 +115,15 @@
             <version>10.9.1</version>
         </dependency>
 
+        <!-- https://mvnrepository.com/artifact/tools.jackson.dataformat/jackson-dataformat-cbor -->
+        <dependency>
+            <!-- Jackson CBOR: reads the attestation object a Mac sends to the Ulak ACME device-attest-01
+                challenge, which is CBOR. Same Jackson line as the rest of the api, so no second parser.
+                Date: Managed via parent pom (Jackson BOM) -->
+            <groupId>tools.jackson.dataformat</groupId>
+            <artifactId>jackson-dataformat-cbor</artifactId>
+        </dependency>
+
         <!-- https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-validation -->
         <dependency>
             <!-- Integrates Java Bean Validation (JSR-380) using Hibernate Validator.

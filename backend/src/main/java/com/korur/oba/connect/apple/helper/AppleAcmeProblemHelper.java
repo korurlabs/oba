@@ -167,6 +167,8 @@ public class AppleAcmeProblemHelper {
                 AppleAcmeProblemType.ACCOUNT_DOES_NOT_EXIST);
         problemTypes.put(ExceptionDomainAppleError.API_APPLE_ACME_IDENTIFIER_REJECTED.getCode(),
                 AppleAcmeProblemType.REJECTED_IDENTIFIER);
+        problemTypes.put(ExceptionDomainAppleError.API_APPLE_ACME_ATTESTATION_REFUSED.getCode(),
+                AppleAcmeProblemType.BAD_ATTESTATION_STATEMENT);
         problemTypes.put(ExceptionDomainAppleError.NOT_APPLE_ACME_ORDER_FOUND.getCode(),
                 AppleAcmeProblemType.NOT_FOUND);
         return Map.copyOf(problemTypes);

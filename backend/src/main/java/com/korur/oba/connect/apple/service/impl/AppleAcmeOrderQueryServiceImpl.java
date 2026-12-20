@@ -15,7 +15,6 @@ import com.korur.oba.connect.apple.constant.AppleAcmeConstant;
 import com.korur.oba.connect.apple.constant.service.AppleAcmeOrderServiceLogConstant;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeAuthorizationResponse;
-import com.korur.oba.connect.apple.dto.response.AppleAcmeChallengeResponse;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeOrderResponse;
 import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
 import com.korur.oba.connect.apple.mapper.AppleAcmeOrderMapper;
@@ -50,14 +49,6 @@ public class AppleAcmeOrderQueryServiceImpl implements AppleAcmeOrderQueryServic
         AppleAcmeOrder order = loadOrder(AppleAcmeConstant.RESOURCE_AUTHORIZATION, principal, orderId);
         // Answer its authorization object.
         return appleAcmeOrderMapper.toAuthorizationResponse(order);
-    }
-
-    @Override
-    public AppleAcmeChallengeResponse getChallenge(UlakAcmePrincipal principal, UUID orderId) {
-        // Only an order of the kid account is found.
-        AppleAcmeOrder order = loadOrder(AppleAcmeConstant.RESOURCE_CHALLENGE, principal, orderId);
-        // Answer its challenge object.
-        return appleAcmeOrderMapper.toChallengeResponse(order);
     }
 
     private AppleAcmeOrder loadOrder(String resource, UlakAcmePrincipal principal, UUID orderId) {
