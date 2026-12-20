@@ -39,6 +39,9 @@ public final class AppleAcmeConstant {
     // algorithm names them in its badSignatureAlgorithm problem.
     public static final List<String> SIGNATURE_ALGORITHMS = List.of("ES256", "ES384");
 
+    // ── Statuses ────────────────────────────────────────────────────────────
+    public static final String STATUS_VALID = "valid";
+
     // ── Nonces ──────────────────────────────────────────────────────────────
     // A Mac uses a nonce in its next request, seconds later; a short life keeps the table small and a
     // captured nonce useless soon after.

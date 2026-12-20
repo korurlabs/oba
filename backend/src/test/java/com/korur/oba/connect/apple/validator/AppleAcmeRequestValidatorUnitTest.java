@@ -9,6 +9,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -21,6 +23,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
+import com.korur.oba.connect.apple.dto.request.AppleAcmeNewAccountRequest;
+import com.korur.oba.connect.apple.entity.AppleAcmeAccount;
+import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -107,6 +112,43 @@ class AppleAcmeRequestValidatorUnitTest {
             // Assert
             assertThat(resolved).isEmpty();
             verify(appleConnectionQueryService, never()).findDeviceConnection(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureAccountMayBeCreated")
+    class EnsureAccountMayBeCreated {
+
+        private AppleAcmeRequestValidator validator() {
+            return new AppleAcmeRequestValidator(CONFIGURED, appleConnectionQueryService, loggingService);
+        }
+
+        @Test
+        @DisplayName("onlyReturnExisting without an account answers APL_API_010")
+        void onlyReturnExistingWithoutAccount_isRefused() {
+            // Act & Assert
+            assertThatThrownBy(() -> validator().ensureAccountMayBeCreated(connectionId,
+                    new AppleAcmeNewAccountRequest(true), Optional.empty()))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_API_010");
+        }
+
+        @Test
+        @DisplayName("onlyReturnExisting with an account passes")
+        void onlyReturnExistingWithAccount_passes() {
+            // Act & Assert
+            assertThatCode(() -> validator().ensureAccountMayBeCreated(connectionId,
+                    new AppleAcmeNewAccountRequest(true), Optional.of(new AppleAcmeAccount())))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A plain request without an account may create one")
+        void plainRequestWithoutAccount_passes() {
+            // Act & Assert
+            assertThatCode(() -> validator().ensureAccountMayBeCreated(connectionId,
+                    new AppleAcmeNewAccountRequest(null), Optional.empty()))
+                    .doesNotThrowAnyException();
         }
     }
 }

@@ -76,6 +76,10 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
             ExceptionCategory.API),
     API_APPLE_ACME_BODY_TOO_LARGE("APL_API_008",
             "The ACME request body is larger than the limit.", ExceptionCategory.API),
+    API_APPLE_ACME_PAYLOAD_MALFORMED("APL_API_009",
+            "The ACME request payload could not be read.", ExceptionCategory.API),
+    API_APPLE_ACME_ACCOUNT_MISSING("APL_API_010",
+            "No ACME account exists for this key.", ExceptionCategory.API),
 
     // ── State (APL_STA) ─────────────────────────────────────────────────────
     STA_APPLE_APNS_CERTIFICATE_MISSING("APL_STA_005",
