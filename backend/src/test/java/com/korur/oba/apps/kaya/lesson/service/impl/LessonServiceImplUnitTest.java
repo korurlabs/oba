@@ -114,8 +114,8 @@ class LessonServiceImplUnitTest {
         service = new LessonServiceImpl(lessonRepository, lessonEvidenceRepository, lessonQueryService, repositoryQueryService,
                 organizationAccessQueryService, userAccessHelper, new AgentValidator(mock(UserQueryService.class), loggingService),
                 new LessonValidator(userAccessHelper, repositoryQueryService, loggingService),
-                new LessonMapper(repositoryQueryService, mock(KayaUserQueryService.class)),
-                new DeliveryProposalProperties(WEB_URL), lessonDeliveryRateLimiter, loggingService,
+                new LessonMapper(repositoryQueryService, mock(KayaUserQueryService.class),
+                        new DeliveryProposalProperties(WEB_URL)), lessonDeliveryRateLimiter, loggingService,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

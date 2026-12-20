@@ -83,8 +83,8 @@ class LessonServiceImplUnitAgentTest {
         lessonService = new LessonServiceImpl(lessonRepository, lessonEvidenceRepository, lessonQueryService,
                 mock(RepositoryQueryService.class), organizationAccessQueryService, userAccessHelper,
                 new AgentValidator(userQueryService, loggingService), lessonValidator,
-                new LessonMapper(mock(RepositoryQueryService.class), mock(KayaUserQueryService.class)),
-                new DeliveryProposalProperties("https://app.example.com"), mock(LessonDeliveryRateLimiter.class),
+                new LessonMapper(mock(RepositoryQueryService.class), mock(KayaUserQueryService.class),
+                        new DeliveryProposalProperties("https://app.example.com")), mock(LessonDeliveryRateLimiter.class),
                 loggingService, Clock.systemUTC());
     }
 

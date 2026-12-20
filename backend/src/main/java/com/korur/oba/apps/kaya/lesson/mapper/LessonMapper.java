@@ -20,7 +20,9 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
 import com.korur.oba.apps.kaya.lesson.dto.internal.LessonEvidenceViewInternal;
 import com.korur.oba.apps.kaya.lesson.dto.internal.LessonReaderViewInternal;
@@ -74,6 +76,7 @@ public class LessonMapper {
 
     private final RepositoryQueryService repositoryQueryService;
     private final KayaUserQueryService kayaUserQueryService;
+    private final DeliveryProposalProperties deliveryProposalProperties;
 
     /**
      * Purpose:
@@ -313,20 +316,22 @@ public class LessonMapper {
      *
      * Bigger picture:
      * Called by {@link com.korur.oba.apps.kaya.lesson.service.LessonService#create} once the lesson is saved, so
-     * the CLI can show the member where a person decides on it. The page address comes from the caller, which
-     * builds it from the web address Kaya is configured with and the new lesson's id.
+     * the CLI can show the member where a person decides on it. The page address is built here from the web
+     * address Kaya is configured with, {@link DeliveryProposalProperties#webUrl}, and the new lesson's id.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
-     * @param id  the new lesson
-     * @param url its page
+     * @param lesson the new lesson
      * @return the answer
      */
-    public LessonDeliveryCreatedResponse toDeliveryCreatedResponse(UUID id, String url) {
+    public LessonDeliveryCreatedResponse toDeliveryCreatedResponse(Lesson lesson) {
+        // The page a person reviews the lesson on, under the web address Kaya is configured with.
+        String url = buildLessonUrl(lesson.getId());
+
         return LessonDeliveryCreatedResponse.builder()
-                .id(id)
+                .id(lesson.getId())
                 .url(url)
                 .build();
     }
@@ -756,5 +761,15 @@ public class LessonMapper {
                     .build());
         }
         return rows;
+    }
+
+    private String buildLessonUrl(UUID lessonId) {
+        String webUrl = deliveryProposalProperties.webUrl();
+        // A configured address may end in a slash; the page path brings its own, so it is dropped once.
+        if (webUrl.endsWith(LessonConstant.URL_PATH_SEPARATOR)) {
+            String origin = webUrl.substring(0, webUrl.length() - LessonConstant.URL_PATH_SEPARATOR.length());
+            return origin + LessonConstant.LESSON_PAGE_PATH + lessonId;
+        }
+        return webUrl + LessonConstant.LESSON_PAGE_PATH + lessonId;
     }
 }

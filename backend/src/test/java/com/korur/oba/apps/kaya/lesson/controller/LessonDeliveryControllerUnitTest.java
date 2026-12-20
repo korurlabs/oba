@@ -60,6 +60,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryProjection;
@@ -148,7 +149,8 @@ class LessonDeliveryControllerUnitTest {
         bulkhead = new LessonDeliveryBulkhead(loggingService);
         LessonQueryServiceImpl lessonQueryService = new LessonQueryServiceImpl(lessonRepository, lessonEvidenceRepository,
                 sessionQueryService, kayaUserQueryService, repositoryQueryService,
-                userAccessHelper, rateLimiter, new LessonMapper(repositoryQueryService, kayaUserQueryService),
+                userAccessHelper, rateLimiter, new LessonMapper(repositoryQueryService, kayaUserQueryService,
+                        new DeliveryProposalProperties("https://app.example.com")),
                 loggingService, new SortResolver(new LoggingService()));
         controller = new LessonDeliveryController(lessonQueryService, lessonService, bulkhead, loggingService);
     }

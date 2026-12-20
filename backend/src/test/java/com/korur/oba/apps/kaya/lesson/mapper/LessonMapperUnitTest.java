@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.impl.KayaUserQueryServiceImpl;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
@@ -101,7 +102,8 @@ class LessonMapperUnitTest {
                     .thenReturn(List.of(authorWhoLeft));
             KayaUserQueryService userLookup = new KayaUserQueryServiceImpl(userQueryService,
                     mock(OrganizationMemberQueryService.class), mock(LoggingService.class));
-            LessonMapper mapperOverTheUserLookup = new LessonMapper(repositoryQueryService, userLookup);
+            LessonMapper mapperOverTheUserLookup = new LessonMapper(repositoryQueryService, userLookup,
+                    new DeliveryProposalProperties("https://kaya.example.com"));
             LessonReaderViewInternal hidden = new LessonReaderViewInternal(null, null, false, false);
 
             // Act
@@ -499,18 +501,34 @@ class LessonMapperUnitTest {
     class ToDeliveryCreatedResponse {
 
         @Test
-        @DisplayName("The new lesson's id and page are copied")
-        void newLesson_carriesIdAndUrl() {
-            // Arrange
-            UUID lessonId = UUID.randomUUID();
+        @DisplayName("The new lesson's id and its page under the configured web address are given")
+        void newLesson_carriesIdAndPage() {
+            // Arrange: Kaya is configured with its web address, and a machine added a lesson.
+            LessonMapper mapperWithWebAddress = new LessonMapper(repositoryQueryService, kayaUserQueryService,
+                    new DeliveryProposalProperties("https://kaya.example.com"));
+            Lesson lesson = aLesson(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
 
             // Act
-            LessonDeliveryCreatedResponse created = lessonMapper.toDeliveryCreatedResponse(lessonId,
-                    "https://kaya.example.com/lessons/1");
+            LessonDeliveryCreatedResponse created = mapperWithWebAddress.toDeliveryCreatedResponse(lesson);
 
             // Assert
-            assertEquals(lessonId, created.id());
-            assertEquals("https://kaya.example.com/lessons/1", created.url());
+            assertEquals(lesson.getId(), created.id());
+            assertEquals("https://kaya.example.com/lessons/" + lesson.getId(), created.url());
+        }
+
+        @Test
+        @DisplayName("A web address configured with a trailing slash gives the page one slash, not two")
+        void webAddressWithTrailingSlash_givesOneSlash() {
+            // Arrange: the web address was configured ending in a slash.
+            LessonMapper mapperWithWebAddress = new LessonMapper(repositoryQueryService, kayaUserQueryService,
+                    new DeliveryProposalProperties("https://kaya.example.com/"));
+            Lesson lesson = aLesson(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+
+            // Act
+            LessonDeliveryCreatedResponse created = mapperWithWebAddress.toDeliveryCreatedResponse(lesson);
+
+            // Assert
+            assertEquals("https://kaya.example.com/lessons/" + lesson.getId(), created.url());
         }
     }
 

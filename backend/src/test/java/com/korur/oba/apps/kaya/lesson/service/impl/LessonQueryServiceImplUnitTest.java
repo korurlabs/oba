@@ -42,6 +42,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
@@ -121,7 +122,8 @@ class LessonQueryServiceImplUnitTest {
     void setUp() {
         service = new LessonQueryServiceImpl(lessonRepository, lessonEvidenceRepository, sessionQueryService,
                 kayaUserQueryService, repositoryQueryService, userAccessHelper,
-                lessonDeliveryRateLimiter, new LessonMapper(repositoryQueryService, kayaUserQueryService), loggingService,
+                lessonDeliveryRateLimiter, new LessonMapper(repositoryQueryService, kayaUserQueryService,
+                        new DeliveryProposalProperties("https://app.example.com")), loggingService,
                 new SortResolver(new LoggingService()));
         // Every read is within the budgets unless a test says otherwise; a read refused before the
         // charge never asks.
