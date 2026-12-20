@@ -173,4 +173,82 @@ public interface AgentPullRequestRepository extends JpaRepository<AgentPullReque
      * @return the rows
      */
     List<AgentPullRequest> findAllByStateOrderByCreatedAtAsc(AgentPullRequestState state);
+
+    /**
+     * Records an ask for the reviewer agent's review of a head on the row of a pull request, matched as
+     * {@link #findIdOf} matches it. A second ask for the same head counts up; an ask for another head starts
+     * the count again at 1. A pull request no agent run opened has no row and records nothing.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param repositoryFullName repository as "owner/name", in any case
+     * @param number             pull request number
+     * @param headSha            the head the reviewer agent is asked to review
+     * @param now                the moment of the ask
+     * @return 1 when the row exists, else 0
+     */
+    @Modifying
+    @Query("""
+            UPDATE AgentPullRequest p
+            SET p.reviewFireCount = CASE WHEN p.reviewFiredHeadSha = :headSha THEN p.reviewFireCount + 1 ELSE 1 END,
+                p.reviewFiredHeadSha = :headSha, p.reviewFiredAt = :now, p.updatedAt = :now
+            WHERE p.organizationId = :organizationId
+              AND lower(p.repositoryFullName) = lower(:repositoryFullName)
+              AND p.number = :number
+            """)
+    int recordReviewAsk(@Param("organizationId") UUID organizationId,
+                        @Param("repositoryFullName") String repositoryFullName,
+                        @Param("number") int number,
+                        @Param("headSha") String headSha,
+                        @Param("now") Instant now);
+
+    /**
+     * Claims the sweep's ask for the reviewer agent's review of the row's head, counted as
+     * {@link #recordReviewAsk} counts it, unless the row changed since it was read: a head that moved, or
+     * an ask a delivery or another instance's sweep made meanwhile, keeps its change, so one head is asked
+     * for once.
+     *
+     * @param id      the row
+     * @param headSha the head the sweep read and asks a review of
+     * @param firedAt the moment of the last ask the sweep read, null when it read none
+     * @param now     the moment of the ask
+     * @return 1 when the ask is claimed, 0 when the row changed meanwhile
+     */
+    @Modifying
+    @Query("""
+            UPDATE AgentPullRequest p
+            SET p.reviewFireCount = CASE WHEN p.reviewFiredHeadSha = :headSha THEN p.reviewFireCount + 1 ELSE 1 END,
+                p.reviewFiredHeadSha = :headSha, p.reviewFiredAt = :now, p.updatedAt = :now
+            WHERE p.id = :id
+              AND p.headSha = :headSha
+              AND (p.reviewFiredAt = :firedAt OR (:firedAt IS NULL AND p.reviewFiredAt IS NULL))
+            """)
+    int claimReviewAsk(@Param("id") UUID id,
+                       @Param("headSha") String headSha,
+                       @Param("firedAt") Instant firedAt,
+                       @Param("now") Instant now);
+
+    /**
+     * Records the head the reviewer agent posted its verdict on, on the row of the pull request, matched as
+     * {@link #findIdOf} matches it, so the sweep never asks for a review of that head again. A pull request
+     * no agent run opened has no row and records nothing.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param repositoryFullName repository as "owner/name", in any case
+     * @param number             pull request number
+     * @param headSha            the head the verdict was posted on
+     * @param now                the moment of the record
+     * @return 1 when the row exists, else 0
+     */
+    @Modifying
+    @Query("""
+            UPDATE AgentPullRequest p SET p.reviewedHeadSha = :headSha, p.updatedAt = :now
+            WHERE p.organizationId = :organizationId
+              AND lower(p.repositoryFullName) = lower(:repositoryFullName)
+              AND p.number = :number
+            """)
+    int recordReviewVerdict(@Param("organizationId") UUID organizationId,
+                            @Param("repositoryFullName") String repositoryFullName,
+                            @Param("number") int number,
+                            @Param("headSha") String headSha,
+                            @Param("now") Instant now);
 }
