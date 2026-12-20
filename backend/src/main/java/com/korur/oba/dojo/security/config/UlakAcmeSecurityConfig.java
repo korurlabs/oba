@@ -11,11 +11,11 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
-import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 
 // 4. Internal
+import com.korur.oba.connect.apple.helper.AppleAcmeProblemHelper;
 import com.korur.oba.connect.apple.validator.AppleAcmeJwsValidator;
 import com.korur.oba.connect.apple.validator.AppleAcmeRequestValidator;
 import com.korur.oba.dojo.exception.handler.security_layer.CustomAuthenticationEntryPoint;
@@ -57,7 +57,7 @@ public class UlakAcmeSecurityConfig {
      * @param http                      the security builder
      * @param appleAcmeRequestValidator resolves the connection of the path
      * @param appleAcmeJwsValidator     verifies the JWS
-     * @param objectMapper              writes the 413 answer
+     * @param appleAcmeProblemHelper    answers a refused JWS with its ACME problem
      * @param loggingService            logs each outcome
      * @return the chain
      * @throws Exception when the chain cannot be built
@@ -68,7 +68,7 @@ public class UlakAcmeSecurityConfig {
             HttpSecurity http,
             AppleAcmeRequestValidator appleAcmeRequestValidator,
             AppleAcmeJwsValidator appleAcmeJwsValidator,
-            ObjectMapper objectMapper,
+            AppleAcmeProblemHelper appleAcmeProblemHelper,
             LoggingService loggingService) throws Exception {
         http
                 .securityMatcher(UlakAcmeRequestMatchers.signed())
@@ -78,8 +78,8 @@ public class UlakAcmeSecurityConfig {
                 .sessionManagement(session -> {
                     session.sessionCreationPolicy(SessionCreationPolicy.STATELESS);
                 })
-                .addFilterBefore(new UlakAcmeJwsFilter(appleAcmeRequestValidator, appleAcmeJwsValidator, objectMapper,
-                        loggingService), AuthorizationFilter.class)
+                .addFilterBefore(new UlakAcmeJwsFilter(appleAcmeRequestValidator, appleAcmeJwsValidator,
+                        appleAcmeProblemHelper, loggingService), AuthorizationFilter.class)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(customAuthenticationEntryPoint))
                 .authorizeHttpRequests(auth -> {
                     auth.anyRequest().hasAuthority(SecurityConstant.AUTHORITY_INTEGRATION_ULAK_ACME);

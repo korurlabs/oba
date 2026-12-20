@@ -48,7 +48,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Bigger picture:
  * Every request here passed the JWS chain, so the principal names the path connection and, after
  * new-account, the kid account. The answers are bare ACME JSON objects, not the API envelope, because a
- * Mac's ACME client reads RFC 8555 objects. Each answer carries a fresh Replay-Nonce for the Mac's next
+ * Mac's ACME client reads RFC 8555 objects; a refusal is a problem document written by
+ * {@link AppleAcmeExceptionHandler}. Each answer carries a fresh Replay-Nonce for the Mac's next
  * request and the Link to the directory.
  *
  * @docType STANDARD
@@ -88,7 +89,8 @@ public class AppleAcmeController {
             @ApiResponse(responseCode = "200", description = "The key already has an account"),
             @ApiResponse(responseCode = "201", description = "Account created"),
             @ApiResponse(responseCode = "400", description = "Payload unreadable, or no account and onlyReturnExisting"),
-            @ApiResponse(responseCode = "401", description = "JWS, nonce or connection refused"),
+            @ApiResponse(responseCode = "401", description = "Unknown connection, or the connection does not enroll Macs"),
+            @ApiResponse(responseCode = "403", description = "Signature does not verify (unauthorized)"),
             @ApiResponse(responseCode = "413", description = "Body larger than 64 KiB")
     })
     public ResponseEntity<AppleAcmeAccountResponse> newAccount(
@@ -121,7 +123,8 @@ public class AppleAcmeController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Order placed"),
             @ApiResponse(responseCode = "400", description = "Payload unreadable, or no live ClientIdentifier"),
-            @ApiResponse(responseCode = "401", description = "JWS, nonce, account or connection refused"),
+            @ApiResponse(responseCode = "401", description = "Unknown connection"),
+            @ApiResponse(responseCode = "403", description = "Signature does not verify (unauthorized)"),
             @ApiResponse(responseCode = "413", description = "Body larger than 64 KiB")
     })
     public ResponseEntity<AppleAcmeOrderResponse> newOrder(
@@ -150,7 +153,8 @@ public class AppleAcmeController {
     @Operation(summary = "Read an ACME order", description = "POST-as-GET of an order of the kid account")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "JWS, nonce, account or connection refused"),
+            @ApiResponse(responseCode = "401", description = "Unknown connection"),
+            @ApiResponse(responseCode = "403", description = "Signature does not verify (unauthorized)"),
             @ApiResponse(responseCode = "404", description = "No such order of this account")
     })
     public ResponseEntity<AppleAcmeOrderResponse> getOrder(
@@ -176,7 +180,8 @@ public class AppleAcmeController {
     @Operation(summary = "Read an ACME authorization", description = "POST-as-GET of the authorization of an order")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "JWS, nonce, account or connection refused"),
+            @ApiResponse(responseCode = "401", description = "Unknown connection"),
+            @ApiResponse(responseCode = "403", description = "Signature does not verify (unauthorized)"),
             @ApiResponse(responseCode = "404", description = "No such order of this account")
     })
     public ResponseEntity<AppleAcmeAuthorizationResponse> getAuthorization(
@@ -202,7 +207,8 @@ public class AppleAcmeController {
     @Operation(summary = "Read an ACME challenge", description = "The device-attest-01 challenge of an order")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "JWS, nonce, account or connection refused"),
+            @ApiResponse(responseCode = "401", description = "Unknown connection"),
+            @ApiResponse(responseCode = "403", description = "Signature does not verify (unauthorized)"),
             @ApiResponse(responseCode = "404", description = "No such order of this account")
     })
     public ResponseEntity<AppleAcmeChallengeResponse> getChallenge(

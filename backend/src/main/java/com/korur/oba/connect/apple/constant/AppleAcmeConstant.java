@@ -33,11 +33,14 @@ public final class AppleAcmeConstant {
     // Every ACME response points back at the directory, as RFC 8555 section 7.1 asks.
     public static final String LINK_INDEX_FORMAT = "<%s>;rel=\"index\"";
 
-
     // ── Statuses ────────────────────────────────────────────────────────────
     public static final String STATUS_PENDING = "pending";
     public static final String STATUS_VALID = "valid";
     public static final String STATUS_INVALID = "invalid";
+
+    // ── Accounts ────────────────────────────────────────────────────────────
+    // One account per key and connection; a concurrent new-account with the same key hits it.
+    public static final String ACCOUNT_KEY_UNIQUE_CONSTRAINT = "apple_acme_accounts_connection_id_jwk_thumbprint_uk";
 
     // ── Orders ──────────────────────────────────────────────────────────────
     // Apple's ACME client sends the profile's ClientIdentifier as the value of this identifier type.

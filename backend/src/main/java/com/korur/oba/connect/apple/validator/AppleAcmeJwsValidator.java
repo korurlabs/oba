@@ -29,8 +29,10 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.constant.AppleAcmeConstant;
 import com.korur.oba.connect.apple.constant.validator.AppleAcmeJwsValidatorLogConstant;
+import com.korur.oba.connect.apple.dto.AppleAcmeJwsVerification;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
+import com.korur.oba.connect.apple.enums.AppleAcmeProblemType;
 import com.korur.oba.connect.apple.helper.AppleAcmeUrlHelper;
 import com.korur.oba.connect.apple.service.AppleAcmeAccountService;
 import com.korur.oba.connect.apple.service.AppleAcmeNonceService;
@@ -48,7 +50,10 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * api sees an internal URL behind the proxy. new-account carries the new key as jwk; every other request
  * names its account as kid, which must be an account of the path connection, so a key of one connection
  * never signs for another. The nonce is spent last, after the signature verified, so a forged request
- * cannot burn a Mac's nonce. The algorithms are the ones RFC 8555 clients use: ES256 and ES384 for a
+ * cannot burn a Mac's nonce. A refusal names its RFC 8555 error: malformed for a body or header that does
+ * not read, accountDoesNotExist for a kid that names no account of this connection, unauthorized for a
+ * signature that does not verify, and badNonce for a spent, unknown or expired nonce, so the Mac retries
+ * with a fresh one. The algorithms are the ones RFC 8555 clients use: ES256 and ES384 for a
  * Secure Enclave key, RS256 for an RSA key of at least 2048 bits.
  *
  * @docType STANDARD
@@ -87,9 +92,9 @@ public class AppleAcmeJwsValidator {
      * @param connection  the connection named by the path
      * @param requestPath the request URI, without query
      * @param body        the request body, within the size limit
-     * @return the caller, empty when any check fails
+     * @return the caller, or the ACME error the request is refused with
      */
-    public Optional<UlakAcmePrincipal> authenticate(AppleDeviceConnection connection, String requestPath,
+    public AppleAcmeJwsVerification authenticate(AppleDeviceConnection connection, String requestPath,
                                                     byte[] body) {
         // Record what was asked.
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeJwsValidatorLogConstant.JWS_VERIFYING,
@@ -109,11 +114,13 @@ public class AppleAcmeJwsValidator {
         boolean enrollmentAllowed = isEnrollmentAllowed(connection, requestPath);
         // Spend the nonce last, so only a verified request uses it up.
         boolean nonceSpent = spendNonce(signed && enrollmentAllowed, wellFormed, connection.id());
-        // Name the caller, or record why the request was refused.
+        // Name the caller, or the ACME error the request is refused with.
         Optional<UlakAcmePrincipal> principal = buildPrincipal(nonceSpent, connection, signer, wellFormed);
-        logOutcome(connection, requestPath, principal, selectRefusal(jws, wellFormed, signer, signed,
-                enrollmentAllowed));
-        return principal;
+        AppleAcmeJwsVerification verification = buildVerification(principal, jws, wellFormed, signer, signed,
+                enrollmentAllowed);
+        // Record the outcome.
+        logOutcome(connection, requestPath, verification);
+        return verification;
     }
 
     private static Optional<JWSObject> parseJws(byte[] body) {
@@ -127,7 +134,7 @@ public class AppleAcmeJwsValidator {
                     new Base64URL(JSONObjectUtils.getString(members, "payload")),
                     new Base64URL(JSONObjectUtils.getString(members, "signature"))));
         } catch (ParseException | IllegalArgumentException | NullPointerException e) {
-            // rule-10-no-op -- reason: a body that is no JWS is a refused request, which the chain answers 401
+            // rule-10-no-op -- reason: a body that is no JWS is a refused request, answered malformed
             return Optional.empty();
         }
     }
@@ -175,7 +182,7 @@ public class AppleAcmeJwsValidator {
         try {
             accountId = UUID.fromString(kid.substring(kid.lastIndexOf('/') + 1));
         } catch (IllegalArgumentException e) {
-            // rule-10-no-op -- reason: a kid that names no account is a refused request, which the chain answers 401
+            // rule-10-no-op -- reason: a kid that names no account is refused, answered accountDoesNotExist
             return Optional.empty();
         }
         String expectedKid = appleAcmeUrlHelper.buildUrl(connectionId, AppleAcmeConstant.RESOURCE_ACCOUNT, accountId);
@@ -207,7 +214,7 @@ public class AppleAcmeJwsValidator {
             }
             return wellFormed.get().verify(verifier.get());
         } catch (JOSEException e) {
-            // rule-10-no-op -- reason: a key that cannot check this algorithm is a refused request, answered 401
+            // rule-10-no-op -- reason: a key that cannot check this algorithm is refused, answered unauthorized
             return false;
         }
     }
@@ -256,35 +263,38 @@ public class AppleAcmeJwsValidator {
                 wellFormed.get().getPayload().toString()));
     }
 
-    private static String selectRefusal(Optional<JWSObject> jws, Optional<JWSObject> wellFormed,
-                                        Optional<AcmeSigner> signer, boolean signed, boolean enrollmentAllowed) {
-        if (jws.isEmpty()) {
-            return AppleAcmeJwsValidatorLogConstant.REASON_MALFORMED;
+    private static AppleAcmeJwsVerification buildVerification(Optional<UlakAcmePrincipal> principal,
+                                                              Optional<JWSObject> jws,
+                                                              Optional<JWSObject> wellFormed,
+                                                              Optional<AcmeSigner> signer, boolean signed,
+                                                              boolean enrollmentAllowed) {
+        if (principal.isPresent()) {
+            return new AppleAcmeJwsVerification(principal.get(), null);
         }
-        if (wellFormed.isEmpty()) {
-            return AppleAcmeJwsValidatorLogConstant.REASON_HEADER;
+        if (jws.isEmpty() || wellFormed.isEmpty()) {
+            return new AppleAcmeJwsVerification(null, AppleAcmeProblemType.MALFORMED);
         }
         if (signer.isEmpty()) {
-            return AppleAcmeJwsValidatorLogConstant.REASON_ACCOUNT;
+            return new AppleAcmeJwsVerification(null, AppleAcmeProblemType.ACCOUNT_DOES_NOT_EXIST);
         }
         if (!signed) {
-            return AppleAcmeJwsValidatorLogConstant.REASON_SIGNATURE;
+            return new AppleAcmeJwsVerification(null, AppleAcmeProblemType.UNAUTHORIZED);
         }
         if (!enrollmentAllowed) {
-            return AppleAcmeJwsValidatorLogConstant.REASON_ENROLLMENT_CLOSED;
+            return new AppleAcmeJwsVerification(null, AppleAcmeProblemType.ENROLLMENT_CLOSED);
         }
-        return AppleAcmeJwsValidatorLogConstant.REASON_NONCE;
+        return new AppleAcmeJwsVerification(null, AppleAcmeProblemType.BAD_NONCE);
     }
 
     private void logOutcome(AppleDeviceConnection connection, String requestPath,
-                            Optional<UlakAcmePrincipal> principal, String refusal) {
-        if (principal.isPresent()) {
+                            AppleAcmeJwsVerification verification) {
+        if (verification.principal() != null) {
             loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeJwsValidatorLogConstant.JWS_VERIFIED,
-                    connection.id(), principal.get().accountId());
+                    connection.id(), verification.principal().accountId());
             return;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeJwsValidatorLogConstant.JWS_REFUSED,
-                connection.id(), requestPath, refusal);
+                connection.id(), requestPath, verification.refusal());
     }
 
     /**
