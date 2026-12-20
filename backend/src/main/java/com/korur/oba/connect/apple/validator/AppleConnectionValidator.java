@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.abm.constant.AbmConstant;
 import com.korur.oba.connect.apple.constant.ApnsConstant;
 import com.korur.oba.connect.apple.constant.validator.AppleConnectionValidatorLogConstant;
 import com.korur.oba.connect.apple.entity.AppleConnection;
@@ -37,7 +38,7 @@ import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
  * Checks the rules of an organization's Apple connection that a request annotation cannot express: the
  * connection's organization, one connection per organization, no enrolled Mac before a delete, and the
  * push certificate steps: a configured vendor identity, a waiting request, an uploaded file within its
- * limit and a push topic that never changes.
+ * limit and a push topic that never changes, and an Apple Business server token file within its limit.
  *
  * Bigger picture:
  * Each refusal logs why with the ids and throws, so the services call these methods first and never
@@ -201,6 +202,35 @@ public class AppleConnectionValidator {
                     ApnsConstant.CERTIFICATE_UPLOAD_MAX_BYTES);
             throw new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionApiError.FILE_TOO_LARGE,
                     Map.of(ApnsConstant.FIELD_LIMIT_BYTES, ApnsConstant.CERTIFICATE_UPLOAD_MAX_BYTES));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures the uploaded Apple Business server token file is present, not empty and within its size limit.
+     *
+     * Bigger picture:
+     * The .p7m is about 5 KB and is read whole into memory to be decrypted, so the limit is far below the
+     * default multipart limit and is checked before any byte is read. Neither the content nor the file name
+     * is logged, because the file holds the encrypted token.
+     *
+     * @param file the uploaded file part
+     * @throws ValidationException  when the part is missing or empty
+     * @throws ApplicationException 413 FILE_TOO_LARGE when the file is above the limit
+     */
+    public void ensureServerTokenUploadable(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AppleConnectionValidatorLogConstant.SERVER_TOKEN_FILE_MISSING);
+            throw new ValidationException(ExceptionValidationError.VALIDATION,
+                    Map.of(AbmConstant.PART_FILE, AbmConstant.FILE_REQUIRED_MESSAGE));
+        }
+        if (file.getSize() > AbmConstant.SERVER_TOKEN_UPLOAD_MAX_BYTES) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AppleConnectionValidatorLogConstant.SERVER_TOKEN_FILE_TOO_LARGE, file.getSize(),
+                    AbmConstant.SERVER_TOKEN_UPLOAD_MAX_BYTES);
+            throw new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionApiError.FILE_TOO_LARGE,
+                    Map.of(AbmConstant.FIELD_LIMIT_BYTES, AbmConstant.SERVER_TOKEN_UPLOAD_MAX_BYTES));
         }
     }
 

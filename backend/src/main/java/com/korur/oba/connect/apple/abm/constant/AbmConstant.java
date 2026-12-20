@@ -59,6 +59,15 @@ public final class AbmConstant {
 
     // ── Server token ────────────────────────────────────────────────────────
     public static final String SERVER_TOKEN_LABEL = "ABM server token";
+    // Names of the connection's ABM pair in refusals of a stored value, as the key generator names them.
+    public static final String TOKEN_PRIVATE_KEY_LABEL = "Apple Business token private key";
+    public static final String TOKEN_CERTIFICATE_LABEL = "Apple Business token certificate";
+    // Maximum size of the uploaded .p7m; Apple Business gives about 5 KB, the rest is headroom for a
+    // file a mail client or browser re-wrapped. The file is read whole into memory, so the limit stays small.
+    public static final long SERVER_TOKEN_UPLOAD_MAX_BYTES = 64L * 1024;
+    public static final String PART_FILE = "file";
+    public static final String FILE_REQUIRED_MESSAGE = "The file part must be the non-empty .p7m server token";
+    public static final String FIELD_LIMIT_BYTES = "limitBytes";
     // The file holds MIME headers, a blank line and the base64 of the CMS envelope; the decrypted
     // envelope holds the same, around the token's JSON.
     public static final Pattern MIME_HEADER_END = Pattern.compile("\\r?\\n\\r?\\n");

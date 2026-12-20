@@ -3,12 +3,15 @@ package com.korur.oba.connect.apple.service.impl;
 // 1. Framework-level
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
+import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -21,6 +24,11 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.abm.client.AbmClient;
+import com.korur.oba.connect.apple.abm.constant.AbmConstant;
+import com.korur.oba.connect.apple.abm.dto.AbmServerToken;
+import com.korur.oba.connect.apple.abm.dto.AbmSession;
+import com.korur.oba.connect.apple.abm.helper.AbmServerTokenDecryptor;
 import com.korur.oba.connect.apple.constant.ApnsConstant;
 import com.korur.oba.connect.apple.constant.AppleConnectionConstant;
 import com.korur.oba.connect.apple.constant.service.AppleConnectionServiceLogConstant;
@@ -76,7 +84,11 @@ public class AppleConnectionServiceImpl implements AppleConnectionService {
     private final AppleConnectionKeyGenerator appleConnectionKeyGenerator;
     private final ApnsCsrSigner apnsCsrSigner;
     private final AppleCredentialHelper appleCredentialHelper;
+    private final AbmServerTokenDecryptor abmServerTokenDecryptor;
+    private final AbmClient abmClient;
     private final AESEncryptionService aesEncryptionService;
+    private final ObjectMapper objectMapper;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final OrganizationQueryService organizationQueryService;
     private final AuditService auditService;
@@ -215,6 +227,78 @@ public class AppleConnectionServiceImpl implements AppleConnectionService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionServiceLogConstant.APNS_CERTIFICATE_UPLOADED,
                 connectionId, connection.getApnsCertificateNotAfter(), connection.getStatus());
         return appleConnectionMapper.toResponse(connection);
+    }
+
+    /**
+     * Not one transaction: the token is decrypted and proven at Apple first, with the connection read
+     * unlocked, and only then a short transaction locks the row, reads it again and stores the token.
+     * Holding the row lock and a database connection while Apple answers would stall every other step of
+     * the connection for up to the client's timeouts. Reading the row again under the lock keeps what a
+     * concurrent step stored meanwhile; the ABM key the token was decrypted with is never replaced, so a
+     * row that still exists still holds it.
+     */
+    @Override
+    public AppleConnectionResponse uploadAbmToken(User actor, UUID organizationId, UUID connectionId,
+                                                  MultipartFile file) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionServiceLogConstant.ABM_TOKEN_UPLOADING,
+                connectionId);
+        // The file is present and small, before any of it is read.
+        appleConnectionValidator.ensureServerTokenUploadable(file);
+        // A connection of another organization answers like a missing one; read without a lock, see above.
+        AppleConnection connection = appleConnectionValidator.ensureConnectionExists(organizationId, connectionId);
+        // The connection's ABM pair, which Apple Business encrypted the token to.
+        PrivateKey abmKey = appleCredentialHelper.readPrivateKey(AppleCredentialSource.STORED,
+                AbmConstant.TOKEN_PRIVATE_KEY_LABEL, aesEncryptionService.decrypt(connection.getAbmKeyEncrypted()));
+        X509Certificate abmCertificate = appleCredentialHelper.readCertificate(AppleCredentialSource.STORED,
+                AbmConstant.TOKEN_CERTIFICATE_LABEL, connection.getAbmCertificate());
+        // Decrypt the token; a file made for another MDM server or lacking a field is the admin's to fix.
+        AbmServerToken serverToken = abmServerTokenDecryptor.decrypt(readUploadedBytes(file, connectionId),
+                abmCertificate, abmKey);
+        // Apple must accept the token: a session and one account call prove it, and a refusal ends the upload.
+        AbmSession session = abmClient.openSession(serverToken);
+        abmClient.fetchAccount(session);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionServiceLogConstant.ABM_TOKEN_PROVEN,
+                connectionId);
+        // The token as Apple gave it, encrypted with the application key; the .p7m itself is not kept.
+        String serverTokenEncrypted = aesEncryptionService.encrypt(objectMapper.writeValueAsString(serverToken));
+        // Store it in a short transaction of its own, the row locked and read again.
+        AppleConnection stored = transactionTemplate.execute((TransactionStatus status) -> {
+            // A connection deleted meanwhile answers like a missing one; the row stays locked until the commit.
+            AppleConnection locked = appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId,
+                    connectionId);
+            // What the connection held before, for the audit row.
+            Map<String, Object> oldValues = appleConnectionMapper.toAuditValues(locked);
+            // The new token replaces the old one, with its expiry for the expiry warnings.
+            locked.setAbmServerTokenEncrypted(serverTokenEncrypted);
+            locked.setAbmTokenNotAfter(serverToken.accessTokenExpiry());
+            // With an unexpired push certificate as well, the connection is ready for Macs.
+            markConnectedWhenComplete(locked);
+            AppleConnection saved = appleConnectionRepository.save(locked);
+            // One audit row with the old and new token expiry, committed with the token.
+            auditService.logInCurrentTransaction(auditLogMapper.toRequest(organizationId, actor.getId(),
+                    AppleConnectionConstant.AUDIT_ACTION_ABM_TOKEN_UPLOADED, AppleConnectionConstant.AUDIT_ENTITY_TYPE,
+                    connectionId, oldValues, appleConnectionMapper.toAuditValues(saved)));
+            return saved;
+        });
+        // Record the business event without the token.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionServiceLogConstant.ABM_TOKEN_UPLOADED,
+                connectionId, stored.getAbmTokenNotAfter(), stored.getStatus());
+        return appleConnectionMapper.toResponse(stored);
+    }
+
+    /**
+     * Reads the uploaded server token as it came. A part the server cannot read back is a server fault, not
+     * the admin's, so it is logged at ERROR and answered with 500; the file's content is never logged.
+     */
+    private byte[] readUploadedBytes(MultipartFile file, UUID connectionId) {
+        try {
+            return file.getBytes();
+        } catch (IOException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    AppleConnectionServiceLogConstant.ABM_TOKEN_FILE_UNREADABLE, exception, connectionId);
+            throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
+        }
     }
 
     /**

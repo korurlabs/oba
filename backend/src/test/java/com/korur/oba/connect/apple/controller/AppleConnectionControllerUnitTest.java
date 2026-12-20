@@ -55,6 +55,7 @@ import com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.annotation.GetUser;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
@@ -144,7 +145,7 @@ class AppleConnectionControllerUnitTest {
             assertThat(access.value()).as(method.getName()).isEqualTo(OrganizationMemberRole.ADMIN);
             handlers++;
         }
-        assertThat(handlers).isEqualTo(7);
+        assertThat(handlers).isEqualTo(8);
     }
 
     @Nested
@@ -371,6 +372,58 @@ class AppleConnectionControllerUnitTest {
                             .header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error.code").value("APL_API_006"));
+        }
+    }
+
+    @Nested
+    @DisplayName("uploadAbmToken")
+    class UploadAbmToken {
+
+        private final MockMultipartFile file = new MockMultipartFile("file", "smime.p7m", "application/pkcs7-mime",
+                "server-token".getBytes(StandardCharsets.UTF_8));
+
+        @Test
+        @DisplayName("The file part is handed to the service and the connection is answered")
+        void upload_answersConnection() throws Exception {
+            // Arrange: the service stores the token.
+            ArgumentCaptor<MultipartFile> uploaded = ArgumentCaptor.forClass(MultipartFile.class);
+            when(appleConnectionService.uploadAbmToken(eq(user), eq(organizationId), eq(connectionId),
+                    uploaded.capture())).thenReturn(aResponse());
+
+            // Act and Assert: 200 with the connection, the file as uploaded.
+            mockMvc.perform(multipart(HttpMethod.PUT, PATH + "/" + connectionId + "/abm-token").file(file)
+                            .header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id").value(connectionId.toString()));
+            assertThat(uploaded.getValue().getBytes()).isEqualTo(file.getBytes());
+        }
+
+        @Test
+        @DisplayName("A token that does not decrypt with the connection's key answers 400 APL_API_005")
+        void unreadableToken_answersBadRequest() throws Exception {
+            // Arrange: the service refuses the file.
+            when(appleConnectionService.uploadAbmToken(eq(user), eq(organizationId), eq(connectionId), any()))
+                    .thenThrow(new BadRequestException(ExceptionDomainAppleError.API_APPLE_ABM_SERVER_TOKEN_UNREADABLE));
+
+            // Act and Assert: 400 with the code.
+            mockMvc.perform(multipart(HttpMethod.PUT, PATH + "/" + connectionId + "/abm-token").file(file)
+                            .header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("APL_API_005"));
+        }
+
+        @Test
+        @DisplayName("A token Apple refuses answers 502 APL_UPS_002")
+        void appleRefusal_answersBadGateway() throws Exception {
+            // Arrange: Apple refuses the token.
+            when(appleConnectionService.uploadAbmToken(eq(user), eq(organizationId), eq(connectionId), any()))
+                    .thenThrow(new BadGatewayException(ExceptionDomainAppleError.UPS_APPLE_REFUSED));
+
+            // Act and Assert: 502 with the code.
+            mockMvc.perform(multipart(HttpMethod.PUT, PATH + "/" + connectionId + "/abm-token").file(file)
+                            .header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
+                    .andExpect(status().isBadGateway())
+                    .andExpect(jsonPath("$.error.code").value("APL_UPS_002"));
         }
     }
 }

@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.abm.constant.AbmConstant;
 import com.korur.oba.connect.apple.constant.ApnsConstant;
 import com.korur.oba.connect.apple.constant.AppleConnectionConstant;
 import com.korur.oba.connect.apple.constant.controller.AppleConnectionControllerLogConstant;
@@ -323,5 +324,44 @@ public class AppleConnectionController {
                 AppleConnectionControllerLogConstant.APNS_CERTIFICATE_COMPLETED, connectionId);
 
         return ResponseUtil.ok(AppleConnectionControllerResponseConstant.RESPONSE_APNS_CERTIFICATE_UPLOADED, response);
+    }
+
+    /**
+     * Stores the Apple Business server token of the connection once Apple accepted it.
+     */
+    @PutMapping(value = AppleConnectionConstant.ABM_TOKEN_PATH, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Upload the Apple Business server token", description = "Takes the .p7m downloaded from "
+            + "Apple Business in the file part (at most 64 KiB), decrypts it with the connection's key, proves it "
+            + "with one call to Apple and only then replaces the stored token; organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, "
+                    + "missing or empty file part (GEN_VAL_001), or a file that does not decrypt with this "
+                    + "connection's key or lacks a token field (APL_API_005)"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Connection not found or of another organization "
+                    + "(APL_NOT_001)"),
+            @ApiResponse(responseCode = "413", description = "File above 64 KiB (GEN_API_008)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error"),
+            @ApiResponse(responseCode = "502", description = "Apple refused the token (APL_UPS_002), could not be "
+                    + "reached (APL_UPS_001) or answered unreadably (APL_UPS_003)")
+    })
+    public ResponseEntity<CustomResponse<AppleConnectionResponse>> uploadAbmToken(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID connectionId,
+            @RequestPart(AbmConstant.PART_FILE) MultipartFile file) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AppleConnectionControllerLogConstant.ABM_TOKEN_REQUEST,
+                connectionId);
+
+        AppleConnectionResponse response = appleConnectionService.uploadAbmToken(user, organizationId, connectionId,
+                file);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                AppleConnectionControllerLogConstant.ABM_TOKEN_COMPLETED, connectionId);
+
+        return ResponseUtil.ok(AppleConnectionControllerResponseConstant.RESPONSE_ABM_TOKEN_UPLOADED, response);
     }
 }
