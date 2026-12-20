@@ -53,4 +53,20 @@ public interface AppleAcmeNonceRepository
             + " AND n.expiresAt > :now")
     int spendLiveNonce(@Param("nonce") String nonce, @Param("connectionId") UUID connectionId,
             @Param("now") Instant now);
+
+    /**
+     * Purpose:
+     * Deletes the nonces of a connection that expired unused, so the table holds only live ones.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param connectionId the connection a new nonce is issued under
+     * @param now          the time of the request
+     * @return how many nonces were deleted
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM AppleAcmeNonce n WHERE n.connectionId = :connectionId AND n.expiresAt <= :now")
+    int deleteExpired(@Param("connectionId") UUID connectionId, @Param("now") Instant now);
 }
