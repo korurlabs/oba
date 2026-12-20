@@ -125,6 +125,12 @@ public class DeviceAbmSyncServiceImpl implements DeviceAbmSyncService {
                         false);
                 continue;
             }
+            // iPhones, iPads and Apple TVs on the server are not Ulak's; only their count is reported.
+            int nonMacDevices = DeviceAbmUtil.countNonMacDevices(page.devices());
+            if (nonMacDevices > 0) {
+                loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceAbmSyncServiceLogConstant.NON_MAC_SKIPPED,
+                        state.connectionId(), nonMacDevices);
+            }
             // Each Mac in its own short transaction, its latest change only.
             List<DeviceAbmEntry> entries = DeviceAbmUtil.buildEntries(page.devices(), clock.instant());
             for (DeviceAbmEntry entry : entries) {

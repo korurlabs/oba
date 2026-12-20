@@ -44,6 +44,7 @@ import com.korur.oba.connect.apple.service.AppleConnectionService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.service.DeviceAbmSyncServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceAbmEntry;
 import com.korur.oba.shrine.device.service.DeviceAbmQueryService;
 import com.korur.oba.shrine.device.service.DeviceAbmService;
@@ -139,6 +140,31 @@ class DeviceAbmSyncServiceImplUnitTest {
             order.verify(appleConnectionService).recordAbmDevicePosition(organizationId, connectionId, "cursor-2",
                     true);
             order.verify(appleConnectionService).recordAbmSyncSucceeded(organizationId, connectionId);
+        }
+
+        @Test
+        @DisplayName("Devices that are not Macs are left out and only their count is logged")
+        void nonMacDevices_areLeftOut() {
+            // Arrange: a full read listing one Mac and one iPhone.
+            givenState(null, false, PROFILE);
+            AbmDevice iPhone = new AbmDevice("F2LA", "iPhone 15", null, null, null, "iOS", "iPhone", "empty", null,
+                    null, null, NOW, null, null, null);
+            List<AbmDevice> devices = new ArrayList<>(aPage("cursor-1", false, "C02A").devices());
+            devices.add(iPhone);
+            when(abmClient.fetchDevices(session, null))
+                    .thenReturn(new AbmDevicePageResponse("cursor-1", devices, NOW, false));
+            when(deviceAbmQueryService.listSerialNumbersAwaitingProfile(organizationId, PROFILE, 1000))
+                    .thenReturn(List.of());
+
+            // Act: run the sync.
+            service.syncConnection(connectionId);
+
+            // Assert: only the Mac stored; the skip logged with the connection and a count, no serial number.
+            verify(deviceAbmService).applyAbmEntry(organizationId, new DeviceAbmEntry("C02A", NOW, null, null));
+            verify(deviceAbmService, never()).applyAbmEntry(eq(organizationId),
+                    eq(new DeviceAbmEntry("F2LA", NOW, null, null)));
+            verify(loggingService).debug(any(), any(), eq(DeviceAbmSyncServiceLogConstant.NON_MAC_SKIPPED),
+                    eq(connectionId), eq(1));
         }
 
         @Test

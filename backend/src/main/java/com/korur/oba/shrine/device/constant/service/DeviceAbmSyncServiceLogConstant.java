@@ -22,6 +22,8 @@ public final class DeviceAbmSyncServiceLogConstant {
     public static final String SYNC_FAILED = "Apple Business sync stopped by a failure: connectionId={}, errorCode={}";
     public static final String CURSOR_RESTARTED =
             "Apple no longer accepts the device list cursor, reading the list from the start: connectionId={}";
+    public static final String NON_MAC_SKIPPED =
+            "Apple Business listed devices that are not Macs, left out: connectionId={}, devices={}";
     public static final String PROFILE_NOT_ASSIGNED =
             "Apple did not assign the enrollment profile to some Macs: connectionId={}, failed={}, of={}";
 }
