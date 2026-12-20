@@ -980,6 +980,21 @@
         "label": "Pagina's met opdrachten",
         "summary": "Pagina {page} van {pages} · {total} opdrachten"
       }
+    },
+    "appleCredentials": {
+      "endingTitle": "Een Apple-referentie verloopt binnenkort",
+      "endedTitle": "Een Apple-referentie is verlopen",
+      "ending": "{credential} verloopt op {date}",
+      "ended": "{credential} is verlopen op {date}",
+      "renewLink": "Vernieuw onder Integraties > Apple",
+      "names": {
+        "abmCertificateNotAfter": "Apple Business-certificaat",
+        "abmTokenNotAfter": "Servertoken",
+        "apnsCertificateNotAfter": "Pushcertificaat",
+        "deviceCaNotAfter": "Apparaat-CA",
+        "profileSigningNotAfter": "Certificaat voor profielondertekening",
+        "filevaultEscrowNotAfter": "FileVault-escrowcertificaat"
+      }
     }
   }
 }
