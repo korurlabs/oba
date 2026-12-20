@@ -28,6 +28,22 @@ public enum ComplianceDeviceRuleKey {
     // the baseline's update window. Reads the device's macOS version and Apple's security releases.
     OS_UPDATE(ComplianceControlCategory.DEVICES),
 
+    // macOS is not below the baseline's minimum version, so a Mac on a major version Apple no longer patches fails
+    // even when no release of its major version is known. Reads the device's macOS version.
+    OS_MINIMUM(ComplianceControlCategory.DEVICES),
+
+    // System Integrity Protection is on, so no process can change the protected system files. Reads
+    // SystemIntegrityProtectionEnabled of the SecurityInfo inventory.
+    SIP(ComplianceControlCategory.DEVICES),
+
+    // Gatekeeper is on, so the Mac opens only signed and notarized apps. Reads the Gatekeeper state of the
+    // SecurityInfo inventory.
+    GATEKEEPER(ComplianceControlCategory.DEVICES),
+
+    // The Mac checked in within the last seven days, so its other results describe its current state. Reads the
+    // device's last check-in time.
+    CHECK_IN(ComplianceControlCategory.DEVICES),
+
     // Every profile of the device baseline is installed, so the Mac enforces what the organization set. Reads the
     // Mac's ProfileList answer.
     BASELINE_PROFILES(ComplianceControlCategory.DEVICES);

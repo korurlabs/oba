@@ -5,6 +5,7 @@ package com.korur.oba.apps.kazan.compliance.constant;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Duration;
 import java.util.regex.Pattern;
 
 // 4. Internal
@@ -15,7 +16,8 @@ import java.util.regex.Pattern;
  *
  * Bigger picture:
  * A macOS version is one to three numbers joined by dots, such as 15, 15.2 or 15.2.1. A value in any other shape
- * cannot be compared, so the update rule answers UNKNOWN for it instead of guessing.
+ * cannot be compared, so the version rules answer UNKNOWN for it instead of guessing. A Mac that has not checked in
+ * for longer than the check-in age may have changed since, so its report no longer counts as current.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -47,4 +49,7 @@ public final class ComplianceDeviceRuleConstant {
 
     // The numbers a macOS version has at most: major, minor and patch.
     public static final int MACOS_VERSION_PARTS = 3;
+
+    // How long ago a Mac may have last checked in and still count as reporting its current state.
+    public static final Duration CHECK_IN_MAX_AGE = Duration.ofDays(7);
 }

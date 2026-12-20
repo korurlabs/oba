@@ -6,11 +6,13 @@ import org.springframework.stereotype.Component;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceDeviceRuleConstant;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceObservationInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceRuleResultInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceSecurityReleaseInternal;
@@ -22,14 +24,15 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 /**
  * Purpose:
  * Checks one Mac that Ulak manages against the device rules: FileVault on, firewall on, macOS inside the update
- * window and every baseline profile installed.
+ * window and not below the baseline's minimum, System Integrity Protection and Gatekeeper on, a recent check-in and
+ * every baseline profile installed.
  *
  * Bigger picture:
  * Each result is evidence for the controls of the category its key names
  * ({@link ComplianceDeviceRuleKey#getControlCategory()}); the check writes no control outcome, which stays set by
  * hand. The rule is pure: the caller reads the Mac, the baseline (through
  * {@link com.korur.oba.shrine.device.service.DeviceBaselineQueryService}) and Apple's security releases and passes
- * today's business day, so the same inputs always give the same results. An unreported value gives UNKNOWN.
+ * today's business day and the current instant, so the same inputs always give the same results. An unreported value gives UNKNOWN.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -46,7 +49,8 @@ public class ComplianceDeviceRule {
      * Bigger picture:
      * FileVault and the firewall are checked whatever the baseline asks the Mac to enforce, so an OWNER who turns
      * enforcement off still sees the Mac fail. The update window comes from the baseline: a Mac behind on its major
-     * version passes until the oldest release it misses is older than the window.
+     * version passes until the oldest release it misses is older than the window, and a Mac below the baseline's
+     * minimum version fails whatever Apple still releases for its major version.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -57,13 +61,14 @@ public class ComplianceDeviceRule {
      * @param baselineProfileIdentifiers the identifiers of the profiles the baseline installs on every Mac
      * @param securityReleases Apple's security releases of any major version, empty when unknown
      * @param today         the current business day
+     * @param now           the current instant, taken by the caller from the injected clock
      * @return the results, one per rule in the order of {@link ComplianceDeviceRuleKey}
      */
     public List<ComplianceDeviceRuleResultInternal> checkDevice(ComplianceDeviceObservationInternal observation,
                                                                 DeviceBaselineEntry baseline,
                                                                 Set<String> baselineProfileIdentifiers,
                                                                 List<ComplianceDeviceSecurityReleaseInternal> securityReleases,
-                                                                LocalDate today) {
+                                                                LocalDate today, Instant now) {
         // FileVault must be on, whatever the baseline asks the Mac to enforce.
         ComplianceDeviceRuleOutcome fileVault = judgeSwitchedOn(observation.fileVaultEnabled());
 
@@ -84,6 +89,19 @@ public class ComplianceDeviceRule {
         ComplianceDeviceRuleOutcome osUpdate = judgeUpdate(majorVersionReleased, oldestMissedRelease,
                 baseline.updateDeadlineDays(), today);
 
+        // macOS must not be below the baseline's minimum version.
+        ComplianceDeviceRuleOutcome osMinimum = judgeMinimumVersion(observation.osVersion(),
+                baseline.minimumMacosVersion());
+
+        // System Integrity Protection must be on.
+        ComplianceDeviceRuleOutcome sip = judgeSwitchedOn(observation.systemIntegrityProtectionEnabled());
+
+        // Gatekeeper must be on.
+        ComplianceDeviceRuleOutcome gatekeeper = judgeSwitchedOn(observation.gatekeeperEnabled());
+
+        // The Mac must have checked in recently enough for its report to be current.
+        ComplianceDeviceRuleOutcome checkIn = judgeCheckIn(observation.lastCheckInAt(), now);
+
         // Every baseline profile must be installed on the Mac.
         ComplianceDeviceRuleOutcome baselineProfiles = judgeBaselineProfiles(baselineProfileIdentifiers,
                 observation.installedProfileIdentifiers());
@@ -93,6 +111,10 @@ public class ComplianceDeviceRule {
                 new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.FILEVAULT, fileVault),
                 new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.FIREWALL, firewall),
                 new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.OS_UPDATE, osUpdate),
+                new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.OS_MINIMUM, osMinimum),
+                new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.SIP, sip),
+                new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.GATEKEEPER, gatekeeper),
+                new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.CHECK_IN, checkIn),
                 new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.BASELINE_PROFILES, baselineProfiles));
     }
 
@@ -223,6 +245,62 @@ public class ComplianceDeviceRule {
             return ComplianceDeviceRuleOutcome.PASS;
         }
         return ComplianceDeviceRuleOutcome.FAIL;
+    }
+
+    /**
+     * Purpose:
+     * Judges whether the Mac's macOS version is at least the baseline's minimum version.
+     *
+     * Bigger picture:
+     * Versions compare number by number, so 14.10 is above 14.9. A Mac on a major version Apple no longer patches
+     * gets no release for its major version and is UNKNOWN on the update rule; this rule still fails it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-21
+     * @param osVersion      the Mac's macOS version, or null when not reported
+     * @param minimumVersion the baseline's minimum macOS version
+     * @return PASS when at or above the minimum, FAIL when below, UNKNOWN when the two cannot be compared
+     */
+    private ComplianceDeviceRuleOutcome judgeMinimumVersion(String osVersion, String minimumVersion) {
+        // A missing version or one in another shape cannot be compared number by number.
+        Integer comparison = ComplianceDeviceVersionUtil.compareVersions(osVersion, minimumVersion);
+        if (comparison == null) {
+            return ComplianceDeviceRuleOutcome.UNKNOWN;
+        }
+        if (comparison >= 0) {
+            return ComplianceDeviceRuleOutcome.PASS;
+        }
+        return ComplianceDeviceRuleOutcome.FAIL;
+    }
+
+    /**
+     * Purpose:
+     * Judges whether the Mac checked in recently enough for its report to describe its current state.
+     *
+     * Bigger picture:
+     * A Mac that stopped checking in may have turned a protection off since its last report, so its other results
+     * cannot be trusted. A check-in exactly the maximum age ago still counts.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param lastCheckInAt when the Mac last checked in, or null when it never did
+     * @param now           the current instant
+     * @return PASS when recent, FAIL when older than the maximum age, UNKNOWN when the Mac never checked in
+     */
+    private ComplianceDeviceRuleOutcome judgeCheckIn(Instant lastCheckInAt, Instant now) {
+        // A Mac that never checked in has no check-in to judge.
+        if (lastCheckInAt == null) {
+            return ComplianceDeviceRuleOutcome.UNKNOWN;
+        }
+        // The check-in counts while it is no older than the maximum age.
+        if (lastCheckInAt.isBefore(now.minus(ComplianceDeviceRuleConstant.CHECK_IN_MAX_AGE))) {
+            return ComplianceDeviceRuleOutcome.FAIL;
+        }
+        return ComplianceDeviceRuleOutcome.PASS;
     }
 
     /**

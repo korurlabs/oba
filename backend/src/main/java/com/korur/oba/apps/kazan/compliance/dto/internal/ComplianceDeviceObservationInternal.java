@@ -5,6 +5,7 @@ package com.korur.oba.apps.kazan.compliance.dto.internal;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Set;
 
 // 4. Internal
@@ -25,6 +26,9 @@ import java.util.Set;
  * @param firewallEnabled             whether the application firewall is on, or null when not reported
  * @param osVersion                   the macOS version such as 15.2.1, or null when not reported
  * @param installedProfileIdentifiers the identifiers of the installed profiles, or null when not reported
+ * @param systemIntegrityProtectionEnabled whether System Integrity Protection is on, or null when not reported
+ * @param gatekeeperEnabled           whether Gatekeeper is on, or null when not reported
+ * @param lastCheckInAt               when the Mac last checked in, or null when it never did
  */
 public record ComplianceDeviceObservationInternal(
 
@@ -38,6 +42,15 @@ public record ComplianceDeviceObservationInternal(
         String osVersion,
 
         // The identifiers of the profiles installed on the Mac; null when it has not reported them.
-        Set<String> installedProfileIdentifiers
+        Set<String> installedProfileIdentifiers,
+
+        // Whether System Integrity Protection is on; null when the Mac has not reported it.
+        Boolean systemIntegrityProtectionEnabled,
+
+        // Whether Gatekeeper is on; null when the Mac has not reported it.
+        Boolean gatekeeperEnabled,
+
+        // When the Mac last checked in; null when it never did.
+        Instant lastCheckInAt
 ) {
 }
