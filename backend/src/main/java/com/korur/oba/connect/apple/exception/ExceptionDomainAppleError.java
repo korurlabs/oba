@@ -29,6 +29,10 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
             "The private key is neither an RSA nor an EC key.", ExceptionCategory.API),
     API_APPLE_KEY_CERTIFICATE_MISMATCH("APL_API_004",
             "The private key does not belong to the certificate.", ExceptionCategory.API),
+    API_APPLE_ABM_SERVER_TOKEN_UNREADABLE("APL_API_005",
+            "The server token could not be read. Upload the .p7m file Apple Business gave for this connection's "
+                    + "certificate, as downloaded.",
+            ExceptionCategory.API),
 
     // ── Upstream (APL_UPS) ──────────────────────────────────────────────────
     UPS_APPLE_UNREACHABLE("APL_UPS_001", "Apple could not be reached.", ExceptionCategory.UPS),
