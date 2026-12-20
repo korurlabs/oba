@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -14,6 +15,7 @@ import java.time.Instant;
  * What a person asked of the agent about a ticket in its thread in the Updates channel, as a plan run's brief
  * and the ticket's plan in Kaya show it: who asked, the words, and when.
  */
+@Builder
 @Schema(description = "Chat input a person gave the agent about a ticket")
 public record AgentChatInputRef(
         @Schema(description = "Display name of the person who gave the input", example = "Ada Lovelace")

@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.plan.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -17,6 +18,7 @@ import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
  * written for and the repository it changes. latest and reviewState tell the reviewer whether a verdict is still
  * possible, because only the latest version of a plan that is still OPEN takes one.
  */
+@Builder
 @Schema(description = "One version of an agent plan, as the reviewer agent reads it")
 public record AgentPlanReviewResponse(
         @Schema(description = "The plan", example = "2b7e1c4d-5f6a-4b7c-8d9e-0f1a2b3c4d5e")

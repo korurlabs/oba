@@ -6,7 +6,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -97,7 +96,7 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
                 mock(PlanFeedbackRepository.class), mock(SessionQueryService.class), mock(KayaUserQueryService.class),
                 repositoryQueryService, mock(PackQueryService.class), mock(OrganizationAccessQueryService.class),
                 mock(UserAccessHelper.class), new DeliveryProposalProperties("https://kaya.example.com/"),
-                Mappers.getMapper(PlanMapper.class), loggingService, new SortResolver(loggingService),
+                new PlanMapper(), loggingService, new SortResolver(loggingService),
                 agentTicketReader, mock(AgentChatInputQueryService.class),
                 new PlanValidator(planVersionRepository, loggingService), agentReviewValidator);
     }

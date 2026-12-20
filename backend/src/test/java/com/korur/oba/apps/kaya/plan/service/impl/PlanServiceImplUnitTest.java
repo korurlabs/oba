@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -101,7 +100,7 @@ class PlanServiceImplUnitTest {
                 planQueryService, sessionQueryService, kayaUserQueryService, userAccessHelper,
                 new AgentValidator(mock(UserQueryService.class), loggingService),
                 new PlanValidator(planVersionRepository, loggingService), mock(AgentReviewValidator.class),
-                Mappers.getMapper(PlanMapper.class),
+                new PlanMapper(),
                 loggingService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

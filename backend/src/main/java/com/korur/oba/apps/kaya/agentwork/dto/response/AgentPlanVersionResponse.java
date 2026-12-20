@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -14,6 +15,7 @@ import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 /**
  * The plan version a plan run just stored: its number, its digest and the plan's review state.
  */
+@Builder
 @Schema(description = "Stored agent plan version")
 public record AgentPlanVersionResponse(
         @Schema(description = "ID of the plan version, which the ticket's runs name",

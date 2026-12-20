@@ -1,16 +1,16 @@
 package com.korur.oba.apps.kaya.agentwork.mapper;
 
 // 1. Framework-level
+import org.springframework.stereotype.Component;
 
 // 2. Third-party
-import org.mapstruct.InheritConfiguration;
-import org.mapstruct.InjectionStrategy;
-import org.mapstruct.Mapper;
-import org.mapstruct.Mapping;
 
 // 3. Java SDK
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
@@ -31,7 +31,10 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentTicketRef;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentChatInput;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
+import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.identity.constant.UserConstant;
@@ -41,10 +44,18 @@ import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 /**
  * Maps agent runs, plan versions and linked pull requests to the responses of the
  * agent run API, to the ticket's runs in Kaya and to the parts of a run's brief.
+ *
+ * The caller reads the agent names, Kaya sessions, tickets and pull requests a response shows, for a whole page at
+ * once, and passes them in, so mapping a page runs no query. Each field is set by name, so a reader sees every value
+ * a client receives.
+ *
+ * @docType STANDARD
+ * @author Kadir Kara
+ * @since 2026-12-20
+ * @updated 2026-12-20
  */
-@Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR,
-        imports = AgentWorkflowConstant.class)
-public interface AgentRunMapper {
+@Component
+public class AgentRunMapper {
 
     // -------------Responses-----------//
 
@@ -56,26 +67,34 @@ public interface AgentRunMapper {
      * @param session       the Kaya session that recorded the run's session on the web, and whether the run
      *                      waits there; null when none did
      */
-    @Mapping(target = "id", source = "run.id")
-    @Mapping(target = "ticketId", source = "run.ticketId")
-    @Mapping(target = "agentUserId", source = "run.agentUserId")
-    @Mapping(target = "agentName", source = "agentName")
-    @Mapping(target = "kind", source = "run.kind")
-    @Mapping(target = "state", source = "run.state")
-    @Mapping(target = "planId", source = "run.planId")
-    @Mapping(target = "sessionUrl", source = "run.sessionUrl")
-    @Mapping(target = "kayaSessionId", source = "session.kayaSessionId")
-    @Mapping(target = "waiting", source = "session.waiting")
-    @Mapping(target = "failureReason", source = "run.failureReason")
-    @Mapping(target = "createdAt", source = "run.createdAt")
-    @Mapping(target = "startedAt", source = "run.startedAt")
-    @Mapping(target = "deadlineAt", source = "run.deadlineAt")
-    @Mapping(target = "finishedAt", source = "run.finishedAt")
-    @Mapping(target = "workflowPath",
-            expression = "java(AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind()))")
-    @Mapping(target = "releaseNumber", source = "run.releaseNumber")
-    @Mapping(target = "failureDetail", source = "run.failureDetail")
-    AgentRunResponse toResponse(AgentRun run, String agentName, AgentRunSession session);
+    public AgentRunResponse toResponse(AgentRun run, String agentName, AgentRunSession session) {
+        // A run Kaya holds no recording of has no Kaya session and does not wait there
+        AgentRunSession recordedSession = selectRecordedSession(session);
+
+        // The workflow the run's kind follows; a kind without one names none
+        String workflowPath = AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind());
+
+        return AgentRunResponse.builder()
+                .id(run.getId())
+                .ticketId(run.getTicketId())
+                .agentUserId(run.getAgentUserId())
+                .agentName(agentName)
+                .kind(run.getKind())
+                .state(run.getState())
+                .planId(run.getPlanId())
+                .sessionUrl(run.getSessionUrl())
+                .kayaSessionId(recordedSession.kayaSessionId())
+                .waiting(recordedSession.waiting())
+                .failureReason(run.getFailureReason())
+                .createdAt(run.getCreatedAt())
+                .startedAt(run.getStartedAt())
+                .deadlineAt(run.getDeadlineAt())
+                .finishedAt(run.getFinishedAt())
+                .workflowPath(workflowPath)
+                .releaseNumber(run.getReleaseNumber())
+                .failureDetail(run.getFailureDetail())
+                .build();
+    }
 
     /**
      * Maps a run for an agent session, without its session link: the run it may start next, and the run it just
@@ -91,10 +110,35 @@ public interface AgentRunMapper {
      * @param agentName the display name of the run's agent
      * @param session   the Kaya session that recorded the run's session on the web; null when none did
      */
-    @InheritConfiguration(name = "toResponse")
-    @Mapping(target = "sessionUrl", ignore = true)
-    @Mapping(target = "failureDetail", ignore = true)
-    AgentRunResponse toNextResponse(AgentRun run, String agentName, AgentRunSession session);
+    public AgentRunResponse toNextResponse(AgentRun run, String agentName, AgentRunSession session) {
+        // A run Kaya holds no recording of has no Kaya session and does not wait there
+        AgentRunSession recordedSession = selectRecordedSession(session);
+
+        // The workflow the run's kind follows; a kind without one names none
+        String workflowPath = AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind());
+
+        // The session link and the failure detail stay out: both open or were written by the agent's session
+        return AgentRunResponse.builder()
+                .id(run.getId())
+                .ticketId(run.getTicketId())
+                .agentUserId(run.getAgentUserId())
+                .agentName(agentName)
+                .kind(run.getKind())
+                .state(run.getState())
+                .planId(run.getPlanId())
+                .sessionUrl(null)
+                .kayaSessionId(recordedSession.kayaSessionId())
+                .waiting(recordedSession.waiting())
+                .failureReason(run.getFailureReason())
+                .createdAt(run.getCreatedAt())
+                .startedAt(run.getStartedAt())
+                .deadlineAt(run.getDeadlineAt())
+                .finishedAt(run.getFinishedAt())
+                .workflowPath(workflowPath)
+                .releaseNumber(run.getReleaseNumber())
+                .failureDetail(null)
+                .build();
+    }
 
     /**
      * Maps a run to its row in the runs list, with why it failed, its ticket's key and title, and the URL,
@@ -109,28 +153,45 @@ public interface AgentRunMapper {
      * @param queue       why the run has not started yet, from {@link #toQueueResponse}; null unless the run is
      *                    QUEUED
      */
-    @Mapping(target = "id", source = "run.id")
-    @Mapping(target = "kind", source = "run.kind")
-    @Mapping(target = "state", source = "run.state")
-    @Mapping(target = "agentUserId", source = "run.agentUserId")
-    @Mapping(target = "agentName", source = "agentName")
-    @Mapping(target = "ticketId", source = "run.ticketId")
-    @Mapping(target = "ticketKey", source = "ticket.key")
-    @Mapping(target = "boardId", source = "ticket.boardId")
-    @Mapping(target = "createdAt", source = "run.createdAt")
-    @Mapping(target = "startedAt", source = "run.startedAt")
-    @Mapping(target = "finishedAt", source = "run.finishedAt")
-    @Mapping(target = "kayaSessionId", source = "session.kayaSessionId")
-    @Mapping(target = "waiting", source = "session.waiting")
-    @Mapping(target = "pullRequestUrl", source = "pullRequest.url")
-    @Mapping(target = "queue", source = "queue")
-    @Mapping(target = "failureReason", source = "run.failureReason")
-    @Mapping(target = "ticketTitle", source = "ticket.title")
-    @Mapping(target = "pullRequestNumber", source = "pullRequest.number")
-    @Mapping(target = "pullRequestState", source = "pullRequest.state")
-    @Mapping(target = "pullRequestCiState", source = "pullRequest.ciState")
-    AgentRunListResponse toListResponse(AgentRun run, String agentName, AgentTicketView ticket, AgentRunSession session,
-            AgentPullRequest pullRequest, AgentRunQueueResponse queue);
+    public AgentRunListResponse toListResponse(AgentRun run, String agentName, AgentTicketView ticket,
+            AgentRunSession session, AgentPullRequest pullRequest, AgentRunQueueResponse queue) {
+        // The ticket's key, board and current title; a ticket row removed since names none of them
+        String ticketKey = selectTicketKey(ticket);
+        UUID ticketBoardId = selectTicketBoard(ticket);
+        String ticketTitle = selectTicketTitle(ticket);
+
+        // A run Kaya holds no recording of has no Kaya session and does not wait there
+        AgentRunSession recordedSession = selectRecordedSession(session);
+
+        // The pull request the run opened, by URL, number, state and check verdict; a run that opened none shows none
+        String pullRequestUrl = selectPullRequestUrl(pullRequest);
+        Integer pullRequestNumber = selectPullRequestNumber(pullRequest);
+        AgentPullRequestState pullRequestState = selectPullRequestState(pullRequest);
+        AgentPullRequestCiState pullRequestCiState = selectPullRequestCiState(pullRequest);
+
+        return AgentRunListResponse.builder()
+                .id(run.getId())
+                .kind(run.getKind())
+                .state(run.getState())
+                .agentUserId(run.getAgentUserId())
+                .agentName(agentName)
+                .ticketId(run.getTicketId())
+                .ticketKey(ticketKey)
+                .boardId(ticketBoardId)
+                .createdAt(run.getCreatedAt())
+                .startedAt(run.getStartedAt())
+                .finishedAt(run.getFinishedAt())
+                .kayaSessionId(recordedSession.kayaSessionId())
+                .waiting(recordedSession.waiting())
+                .pullRequestUrl(pullRequestUrl)
+                .queue(queue)
+                .failureReason(run.getFailureReason())
+                .ticketTitle(ticketTitle)
+                .pullRequestNumber(pullRequestNumber)
+                .pullRequestState(pullRequestState)
+                .pullRequestCiState(pullRequestCiState)
+                .build();
+    }
 
     /**
      * Maps why a QUEUED run has not started yet: the answer to its latest fire, the fires that count against
@@ -140,23 +201,32 @@ public interface AgentRunMapper {
      * @param waitingForTicket the ticket row the run is held for, also a deleted one; null when it is held for
      *                         none or the row was removed
      */
-    @Mapping(target = "fireStatus", source = "run.fireStatus")
-    @Mapping(target = "fireCount", source = "run.fireCount")
-    @Mapping(target = "waitingForTicketId", source = "run.waitingForTicketId")
-    @Mapping(target = "waitingForTicketKey", source = "waitingForTicket.key")
-    AgentRunQueueResponse toQueueResponse(AgentRun run, AgentTicketView waitingForTicket);
+    public AgentRunQueueResponse toQueueResponse(AgentRun run, AgentTicketView waitingForTicket) {
+        // The key of the ticket the build is held for; a run held for none, or for a removed ticket, names none
+        String waitingForTicketKey = selectWaitingForTicketKey(waitingForTicket);
+
+        return AgentRunQueueResponse.builder()
+                .fireStatus(run.getFireStatus())
+                .fireCount(run.getFireCount())
+                .waitingForTicketId(run.getWaitingForTicketId())
+                .waitingForTicketKey(waitingForTicketKey)
+                .build();
+    }
 
     /**
      * Maps a stored plan version to the answer of its submit.
      *
      * @param plan the plan version
      */
-    @Mapping(target = "id", source = "row.id")
-    @Mapping(target = "planId", source = "row.planId")
-    @Mapping(target = "versionNumber", source = "row.versionNumber")
-    @Mapping(target = "sha256", source = "contentSha256")
-    @Mapping(target = "reviewState", source = "reviewState")
-    AgentPlanVersionResponse toPlanVersionResponse(AgentPlanVersionView plan);
+    public AgentPlanVersionResponse toPlanVersionResponse(AgentPlanVersionView plan) {
+        return AgentPlanVersionResponse.builder()
+                .id(plan.row().getId())
+                .planId(plan.row().getPlanId())
+                .versionNumber(plan.row().getVersionNumber())
+                .sha256(plan.contentSha256())
+                .reviewState(plan.reviewState())
+                .build();
+    }
 
     /**
      * Maps the review GitHub stored for the reviewer agent to the answer of its post.
@@ -164,11 +234,14 @@ public interface AgentRunMapper {
      * @param review    the review as {@link com.korur.oba.connect.github.client.GithubReviewerClient} returned it
      * @param autoMerge what became of GitHub's auto-merge after the review
      */
-    @Mapping(target = "reviewId", source = "review.id")
-    @Mapping(target = "state", source = "review.state")
-    @Mapping(target = "url", source = "review.htmlUrl")
-    @Mapping(target = "autoMerge", source = "autoMerge")
-    AgentReviewResponse toReviewResponse(GithubReviewPayload review, AgentReviewAutoMerge autoMerge);
+    public AgentReviewResponse toReviewResponse(GithubReviewPayload review, AgentReviewAutoMerge autoMerge) {
+        return AgentReviewResponse.builder()
+                .reviewId(review.id())
+                .state(review.state())
+                .url(review.htmlUrl())
+                .autoMerge(autoMerge)
+                .build();
+    }
 
     // -------------Ticket runs-----------//
 
@@ -180,23 +253,42 @@ public interface AgentRunMapper {
      * @param planRun       the plan run that stored it, which holds the ticket text it read; null when gone
      * @param ticketChanged whether the ticket's title or description changed after that run read them
      */
-    @Mapping(target = "id", source = "plan.row.id")
-    @Mapping(target = "planId", source = "plan.row.planId")
-    @Mapping(target = "versionNumber", source = "plan.row.versionNumber")
-    @Mapping(target = "repositoryFullName", source = "plan.row.repositoryFullName")
-    @Mapping(target = "content", source = "plan.content")
-    @Mapping(target = "sha256", source = "plan.contentSha256")
-    @Mapping(target = "fileScope", source = "plan.row.fileScope")
-    @Mapping(target = "reviewState", source = "plan.reviewState")
-    @Mapping(target = "decidedByFirstName", source = "decider.profile.firstName")
-    @Mapping(target = "decidedByLastName", source = "decider.profile.lastName")
-    @Mapping(target = "decidedAt", source = "plan.decision.createdAt")
-    @Mapping(target = "decisionComment", source = "plan.decision.comment")
-    @Mapping(target = "createdAt", source = "plan.row.createdAt")
-    @Mapping(target = "ticketChanged", source = "ticketChanged")
-    @Mapping(target = "servedTitle", source = "planRun.servedTitle")
-    @Mapping(target = "servedDescription", source = "planRun.servedDescription")
-    AgentPlanResponse toPlanResponse(AgentPlanVersionView plan, User decider, AgentRun planRun, boolean ticketChanged);
+    public AgentPlanResponse toPlanResponse(AgentPlanVersionView plan, User decider, AgentRun planRun,
+            boolean ticketChanged) {
+        // The paths the plan may change, in their stored order
+        List<String> fileScope = selectFileScopePaths(plan.row().getFileScope());
+
+        // Who decided the version, by name; an undecided version, or a decider without a profile, names nobody
+        String decidedByFirstName = selectDeciderFirstName(decider);
+        String decidedByLastName = selectDeciderLastName(decider);
+
+        // When the decision was given and what it said; an undecided version has neither
+        Instant decidedAt = selectDecidedAt(plan.decision());
+        String decisionComment = selectDecisionComment(plan.decision());
+
+        // The ticket text the plan run read; a plan run that is gone shows none
+        String servedTitle = selectServedTitle(planRun);
+        String servedDescription = selectServedDescription(planRun);
+
+        return AgentPlanResponse.builder()
+                .id(plan.row().getId())
+                .planId(plan.row().getPlanId())
+                .versionNumber(plan.row().getVersionNumber())
+                .repositoryFullName(plan.row().getRepositoryFullName())
+                .content(plan.content())
+                .sha256(plan.contentSha256())
+                .fileScope(fileScope)
+                .reviewState(plan.reviewState())
+                .decidedByFirstName(decidedByFirstName)
+                .decidedByLastName(decidedByLastName)
+                .decidedAt(decidedAt)
+                .decisionComment(decisionComment)
+                .createdAt(plan.row().getCreatedAt())
+                .ticketChanged(ticketChanged)
+                .servedTitle(servedTitle)
+                .servedDescription(servedDescription)
+                .build();
+    }
 
     /**
      * Maps a pull request of the ticket's agent runs as the ticket's runs in Kaya show it. The review comments of a
@@ -206,18 +298,21 @@ public interface AgentRunMapper {
      * @param maxFixRuns  the pushes a pull request may get before a person takes over, as configured in
      *                    {@link com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties}
      */
-    @Mapping(target = "repositoryFullName", source = "pullRequest.repositoryFullName")
-    @Mapping(target = "number", source = "pullRequest.number")
-    @Mapping(target = "url", source = "pullRequest.url")
-    @Mapping(target = "headBranch", source = "pullRequest.headBranch")
-    @Mapping(target = "headSha", source = "pullRequest.headSha")
-    @Mapping(target = "authorLogin", source = "pullRequest.authorLogin")
-    @Mapping(target = "state", source = "pullRequest.state")
-    @Mapping(target = "ciState", source = "pullRequest.ciState")
-    @Mapping(target = "fixRunsUsed", source = "pullRequest.fixRunsUsed")
-    @Mapping(target = "maxFixRuns", source = "maxFixRuns")
-    @Mapping(target = "conflictHeadSha", source = "pullRequest.conflictHeadSha")
-    AgentPullRequestResponse toPullRequestResponse(AgentPullRequest pullRequest, int maxFixRuns);
+    public AgentPullRequestResponse toPullRequestResponse(AgentPullRequest pullRequest, int maxFixRuns) {
+        return AgentPullRequestResponse.builder()
+                .repositoryFullName(pullRequest.getRepositoryFullName())
+                .number(pullRequest.getNumber())
+                .url(pullRequest.getUrl())
+                .headBranch(pullRequest.getHeadBranch())
+                .headSha(pullRequest.getHeadSha())
+                .authorLogin(pullRequest.getAuthorLogin())
+                .state(pullRequest.getState())
+                .ciState(pullRequest.getCiState())
+                .fixRunsUsed(pullRequest.getFixRunsUsed())
+                .maxFixRuns(maxFixRuns)
+                .conflictHeadSha(pullRequest.getConflictHeadSha())
+                .build();
+    }
 
     // -------------Brief parts-----------//
 
@@ -226,36 +321,53 @@ public interface AgentRunMapper {
      *
      * @param plan the plan version
      */
-    @Mapping(target = "versionNumber", source = "row.versionNumber")
-    @Mapping(target = "repository", source = "row.repositoryFullName")
-    @Mapping(target = "content", source = "content")
-    @Mapping(target = "sha256", source = "contentSha256")
-    @Mapping(target = "fileScope", source = "row.fileScope")
-    @Mapping(target = "reviewState", source = "reviewState")
-    @Mapping(target = "feedback", source = "feedback")
-    AgentPlanVersionRef toPlanVersionRef(AgentPlanVersionView plan);
+    public AgentPlanVersionRef toPlanVersionRef(AgentPlanVersionView plan) {
+        // The paths the plan may change, in their stored order
+        List<String> fileScope = selectFileScopePaths(plan.row().getFileScope());
+
+        return AgentPlanVersionRef.builder()
+                .versionNumber(plan.row().getVersionNumber())
+                .repository(plan.row().getRepositoryFullName())
+                .content(plan.content())
+                .sha256(plan.contentSha256())
+                .fileScope(fileScope)
+                .reviewState(plan.reviewState())
+                .feedback(plan.feedback())
+                .build();
+    }
 
     /**
      * Maps plan versions as a brief serves them, in the given order.
      *
      * @param plans the plan versions
      */
-    List<AgentPlanVersionRef> toPlanVersionRefs(List<AgentPlanVersionView> plans);
+    public List<AgentPlanVersionRef> toPlanVersionRefs(List<AgentPlanVersionView> plans) {
+        // Each version as a brief serves it, in the given order
+        return buildPlanVersionRefs(plans);
+    }
 
     /**
      * Maps what a person asked of the agent about a ticket, as a plan run's brief and the ticket's plan serve it.
      *
      * @param input the kept chat input
      */
-    @Mapping(target = "givenAt", source = "createdAt")
-    AgentChatInputRef toChatInputRef(AgentChatInput input);
+    public AgentChatInputRef toChatInputRef(AgentChatInput input) {
+        return AgentChatInputRef.builder()
+                .authorName(input.getAuthorName())
+                .text(input.getText())
+                .givenAt(input.getCreatedAt())
+                .build();
+    }
 
     /**
      * Maps chat inputs as a brief serves them, in the given order.
      *
      * @param inputs the kept chat inputs
      */
-    List<AgentChatInputRef> toChatInputRefs(List<AgentChatInput> inputs);
+    public List<AgentChatInputRef> toChatInputRefs(List<AgentChatInput> inputs) {
+        // Each chat input as a brief serves it, in the given order
+        return buildChatInputRefs(inputs);
+    }
 
     /**
      * Maps the ticket with the title and description the run serves, never the ticket's current text.
@@ -263,12 +375,16 @@ public interface AgentRunMapper {
      * @param ticket the run's ticket
      * @param run    the started run, which holds the served text
      */
-    @Mapping(target = "id", source = "ticket.id")
-    @Mapping(target = "key", source = "ticket.key")
-    @Mapping(target = "title", source = "run.servedTitle")
-    @Mapping(target = "description", source = "run.servedDescription")
-    @Mapping(target = "boardId", source = "ticket.boardId")
-    AgentTicketRef toTicketRef(AgentTicketView ticket, AgentRun run);
+    public AgentTicketRef toTicketRef(AgentTicketView ticket, AgentRun run) {
+        // The title and description come from the run, which keeps the text it served when it started
+        return AgentTicketRef.builder()
+                .id(ticket.id())
+                .key(ticket.key())
+                .title(run.getServedTitle())
+                .description(run.getServedDescription())
+                .boardId(ticket.boardId())
+                .build();
+    }
 
     /**
      * The name a run's comments show for a user: first and last name, or the one that is set. An agent
@@ -279,17 +395,17 @@ public interface AgentRunMapper {
      * @param user the agent or its owner
      * @return the display name, never an email address
      */
-    default String toDisplayName(User user) {
-        UserProfile profile = user.getProfile();
-        String firstName = profile == null ? null : nameOrNull(profile.getFirstName());
-        String lastName = profile == null ? null : nameOrNull(profile.getLastName());
-        if (firstName != null && lastName != null) {
-            return firstName + UserConstant.FULL_NAME_SEPARATOR + lastName;
-        }
-        if (firstName != null) {
-            return firstName;
-        }
-        return lastName != null ? lastName : AgentRunConstant.UNNAMED_USER_DISPLAY_NAME;
+    public String toDisplayName(User user) {
+        // The name parts the user's profile holds; a user without a profile has none
+        String firstNameOnProfile = selectFirstNameOnProfile(user);
+        String lastNameOnProfile = selectLastNameOnProfile(user);
+
+        // A part that is blank or holds an email address is not shown, since the name reaches public comments
+        String firstName = selectShowableNamePart(firstNameOnProfile);
+        String lastName = selectShowableNamePart(lastNameOnProfile);
+
+        // Both parts, the one that is set, or the generic label for a user without a name to show
+        return buildDisplayName(firstName, lastName);
     }
 
     /**
@@ -298,25 +414,207 @@ public interface AgentRunMapper {
      * @param agent the agent user
      * @return the agent's ID and display name
      */
-    default AgentRef toAgentRef(User agent) {
-        return new AgentRef(agent.getId(), toDisplayName(agent));
+    public AgentRef toAgentRef(User agent) {
+        // The agent shows the same name its runs' comments show
+        String agentName = toDisplayName(agent);
+
+        return AgentRef.builder()
+                .id(agent.getId())
+                .name(agentName)
+                .build();
     }
 
-    /**
-     * Maps a plan's file scope, stored as a database array, to the list a brief serves.
-     *
-     * @param paths the stored paths, or null
-     * @return the paths in their stored order, never null
-     */
-    default List<String> toPathList(String[] paths) {
-        return paths == null ? List.of() : Arrays.asList(paths);
+    private AgentRunSession selectRecordedSession(AgentRunSession session) {
+        // A run without a recording is shown as not waiting, so the list never asks a person to answer it
+        if (session == null) {
+            return new AgentRunSession(null, false);
+        }
+        return session;
     }
 
-    private static String nameOrNull(String value) {
-        if (value == null) {
+    private String selectTicketKey(AgentTicketView ticket) {
+        // A ticket row removed since has no key to show
+        if (ticket == null) {
             return null;
         }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() || trimmed.contains(AgentRunConstant.EMAIL_AT_SIGN) ? null : trimmed;
+        return ticket.key();
+    }
+
+    private UUID selectTicketBoard(AgentTicketView ticket) {
+        // A ticket row removed since has no board to link to
+        if (ticket == null) {
+            return null;
+        }
+        return ticket.boardId();
+    }
+
+    private String selectTicketTitle(AgentTicketView ticket) {
+        // A ticket row removed since has no title to show
+        if (ticket == null) {
+            return null;
+        }
+        return ticket.title();
+    }
+
+    private String selectPullRequestUrl(AgentPullRequest pullRequest) {
+        // A run that opened no pull request links to none
+        if (pullRequest == null) {
+            return null;
+        }
+        return pullRequest.getUrl();
+    }
+
+    private Integer selectPullRequestNumber(AgentPullRequest pullRequest) {
+        // A run that opened no pull request has no number to show
+        if (pullRequest == null) {
+            return null;
+        }
+        return pullRequest.getNumber();
+    }
+
+    private AgentPullRequestState selectPullRequestState(AgentPullRequest pullRequest) {
+        // A run that opened no pull request has no state to show
+        if (pullRequest == null) {
+            return null;
+        }
+        return pullRequest.getState();
+    }
+
+    private AgentPullRequestCiState selectPullRequestCiState(AgentPullRequest pullRequest) {
+        // A run that opened no pull request has no check verdict to show
+        if (pullRequest == null) {
+            return null;
+        }
+        return pullRequest.getCiState();
+    }
+
+    private String selectWaitingForTicketKey(AgentTicketView waitingForTicket) {
+        // A run held for no ticket, or for a ticket whose row was removed, names no key
+        if (waitingForTicket == null) {
+            return null;
+        }
+        return waitingForTicket.key();
+    }
+
+    private List<String> selectFileScopePaths(String[] paths) {
+        // A version stored without a file scope serves an empty list, so a brief never holds a missing scope
+        if (paths == null) {
+            return List.of();
+        }
+        return Arrays.asList(paths);
+    }
+
+    private String selectDeciderFirstName(User decider) {
+        // An undecided version, or a decider without a profile, names no first name
+        if (decider == null || decider.getProfile() == null) {
+            return null;
+        }
+        return decider.getProfile().getFirstName();
+    }
+
+    private String selectDeciderLastName(User decider) {
+        // An undecided version, or a decider without a profile, names no last name
+        if (decider == null || decider.getProfile() == null) {
+            return null;
+        }
+        return decider.getProfile().getLastName();
+    }
+
+    private Instant selectDecidedAt(PlanFeedbackResponse decision) {
+        // An undecided version has no decision time
+        if (decision == null) {
+            return null;
+        }
+        return decision.createdAt();
+    }
+
+    private String selectDecisionComment(PlanFeedbackResponse decision) {
+        // An undecided version has no decision comment
+        if (decision == null) {
+            return null;
+        }
+        return decision.comment();
+    }
+
+    private String selectServedTitle(AgentRun planRun) {
+        // A plan run that is gone no longer shows the title it read
+        if (planRun == null) {
+            return null;
+        }
+        return planRun.getServedTitle();
+    }
+
+    private String selectServedDescription(AgentRun planRun) {
+        // A plan run that is gone no longer shows the description it read
+        if (planRun == null) {
+            return null;
+        }
+        return planRun.getServedDescription();
+    }
+
+    private List<AgentPlanVersionRef> buildPlanVersionRefs(List<AgentPlanVersionView> plans) {
+        List<AgentPlanVersionRef> servedVersions = new ArrayList<>(plans.size());
+        // Every version is served, so a plan run that plans again answers all earlier feedback
+        for (AgentPlanVersionView plan : plans) {
+            servedVersions.add(toPlanVersionRef(plan));
+        }
+        return servedVersions;
+    }
+
+    private List<AgentChatInputRef> buildChatInputRefs(List<AgentChatInput> inputs) {
+        List<AgentChatInputRef> servedInputs = new ArrayList<>(inputs.size());
+        // Every kept input is served, in the order the caller gave them
+        for (AgentChatInput input : inputs) {
+            servedInputs.add(toChatInputRef(input));
+        }
+        return servedInputs;
+    }
+
+    private String selectFirstNameOnProfile(User user) {
+        UserProfile profile = user.getProfile();
+        // A user without a profile has no first name
+        if (profile == null) {
+            return null;
+        }
+        return profile.getFirstName();
+    }
+
+    private String selectLastNameOnProfile(User user) {
+        UserProfile profile = user.getProfile();
+        // A user without a profile has no last name
+        if (profile == null) {
+            return null;
+        }
+        return profile.getLastName();
+    }
+
+    private String selectShowableNamePart(String namePart) {
+        // A missing name part shows nothing
+        if (namePart == null) {
+            return null;
+        }
+        String trimmed = namePart.trim();
+        // A blank part, or one that holds an email address, is never shown
+        if (trimmed.isEmpty() || trimmed.contains(AgentRunConstant.EMAIL_AT_SIGN)) {
+            return null;
+        }
+        return trimmed;
+    }
+
+    private String buildDisplayName(String firstName, String lastName) {
+        // A user with both parts shows them joined
+        if (firstName != null && lastName != null) {
+            return firstName + UserConstant.FULL_NAME_SEPARATOR + lastName;
+        }
+        // A user with only a first name shows it; an agent keeps its name there
+        if (firstName != null) {
+            return firstName;
+        }
+        // A user with only a last name shows it
+        if (lastName != null) {
+            return lastName;
+        }
+        // A user without a name to show gets the generic label, never an email address
+        return AgentRunConstant.UNNAMED_USER_DISPLAY_NAME;
     }
 }

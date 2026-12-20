@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -22,6 +23,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
  * {@link com.korur.oba.apps.kaya.agentwork.entity.AgentRun}. The detail is written by the agent's session, so it is
  * shown only to a reader who may read that session, the same rule as the session URL.
  */
+@Builder
 @Schema(description = "Agent run")
 public record AgentRunResponse(
         @Schema(description = "ID of the run", example = "3f6c2b1e-8d4a-4f7e-9a21-5b7c0d9e1f23")

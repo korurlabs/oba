@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 
@@ -20,6 +21,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
  * told about them. The review comments of a pending send and the head that changed agent configuration stay on the
  * server.
  */
+@Builder
 @Schema(description = "Pull request of the ticket's agent runs in Kaya")
 public record AgentPullRequestResponse(
         @Schema(description = "Repository as owner/name", example = "korurlabs/sandbox")

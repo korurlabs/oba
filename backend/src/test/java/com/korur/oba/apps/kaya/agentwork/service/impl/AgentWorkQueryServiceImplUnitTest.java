@@ -58,7 +58,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
-import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
+import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
@@ -136,7 +136,7 @@ class AgentWorkQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
-                new AgentPullRequestProperties(), agentRunQueryService, new AgentRunMapperImpl(), agentTicketReader,
+                new AgentPullRequestProperties(), agentRunQueryService, new AgentRunMapper(), agentTicketReader,
                 agentRunValidator, userAccessHelper, organizationMemberQueryService, userQueryService, loggingService,
                 agentRunSessionLinker, runAgentReader, sessionQueryService, new SortResolver(new LoggingService()));
         // Every session is readable unless a test narrows the reader.

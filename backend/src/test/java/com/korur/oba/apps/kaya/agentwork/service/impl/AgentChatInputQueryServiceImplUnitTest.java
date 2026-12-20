@@ -21,7 +21,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentChatInput;
-import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
+import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentChatInputRepository;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -52,7 +52,7 @@ class AgentChatInputQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         agentChatInputQueryService = new AgentChatInputQueryServiceImpl(agentChatInputRepository,
-                organizationMemberQueryService, new AgentRunMapperImpl(), loggingService);
+                organizationMemberQueryService, new AgentRunMapper(), loggingService);
     }
 
     /** An input of the ticket by the given author, kept at the given time. */

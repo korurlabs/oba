@@ -6,7 +6,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
@@ -126,7 +125,7 @@ class PlanQueryServiceImplUnitSessionVisibilityTest {
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
                 sessionQueryService, kayaUserQueryService, repositoryQueryService, packQueryService,
                 organizationAccessQueryService, userAccessHelper, new DeliveryProposalProperties("https://kaya.example.com/"),
-                Mappers.getMapper(PlanMapper.class), new LoggingService(), new SortResolver(new LoggingService()),
+                new PlanMapper(), new LoggingService(), new SortResolver(new LoggingService()),
                 agentTicketReader, agentChatInputQueryService,
                 new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class));
     }

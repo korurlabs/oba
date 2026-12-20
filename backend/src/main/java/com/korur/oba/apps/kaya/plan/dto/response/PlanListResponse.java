@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.plan.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -24,6 +25,7 @@ import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
  * @since 2026-12-20
  * @updated 2026-12-20
  */
+@Builder
 @Schema(description = "A plan in the plans list")
 public record PlanListResponse(
         @Schema(description = "Plan id")

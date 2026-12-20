@@ -47,7 +47,7 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
-import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
+import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
@@ -130,7 +130,7 @@ class AgentReviewServiceImplUnitTest {
         properties = new AgentReviewProperties();
         properties.setAgentUserId(reviewerAgentUserId);
         service = new AgentReviewServiceImpl(agentReviewValidator, githubReviewerClient, agentPullRequestRepository,
-                agentRunRepository, agentPullRequestService, new AgentRunMapperImpl(), properties,
+                agentRunRepository, agentPullRequestService, new AgentRunMapper(), properties,
                 agentRoutineService, new TransactionTemplate(transactionManager), Clock.fixed(NOW, ZoneOffset.UTC),
                 loggingService);
     }

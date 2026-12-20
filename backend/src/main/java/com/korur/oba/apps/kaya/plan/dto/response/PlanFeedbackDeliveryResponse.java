@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.plan.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -13,6 +14,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
 import com.korur.oba.apps.kaya.plan.enums.PlanKind;
 
+@Builder
 @Schema(description = "A reviewer's feedback that waits for delivery to a session of the plan's user")
 public record PlanFeedbackDeliveryResponse(
         @Schema(description = "Feedback id, sent back in the acknowledgement")
