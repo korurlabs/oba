@@ -46,6 +46,7 @@ const actualIdentity = { ...(await import("@/lib/identity/identity-context")) };
 const actualHooks = { ...(await import("../hooks/use-machines")) };
 const actualMenu = { ...(await import("@oba/ui/sky/dropdown-menu")) };
 const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
+const actualSessions = { ...(await import("@/features/sessions/hooks/use-sessions")) };
 const mutation = () => ({ isPending: false, mutateAsync: async () => ({}) });
 const refetch = async () => undefined;
 mock.module("@/lib/identity/identity-context", () => ({
@@ -115,7 +116,13 @@ mock.module("@oba/ui/sky/dialog", () => ({
   DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
   DialogDescription: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
+// The machine page lists the machine's newest sessions; they stay loading here.
+mock.module("@/features/sessions/hooks/use-sessions", () => ({
+  ...actualSessions,
+  useSessions: () => ({ data: undefined, error: null, refetch }),
+}));
 afterAll(() => {
+  mock.module("@/features/sessions/hooks/use-sessions", () => actualSessions);
   mock.module("@/lib/identity/identity-context", () => actualIdentity);
   mock.module("../hooks/use-machines", () => actualHooks);
   mock.module("@oba/ui/sky/dropdown-menu", () => actualMenu);

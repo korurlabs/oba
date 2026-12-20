@@ -364,7 +364,14 @@
       "usageTitle": "Claude limits",
       "usageDescription": "Shared by every machine on the same Claude account.",
       "openAccount": "Open Claude account",
-      "machinesTitle": "Machines on this account"
+      "recentSessions": "Recent sessions",
+      "sessionsLoadFailed": "Could not load the sessions",
+      "sessionsLoading": "Loading the sessions",
+      "noSessions": "This machine has recorded no session yet.",
+      "allSessions": "All sessions",
+      "session": "Session",
+      "repository": "Repository",
+      "lastActivity": "Last activity"
     },
     "actions": {
       "menu": "Actions for {name}",

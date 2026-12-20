@@ -7,15 +7,32 @@ import { MessagesSquare } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@oba/ui/sky/alert";
 import { Button } from "@oba/ui/sky/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@oba/ui/sky/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@oba/ui/sky/card";
 import { InfoTip } from "@oba/ui/sky/info-tip";
 import { PageHeading } from "@oba/ui/sky/page-heading";
-import { AccountLink, accountHref, RelativeTime, UserLink } from "@/components/common";
+import {
+  AccountLink,
+  accountHref,
+  RelativeTime,
+  RepositoryLink,
+  SessionLink,
+  UserLink,
+} from "@/components/common";
 import { organizationPlanText } from "@/features/accounts/components/account-text";
+import { useSessions } from "@/features/sessions/hooks/use-sessions";
+import type { SessionListResponse } from "@/features/sessions/schemas";
 import { ERROR_CODES, KayaApiError } from "@/lib/api/errors";
 import { describeError } from "@/lib/api/error-text";
 import { ageText, dateTimeText, exactDateTimeText } from "@/lib/format-time";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
@@ -111,6 +128,82 @@ function HealthAlert({
     );
   }
   return null;
+}
+
+/** How many of the machine's newest sessions the page lists before "All sessions". */
+const RECENT_SESSIONS = 5;
+
+/**
+ * The machine's newest sessions, so an admin sees what it did without leaving
+ * the page. Shown only when the viewer may read the owner's sessions.
+ */
+function RecentSessions({ machineId, now }: { machineId: string; now: number }) {
+  const t = useTranslations("machines.detail");
+  const tApi = useTranslations("apiErrors");
+  const sessions = useSessions({ machineId, page: 1, amount: RECENT_SESSIONS });
+  const rows = sessions.data?.data ?? null;
+  let body: ReactNode;
+  if (sessions.error !== null && rows === null) {
+    body = (
+      <LoadError
+        title={t("sessionsLoadFailed")}
+        message={describeError(tApi, sessions.error)}
+        onRetry={() => void sessions.refetch()}
+      />
+    );
+  } else if (rows === null) {
+    body = <TableLoading label={t("sessionsLoading")} />;
+  } else if (rows.length === 0) {
+    body = <p className="text-muted-foreground text-sm">{t("noSessions")}</p>;
+  } else {
+    body = (
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t("session")}</TableHead>
+            <TableHead>{t("repository")}</TableHead>
+            <TableHead>{t("lastActivity")}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((session: SessionListResponse) => (
+            <TableRow key={session.id}>
+              <TableCell className="max-w-72">
+                <SessionLink
+                  sessionId={session.sessionId}
+                  title={session.title}
+                  startedAt={session.startedAt}
+                  className="block truncate"
+                />
+              </TableCell>
+              <TableCell className="whitespace-nowrap">
+                <RepositoryLink repositoryId={session.repositoryId} name={session.repositoryName} />
+              </TableCell>
+              <TableCell className="whitespace-nowrap">
+                <RelativeTime value={session.lastEventAt ?? session.startedAt} now={now} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    );
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("recentSessions")}</CardTitle>
+        <CardAction>
+          <Link
+            href={`/?machineId=${encodeURIComponent(machineId)}`}
+            className="text-primary text-xs font-medium hover:underline"
+          >
+            {t("allSessions")}
+          </Link>
+        </CardAction>
+      </CardHeader>
+      <CardContent>{body}</CardContent>
+    </Card>
+  );
 }
 
 /**
@@ -301,6 +394,7 @@ export function MachineDetail({ machineId }: { machineId: string }) {
           </CardContent>
         </Card>
       </div>
+      {data.sessionCount !== null && <RecentSessions machineId={data.id} now={now} />}
     </div>
   );
 }
