@@ -422,7 +422,6 @@ class TicketServiceImplUnitAgentTest {
         User kept = user(UserKind.HUMAN);
         ticket.getAssignees().add(TicketAssignee.builder()
                 .ticket(ticket).user(kept).build());
-        when(userQueryService.getUserEntityById(kept.getId())).thenReturn(kept);
         when(userQueryService.getUserEntityById(agent.getId())).thenReturn(agent);
 
         ticketService.updateTicket(person, organizationId, boardId, ticket.getId(),

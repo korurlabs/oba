@@ -902,41 +902,6 @@ class TicketServiceImplUnitTest {
             // Assert
             assertThat(ticket.getType()).isEqualTo(TicketType.FEATURE);
         }
-
-        @Test
-        @SuppressWarnings("deprecation")
-        void updateTicket_typeTaskWithAssigneeIds_storesFeatureBeforeFirstSaveAndFlush() {
-            // Arrange
-            UUID ticketId = UUID.randomUUID();
-            Ticket ticket = Ticket.builder()
-                    .title("T").key("B-1").type(TicketType.BUG).status(TicketStatus.TODO)
-                    .board(board).createdBy(user).build();
-            ticket.setId(ticketId);
-            TicketUpdateRequest request = new TicketUpdateRequest(
-                    null, null, TicketType.TASK, null, null, null, null, null,
-                    null,
-                    null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, List.of(), null, null, null);
-            when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            doAnswer(invocation -> {
-                ((Ticket) invocation.getArgument(0)).setType(TicketType.TASK);
-                return null;
-            }).when(ticketMapper).updateEntity(any(Ticket.class), any(TicketUpdateRequest.class));
-            AtomicReference<TicketType> typeAtFlush = new AtomicReference<>();
-            when(ticketRepository.saveAndFlush(any(Ticket.class))).thenAnswer(invocation -> {
-                Ticket flushed = invocation.getArgument(0);
-                typeAtFlush.set(flushed.getType());
-                return flushed;
-            });
-            when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-            // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, request);
-
-            // Assert
-            verify(ticketRepository).saveAndFlush(any(Ticket.class));
-            assertThat(typeAtFlush.get()).isEqualTo(TicketType.FEATURE);
-        }
     }
 
     @Nested
@@ -2036,7 +2001,6 @@ class TicketServiceImplUnitTest {
             // Arrange
             UUID labelId = UUID.randomUUID();
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            when(ticketRepository.saveAndFlush(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
             when(labelValidator.ensureLabelInOrganization(organizationId, labelId))
                     .thenThrow(notFound(ExceptionDomainKazanError.NOT_LABEL_FOUND));
 
@@ -2051,7 +2015,6 @@ class TicketServiceImplUnitTest {
             // Arrange
             UUID assigneeId = UUID.randomUUID();
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            when(ticketRepository.saveAndFlush(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
             doThrow(notOrganizationMember()).when(boardValidator).ensureUserIsOrganizationMember(organizationId, assigneeId);
 
             // Act & Assert
@@ -2065,7 +2028,6 @@ class TicketServiceImplUnitTest {
             // Arrange
             UUID reviewerId = UUID.randomUUID();
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            when(ticketRepository.saveAndFlush(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
             doThrow(notOrganizationMember()).when(boardValidator).ensureUserIsOrganizationMember(organizationId, reviewerId);
 
             // Act & Assert
@@ -2084,10 +2046,7 @@ class TicketServiceImplUnitTest {
             ticket.getAssignees().add(TicketAssignee.builder().ticket(ticket).user(departedAssignee).build());
             ticket.getReviewers().add(TicketReviewer.builder().ticket(ticket).user(departedReviewer).build());
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            when(ticketRepository.saveAndFlush(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
             when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
-            when(userQueryService.getUserEntityById(departedAssignee.getId())).thenReturn(departedAssignee);
-            when(userQueryService.getUserEntityById(departedReviewer.getId())).thenReturn(departedReviewer);
 
             // Act
             ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, updateRequest(
@@ -2142,7 +2101,6 @@ class TicketServiceImplUnitTest {
             addedReviewer.setId(UUID.randomUUID());
             ticket.getAssignees().add(TicketAssignee.builder().ticket(ticket).user(keptAssignee).build());
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            when(ticketRepository.saveAndFlush(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
             // The assignee check runs first with other arguments, so this stubbing is lenient.
             lenient().doThrow(withoutKazan()).when(appAccessValidator)
                     .ensureUsersHaveAppAccess(organizationId, App.KAZAN, List.of(addedReviewer.getId()));
