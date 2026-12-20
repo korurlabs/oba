@@ -241,6 +241,7 @@ describe("ticket request schemas", () => {
     assigneeIds: [],
     reviewerIds: [],
     labelIds: [],
+    expiration: null,
     version: 0,
   };
 

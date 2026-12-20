@@ -186,6 +186,9 @@
       },
       "incident": {
         "create": "Incident aanmaken"
+      },
+      "expiration": {
+        "create": "Vervaldatum aanmaken"
       }
     },
     "noTickets": "Geen tickets",
@@ -248,7 +251,8 @@
       "INCIDENT": "Incident",
       "PROBLEM": "Probleem",
       "REFACTOR": "Refactor",
-      "DRILL": "Oefening"
+      "DRILL": "Oefening",
+      "EXPIRATION": "Vervaldatum"
     },
     "priority": {
       "LOWEST": "Laagste",
@@ -447,6 +451,36 @@
       "subTicketsMoveDesc": "Ze blijven subtickets van dit ticket en krijgen nieuwe {prefix}-sleutels, samen met hun eigen subtickets.",
       "subTicketsDetach": "Op {board} laten zonder bovenliggend ticket",
       "subTicketsDetachDesc": "Ze worden losse tickets op het huidige bord en houden hun sleutels, sprint en eigen subtickets. Een ticket in de backlog wordt To Do."
+    },
+    "expiration": {
+      "section": "Vervaldatum",
+      "type": "Soort",
+      "typePlaceholder": "Kies wat er verloopt",
+      "expiresOn": "Verloopt op",
+      "expiresOnPlaceholder": "Kies de vervaldatum",
+      "firstReminder": "Eerste herinnering (dagen vooraf)",
+      "firstReminderHint": "De toegewezenen en reviewers krijgen de eerste e-mail zoveel dagen voor de vervaldatum, daarna 30, 7 en 1 dag ervoor, en nog een keer zodra het verlopen is.",
+      "renewal": "Verlengen elke (maanden)",
+      "renewalPlaceholder": "Eenmalig",
+      "renewalHint": "Als deze verlenging klaar is, opent het volgende vervaldatumticket met een vervaldatum zoveel maanden later. Laat het leeg voor een eenmalige vervaldatum.",
+      "asset": "Asset",
+      "assetPlaceholder": "Geen asset",
+      "deletedAsset": "Verwijderd asset",
+      "typeRequired": "Kies een soort.",
+      "expiresOnRequired": "Kies de vervaldatum.",
+      "firstReminderRange": "Vul een heel aantal dagen in, van 1 tot 365.",
+      "renewalRange": "Vul een heel aantal maanden in, van 1 tot 120.",
+      "assetNotFound": "Dit asset is niet langer actief. Kies een ander asset.",
+      "types": {
+        "CERTIFICATE": "Certificaat",
+        "DOMAIN": "Domein",
+        "CREDENTIAL": "Inloggegeven",
+        "SUBSCRIPTION": "Abonnement",
+        "LICENSE": "Licentie",
+        "CONTRACT": "Contract",
+        "WARRANTY": "Garantie",
+        "OTHER": "Overig"
+      }
     },
     "drill": {
       "section": "Oefening",
@@ -995,6 +1029,8 @@
         "createdImagesAndAttachmentsFailed": "Ticket aangemaakt, maar de geplakte afbeeldingen en de bijlagen konden niet worden geüpload",
         "updated": "Ticket succesvol bijgewerkt",
         "drillUpdated": "Oefening opgeslagen",
+        "expirationCreated": "Vervaldatum aangemaakt",
+        "expirationUpdated": "Vervaldatum opgeslagen",
         "incidentUpdated": "Incident opgeslagen",
         "deleted": "Ticket succesvol verwijderd",
         "moved": "Ticket succesvol verplaatst",
@@ -1017,6 +1053,9 @@
         "vulnerabilityNotFound": "De kwetsbaarheid hoort niet bij deze organisatie. Mogelijk is ze verwijderd; kies een andere kwetsbaarheid.",
         "playbookNotFound": "Het playbook is geen actief playbook van deze organisatie. Mogelijk is het verwijderd; kies een ander playbook.",
         "playbookNotAllowed": "Alleen een incidentticket noemt op deze manier een playbook. Wijzig het type in Incident, of verwijder het playbook.",
+        "expirationRequired": "Een vervaldatumticket heeft een soort, een vervaldatum en een eerste herinnering nodig.",
+        "expirationNotAllowed": "Alleen een vervaldatumticket heeft vervaldatumgegevens, en een ticket kan niet naar of van een vervaldatum veranderen.",
+        "expirationAssetNotFound": "Het asset is geen actief asset van deze organisatie. Mogelijk is het verwijderd; kies een ander asset.",
         "movedToBoard": "Ticket verplaatst naar {key}"
       }
     },

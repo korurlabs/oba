@@ -31,6 +31,11 @@ import {
   ticketDrillFormValues,
   ticketDrillRequestFields,
 } from "../lib/ticket-drill-form";
+import {
+  EMPTY_TICKET_EXPIRATION_FORM_VALUES,
+  ticketExpirationFormValues,
+  ticketExpirationRequestFields,
+} from "../lib/ticket-expiration-form";
 import { TICKET_KIND_TYPE, ticketKindOf, type TicketKind } from "../lib/ticket-kind";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -64,6 +69,7 @@ import {
   isControlRejected,
   isMissionRankRejected,
   isPlaybookRejected,
+  isExpirationAssetRejected,
   isVulnerabilityRejected,
 } from "../lib/ticket-errors";
 import { controlIdForCreate, controlLinkUpdate } from "../lib/control-link";
@@ -171,6 +177,7 @@ export function ticketEditFormValues(ticket: TicketDetailResponse): TicketFormVa
     parentId: ticket.parentTicketId ?? "none",
     sprintId: toPlacementValue(ticket),
     ...ticketDrillFormValues(ticket),
+    ...ticketExpirationFormValues(ticket),
   };
 }
 
@@ -869,6 +876,7 @@ export function useTicketForm({
       // which carries a `t_sprint`). The user can change it before saving.
       sprintId: sprintId ?? TICKET_BACKLOG_SPRINT_VALUE,
       ...EMPTY_TICKET_DRILL_FORM_VALUES,
+      ...EMPTY_TICKET_EXPIRATION_FORM_VALUES,
     };
   }, [ticket, mode, kind, initialStatus, activeParentId, sprintId]);
 
@@ -1453,6 +1461,7 @@ export function useTicketForm({
             vulnerabilityId: vulnerabilityIdForCreate(data.vulnerabilityId),
             ...playbookIdForCreate(data.type, data.playbookId),
             ...ticketDrillRequestFields(data),
+            ...ticketExpirationRequestFields(data),
           },
           batched: true,
         });
@@ -1565,7 +1574,9 @@ export function useTicketForm({
               ? t("kazan.tickets.messages.drillCreated")
               : kind === "incident"
                 ? t("kazan.tickets.messages.incidentCreated")
-                : t("kazan.tickets.messages.created")
+                : kind === "expiration"
+                  ? t("kazan.tickets.messages.expirationCreated")
+                  : t("kazan.tickets.messages.created")
           );
         } else {
           const title =
@@ -1856,6 +1867,7 @@ export function useTicketForm({
             ...vulnerabilityLink,
             ...playbookLink,
             ...ticketDrillRequestFields(data, ticket?.drill),
+            ...ticketExpirationRequestFields(data),
           }),
           batched: true,
         });
@@ -1948,7 +1960,9 @@ export function useTicketForm({
                 ? t("kazan.tickets.messages.drillUpdated")
                 : kind === "incident"
                   ? t("kazan.tickets.messages.incidentUpdated")
-                  : t("kazan.tickets.messages.updated")
+                  : kind === "expiration"
+                    ? t("kazan.tickets.messages.expirationUpdated")
+                    : t("kazan.tickets.messages.updated")
             );
           } else if (milestoneClearedKeys.length > 0) {
             toast.warning(t("kazan.tickets.messages.movedToBoard", { key: movedKey }), {
@@ -1992,6 +2006,9 @@ export function useTicketForm({
       }
       if (isVulnerabilityRejected(error)) {
         form.setError("vulnerabilityId", { message: "ticket.fields.vulnerabilityNotFound" });
+      }
+      if (isExpirationAssetRejected(error)) {
+        form.setError("expirationAssetId", { message: "ticket.expiration.assetNotFound" });
       }
       if (isPlaybookRejected(error)) {
         form.setError(form.getValues("type") === TicketType.DRILL ? "drillPlaybookId" : "playbookId", {
