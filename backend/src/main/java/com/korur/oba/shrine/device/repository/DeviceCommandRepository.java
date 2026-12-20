@@ -5,11 +5,15 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -82,4 +86,89 @@ public interface DeviceCommandRepository
      */
     boolean existsByEnrollmentIdAndRequestTypeAndStatusIn(UUID enrollmentId, DeviceCommandRequestType requestType,
             Collection<DeviceCommandStatus> statuses);
+
+    /**
+     * Purpose:
+     * Cancels every command of an enrollment that is still open.
+     *
+     * Bigger picture:
+     * Runs when the enrollment ends, by enrollment and never by device, so the commands of an
+     * enrollment that replaces it stay queued. A cancelled command is never sent or acknowledged.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param enrollmentId the enrollment that ended
+     * @param openStatuses the statuses of a command that is still open: QUEUED, SENT and NOT_NOW
+     * @param canceled     the CANCELED status
+     * @param now          the time of the change
+     * @return the number of commands cancelled
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE DeviceCommand c SET c.status = :canceled, c.completedAt = :now, c.updatedAt = :now"
+            + " WHERE c.enrollmentId = :enrollmentId AND c.status IN :openStatuses")
+    int cancelOpenCommands(@Param("enrollmentId") UUID enrollmentId,
+            @Param("openStatuses") Collection<DeviceCommandStatus> openStatuses,
+            @Param("canceled") DeviceCommandStatus canceled, @Param("now") Instant now);
+
+    /**
+     * Purpose:
+     * Moves the open commands of the given types from one enrollment of a device to the next.
+     *
+     * Bigger picture:
+     * When a Mac enrolls again, a lock or an erase still open for its old enrollment must reach the
+     * Mac under its new identity, with its deadline kept, so a stolen Mac that is restored and enrolled
+     * again is still locked or wiped. The enrollments belong to the same device and organization, which
+     * the command's three-column foreign key enforces.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param fromEnrollmentId the enrollment that ended
+     * @param toEnrollmentId   the enrollment that became ACTIVE
+     * @param openStatuses     the statuses of a command that is still open
+     * @param requestTypes     the kinds of command that move
+     * @param now              the time of the change
+     * @return the number of commands moved
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE DeviceCommand c SET c.enrollmentId = :toEnrollmentId, c.updatedAt = :now"
+            + " WHERE c.enrollmentId = :fromEnrollmentId AND c.status IN :openStatuses"
+            + " AND c.requestType IN :requestTypes")
+    int moveOpenCommands(@Param("fromEnrollmentId") UUID fromEnrollmentId,
+            @Param("toEnrollmentId") UUID toEnrollmentId,
+            @Param("openStatuses") Collection<DeviceCommandStatus> openStatuses,
+            @Param("requestTypes") Collection<DeviceCommandRequestType> requestTypes, @Param("now") Instant now);
+
+    /**
+     * Purpose:
+     * Moves every open command of a renewed enrollment, and every expired one that was sent, to the
+     * enrollment that renews it.
+     *
+     * Bigger picture:
+     * After a renewal the old certificate can never report again, so the Mac answers every command
+     * under its new identity. An expired command that was sent moves too, because a late
+     * acknowledgement of it must still count.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param fromEnrollmentId the renewed enrollment
+     * @param toEnrollmentId   the renewal that became ACTIVE
+     * @param openStatuses     the statuses of a command that is still open
+     * @param expired          the EXPIRED status
+     * @param now              the time of the change
+     * @return the number of commands moved
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE DeviceCommand c SET c.enrollmentId = :toEnrollmentId, c.updatedAt = :now"
+            + " WHERE c.enrollmentId = :fromEnrollmentId"
+            + " AND (c.status IN :openStatuses OR (c.status = :expired AND c.sentAt IS NOT NULL))")
+    int moveRenewedCommands(@Param("fromEnrollmentId") UUID fromEnrollmentId,
+            @Param("toEnrollmentId") UUID toEnrollmentId,
+            @Param("openStatuses") Collection<DeviceCommandStatus> openStatuses,
+            @Param("expired") DeviceCommandStatus expired, @Param("now") Instant now);
 }
