@@ -193,6 +193,11 @@ public class TicketController {
 
     /**
      * Replaces a ticket with the full ticket the request sends, based on the version the client read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
     @PutMapping("/{ticketId}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)

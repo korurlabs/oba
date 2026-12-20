@@ -252,6 +252,11 @@ public interface TicketMapper {
      * resolved in the service layer, which also applies the status, since a status change carries its own rules.
      * The version is checked against the stored one and bumped by Hibernate, never copied. The root cause analysis
      * and lessons learned update the incident details and leave the incident key as it is.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "key", ignore = true)

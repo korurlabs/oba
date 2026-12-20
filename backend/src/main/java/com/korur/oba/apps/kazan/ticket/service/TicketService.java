@@ -44,6 +44,10 @@ public interface TicketService {
      * people are checked only when they change, since every save sends the unchanged ones back. An agent may not
      * set DONE or change the title or description; the same title and description sent back unchanged pass.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAZ_STA_043 when the ticket changed
      *         since the client read it
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when an agent

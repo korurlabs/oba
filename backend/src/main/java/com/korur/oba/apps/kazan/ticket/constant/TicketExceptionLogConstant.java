@@ -119,6 +119,11 @@ public final class TicketExceptionLogConstant {
 
     /**
      * Log message for a full update based on another version than the stored one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
     public static final String TICKET_VERSION_OUTDATED =
             "Ticket {} changed meanwhile: sent version={}, stored version={}";

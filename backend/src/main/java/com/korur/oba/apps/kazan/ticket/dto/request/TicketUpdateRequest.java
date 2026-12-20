@@ -29,6 +29,11 @@ import com.korur.oba.dojo.constant.CommonConstant;
  * so a client sends back the values it read for the fields it does not change. The version is the one the client
  * read; a ticket changed since is refused, so two writers never overwrite each other silently. The sprint and
  * backlog change only through the move endpoint, and a status alone through the status endpoint.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
  */
 @Schema(description = "Ticket update request; the full ticket, null clears an optional field")
 public record TicketUpdateRequest(

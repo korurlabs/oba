@@ -1043,6 +1043,11 @@ public class TicketServiceImpl implements TicketService {
     /**
      * Sets the project an update sends, or none for null. Only a project that changes is checked to be one of
      * the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
     private void applyProject(UUID organizationId, Ticket ticket, UUID projectId) {
         UUID storedProjectId = null;
@@ -1064,6 +1069,11 @@ public class TicketServiceImpl implements TicketService {
      * Sets the milestone an update sends, or none for null. Only a milestone that changes is checked: one on a
      * board the user is not a member of is reported as not found, so its existence does not leak, and it must
      * live on a board related to the ticket's board.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
     private void applyMilestone(User user, UUID organizationId, Ticket ticket, UUID milestoneId) {
         UUID storedMilestoneId = null;
@@ -1087,6 +1097,11 @@ public class TicketServiceImpl implements TicketService {
     /**
      * Sets the parent an update sends, or makes the ticket a top-level ticket for null. Only a parent that
      * changes is looked up, and it must be a ticket of the same board.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
     private void applyParent(UUID boardId, Ticket ticket, UUID parentTicketId) {
         UUID storedParentTicketId = null;
@@ -1147,6 +1162,11 @@ public class TicketServiceImpl implements TicketService {
      * Sets the playbook a full update names on an INCIDENT ticket, or none for null. Another ticket holds no
      * playbook and is left alone. Only a playbook that changes is checked to be a live playbook of the
      * organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
     private void applyIncidentPlaybook(UUID organizationId, Ticket ticket, UUID playbookId) {
         // Another type is worked by no playbook; a drill names its own in its drill details.
@@ -1184,6 +1204,11 @@ public class TicketServiceImpl implements TicketService {
     /**
      * Tells whether a full update sets a text field to another value; null clears it, and the same text sent
      * back changes nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
     private static boolean changesText(String requested, String current) {
         return !Objects.equals(requested, current);
@@ -1398,6 +1423,11 @@ public class TicketServiceImpl implements TicketService {
     /**
      * Sets the control link a full update sends, or none for null. Only a control that changes is checked to be
      * a control of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
     private void applyControlLink(UUID organizationId, Ticket ticket, UUID controlId) {
         // The stored control stays as it is.
@@ -1413,6 +1443,11 @@ public class TicketServiceImpl implements TicketService {
     /**
      * Sets the vulnerability link a full update sends, or none for null. Only a vulnerability that changes is
      * checked to be a live vulnerability of the organization. Several tickets may fix the same vulnerability.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
      */
     private void applyVulnerabilityLink(UUID organizationId, Ticket ticket, UUID vulnerabilityId) {
         // The stored vulnerability stays as it is.
