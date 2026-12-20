@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.session.service.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +34,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.apps.kaya.account.entity.Account;
 import com.korur.oba.apps.kaya.account.service.AccountQueryService;
@@ -41,7 +41,6 @@ import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.machine.service.MachineQueryService;
-import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
 import com.korur.oba.apps.kaya.session.constant.service.SessionServiceLogConstant;
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
@@ -66,8 +65,6 @@ import com.korur.oba.apps.kaya.session.repository.SessionSkillUseRepository;
 import com.korur.oba.apps.kaya.session.repository.SessionSubagentRepository;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.apps.kaya.session.specification.SessionSpecification;
-import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
-import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 
 @Service
 @RequiredArgsConstructor
@@ -82,11 +79,9 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     private final SessionSubagentRepository sessionSubagentRepository;
     private final SessionSkillUseRepository sessionSkillUseRepository;
     private final SessionHandoffSnapshotRepository sessionHandoffSnapshotRepository;
-    private final RepositoryQueryService repositoryQueryService;
     private final KayaUserQueryService kayaUserQueryService;
     private final AccountQueryService accountQueryService;
     private final MachineQueryService machineQueryService;
-    private final ReleaseQueryService releaseQueryService;
     private final OrganizationAccessQueryService organizationAccessQueryService;
     private final UserAccessHelper userAccessHelper;
     private final SessionMapper sessionMapper;
@@ -119,33 +114,19 @@ public class SessionQueryServiceImpl implements SessionQueryService {
                 SessionSpecification.readableBy(organizationId, reader).and(SessionSpecification.filterBy(filteredAccount, request)),
                 pageable);
 
-        // The names and links of the whole page come in a few queries instead of a few per session.
+        // The machine names and the account each session ran under, read once for the page; the mapper cannot
+        // read them itself, since their query services depend on the session count query, which uses the mapper.
         List<Session> content = sessions.getContent();
-        Map<UUID, String> repositoryNames = repositoryNames(organizationId);
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIdsOf(content));
-        Map<UUID, String> machineNames = machineQueryService.getMachineNames(organizationId,
-                content.stream().map(Session::getMachineId).collect(Collectors.toSet()));
-        Map<UUID, List<SessionLink>> linksBySession = content.isEmpty()
-                ? Map.of()
-                : sessionLinkRepository.findBySession_IdInOrderByKindAscReferenceAsc(content.stream().map(Session::getId).toList())
-                        .stream().collect(Collectors.groupingBy(link -> link.getSession().getId()));
-        // Whether each named user is a person or an agent, read once for the page.
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userNames.keySet());
-        // The account each session ran under, read in one query for the page.
+        Map<UUID, String> machineNames = machineQueryService.getMachineNames(organizationId, selectMachines(content));
         Map<UUID, UUID> accountOfEachSession = findAccountEachSessionRanUnder(organizationId, content);
-        // The sessions of the page that wait for their user's next prompt, decided in one query.
+        // The links of the page and the sessions that wait for their user's next prompt, from the session tables.
+        List<SessionLink> links = findLinksOfSessions(content);
         Set<String> waitingSessions = findWaitingSessionIds(organizationId, selectClaudeSessions(content));
 
-        return sessions.map(session -> sessionMapper.toListResponse(session,
-                repositoryNames.get(session.getRepositoryId()),
-                userNames.get(session.getUserId()),
-                machineNames.get(session.getMachineId()),
-                session.getIdentityConflictUserId() == null ? null : userNames.get(session.getIdentityConflictUserId()),
-                linksBySession.getOrDefault(session.getId(), List.of()),
-                selectKind(session.getUserId(), userKinds),
-                selectKind(session.getIdentityConflictUserId(), userKinds),
-                accountOfEachSession.get(session.getId()),
-                waitingSessions.contains(session.getSessionId())));
+        // The mapper reads the repositories and users of the page once and builds one tile per session.
+        List<SessionListResponse> rows = sessionMapper.toListResponses(content, machineNames, accountOfEachSession,
+                links, waitingSessions);
+        return new PageImpl<>(rows, sessions.getPageable(), sessions.getTotalElements());
     }
 
     @Override
@@ -186,27 +167,17 @@ public class SessionQueryServiceImpl implements SessionQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.READING_SESSION, sessionId, organizationId);
         Session session = getReadableEntityBySessionId(user, organizationId, sessionId);
 
-        Set<UUID> userIds = userIdsOf(List.of(session));
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
-        String machineName = machineQueryService.getMachineNames(organizationId, List.of(session.getMachineId())).get(session.getMachineId());
         UUID sessionRowId = session.getId();
-        // Whether the session's users are people or agents, and the account it ran under.
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userNames.keySet());
+        // The machine name and the account the session ran under; the mapper reads the repository, users and
+        // release.
+        String machineName = machineQueryService.getMachineNames(organizationId, List.of(session.getMachineId()))
+                .get(session.getMachineId());
         Map<UUID, UUID> accountOfEachSession = findAccountEachSessionRanUnder(organizationId, List.of(session));
-        return sessionMapper.toDetailResponse(session,
-                repositoryNames(organizationId).get(session.getRepositoryId()),
-                userNames.get(session.getUserId()),
-                machineName,
-                session.getIdentityConflictUserId() == null ? null : userNames.get(session.getIdentityConflictUserId()),
+        return sessionMapper.toDetailResponse(session, machineName, accountOfEachSession.get(sessionRowId),
                 sessionLinkRepository.findBySession_IdOrderByKindAscReferenceAsc(sessionRowId),
                 sessionSubagentRepository.findBySession_IdOrderByStartedAtAscAgentIdAsc(sessionRowId),
                 sessionSkillUseRepository.findBySession_IdOrderByFirstUsedAtAscSkillAsc(sessionRowId),
-                sessionHandoffSnapshotRepository.findBySession_IdOrderByPathAsc(sessionRowId),
-                session.getReleaseId() == null ? null
-                        : releaseQueryService.getEntityById(organizationId, session.getReleaseId()).getNumber(),
-                selectKind(session.getUserId(), userKinds),
-                selectKind(session.getIdentityConflictUserId(), userKinds),
-                accountOfEachSession.get(session.getId()));
+                sessionHandoffSnapshotRepository.findBySession_IdOrderByPathAsc(sessionRowId));
     }
 
     @Override
@@ -347,15 +318,6 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     }
 
     /**
-     * The organization's repositories by id; an organization has a handful, so one list read is
-     * cheaper than resolving each session's repository.
-     */
-    private Map<UUID, String> repositoryNames(UUID organizationId) {
-        return repositoryQueryService.getRepositories(organizationId).stream()
-                .collect(Collectors.toMap(RepositoryResponse::id, RepositoryResponse::name, (first, second) -> first));
-    }
-
-    /**
      * The account the list is filtered by, looked up through {@link AccountQueryService#findEntityById}; null
      * without an account filter, and null for an account the organization does not have.
      */
@@ -405,26 +367,27 @@ public class SessionQueryServiceImpl implements SessionQueryService {
         return claudeSessionIds;
     }
 
-    /** The kind of a user the session names; null when it names no such user or the user is no longer known. */
-    private static UserKind selectKind(UUID userId, Map<UUID, UserKind> userKinds) {
-        // A session without such a user, such as one without an identity conflict, names no kind.
-        if (userId == null) {
-            return null;
+    /** The machines the page's sessions ran on, for the one query that reads their names. */
+    private static Set<UUID> selectMachines(List<Session> sessions) {
+        Set<UUID> machineIds = new HashSet<>();
+        // Every session names its machine; sessions of the same machine name it once.
+        for (Session session : sessions) {
+            machineIds.add(session.getMachineId());
         }
-        return userKinds.get(userId);
+        return machineIds;
     }
 
-    /**
-     * The users the sessions name: their own and the holders of a conflicting identity.
-     */
-    private static Set<UUID> userIdsOf(List<Session> sessions) {
-        Set<UUID> ids = new HashSet<>();
-        for (Session session : sessions) {
-            ids.add(session.getUserId());
-            if (session.getIdentityConflictUserId() != null) {
-                ids.add(session.getIdentityConflictUserId());
-            }
+    /** The pull request and ticket links of the page's sessions, read in one query, by kind and reference. */
+    private List<SessionLink> findLinksOfSessions(List<Session> sessions) {
+        // Without sessions there is nothing to read, so no query runs.
+        if (sessions.isEmpty()) {
+            return List.of();
         }
-        return ids;
+        List<UUID> sessionRowIds = new ArrayList<>();
+        // Every session of the page is asked about in the one query.
+        for (Session session : sessions) {
+            sessionRowIds.add(session.getId());
+        }
+        return sessionLinkRepository.findBySession_IdInOrderByKindAscReferenceAsc(sessionRowIds);
     }
 }

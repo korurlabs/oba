@@ -4,24 +4,35 @@ package com.korur.oba.apps.kaya.machine.mapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.account.entity.Account;
 import com.korur.oba.apps.kaya.account.enums.AccountProvider;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.machine.dto.projection.MachineAccountSummaryProjection;
 import com.korur.oba.apps.kaya.machine.dto.projection.MachineUserSummaryProjection;
@@ -38,6 +49,8 @@ import com.korur.oba.apps.kaya.machine.entity.MachineUsageSnapshot;
 import com.korur.oba.apps.kaya.machine.enums.MachineStatus;
 import com.korur.oba.apps.kaya.machine.enums.MachineUsageState;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
+import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
+import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
@@ -49,23 +62,31 @@ import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
- * Every field a machine response carries is copied from the machine or from the values the caller
- * resolved for the list. A machine names the kind of its user, so a member who cannot read the agent
- * list still sees that a machine belongs to an agent and under which name.
+ * Every field a machine response carries is copied from the machine, from the live token and membership the
+ * mapper looks up once per list, or from the usage and session counts the caller passes in. A machine names
+ * the kind of its user, so a member who cannot read the agent list still sees that a machine belongs to an
+ * agent and under which name.
  */
+@ExtendWith(MockitoExtension.class)
 class MachineMapperUnitTest {
 
     private static final Instant CREATED_AT = Instant.parse("2026-12-01T08:00:00Z");
     private static final Instant UPDATED_AT = Instant.parse("2026-12-01T09:30:00Z");
 
-    private final MachineMapper machineMapper = new MachineMapper();
+    @Mock
+    private ApiTokenQueryService apiTokenQueryService;
+    @Mock
+    private KayaUserQueryService kayaUserQueryService;
+
+    @InjectMocks
+    private MachineMapper machineMapper;
 
     @Nested
-    @DisplayName("Showing a machine in the machine list and on its page")
-    class ToResponse {
+    @DisplayName("Showing the machines of a list")
+    class ToResponses {
 
         @Test
-        @DisplayName("Every field comes from the machine, its account and user, or the values the caller resolved")
+        @DisplayName("Every field comes from the machine, its account and user, the lookups or the caller's values")
         void machineWithEveryField_carriesEveryField() {
             // Arrange: a person's machine with an account, a live token, usage and a session count.
             Machine machine = aMachine(aPerson(), "ada-macbook");
@@ -74,14 +95,21 @@ class MachineMapperUnitTest {
             machine.setClaudeCodeVersion("2.1.0");
             machine.setStatus(MachineStatus.ACTIVE);
             machine.setLastSeenAt(Instant.parse("2026-12-01T09:00:00Z"));
-            ApiToken token = aToken();
+            ApiToken token = aToken(machine);
             MachineUsageResponse usage = MachineUsageResponse.builder().state(MachineUsageState.NO_SNAPSHOT).build();
+            when(apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(machine.getId())))
+                    .thenReturn(List.of(token));
+            when(kayaUserQueryService.getMemberStatuses(machine.getOrganizationId(),
+                    Set.of(machine.getUser().getId())))
+                    .thenReturn(Map.of(machine.getUser().getId(), OrganizationMemberStatus.ACTIVE));
 
             // Act
-            MachineResponse response = machineMapper.toResponse(machine, token, usage, 4L,
-                    OrganizationMemberStatus.ACTIVE);
+            List<MachineResponse> responses = machineMapper.toResponses(List.of(machine),
+                    Map.of(machine.getId(), usage), Map.of(machine.getId(), 4L));
 
             // Assert: the machine and its user.
+            assertEquals(1, responses.size());
+            MachineResponse response = responses.getFirst();
             assertEquals(machine.getId(), response.id());
             assertEquals(machine.getUser().getId(), response.userId());
             assertEquals("Ada Lovelace", response.userDisplayName());
@@ -107,9 +135,83 @@ class MachineMapperUnitTest {
             assertEquals(CREATED_AT, response.token().createdAt());
             assertEquals(Instant.parse("2026-12-01T08:40:00Z"), response.token().lastUsedAt());
             assertEquals(Instant.parse("2027-12-01T08:00:00Z"), response.token().expiresAt());
-            // Assert: the values the caller resolved.
+            // Assert: the caller's values and the membership looked up.
             assertSame(usage, response.usage());
             assertEquals(4L, response.sessionCount());
+            assertEquals(OrganizationMemberStatus.ACTIVE, response.memberStatus());
+        }
+
+        @Test
+        @DisplayName("A list of three machines reads the tokens once and the memberships once")
+        void threeMachines_readTokensAndMembershipsOnce() {
+            // Arrange: two machines of one person and one of another, in one organization.
+            UUID organizationId = UUID.randomUUID();
+            User ada = aPerson();
+            User bo = aPerson();
+            Machine first = aMachine(ada, "ada-macbook", organizationId);
+            Machine second = aMachine(ada, "ada-imac", organizationId);
+            Machine third = aMachine(bo, "bo-laptop", organizationId);
+            ApiToken token = aToken(second);
+            when(apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE,
+                    List.of(first.getId(), second.getId(), third.getId()))).thenReturn(List.of(token));
+            when(kayaUserQueryService.getMemberStatuses(organizationId, Set.of(ada.getId(), bo.getId())))
+                    .thenReturn(Map.of(ada.getId(), OrganizationMemberStatus.ACTIVE));
+
+            // Act
+            List<MachineResponse> responses = machineMapper.toResponses(List.of(first, second, third), Map.of(),
+                    Map.of());
+
+            // Assert: one lookup per kind, and each value lands on its own machine, in the list's order.
+            verify(apiTokenQueryService, times(1)).findLive(any(), any());
+            verify(kayaUserQueryService, times(1)).getMemberStatuses(any(), any());
+            assertEquals(List.of(first.getId(), second.getId(), third.getId()),
+                    List.of(responses.get(0).id(), responses.get(1).id(), responses.get(2).id()));
+            assertNull(responses.get(0).token());
+            assertEquals(token.getId(), responses.get(1).token().id());
+            assertEquals(OrganizationMemberStatus.ACTIVE, responses.get(1).memberStatus());
+            assertNull(responses.get(2).memberStatus());
+        }
+
+        @Test
+        @DisplayName("An empty list asks nothing about tokens")
+        void emptyList_readsNoTokens() {
+            // Arrange
+            when(kayaUserQueryService.getMemberStatuses(null, Set.of())).thenReturn(Map.of());
+
+            // Act
+            List<MachineResponse> responses = machineMapper.toResponses(List.of(), Map.of(), Map.of());
+
+            // Assert
+            assertTrue(responses.isEmpty());
+            verifyNoInteractions(apiTokenQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Showing a machine on its page")
+    class ToResponse {
+
+        @Test
+        @DisplayName("The live token and membership are looked up; usage and session count come from the caller")
+        void machineWithToken_carriesTokenMembershipAndCallerValues() {
+            // Arrange
+            Machine machine = aMachine(aPerson(), "ada-macbook");
+            ApiToken token = aToken(machine);
+            MachineUsageResponse usage = MachineUsageResponse.builder().state(MachineUsageState.NO_SNAPSHOT).build();
+            when(apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(machine.getId())))
+                    .thenReturn(List.of(token));
+            when(kayaUserQueryService.getMemberStatuses(machine.getOrganizationId(),
+                    List.of(machine.getUser().getId())))
+                    .thenReturn(Map.of(machine.getUser().getId(), OrganizationMemberStatus.ACTIVE));
+
+            // Act
+            MachineResponse response = machineMapper.toResponse(machine, usage, 2L);
+
+            // Assert
+            assertEquals(machine.getId(), response.id());
+            assertEquals(token.getId(), response.token().id());
+            assertSame(usage, response.usage());
+            assertEquals(2L, response.sessionCount());
             assertEquals(OrganizationMemberStatus.ACTIVE, response.memberStatus());
         }
 
@@ -118,10 +220,10 @@ class MachineMapperUnitTest {
         void machineWithoutAccountOrToken_showsNeither() {
             // Arrange
             Machine machine = aMachine(aPerson(), "ada-macbook");
+            whenNoTokenAndStatus(machine, OrganizationMemberStatus.ACTIVE);
 
             // Act
-            MachineResponse response = machineMapper.toResponse(machine, null, null, null,
-                    OrganizationMemberStatus.ACTIVE);
+            MachineResponse response = machineMapper.toResponse(machine, null, null);
 
             // Assert
             assertNull(response.account());
@@ -146,10 +248,10 @@ class MachineMapperUnitTest {
                     .build();
             agent.setId(UUID.randomUUID());
             Machine machine = aMachine(agent, "cloud");
+            whenNoTokenAndStatus(machine, OrganizationMemberStatus.ACTIVE);
 
             // Act
-            MachineResponse response = machineMapper.toResponse(machine, null, null, null,
-                    OrganizationMemberStatus.ACTIVE);
+            MachineResponse response = machineMapper.toResponse(machine, null, null);
 
             // Assert
             assertEquals(agent.getId(), response.userId());
@@ -164,10 +266,10 @@ class MachineMapperUnitTest {
             User person = User.builder().email("bo@example.com").status(UserStatus.ACTIVE).build();
             person.setId(UUID.randomUUID());
             Machine machine = aMachine(person, "bo-laptop");
+            whenNoTokenAndStatus(machine, OrganizationMemberStatus.DISABLED);
 
             // Act
-            MachineResponse response = machineMapper.toResponse(machine, null, null, null,
-                    OrganizationMemberStatus.DISABLED);
+            MachineResponse response = machineMapper.toResponse(machine, null, null);
 
             // Assert
             assertEquals(OrganizationMemberStatus.DISABLED, response.memberStatus());
@@ -180,12 +282,24 @@ class MachineMapperUnitTest {
             User person = User.builder().email("cy@example.com").build();
             person.setId(UUID.randomUUID());
             Machine machine = aMachine(person, "cy-laptop");
+            when(apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(machine.getId())))
+                    .thenReturn(List.of());
+            when(kayaUserQueryService.getMemberStatuses(machine.getOrganizationId(), List.of(person.getId())))
+                    .thenReturn(Map.of());
 
             // Act
-            MachineResponse response = machineMapper.toResponse(machine, null, null, null, null);
+            MachineResponse response = machineMapper.toResponse(machine, null, null);
 
             // Assert
             assertNull(response.memberStatus());
+        }
+
+        private void whenNoTokenAndStatus(Machine machine, OrganizationMemberStatus status) {
+            when(apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(machine.getId())))
+                    .thenReturn(List.of());
+            when(kayaUserQueryService.getMemberStatuses(machine.getOrganizationId(),
+                    List.of(machine.getUser().getId())))
+                    .thenReturn(Map.of(machine.getUser().getId(), status));
         }
     }
 
@@ -395,8 +509,12 @@ class MachineMapperUnitTest {
     }
 
     private static Machine aMachine(User owner, String machineName) {
+        return aMachine(owner, machineName, UUID.randomUUID());
+    }
+
+    private static Machine aMachine(User owner, String machineName, UUID organizationId) {
         Machine machine = Machine.builder()
-                .organizationId(UUID.randomUUID())
+                .organizationId(organizationId)
                 .user(owner)
                 .machineName(machineName)
                 .build();
@@ -422,7 +540,16 @@ class MachineMapperUnitTest {
     }
 
     private static ApiToken aToken() {
+        return aToken(null);
+    }
+
+    private static ApiToken aToken(Machine machine) {
+        UUID subjectId = null;
+        if (machine != null) {
+            subjectId = machine.getId();
+        }
         ApiToken token = ApiToken.builder()
+                .subjectId(subjectId)
                 .tokenPrefix("oba_kaya_ab12")
                 .lastUsedAt(Instant.parse("2026-12-01T08:40:00Z"))
                 .expiresAt(Instant.parse("2027-12-01T08:00:00Z"))

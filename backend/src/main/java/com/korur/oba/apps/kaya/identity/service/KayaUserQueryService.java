@@ -138,12 +138,12 @@ public interface KayaUserQueryService {
      * Resolves whether each user is a person or an agent, as a {@link UserKind}, in one query, so a list of
      * another domain can mark the agents among the users it names next to {@link #getDisplayNames}.
      *
-     * @param userIds the users; may be empty
-     * @return the kind per user id; an id with no live user has no entry
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
+     * @param userIds the users; may be empty
+     * @return the kind per user id; an id with no live user has no entry
      */
     Map<UUID, UserKind> getKinds(Collection<UUID> userIds);
 
@@ -151,13 +151,13 @@ public interface KayaUserQueryService {
      * Resolves the {@link OrganizationMemberStatus} each user has in the organization, in one query, for a response
      * that shows whether the person behind a row is still a member here.
      *
-     * @param organizationId the organization of the request
-     * @param userIds        the users; may be empty
-     * @return the status per user id; a user who is no longer a member has no entry
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
+     * @param organizationId the organization of the request
+     * @param userIds        the users; may be empty
+     * @return the status per user id; a user who is no longer a member has no entry
      */
     Map<UUID, OrganizationMemberStatus> getMemberStatuses(UUID organizationId, Collection<UUID> userIds);
 }

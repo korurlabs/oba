@@ -26,14 +26,14 @@ public interface AccountRepository extends JpaRepository<Account, UUID>, JpaSpec
      * Reads the accounts of one provider in the organization that have one of the emails, for
      * {@link com.korur.oba.apps.kaya.account.service.AccountQueryService#findEntitiesByEmails}.
      *
-     * @param organizationId the organization
-     * @param provider       the provider
-     * @param accountEmails  the normalized account emails; not empty
-     * @return the accounts, in no particular order
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
+     * @param organizationId the organization
+     * @param provider       the provider
+     * @param accountEmails  the normalized account emails; not empty
+     * @return the accounts, in no particular order
      */
     List<Account> findByOrganizationIdAndProviderAndAccountEmailIn(UUID organizationId, AccountProvider provider,
             Collection<String> accountEmails);

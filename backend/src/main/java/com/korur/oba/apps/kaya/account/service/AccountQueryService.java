@@ -60,13 +60,13 @@ public interface AccountQueryService {
      * Looks up an account of the organization, for a list of another domain that filters by it. An
      * account of another organization is not found, the same as an unknown id.
      *
-     * @param organizationId the organization of the request
-     * @param accountId      the account
-     * @return the account, or empty when the organization has no such account
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
+     * @param organizationId the organization of the request
+     * @param accountId      the account
+     * @return the account, or empty when the organization has no such account
      */
     Optional<Account> findEntityById(UUID organizationId, UUID accountId);
 
@@ -74,13 +74,13 @@ public interface AccountQueryService {
      * Reads the {@link AccountProvider#CLAUDE} accounts of the organization with one of the emails in one
      * query, so a list of sessions can name the account each session ran under.
      *
-     * @param organizationId the organization of the request
-     * @param accountEmails  the normalized account emails; may be empty
-     * @return the accounts; an empty list without a query when no email is given
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
+     * @param organizationId the organization of the request
+     * @param accountEmails  the normalized account emails; may be empty
+     * @return the accounts; an empty list without a query when no email is given
      */
     List<Account> findEntitiesByEmails(UUID organizationId, Collection<String> accountEmails);
 }

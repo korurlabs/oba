@@ -4,13 +4,21 @@ package com.korur.oba.apps.kaya.session.mapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -18,9 +26,15 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.kaya.release.entity.Release;
+import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
+import com.korur.oba.apps.kaya.repository.entity.Repository;
+import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionCountProjection;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionSubscriptionProjection;
 import com.korur.oba.apps.kaya.session.dto.response.SessionCountSummaryResponse;
@@ -47,34 +61,48 @@ import com.korur.oba.apps.kaya.session.enums.SessionSkillUseSource;
 import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
- * Every field a session response carries is copied from the session or from the values the caller
- * resolved for the page, so a field left out of the mapper fails here.
+ * Every field a session response carries is copied from the session, from the repositories, users and
+ * release the mapper looks up once per page, or from the values the caller read for the page, so a field
+ * left out of the mapper fails here.
  */
+@ExtendWith(MockitoExtension.class)
 class SessionMapperUnitTest {
 
     private static final Instant CREATED_AT = Instant.parse("2026-12-01T08:00:00Z");
     private static final Instant UPDATED_AT = Instant.parse("2026-12-01T09:30:00Z");
     private static final String DONE_HANDOFF = "# Handoff\n\n**Status:** DONE\n\n## Scope\n";
 
-    private final SessionMapper sessionMapper = new SessionMapper();
+    @Mock
+    private RepositoryQueryService repositoryQueryService;
+    @Mock
+    private KayaUserQueryService kayaUserQueryService;
+    @Mock
+    private ReleaseQueryService releaseQueryService;
+
+    @InjectMocks
+    private SessionMapper sessionMapper;
 
     @Nested
-    @DisplayName("Showing a session as a tile on the session wall")
-    class ToListResponse {
+    @DisplayName("Showing a page of sessions as tiles on the session wall")
+    class ToListResponses {
 
         @Test
-        @DisplayName("Every field comes from the session or from the names, kinds and account the caller resolved")
+        @DisplayName("Every field comes from the session, the lookups or the values the caller read")
         void sessionWithEveryField_carriesEveryField() {
-            // Arrange: a session with every field set, and the values the caller resolved for the page.
+            // Arrange: a session with every field set, the lookups of the page and the caller's values.
             Session session = aSessionWithEveryField();
-            SessionLink link = aTicketLink();
+            SessionLink link = aTicketLink(session);
             UUID accountId = UUID.randomUUID();
+            whenPageLookups(session);
 
             // Act
-            SessionListResponse tile = sessionMapper.toListResponse(session, "oba", "Ada Lovelace", "ada-macbook",
-                    "Bo Builder", List.of(link), UserKind.HUMAN, UserKind.AGENT, accountId, true);
+            List<SessionListResponse> tiles = sessionMapper.toListResponses(List.of(session),
+                    Map.of(session.getMachineId(), "ada-macbook"), Map.of(session.getId(), accountId), List.of(link),
+                    Set.of("session-1"));
 
             // Assert: the session's own fields.
+            assertEquals(1, tiles.size());
+            SessionListResponse tile = tiles.getFirst();
             assertEquals(session.getId(), tile.id());
             assertEquals("session-1", tile.sessionId());
             assertEquals("Fix the login", tile.title());
@@ -96,17 +124,58 @@ class SessionMapperUnitTest {
             assertEquals(42, tile.eventCount());
             assertEquals(List.of("login", "sso"), tile.features());
             assertEquals(CREATED_AT, tile.createdAt());
-            // Assert: the values the caller resolved.
+            // Assert: the names and kinds the mapper looked up.
             assertEquals("oba", tile.repositoryName());
             assertEquals("Ada Lovelace", tile.userDisplayName());
             assertEquals(UserKind.HUMAN, tile.userKind());
-            assertEquals("ada-macbook", tile.machineName());
             assertEquals("Bo Builder", tile.identityConflictUserDisplayName());
             assertEquals(UserKind.AGENT, tile.identityConflictUserKind());
+            // Assert: the values the caller read.
+            assertEquals("ada-macbook", tile.machineName());
             assertEquals(accountId, tile.accountId());
             assertTrue(tile.waiting());
             assertEquals(1, tile.links().size());
-            assertEquals(link.getId(), tile.links().get(0).id());
+            assertEquals(link.getId(), tile.links().getFirst().id());
+        }
+
+        @Test
+        @DisplayName("A page of three sessions reads the repositories once, the names once and the kinds once")
+        void threeSessions_readEachKindOnce() {
+            // Arrange: three sessions of one organization, two of them in the same repository and of the same user.
+            UUID organizationId = UUID.randomUUID();
+            UUID repositoryId = UUID.randomUUID();
+            UUID userId = UUID.randomUUID();
+            Session first = aSession(organizationId, repositoryId, userId, "session-a");
+            Session second = aSession(organizationId, repositoryId, userId, "session-b");
+            Session third = aSession(organizationId, null, UUID.randomUUID(), "session-c");
+            SessionLink secondLink = aTicketLink(second);
+            when(repositoryQueryService.getEntitiesByIds(organizationId, Set.of(repositoryId)))
+                    .thenReturn(List.of(aRepository(repositoryId, "oba")));
+            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(userId, third.getUserId())))
+                    .thenReturn(Map.of(userId, "Ada Lovelace"));
+            when(kayaUserQueryService.getKinds(Set.of(userId, third.getUserId())))
+                    .thenReturn(Map.of(userId, UserKind.HUMAN));
+
+            // Act
+            List<SessionListResponse> tiles = sessionMapper.toListResponses(List.of(first, second, third), Map.of(),
+                    Map.of(), List.of(secondLink), Set.of("session-c"));
+
+            // Assert: one lookup per kind for the whole page.
+            verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
+            verify(kayaUserQueryService, times(1)).getDisplayNames(any(), any());
+            verify(kayaUserQueryService, times(1)).getKinds(any());
+            verifyNoInteractions(releaseQueryService);
+            // Assert: each value lands on its own tile, in the page's order.
+            assertEquals(List.of("session-a", "session-b", "session-c"),
+                    List.of(tiles.get(0).sessionId(), tiles.get(1).sessionId(), tiles.get(2).sessionId()));
+            assertEquals("oba", tiles.get(0).repositoryName());
+            assertNull(tiles.get(2).repositoryName());
+            assertNull(tiles.get(2).userDisplayName());
+            assertNull(tiles.get(0).identityConflictUserKind());
+            assertTrue(tiles.get(0).links().isEmpty());
+            assertEquals(secondLink.getId(), tiles.get(1).links().getFirst().id());
+            assertFalse(tiles.get(0).waiting());
+            assertTrue(tiles.get(2).waiting());
         }
     }
 
@@ -115,11 +184,11 @@ class SessionMapperUnitTest {
     class ToDetailResponse {
 
         @Test
-        @DisplayName("Every field comes from the session, its child rows or the values the caller resolved")
+        @DisplayName("Every field comes from the session, its child rows, the lookups or the caller's values")
         void sessionWithEveryField_carriesEveryField() {
-            // Arrange: a session with every field set, one row of each kind and the resolved values.
+            // Arrange: a session with every field set, one row of each kind, the lookups and the caller's values.
             Session session = aSessionWithEveryField();
-            SessionLink link = aTicketLink();
+            SessionLink link = aTicketLink(session);
             SessionSubagent subagent = SessionSubagent.builder().agentId("agent-7").subagentType("Explore")
                     .model("claude-haiku").description("Find the login code")
                     .startedAt(Instant.parse("2026-12-01T08:10:00Z")).endedAt(Instant.parse("2026-12-01T08:12:00Z"))
@@ -130,11 +199,13 @@ class SessionMapperUnitTest {
             SessionHandoffSnapshot handoff = SessionHandoffSnapshot.builder().path("login/backend.md")
                     .content(DONE_HANDOFF).capturedAt(Instant.parse("2026-12-01T08:50:00Z")).build();
             UUID accountId = UUID.randomUUID();
+            whenPageLookups(session);
+            when(releaseQueryService.getEntityById(session.getOrganizationId(), session.getReleaseId()))
+                    .thenReturn(Release.builder().number(12).build());
 
             // Act
-            SessionDetailResponse detail = sessionMapper.toDetailResponse(session, "oba", "Ada Lovelace",
-                    "ada-macbook", "Bo Builder", List.of(link), List.of(subagent), List.of(skillUse),
-                    List.of(handoff), 12, UserKind.HUMAN, UserKind.AGENT, accountId);
+            SessionDetailResponse detail = sessionMapper.toDetailResponse(session, "ada-macbook", accountId,
+                    List.of(link), List.of(subagent), List.of(skillUse), List.of(handoff));
 
             // Assert: the session's own fields.
             assertEquals(session.getId(), detail.id());
@@ -166,16 +237,17 @@ class SessionMapperUnitTest {
             assertEquals(SessionDeliveredBy.values()[0], detail.deliveredBy());
             assertEquals(CREATED_AT, detail.createdAt());
             assertEquals(UPDATED_AT, detail.updatedAt());
-            // Assert: the values the caller resolved.
+            // Assert: the names, kinds and release number the mapper looked up.
             assertEquals("oba", detail.repositoryName());
             assertEquals("Ada Lovelace", detail.userDisplayName());
             assertEquals(UserKind.HUMAN, detail.userKind());
-            assertEquals("ada-macbook", detail.machineName());
             assertEquals("Bo Builder", detail.identityConflictUserDisplayName());
             assertEquals(UserKind.AGENT, detail.identityConflictUserKind());
-            assertEquals(accountId, detail.accountId());
             assertEquals(12, detail.releaseNumber());
-            assertEquals(link.getId(), detail.links().get(0).id());
+            // Assert: the values the caller read.
+            assertEquals("ada-macbook", detail.machineName());
+            assertEquals(accountId, detail.accountId());
+            assertEquals(link.getId(), detail.links().getFirst().id());
             // Assert: the child rows, field by field.
             assertEquals(1, detail.subagents().size());
             assertEquals("agent-7", detail.subagents().get(0).agentId());
@@ -194,6 +266,32 @@ class SessionMapperUnitTest {
             assertEquals("DONE", detail.handoffs().get(0).status());
             assertEquals(Instant.parse("2026-12-01T08:50:00Z"), detail.handoffs().get(0).capturedAt());
         }
+
+        @Test
+        @DisplayName("A session that has not shipped in a release reads no release")
+        void unreleasedSession_readsNoRelease() {
+            // Arrange
+            Session session = aSession(UUID.randomUUID(), null, UUID.randomUUID(), "session-x");
+
+            // Act
+            SessionDetailResponse detail = sessionMapper.toDetailResponse(session, null, null, List.of(), List.of(),
+                    List.of(), List.of());
+
+            // Assert
+            assertNull(detail.releaseNumber());
+            assertNull(detail.repositoryName());
+            verifyNoInteractions(releaseQueryService);
+        }
+    }
+
+    private void whenPageLookups(Session session) {
+        when(repositoryQueryService.getEntitiesByIds(session.getOrganizationId(), Set.of(session.getRepositoryId())))
+                .thenReturn(List.of(aRepository(session.getRepositoryId(), "oba")));
+        Set<UUID> userIds = Set.of(session.getUserId(), session.getIdentityConflictUserId());
+        when(kayaUserQueryService.getDisplayNames(session.getOrganizationId(), userIds))
+                .thenReturn(Map.of(session.getUserId(), "Ada Lovelace", session.getIdentityConflictUserId(), "Bo Builder"));
+        when(kayaUserQueryService.getKinds(userIds))
+                .thenReturn(Map.of(session.getUserId(), UserKind.HUMAN, session.getIdentityConflictUserId(), UserKind.AGENT));
     }
 
     @Nested
@@ -451,8 +549,32 @@ class SessionMapperUnitTest {
         return session;
     }
 
+    private static Session aSession(UUID organizationId, UUID repositoryId, UUID userId, String sessionId) {
+        Session session = Session.builder()
+                .organizationId(organizationId)
+                .repositoryId(repositoryId)
+                .userId(userId)
+                .machineId(UUID.randomUUID())
+                .sessionId(sessionId)
+                .features(new ArrayList<>())
+                .build();
+        session.setId(UUID.randomUUID());
+        return session;
+    }
+
+    private static Repository aRepository(UUID repositoryId, String name) {
+        Repository repository = Repository.builder().name(name).build();
+        repository.setId(repositoryId);
+        return repository;
+    }
+
     private static SessionLink aTicketLink() {
+        return aTicketLink(null);
+    }
+
+    private static SessionLink aTicketLink(Session session) {
         SessionLink link = SessionLink.builder()
+                .session(session)
                 .kind(SessionLinkKind.values()[0])
                 .reference("OBA-238")
                 .url("https://kazan.example.com/OBA-238")

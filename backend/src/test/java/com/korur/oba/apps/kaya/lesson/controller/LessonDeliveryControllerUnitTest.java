@@ -148,7 +148,8 @@ class LessonDeliveryControllerUnitTest {
         bulkhead = new LessonDeliveryBulkhead(loggingService);
         LessonQueryServiceImpl lessonQueryService = new LessonQueryServiceImpl(lessonRepository, lessonEvidenceRepository,
                 sessionQueryService, kayaUserQueryService, repositoryQueryService,
-                userAccessHelper, rateLimiter, new LessonMapper(), loggingService, new SortResolver(new LoggingService()));
+                userAccessHelper, rateLimiter, new LessonMapper(repositoryQueryService, kayaUserQueryService),
+                loggingService, new SortResolver(new LoggingService()));
         controller = new LessonDeliveryController(lessonQueryService, lessonService, bulkhead, loggingService);
     }
 

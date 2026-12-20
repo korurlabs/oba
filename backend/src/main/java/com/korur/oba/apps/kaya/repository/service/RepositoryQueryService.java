@@ -37,15 +37,15 @@ public interface RepositoryQueryService {
      * Reads one repository of the organization, in the same shape {@link #getRepositories} lists it, for the
      * repository page.
      *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param organizationId the organization of the request
      * @param repositoryId   the repository
      * @return the repository, ARCHIVED or not
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
      *         organization has no such repository, as {@link #getEntityById} answers
-     * @docType STANDARD
-     * @author Kadir Kara
-     * @since 2026-12-20
-     * @updated 2026-12-20
      */
     RepositoryResponse getRepository(UUID organizationId, UUID repositoryId);
 

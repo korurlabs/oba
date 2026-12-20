@@ -25,6 +25,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDecisionRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonRequest;
@@ -81,7 +82,8 @@ class LessonServiceImplUnitAgentTest {
         LoggingService loggingService = new LoggingService();
         lessonService = new LessonServiceImpl(lessonRepository, lessonEvidenceRepository, lessonQueryService,
                 mock(RepositoryQueryService.class), organizationAccessQueryService, userAccessHelper,
-                new AgentValidator(userQueryService, loggingService), lessonValidator, new LessonMapper(),
+                new AgentValidator(userQueryService, loggingService), lessonValidator,
+                new LessonMapper(mock(RepositoryQueryService.class), mock(KayaUserQueryService.class)),
                 new DeliveryProposalProperties("https://app.example.com"), mock(LessonDeliveryRateLimiter.class),
                 loggingService, Clock.systemUTC());
     }

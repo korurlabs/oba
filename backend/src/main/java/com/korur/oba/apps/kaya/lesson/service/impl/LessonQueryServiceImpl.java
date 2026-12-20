@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -51,6 +53,7 @@ import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.constant.service.LessonServiceLogConstant;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
+import com.korur.oba.apps.kaya.lesson.dto.internal.LessonReaderViewInternal;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryProjection;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryStateProjection;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonRecurrenceCountProjection;
@@ -130,36 +133,21 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         // The lessons of the page; none when the caller filters by a session they may not read.
         Page<Lesson> lessons = findListedLessons(organizationId, request, pageable, reader);
 
-        // The names, the sessions, the counts and the role come once for the whole page instead of
-        // once per lesson.
-        Map<UUID, String> repositoryNames = repositoryNames(organizationId);
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, lessons.getContent().stream()
-                .flatMap(lesson -> Stream.of(lesson.getUserId(), lesson.getDecidedByUserId()))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet()));
-        // Whether each named user is a person or an agent, read once for the page.
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userNames.keySet());
+        // The sessions of the page and the caller's role, read once for the whole page instead of once per lesson.
+        List<Lesson> content = lessons.getContent();
         Map<String, Session> sessions = sessionQueryService.findEntitiesBySessionIds(organizationId,
-                lessons.getContent().stream().map(Lesson::getClaudeSessionId).filter(Objects::nonNull).collect(Collectors.toSet()));
-        Map<UUID, Long> recurrences = recurrencesOf(lessons.getContent().stream().map(Lesson::getId).toList());
+                selectClaudeSessionIds(content));
         boolean admin = reader.readsEverySession();
         Set<UUID> ownedAgentIds = ownedAgentIds(user, organizationId, admin);
+        // What the caller sees of each lesson and may do with it; the mapper only copies these decisions.
+        Map<UUID, LessonReaderViewInternal> readerViews = buildReaderViews(user, content, sessions, reader, admin,
+                ownedAgentIds);
+        // How often a later event repeated each lesson, from the lesson's own evidence.
+        Map<UUID, Long> recurrences = recurrencesOf(selectLessonIds(content));
 
-        return lessons.map(lesson -> {
-            // The session that recorded the lesson, and whether the caller may read it, decided once
-            // for both session fields.
-            Session session = findListedSession(lesson, sessions);
-            boolean sessionReadable = isSessionReadable(lesson, session, reader);
-            return lessonMapper.toListResponse(lesson,
-                    reference(lesson.getRepositoryId(), repositoryNames),
-                    userReference(lesson.getUserId(), userNames, userKinds),
-                    readableClaudeSessionId(lesson, sessionReadable),
-                    readableSession(session, sessionReadable),
-                    canEdit(user, lesson, admin),
-                    userReference(lesson.getDecidedByUserId(), userNames, userKinds),
-                    recurrences.getOrDefault(lesson.getId(), 0L),
-                    canDecide(user, lesson, admin, ownedAgentIds));
-        });
+        // The mapper reads the repositories and users of the page once and builds one row per lesson.
+        List<LessonListResponse> rows = lessonMapper.toListResponses(content, readerViews, recurrences);
+        return new PageImpl<>(rows, lessons.getPageable(), lessons.getTotalElements());
     }
 
     /**
@@ -509,6 +497,50 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.LISTED_LESSONS,
                 lessons.getNumberOfElements());
         return lessons;
+    }
+
+    /** The Claude Code session ids the page's lessons name, for the one query that reads their sessions. */
+    private static Set<String> selectClaudeSessionIds(List<Lesson> lessons) {
+        Set<String> claudeSessionIds = new HashSet<>();
+        // A lesson written outside a session names none.
+        for (Lesson lesson : lessons) {
+            if (lesson.getClaudeSessionId() != null) {
+                claudeSessionIds.add(lesson.getClaudeSessionId());
+            }
+        }
+        return claudeSessionIds;
+    }
+
+    /** The ids of the page's lessons, for the one query that counts their recurrences. */
+    private static List<UUID> selectLessonIds(List<Lesson> lessons) {
+        List<UUID> lessonIds = new ArrayList<>();
+        // Every lesson of the page is counted in the one query.
+        for (Lesson lesson : lessons) {
+            lessonIds.add(lesson.getId());
+        }
+        return lessonIds;
+    }
+
+    /**
+     * What the caller sees of each lesson of the page and may do with it. Whether the session shows is decided
+     * once for both session fields, so the id and the session never disagree.
+     */
+    private static Map<UUID, LessonReaderViewInternal> buildReaderViews(User user, List<Lesson> lessons,
+            Map<String, Session> sessions, SessionReaderInternal reader, boolean admin, Set<UUID> ownedAgentIds) {
+        Map<UUID, LessonReaderViewInternal> readerViews = new HashMap<>();
+        for (Lesson lesson : lessons) {
+            // The session that recorded the lesson, shown only where the caller may read it.
+            Session session = findListedSession(lesson, sessions);
+            boolean sessionReadable = isSessionReadable(lesson, session, reader);
+            Session readableSession = null;
+            if (sessionReadable) {
+                readableSession = session;
+            }
+            readerViews.put(lesson.getId(), new LessonReaderViewInternal(
+                    readableClaudeSessionId(lesson, sessionReadable), readableSession,
+                    canEdit(user, lesson, admin), canDecide(user, lesson, admin, ownedAgentIds)));
+        }
+        return readerViews;
     }
 
     /** The session that recorded a lesson of the list, or null when none did or Kaya does not know it. */

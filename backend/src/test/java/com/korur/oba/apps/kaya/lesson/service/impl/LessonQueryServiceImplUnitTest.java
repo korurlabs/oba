@@ -121,7 +121,8 @@ class LessonQueryServiceImplUnitTest {
     void setUp() {
         service = new LessonQueryServiceImpl(lessonRepository, lessonEvidenceRepository, sessionQueryService,
                 kayaUserQueryService, repositoryQueryService, userAccessHelper,
-                lessonDeliveryRateLimiter, new LessonMapper(), loggingService, new SortResolver(new LoggingService()));
+                lessonDeliveryRateLimiter, new LessonMapper(repositoryQueryService, kayaUserQueryService), loggingService,
+                new SortResolver(new LoggingService()));
         // Every read is within the budgets unless a test says otherwise; a read refused before the
         // charge never asks.
         lenient().when(lessonDeliveryRateLimiter.tryChargeRead(principal.tokenId())).thenReturn(Optional.empty());

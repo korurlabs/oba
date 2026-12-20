@@ -4,16 +4,23 @@ package com.korur.oba.apps.kaya.session.mapper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
+import com.korur.oba.apps.kaya.repository.entity.Repository;
+import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionCountProjection;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionSubscriptionProjection;
@@ -40,10 +47,11 @@ import com.korur.oba.apps.kaya.session.helper.HandoffStatusParser;
 import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
- * Maps sessions and their child rows to responses, field by field. The names and kinds of the
- * repository, user and machine, the account and whether the session waits come from other domains
- * and other tables; the caller resolves them for a whole page at once and passes them in, so a page
- * costs the same queries however many sessions it shows.
+ * Maps sessions and their child rows to responses, field by field. A session names its repository, its
+ * user, the holder of a conflicting identity and the release it shipped in, which this mapper reads through
+ * {@link RepositoryQueryService}, {@link KayaUserQueryService} and {@link ReleaseQueryService}, once for a
+ * whole page. The machine names, the account each session ran under and the session's own child rows come
+ * from the caller, for the reasons given on {@link #toListResponses}.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -51,88 +59,106 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * @updated 2026-12-20
  */
 @Component
+@RequiredArgsConstructor
 public class SessionMapper {
 
+    private final RepositoryQueryService repositoryQueryService;
+    private final KayaUserQueryService kayaUserQueryService;
+    private final ReleaseQueryService releaseQueryService;
+
     /**
-     * Maps a session to its tile on the session wall.
+     * Purpose:
+     * Maps a page of sessions to the tiles of the session wall, in the page's order. Each tile names its
+     * repository, its user and the holder of a conflicting identity with their names and whether each is a
+     * person or an agent, its machine, the account it ran under, its links, and whether it waits for its user.
      *
-     * @param session                         the session
-     * @param repositoryName                  the name of its repository; null when it has none or it is gone
-     * @param userDisplayName                 the name of its user; null for a user who left
-     * @param machineName                     the name of its machine; null when the machine is gone
-     * @param identityConflictUserDisplayName the name of the user whose identity it conflicts with; null without one
-     * @param links                           its pull request and ticket links
-     * @param userKind                        whether its user is a person or an agent; null when unknown
-     * @param identityConflictUserKind        the kind of the conflicting user; null without a conflict
-     * @param accountId                       the account it ran under; null when none matches
-     * @param waiting                         whether it waits for its user
-     * @return the tile
+     * Bigger picture:
+     * Called inside the read-only transaction of
+     * {@link com.korur.oba.apps.kaya.session.service.impl.SessionQueryServiceImpl#listSessions}. The
+     * repositories and users of the whole page are read in one lookup per kind, however many sessions it
+     * holds. The machine names and the accounts come from the caller because
+     * {@link com.korur.oba.apps.kaya.machine.service.MachineQueryService} and
+     * {@link com.korur.oba.apps.kaya.account.service.AccountQueryService} depend on
+     * {@link com.korur.oba.apps.kaya.session.service.SessionCountQueryService}, which uses this mapper, so
+     * calling them from here would make a bean cycle. The links and the waiting sessions come from the
+     * caller's read of the session domain's own tables, because a mapper reads no repository and the session
+     * query services that could read them use this mapper.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param sessions             the sessions of one organization's page, in the order to keep
+     * @param machineNames         the name of each machine the page names, by machine id; a machine that is
+     *                             gone has no entry
+     * @param accountOfEachSession the account each session ran under, by session row id; a session that
+     *                             matches no account has no entry
+     * @param links                the pull request and ticket links of the page's sessions, in the order to
+     *                             show
+     * @param waitingSessionIds    the Claude Code session ids of the page's sessions that wait for their user
+     * @return one tile per session, in the same order
      */
-    public SessionListResponse toListResponse(Session session, String repositoryName, String userDisplayName,
-            String machineName, String identityConflictUserDisplayName, List<SessionLink> links, UserKind userKind,
-            UserKind identityConflictUserKind, UUID accountId, boolean waiting) {
-        // The pull requests and tickets linked to the session
-        List<SessionLinkResponse> linkResponses = buildLinkResponses(links);
+    public List<SessionListResponse> toListResponses(List<Session> sessions, Map<UUID, String> machineNames,
+            Map<UUID, UUID> accountOfEachSession, List<SessionLink> links, Set<String> waitingSessionIds) {
+        // The organization of the page; every session of one page belongs to it
+        UUID organizationId = selectOrganizationId(sessions);
 
-        // The features are copied out of the session row, so the response no longer refers to the entity
-        List<String> features = new ArrayList<>(session.getFeatures());
+        // The names of the repositories the page names, in one lookup
+        Map<UUID, String> repositoryNames = findRepositoryNames(organizationId, selectRepositoryIds(sessions));
 
-        return SessionListResponse.builder()
-                .id(session.getId())
-                .sessionId(session.getSessionId())
-                .title(session.getTitle())
-                .repositoryId(session.getRepositoryId())
-                .repositoryName(repositoryName)
-                .userId(session.getUserId())
-                .userDisplayName(userDisplayName)
-                .userKind(userKind)
-                .machineId(session.getMachineId())
-                .machineName(machineName)
-                .identityConflictUserId(session.getIdentityConflictUserId())
-                .identityConflictUserDisplayName(identityConflictUserDisplayName)
-                .identityConflictUserKind(identityConflictUserKind)
-                .branch(session.getBranch())
-                .model(session.getModel())
-                .claudeCodeVersion(session.getClaudeCodeVersion())
-                .accountEmail(session.getAccountEmail())
-                .accountOrganizationUuid(session.getAccountOrganizationUuid())
-                .accountId(accountId)
-                .accountOrganizationName(session.getAccountOrganizationName())
-                .billingType(session.getBillingType())
-                .seatTier(session.getSeatTier())
-                .startedAt(session.getStartedAt())
-                .lastEventAt(session.getLastEventAt())
-                .ended(session.isEnded())
-                .waiting(waiting)
-                .eventCount(session.getEventCount())
-                .features(features)
-                .links(linkResponses)
-                .createdAt(session.getCreatedAt())
-                .build();
+        // The users of the page, its own and the holders of a conflicting identity, with their names and kinds
+        Set<UUID> userIds = selectUserIds(sessions);
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
+        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
+
+        // The links of each session, in the order the caller read them
+        Map<UUID, List<SessionLink>> linksBySession = selectLinksBySession(links);
+
+        // One tile per session, in the page's order
+        return buildListRows(sessions, repositoryNames, userNames, userKinds, machineNames, accountOfEachSession,
+                linksBySession, waitingSessionIds);
     }
 
     /**
-     * Maps a session to its detail page, with its subagents, skills and handoff files.
+     * Purpose:
+     * Maps a session to its detail page, with its repository, its user and the holder of a conflicting
+     * identity with their names and kinds, its machine, its account, its release, its subagents, skills and
+     * handoff files.
      *
-     * @param session                         the session
-     * @param repositoryName                  the name of its repository; null when it has none or it is gone
-     * @param userDisplayName                 the name of its user; null for a user who left
-     * @param machineName                     the name of its machine; null when the machine is gone
-     * @param identityConflictUserDisplayName the name of the user whose identity it conflicts with; null without one
-     * @param links                           its pull request and ticket links
-     * @param subagents                       the subagents it started
-     * @param skillUses                       the skills it used
-     * @param handoffs                        the newest snapshot of each handoff file it wrote
-     * @param releaseNumber                   the number of the release it shipped in; null when not released
-     * @param userKind                        whether its user is a person or an agent; null when unknown
-     * @param identityConflictUserKind        the kind of the conflicting user; null without a conflict
-     * @param accountId                       the account it ran under; null when none matches
+     * Bigger picture:
+     * Called inside the read-only transaction of
+     * {@link com.korur.oba.apps.kaya.session.service.impl.SessionQueryServiceImpl#getSession}. The repository,
+     * the users and the release are read here. The machine name, the account and the child rows come from the
+     * caller for the reasons given on {@link #toListResponses}.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param session     the session
+     * @param machineName the name of its machine; null when the machine is gone
+     * @param accountId   the account it ran under; null when none matches
+     * @param links       its pull request and ticket links
+     * @param subagents   the subagents it started
+     * @param skillUses   the skills it used
+     * @param handoffs    the newest snapshot of each handoff file it wrote
      * @return the detail
      */
-    public SessionDetailResponse toDetailResponse(Session session, String repositoryName, String userDisplayName,
-            String machineName, String identityConflictUserDisplayName, List<SessionLink> links,
-            List<SessionSubagent> subagents, List<SessionSkillUse> skillUses, List<SessionHandoffSnapshot> handoffs,
-            Integer releaseNumber, UserKind userKind, UserKind identityConflictUserKind, UUID accountId) {
+    public SessionDetailResponse toDetailResponse(Session session, String machineName, UUID accountId,
+            List<SessionLink> links, List<SessionSubagent> subagents, List<SessionSkillUse> skillUses,
+            List<SessionHandoffSnapshot> handoffs) {
+        // The name of the session's repository; a session without one names none
+        Map<UUID, String> repositoryNames = findRepositoryNames(session.getOrganizationId(),
+                selectRepositoryIds(List.of(session)));
+
+        // The session's user and the holder of a conflicting identity, with their names and kinds
+        Set<UUID> userIds = selectUserIds(List.of(session));
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(session.getOrganizationId(), userIds);
+        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
+
+        // The number of the release the session shipped in; none while it is not released
+        Integer releaseNumber = findReleaseNumber(session);
+
         // The pull requests and tickets linked to the session
         List<SessionLinkResponse> linkResponses = buildLinkResponses(links);
 
@@ -151,15 +177,15 @@ public class SessionMapper {
                 .sessionId(session.getSessionId())
                 .title(session.getTitle())
                 .repositoryId(session.getRepositoryId())
-                .repositoryName(repositoryName)
+                .repositoryName(selectName(session.getRepositoryId(), repositoryNames))
                 .userId(session.getUserId())
-                .userDisplayName(userDisplayName)
-                .userKind(userKind)
+                .userDisplayName(selectName(session.getUserId(), userNames))
+                .userKind(selectKind(session.getUserId(), userKinds))
                 .machineId(session.getMachineId())
                 .machineName(machineName)
                 .identityConflictUserId(session.getIdentityConflictUserId())
-                .identityConflictUserDisplayName(identityConflictUserDisplayName)
-                .identityConflictUserKind(identityConflictUserKind)
+                .identityConflictUserDisplayName(selectName(session.getIdentityConflictUserId(), userNames))
+                .identityConflictUserKind(selectKind(session.getIdentityConflictUserId(), userKinds))
                 .branch(session.getBranch())
                 .model(session.getModel())
                 .claudeCodeVersion(session.getClaudeCodeVersion())
@@ -320,6 +346,151 @@ public class SessionMapper {
     public List<Map<String, Object>> toEventResponses(List<SessionEvent> events) {
         // Each event as the recorder sent it
         return buildEventResponses(events);
+    }
+
+    private UUID selectOrganizationId(List<Session> sessions) {
+        // An empty page names no organization; its lookups then have no ids and ask nothing
+        if (sessions.isEmpty()) {
+            return null;
+        }
+        return sessions.getFirst().getOrganizationId();
+    }
+
+    private Set<UUID> selectRepositoryIds(List<Session> sessions) {
+        Set<UUID> repositoryIds = new HashSet<>();
+        // A session outside a known repository names none; sessions of the same repository name it once
+        for (Session session : sessions) {
+            if (session.getRepositoryId() != null) {
+                repositoryIds.add(session.getRepositoryId());
+            }
+        }
+        return repositoryIds;
+    }
+
+    private Set<UUID> selectUserIds(List<Session> sessions) {
+        Set<UUID> userIds = new HashSet<>();
+        // Each session's own user, and the holder of a conflicting identity where there is one
+        for (Session session : sessions) {
+            userIds.add(session.getUserId());
+            if (session.getIdentityConflictUserId() != null) {
+                userIds.add(session.getIdentityConflictUserId());
+            }
+        }
+        return userIds;
+    }
+
+    private Map<UUID, String> findRepositoryNames(UUID organizationId, Set<UUID> repositoryIds) {
+        Map<UUID, String> repositoryNames = new HashMap<>();
+        // The repositories of the organization among the ids, ARCHIVED ones included, read in one query
+        for (Repository repository : repositoryQueryService.getEntitiesByIds(organizationId, repositoryIds)) {
+            repositoryNames.put(repository.getId(), repository.getName());
+        }
+        return repositoryNames;
+    }
+
+    private Map<UUID, List<SessionLink>> selectLinksBySession(List<SessionLink> links) {
+        Map<UUID, List<SessionLink>> linksBySession = new HashMap<>();
+        // Each link joins the list of its session, keeping the order the caller read them in
+        for (SessionLink link : links) {
+            UUID sessionRowId = link.getSession().getId();
+            List<SessionLink> sessionLinks = linksBySession.get(sessionRowId);
+            if (sessionLinks == null) {
+                sessionLinks = new ArrayList<>();
+                linksBySession.put(sessionRowId, sessionLinks);
+            }
+            sessionLinks.add(link);
+        }
+        return linksBySession;
+    }
+
+    private Integer findReleaseNumber(Session session) {
+        // A session that has not shipped in a release names none
+        if (session.getReleaseId() == null) {
+            return null;
+        }
+        return releaseQueryService.getEntityById(session.getOrganizationId(), session.getReleaseId()).getNumber();
+    }
+
+    private List<SessionListResponse> buildListRows(List<Session> sessions, Map<UUID, String> repositoryNames,
+            Map<UUID, String> userNames, Map<UUID, UserKind> userKinds, Map<UUID, String> machineNames,
+            Map<UUID, UUID> accountOfEachSession, Map<UUID, List<SessionLink>> linksBySession,
+            Set<String> waitingSessionIds) {
+        List<SessionListResponse> rows = new ArrayList<>();
+        // One tile per session, with the names, links and states read for the page
+        for (Session session : sessions) {
+            rows.add(buildListRow(session, repositoryNames, userNames, userKinds, machineNames,
+                    accountOfEachSession.get(session.getId()), selectSessionLinks(session, linksBySession),
+                    waitingSessionIds.contains(session.getSessionId())));
+        }
+        return rows;
+    }
+
+    private SessionListResponse buildListRow(Session session, Map<UUID, String> repositoryNames,
+            Map<UUID, String> userNames, Map<UUID, UserKind> userKinds, Map<UUID, String> machineNames,
+            UUID accountId, List<SessionLink> links, boolean waiting) {
+        // The pull requests and tickets linked to the session
+        List<SessionLinkResponse> linkResponses = buildLinkResponses(links);
+
+        // The features are copied out of the session row, so the response no longer refers to the entity
+        List<String> features = new ArrayList<>(session.getFeatures());
+
+        return SessionListResponse.builder()
+                .id(session.getId())
+                .sessionId(session.getSessionId())
+                .title(session.getTitle())
+                .repositoryId(session.getRepositoryId())
+                .repositoryName(selectName(session.getRepositoryId(), repositoryNames))
+                .userId(session.getUserId())
+                .userDisplayName(selectName(session.getUserId(), userNames))
+                .userKind(selectKind(session.getUserId(), userKinds))
+                .machineId(session.getMachineId())
+                .machineName(selectName(session.getMachineId(), machineNames))
+                .identityConflictUserId(session.getIdentityConflictUserId())
+                .identityConflictUserDisplayName(selectName(session.getIdentityConflictUserId(), userNames))
+                .identityConflictUserKind(selectKind(session.getIdentityConflictUserId(), userKinds))
+                .branch(session.getBranch())
+                .model(session.getModel())
+                .claudeCodeVersion(session.getClaudeCodeVersion())
+                .accountEmail(session.getAccountEmail())
+                .accountOrganizationUuid(session.getAccountOrganizationUuid())
+                .accountId(accountId)
+                .accountOrganizationName(session.getAccountOrganizationName())
+                .billingType(session.getBillingType())
+                .seatTier(session.getSeatTier())
+                .startedAt(session.getStartedAt())
+                .lastEventAt(session.getLastEventAt())
+                .ended(session.isEnded())
+                .waiting(waiting)
+                .eventCount(session.getEventCount())
+                .features(features)
+                .links(linkResponses)
+                .createdAt(session.getCreatedAt())
+                .build();
+    }
+
+    private List<SessionLink> selectSessionLinks(Session session, Map<UUID, List<SessionLink>> linksBySession) {
+        // A session without links shows an empty list
+        List<SessionLink> links = linksBySession.get(session.getId());
+        if (links == null) {
+            return List.of();
+        }
+        return links;
+    }
+
+    private String selectName(UUID id, Map<UUID, String> names) {
+        // A session without such a repository or user names none; the map read for the page may refuse a null key
+        if (id == null) {
+            return null;
+        }
+        return names.get(id);
+    }
+
+    private UserKind selectKind(UUID userId, Map<UUID, UserKind> userKinds) {
+        // A session without such a user, such as one without an identity conflict, names no kind
+        if (userId == null) {
+            return null;
+        }
+        return userKinds.get(userId);
     }
 
     private List<SessionLinkResponse> buildLinkResponses(List<SessionLink> links) {

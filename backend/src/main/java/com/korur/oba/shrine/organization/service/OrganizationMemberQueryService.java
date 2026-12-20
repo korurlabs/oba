@@ -88,13 +88,13 @@ public interface OrganizationMemberQueryService {
      * Performs no access check. Used by other domains that show whether the person behind a row is still an active
      * member of this organization, such as the machine list, without revealing the person's platform-wide status.
      *
-     * @param organizationId the organization ID
-     * @param userIds        the user IDs, duplicates allowed
-     * @return the status per user ID; a user without a membership has no entry
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
+     * @param organizationId the organization ID
+     * @param userIds        the user IDs, duplicates allowed
+     * @return the status per user ID; a user without a membership has no entry
      */
     Map<UUID, OrganizationMemberStatus> findStatusesByUserIds(UUID organizationId, Collection<UUID> userIds);
 

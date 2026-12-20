@@ -4,6 +4,10 @@ package com.korur.oba.apps.kaya.lesson.mapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -13,16 +17,23 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
+import com.korur.oba.apps.kaya.lesson.dto.internal.LessonReaderViewInternal;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryProjection;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonEvidenceRequest;
@@ -41,19 +52,29 @@ import com.korur.oba.apps.kaya.lesson.entity.LessonEvidence;
 import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceKind;
 import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceSource;
 import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
+import com.korur.oba.apps.kaya.repository.entity.Repository;
+import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
- * Every field a lesson response or a new lesson carries is copied from the lesson, the request or
- * the values the caller resolved, so a field left out of the mapper fails here.
+ * Every field a lesson response or a new lesson carries is copied from the lesson, the request, the
+ * repositories and users the list looks up once per page, or the values the caller resolved, so a field
+ * left out of the mapper fails here.
  */
+@ExtendWith(MockitoExtension.class)
 class LessonMapperUnitTest {
 
     private static final Instant CREATED_AT = Instant.parse("2026-12-01T08:00:00Z");
     private static final Instant UPDATED_AT = Instant.parse("2026-12-01T09:30:00Z");
 
-    private final LessonMapper lessonMapper = new LessonMapper();
+    @Mock
+    private RepositoryQueryService repositoryQueryService;
+    @Mock
+    private KayaUserQueryService kayaUserQueryService;
+
+    @InjectMocks
+    private LessonMapper lessonMapper;
 
     @Nested
     @DisplayName("Naming the repository of a lesson")
@@ -117,24 +138,33 @@ class LessonMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Showing a lesson in the lesson list")
-    class ToListResponse {
+    @DisplayName("Showing a page of lessons in the lesson list")
+    class ToListResponses {
 
         @Test
-        @DisplayName("Every field comes from the lesson or from the references and rights the caller resolved")
+        @DisplayName("Every field comes from the lesson, the lookups or what the caller decided for the reader")
         void lessonWithEveryField_carriesEveryField() {
-            // Arrange: a decided lesson and the values the caller resolved for the page.
+            // Arrange: a decided lesson, the lookups of the page and what the reader sees of the lesson.
             Lesson lesson = aDecidedLesson();
-            LessonReferenceResponse repository = new LessonReferenceResponse(lesson.getRepositoryId(), "oba", null);
-            LessonReferenceResponse author = new LessonReferenceResponse(lesson.getUserId(), "Ada", UserKind.HUMAN);
-            LessonReferenceResponse reviewer = new LessonReferenceResponse(UUID.randomUUID(), "Bo", UserKind.HUMAN);
-            LessonSessionResponse session = new LessonSessionResponse(UUID.randomUUID(), "session-1", "Fix the login");
+            Session session = Session.builder().sessionId("session-1").title("Fix the login").build();
+            session.setId(UUID.randomUUID());
+            Set<UUID> userIds = Set.of(lesson.getUserId(), lesson.getDecidedByUserId());
+            when(repositoryQueryService.getEntitiesByIds(lesson.getOrganizationId(), Set.of(lesson.getRepositoryId())))
+                    .thenReturn(List.of(aRepository(lesson.getRepositoryId(), "oba")));
+            when(kayaUserQueryService.getDisplayNames(lesson.getOrganizationId(), userIds))
+                    .thenReturn(Map.of(lesson.getUserId(), "Ada", lesson.getDecidedByUserId(), "Bo"));
+            when(kayaUserQueryService.getKinds(userIds))
+                    .thenReturn(Map.of(lesson.getUserId(), UserKind.HUMAN, lesson.getDecidedByUserId(),
+                            UserKind.AGENT));
+            LessonReaderViewInternal readerView = new LessonReaderViewInternal("session-1", session, true, false);
 
             // Act
-            LessonListResponse row = lessonMapper.toListResponse(lesson, repository, author, "session-1", session,
-                    true, reviewer, 3L, false);
+            List<LessonListResponse> rows = lessonMapper.toListResponses(List.of(lesson),
+                    Map.of(lesson.getId(), readerView), Map.of(lesson.getId(), 3L));
 
             // Assert: the lesson's own fields.
+            assertEquals(1, rows.size());
+            LessonListResponse row = rows.getFirst();
             assertEquals(lesson.getId(), row.id());
             assertEquals("Check the tenant", row.title());
             assertEquals("Every query filters by organization.", row.body());
@@ -143,15 +173,62 @@ class LessonMapperUnitTest {
             assertEquals(LessonStatus.APPROVED, row.status());
             assertEquals(Instant.parse("2026-12-01T09:00:00Z"), row.decidedAt());
             assertEquals("Seen twice", row.decisionReason());
-            // Assert: the values the caller resolved.
-            assertSame(repository, row.repository());
-            assertSame(author, row.user());
+            // Assert: the repository, author and reviewer the mapper looked up.
+            assertEquals(lesson.getRepositoryId(), row.repository().id());
+            assertEquals("oba", row.repository().name());
+            assertNull(row.repository().userKind());
+            assertEquals(lesson.getUserId(), row.user().id());
+            assertEquals("Ada", row.user().name());
+            assertEquals(UserKind.HUMAN, row.user().userKind());
+            assertEquals(lesson.getDecidedByUserId(), row.decidedBy().id());
+            assertEquals("Bo", row.decidedBy().name());
+            assertEquals(UserKind.AGENT, row.decidedBy().userKind());
+            // Assert: what the caller decided for the reader, and the recurrence count it read.
             assertEquals("session-1", row.claudeSessionId());
-            assertSame(session, row.session());
+            assertEquals(session.getId(), row.session().id());
+            assertEquals("session-1", row.session().sessionId());
+            assertEquals("Fix the login", row.session().title());
             assertTrue(row.canEdit());
-            assertSame(reviewer, row.decidedBy());
-            assertEquals(3L, row.recurrences());
             assertFalse(row.canDecide());
+            assertEquals(3L, row.recurrences());
+        }
+
+        @Test
+        @DisplayName("A page of three lessons reads the repositories once, the names once and the kinds once")
+        void threeLessons_readEachKindOnce() {
+            // Arrange: three lessons of one organization; one of the whole organization, one undecided.
+            UUID organizationId = UUID.randomUUID();
+            UUID repositoryId = UUID.randomUUID();
+            UUID authorId = UUID.randomUUID();
+            Lesson first = aLesson(organizationId, repositoryId, authorId);
+            Lesson second = aLesson(organizationId, repositoryId, authorId);
+            Lesson third = aLesson(organizationId, null, authorId);
+            when(repositoryQueryService.getEntitiesByIds(organizationId, Set.of(repositoryId)))
+                    .thenReturn(List.of(aRepository(repositoryId, "oba")));
+            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(authorId)))
+                    .thenReturn(Map.of(authorId, "Ada"));
+            when(kayaUserQueryService.getKinds(Set.of(authorId))).thenReturn(Map.of(authorId, UserKind.HUMAN));
+            LessonReaderViewInternal hidden = new LessonReaderViewInternal(null, null, false, false);
+
+            // Act
+            List<LessonListResponse> rows = lessonMapper.toListResponses(List.of(first, second, third),
+                    Map.of(first.getId(), hidden, second.getId(), hidden, third.getId(), hidden),
+                    Map.of(second.getId(), 2L));
+
+            // Assert: one lookup per kind for the whole page.
+            verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
+            verify(kayaUserQueryService, times(1)).getDisplayNames(any(), any());
+            verify(kayaUserQueryService, times(1)).getKinds(any());
+            // Assert: each value lands on its own row, in the page's order.
+            assertEquals(List.of(first.getId(), second.getId(), third.getId()),
+                    List.of(rows.get(0).id(), rows.get(1).id(), rows.get(2).id()));
+            assertEquals("oba", rows.get(0).repository().name());
+            assertNull(rows.get(2).repository());
+            assertNull(rows.get(0).decidedBy());
+            assertNull(rows.get(0).session());
+            assertNull(rows.get(0).claudeSessionId());
+            assertEquals(0L, rows.get(0).recurrences());
+            assertEquals(2L, rows.get(1).recurrences());
         }
     }
 
@@ -469,6 +546,25 @@ class LessonMapperUnitTest {
             assertEquals("Tenant filter missing", evidence.getExcerpt());
             assertEquals("session-2", evidence.getClaudeSessionId());
         }
+    }
+
+    private static Lesson aLesson(UUID organizationId, UUID repositoryId, UUID userId) {
+        Lesson lesson = Lesson.builder()
+                .title("Check the tenant")
+                .body("Every query filters by organization.")
+                .organizationId(organizationId)
+                .repositoryId(repositoryId)
+                .userId(userId)
+                .status(LessonStatus.PROPOSED)
+                .build();
+        lesson.setId(UUID.randomUUID());
+        return lesson;
+    }
+
+    private static Repository aRepository(UUID repositoryId, String name) {
+        Repository repository = Repository.builder().name(name).build();
+        repository.setId(repositoryId);
+        return repository;
     }
 
     private static Lesson aDecidedLesson() {

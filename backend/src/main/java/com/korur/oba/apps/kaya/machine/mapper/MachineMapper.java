@@ -4,16 +4,23 @@ package com.korur.oba.apps.kaya.machine.mapper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.account.entity.Account;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.machine.dto.projection.MachineAccountSummaryProjection;
 import com.korur.oba.apps.kaya.machine.dto.projection.MachineUserSummaryProjection;
@@ -31,12 +38,15 @@ import com.korur.oba.apps.kaya.machine.entity.Machine;
 import com.korur.oba.apps.kaya.machine.entity.MachineUsageSnapshot;
 import com.korur.oba.apps.kaya.machine.enums.MachineUsageState;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
+import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
+import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
- * Maps machines to responses, field by field. The live token, the usage, the session count and the
- * membership status of the machine's user are passed in by the caller, which loads them for a whole
- * list at once and leaves the count null where the reader may not see it.
+ * Maps machines to responses, field by field. A machine response shows the machine's live token and
+ * whether its user is still a member of the organization, which this mapper reads through
+ * {@link ApiTokenQueryService} and {@link KayaUserQueryService}, once for a whole list. The usage and the
+ * session count come from the caller, which leaves the count null where the reader may not see it.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -44,46 +54,86 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * @updated 2026-12-20
  */
 @Component
+@RequiredArgsConstructor
 public class MachineMapper {
 
+    // Reads the live token of each machine, which the platform's token module keeps.
+    private final ApiTokenQueryService apiTokenQueryService;
+    private final KayaUserQueryService kayaUserQueryService;
+
     /**
-     * Maps a machine to its row in the machine list and its detail.
+     * Purpose:
+     * Maps the machines of one organization to the rows of the machine list, in the given order, each with
+     * its live token, the usage of its subscription, its session count and whether its user is still a
+     * member here.
      *
+     * Bigger picture:
+     * Called inside the read-only transaction of
+     * {@link com.korur.oba.apps.kaya.machine.service.impl.MachineQueryServiceImpl#getMachines}. The live
+     * tokens and the membership statuses of the whole list are read in one lookup each, however many
+     * machines it holds. The usage comes from the caller because
+     * {@link com.korur.oba.apps.kaya.machine.service.MachineUsageQueryService} builds it with this mapper, so
+     * reading it from here would make a bean cycle. The session counts come from the caller because a count
+     * shows only where the reader may read the sessions of the machine's user, which the caller decides with
+     * the session reader rule.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param machines       the machines of one organization, in the order to keep
+     * @param usageByMachine the usage of each machine's subscription, by machine id
+     * @param sessionCounts  the session count of each machine whose count the reader may see, by machine id;
+     *                       a machine whose count is hidden has no entry
+     * @return one response per machine, in the same order
+     */
+    public List<MachineResponse> toResponses(List<Machine> machines, Map<UUID, MachineUsageResponse> usageByMachine,
+            Map<UUID, Long> sessionCounts) {
+        // The organization of the list; every machine of one list belongs to it
+        UUID organizationId = selectOrganizationId(machines);
+
+        // The live token of each machine, read in one query for the list; a revoked or expired token is not live
+        Map<UUID, ApiToken> liveTokens = findLiveTokens(machines);
+
+        // Whether each machine's user is still a member here, read in one query for the list
+        Map<UUID, OrganizationMemberStatus> memberStatuses = kayaUserQueryService.getMemberStatuses(organizationId,
+                selectMachineUsers(machines));
+
+        // One response per machine, in the list's order
+        return buildResponses(machines, liveTokens, usageByMachine, sessionCounts, memberStatuses);
+    }
+
+    /**
+     * Purpose:
+     * Maps one machine to its page, or to the response of its registration, with its live token, the usage of
+     * its subscription, its session count and whether its user is still a member here.
+     *
+     * Bigger picture:
+     * Called inside the transaction of
+     * {@link com.korur.oba.apps.kaya.machine.service.impl.MachineQueryServiceImpl#getMachine} and of the
+     * registration in {@link com.korur.oba.apps.kaya.machine.service.impl.MachineServiceImpl}. The token and
+     * the membership status are read here, as {@link #toResponses} reads them; the usage and the session count
+     * come from the caller for the reasons given there.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param machine      the machine
-     * @param token        its live token; null once it was revoked or expired
      * @param usage        the usage of its subscription
      * @param sessionCount its session count; null where the reader may not see it
-     * @param memberStatus its user's membership status in this organization; null when the user left
      * @return the machine response
      */
-    public MachineResponse toResponse(Machine machine, ApiToken token, MachineUsageResponse usage, Long sessionCount,
-            OrganizationMemberStatus memberStatus) {
-        // The name shown for the machine's user: the profile name, or the email while the profile has none
-        String userDisplayName = UserDisplayNameHelper.displayNameOf(machine.getUser());
+    public MachineResponse toResponse(Machine machine, MachineUsageResponse usage, Long sessionCount) {
+        // The token the machine authenticates with; none once it was revoked or expired
+        Map<UUID, ApiToken> liveTokens = findLiveTokens(List.of(machine));
 
-        // The subscription the machine signs in with; none before it reported one
-        MachineAccountEmbeddedResponse account = buildAccount(machine.getAccount());
+        // Whether the machine's user is still a member of the machine's organization; none once the user left
+        Map<UUID, OrganizationMemberStatus> memberStatuses = kayaUserQueryService.getMemberStatuses(
+                machine.getOrganizationId(), List.of(machine.getUser().getId()));
 
-        // The token the machine authenticates with, without its secret; none once it was revoked or expired
-        MachineTokenEmbeddedResponse liveToken = buildToken(token);
-
-        return MachineResponse.builder()
-                .id(machine.getId())
-                .userId(machine.getUser().getId())
-                .userDisplayName(userDisplayName)
-                .userKind(machine.getUser().getKind())
-                .memberStatus(memberStatus)
-                .machineName(machine.getMachineName())
-                .claudeCodeVersion(machine.getClaudeCodeVersion())
-                .account(account)
-                .status(machine.getStatus())
-                .lastSeenAt(machine.getLastSeenAt())
-                .token(liveToken)
-                .usage(usage)
-                .sessionCount(sessionCount)
-                .createdAt(machine.getCreatedAt())
-                .updatedAt(machine.getUpdatedAt())
-                .build();
+        return buildResponse(machine, liveTokens.get(machine.getId()), usage, sessionCount,
+                memberStatuses.get(machine.getUser().getId()));
     }
 
     /**
@@ -218,6 +268,83 @@ public class MachineMapper {
                 .accountId(summary.getAccountId())
                 .machines(summary.getMachines())
                 .activeMachines(summary.getActiveMachines())
+                .build();
+    }
+
+    private UUID selectOrganizationId(List<Machine> machines) {
+        // An empty list names no organization; its lookups then have no ids and ask nothing
+        if (machines.isEmpty()) {
+            return null;
+        }
+        return machines.getFirst().getOrganizationId();
+    }
+
+    private Set<UUID> selectMachineUsers(List<Machine> machines) {
+        Set<UUID> machineUsers = new HashSet<>();
+        // Every machine names its user; a user with several machines is asked about once
+        for (Machine machine : machines) {
+            machineUsers.add(machine.getUser().getId());
+        }
+        return machineUsers;
+    }
+
+    private Map<UUID, ApiToken> findLiveTokens(List<Machine> machines) {
+        Map<UUID, ApiToken> liveTokens = new HashMap<>();
+        // Without machines there is no token to read, so the database is not asked
+        if (machines.isEmpty()) {
+            return liveTokens;
+        }
+        List<UUID> machineIds = new ArrayList<>();
+        // Every machine is asked about in the one query
+        for (Machine machine : machines) {
+            machineIds.add(machine.getId());
+        }
+        // A machine token names its machine as its subject
+        for (ApiToken token : apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, machineIds)) {
+            liveTokens.put(token.getSubjectId(), token);
+        }
+        return liveTokens;
+    }
+
+    private List<MachineResponse> buildResponses(List<Machine> machines, Map<UUID, ApiToken> liveTokens,
+            Map<UUID, MachineUsageResponse> usageByMachine, Map<UUID, Long> sessionCounts,
+            Map<UUID, OrganizationMemberStatus> memberStatuses) {
+        List<MachineResponse> responses = new ArrayList<>();
+        // One response per machine, with the values read for the list
+        for (Machine machine : machines) {
+            responses.add(buildResponse(machine, liveTokens.get(machine.getId()), usageByMachine.get(machine.getId()),
+                    sessionCounts.get(machine.getId()), memberStatuses.get(machine.getUser().getId())));
+        }
+        return responses;
+    }
+
+    private MachineResponse buildResponse(Machine machine, ApiToken token, MachineUsageResponse usage,
+            Long sessionCount, OrganizationMemberStatus memberStatus) {
+        // The name shown for the machine's user: the profile name, or the email while the profile has none
+        String userDisplayName = UserDisplayNameHelper.displayNameOf(machine.getUser());
+
+        // The subscription the machine signs in with; none before it reported one
+        MachineAccountEmbeddedResponse account = buildAccount(machine.getAccount());
+
+        // The token the machine authenticates with, without its secret; none once it was revoked or expired
+        MachineTokenEmbeddedResponse liveToken = buildToken(token);
+
+        return MachineResponse.builder()
+                .id(machine.getId())
+                .userId(machine.getUser().getId())
+                .userDisplayName(userDisplayName)
+                .userKind(machine.getUser().getKind())
+                .memberStatus(memberStatus)
+                .machineName(machine.getMachineName())
+                .claudeCodeVersion(machine.getClaudeCodeVersion())
+                .account(account)
+                .status(machine.getStatus())
+                .lastSeenAt(machine.getLastSeenAt())
+                .token(liveToken)
+                .usage(usage)
+                .sessionCount(sessionCount)
+                .createdAt(machine.getCreatedAt())
+                .updatedAt(machine.getUpdatedAt())
                 .build();
     }
 

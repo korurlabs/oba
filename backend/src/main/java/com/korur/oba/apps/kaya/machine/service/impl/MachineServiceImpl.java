@@ -144,8 +144,9 @@ public class MachineServiceImpl implements MachineService {
                 machine.getId(), user.getId(), organizationId, token.getId());
         // A new machine has recorded no session yet. The caller registers it for themselves or, as ADMIN, for
         // another user, so the count is theirs to read either way.
-        MachineResponse response = machineMapper.toResponse(machine, token, machineUsageQueryService.usageFor(machine, Instant.now(clock)),
-                0L, kayaUserQueryService.getMemberStatuses(organizationId, List.of(user.getId())).get(user.getId()));
+        // The mapper reads the machine's live token, the one just issued, and its user's membership status.
+        MachineResponse response = machineMapper.toResponse(machine,
+                machineUsageQueryService.usageFor(machine, Instant.now(clock)), 0L);
         return machineMapper.toCreatedResponse(response, issued.plaintext());
     }
 

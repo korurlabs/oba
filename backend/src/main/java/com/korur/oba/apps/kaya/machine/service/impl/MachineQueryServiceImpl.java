@@ -11,14 +11,11 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -48,9 +45,6 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.dto.response.SessionCountSummaryResponse;
 import com.korur.oba.apps.kaya.session.service.SessionCountQueryService;
-import com.korur.oba.dojo.security.token.entity.ApiToken;
-import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
-import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserStatus;
@@ -66,7 +60,6 @@ public class MachineQueryServiceImpl implements MachineQueryService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MachineQueryServiceImpl.class);
 
     private final MachineRepository machineRepository;
-    private final ApiTokenQueryService apiTokenQueryService;
     private final MachineUsageQueryService machineUsageQueryService;
     private final SessionCountQueryService sessionCountQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
@@ -85,28 +78,14 @@ public class MachineQueryServiceImpl implements MachineQueryService {
                 .and(Sort.by(CommonConstant.ID));
         List<Machine> machines = machineRepository.findAll(MachineSpecification.filterBy(organizationId, request), sort);
 
-        // The live tokens of the whole list come in one query instead of one per machine.
+        // The usage and the session counts of the whole list come in one query each instead of one per machine.
         List<UUID> machineIds = machines.stream().map(Machine::getId).toList();
-        Map<UUID, ApiToken> tokensByMachine = new HashMap<>();
-        if (!machineIds.isEmpty()) {
-            for (ApiToken token : apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, machineIds)) {
-                tokensByMachine.put(token.getSubjectId(), token);
-            }
-        }
-
         Map<UUID, MachineUsageResponse> usageByMachine = machineUsageQueryService.usageFor(organizationId, machines, Instant.now(clock));
         Map<UUID, SessionCountSummaryResponse> sessionsByMachine = sessionCountQueryService.countByMachines(organizationId, machineIds);
-        // Whether each machine's user is still a member here, read in one query for the list.
-        Map<UUID, OrganizationMemberStatus> memberStatuses = organizationMemberQueryService.findStatusesByUserIds(organizationId,
-                selectMachineUsers(machines));
-
-        List<MachineResponse> responses = new ArrayList<>();
-        for (Machine machine : machines) {
-            responses.add(machineMapper.toResponse(machine, tokensByMachine.get(machine.getId()), usageByMachine.get(machine.getId()),
-                    readableSessionCount(reader, machine, sessionsByMachine.get(machine.getId())),
-                    memberStatuses.get(machine.getUser().getId())));
-        }
-        return responses;
+        // Only the counts the reader may see; the mapper reads the live tokens and the membership statuses
+        // for the list.
+        Map<UUID, Long> sessionCounts = selectReadableSessionCounts(reader, machines, sessionsByMachine);
+        return machineMapper.toResponses(machines, usageByMachine, sessionCounts);
     }
 
     @Override
@@ -119,27 +98,29 @@ public class MachineQueryServiceImpl implements MachineQueryService {
             return new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
                     Map.of(MachineConstant.FIELD_MACHINE_ID, machineId.toString()));
         });
-        List<ApiToken> liveTokens = apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(machineId));
-        ApiToken liveToken = null;
-        if (!liveTokens.isEmpty()) {
-            liveToken = liveTokens.get(0);
-        }
-        return machineMapper.toResponse(machine, liveToken,
+        // The mapper reads the machine's live token and whether its user is still a member here.
+        return machineMapper.toResponse(machine,
                 machineUsageQueryService.usageFor(machine, Instant.now(clock)),
                 readableSessionCount(reader, machine,
-                        sessionCountQueryService.countByMachines(organizationId, List.of(machineId)).get(machineId)),
-                organizationMemberQueryService.findStatusesByUserIds(organizationId, List.of(machine.getUser().getId()))
-                        .get(machine.getUser().getId()));
+                        sessionCountQueryService.countByMachines(organizationId, List.of(machineId)).get(machineId)));
     }
 
-    /** The users the listed machines belong to, for the one query that reads their membership status. */
-    private static Set<UUID> selectMachineUsers(List<Machine> machines) {
-        Set<UUID> machineUsers = new HashSet<>();
-        // Every listed machine names its user; a user with several machines is asked about once.
+    /**
+     * The session count of each listed machine whose count the reader may see, by machine id; a machine whose
+     * count is hidden has no entry, by the rule of {@link #readableSessionCount}.
+     */
+    private Map<UUID, Long> selectReadableSessionCounts(SessionReaderInternal reader, List<Machine> machines,
+            Map<UUID, SessionCountSummaryResponse> sessionsByMachine) {
+        Map<UUID, Long> sessionCounts = new HashMap<>();
+        // Every listed machine is judged on its own, since its user decides whether the count shows.
         for (Machine machine : machines) {
-            machineUsers.add(machine.getUser().getId());
+            Long sessionCount = readableSessionCount(reader, machine, sessionsByMachine.get(machine.getId()));
+            // A hidden count stays out of the map, so the machine shows none.
+            if (sessionCount != null) {
+                sessionCounts.put(machine.getId(), sessionCount);
+            }
         }
-        return machineUsers;
+        return sessionCounts;
     }
 
     /**

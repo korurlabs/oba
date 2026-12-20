@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.account.dto.response.embedded;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -13,6 +14,7 @@ import java.util.UUID;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.apps.kaya.account.enums.AccountUserSource;
 
+@Builder
 @Schema(description = "A user who uses the account")
 public record AccountUserEmbeddedResponse(
         @Schema(description = "User id", example = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d")

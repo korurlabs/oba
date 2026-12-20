@@ -128,13 +128,13 @@ public interface OrganizationMemberRepository extends SoftDeleteRepository<Organ
      * Finds the membership status of the given users in an organization, in one statement. Only live memberships
      * count; a removed member has no row. JPQL for the same flush reason as {@link #findPositionsByUserIds}.
      *
-     * @param organizationId the organization identifier
-     * @param userIds        the users; must not be empty
-     * @return one row per member; users without a membership are absent
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
+     * @param organizationId the organization identifier
+     * @param userIds        the users; must not be empty
+     * @return one row per member; users without a membership are absent
      */
     @Query("""
             SELECT om.user.id AS userId, om.status AS status
