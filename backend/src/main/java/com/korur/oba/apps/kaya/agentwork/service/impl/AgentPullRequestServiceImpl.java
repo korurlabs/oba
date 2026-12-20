@@ -177,14 +177,12 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void reconcile(UUID pullRequestId) {
-        Optional<AgentPullRequest> found = agentPullRequestRepository.findById(pullRequestId);
+        AgentPullRequest snapshot = agentPullRequestRepository.findById(pullRequestId).orElse(null);
         // A merged or closed pull request was settled already, and GitHub may be read only for the
         // organization the integration is set up for.
-        if (found.isEmpty() || found.get().getState() != AgentPullRequestState.OPEN
-                || !githubClient.isEnabledFor(found.get().getOrganizationId())) {
+        if (!isOpenAndReadableOnGithub(pullRequestId, snapshot)) {
             return;
         }
-        AgentPullRequest snapshot = found.get();
         // The record of a head that could not be checked, as it stood before GitHub is read: a read in this pass
         // may clear only that record, not one a delivery writes while GitHub is being read.
         String notCheckedBeforeRead = snapshot.getNotCheckedHeadSha();
@@ -242,6 +240,38 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 && !headSha.equalsIgnoreCase(snapshot.getConflictHeadSha())) {
             reportConflict(snapshot, headSha);
         }
+    }
+
+    /**
+     * Whether a pass may read the pull request on GitHub: Kaya still has it open, and the integration is set up for
+     * its organization. Each reason to leave it is logged at info, because a pass that reads nothing also clears no
+     * record of a head that could not be checked, and that record keeps the agent's pushes and an auto-merge closed.
+     *
+     * @param snapshot the row as read; null when Kaya has no row with that id
+     * @return true when the pull request is open and GitHub may be read for it
+     */
+    private boolean isOpenAndReadableOnGithub(UUID pullRequestId, AgentPullRequest snapshot) {
+        // A row that no longer exists has nothing left to settle.
+        if (snapshot == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.RECONCILE_SKIPPED_NOT_FOUND, pullRequestId);
+            return false;
+        }
+        // A merged or closed pull request was settled already.
+        if (snapshot.getState() != AgentPullRequestState.OPEN) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.RECONCILE_SKIPPED_NOT_OPEN, pullRequestId,
+                    snapshot.getNumber(), snapshot.getState());
+            return false;
+        }
+        // GitHub may be read only for the organization the integration is set up for.
+        if (!githubClient.isEnabledFor(snapshot.getOrganizationId())) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.RECONCILE_SKIPPED_GITHUB_NOT_ENABLED, pullRequestId,
+                    snapshot.getNumber(), snapshot.getOrganizationId());
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -683,9 +713,13 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         HeadFiles files = readHeadFiles(snapshot.getRepositoryFullName(), baseRef, headSha);
         Boolean found = transactionTemplate.execute((TransactionStatus status) -> {
             // The files were read without a lock. A push that came in since moved the head, and that move ran
-            // the check on its own head.
+            // the check on its own head. The drop is logged, since it also leaves a record of a head that could
+            // not be checked in place.
             AgentPullRequest pullRequest = lockOpen(snapshot.getId());
             if (pullRequest == null || !headSha.equalsIgnoreCase(pullRequest.getHeadSha())) {
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                        AgentPullRequestServiceLogConstant.AGENT_CONFIGURATION_CHECK_DROPPED, snapshot.getId(),
+                        snapshot.getNumber(), headSha);
                 return false;
             }
             clearNotCheckedHead(pullRequest, headSha, notCheckedBeforeRead);

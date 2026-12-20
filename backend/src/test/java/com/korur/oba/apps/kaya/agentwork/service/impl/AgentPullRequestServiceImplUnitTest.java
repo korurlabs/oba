@@ -1344,6 +1344,48 @@ class AgentPullRequestServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter);
         }
 
+        @Test
+        @DisplayName("A row Kaya no longer has is not read on GitHub")
+        void rowGone_readsNothingOnGithub() {
+            // Arrange: the row was deleted before the pass read it.
+            UUID goneId = UUID.randomUUID();
+            when(agentPullRequestRepository.findById(goneId)).thenReturn(Optional.empty());
+
+            // Act: the pass reconciles the missing row.
+            service.reconcile(goneId);
+
+            // Assert: GitHub is not asked.
+            verifyNoInteractions(githubClient, githubApprovalsClient);
+        }
+
+        @Test
+        @DisplayName("A pull request no longer open in Kaya is not read on GitHub")
+        void pullRequestNoLongerOpen_readsNothingOnGithub() {
+            // Arrange: a delivery closed the pull request before the pass read it.
+            pullRequest.setState(AgentPullRequestState.CLOSED);
+            when(agentPullRequestRepository.findById(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+
+            // Act: the pass reconciles the pull request.
+            service.reconcile(pullRequest.getId());
+
+            // Assert: GitHub is not asked.
+            verifyNoInteractions(githubClient, githubApprovalsClient);
+        }
+
+        @Test
+        @DisplayName("A pull request of an organization without the GitHub integration is not read on GitHub")
+        void integrationNotEnabled_readsNothingOnGithub() {
+            // Arrange: the integration is not set up for the pull request's organization.
+            when(agentPullRequestRepository.findById(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+            when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(false);
+
+            // Act: the pass reconciles the pull request.
+            service.reconcile(pullRequest.getId());
+
+            // Assert: the pull request is not read.
+            verify(githubClient, never()).getPullRequest(anyString(), anyInt());
+        }
+
         /**
          * Without the approvals App oba can post no check run, so the record and the ticket comment are the
          * whole report, and the missing App is logged.
