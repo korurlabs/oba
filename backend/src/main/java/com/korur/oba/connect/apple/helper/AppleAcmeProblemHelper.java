@@ -223,6 +223,10 @@ public class AppleAcmeProblemHelper {
                 AppleAcmeProblemType.REJECTED_IDENTIFIER);
         problemTypes.put(ExceptionDomainAppleError.API_APPLE_ACME_ATTESTATION_REFUSED.getCode(),
                 AppleAcmeProblemType.BAD_ATTESTATION_STATEMENT);
+        problemTypes.put(ExceptionDomainAppleError.API_APPLE_ACME_CSR_REFUSED.getCode(),
+                AppleAcmeProblemType.BAD_CSR);
+        problemTypes.put(ExceptionDomainAppleError.API_APPLE_ACME_ORDER_NOT_READY.getCode(),
+                AppleAcmeProblemType.ORDER_NOT_READY);
         problemTypes.put(ExceptionDomainAppleError.NOT_APPLE_ACME_ORDER_FOUND.getCode(),
                 AppleAcmeProblemType.NOT_FOUND);
         return Map.copyOf(problemTypes);
