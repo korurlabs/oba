@@ -17,6 +17,7 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
 
     // ── Not found (APL_NOT) ─────────────────────────────────────────────────
     NOT_APPLE_CONNECTION_FOUND("APL_NOT_001", "Apple connection not found.", ExceptionCategory.NOT),
+    NOT_APPLE_ACME_ORDER_FOUND("APL_NOT_002", "ACME order not found.", ExceptionCategory.NOT),
 
     // ── State (APL_STA) ─────────────────────────────────────────────────────
     STA_APPLE_CONNECTION_EXISTS("APL_STA_001",

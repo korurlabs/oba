@@ -27,14 +27,17 @@ import java.util.UUID;
 import com.korur.oba.connect.apple.dto.AppleAcmeAccountRegistration;
 import com.korur.oba.connect.apple.dto.AppleAcmeCreatedOrder;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
+import com.korur.oba.connect.apple.dto.response.AppleAcmeChallengeResponse;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeOrderResponse;
 import com.korur.oba.connect.apple.helper.AppleAcmeUrlHelper;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleAcmeAccountService;
 import com.korur.oba.connect.apple.service.AppleAcmeNonceService;
+import com.korur.oba.connect.apple.service.AppleAcmeOrderQueryService;
 import com.korur.oba.connect.apple.service.AppleAcmeOrderService;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -72,6 +75,9 @@ class AppleAcmeControllerUnitTest {
     @Mock
     private AppleAcmeOrderService appleAcmeOrderService;
 
+    @Mock
+    private AppleAcmeOrderQueryService appleAcmeOrderQueryService;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -91,7 +97,7 @@ class AppleAcmeControllerUnitTest {
         AppleAcmeUrlHelper urlHelper = new AppleAcmeUrlHelper(
                 new ApplePlatformSettings(null, null, URI.create(ORIGIN)));
         mockMvc = MockMvcBuilders.standaloneSetup(new AppleAcmeController(appleAcmeAccountService,
-                        appleAcmeNonceService, appleAcmeOrderService, urlHelper, new LoggingService()))
+                        appleAcmeNonceService, appleAcmeOrderService, appleAcmeOrderQueryService, urlHelper, new LoggingService()))
                 .setCustomArgumentResolvers(principalResolver)
                 .build();
     }
@@ -158,6 +164,57 @@ class AppleAcmeControllerUnitTest {
                     .andExpect(jsonPath("$.status").value("pending"))
                     .andExpect(jsonPath("$.finalize").value(ORIGIN + path("finalize/" + orderId)))
                     .andExpect(jsonPath("$.certificate").doesNotExist());
+        }
+    }
+
+    @Nested
+    @DisplayName("Order resources")
+    class OrderResources {
+
+        private final UUID orderId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("POST-as-GET of an order answers 200 with a fresh nonce and no Location")
+        void orderRead_answers200() throws Exception {
+            // Arrange
+            when(appleAcmeOrderQueryService.getOrder(principal, orderId))
+                    .thenReturn(new AppleAcmeOrderResponse("ready", null, null, null, null, null));
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act & Assert
+            mockMvc.perform(post(path("order/" + orderId)))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Replay-Nonce", "next-nonce"))
+                    .andExpect(header().doesNotExist("Location"))
+                    .andExpect(jsonPath("$.status").value("ready"));
+        }
+
+        @Test
+        @DisplayName("The challenge answers its token")
+        void challengeRead_answersToken() throws Exception {
+            // Arrange
+            when(appleAcmeOrderQueryService.getChallenge(principal, orderId)).thenReturn(
+                    new AppleAcmeChallengeResponse("device-attest-01", "url", "pending", "token-one"));
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act & Assert
+            mockMvc.perform(post(path("chall/" + orderId)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.type").value("device-attest-01"))
+                    .andExpect(jsonPath("$.token").value("token-one"));
+        }
+
+        @Test
+        @DisplayName("The authorization is read for the kid account")
+        void authorizationRead_usesKidAccount() throws Exception {
+            // Arrange
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act
+            mockMvc.perform(post(path("authz/" + orderId))).andExpect(status().isOk());
+
+            // Assert
+            verify(appleAcmeOrderQueryService).getAuthorization(principal, orderId);
         }
     }
 }

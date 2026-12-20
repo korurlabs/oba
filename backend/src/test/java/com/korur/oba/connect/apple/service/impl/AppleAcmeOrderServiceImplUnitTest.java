@@ -75,7 +75,7 @@ class AppleAcmeOrderServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new AppleAcmeOrderServiceImpl(appleAcmeOrderRepository, appleAcmePayloadHelper,
-                new AppleAcmeOrderValidator(new LoggingService()), appleAcmeOrderMapper, deviceEnrollmentQueryService,
+                new AppleAcmeOrderValidator(appleAcmeOrderRepository, new LoggingService()), appleAcmeOrderMapper, deviceEnrollmentQueryService,
                 aesEncryptionService, new LoggingService());
         when(appleAcmePayloadHelper.readPayload(principal.payload(), AppleAcmeNewOrderRequest.class))
                 .thenReturn(request);

@@ -18,6 +18,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.dto.AppleAcmeIdentifier;
+import com.korur.oba.connect.apple.dto.response.AppleAcmeAuthorizationResponse;
+import com.korur.oba.connect.apple.dto.response.AppleAcmeChallengeResponse;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeOrderResponse;
 import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
 import com.korur.oba.connect.apple.enums.AppleAcmeOrderStatus;
@@ -48,6 +50,7 @@ class AppleAcmeOrderMapperUnitTest {
                 .connectionId(connectionId)
                 .clientIdentifierEncrypted("sealed")
                 .status(status)
+                .challengeToken("token-one")
                 .expiresAt(expiresAt)
                 .build();
         order.setId(orderId);
@@ -90,6 +93,43 @@ class AppleAcmeOrderMapperUnitTest {
             // Assert
             assertThat(response.status()).isEqualTo("valid");
             assertThat(response.certificate()).isEqualTo(ORIGIN + "/ulak/acme/" + connectionId + "/cert/" + orderId);
+        }
+    }
+
+    @Nested
+    @DisplayName("toAuthorizationResponse")
+    class ToAuthorizationResponse {
+
+        @Test
+        @DisplayName("A pending order has a pending authorization with its device-attest-01 challenge")
+        void pendingOrder_hasPendingAuthorization() {
+            // Arrange
+            when(aesEncryptionService.decrypt("sealed")).thenReturn("client-one");
+
+            // Act
+            AppleAcmeAuthorizationResponse response =
+                    mapper().toAuthorizationResponse(anOrder(AppleAcmeOrderStatus.PENDING));
+
+            // Assert
+            assertThat(response.status()).isEqualTo("pending");
+            assertThat(response.identifier()).isEqualTo(new AppleAcmeIdentifier("permanent-identifier", "client-one"));
+            assertThat(response.challenges()).containsExactly(new AppleAcmeChallengeResponse("device-attest-01",
+                    ORIGIN + "/ulak/acme/" + connectionId + "/chall/" + orderId, "pending", "token-one"));
+        }
+    }
+
+    @Nested
+    @DisplayName("toChallengeResponse")
+    class ToChallengeResponse {
+
+        @Test
+        @DisplayName("The challenge is valid once the order is ready or valid, and invalid with the order")
+        void challengeStatus_followsOrder() {
+            // Act & Assert
+            assertThat(mapper().toChallengeResponse(anOrder(AppleAcmeOrderStatus.READY)).status()).isEqualTo("valid");
+            assertThat(mapper().toChallengeResponse(anOrder(AppleAcmeOrderStatus.VALID)).status()).isEqualTo("valid");
+            assertThat(mapper().toChallengeResponse(anOrder(AppleAcmeOrderStatus.INVALID)).status())
+                    .isEqualTo("invalid");
         }
     }
 }
