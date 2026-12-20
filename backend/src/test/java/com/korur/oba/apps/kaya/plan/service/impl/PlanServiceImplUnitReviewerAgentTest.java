@@ -35,6 +35,7 @@ import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.plan.dto.request.AgentPlanReviewDecisionRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.AgentPlanReviewDecisionResponse;
 import com.korur.oba.apps.kaya.plan.entity.Plan;
@@ -51,6 +52,7 @@ import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
 import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
 import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
+import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
@@ -60,6 +62,7 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
@@ -107,8 +110,9 @@ class PlanServiceImplUnitReviewerAgentTest {
                 planQueryService, mock(SessionQueryService.class), mock(KayaUserQueryService.class),
                 mock(UserAccessHelper.class), mock(AgentValidator.class),
                 new PlanValidator(planVersionRepository, loggingService), agentReviewValidator,
-                new PlanMapper(), loggingService, applicationEventPublisher,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                new PlanMapper(mock(RepositoryQueryService.class), mock(PackQueryService.class),
+                        mock(KayaUserQueryService.class), mock(AgentTicketReader.class)),
+                loggingService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private User agent(UUID id) {

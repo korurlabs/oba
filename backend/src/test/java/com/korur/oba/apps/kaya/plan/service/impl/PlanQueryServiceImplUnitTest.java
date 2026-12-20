@@ -108,7 +108,8 @@ class PlanQueryServiceImplUnitTest {
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
                 sessionQueryService, kayaUserQueryService, repositoryQueryService, packQueryService,
                 organizationAccessQueryService, userAccessHelper, new DeliveryProposalProperties("https://kaya.example.com/"),
-                new PlanMapper(), new LoggingService(), new SortResolver(new LoggingService()),
+                new PlanMapper(repositoryQueryService, packQueryService, kayaUserQueryService, agentTicketReader),
+                new LoggingService(), new SortResolver(new LoggingService()),
                 agentTicketReader, agentChatInputQueryService,
                 new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class));
     }

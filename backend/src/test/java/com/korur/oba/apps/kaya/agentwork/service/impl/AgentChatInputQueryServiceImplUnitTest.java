@@ -21,13 +21,17 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentChatInput;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentChatInputRepository;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
@@ -52,7 +56,8 @@ class AgentChatInputQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         agentChatInputQueryService = new AgentChatInputQueryServiceImpl(agentChatInputRepository,
-                organizationMemberQueryService, new AgentRunMapper(), loggingService);
+                organizationMemberQueryService, new AgentRunMapper(mock(KayaUserQueryService.class),
+                        mock(AgentTicketReader.class), mock(AgentRunSessionLinker.class)), loggingService);
     }
 
     /** An input of the ticket by the given author, kept at the given time. */

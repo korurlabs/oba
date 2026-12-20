@@ -4,14 +4,23 @@ package com.korur.oba.apps.kaya.plan.mapper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.kaya.pack.entity.Pack;
+import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.plan.dto.request.AgentPlanReviewDecisionRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.AgentPlanReviewDecisionResponse;
@@ -35,16 +44,21 @@ import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 import com.korur.oba.apps.kaya.plan.enums.AgentPlanReviewDecision;
 import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
+import com.korur.oba.apps.kaya.repository.entity.Repository;
+import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
  * Maps plans, their versions and their feedback to responses. The plan keeps plain ids of other
- * domains, so the names of its repository, pack, user and reviewers and the Claude Code ids
- * of its sessions are resolved by the caller, for a whole page at once, and passed in.
+ * domains. A row of the plans list names its repository, pack, user and ticket, which this mapper reads
+ * through {@link RepositoryQueryService}, {@link PackQueryService}, {@link KayaUserQueryService} and
+ * {@link AgentTicketReader} once per page. The other responses get the names and the Claude Code ids of the
+ * plan's sessions from the caller.
  *
  * Each field is set by name, so a reader sees every value a client receives.
  *
@@ -54,7 +68,14 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * @updated 2026-12-20
  */
 @Component
+@RequiredArgsConstructor
 public class PlanMapper {
+
+    private final RepositoryQueryService repositoryQueryService;
+    private final PackQueryService packQueryService;
+    private final KayaUserQueryService kayaUserQueryService;
+    // Names the ticket of an agent plan, which lives in the ticket app.
+    private final AgentTicketReader agentTicketReader;
 
     public PlanReferenceResponse toReferenceResponse(UUID id, String name) {
         // A repository or a pack has no kind; only a user reference says whether it names a person or an agent
@@ -86,43 +107,41 @@ public class PlanMapper {
     }
 
     /**
-     * Maps a plan to its row in the plans list, with the names of its repository, pack and user and, for an agent
-     * plan, the key and board of its ticket, which the caller reads for the whole page at once.
+     * Purpose:
+     * Maps a page of plans to the rows of the plans list, in the page's order. Each row names its repository,
+     * pack and user with their display names and, for an agent plan, the key and board of its ticket.
+     *
+     * Bigger picture:
+     * Called inside the read-only transaction of
+     * {@link com.korur.oba.apps.kaya.plan.service.impl.PlanQueryServiceImpl#listPlans}. The names of the whole
+     * page are read in one lookup per kind, however many plans it holds.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
-     * @param plan       the plan
-     * @param repository the plan's repository with its name
-     * @param pack       the pack a spec is about with its name; null when it is about none
-     * @param user       the user of the latest version with their name
-     * @param ticket     the ticket of an agent plan, also a deleted one; null for the other kinds and when the
-     *                   ticket row was removed
-     * @return the row
+     * @param plans the plans of one organization's page, in the order to keep
+     * @return one row per plan, in the same order
      */
-    public PlanListResponse toListResponse(Plan plan, PlanReferenceResponse repository, PlanReferenceResponse pack,
-            PlanReferenceResponse user, AgentTicketView ticket) {
-        // The key and board of an agent plan's ticket; other plans, and a ticket row removed since, name none
-        String ticketKey = selectTicketKey(ticket);
-        UUID ticketBoardId = selectTicketBoard(ticket);
+    public List<PlanListResponse> toListResponses(List<Plan> plans) {
+        // The organization of the page; every plan of one page belongs to it
+        UUID organizationId = selectOrganizationId(plans);
 
-        return PlanListResponse.builder()
-                .id(plan.getId())
-                .kind(plan.getKind())
-                .title(plan.getTitle())
-                .path(plan.getPath())
-                .ticketId(plan.getTicketId())
-                .ticketKey(ticketKey)
-                .ticketBoardId(ticketBoardId)
-                .repository(repository)
-                .pack(pack)
-                .user(user)
-                .reviewState(plan.getReviewState())
-                .latestVersionNumber(plan.getLatestVersionNumber())
-                .openFeedbackCount(plan.getOpenFeedbackCount())
-                .lastChangedAt(plan.getLastChangedAt())
-                .build();
+        // The names of the repositories and packs the page names, one lookup each
+        Map<UUID, String> repositoryNames = findRepositoryNames(organizationId, selectRepositoryIds(plans));
+        Map<UUID, String> packNames = findPackNames(organizationId, selectPackIds(plans));
+
+        // The users of the page with their display names and whether each is a person or an agent
+        Set<UUID> userIds = selectUserIds(plans);
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNames(organizationId, userIds);
+        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(userIds);
+
+        // The tickets of the page's agent plans, deleted ones included, so each row names its ticket by key and board
+        Map<UUID, AgentTicketView> ticketsById = agentTicketReader.findAllByIds(organizationId,
+                selectAgentPlanTickets(plans));
+
+        // One row per plan, in the page's order
+        return buildListRows(plans, repositoryNames, packNames, userNames, userKinds, ticketsById);
     }
 
     public PlanDetailResponse toDetailResponse(Plan plan, PlanReferenceResponse repository, PlanReferenceResponse pack,
@@ -381,6 +400,137 @@ public class PlanMapper {
                 .decision(decision)
                 .feedbackId(feedback.getId())
                 .build();
+    }
+
+    private UUID selectOrganizationId(List<Plan> plans) {
+        // An empty page names no organization; its lookups then have no ids and ask nothing
+        if (plans.isEmpty()) {
+            return null;
+        }
+        return plans.getFirst().getOrganizationId();
+    }
+
+    private Set<UUID> selectRepositoryIds(List<Plan> plans) {
+        Set<UUID> repositoryIds = new HashSet<>();
+        // Every plan belongs to a repository; plans of the same repository name it once
+        for (Plan plan : plans) {
+            repositoryIds.add(plan.getRepositoryId());
+        }
+        return repositoryIds;
+    }
+
+    private Set<UUID> selectPackIds(List<Plan> plans) {
+        Set<UUID> packIds = new HashSet<>();
+        // Only a spec about a pack names one; the other plans leave the pack empty
+        for (Plan plan : plans) {
+            if (plan.getPackId() != null) {
+                packIds.add(plan.getPackId());
+            }
+        }
+        return packIds;
+    }
+
+    private Set<UUID> selectUserIds(List<Plan> plans) {
+        Set<UUID> userIds = new HashSet<>();
+        // The user of each plan's latest version, each user once
+        for (Plan plan : plans) {
+            if (plan.getUserId() != null) {
+                userIds.add(plan.getUserId());
+            }
+        }
+        return userIds;
+    }
+
+    private Set<UUID> selectAgentPlanTickets(List<Plan> plans) {
+        Set<UUID> ticketIds = new HashSet<>();
+        // Only an agent plan has a ticket; the other kinds leave the ticket id empty
+        for (Plan plan : plans) {
+            if (plan.getTicketId() != null) {
+                ticketIds.add(plan.getTicketId());
+            }
+        }
+        return ticketIds;
+    }
+
+    private Map<UUID, String> findRepositoryNames(UUID organizationId, Set<UUID> repositoryIds) {
+        Map<UUID, String> repositoryNames = new HashMap<>();
+        // The repositories of the organization among the ids, read in one query
+        for (Repository repository : repositoryQueryService.getEntitiesByIds(organizationId, repositoryIds)) {
+            repositoryNames.put(repository.getId(), repository.getName());
+        }
+        return repositoryNames;
+    }
+
+    private Map<UUID, String> findPackNames(UUID organizationId, Set<UUID> packIds) {
+        Map<UUID, String> packNames = new HashMap<>();
+        // The packs of the organization among the ids, read in one query
+        for (Pack pack : packQueryService.getEntitiesByIds(organizationId, packIds)) {
+            packNames.put(pack.getId(), pack.getName());
+        }
+        return packNames;
+    }
+
+    private List<PlanListResponse> buildListRows(List<Plan> plans, Map<UUID, String> repositoryNames,
+            Map<UUID, String> packNames, Map<UUID, String> userNames, Map<UUID, UserKind> userKinds,
+            Map<UUID, AgentTicketView> ticketsById) {
+        List<PlanListResponse> rows = new ArrayList<>();
+        // One row per plan, with the names and the ticket read for the page
+        for (Plan plan : plans) {
+            PlanReferenceResponse repository = buildReference(plan.getRepositoryId(), repositoryNames);
+            PlanReferenceResponse pack = buildReference(plan.getPackId(), packNames);
+            PlanReferenceResponse user = buildUserReference(plan.getUserId(), userNames, userKinds);
+            AgentTicketView ticket = selectPlanTicket(plan, ticketsById);
+            rows.add(buildListRow(plan, repository, pack, user, ticket));
+        }
+        return rows;
+    }
+
+    private PlanListResponse buildListRow(Plan plan, PlanReferenceResponse repository, PlanReferenceResponse pack,
+            PlanReferenceResponse user, AgentTicketView ticket) {
+        // The key and board of an agent plan's ticket; other plans, and a ticket row removed since, name none
+        String ticketKey = selectTicketKey(ticket);
+        UUID ticketBoardId = selectTicketBoard(ticket);
+
+        return PlanListResponse.builder()
+                .id(plan.getId())
+                .kind(plan.getKind())
+                .title(plan.getTitle())
+                .path(plan.getPath())
+                .ticketId(plan.getTicketId())
+                .ticketKey(ticketKey)
+                .ticketBoardId(ticketBoardId)
+                .repository(repository)
+                .pack(pack)
+                .user(user)
+                .reviewState(plan.getReviewState())
+                .latestVersionNumber(plan.getLatestVersionNumber())
+                .openFeedbackCount(plan.getOpenFeedbackCount())
+                .lastChangedAt(plan.getLastChangedAt())
+                .build();
+    }
+
+    private PlanReferenceResponse buildReference(UUID id, Map<UUID, String> names) {
+        // A plan without a pack names none
+        if (id == null) {
+            return null;
+        }
+        return toReferenceResponse(id, names.get(id));
+    }
+
+    private PlanReferenceResponse buildUserReference(UUID id, Map<UUID, String> names, Map<UUID, UserKind> kinds) {
+        // Without a user the plan names nobody
+        if (id == null) {
+            return null;
+        }
+        return toUserReferenceResponse(id, names.get(id), kinds.get(id));
+    }
+
+    private AgentTicketView selectPlanTicket(Plan plan, Map<UUID, AgentTicketView> ticketsById) {
+        // A plan without a ticket names none; the map read for the page may refuse a null key
+        if (plan.getTicketId() == null) {
+            return null;
+        }
+        return ticketsById.get(plan.getTicketId());
     }
 
     private String selectTicketKey(AgentTicketView ticket) {

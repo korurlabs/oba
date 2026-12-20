@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -66,5 +67,17 @@ public class RepositoryQueryServiceImpl implements RepositoryQueryService {
             return new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
                     Map.of(RepositoryConstant.FIELD_REPOSITORY_ID, repositoryId.toString()));
         });
+    }
+
+    @Override
+    public List<Repository> getEntitiesByIds(UUID organizationId, Collection<UUID> repositoryIds) {
+        // Without ids there is nothing to read, so no query runs.
+        if (repositoryIds.isEmpty()) {
+            return List.of();
+        }
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.LOADING_REPOSITORIES,
+                repositoryIds.size(), organizationId);
+        // Only the organization's own rows are read, so an id of another organization stays unknown.
+        return repositoryRepository.findByOrganizationIdAndIdIn(organizationId, repositoryIds);
     }
 }

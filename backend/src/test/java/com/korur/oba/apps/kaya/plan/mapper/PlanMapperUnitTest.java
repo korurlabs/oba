@@ -1,22 +1,33 @@
 package com.korur.oba.apps.kaya.plan.mapper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.kaya.pack.entity.Pack;
+import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.plan.dto.request.AgentPlanReviewDecisionRequest;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.AgentPlanReviewDecisionResponse;
@@ -43,24 +54,46 @@ import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
 import com.korur.oba.apps.kaya.plan.enums.PlanKind;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.apps.kaya.plan.enums.PlanVersionSource;
+import com.korur.oba.apps.kaya.repository.entity.Repository;
+import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
  * Every response of a plan carries each field the client shows. The feedback of a plan for a reader who may not
  * read the plan user's sessions keeps everything the reviewer wrote. A row of the plans list names the ticket of an
- * agent plan by key and board. The reviewer agent's verdict is stored like a person's feedback.
+ * agent plan by key and board, and a page of the list reads its names and tickets once. The reviewer agent's verdict
+ * is stored like a person's feedback.
  */
+@ExtendWith(MockitoExtension.class)
 class PlanMapperUnitTest {
 
     private static final Instant CREATED_AT = Instant.parse("2026-10-25T09:10:00Z");
 
     private static final Instant DELIVERED_AT = Instant.parse("2026-10-25T09:20:00Z");
 
-    private final PlanMapper planMapper = new PlanMapper();
+    @Mock
+    private RepositoryQueryService repositoryQueryService;
+
+    @Mock
+    private PackQueryService packQueryService;
+
+    @Mock
+    private KayaUserQueryService kayaUserQueryService;
+
+    @Mock
+    private AgentTicketReader agentTicketReader;
+
+    private PlanMapper planMapper;
+
+    @BeforeEach
+    void setUp() {
+        planMapper = new PlanMapper(repositoryQueryService, packQueryService, kayaUserQueryService, agentTicketReader);
+    }
 
     private static Plan aPlan(PlanKind kind, UUID ticketId) {
         return Plan.builder()
@@ -114,6 +147,14 @@ class PlanMapperUnitTest {
                 AgentTicketStage.TODO, false, boardId, UUID.randomUUID(), false);
     }
 
+    private static Repository aRepository(UUID id, String name) {
+        return Repository.builder().id(id).name(name).build();
+    }
+
+    private static Pack aPack(UUID id, String name) {
+        return Pack.builder().id(id).name(name).build();
+    }
+
     private static PlanReferenceResponse aReference(String name) {
         return new PlanReferenceResponse(UUID.randomUUID(), name, null);
     }
@@ -160,24 +201,35 @@ class PlanMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Building a row of the plans list")
-    class ToListResponse {
+    @DisplayName("Building the rows of a page of the plans list")
+    class ToListResponses {
 
         @Test
-        @DisplayName("A row of an agent plan shows every field and names its ticket by key and board")
-        void agentPlanWithTicket_showsEveryFieldAndTheTicket() {
-            // Arrange: an agent plan of a ticket on a board, with its repository, pack and user names.
+        @DisplayName("A row of an agent plan shows every field and names its repository, pack, user and ticket")
+        void agentPlanWithTicket_showsEveryFieldAndItsNames() {
+            // Arrange: an agent plan of a ticket on a board, about a pack, written by an agent.
             UUID ticketId = UUID.randomUUID();
             UUID boardId = UUID.randomUUID();
             Plan plan = aPlan(PlanKind.AGENT, ticketId);
-            PlanReferenceResponse repository = aReference("korurlabs/loop-it");
-            PlanReferenceResponse pack = aReference("Kaya");
-            PlanReferenceResponse user = aReference("Ada Lovelace");
+            plan.setPackId(UUID.randomUUID());
+            UUID organizationId = plan.getOrganizationId();
+            when(repositoryQueryService.getEntitiesByIds(organizationId, Set.of(plan.getRepositoryId())))
+                    .thenReturn(List.of(aRepository(plan.getRepositoryId(), "korurlabs/loop-it")));
+            when(packQueryService.getEntitiesByIds(organizationId, Set.of(plan.getPackId())))
+                    .thenReturn(List.of(aPack(plan.getPackId(), "Kaya")));
+            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(plan.getUserId())))
+                    .thenReturn(Map.of(plan.getUserId(), "oba-agent-1"));
+            when(kayaUserQueryService.getKinds(Set.of(plan.getUserId())))
+                    .thenReturn(Map.of(plan.getUserId(), UserKind.AGENT));
+            when(agentTicketReader.findAllByIds(organizationId, Set.of(ticketId)))
+                    .thenReturn(Map.of(ticketId, aTicket(ticketId, boardId)));
 
-            // Act: the plan is mapped to its row with its ticket.
-            PlanListResponse row = planMapper.toListResponse(plan, repository, pack, user, aTicket(ticketId, boardId));
+            // Act: the page with the plan is mapped to its rows.
+            List<PlanListResponse> rows = planMapper.toListResponses(List.of(plan));
 
-            // Assert: every field of the plan is shown, with the names and the ticket's key and board.
+            // Assert: every field of the plan is shown, with the names, the user's kind and the ticket's key and board.
+            assertEquals(1, rows.size());
+            PlanListResponse row = rows.getFirst();
             assertEquals(plan.getId(), row.id());
             assertEquals(PlanKind.AGENT, row.kind());
             assertEquals("Change the lookup", row.title());
@@ -185,9 +237,9 @@ class PlanMapperUnitTest {
             assertEquals(ticketId, row.ticketId());
             assertEquals("KZN-311", row.ticketKey());
             assertEquals(boardId, row.ticketBoardId());
-            assertEquals(repository, row.repository());
-            assertEquals(pack, row.pack());
-            assertEquals(user, row.user());
+            assertEquals(new PlanReferenceResponse(plan.getRepositoryId(), "korurlabs/loop-it", null), row.repository());
+            assertEquals(new PlanReferenceResponse(plan.getPackId(), "Kaya", null), row.pack());
+            assertEquals(new PlanReferenceResponse(plan.getUserId(), "oba-agent-1", UserKind.AGENT), row.user());
             assertEquals(PlanReviewState.CHANGES_REQUESTED, row.reviewState());
             assertEquals(3, row.latestVersionNumber());
             assertEquals(2, row.openFeedbackCount());
@@ -195,18 +247,63 @@ class PlanMapperUnitTest {
         }
 
         @Test
-        @DisplayName("A row of a plan without a ticket names no ticket key and no board")
-        void planWithoutTicket_namesNoTicketKeyOrBoard() {
-            // Arrange: a spec plan, which has no ticket.
+        @DisplayName("A row of a plan without a pack or ticket names neither, and nothing found names nothing")
+        void planWithoutPackOrTicket_namesNeither() {
+            // Arrange: a spec plan without a pack, whose repository and user are no longer found.
             Plan plan = aPlan(PlanKind.SPEC, null);
 
-            // Act: the plan is mapped to its row without a ticket.
-            PlanListResponse row = planMapper.toListResponse(plan, null, null, null, null);
+            // Act: the page with the plan is mapped to its rows.
+            List<PlanListResponse> rows = planMapper.toListResponses(List.of(plan));
 
-            // Assert: no ticket is named.
+            // Assert: no ticket or pack is named; the repository and user keep their ids without a name or kind.
+            PlanListResponse row = rows.getFirst();
             assertNull(row.ticketId());
             assertNull(row.ticketKey());
             assertNull(row.ticketBoardId());
+            assertNull(row.pack());
+            assertEquals(new PlanReferenceResponse(plan.getRepositoryId(), null, null), row.repository());
+            assertEquals(new PlanReferenceResponse(plan.getUserId(), null, null), row.user());
+        }
+
+        @Test
+        @DisplayName("Two plans of one repository and one user read each name once for the page")
+        void twoPlansOfOneRepositoryAndUser_readEachNameOnce() {
+            // Arrange: two spec plans of the same repository, both written by the same user.
+            Plan first = aPlan(PlanKind.SPEC, null);
+            Plan second = aPlan(PlanKind.SPEC, null);
+            second.setOrganizationId(first.getOrganizationId());
+            second.setRepositoryId(first.getRepositoryId());
+            second.setUserId(first.getUserId());
+            UUID organizationId = first.getOrganizationId();
+            when(repositoryQueryService.getEntitiesByIds(organizationId, Set.of(first.getRepositoryId())))
+                    .thenReturn(List.of(aRepository(first.getRepositoryId(), "korurlabs/loop-it")));
+            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(first.getUserId())))
+                    .thenReturn(Map.of(first.getUserId(), "Ada Lovelace"));
+            when(kayaUserQueryService.getKinds(Set.of(first.getUserId())))
+                    .thenReturn(Map.of(first.getUserId(), UserKind.HUMAN));
+
+            // Act: the page with both plans is mapped to its rows.
+            List<PlanListResponse> rows = planMapper.toListResponses(List.of(first, second));
+
+            // Assert: both rows carry the names, in the page's order, read in one lookup each.
+            assertEquals(List.of(first.getId(), second.getId()), rows.stream().map(PlanListResponse::id).toList());
+            assertEquals("korurlabs/loop-it", rows.get(1).repository().name());
+            assertEquals("Ada Lovelace", rows.get(1).user().name());
+            verify(repositoryQueryService).getEntitiesByIds(organizationId, Set.of(first.getRepositoryId()));
+            verify(packQueryService).getEntitiesByIds(organizationId, Set.of());
+            verify(kayaUserQueryService).getDisplayNames(organizationId, Set.of(first.getUserId()));
+            verify(kayaUserQueryService).getKinds(Set.of(first.getUserId()));
+            verify(agentTicketReader).findAllByIds(organizationId, Set.of());
+        }
+
+        @Test
+        @DisplayName("An empty page has no rows")
+        void emptyPage_hasNoRows() {
+            // Act: an empty page is mapped.
+            List<PlanListResponse> rows = planMapper.toListResponses(List.of());
+
+            // Assert: no rows.
+            assertTrue(rows.isEmpty());
         }
     }
 

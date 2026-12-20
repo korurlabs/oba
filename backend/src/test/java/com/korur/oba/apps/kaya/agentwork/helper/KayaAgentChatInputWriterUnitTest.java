@@ -19,11 +19,14 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentChatInput;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentChatInputRepository;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -47,7 +50,9 @@ class KayaAgentChatInputWriterUnitTest {
 
     @BeforeEach
     void setUp() {
-        writer = new KayaAgentChatInputWriter(agentChatInputRepository, new AgentRunMapper(), loggingService);
+        AgentRunMapper agentRunMapper = new AgentRunMapper(mock(KayaUserQueryService.class),
+                mock(AgentTicketReader.class), mock(AgentRunSessionLinker.class));
+        writer = new KayaAgentChatInputWriter(agentChatInputRepository, agentRunMapper, loggingService);
     }
 
     /** A person with a first and a last name, as their profile holds them. */

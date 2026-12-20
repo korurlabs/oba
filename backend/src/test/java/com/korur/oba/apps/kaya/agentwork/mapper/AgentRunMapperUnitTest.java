@@ -1,15 +1,23 @@
 package com.korur.oba.apps.kaya.agentwork.mapper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -36,7 +44,9 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
@@ -45,6 +55,7 @@ import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 
@@ -52,15 +63,30 @@ import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
  * The display name of a run's agent and owner reaches comments on public GitHub repositories, so it is
  * never the user's email address. A run response carries the agent name its caller read, and none for a
  * deleted agent. A plan version a brief serves carries every feedback people gave on it, so a plan run that
- * plans again answers all of it.
+ * plans again answers all of it. A page of the runs list reads its agents, tickets and sessions once.
  */
+@ExtendWith(MockitoExtension.class)
 class AgentRunMapperUnitTest {
 
     private static final String EMAIL = "member@example.com";
 
     private static final String BUILD_WORKFLOW_PATH = ".agents/workflows/agent-run-build.md";
 
-    private final AgentRunMapper agentRunMapper = new AgentRunMapper();
+    @Mock
+    private KayaUserQueryService kayaUserQueryService;
+
+    @Mock
+    private AgentTicketReader agentTicketReader;
+
+    @Mock
+    private AgentRunSessionLinker agentRunSessionLinker;
+
+    private AgentRunMapper agentRunMapper;
+
+    @BeforeEach
+    void setUp() {
+        agentRunMapper = new AgentRunMapper(kayaUserQueryService, agentTicketReader, agentRunSessionLinker);
+    }
 
     private static User aUserNamed(String firstName, String lastName) {
         UserProfile profile = new UserProfile();
@@ -252,24 +278,31 @@ class AgentRunMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Mapping a run to its row in the runs list")
-    class ToListResponse {
+    @DisplayName("Mapping a page of runs to the rows of the runs list")
+    class ToListResponses {
 
         @Test
-        @DisplayName("A failed build run with a ticket, session and pull request shows every field of its row")
+        @DisplayName("A failed build with a ticket, session and pull request shows every field of its row")
         void failedBuildWithTicketSessionAndPullRequest_showsEveryField() {
             // Arrange: a build run failed after it opened a pull request whose checks failed.
             AgentRun run = aFailedBuildRun();
             AgentTicketView ticket = aTicketOf(run);
             AgentPullRequest pullRequest = aPullRequestOpenedBy(run);
             pullRequest.setCiState(AgentPullRequestCiState.RED);
-            AgentRunQueueResponse queue = new AgentRunQueueResponse(RoutineFireStatus.FIRED, 1, null, null);
+            List<AgentRun> runs = List.of(run);
+            when(kayaUserQueryService.getDisplayNames(run.getOrganizationId(), Set.of(run.getAgentUserId())))
+                    .thenReturn(Map.of(run.getAgentUserId(), "Builder"));
+            when(agentTicketReader.findAllByIds(run.getOrganizationId(), Set.of(run.getTicketId())))
+                    .thenReturn(Map.of(run.getTicketId(), ticket));
+            when(agentRunSessionLinker.sessionsOf(run.getOrganizationId(), runs))
+                    .thenReturn(Map.of(run.getId(), new AgentRunSession("kaya-session", true)));
 
-            // Act: the run is mapped to its row with its ticket, session, pull request and queue.
-            AgentRunListResponse row = agentRunMapper.toListResponse(run, "Builder", ticket,
-                    new AgentRunSession("kaya-session", true), pullRequest, queue);
+            // Act: the page is mapped with the pull requests of its tickets.
+            List<AgentRunListResponse> rows = agentRunMapper.toListResponses(runs, List.of(pullRequest));
 
-            // Assert: the row shows the run, its ticket's current key, board and title, and the pull request.
+            // Assert: the row shows the run, its agent, its ticket's current key, board and title, and the pull request.
+            assertThat(rows).hasSize(1);
+            AgentRunListResponse row = rows.getFirst();
             assertThat(row.id()).isEqualTo(run.getId());
             assertThat(row.kind()).isEqualTo(AgentRunKind.BUILD);
             assertThat(row.state()).isEqualTo(AgentRunState.FAILED);
@@ -284,7 +317,7 @@ class AgentRunMapperUnitTest {
             assertThat(row.kayaSessionId()).isEqualTo("kaya-session");
             assertThat(row.waiting()).isTrue();
             assertThat(row.pullRequestUrl()).isEqualTo("https://github.com/korurlabs/loop-it/pull/7");
-            assertThat(row.queue()).isEqualTo(queue);
+            assertThat(row.queue()).isNull();
             assertThat(row.failureReason()).isEqualTo("VERIFICATION_FAILED");
             assertThat(row.ticketTitle()).isEqualTo("Show why runs fail");
             assertThat(row.pullRequestNumber()).isEqualTo(7);
@@ -293,16 +326,58 @@ class AgentRunMapperUnitTest {
         }
 
         @Test
+        @DisplayName("Two runs of one agent read the agent once, and the ticket a queued build is held for with theirs")
+        void twoRunsOfOneAgent_readTheAgentAndTheTicketsOnce() {
+            // Arrange: a failed build and a queued build of the same agent; the queued one is held for another ticket.
+            AgentRun failedRun = aFailedBuildRun();
+            AgentRun queuedRun = aQueuedBuildRun();
+            queuedRun.setOrganizationId(failedRun.getOrganizationId());
+            queuedRun.setAgentUserId(failedRun.getAgentUserId());
+            queuedRun.setFireStatus(RoutineFireStatus.RATE_LIMITED);
+            queuedRun.setFireCount(1);
+            UUID heldForTicketId = UUID.randomUUID();
+            queuedRun.setWaitingForTicketId(heldForTicketId);
+            AgentTicketView heldForTicket = new AgentTicketView(heldForTicketId, "KZN-312", "Title", null,
+                    AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), failedRun.getOrganizationId(), false);
+            List<AgentRun> runs = List.of(failedRun, queuedRun);
+            UUID organizationId = failedRun.getOrganizationId();
+            when(kayaUserQueryService.getDisplayNames(organizationId, Set.of(failedRun.getAgentUserId())))
+                    .thenReturn(Map.of(failedRun.getAgentUserId(), "Builder"));
+            when(agentTicketReader.findAllByIds(organizationId,
+                    Set.of(failedRun.getTicketId(), queuedRun.getTicketId(), heldForTicketId)))
+                    .thenReturn(Map.of(heldForTicketId, heldForTicket));
+
+            // Act: the page is mapped without pull requests.
+            List<AgentRunListResponse> rows = agentRunMapper.toListResponses(runs, List.of());
+
+            // Assert: both rows carry the agent's name and only the queued one says why it waits.
+            assertThat(rows).extracting(AgentRunListResponse::id).containsExactly(failedRun.getId(), queuedRun.getId());
+            assertThat(rows).extracting(AgentRunListResponse::agentName).containsExactly("Builder", "Builder");
+            assertThat(rows.get(0).queue()).isNull();
+            AgentRunQueueResponse queue = rows.get(1).queue();
+            assertThat(queue.fireStatus()).isEqualTo(RoutineFireStatus.RATE_LIMITED);
+            assertThat(queue.fireCount()).isEqualTo(1);
+            assertThat(queue.waitingForTicketId()).isEqualTo(heldForTicketId);
+            assertThat(queue.waitingForTicketKey()).isEqualTo("KZN-312");
+            verify(kayaUserQueryService).getDisplayNames(organizationId, Set.of(failedRun.getAgentUserId()));
+            verify(agentTicketReader).findAllByIds(organizationId,
+                    Set.of(failedRun.getTicketId(), queuedRun.getTicketId(), heldForTicketId));
+            verify(agentRunSessionLinker).sessionsOf(organizationId, runs);
+        }
+
+        @Test
         @DisplayName("A queued run of a removed ticket without session or pull request names none of them")
         void queuedRunWithoutTicketSessionOrPullRequest_namesNoneOfThem() {
-            // Arrange: a queued build run whose ticket row was removed, with no session, pull request or agent name.
+            // Arrange: a queued build of a deleted agent whose ticket row was removed, held for no ticket.
             AgentRun run = aQueuedBuildRun();
+            run.setTicketId(null);
 
-            // Act: the run is mapped without a ticket, session, pull request and queue.
-            AgentRunListResponse row = agentRunMapper.toListResponse(run, null, null, null, null, null);
+            // Act: the page is mapped; no lookup finds anything.
+            List<AgentRunListResponse> rows = agentRunMapper.toListResponses(List.of(run), List.of());
 
-            // Assert: nothing is named for the ticket, the session, the run's end or a pull request.
-            assertThat(row.ticketId()).isEqualTo(run.getTicketId());
+            // Assert: nothing is named for the agent, the ticket, the session or a pull request.
+            AgentRunListResponse row = rows.getFirst();
+            assertThat(row.ticketId()).isNull();
             assertThat(row.ticketKey()).isNull();
             assertThat(row.boardId()).isNull();
             assertThat(row.ticketTitle()).isNull();
@@ -314,7 +389,39 @@ class AgentRunMapperUnitTest {
             assertThat(row.pullRequestNumber()).isNull();
             assertThat(row.pullRequestState()).isNull();
             assertThat(row.pullRequestCiState()).isNull();
-            assertThat(row.queue()).isNull();
+            assertThat(row.queue().waitingForTicketId()).isNull();
+            assertThat(row.queue().waitingForTicketKey()).isNull();
+        }
+
+        @Test
+        @DisplayName("A run that opened no pull request shows none, even when its ticket has one")
+        void runThatOpenedNoPullRequest_showsNoneEvenWhenItsTicketHasOne() {
+            // Arrange: an ended plan run; another run of the same ticket opened a pull request.
+            AgentRun planRun = aFailedBuildRun();
+            planRun.setKind(AgentRunKind.PLAN);
+            AgentPullRequest pullRequestOfAnotherRun = AgentPullRequestMocks.openPullRequest(
+                    planRun.getOrganizationId(), planRun.getTicketId(), UUID.randomUUID());
+
+            // Act: the page is mapped with the ticket's pull request.
+            List<AgentRunListResponse> rows = agentRunMapper.toListResponses(List.of(planRun),
+                    List.of(pullRequestOfAnotherRun));
+
+            // Assert: the plan run's row names no pull request.
+            AgentRunListResponse row = rows.getFirst();
+            assertThat(row.pullRequestUrl()).isNull();
+            assertThat(row.pullRequestNumber()).isNull();
+            assertThat(row.pullRequestState()).isNull();
+            assertThat(row.pullRequestCiState()).isNull();
+        }
+
+        @Test
+        @DisplayName("An empty page has no rows")
+        void emptyPage_hasNoRows() {
+            // Act: an empty page is mapped.
+            List<AgentRunListResponse> rows = agentRunMapper.toListResponses(List.of(), List.of());
+
+            // Assert: no rows.
+            assertThat(rows).isEmpty();
         }
     }
 

@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.agentwork.service.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +23,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentWorkServiceLogConstant;
@@ -159,30 +159,37 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
                 AgentRunSpecification.readableBy(organizationId, readsEveryRun, ownedAgentIds)
                         .and(AgentRunSpecification.filterBy(request)), pageable);
 
-        // The agents, tickets, sessions and pull requests of the whole page come in a few queries instead
-        // of a few per run.
-        List<AgentRun> content = runs.getContent();
-        Set<UUID> ticketIds = content.stream().map(AgentRun::getTicketId).filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<UUID, String> agentNames = runAgentReader.agentNamesOf(organizationId, content);
-        // The tickets the page's queued builds are held for are read with the runs' own tickets, in one query.
-        Set<UUID> ticketsToName = selectTicketsWaitedFor(content);
-        ticketsToName.addAll(ticketIds);
-        Map<UUID, AgentTicketView> ticketsById = agentTicketReader.findAllByIds(organizationId, ticketsToName);
-        Map<UUID, AgentRunSession> sessions = agentRunSessionLinker.sessionsOf(organizationId, content);
-        Map<UUID, List<AgentPullRequest>> pullRequestsByTicket = ticketIds.isEmpty() ? Map.of()
-                : agentPullRequestRepository.findAllByTicketIdIn(ticketIds).stream()
-                        .collect(Collectors.groupingBy(AgentPullRequest::getTicketId));
-        return runs.map((AgentRun run) -> {
-            // A run whose ticket row was removed has no ticket id; the immutable maps refuse a null key.
-            UUID ticketId = run.getTicketId();
-            AgentTicketView ticket = ticketId == null ? null : ticketsById.get(ticketId);
-            List<AgentPullRequest> ticketPullRequests = ticketId == null ? List.of()
-                    : pullRequestsByTicket.getOrDefault(ticketId, List.of());
-            return agentRunMapper.toListResponse(run, agentNames.get(run.getAgentUserId()), ticket,
-                    sessions.get(run.getId()), selectPullRequestTheRunOpened(run, ticketPullRequests),
-                    buildQueue(run, ticketsById));
-        });
+        // The pull requests of the page's tickets, read in one query; the mapper reads the agents, tickets and
+        // sessions of the page itself.
+        List<AgentPullRequest> pullRequests = findPullRequestsOfTickets(runs.getContent());
+        List<AgentRunListResponse> rows = agentRunMapper.toListResponses(runs.getContent(), pullRequests);
+        return new PageImpl<>(rows, runs.getPageable(), runs.getTotalElements());
+    }
+
+    /**
+     * Reads the pull requests of the tickets of a page of runs in one query, so each row of the runs list can show
+     * the one its run opened.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param runs the runs of the page
+     * @return the pull requests of their tickets; empty when no run of the page names a ticket
+     */
+    private List<AgentPullRequest> findPullRequestsOfTickets(List<AgentRun> runs) {
+        Set<UUID> ticketIds = new HashSet<>();
+        // A run whose ticket row was removed has no ticket id, and so no pull request to show.
+        for (AgentRun run : runs) {
+            if (run.getTicketId() != null) {
+                ticketIds.add(run.getTicketId());
+            }
+        }
+        // Without tickets there is nothing to read, so no query runs.
+        if (ticketIds.isEmpty()) {
+            return List.of();
+        }
+        return agentPullRequestRepository.findAllByTicketIdIn(ticketIds);
     }
 
     /**
@@ -275,31 +282,6 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
             return null;
         }
         return agentRunMapper.toPullRequestResponse(pullRequest, agentPullRequestProperties.getMaxFixRuns());
-    }
-
-    /**
-     * Picks the pull request a run opened from its ticket's pull requests, so its row in the runs list shows that
-     * pull request's URL, number, state and check verdict together. A pull request is linked to the run that
-     * opened it by {@link AgentPullRequest#getAgentRunId()}. A plan run opens none, and a build run that opened
-     * none has none.
-     *
-     * @docType STANDARD
-     * @author Kadir Kara
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param run                the run of the row
-     * @param ticketPullRequests the pull requests of the run's ticket, read for the whole page at once
-     * @return the pull request the run opened, or null when it opened none
-     */
-    private static AgentPullRequest selectPullRequestTheRunOpened(AgentRun run,
-            List<AgentPullRequest> ticketPullRequests) {
-        // A ticket can hold the pull requests of several runs, and only the one this run opened belongs on its row.
-        for (AgentPullRequest pullRequest : ticketPullRequests) {
-            if (run.getId().equals(pullRequest.getAgentRunId())) {
-                return pullRequest;
-            }
-        }
-        return null;
     }
 
     /**

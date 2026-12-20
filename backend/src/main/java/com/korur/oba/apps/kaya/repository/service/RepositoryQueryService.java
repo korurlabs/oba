@@ -5,6 +5,7 @@ package com.korur.oba.apps.kaya.repository.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -59,4 +60,19 @@ public interface RepositoryQueryService {
      *         same, so its existence is not revealed
      */
     Repository getEntityById(UUID organizationId, UUID repositoryId);
+
+    /**
+     * Loads the repositories of the organization among the given ids, ARCHIVED ones included, so a list
+     * reads the names of the repositories on its page in one query.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the request
+     * @param repositoryIds  the repository ids; may be empty
+     * @return the repositories found, in no particular order; an id of another organization or an
+     *         unknown id is left out, and no ids ask nothing
+     */
+    List<Repository> getEntitiesByIds(UUID organizationId, Collection<UUID> repositoryIds);
 }

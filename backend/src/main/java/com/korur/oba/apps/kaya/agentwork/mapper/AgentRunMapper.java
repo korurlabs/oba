@@ -4,12 +4,17 @@ package com.korur.oba.apps.kaya.agentwork.mapper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -34,9 +39,13 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.constant.UserConstant;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
@@ -45,9 +54,10 @@ import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
  * Maps agent runs, plan versions and linked pull requests to the responses of the
  * agent run API, to the ticket's runs in Kaya and to the parts of a run's brief.
  *
- * The caller reads the agent names, Kaya sessions, tickets and pull requests a response shows, for a whole page at
- * once, and passes them in, so mapping a page runs no query. Each field is set by name, so a reader sees every value
- * a client receives.
+ * A row of the runs list names its agent, ticket and Kaya session, which this mapper reads through
+ * {@link KayaUserQueryService}, {@link AgentTicketReader} and {@link AgentRunSessionLinker} once per page. The
+ * other responses get those values from the caller. Each field is set by name, so a reader sees every value a
+ * client receives.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -55,7 +65,14 @@ import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
  * @updated 2026-12-20
  */
 @Component
+@RequiredArgsConstructor
 public class AgentRunMapper {
+
+    private final KayaUserQueryService kayaUserQueryService;
+    // Names the tickets of runs, which live in the ticket app.
+    private final AgentTicketReader agentTicketReader;
+    // Links each run to the Kaya session that recorded it, by the rule the run pages share.
+    private final AgentRunSessionLinker agentRunSessionLinker;
 
     // -------------Responses-----------//
 
@@ -141,56 +158,47 @@ public class AgentRunMapper {
     }
 
     /**
-     * Maps a run to its row in the runs list, with why it failed, its ticket's key and title, and the URL,
-     * number, state and check verdict of the pull request it opened.
+     * Purpose:
+     * Maps a page of runs to the rows of the runs list, in the page's order. Each row shows why its run failed,
+     * its agent's name, its ticket's key and title, its Kaya session, why a queued build has not started yet, and
+     * the URL, number, state and check verdict of the pull request the run opened.
      *
-     * @param run         the run
-     * @param agentName   the display name of the run's agent; null when the agent was deleted
-     * @param ticket      the run's ticket row, also a deleted one; null when the row was removed
-     * @param session     the Kaya session that recorded the run's session on the web, and whether the run
-     *                    waits there; null when none did
-     * @param pullRequest the pull request the run opened; null when none
-     * @param queue       why the run has not started yet, from {@link #toQueueResponse}; null unless the run is
-     *                    QUEUED
+     * Bigger picture:
+     * Called inside the read-only transaction of
+     * {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentWorkQueryServiceImpl#listRuns}. The agents,
+     * tickets and sessions of the whole page are read in one lookup per kind, however many runs it holds. The
+     * pull requests come from the caller's read of the agent work's own pull request table, because the
+     * mapper reads no repository and the agent work query services that could read them use this mapper, so
+     * calling them from here would make a bean cycle.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param runs         the runs of one organization's page, in the order to keep
+     * @param pullRequests the pull requests of the page's tickets; a run shows the one linked to it by
+     *                     {@link AgentPullRequest#getAgentRunId()}
+     * @return one row per run, in the same order
      */
-    public AgentRunListResponse toListResponse(AgentRun run, String agentName, AgentTicketView ticket,
-            AgentRunSession session, AgentPullRequest pullRequest, AgentRunQueueResponse queue) {
-        // The ticket's key, board and current title; a ticket row removed since names none of them
-        String ticketKey = selectTicketKey(ticket);
-        UUID ticketBoardId = selectTicketBoard(ticket);
-        String ticketTitle = selectTicketTitle(ticket);
+    public List<AgentRunListResponse> toListResponses(List<AgentRun> runs, List<AgentPullRequest> pullRequests) {
+        // The organization of the page; every run of one page belongs to it
+        UUID organizationId = selectOrganizationId(runs);
 
-        // A run Kaya holds no recording of has no Kaya session and does not wait there
-        AgentRunSession recordedSession = selectRecordedSession(session);
+        // The display names of the page's agents; a deleted agent has none
+        Map<UUID, String> agentNames = kayaUserQueryService.getDisplayNames(organizationId, selectAgentIds(runs));
 
-        // The pull request the run opened, by URL, number, state and check verdict; a run that opened none shows none
-        String pullRequestUrl = selectPullRequestUrl(pullRequest);
-        Integer pullRequestNumber = selectPullRequestNumber(pullRequest);
-        AgentPullRequestState pullRequestState = selectPullRequestState(pullRequest);
-        AgentPullRequestCiState pullRequestCiState = selectPullRequestCiState(pullRequest);
+        // The runs' tickets and the tickets the page's queued builds are held for, deleted ones included, in one read
+        Map<UUID, AgentTicketView> ticketsById = agentTicketReader.findAllByIds(organizationId,
+                selectTicketIds(runs));
 
-        return AgentRunListResponse.builder()
-                .id(run.getId())
-                .kind(run.getKind())
-                .state(run.getState())
-                .agentUserId(run.getAgentUserId())
-                .agentName(agentName)
-                .ticketId(run.getTicketId())
-                .ticketKey(ticketKey)
-                .boardId(ticketBoardId)
-                .createdAt(run.getCreatedAt())
-                .startedAt(run.getStartedAt())
-                .finishedAt(run.getFinishedAt())
-                .kayaSessionId(recordedSession.kayaSessionId())
-                .waiting(recordedSession.waiting())
-                .pullRequestUrl(pullRequestUrl)
-                .queue(queue)
-                .failureReason(run.getFailureReason())
-                .ticketTitle(ticketTitle)
-                .pullRequestNumber(pullRequestNumber)
-                .pullRequestState(pullRequestState)
-                .pullRequestCiState(pullRequestCiState)
-                .build();
+        // The Kaya session that recorded each run, and whether the run waits there
+        Map<UUID, AgentRunSession> sessions = agentRunSessionLinker.sessionsOf(organizationId, runs);
+
+        // The pull request each run opened; a plan run, and a build run that opened none, have none
+        Map<UUID, AgentPullRequest> pullRequestsByRun = selectPullRequestsByRun(pullRequests);
+
+        // One row per run, in the page's order
+        return buildListRows(runs, agentNames, ticketsById, sessions, pullRequestsByRun);
     }
 
     /**
@@ -422,6 +430,125 @@ public class AgentRunMapper {
                 .id(agent.getId())
                 .name(agentName)
                 .build();
+    }
+
+    private UUID selectOrganizationId(List<AgentRun> runs) {
+        // An empty page names no organization; its lookups then have no ids and ask nothing
+        if (runs.isEmpty()) {
+            return null;
+        }
+        return runs.getFirst().getOrganizationId();
+    }
+
+    private Set<UUID> selectAgentIds(List<AgentRun> runs) {
+        Set<UUID> agentIds = new HashSet<>();
+        // Every run has an agent; runs of the same agent name it once
+        for (AgentRun run : runs) {
+            agentIds.add(run.getAgentUserId());
+        }
+        return agentIds;
+    }
+
+    private Set<UUID> selectTicketIds(List<AgentRun> runs) {
+        Set<UUID> ticketIds = new HashSet<>();
+        for (AgentRun run : runs) {
+            // A run whose ticket row was removed has no ticket id
+            if (run.getTicketId() != null) {
+                ticketIds.add(run.getTicketId());
+            }
+            // Only a QUEUED run is held, and only a run held for a ticket names one
+            if (run.getState() == AgentRunState.QUEUED && run.getWaitingForTicketId() != null) {
+                ticketIds.add(run.getWaitingForTicketId());
+            }
+        }
+        return ticketIds;
+    }
+
+    private Map<UUID, AgentPullRequest> selectPullRequestsByRun(List<AgentPullRequest> pullRequests) {
+        Map<UUID, AgentPullRequest> pullRequestsByRun = new HashMap<>();
+        // A pull request is linked to the run that opened it; one opened by no run belongs on no row
+        for (AgentPullRequest pullRequest : pullRequests) {
+            if (pullRequest.getAgentRunId() != null) {
+                pullRequestsByRun.putIfAbsent(pullRequest.getAgentRunId(), pullRequest);
+            }
+        }
+        return pullRequestsByRun;
+    }
+
+    private List<AgentRunListResponse> buildListRows(List<AgentRun> runs, Map<UUID, String> agentNames,
+            Map<UUID, AgentTicketView> ticketsById, Map<UUID, AgentRunSession> sessions,
+            Map<UUID, AgentPullRequest> pullRequestsByRun) {
+        List<AgentRunListResponse> rows = new ArrayList<>();
+        // One row per run, with the names, ticket, session and pull request read for the page
+        for (AgentRun run : runs) {
+            String agentName = agentNames.get(run.getAgentUserId());
+            AgentTicketView ticket = selectTicketOfRun(run, ticketsById);
+            AgentRunQueueResponse queue = buildQueue(run, ticketsById);
+            rows.add(buildListRow(run, agentName, ticket, sessions.get(run.getId()),
+                    pullRequestsByRun.get(run.getId()), queue));
+        }
+        return rows;
+    }
+
+    private AgentRunListResponse buildListRow(AgentRun run, String agentName, AgentTicketView ticket,
+            AgentRunSession session, AgentPullRequest pullRequest, AgentRunQueueResponse queue) {
+        // The ticket's key, board and current title; a ticket row removed since names none of them
+        String ticketKey = selectTicketKey(ticket);
+        UUID ticketBoardId = selectTicketBoard(ticket);
+        String ticketTitle = selectTicketTitle(ticket);
+
+        // A run Kaya holds no recording of has no Kaya session and does not wait there
+        AgentRunSession recordedSession = selectRecordedSession(session);
+
+        // The pull request the run opened, by URL, number, state and check verdict; a run that opened none shows none
+        String pullRequestUrl = selectPullRequestUrl(pullRequest);
+        Integer pullRequestNumber = selectPullRequestNumber(pullRequest);
+        AgentPullRequestState pullRequestState = selectPullRequestState(pullRequest);
+        AgentPullRequestCiState pullRequestCiState = selectPullRequestCiState(pullRequest);
+
+        return AgentRunListResponse.builder()
+                .id(run.getId())
+                .kind(run.getKind())
+                .state(run.getState())
+                .agentUserId(run.getAgentUserId())
+                .agentName(agentName)
+                .ticketId(run.getTicketId())
+                .ticketKey(ticketKey)
+                .boardId(ticketBoardId)
+                .createdAt(run.getCreatedAt())
+                .startedAt(run.getStartedAt())
+                .finishedAt(run.getFinishedAt())
+                .kayaSessionId(recordedSession.kayaSessionId())
+                .waiting(recordedSession.waiting())
+                .pullRequestUrl(pullRequestUrl)
+                .queue(queue)
+                .failureReason(run.getFailureReason())
+                .ticketTitle(ticketTitle)
+                .pullRequestNumber(pullRequestNumber)
+                .pullRequestState(pullRequestState)
+                .pullRequestCiState(pullRequestCiState)
+                .build();
+    }
+
+    private AgentTicketView selectTicketOfRun(AgentRun run, Map<UUID, AgentTicketView> ticketsById) {
+        // A run whose ticket row was removed names none; the map read for the page may refuse a null key
+        if (run.getTicketId() == null) {
+            return null;
+        }
+        return ticketsById.get(run.getTicketId());
+    }
+
+    private AgentRunQueueResponse buildQueue(AgentRun run, Map<UUID, AgentTicketView> ticketsById) {
+        // Only a QUEUED run waits to start, so only it has a queue to explain
+        if (run.getState() != AgentRunState.QUEUED) {
+            return null;
+        }
+        AgentTicketView waitingForTicket = null;
+        // A build held for no ticket names none; the map read for the page may refuse a null key
+        if (run.getWaitingForTicketId() != null) {
+            waitingForTicket = ticketsById.get(run.getWaitingForTicketId());
+        }
+        return toQueueResponse(run, waitingForTicket);
     }
 
     private AgentRunSession selectRecordedSession(AgentRunSession session) {

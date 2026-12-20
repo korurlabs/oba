@@ -15,6 +15,7 @@ import org.mapstruct.factory.Mappers;
 // 3. Java SDK
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -30,6 +31,8 @@ import com.korur.oba.apps.kaya.repository.repository.RepositoryRepository;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -81,6 +84,37 @@ class RepositoryQueryServicesUnitTest {
 
         assertEquals("KAY_NF_001", exception.getErrorCode());
         assertEquals(id.toString(), exception.getErrorValues().get("repositoryId"));
+    }
+
+    @Nested
+    @DisplayName("Reading the repositories of a page by their ids")
+    class GetEntitiesByIds {
+
+        @Test
+        @DisplayName("The repositories of the organization among the ids are read in one query")
+        void idsOfTheOrganization_areReadInOneQuery() {
+            // Arrange: one repository of the organization is asked for.
+            Set<UUID> repositoryIds = Set.of(repository.getId());
+            when(repositoryRepository.findByOrganizationIdAndIdIn(organizationId, repositoryIds))
+                    .thenReturn(List.of(repository));
+
+            // Act: the repositories are read.
+            List<Repository> result = repositoryQuery.getEntitiesByIds(organizationId, repositoryIds);
+
+            // Assert: the repository is returned.
+            assertEquals(List.of(repository), result);
+        }
+
+        @Test
+        @DisplayName("No ids read no repositories")
+        void noIds_readNoRepositories() {
+            // Act: an empty page asks for no repositories.
+            List<Repository> result = repositoryQuery.getEntitiesByIds(organizationId, Set.of());
+
+            // Assert: nothing is read or returned.
+            assertTrue(result.isEmpty());
+            verifyNoInteractions(repositoryRepository);
+        }
     }
 
     @Nested

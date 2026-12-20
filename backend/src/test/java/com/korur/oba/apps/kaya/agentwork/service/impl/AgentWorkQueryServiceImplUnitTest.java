@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.agentwork.service.impl;
 // 1. Framework-level
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,6 +68,7 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
@@ -123,6 +125,8 @@ class AgentWorkQueryServiceImplUnitTest {
     private RunAgentReader runAgentReader;
     @Mock
     private SessionQueryService sessionQueryService;
+    @Mock
+    private KayaUserQueryService kayaUserQueryService;
 
     private AgentWorkQueryServiceImpl service;
 
@@ -136,7 +140,8 @@ class AgentWorkQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
-                new AgentPullRequestProperties(), agentRunQueryService, new AgentRunMapper(), agentTicketReader,
+                new AgentPullRequestProperties(), agentRunQueryService,
+                new AgentRunMapper(kayaUserQueryService, agentTicketReader, agentRunSessionLinker), agentTicketReader,
                 agentRunValidator, userAccessHelper, organizationMemberQueryService, userQueryService, loggingService,
                 agentRunSessionLinker, runAgentReader, sessionQueryService, new SortResolver(new LoggingService()));
         // Every session is readable unless a test narrows the reader.
@@ -553,30 +558,17 @@ class AgentWorkQueryServiceImplUnitTest {
     }
 
     /**
-     * An ADMIN lists the runs without a read of owned agents or an ADMIN check, and the row carries the ticket key and
-     * board, the linked Kaya session and whether it waits, and the URL of the pull request the run opened.
+     * An ADMIN lists the runs without a read of owned agents or an ADMIN check.
      */
     @Test
     void listRuns_adminOrOwner_listsEveryRunWithoutReadingOwnedAgents() {
         callerHasRole(OrganizationMemberRole.ADMIN);
         AgentRun run = run(AgentRunKind.BUILD, AgentRunState.RUNNING, AT);
         givenRunsPage(List.of(run));
-        when(agentTicketReader.findAllByIds(organizationId, Set.of(ticketId))).thenReturn(Map.of(ticketId, ticket()));
-        when(agentRunSessionLinker.sessionsOf(organizationId, List.of(run)))
-                .thenReturn(Map.of(run.getId(), new AgentRunSession("sess-1", true)));
-        AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(organizationId, ticketId, run.getId());
-        when(agentPullRequestRepository.findAllByTicketIdIn(Set.of(ticketId))).thenReturn(List.of(pullRequest));
 
         Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
 
-        assertThat(page.getContent()).singleElement().satisfies((AgentRunListResponse row) -> {
-            assertThat(row.id()).isEqualTo(run.getId());
-            assertThat(row.ticketKey()).isEqualTo("KZN-311");
-            assertThat(row.boardId()).isEqualTo(boardId);
-            assertThat(row.kayaSessionId()).isEqualTo("sess-1");
-            assertThat(row.waiting()).isTrue();
-            assertThat(row.pullRequestUrl()).isEqualTo(pullRequest.getUrl());
-        });
+        assertThat(page.getContent()).extracting(AgentRunListResponse::id).containsExactly(run.getId());
         verify(userAccessHelper, never()).findOwnedAgentIds(any(), any());
         verify(userAccessHelper, never()).requireAdmin(any(), any());
     }
@@ -874,101 +866,51 @@ class AgentWorkQueryServiceImplUnitTest {
     class ListRuns {
 
         /**
-         * A queued build held for another ticket names that ticket by key, read in the same query as the runs'
-         * own tickets.
+         * The service reads the pull requests of the page's tickets in one query and hands them to the mapper, which
+         * puts each on the row of the run that opened it.
          */
         @Test
-        @DisplayName("A queued run in the list names the ticket it is held for by key")
-        void queuedRun_hasItsQueue() {
-            // Arrange: an ADMIN lists a page with one queued build held for another ticket.
+        @DisplayName("The pull requests of the page's tickets are read once and reach the row of the run that opened one")
+        void pullRequestsOfThePage_areReadOnceAndReachTheirRun() {
+            // Arrange: an ADMIN lists a page with a failed build that opened a pull request and a plan run that did not.
             callerHasRole(OrganizationMemberRole.ADMIN);
-            UUID otherTicketId = UUID.randomUUID();
-            givenRunsPage(List.of(aBuildHeldFor(otherTicketId)));
-            // The run's ticket and the ticket it is held for are read in one query.
-            when(agentTicketReader.findAllByIds(organizationId, Set.of(ticketId, otherTicketId)))
-                    .thenReturn(Map.of(ticketId, ticket(), otherTicketId, anotherTicket(otherTicketId)));
-
-            // Act: the ADMIN opens the runs list.
-            Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
-
-            // Assert: the row names its own ticket and, in its queue, the ticket it is held for.
-            AgentRunListResponse row = page.getContent().getFirst();
-            assertThat(row.ticketKey()).isEqualTo("KZN-311");
-            assertThat(row.queue().waitingForTicketKey()).isEqualTo("KZN-312");
-        }
-
-        /**
-         * A run that ended no longer waits to start, so it has no queue.
-         */
-        @Test
-        @DisplayName("A run that ended has no queue in the list")
-        void endedRun_hasNoQueue() {
-            // Arrange: an ADMIN lists a page with one run that ended.
-            callerHasRole(OrganizationMemberRole.ADMIN);
-            givenRunsPage(List.of(run(AgentRunKind.BUILD, AgentRunState.SUCCEEDED, AT)));
-
-            // Act: the ADMIN opens the runs list.
-            Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
-
-            // Assert: the row has no queue.
-            assertThat(page.getContent().getFirst().queue()).isNull();
-        }
-
-        /**
-         * A failed build run that opened a pull request shows its reason code, its ticket's title and the number,
-         * state and check verdict of that pull request, from the one read of the page's pull requests.
-         */
-        @Test
-        @DisplayName("A failed build run in the list shows its reason, ticket title and pull request")
-        void failedBuildWithPullRequest_showsReasonTitleAndPullRequest() {
-            // Arrange: an ADMIN lists a page with one failed build that opened a pull request with failed checks.
-            callerHasRole(OrganizationMemberRole.ADMIN);
-            AgentRun run = run(AgentRunKind.BUILD, AgentRunState.FAILED, AT);
-            run.setFailureReason("VERIFICATION_FAILED");
-            givenRunsPage(List.of(run));
-            when(agentTicketReader.findAllByIds(organizationId, Set.of(ticketId)))
-                    .thenReturn(Map.of(ticketId, ticket()));
-            AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(organizationId, ticketId, run.getId());
-            pullRequest.setCiState(AgentPullRequestCiState.RED);
-            when(agentPullRequestRepository.findAllByTicketIdIn(Set.of(ticketId))).thenReturn(List.of(pullRequest));
-
-            // Act: the ADMIN opens the runs list.
-            Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
-
-            // Assert: the row shows the reason, the ticket's title and the pull request.
-            AgentRunListResponse row = page.getContent().getFirst();
-            assertThat(row.failureReason()).isEqualTo("VERIFICATION_FAILED");
-            assertThat(row.ticketTitle()).isEqualTo("Title");
-            assertThat(row.pullRequestNumber()).isEqualTo(7);
-            assertThat(row.pullRequestState()).isEqualTo(AgentPullRequestState.OPEN);
-            assertThat(row.pullRequestCiState()).isEqualTo(AgentPullRequestCiState.RED);
-            verify(agentPullRequestRepository).findAllByTicketIdIn(Set.of(ticketId));
-        }
-
-        /**
-         * A plan run of a ticket whose pull request another run opened shows no pull request, so the number,
-         * state and check verdict of a row always describe the pull request its URL links.
-         */
-        @Test
-        @DisplayName("A run that opened no pull request shows none, even when its ticket has one")
-        void runThatOpenedNoPullRequest_showsNoneEvenWhenItsTicketHasOne() {
-            // Arrange: an ADMIN lists a page with an ended plan run; a later build of the ticket opened a pull request.
-            callerHasRole(OrganizationMemberRole.ADMIN);
-            AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT);
-            givenRunsPage(List.of(planRun));
+            AgentRun buildRun = run(AgentRunKind.BUILD, AgentRunState.FAILED, AT);
+            AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT.minusSeconds(3600));
+            givenRunsPage(List.of(buildRun, planRun));
             AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(organizationId, ticketId,
-                    UUID.randomUUID());
+                    buildRun.getId());
             when(agentPullRequestRepository.findAllByTicketIdIn(Set.of(ticketId))).thenReturn(List.of(pullRequest));
 
             // Act: the ADMIN opens the runs list.
             Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
 
-            // Assert: the plan run's row names no pull request.
-            AgentRunListResponse row = page.getContent().getFirst();
-            assertThat(row.pullRequestUrl()).isNull();
-            assertThat(row.pullRequestNumber()).isNull();
-            assertThat(row.pullRequestState()).isNull();
-            assertThat(row.pullRequestCiState()).isNull();
+            // Assert: only the build's row shows the pull request, read in one query for both runs.
+            assertThat(page.getContent()).extracting(AgentRunListResponse::pullRequestNumber).containsExactly(7, null);
+            verify(agentPullRequestRepository, times(1)).findAllByTicketIdIn(Set.of(ticketId));
+        }
+
+        /**
+         * The rows are built from the page's content, so the page keeps its position and total count.
+         */
+        @Test
+        @DisplayName("The list keeps the page's position and total count")
+        void listedPage_keepsItsPositionAndTotal() {
+            // Arrange: an ADMIN lists the second page of two runs per page, out of five runs.
+            callerHasRole(OrganizationMemberRole.ADMIN);
+            List<AgentRun> runs = List.of(run(AgentRunKind.BUILD, AgentRunState.SUCCEEDED, AT),
+                    run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT.minusSeconds(3600)));
+            Pageable secondPage = PageRequest.of(1, 2);
+            when(agentRunRepository.findAll(ArgumentMatchers.<Specification<AgentRun>>any(), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(runs, secondPage, 5));
+
+            // Act: the ADMIN opens the runs list.
+            Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
+
+            // Assert: the rows keep the page's order, position and total.
+            assertThat(page.getContent()).extracting(AgentRunListResponse::id)
+                    .containsExactly(runs.get(0).getId(), runs.get(1).getId());
+            assertThat(page.getPageable()).isEqualTo(secondPage);
+            assertThat(page.getTotalElements()).isEqualTo(5);
         }
     }
 }
