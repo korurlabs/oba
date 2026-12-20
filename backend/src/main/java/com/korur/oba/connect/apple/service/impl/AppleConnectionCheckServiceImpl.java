@@ -12,6 +12,7 @@ import tools.jackson.databind.ObjectMapper;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,7 +47,8 @@ import com.korur.oba.dojo.security.service.AESEncryptionService;
  * as the server token upload does. The token the call used is handed along, so the refusal of a token an
  * admin replaced meanwhile does not land on the new one. No account call is made while a credential has
  * ended, because the connection is FAILING for that reason whatever Apple answers. The ending credentials
- * are published after the result is stored, and the device domain turns each into a ticket.
+ * of the row as stored are published after the result is stored, and the device domain turns each into a
+ * ticket.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -84,13 +86,13 @@ public class AppleConnectionCheckServiceImpl implements AppleConnectionCheckServ
         // One account call with the stored token, unless there is none or a credential has ended.
         String accountCallError = findAccountCallError(connection, now);
         // Store the result in a short transaction of its own, the row locked and read again.
-        appleConnectionService.recordCheckResult(connection.getOrganizationId(), connectionId,
-                connection.getAbmServerTokenEncrypted(), accountCallError);
-        // The credentials that end within the alert lead, ended ones included.
-        List<AppleExpiringCredential> endingCredentials = AppleConnectionCheckHelper.findCredentialsEndingBefore(
-                connection, now.plus(AppleConnectionCheckConstant.ALERT_LEAD));
+        Optional<AppleConnection> stored = appleConnectionService.recordCheckResult(connection.getOrganizationId(),
+                connectionId, connection.getAbmServerTokenEncrypted(), accountCallError);
+        // The credentials of the stored row that end within the alert lead, ended ones included, so a
+        // renewal stored while Apple was asked opens no ticket.
+        List<AppleCredentialEndingEvent> endingCredentials = buildEndingCredentials(stored, now);
         // One event per ending credential, which the device domain turns into a ticket.
-        publishEndingCredentials(connection, endingCredentials);
+        publishEndingCredentials(endingCredentials);
         // Record the outcome with codes and counts only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionCheckServiceLogConstant.CHECK_COMPLETED,
                 connectionId, accountCallError, endingCredentials.size());
@@ -108,17 +110,27 @@ public class AppleConnectionCheckServiceImpl implements AppleConnectionCheckServ
     /**
      * Opens a session with the stored token and reads the account, as the token upload proves a new token.
      * Apple's refusal, silence or unreadable answer comes back as its error code, logged by the client
-     * without Apple's message; a stored token that no longer reads is a server fault, logged at ERROR and
-     * stored as such, because it means the database or the encryption key changed.
+     * without Apple's message. A stored token that no longer decrypts or reads is a server fault, logged at
+     * ERROR with the exception's class only, because its message may quote the token, and stored as such:
+     * it means the database or the encryption key changed. The check still stores a result and publishes
+     * the ending credentials for it.
      */
     private String findAccountCallError(AppleConnection connection, Instant now) {
         if (connection.getAbmServerTokenEncrypted() == null
                 || AppleConnectionCheckHelper.findExpiredCredential(connection, now) != null) {
             return null;
         }
+        String serverTokenJson;
         try {
-            AbmServerToken serverToken = objectMapper.readValue(
-                    aesEncryptionService.decrypt(connection.getAbmServerTokenEncrypted()), AbmServerToken.class);
+            serverTokenJson = aesEncryptionService.decrypt(connection.getAbmServerTokenEncrypted());
+        } catch (RuntimeException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    AppleConnectionCheckServiceLogConstant.STORED_TOKEN_UNREADABLE, connection.getId(),
+                    exception.getClass().getSimpleName());
+            return ExceptionDomainAppleError.INT_APPLE_STORED_CREDENTIAL_UNREADABLE.getCode();
+        }
+        try {
+            AbmServerToken serverToken = objectMapper.readValue(serverTokenJson, AbmServerToken.class);
             AbmSession session = abmClient.openSession(serverToken);
             abmClient.fetchAccount(session);
             return null;
@@ -135,14 +147,30 @@ public class AppleConnectionCheckServiceImpl implements AppleConnectionCheckServ
         }
     }
 
-    private void publishEndingCredentials(AppleConnection connection, List<AppleExpiringCredential> credentials) {
+    // One event per credential of the stored row ending before the alert lead; none for a connection
+    // deleted meanwhile.
+    private static List<AppleCredentialEndingEvent> buildEndingCredentials(Optional<AppleConnection> stored,
+                                                                           Instant now) {
+        List<AppleCredentialEndingEvent> events = new ArrayList<>();
+        if (stored.isEmpty()) {
+            return events;
+        }
+        AppleConnection connection = stored.get();
+        List<AppleExpiringCredential> credentials = AppleConnectionCheckHelper.findCredentialsEndingBefore(
+                connection, now.plus(AppleConnectionCheckConstant.ALERT_LEAD));
         for (AppleExpiringCredential credential : credentials) {
-            Instant notAfter = AppleConnectionCheckHelper.findNotAfter(connection, credential);
-            applicationEventPublisher.publishEvent(new AppleCredentialEndingEvent(connection.getOrganizationId(),
-                    connection.getId(), credential, notAfter));
+            events.add(new AppleCredentialEndingEvent(connection.getOrganizationId(), connection.getId(),
+                    credential, AppleConnectionCheckHelper.findNotAfter(connection, credential)));
+        }
+        return events;
+    }
+
+    private void publishEndingCredentials(List<AppleCredentialEndingEvent> events) {
+        for (AppleCredentialEndingEvent event : events) {
+            applicationEventPublisher.publishEvent(event);
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
-                    AppleConnectionCheckServiceLogConstant.CREDENTIAL_ENDING_PUBLISHED, connection.getId(), credential,
-                    notAfter);
+                    AppleConnectionCheckServiceLogConstant.CREDENTIAL_ENDING_PUBLISHED, event.connectionId(),
+                    event.credential(), event.notAfter());
         }
     }
 }

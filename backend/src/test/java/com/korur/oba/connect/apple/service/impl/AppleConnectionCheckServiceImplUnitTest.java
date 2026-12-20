@@ -15,6 +15,7 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.verify;
@@ -38,6 +39,7 @@ import com.korur.oba.connect.apple.abm.AbmTestData;
 import com.korur.oba.connect.apple.abm.client.AbmClient;
 import com.korur.oba.connect.apple.abm.dto.AbmServerToken;
 import com.korur.oba.connect.apple.abm.dto.AbmSession;
+import com.korur.oba.connect.apple.constant.service.AppleConnectionCheckServiceLogConstant;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.enums.AppleExpiringCredential;
 import com.korur.oba.connect.apple.event.AppleCredentialEndingEvent;
@@ -45,6 +47,8 @@ import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.connect.apple.service.AppleConnectionService;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.service.AESEncryptionService;
 
@@ -117,6 +121,12 @@ class AppleConnectionCheckServiceImplUnitTest {
         when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(connection));
     }
 
+    // The locked read of recordCheckResult finds the given row and returns it as stored.
+    private void resultStoredOn(AppleConnection stored, String accountCallError) {
+        when(appleConnectionService.recordCheckResult(organizationId, connectionId, STORED_TOKEN, accountCallError))
+                .thenReturn(Optional.of(stored));
+    }
+
     // The stored token decrypts to the JSON the upload stored.
     private void storedTokenReads() {
         when(aesEncryptionService.decrypt(STORED_TOKEN))
@@ -187,6 +197,61 @@ class AppleConnectionCheckServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A stored token that no longer decrypts is stored as APL_INT_001 and ending credentials are"
+                + " still published")
+        void storedTokenNotDecryptable_storesInternalCodeAndPublishes() {
+            // Arrange: the token ends in 20 days and its stored value no longer decrypts.
+            AppleConnection connection = aConnectedConnection();
+            Instant ending = NOW.plus(20, ChronoUnit.DAYS);
+            connection.setAbmTokenNotAfter(ending);
+            storedRowIs(connection);
+            when(aesEncryptionService.decrypt(STORED_TOKEN))
+                    .thenThrow(new RuntimeException("plain-text-that-must-never-be-printed"));
+            resultStoredOn(connection, "APL_INT_001");
+
+            // Act: the daily check.
+            service.checkConnection(connectionId);
+
+            // Assert: APL_INT_001 is stored and Apple was not asked.
+            verify(appleConnectionService).recordCheckResult(organizationId, connectionId, STORED_TOKEN,
+                    "APL_INT_001");
+            verifyNoInteractions(abmClient);
+            // Assert: the ending token is still published.
+            verify(applicationEventPublisher).publishEvent(new AppleCredentialEndingEvent(organizationId,
+                    connectionId, AppleExpiringCredential.ABM_TOKEN, ending));
+            // Assert: the failure is logged at ERROR with the exception's class, never its message.
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(AppleConnectionCheckServiceLogConstant.STORED_TOKEN_UNREADABLE), eq(connectionId),
+                    eq("RuntimeException"));
+            for (Invocation invocation : mockingDetails(loggingService).getInvocations()) {
+                for (Object argument : invocation.getArguments()) {
+                    assertThat(String.valueOf(argument)).doesNotContain("plain-text-that-must-never-be-printed");
+                }
+            }
+        }
+
+        @Test
+        @DisplayName("A credential renewed while Apple was asked is judged on the stored row and not published")
+        void credentialRenewedDuringCheck_isNotPublished() {
+            // Arrange: the read before the call holds a token ending in 20 days.
+            AppleConnection connection = aConnectedConnection();
+            connection.setAbmTokenNotAfter(NOW.plus(20, ChronoUnit.DAYS));
+            storedRowIs(connection);
+            storedTokenReads();
+            appleAcceptsTheToken();
+            // Arrange: the stored row holds the renewed token, ending in a year.
+            AppleConnection renewed = aConnectedConnection();
+            renewed.setAbmTokenNotAfter(NOW.plus(365, ChronoUnit.DAYS));
+            resultStoredOn(renewed, null);
+
+            // Act: the daily check.
+            service.checkConnection(connectionId);
+
+            // Assert: nothing is published.
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
         @DisplayName("An ended credential stores the result without asking Apple and is published")
         void credentialEnded_skipsAppleAndIsPublished() {
             // Arrange: the push certificate ended yesterday.
@@ -194,6 +259,7 @@ class AppleConnectionCheckServiceImplUnitTest {
             Instant ended = NOW.minus(1, ChronoUnit.DAYS);
             connection.setApnsCertificateNotAfter(ended);
             storedRowIs(connection);
+            resultStoredOn(connection, null);
 
             // Act: the daily check.
             service.checkConnection(connectionId);
@@ -217,6 +283,7 @@ class AppleConnectionCheckServiceImplUnitTest {
             storedRowIs(connection);
             storedTokenReads();
             appleAcceptsTheToken();
+            resultStoredOn(connection, null);
 
             // Act: the daily check.
             service.checkConnection(connectionId);

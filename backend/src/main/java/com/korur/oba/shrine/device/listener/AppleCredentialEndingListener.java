@@ -72,7 +72,9 @@ public class AppleCredentialEndingListener {
                     AppleCredentialEndingListenerLogConstant.CREDENTIAL_ENDING_REPORTED, event.connectionId(),
                     event.credential(), event.notAfter(), outcome);
         } catch (RuntimeException failure) {
-            // The backend has no error tracker yet, so the ERROR log is where the failed report surfaces.
+            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the check has
+            // stored the connection's status, which the Integrations page shows, a re-throw would skip the
+            // reports of the connection's other ending credentials, and the next daily run reports again.
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER,
                     AppleCredentialEndingListenerLogConstant.CREDENTIAL_ENDING_REPORT_FAILED, failure,
                     event.connectionId(), event.credential());
