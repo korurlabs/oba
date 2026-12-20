@@ -38,7 +38,6 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.apps.kaya.account.entity.Account;
 import com.korur.oba.apps.kaya.account.service.AccountQueryService;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.machine.service.MachineQueryService;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
@@ -46,13 +45,12 @@ import com.korur.oba.apps.kaya.session.constant.service.SessionServiceLogConstan
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionMachineUserProjection;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionRemoteLinkProjection;
+import com.korur.oba.apps.kaya.session.dto.projection.SessionSubscriptionProjection;
 import com.korur.oba.apps.kaya.session.dto.request.SessionQueryRequest;
 import com.korur.oba.apps.kaya.session.dto.response.SessionDetailResponse;
 import com.korur.oba.apps.kaya.session.dto.response.SessionFiltersResponse;
 import com.korur.oba.apps.kaya.session.dto.response.SessionHandoffResponse;
 import com.korur.oba.apps.kaya.session.dto.response.SessionListResponse;
-import com.korur.oba.apps.kaya.session.dto.response.embedded.SessionFilterMachineResponse;
-import com.korur.oba.apps.kaya.session.dto.response.embedded.SessionFilterUserResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.entity.SessionHandoffSnapshot;
 import com.korur.oba.apps.kaya.session.entity.SessionLink;
@@ -79,7 +77,6 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     private final SessionSubagentRepository sessionSubagentRepository;
     private final SessionSkillUseRepository sessionSkillUseRepository;
     private final SessionHandoffSnapshotRepository sessionHandoffSnapshotRepository;
-    private final KayaUserQueryService kayaUserQueryService;
     private final AccountQueryService accountQueryService;
     private final MachineQueryService machineQueryService;
     private final OrganizationAccessQueryService organizationAccessQueryService;
@@ -137,30 +134,21 @@ public class SessionQueryServiceImpl implements SessionQueryService {
         SessionReaderInternal reader = getReader(user, organizationId);
         boolean readsEverySession = reader.readsEverySession();
         Set<UUID> readableUserIds = reader.userIds();
+        // The users, machines, models and subscriptions of those sessions, read from the session table.
         List<UUID> userIds = sessionRepository.findDistinctUserIds(organizationId, readsEverySession, readableUserIds);
-        // A person who left stays an option, by name, as long as a session of theirs can be read.
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
-        List<SessionFilterUserResponse> users = userIds.stream()
-                .map(id -> sessionMapper.toFilterUserResponse(id, userNames.get(id)))
-                .sorted(Comparator.comparing(SessionFilterUserResponse::displayName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
-                        .thenComparing(SessionFilterUserResponse::id))
-                .toList();
+        List<SessionMachineUserProjection> machineUsers = sessionRepository.findDistinctMachineUsers(organizationId,
+                readsEverySession, readableUserIds);
+        List<String> models = sessionRepository.findDistinctModels(organizationId, readsEverySession, readableUserIds);
+        List<SessionSubscriptionProjection> subscriptions = sessionRepository.findSubscriptions(organizationId,
+                readsEverySession, readableUserIds);
+        // The machine names, read once; the mapper cannot read them itself, since the machine query service
+        // depends on the session count query, which uses the mapper.
+        Map<UUID, String> machineNames = machineQueryService.getMachineNames(organizationId,
+                selectFilterMachines(machineUsers));
 
-        // A machine belongs to one user, so each machine appears with one user; the first row is kept
-        // should a session ever disagree.
-        Map<UUID, UUID> userByMachine = sessionRepository.findDistinctMachineUsers(organizationId, readsEverySession, readableUserIds).stream()
-                .collect(Collectors.toMap(SessionMachineUserProjection::getMachineId, SessionMachineUserProjection::getUserId,
-                        (first, second) -> first));
-        Map<UUID, String> machineNames = machineQueryService.getMachineNames(organizationId, userByMachine.keySet());
-        List<SessionFilterMachineResponse> machines = userByMachine.entrySet().stream()
-                .map(entry -> sessionMapper.toFilterMachineResponse(entry.getKey(), machineNames.get(entry.getKey()), entry.getValue()))
-                .sorted(Comparator.comparing(SessionFilterMachineResponse::machineName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
-                        .thenComparing(SessionFilterMachineResponse::id))
-                .toList();
-
-        return sessionMapper.toFiltersResponse(users, machines, sessionRepository.findDistinctModels(organizationId, readsEverySession, readableUserIds),
-                sessionMapper.toFilterSubscriptionResponses(
-                        sessionRepository.findSubscriptions(organizationId, readsEverySession, readableUserIds)));
+        // The mapper names the users itself, people who left included, and sorts the options by name.
+        return sessionMapper.toFiltersResponse(organizationId, userIds, machineUsers, machineNames, models,
+                subscriptions);
     }
 
     @Override
@@ -366,6 +354,16 @@ public class SessionQueryServiceImpl implements SessionQueryService {
             claudeSessionIds.add(session.getSessionId());
         }
         return claudeSessionIds;
+    }
+
+    /** The machines the filter offers, for the one query that reads their names. */
+    private static Set<UUID> selectFilterMachines(List<SessionMachineUserProjection> machineUsers) {
+        Set<UUID> machineIds = new HashSet<>();
+        // Every machine row names its machine; a machine named twice is read once.
+        for (SessionMachineUserProjection machineUser : machineUsers) {
+            machineIds.add(machineUser.getMachineId());
+        }
+        return machineIds;
     }
 
     /** The machines the page's sessions ran on, for the one query that reads their names. */

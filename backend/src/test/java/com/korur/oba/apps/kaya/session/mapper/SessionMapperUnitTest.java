@@ -37,6 +37,7 @@ import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionCountProjection;
+import com.korur.oba.apps.kaya.session.dto.projection.SessionMachineUserProjection;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionSubscriptionProjection;
 import com.korur.oba.apps.kaya.session.dto.response.SessionCountSummaryResponse;
 import com.korur.oba.apps.kaya.session.dto.response.SessionDetailResponse;
@@ -46,7 +47,6 @@ import com.korur.oba.apps.kaya.session.dto.response.SessionLinkResponse;
 import com.korur.oba.apps.kaya.session.dto.response.SessionListResponse;
 import com.korur.oba.apps.kaya.session.dto.response.SessionUpdatedStreamResponse;
 import com.korur.oba.apps.kaya.session.dto.response.embedded.SessionFilterMachineResponse;
-import com.korur.oba.apps.kaya.session.dto.response.embedded.SessionFilterSubscriptionResponse;
 import com.korur.oba.apps.kaya.session.dto.response.embedded.SessionFilterUserResponse;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.entity.SessionEvent;
@@ -55,6 +55,7 @@ import com.korur.oba.apps.kaya.session.entity.SessionLink;
 import com.korur.oba.apps.kaya.session.entity.SessionSkillUse;
 import com.korur.oba.apps.kaya.session.entity.SessionSubagent;
 import com.korur.oba.apps.kaya.session.enums.SessionDeliveredBy;
+import com.korur.oba.apps.kaya.session.event.SessionUpdatedEvent;
 import com.korur.oba.apps.kaya.session.enums.SessionLinkKind;
 import com.korur.oba.apps.kaya.session.enums.SessionLinkSource;
 import com.korur.oba.apps.kaya.session.enums.SessionReleaseState;
@@ -404,95 +405,80 @@ class SessionMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Offering a user in the session filter")
-    class ToFilterUserResponse {
-
-        @Test
-        @DisplayName("The user's id and name are copied")
-        void user_carriesIdAndName() {
-            // Arrange
-            UUID userId = UUID.randomUUID();
-
-            // Act
-            SessionFilterUserResponse entry = sessionMapper.toFilterUserResponse(userId, "Ada Lovelace");
-
-            // Assert
-            assertEquals(userId, entry.id());
-            assertEquals("Ada Lovelace", entry.displayName());
-        }
-    }
-
-    @Nested
-    @DisplayName("Offering a machine in the session filter")
-    class ToFilterMachineResponse {
-
-        @Test
-        @DisplayName("The machine's id, name and user are copied")
-        void machine_carriesIdNameAndUser() {
-            // Arrange
-            UUID machineId = UUID.randomUUID();
-            UUID userId = UUID.randomUUID();
-
-            // Act
-            SessionFilterMachineResponse entry = sessionMapper.toFilterMachineResponse(machineId, "ada-macbook", userId);
-
-            // Assert
-            assertEquals(machineId, entry.id());
-            assertEquals("ada-macbook", entry.machineName());
-            assertEquals(userId, entry.userId());
-        }
-    }
-
-    @Nested
-    @DisplayName("Offering the subscriptions in the session filter")
-    class ToFilterSubscriptionResponses {
-
-        @Test
-        @DisplayName("Every field of each subscription is copied, in the given order")
-        void subscription_carriesEveryField() {
-            // Arrange
-            SessionSubscriptionProjection subscription = mock(SessionSubscriptionProjection.class);
-            when(subscription.getUuid()).thenReturn("org-uuid-1");
-            when(subscription.getName()).thenReturn("Korur");
-            when(subscription.getBillingType()).thenReturn("stripe_subscription");
-            when(subscription.getSeatTier()).thenReturn("team");
-
-            // Act
-            List<SessionFilterSubscriptionResponse> entries =
-                    sessionMapper.toFilterSubscriptionResponses(List.of(subscription));
-
-            // Assert
-            assertEquals(1, entries.size());
-            assertEquals("org-uuid-1", entries.get(0).uuid());
-            assertEquals("Korur", entries.get(0).name());
-            assertEquals("stripe_subscription", entries.get(0).billingType());
-            assertEquals("team", entries.get(0).seatTier());
-        }
-    }
-
-    @Nested
     @DisplayName("Putting the session filter together")
     class ToFiltersResponse {
 
         @Test
-        @DisplayName("The users, machines, models and subscriptions are kept as given")
-        void options_areKeptAsGiven() {
-            // Arrange
-            SessionFilterUserResponse user = new SessionFilterUserResponse(UUID.randomUUID(), "Ada Lovelace");
-            SessionFilterMachineResponse machine = new SessionFilterMachineResponse(UUID.randomUUID(), "ada-macbook",
-                    user.id());
-            SessionFilterSubscriptionResponse subscription = new SessionFilterSubscriptionResponse("org-uuid-1",
-                    "Korur", "stripe_subscription", "team");
+        @DisplayName("Every option comes from the session rows, the names the mapper read or the machine names given")
+        void sessionRows_becomeEveryOption() {
+            // Arrange: two users, one no longer found; a machine of each, the second one reported twice with a
+            // different user; a model and a subscription.
+            UUID organizationId = UUID.randomUUID();
+            UUID adaId = UUID.randomUUID();
+            UUID goneId = UUID.randomUUID();
+            UUID laptopId = UUID.randomUUID();
+            UUID desktopId = UUID.randomUUID();
+            SessionMachineUserProjection laptop = aMachineRow(laptopId, adaId);
+            SessionMachineUserProjection desktop = aMachineRow(desktopId, goneId);
+            SessionMachineUserProjection desktopAgain = aMachineRow(desktopId, adaId);
+            SessionSubscriptionProjection subscription = aSubscription();
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, List.of(goneId, adaId)))
+                    .thenReturn(Map.of(adaId, "Ada Lovelace"));
 
             // Act
-            SessionFiltersResponse filters = sessionMapper.toFiltersResponse(List.of(user), List.of(machine),
+            SessionFiltersResponse filters = sessionMapper.toFiltersResponse(organizationId, List.of(goneId, adaId),
+                    List.of(desktop, laptop, desktopAgain), Map.of(laptopId, "ada-laptop", desktopId, "Build box"),
                     List.of("claude-opus"), List.of(subscription));
 
-            // Assert
-            assertEquals(List.of(user), filters.users());
-            assertEquals(List.of(machine), filters.machines());
+            // Assert: the users by name, the user no longer found last without a name.
+            assertEquals(List.of(new SessionFilterUserResponse(adaId, "Ada Lovelace"),
+                    new SessionFilterUserResponse(goneId, null)), filters.users());
+            // Assert: each machine once, by name regardless of case, with the user of its first row.
+            assertEquals(List.of(new SessionFilterMachineResponse(laptopId, "ada-laptop", adaId),
+                    new SessionFilterMachineResponse(desktopId, "Build box", goneId)), filters.machines());
+            // Assert: the models as read, and every field of the subscription.
             assertEquals(List.of("claude-opus"), filters.models());
-            assertEquals(List.of(subscription), filters.subscriptions());
+            assertEquals(1, filters.subscriptions().size());
+            assertEquals("org-uuid-1", filters.subscriptions().getFirst().uuid());
+            assertEquals("Korur", filters.subscriptions().getFirst().name());
+            assertEquals("stripe_subscription", filters.subscriptions().getFirst().billingType());
+            assertEquals("team", filters.subscriptions().getFirst().seatTier());
+        }
+
+        @Test
+        @DisplayName("A person offered as a user and as the user of two machines is read once")
+        void samePersonOnTwoMachines_isReadOnce() {
+            // Arrange: Ada is a user of the sessions and the user of both machines.
+            UUID organizationId = UUID.randomUUID();
+            UUID adaId = UUID.randomUUID();
+            UUID laptopId = UUID.randomUUID();
+            UUID desktopId = UUID.randomUUID();
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, List.of(adaId)))
+                    .thenReturn(Map.of(adaId, "Ada Lovelace"));
+
+            // Act
+            SessionFiltersResponse filters = sessionMapper.toFiltersResponse(organizationId, List.of(adaId),
+                    List.of(aMachineRow(laptopId, adaId), aMachineRow(desktopId, adaId)),
+                    Map.of(laptopId, "ada-laptop", desktopId, "ada-desktop"), List.of(), List.of());
+
+            // Assert: the names are read in one lookup, and Ada is offered once.
+            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
+            assertEquals(List.of(new SessionFilterUserResponse(adaId, "Ada Lovelace")), filters.users());
+            assertEquals(2, filters.machines().size());
+        }
+
+        @Test
+        @DisplayName("An organization without sessions offers no options")
+        void noSessions_offerNoOptions() {
+            // Act
+            SessionFiltersResponse filters = sessionMapper.toFiltersResponse(UUID.randomUUID(), List.of(), List.of(),
+                    Map.of(), List.of(), List.of());
+
+            // Assert
+            assertTrue(filters.users().isEmpty());
+            assertTrue(filters.machines().isEmpty());
+            assertTrue(filters.models().isEmpty());
+            assertTrue(filters.subscriptions().isEmpty());
         }
     }
 
@@ -503,8 +489,12 @@ class SessionMapperUnitTest {
         @Test
         @DisplayName("The session id and the time of its newest event are copied")
         void update_carriesSessionAndTime() {
+            // Arrange: the event a change of the session published.
+            SessionUpdatedEvent event = new SessionUpdatedEvent(UUID.randomUUID(), "session-1", UUID.randomUUID(),
+                    UPDATED_AT);
+
             // Act
-            SessionUpdatedStreamResponse notice = sessionMapper.toUpdatedStreamResponse("session-1", UPDATED_AT);
+            SessionUpdatedStreamResponse notice = sessionMapper.toUpdatedStreamResponse(event);
 
             // Assert
             assertEquals("session-1", notice.sessionId());
@@ -594,6 +584,23 @@ class SessionMapperUnitTest {
                 .build();
         session.setId(UUID.randomUUID());
         return session;
+    }
+
+    private static SessionMachineUserProjection aMachineRow(UUID machineId, UUID userId) {
+        return new MachineRow(machineId, userId);
+    }
+
+    /** One machine row of the session table, as the distinct machine query returns it. */
+    private record MachineRow(UUID getMachineId, UUID getUserId) implements SessionMachineUserProjection {
+    }
+
+    private static SessionSubscriptionProjection aSubscription() {
+        SessionSubscriptionProjection subscription = mock(SessionSubscriptionProjection.class);
+        when(subscription.getUuid()).thenReturn("org-uuid-1");
+        when(subscription.getName()).thenReturn("Korur");
+        when(subscription.getBillingType()).thenReturn("stripe_subscription");
+        when(subscription.getSeatTier()).thenReturn("team");
+        return subscription;
     }
 
     private static Repository aRepository(UUID repositoryId, String name) {

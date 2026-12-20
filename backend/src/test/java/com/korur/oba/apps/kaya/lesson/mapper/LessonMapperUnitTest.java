@@ -323,6 +323,25 @@ class LessonMapperUnitTest {
         }
 
         @Test
+        @DisplayName("However many repositories and authors the lessons name, each kind is read once")
+        void severalRepositoriesAndAuthors_areReadOnceEach() {
+            // Arrange: two repositories and two authors.
+            UUID organizationId = UUID.randomUUID();
+            List<UUID> repositoryIds = List.of(UUID.randomUUID(), UUID.randomUUID());
+            List<UUID> userIds = List.of(UUID.randomUUID(), UUID.randomUUID());
+
+            // Act
+            LessonFiltersResponse filters = lessonMapper.toFiltersResponse(organizationId, repositoryIds, userIds);
+
+            // Assert: one lookup per kind, and an option per repository and author.
+            verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
+            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
+            verify(kayaUserQueryService, times(1)).getKinds(any());
+            assertEquals(2, filters.repositories().size());
+            assertEquals(2, filters.users().size());
+        }
+
+        @Test
         @DisplayName("An organization without lessons offers no options")
         void noLessons_offerNoOptions() {
             // Act
@@ -335,47 +354,124 @@ class LessonMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Delivering lessons to a checkout")
-    class ToDeliveryResponse {
+    @DisplayName("Delivering the lesson titles of a page to a checkout")
+    class ToDeliveryResponses {
 
         @Test
-        @DisplayName("A title row is delivered without its text")
-        void titleRow_isDeliveredWithoutText() {
-            // Arrange
-            UUID lessonId = UUID.randomUUID();
-            LessonDeliveryProjection titleRow = mock(LessonDeliveryProjection.class);
-            when(titleRow.getId()).thenReturn(lessonId);
-            when(titleRow.getTitle()).thenReturn("Check the tenant");
-            when(titleRow.getUpdatedAt()).thenReturn(UPDATED_AT);
+        @DisplayName("Each title row is delivered without its text, with its repository and whether it changed")
+        void titleRows_areDeliveredWithRepositoryAndChange() {
+            // Arrange: a lesson of "oba" changed after the checkout last read, and an older lesson of the whole
+            // organization.
+            UUID organizationId = UUID.randomUUID();
+            UUID repositoryId = UUID.randomUUID();
+            Instant seenAt = Instant.parse("2026-12-01T09:00:00Z");
+            TitleRow changed = new TitleRow(UUID.randomUUID(), "Check the tenant", repositoryId, UPDATED_AT);
+            TitleRow unchanged = new TitleRow(UUID.randomUUID(), "Name the branch", null, CREATED_AT);
+            when(repositoryQueryService.getEntitiesByIds(organizationId, Set.of(repositoryId)))
+                    .thenReturn(List.of(aRepository(repositoryId, "oba")));
 
             // Act
-            LessonDeliveryResponse delivered = lessonMapper.toDeliveryResponse(titleRow, "oba", true);
+            List<LessonDeliveryResponse> delivered = lessonMapper.toDeliveryResponses(organizationId,
+                    List.of(changed, unchanged), seenAt);
 
-            // Assert
-            assertEquals(lessonId, delivered.id());
-            assertEquals("Check the tenant", delivered.title());
-            assertNull(delivered.body());
-            assertEquals("oba", delivered.repository());
-            assertTrue(delivered.changed());
-            assertEquals(UPDATED_AT, delivered.updatedAt());
+            // Assert: the changed lesson of "oba", without its text.
+            assertEquals(2, delivered.size());
+            assertEquals(changed.getId(), delivered.get(0).id());
+            assertEquals("Check the tenant", delivered.get(0).title());
+            assertNull(delivered.get(0).body());
+            assertEquals("oba", delivered.get(0).repository());
+            assertTrue(delivered.get(0).changed());
+            assertEquals(UPDATED_AT, delivered.get(0).updatedAt());
+            // Assert: the unchanged lesson of the whole organization, without a repository.
+            assertEquals(unchanged.getId(), delivered.get(1).id());
+            assertEquals("Name the branch", delivered.get(1).title());
+            assertNull(delivered.get(1).body());
+            assertNull(delivered.get(1).repository());
+            assertFalse(delivered.get(1).changed());
+            assertEquals(CREATED_AT, delivered.get(1).updatedAt());
         }
 
         @Test
-        @DisplayName("A lesson of a searched list is delivered with its text")
-        void searchedLesson_isDeliveredWithText() {
-            // Arrange
-            Lesson lesson = aDecidedLesson();
+        @DisplayName("Two lessons of the same repository read the repository once")
+        void sameRepositoryTwice_isReadOnce() {
+            // Arrange: two lessons of "oba".
+            UUID organizationId = UUID.randomUUID();
+            UUID repositoryId = UUID.randomUUID();
+            when(repositoryQueryService.getEntitiesByIds(organizationId, Set.of(repositoryId)))
+                    .thenReturn(List.of(aRepository(repositoryId, "oba")));
 
             // Act
-            LessonDeliveryResponse delivered = lessonMapper.toDeliveryResponse(lesson, null, false);
+            List<LessonDeliveryResponse> delivered = lessonMapper.toDeliveryResponses(organizationId,
+                    List.of(new TitleRow(UUID.randomUUID(), "Check the tenant", repositoryId, UPDATED_AT),
+                            new TitleRow(UUID.randomUUID(), "Name the branch", repositoryId, UPDATED_AT)),
+                    null);
+
+            // Assert: one lookup, and both lessons name the repository.
+            verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
+            assertEquals("oba", delivered.get(0).repository());
+            assertEquals("oba", delivered.get(1).repository());
+        }
+
+        @Test
+        @DisplayName("On a checkout's first read no lesson counts as changed")
+        void firstRead_marksNothingChanged() {
+            // Act: the checkout has never read the lessons.
+            List<LessonDeliveryResponse> delivered = lessonMapper.toDeliveryResponses(UUID.randomUUID(),
+                    List.of(new TitleRow(UUID.randomUUID(), "Check the tenant", null, UPDATED_AT)), null);
 
             // Assert
-            assertEquals(lesson.getId(), delivered.id());
-            assertEquals("Check the tenant", delivered.title());
-            assertEquals("Every query filters by organization.", delivered.body());
-            assertNull(delivered.repository());
-            assertFalse(delivered.changed());
-            assertEquals(UPDATED_AT, delivered.updatedAt());
+            assertFalse(delivered.getFirst().changed());
+        }
+    }
+
+    @Nested
+    @DisplayName("Delivering the lessons a checkout's search found")
+    class ToSearchedDeliveryResponses {
+
+        @Test
+        @DisplayName("A lesson found is delivered with its text, its repository and whether it changed")
+        void foundLesson_isDeliveredWithText() {
+            // Arrange: a lesson of "oba" that changed after the checkout last read.
+            Lesson lesson = aDecidedLesson();
+            when(repositoryQueryService.getEntitiesByIds(lesson.getOrganizationId(), Set.of(lesson.getRepositoryId())))
+                    .thenReturn(List.of(aRepository(lesson.getRepositoryId(), "oba")));
+
+            // Act
+            List<LessonDeliveryResponse> delivered = lessonMapper.toSearchedDeliveryResponses(List.of(lesson),
+                    Instant.parse("2026-12-01T09:00:00Z"));
+
+            // Assert
+            assertEquals(1, delivered.size());
+            assertEquals(lesson.getId(), delivered.getFirst().id());
+            assertEquals("Check the tenant", delivered.getFirst().title());
+            assertEquals("Every query filters by organization.", delivered.getFirst().body());
+            assertEquals("oba", delivered.getFirst().repository());
+            assertTrue(delivered.getFirst().changed());
+            assertEquals(UPDATED_AT, delivered.getFirst().updatedAt());
+        }
+
+        @Test
+        @DisplayName("Two lessons found in the same repository read the repository once, and an older one is unchanged")
+        void sameRepositoryTwice_isReadOnce() {
+            // Arrange: two lessons of "oba"; the checkout last read after both changed.
+            UUID organizationId = UUID.randomUUID();
+            UUID repositoryId = UUID.randomUUID();
+            Lesson first = aLesson(organizationId, repositoryId, UUID.randomUUID());
+            Lesson second = aLesson(organizationId, repositoryId, UUID.randomUUID());
+            ReflectionTestUtils.setField(first, "updatedAt", CREATED_AT);
+            ReflectionTestUtils.setField(second, "updatedAt", CREATED_AT);
+            when(repositoryQueryService.getEntitiesByIds(organizationId, Set.of(repositoryId)))
+                    .thenReturn(List.of(aRepository(repositoryId, "oba")));
+
+            // Act
+            List<LessonDeliveryResponse> delivered = lessonMapper.toSearchedDeliveryResponses(List.of(first, second),
+                    UPDATED_AT);
+
+            // Assert: one lookup; both name the repository, and neither changed since the last read.
+            verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
+            assertEquals("oba", delivered.get(1).repository());
+            assertFalse(delivered.get(0).changed());
+            assertFalse(delivered.get(1).changed());
         }
     }
 
@@ -517,15 +613,14 @@ class LessonMapperUnitTest {
     class ToEvidence {
 
         @Test
-        @DisplayName("The event a machine sends with a new lesson is recorded field by field")
+        @DisplayName("The event a machine sends with a new lesson is recorded field by field, as its proposal")
         void machineLesson_recordsItsEvent() {
             // Arrange
             UUID lessonId = UUID.randomUUID();
             UUID userId = UUID.randomUUID();
 
             // Act
-            LessonEvidence evidence = lessonMapper.toEvidence(aMachineLesson(), lessonId, userId,
-                    LessonEvidenceKind.PROPOSAL);
+            LessonEvidence evidence = lessonMapper.toEvidence(aMachineLesson(), lessonId, userId);
 
             // Assert
             assertNull(evidence.getId());
@@ -539,7 +634,7 @@ class LessonMapperUnitTest {
         }
 
         @Test
-        @DisplayName("A later event that repeats an approved lesson is recorded field by field")
+        @DisplayName("A later event that repeats an approved lesson is recorded field by field, as a recurrence")
         void recurrence_isRecorded() {
             // Arrange
             LessonEvidenceRequest request = new LessonEvidenceRequest(LessonEvidenceSource.CI_FAILURE,
@@ -548,8 +643,7 @@ class LessonMapperUnitTest {
             UUID userId = UUID.randomUUID();
 
             // Act
-            LessonEvidence evidence = lessonMapper.toEvidence(request, lessonId, userId,
-                    LessonEvidenceKind.RECURRENCE);
+            LessonEvidence evidence = lessonMapper.toEvidence(request, lessonId, userId);
 
             // Assert
             assertNull(evidence.getId());
@@ -574,6 +668,11 @@ class LessonMapperUnitTest {
                 .build();
         lesson.setId(UUID.randomUUID());
         return lesson;
+    }
+
+    /** A lesson title row, as the delivery query returns it. */
+    private record TitleRow(UUID getId, String getTitle, UUID getRepositoryId, Instant getUpdatedAt)
+            implements LessonDeliveryProjection {
     }
 
     private static Repository aRepository(UUID repositoryId, String name) {

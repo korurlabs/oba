@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -53,9 +54,9 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * Bigger picture:
  * A lesson keeps plain ids of other domains. This mapper names them itself: repositories through
  * {@link RepositoryQueryService}, and authors, reviewers and evidence senders with whether each is a person or
- * an agent through {@link KayaUserQueryService}, once per page or lesson. The lesson's session, its recurrence
- * count, its evidence and what the signed-in user may do with it always come from the caller, for the reasons
- * given on {@link #toListResponses}.
+ * an agent through {@link KayaUserQueryService}, once per page or lesson, the repositories of delivered lessons
+ * included. The lesson's session, its recurrence count, its evidence and what the signed-in user may do with it
+ * always come from the caller, for the reasons given on {@link #toListResponses}.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -220,46 +221,81 @@ public class LessonMapper {
     }
 
     /**
-     * A lesson of the titles a checkout reads, without its text: the CLI fetches the text when it needs it.
+     * Purpose:
+     * Maps a page of the lesson titles a checkout reads to delivered lessons, in the page's order, without their
+     * text: the CLI fetches the text when it needs it. Each names its repository and says whether it changed
+     * since the checkout last read the lessons.
      *
-     * @param lesson     the lesson's title row
-     * @param repository the repository name; null for a lesson of the whole organization
-     * @param changed    whether it changed since the checkout last read it
-     * @return the delivered lesson
+     * Bigger picture:
+     * Called inside the delivery transaction of
+     * {@link com.korur.oba.apps.kaya.lesson.service.impl.LessonQueryServiceImpl#listForCheckout}. The repository
+     * names are read here in one lookup, however many lessons the page holds. The organization comes from the
+     * caller because a title row carries no organization id; it is the scope of that lookup. The moment the
+     * checkout last read the lessons comes from the caller, which takes it from the checkout's request and refuses
+     * a malformed one; Kaya stores it nowhere, so it exists only for this read.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the checkout, the scope of the repository lookup
+     * @param lessons        the title rows of one page, in the order to keep
+     * @param seenAt         when the checkout last read the lessons; null on its first read
+     * @return one delivered lesson per row, in the same order
      */
-    public LessonDeliveryResponse toDeliveryResponse(LessonDeliveryProjection lesson, String repository,
-            boolean changed) {
-        return LessonDeliveryResponse.builder()
-                .id(lesson.getId())
-                .title(lesson.getTitle())
-                .repository(repository)
-                .changed(changed)
-                .updatedAt(lesson.getUpdatedAt())
-                .build();
+    public List<LessonDeliveryResponse> toDeliveryResponses(UUID organizationId,
+            List<LessonDeliveryProjection> lessons, Instant seenAt) {
+        // The names of the repositories the page names, in one lookup, ARCHIVED ones included
+        Map<UUID, String> repositoryNames = findRepositoryNames(organizationId, selectDeliveredRepositoryIds(lessons));
+
+        // One delivered lesson per row, in the page's order
+        return buildDeliveryRows(lessons, repositoryNames, seenAt);
     }
 
     /**
-     * A lesson of a searched list, with its text.
+     * Purpose:
+     * Maps a page of the lessons a checkout's search found to delivered lessons, in the page's order, with their
+     * text. Each names its repository and says whether it changed since the checkout last read the lessons.
      *
-     * @param lesson     the lesson
-     * @param repository the repository name; null for a lesson of the whole organization
-     * @param changed    whether it changed since the checkout last read it
-     * @return the delivered lesson
+     * Bigger picture:
+     * Called inside the delivery transaction of
+     * {@link com.korur.oba.apps.kaya.lesson.service.impl.LessonQueryServiceImpl#listForCheckout} for a searched
+     * list. The repository names are read here in one lookup, however many lessons the page holds. The moment the
+     * checkout last read the lessons comes from the caller, for the reason given on {@link #toDeliveryResponses}.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param lessons the lessons of one organization's page, in the order to keep
+     * @param seenAt  when the checkout last read the lessons; null on its first read
+     * @return one delivered lesson per lesson, in the same order
      */
-    public LessonDeliveryResponse toDeliveryResponse(Lesson lesson, String repository, boolean changed) {
-        return LessonDeliveryResponse.builder()
-                .id(lesson.getId())
-                .title(lesson.getTitle())
-                .body(lesson.getBody())
-                .repository(repository)
-                .changed(changed)
-                .updatedAt(lesson.getUpdatedAt())
-                .build();
+    public List<LessonDeliveryResponse> toSearchedDeliveryResponses(List<Lesson> lessons, Instant seenAt) {
+        // The organization of the page; every lesson of one page belongs to it
+        UUID organizationId = selectOrganizationId(lessons);
+
+        // The names of the repositories the page names, in one lookup, ARCHIVED ones included
+        Map<UUID, String> repositoryNames = findRepositoryNames(organizationId, selectRepositoryIds(lessons));
+
+        // One delivered lesson per lesson, in the page's order, with its text
+        return buildSearchedDeliveryRows(lessons, repositoryNames, seenAt);
     }
 
     /**
+     * Purpose:
      * Puts a page of delivered lessons together with the ETag that stands for all of them.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.lesson.service.impl.LessonQueryServiceImpl#listForCheckout}. The
+     * ETag comes from the caller: it is worked out from the delivery state, a row of the lesson domain's own
+     * table, which the service reads before the page to refuse a page of another state with 409. A searched list
+     * carries none, so it is never answered 304 nor stored as the list.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param lessons the page
      * @param etag    the ETag; null for a searched list
      * @return the delivery
@@ -272,8 +308,18 @@ public class LessonMapper {
     }
 
     /**
+     * Purpose:
      * The answer to a lesson a machine added: its id and the page to review it on.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.lesson.service.LessonService#create} once the lesson is saved, so
+     * the CLI can show the member where a person decides on it. The page address comes from the caller, which
+     * builds it from the web address Kaya is configured with and the new lesson's id.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param id  the new lesson
      * @param url its page
      * @return the answer
@@ -286,9 +332,17 @@ public class LessonMapper {
     }
 
     /**
-     * The answer to a recorded recurrence, see
-     * {@link com.korur.oba.apps.kaya.lesson.service.LessonService#addEvidence}: its id only.
+     * Purpose:
+     * The answer to a recorded recurrence: its id only.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.lesson.service.LessonService#addEvidence} once the event is saved.
+     * A machine needs nothing more than the id, so the answer leaves the excerpt and the session out.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param id the new event
      * @return the answer
      */
@@ -299,9 +353,19 @@ public class LessonMapper {
     }
 
     /**
-     * The lesson a machine sends, as the request a member would write for the repository the
-     * checkout belongs to.
+     * Purpose:
+     * The lesson a machine sends, as the request a member would write for the repository the checkout belongs to.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.lesson.service.LessonService#create}, so a lesson from a checkout
+     * is saved by the same chain as one written on the page. The repository comes from the caller: the service
+     * decides it from the remote URL of the calling checkout and refuses an unknown or archived repository, a
+     * decision about the caller that a mapper does not make.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param request      what the machine sent
      * @param repositoryId the repository of the checkout; null for the whole organization
      * @return the lesson request
@@ -315,13 +379,25 @@ public class LessonMapper {
     }
 
     /**
+     * Purpose:
      * A new lesson as the request describes it. The decision stays empty until a reviewer decides.
      *
+     * Bigger picture:
+     * Called by the lesson service for a lesson written on the page and for one a machine sends. The organization
+     * is the one the lesson belongs to, which the request does not carry. The author, the session and the status
+     * are decisions the service makes from the caller, not values to look up: the author is the calling user, the
+     * session is the one a machine named in its own request, and the status follows from the author's role, while
+     * a lesson from a checkout always waits for a person's decision.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param request         the lesson
      * @param organizationId  its organization
      * @param userId          the user who writes it
      * @param claudeSessionId the session it came from; null when written on the page
-     * @param status          the status the service chose by the author's role
+     * @param status          the status the service chose for the caller
      * @return the new lesson
      */
     public Lesson toEntity(LessonRequest request, UUID organizationId, UUID userId, String claudeSessionId,
@@ -338,9 +414,17 @@ public class LessonMapper {
     }
 
     /**
-     * A full update: a null repository moves the lesson to the whole organization. The status and the
-     * decision are left to the service, which decides them by the role of the editor.
+     * Purpose:
+     * A full update: a null repository moves the lesson to the whole organization.
      *
+     * Bigger picture:
+     * Called by the lesson service after it checked who may edit the lesson and, for a move, the new repository.
+     * The status and the decision are left to the service, which decides them by the role of the editor.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param lesson  the lesson to change
      * @param request the new text and repository
      */
@@ -351,20 +435,29 @@ public class LessonMapper {
     }
 
     /**
-     * The event that led to a lesson a machine adds, recorded with the lesson.
+     * Purpose:
+     * The event that led to a lesson a machine adds, recorded with the lesson as its proposal.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.lesson.service.LessonService#create} when the machine sent an
+     * event. The lesson and the sender come from the caller: the lesson is the lesson domain's own row the
+     * service has just saved, and the sender is the calling user the machine token acts for.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param request  what the machine sent
      * @param lessonId the new lesson
      * @param userId   the user of the machine
-     * @param kind     the kind of event
      * @return the new event
      */
-    public LessonEvidence toEvidence(LessonDeliveryRequest request, UUID lessonId, UUID userId,
-            LessonEvidenceKind kind) {
+    public LessonEvidence toEvidence(LessonDeliveryRequest request, UUID lessonId, UUID userId) {
         LessonEvidence evidence = new LessonEvidence();
         evidence.setLessonId(lessonId);
         evidence.setUserId(userId);
-        evidence.setKind(kind);
+        // The event sent with a new lesson is the proposal that led to it
+        evidence.setKind(LessonEvidenceKind.PROPOSAL);
         evidence.setSource(request.source());
         evidence.setUrl(request.url());
         evidence.setExcerpt(request.excerpt());
@@ -373,20 +466,29 @@ public class LessonMapper {
     }
 
     /**
-     * A later event an approved lesson would have prevented.
+     * Purpose:
+     * A later event an approved lesson would have prevented, recorded as a recurrence.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.lesson.service.LessonService#addEvidence}. The lesson and the
+     * reporter come from the caller: the lesson is the delivered lesson the service has just read from the lesson
+     * domain's own table, and the reporter is the calling user the machine token acts for.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param request  the event
      * @param lessonId the lesson it repeats
      * @param userId   the user who reports it
-     * @param kind     the kind of event
      * @return the new event
      */
-    public LessonEvidence toEvidence(LessonEvidenceRequest request, UUID lessonId, UUID userId,
-            LessonEvidenceKind kind) {
+    public LessonEvidence toEvidence(LessonEvidenceRequest request, UUID lessonId, UUID userId) {
         LessonEvidence evidence = new LessonEvidence();
         evidence.setLessonId(lessonId);
         evidence.setUserId(userId);
-        evidence.setKind(kind);
+        // A later event on an approved lesson counts as a recurrence of it
+        evidence.setKind(LessonEvidenceKind.RECURRENCE);
         evidence.setSource(request.source());
         evidence.setUrl(request.url());
         evidence.setExcerpt(request.excerpt());
@@ -436,6 +538,17 @@ public class LessonMapper {
             }
         }
         return userIds;
+    }
+
+    private Set<UUID> selectDeliveredRepositoryIds(List<LessonDeliveryProjection> lessons) {
+        Set<UUID> repositoryIds = new HashSet<>();
+        // A lesson of the whole organization names no repository; lessons of the same repository name it once
+        for (LessonDeliveryProjection lesson : lessons) {
+            if (lesson.getRepositoryId() != null) {
+                repositoryIds.add(lesson.getRepositoryId());
+            }
+        }
+        return repositoryIds;
     }
 
     private Map<UUID, String> findRepositoryNames(UUID organizationId, Collection<UUID> repositoryIds) {
@@ -526,6 +639,56 @@ public class LessonMapper {
         // By name, unknown names last, then by id
         options.sort(BY_NAME_THEN_ID);
         return options;
+    }
+
+    private List<LessonDeliveryResponse> buildDeliveryRows(List<LessonDeliveryProjection> lessons,
+            Map<UUID, String> repositoryNames, Instant seenAt) {
+        List<LessonDeliveryResponse> rows = new ArrayList<>();
+        // One delivered lesson per title row, in the given order
+        for (LessonDeliveryProjection lesson : lessons) {
+            // A lesson of the whole organization names no repository; the map read for the page may refuse a null key
+            String repositoryName = null;
+            if (lesson.getRepositoryId() != null) {
+                repositoryName = repositoryNames.get(lesson.getRepositoryId());
+            }
+            // A lesson changed for the checkout when it was updated after the checkout last read; on a first read
+            // none counts as changed
+            boolean changed = seenAt != null && lesson.getUpdatedAt().isAfter(seenAt);
+            rows.add(LessonDeliveryResponse.builder()
+                    .id(lesson.getId())
+                    .title(lesson.getTitle())
+                    .body(null)
+                    .repository(repositoryName)
+                    .changed(changed)
+                    .updatedAt(lesson.getUpdatedAt())
+                    .build());
+        }
+        return rows;
+    }
+
+    private List<LessonDeliveryResponse> buildSearchedDeliveryRows(List<Lesson> lessons,
+            Map<UUID, String> repositoryNames, Instant seenAt) {
+        List<LessonDeliveryResponse> rows = new ArrayList<>();
+        // One delivered lesson per lesson found, in the given order, with its text
+        for (Lesson lesson : lessons) {
+            // A lesson of the whole organization names no repository; the map read for the page may refuse a null key
+            String repositoryName = null;
+            if (lesson.getRepositoryId() != null) {
+                repositoryName = repositoryNames.get(lesson.getRepositoryId());
+            }
+            // A lesson changed for the checkout when it was updated after the checkout last read; on a first read
+            // none counts as changed
+            boolean changed = seenAt != null && lesson.getUpdatedAt().isAfter(seenAt);
+            rows.add(LessonDeliveryResponse.builder()
+                    .id(lesson.getId())
+                    .title(lesson.getTitle())
+                    .body(lesson.getBody())
+                    .repository(repositoryName)
+                    .changed(changed)
+                    .updatedAt(lesson.getUpdatedAt())
+                    .build());
+        }
+        return rows;
     }
 
     private List<LessonListResponse> buildListRows(List<Lesson> lessons, Map<UUID, String> repositoryNames,

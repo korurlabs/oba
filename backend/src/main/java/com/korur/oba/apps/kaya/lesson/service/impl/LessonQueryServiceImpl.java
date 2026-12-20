@@ -260,9 +260,8 @@ public class LessonQueryServiceImpl implements LessonQueryService {
                 NEWEST_FIRST);
         Optional<RepositoryResponse> repository = findCheckoutRepository(organizationId, request.getRemoteUrl());
         UUID repositoryId = repository.map(RepositoryResponse::id).orElse(null);
-        String repositoryName = repository.map(RepositoryResponse::name).orElse(null);
         if (isSearch(request.getSearch())) {
-            return searchForCheckout(principal, request, seenAt, pageable, repositoryId, repositoryName);
+            return searchForCheckout(principal, request, seenAt, pageable, repositoryId);
         }
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.READING_DELIVERY, repositoryId, organizationId);
 
@@ -279,11 +278,8 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         List<LessonDeliveryProjection> rows = pageable.getOffset() >= state.getTotal() ? List.of()
                 : lessonRepository.findDeliveryLessons(organizationId, repositoryId, LessonStatus.APPROVED,
                         PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
-        List<LessonDeliveryResponse> lessons = rows.stream()
-                .map(lesson -> lessonMapper.toDeliveryResponse(lesson,
-                        lesson.getRepositoryId() == null ? null : repositoryName,
-                        seenAt != null && lesson.getUpdatedAt().isAfter(seenAt)))
-                .toList();
+        // The mapper names the repositories of the page itself and marks what changed since the checkout last read.
+        List<LessonDeliveryResponse> lessons = lessonMapper.toDeliveryResponses(organizationId, rows, seenAt);
         // A CLI that sends no page stores only this page; one that reads every page stores the whole
         // set. Each answer is named by its own form, so an If-None-Match of one never matches the other.
         String etag = paged ? pagedEtag : LessonEtagHelper.unpagedEtagOf(state);
@@ -313,7 +309,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
      * answer itself carries none, so a search is never answered 304 nor stored as the list.
      */
     private LessonDelivery searchForCheckout(MachinePrincipal principal, LessonDeliveryQueryRequest request,
-            Instant seenAt, Pageable pageable, UUID repositoryId, String repositoryName) {
+            Instant seenAt, Pageable pageable, UUID repositoryId) {
         UUID organizationId = principal.organizationId();
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.SEARCHING_DELIVERY, repositoryId, organizationId);
         if (request.getEtag() != null && !LessonEtagHelper.matches(request.getEtag(),
@@ -323,14 +319,13 @@ public class LessonQueryServiceImpl implements LessonQueryService {
                     repositoryId, organizationId, pageable.getPageNumber() + 1, principal.machineId());
             throw new ConflictException(ExceptionDomainKayaError.VAL_LESSONS_CHANGED);
         }
-        Page<LessonDeliveryResponse> lessons = lessonRepository.findAll(
-                        LessonSpecification.applicableTo(organizationId, repositoryId)
-                                .and(LessonSpecification.searchSpecification(request.getSearch())),
-                        pageable)
-                .map(lesson -> lessonMapper.toDeliveryResponse(lesson,
-                        lesson.getRepositoryId() == null ? null : repositoryName,
-                        seenAt != null && lesson.getUpdatedAt().isAfter(seenAt)));
-        return lessonMapper.toDelivery(lessons, null);
+        Page<Lesson> found = lessonRepository.findAll(
+                LessonSpecification.applicableTo(organizationId, repositoryId)
+                        .and(LessonSpecification.searchSpecification(request.getSearch())),
+                pageable);
+        // The mapper names the repositories of the page in one lookup instead of one per lesson.
+        List<LessonDeliveryResponse> lessons = lessonMapper.toSearchedDeliveryResponses(found.getContent(), seenAt);
+        return lessonMapper.toDelivery(new PageImpl<>(lessons, found.getPageable(), found.getTotalElements()), null);
     }
 
     private static boolean isSearch(String search) {

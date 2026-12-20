@@ -185,7 +185,7 @@ public class LessonServiceImpl implements LessonService {
                 request.claudeSessionId(), LessonStatus.PROPOSED);
         if (request.hasEvidence()) {
             LessonEvidence evidence = lessonEvidenceRepository.save(
-                    lessonMapper.toEvidence(request, lesson.getId(), user.getId(), LessonEvidenceKind.PROPOSAL));
+                    lessonMapper.toEvidence(request, lesson.getId(), user.getId()));
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.EVIDENCE_ADDED,
                     user.getId(), LessonEvidenceKind.PROPOSAL, evidence.getId(), lesson.getId(), organizationId);
         }
@@ -208,7 +208,7 @@ public class LessonServiceImpl implements LessonService {
         Lesson lesson = lessonQueryService.getDeliveredEntity(principal, lessonId);
         lessonValidator.ensureEvidenceUrlAllowed(user, organizationId, request.url());
         LessonEvidence evidence = lessonEvidenceRepository.save(
-                lessonMapper.toEvidence(request, lesson.getId(), user.getId(), LessonEvidenceKind.RECURRENCE));
+                lessonMapper.toEvidence(request, lesson.getId(), user.getId()));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.EVIDENCE_ADDED,
                 user.getId(), LessonEvidenceKind.RECURRENCE, evidence.getId(), lessonId, organizationId);
         return lessonMapper.toEvidenceCreatedResponse(evidence.getId());

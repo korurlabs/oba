@@ -99,7 +99,7 @@ public class SessionLiveServiceImpl implements SessionLiveService {
         if (emitters == null || emitters.isEmpty()) {
             return;
         }
-        SessionUpdatedStreamResponse data = sessionMapper.toUpdatedStreamResponse(event.sessionId(), event.lastEventAt());
+        SessionUpdatedStreamResponse data = sessionMapper.toUpdatedStreamResponse(event);
         int sent = 0;
         for (Map.Entry<SseEmitter, SessionReaderInternal> entry : emitters.entrySet()) {
             // Even the id of a session a member may not read stays off their stream.

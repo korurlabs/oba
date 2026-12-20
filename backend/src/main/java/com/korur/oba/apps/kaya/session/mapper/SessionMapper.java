@@ -7,8 +7,8 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -23,6 +23,7 @@ import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionCountProjection;
+import com.korur.oba.apps.kaya.session.dto.projection.SessionMachineUserProjection;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionSubscriptionProjection;
 import com.korur.oba.apps.kaya.session.dto.response.SessionCountSummaryResponse;
 import com.korur.oba.apps.kaya.session.dto.response.SessionDetailResponse;
@@ -43,6 +44,7 @@ import com.korur.oba.apps.kaya.session.entity.SessionHandoffSnapshot;
 import com.korur.oba.apps.kaya.session.entity.SessionLink;
 import com.korur.oba.apps.kaya.session.entity.SessionSkillUse;
 import com.korur.oba.apps.kaya.session.entity.SessionSubagent;
+import com.korur.oba.apps.kaya.session.event.SessionUpdatedEvent;
 import com.korur.oba.apps.kaya.session.helper.HandoffStatusParser;
 import com.korur.oba.shrine.identity.enums.UserKind;
 
@@ -53,8 +55,9 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * Bigger picture:
  * A session names its repository, its user, the holder of a conflicting identity and the release it shipped in, which
  * this mapper reads through {@link RepositoryQueryService}, {@link KayaUserQueryService} and
- * {@link ReleaseQueryService}, once for a whole page. The machine names, the account each session ran under and the
- * session's own child rows come from the caller, for the reasons given on {@link #toListResponses}.
+ * {@link ReleaseQueryService}, once for a whole page, and the users the session filter offers the same way. The
+ * machine names, the account each session ran under and the session's own rows come from the caller, for the
+ * reasons given on {@link #toListResponses} and {@link #toFiltersResponse}.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -64,6 +67,14 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 @Component
 @RequiredArgsConstructor
 public class SessionMapper {
+
+    // Filter options by name, unknown names last, then by id, so the order stays the same between reads.
+    private static final Comparator<SessionFilterUserResponse> USERS_BY_NAME_THEN_ID = Comparator
+            .comparing(SessionFilterUserResponse::displayName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+            .thenComparing(SessionFilterUserResponse::id);
+    private static final Comparator<SessionFilterMachineResponse> MACHINES_BY_NAME_THEN_ID = Comparator
+            .comparing(SessionFilterMachineResponse::machineName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+            .thenComparing(SessionFilterMachineResponse::id);
 
     private final RepositoryQueryService repositoryQueryService;
     private final KayaUserQueryService kayaUserQueryService;
@@ -224,8 +235,18 @@ public class SessionMapper {
     }
 
     /**
-     * Maps one pull request or ticket link of a session.
+     * Purpose:
+     * Maps one pull request or ticket link of a session, field by field.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.session.service.impl.SessionServiceImpl#addLink} for the link a
+     * member just added, and by this mapper for the links of a tile and of the detail page, so a link looks the
+     * same wherever it shows.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param link the link
      * @return the link response
      */
@@ -242,10 +263,21 @@ public class SessionMapper {
     }
 
     /**
-     * Maps handoff snapshots to handoff files with their text, in the given order.
+     * Purpose:
+     * Maps handoff snapshots to handoff files with their text and the status that text declares, in the given
+     * order.
      *
-     * @param snapshots the snapshots
-     * @return one handoff per snapshot
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.session.service.impl.SessionQueryServiceImpl} for the handoffs of
+     * one session and the newest handoffs of a feature. The status is read from the text by
+     * {@link HandoffStatusParser}, so the page and the CLI show the same status the file declares.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param snapshots the snapshots, in the order to show
+     * @return one handoff per snapshot, in the same order
      */
     public List<SessionHandoffResponse> toHandoffResponses(List<SessionHandoffSnapshot> snapshots) {
         // Each handoff file with its text and the status that text declares
@@ -253,8 +285,18 @@ public class SessionMapper {
     }
 
     /**
-     * Maps the session count of one user or machine.
+     * Purpose:
+     * Maps the session count of one user or machine, field by field.
      *
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.session.service.impl.SessionCountQueryServiceImpl}, which counts
+     * the sessions per user or machine in one query for the people and machines pages. The counted row names
+     * nobody by name, so nothing is looked up here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
      * @param projection the counted row
      * @return the count summary
      */
@@ -267,87 +309,93 @@ public class SessionMapper {
     }
 
     /**
-     * Maps a user the session filter offers.
+     * Purpose:
+     * Maps the users, machines, models and subscriptions of the sessions a reader may read to the options of the
+     * session wall's filters. The users and the machines are sorted by name, unknown names last, then by id.
      *
-     * @param id          the user
-     * @param displayName the user's name
-     * @return the filter entry
-     */
-    public SessionFilterUserResponse toFilterUserResponse(UUID id, String displayName) {
-        return SessionFilterUserResponse.builder()
-                .id(id)
-                .displayName(displayName)
-                .build();
-    }
-
-    /**
-     * Maps a machine the session filter offers.
+     * Bigger picture:
+     * Called inside the read-only transaction of
+     * {@link com.korur.oba.apps.kaya.session.service.impl.SessionQueryServiceImpl#getFilters}. The users are
+     * named here in one lookup, deleted people included. The user ids, the machine rows, the models and the
+     * subscriptions are rows of the session domain's own table, which the caller reads with the reader's access
+     * rule, so no option names a session the reader may not read. The machine names come from the caller
+     * because {@link com.korur.oba.apps.kaya.machine.service.MachineQueryService} depends on
+     * {@link com.korur.oba.apps.kaya.session.service.SessionCountQueryService}, which uses this mapper, so
+     * calling it from here would make a bean cycle.
      *
-     * @param id          the machine
-     * @param machineName the machine's name
-     * @param userId      the user the machine belongs to
-     * @return the filter entry
-     */
-    public SessionFilterMachineResponse toFilterMachineResponse(UUID id, String machineName, UUID userId) {
-        return SessionFilterMachineResponse.builder()
-                .id(id)
-                .machineName(machineName)
-                .userId(userId)
-                .build();
-    }
-
-    /**
-     * Maps the subscriptions the session filter offers, in the given order.
-     *
-     * @param projections the subscriptions sessions ran under
-     * @return one filter entry per subscription
-     */
-    public List<SessionFilterSubscriptionResponse> toFilterSubscriptionResponses(
-            List<SessionSubscriptionProjection> projections) {
-        // One filter entry per subscription
-        return buildFilterSubscriptions(projections);
-    }
-
-    /**
-     * Puts together the options of the session filter.
-     *
-     * @param users         the users to filter by
-     * @param machines      the machines to filter by
-     * @param models        the models to filter by
-     * @param subscriptions the subscriptions to filter by
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the sessions, the scope of the user lookup
+     * @param userIds        the distinct users of the sessions the reader may read
+     * @param machineUsers   the machines of those sessions, each with the user of its sessions
+     * @param machineNames   the name of each of those machines, by machine id; a machine that is gone has no entry
+     * @param models         the distinct models of those sessions, in the order to show
+     * @param subscriptions  the subscriptions those sessions ran under, in the order to show
      * @return the filter options
      */
-    public SessionFiltersResponse toFiltersResponse(List<SessionFilterUserResponse> users,
-            List<SessionFilterMachineResponse> machines, List<String> models,
-            List<SessionFilterSubscriptionResponse> subscriptions) {
+    public SessionFiltersResponse toFiltersResponse(UUID organizationId, List<UUID> userIds,
+            List<SessionMachineUserProjection> machineUsers, Map<UUID, String> machineNames, List<String> models,
+            List<SessionSubscriptionProjection> subscriptions) {
+        // The users by display name, in one lookup; a person who left stays an option, by name, as long as a
+        // session of theirs can be read
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
+        List<SessionFilterUserResponse> users = buildFilterUsers(userIds, userNames);
+
+        // Each machine once, with the user of its sessions and its name
+        List<SessionFilterMachineResponse> machines = buildFilterMachines(machineUsers, machineNames);
+
+        // One option per subscription, in the order the caller read them
+        List<SessionFilterSubscriptionResponse> subscriptionOptions = buildFilterSubscriptions(subscriptions);
+
         return SessionFiltersResponse.builder()
                 .users(users)
                 .machines(machines)
                 .models(models)
-                .subscriptions(subscriptions)
+                .subscriptions(subscriptionOptions)
                 .build();
     }
 
     /**
-     * Maps the notice that a session received new events.
+     * Purpose:
+     * Maps the notice that a session received new events, which the session wall uses to refresh that tile.
      *
-     * @param sessionId   the Claude Code session id
-     * @param lastEventAt when its newest event happened
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.session.service.impl.SessionLiveServiceImpl#onSessionUpdated} for
+     * the event an ingest or a link change publishes after its commit. The notice copies two values of that
+     * event and reads nothing, so it needs no transaction.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param event the event the session's change published
      * @return the notice
      */
-    public SessionUpdatedStreamResponse toUpdatedStreamResponse(String sessionId, Instant lastEventAt) {
+    public SessionUpdatedStreamResponse toUpdatedStreamResponse(SessionUpdatedEvent event) {
         return SessionUpdatedStreamResponse.builder()
-                .sessionId(sessionId)
-                .lastEventAt(lastEventAt)
+                .sessionId(event.sessionId())
+                .lastEventAt(event.lastEventAt())
                 .build();
     }
 
     /**
-     * Maps events as the recorder wrote them, in the given order: each payload with seq, at, event and
-     * agent_id put back, the shape the session view replays.
+     * Purpose:
+     * Maps events as the recorder wrote them, in the given order: each payload with seq, at, event and agent_id
+     * put back, the shape the session view replays.
      *
-     * @param events the events
-     * @return one map per event
+     * Bigger picture:
+     * Called by {@link com.korur.oba.apps.kaya.session.service.impl.SessionQueryServiceImpl#getEvents} for the
+     * events after the sequence number the viewer already holds. The recorder's payload is returned as it came,
+     * so the session view replays it without a Kaya-specific shape.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param events the events, in the order to replay
+     * @return one map per event, in the same order
      */
     public List<Map<String, Object>> toEventResponses(List<SessionEvent> events) {
         // Each event as the recorder sent it
@@ -555,6 +603,41 @@ public class SessionMapper {
                     .build());
         }
         return handoffs;
+    }
+
+    private List<SessionFilterUserResponse> buildFilterUsers(List<UUID> userIds, Map<UUID, String> userNames) {
+        List<SessionFilterUserResponse> users = new ArrayList<>();
+        // One option per user, by name; a user no longer found keeps their place without a name
+        for (UUID userId : userIds) {
+            users.add(SessionFilterUserResponse.builder()
+                    .id(userId)
+                    .displayName(userNames.get(userId))
+                    .build());
+        }
+        // By name, unknown names last, then by id
+        users.sort(USERS_BY_NAME_THEN_ID);
+        return users;
+    }
+
+    private List<SessionFilterMachineResponse> buildFilterMachines(List<SessionMachineUserProjection> machineUsers,
+            Map<UUID, String> machineNames) {
+        List<SessionFilterMachineResponse> machines = new ArrayList<>();
+        Set<UUID> machinesOffered = new HashSet<>();
+        // A machine belongs to one user, so each machine is offered once; should a session ever disagree, the user
+        // of the first row is kept
+        for (SessionMachineUserProjection machineUser : machineUsers) {
+            if (!machinesOffered.contains(machineUser.getMachineId())) {
+                machinesOffered.add(machineUser.getMachineId());
+                machines.add(SessionFilterMachineResponse.builder()
+                        .id(machineUser.getMachineId())
+                        .machineName(machineNames.get(machineUser.getMachineId()))
+                        .userId(machineUser.getUserId())
+                        .build());
+            }
+        }
+        // By machine name, unknown names last, then by id
+        machines.sort(MACHINES_BY_NAME_THEN_ID);
+        return machines;
     }
 
     private List<SessionFilterSubscriptionResponse> buildFilterSubscriptions(
