@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 // 4. Internal
 import com.korur.oba.connect.apple.security.AppleSecurityFixtures;
@@ -23,7 +24,7 @@ import com.korur.oba.connect.apple.security.dto.AppleSecurityReleaseEntry;
 import com.korur.oba.connect.apple.security.dto.api.GdmfPmvResponse;
 
 /**
- * Pins how Apple's recorded releases page and update feed are read, and that anything not in Apple's exact shape
+ * Pins how Apple's recorded pages and feed are read, and that anything not in Apple's exact shape
  * is left out instead of guessed.
  */
 @DisplayName("Reading Apple's security pages and update feed")
@@ -107,6 +108,41 @@ class AppleSecurityReleasePageParserUnitTest {
 
             // Assert: nothing is read.
             assertThat(releases).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the CVEs of a security notes page")
+    class ReadCveIds {
+
+        @Test
+        @DisplayName("Every CVE the recorded notes name is read once, sorted")
+        void recordedNotes_readsEveryCve() {
+            // Arrange: the recorded notes of macOS Tahoe 26.7.4, trimmed to four entries.
+            String page = AppleSecurityFixtures.read(AppleSecurityFixtures.RELEASE_NOTES_PAGE);
+
+            // Act: read the CVEs.
+            Set<String> cveIds = AppleSecurityReleasePageParser.readCveIds(page);
+
+            // Assert: the four CVE ids.
+            assertThat(cveIds).containsExactly("CVE-2026-112439", "CVE-2026-113928", "CVE-2026-132306",
+                    "CVE-2026-145419");
+        }
+
+        @Test
+        @DisplayName("Reading stops one past the limit, so an endless page cannot exhaust memory")
+        void pageOverTheLimit_stopsOnePastTheLimit() {
+            // Arrange: a page naming far more CVEs than any release fixes.
+            StringBuilder page = new StringBuilder("<p>");
+            for (int index = 0; index < AppleSecurityReleaseConstant.MAX_CVES_PER_RELEASE * 2; index++) {
+                page.append("CVE-2026-").append(100000 + index).append(' ');
+            }
+
+            // Act: read the CVEs.
+            Set<String> cveIds = AppleSecurityReleasePageParser.readCveIds(page.toString());
+
+            // Assert: one more than the limit, which the validator refuses.
+            assertThat(cveIds).hasSize(AppleSecurityReleaseConstant.MAX_CVES_PER_RELEASE + 1);
         }
     }
 

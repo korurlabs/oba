@@ -14,6 +14,7 @@ public final class AppleSecurityFixtures {
 
     public static final String RELEASES_PAGE = "releases-page.html";
     public static final String RELEASES_PAGE_HOSTILE = "releases-page-hostile.html";
+    public static final String RELEASE_NOTES_PAGE = "release-notes-page.html";
     public static final String UPDATE_FEED = "update-feed.json";
 
     private static final String FOLDER = "/ulak/apple-security/";

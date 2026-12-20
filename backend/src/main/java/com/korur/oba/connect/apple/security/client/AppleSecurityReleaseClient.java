@@ -13,6 +13,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 // 4. Internal
 import com.korur.oba.connect.apple.helper.AppleErrorTranslator;
@@ -29,7 +30,8 @@ import static com.korur.oba.connect.apple.security.constant.client.AppleSecurity
 
 /**
  * Reads Apple's public security information: the macOS security releases with their dates and
- * security notes, and the build of each current macOS release from Apple's software update feed. It holds no application data and needs no credential.
+ * security notes, the CVEs each notes page names, and the build of each current macOS release from
+ * Apple's software update feed. It holds no application data and needs no credential.
  *
  * Calls are synchronous GET requests with the connect and read timeouts of the clients it is given,
  * which follow no redirect. Every answer is read up to a byte limit and refused above it. A failure is
@@ -89,6 +91,27 @@ public class AppleSecurityReleaseClient {
         Map<String, String> builds = AppleSecurityReleasePageParser.readMacosBuilds(response);
         loggingService.debug(LOG_PREFIX, LogLayer.CLIENT, BUILDS_FETCHED, builds.size());
         return builds;
+    }
+
+    /**
+     * Fetches the CVE ids a release's security notes page names.
+     *
+     * @param productVersion the release
+     * @param advisoryUrl    its security notes page, as stored by the import
+     * @return the CVE ids, sorted
+     */
+    public Set<String> fetchReleaseCves(String productVersion, String advisoryUrl) {
+        loggingService.debug(LOG_PREFIX, LogLayer.CLIENT, FETCHING_CVES, productVersion, advisoryUrl);
+        // Fetch only a notes page on Apple's support site.
+        validator.ensureAdvisoryUrlOnApple(productVersion, advisoryUrl);
+        // Download the notes page.
+        String page = fetchText(supportSiteRestClient, advisoryUrl, AppleSecurityReleaseConstant.MAX_PAGE_BYTES);
+        // Collect the CVE ids it names.
+        Set<String> cveIds = AppleSecurityReleasePageParser.readCveIds(page);
+        // Refuse a page that names more CVEs than any real release fixes.
+        validator.ensureCveCountBounded(cveIds, advisoryUrl);
+        loggingService.debug(LOG_PREFIX, LogLayer.CLIENT, CVES_FETCHED, cveIds.size(), productVersion);
+        return cveIds;
     }
 
     private String fetchText(RestClient restClient, String url, int maxBytes) {
