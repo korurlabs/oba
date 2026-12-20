@@ -1,6 +1,7 @@
 package ticket
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -85,7 +86,7 @@ var errClearPlaybookRequired = errors.New("--clear-playbook cannot be used on a 
 var errRunbookAndPlaybook = errors.New("--runbook and --playbook cannot be used together: a PROCEDURE_TEST " +
 	"names a runbook, a RESPONSE_EXERCISE or CHAOS_EXPERIMENT a playbook")
 
-// experimentField is one of the five fields of a chaos experiment: its --flag, the value given (nil
+// experimentField is one of the five fields of a chaos experiment: its flag, the value given (nil
 // when the flag was not given), and how to read and write it on the drill objects.
 type experimentField struct {
 	flag   string
@@ -97,19 +98,19 @@ type experimentField struct {
 // experimentFields lists the five fields of a chaos experiment in the API's request order.
 func (d DrillInput) experimentFields() []experimentField {
 	return []experimentField{
-		{"--hypothesis", d.Hypothesis,
+		{"hypothesis", d.Hypothesis,
 			func(s client.TicketDrill) *string { return s.Hypothesis },
 			func(r *client.TicketDrillRequest, v *string) { r.Hypothesis = v }},
-		{"--chaos-scope", d.ChaosScope,
+		{"chaos-scope", d.ChaosScope,
 			func(s client.TicketDrill) *string { return s.Scope },
 			func(r *client.TicketDrillRequest, v *string) { r.Scope = v }},
-		{"--allowed-faults", d.AllowedFaults,
+		{"allowed-faults", d.AllowedFaults,
 			func(s client.TicketDrill) *string { return s.AllowedFaults },
 			func(r *client.TicketDrillRequest, v *string) { r.AllowedFaults = v }},
-		{"--abort-conditions", d.AbortConditions,
+		{"abort-conditions", d.AbortConditions,
 			func(s client.TicketDrill) *string { return s.AbortConditions },
 			func(r *client.TicketDrillRequest, v *string) { r.AbortConditions = v }},
-		{"--rollback", d.Rollback,
+		{"rollback", d.Rollback,
 			func(s client.TicketDrill) *string { return s.Rollback },
 			func(r *client.TicketDrillRequest, v *string) { r.Rollback = v }},
 	}
@@ -120,7 +121,7 @@ func (d DrillInput) experimentGiven() []string {
 	var flags []string
 	for _, f := range d.experimentFields() {
 		if f.given != nil {
-			flags = append(flags, f.flag)
+			flags = append(flags, "--"+f.flag)
 		}
 	}
 	return flags
@@ -145,14 +146,14 @@ func andList(values []string, word string) string {
 	return strings.Join(values[:len(values)-1], ", ") + " " + word + " " + values[len(values)-1]
 }
 
-// experimentMissing refuses a chaos experiment without some of its fields, named as flags or keys,
-// which the API would refuse with KAZ_VAL_093; a blank value counts as missing.
+// experimentMissing refuses a chaos experiment without some of its fields, which the API would
+// refuse with KAZ_VAL_093; a blank value counts as missing.
 func experimentMissing(names []string) error {
 	return fmt.Errorf("a CHAOS_EXPERIMENT drill needs %s (a blank value counts as missing)", andList(names, "and"))
 }
 
-// experimentNotAllowed refuses experiment fields, named as flags or keys, on a drill that is not a
-// chaos experiment, which the API would refuse with KAZ_VAL_094.
+// experimentNotAllowed refuses experiment fields on a drill that is not a chaos experiment, which
+// the API would refuse with KAZ_VAL_094.
 func experimentNotAllowed(names []string) error {
 	verb := "applies"
 	if len(names) > 1 {
@@ -225,7 +226,7 @@ func (d DrillInput) check() (DrillInput, error) {
 		}
 		value := strings.TrimSpace(*f.given)
 		if value == "" {
-			blank = append(blank, f.flag)
+			blank = append(blank, "--"+f.flag)
 		}
 		*trimmed[i] = &value
 	}
@@ -327,14 +328,15 @@ func checkCreateDrill(typ string, drill *client.TicketDrillRequest, runbook, pla
 			return fmt.Errorf("--runbook: %w", err)
 		}
 	}
-	links := DrillInput{Runbook: orGiven(runbook, drill.RunbookID), Playbook: orGiven(playbook, drill.PlaybookID)}
+	links := DrillInput{Runbook: cmp.Or(runbook, drill.RunbookID), Playbook: cmp.Or(playbook, drill.PlaybookID)}
 	var given, missing []string
-	for _, f := range experimentKeys(*drill) {
-		if f.value != nil {
-			given = append(given, f.key)
+	keys := []string{"hypothesis", "scope", "allowedFaults", "abortConditions", "rollback"}
+	for i, value := range []*string{drill.Hypothesis, drill.Scope, drill.AllowedFaults, drill.AbortConditions, drill.Rollback} {
+		if value != nil {
+			given = append(given, "drill."+keys[i])
 		}
-		if f.value == nil || strings.TrimSpace(*f.value) == "" {
-			missing = append(missing, f.key)
+		if value == nil || strings.TrimSpace(*value) == "" {
+			missing = append(missing, "drill."+keys[i])
 		}
 	}
 	if err := links.checkLinksOf(drill.Type, given); err != nil {
@@ -355,28 +357,6 @@ func checkCreateDrill(typ string, drill *client.TicketDrillRequest, runbook, pla
 		}
 	}
 	return nil
-}
-
-type experimentKey struct {
-	key   string
-	value *string
-}
-
-// experimentKeys is the five experiment fields of a drill object, each with its key as the
-// messages name it.
-func experimentKeys(d client.TicketDrillRequest) []experimentKey {
-	return []experimentKey{
-		{"drill.hypothesis", d.Hypothesis}, {"drill.scope", d.Scope}, {"drill.allowedFaults", d.AllowedFaults},
-		{"drill.abortConditions", d.AbortConditions}, {"drill.rollback", d.Rollback},
-	}
-}
-
-// orGiven is flag when it was given, else key.
-func orGiven(flag, key *string) *string {
-	if flag != nil {
-		return flag
-	}
-	return key
 }
 
 // updateDrill fills the drill of an update when a drill flag was given. Whether the ticket type
@@ -475,7 +455,7 @@ func mergeDrill(c *client.Client, target Target, d DrillInput) (client.TicketDri
 				value = f.stored(stored)
 			}
 			if value == nil || strings.TrimSpace(*value) == "" {
-				missing = append(missing, f.flag)
+				missing = append(missing, "--"+f.flag)
 			}
 			f.set(&drill, value)
 		}
