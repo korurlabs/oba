@@ -1,0 +1,96 @@
+package com.korur.oba.shrine.device.service.impl;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
+import com.korur.oba.shrine.device.entity.DeviceBaseline;
+import com.korur.oba.shrine.device.mapper.DeviceBaselineMapper;
+import com.korur.oba.shrine.device.repository.DeviceBaselineRepository;
+
+/**
+ * Purpose:
+ * Pins the effective device baseline: the organization's own row, or the defaults without writing one.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Reading the device baseline")
+class DeviceBaselineQueryServiceImplUnitTest {
+
+    private final UUID organizationId = UUID.randomUUID();
+
+    @Mock
+    private DeviceBaselineRepository deviceBaselineRepository;
+
+    @Mock
+    private LoggingService loggingService;
+
+    private DeviceBaselineQueryServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        DeviceBaselineMapper mapper = new DeviceBaselineMapper(loggingService);
+        service = new DeviceBaselineQueryServiceImpl(deviceBaselineRepository, mapper, loggingService);
+    }
+
+    @Nested
+    @DisplayName("getEffectiveBaseline")
+    class GetEffectiveBaseline {
+
+        @Test
+        @DisplayName("An organization without a baseline follows the defaults")
+        void noRow_givesDefaults() {
+            // Arrange: the organization never set a baseline.
+            when(deviceBaselineRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
+
+            // Act: the effective baseline is read.
+            DeviceBaselineEntry baseline = service.getEffectiveBaseline(organizationId);
+
+            // Assert: the defaults apply and nothing is written.
+            assertThat(baseline).isEqualTo(new DeviceBaselineEntry(true, true, 300, 12, 14, "14.0", true));
+            verify(deviceBaselineRepository).findByOrganizationId(organizationId);
+        }
+
+        @Test
+        @DisplayName("An organization's own baseline wins over the defaults")
+        void ownRow_givesRow() {
+            // Arrange: the organization set a weaker baseline with a week to update.
+            DeviceBaseline row = DeviceBaseline.builder()
+                    .organizationId(organizationId)
+                    .fileVaultRequired(false)
+                    .firewallEnabled(false)
+                    .screenLockSeconds(900)
+                    .minimumPasswordLength(8)
+                    .updateDeadlineDays(7)
+                    .minimumMacosVersion("15.1")
+                    .build();
+            when(deviceBaselineRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(row));
+
+            // Act: the effective baseline is read.
+            DeviceBaselineEntry baseline = service.getEffectiveBaseline(organizationId);
+
+            // Assert: every field is the organization's.
+            assertThat(baseline).isEqualTo(new DeviceBaselineEntry(false, false, 900, 8, 7, "15.1", false));
+        }
+    }
+}
