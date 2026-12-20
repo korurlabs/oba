@@ -107,13 +107,15 @@ public interface KayaUserQueryService {
      * left still proposed that version or gave that review, so the name stays readable there.
      * {@link #getDisplayNames} keeps leaving deleted users out for its other callers. Both read the
      * users through {@link com.korur.oba.shrine.identity.service.UserQueryService} in one query.
+     * Neither filters on the organization, so the caller passes only ids it read from rows of that
+     * organization, never ids taken from a request.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
      * @updated 2026-12-20
-     * @param organizationId the organization of the rows
-     * @param userIds        the users; may be empty
+     * @param organizationId the organization of the rows; not used to filter the users
+     * @param userIds        the users, read from rows of that organization; may be empty
      * @return the display name per user id, deleted users included; an unknown id has no entry
      */
     Map<UUID, String> getDisplayNamesIncludingDeleted(UUID organizationId, Collection<UUID> userIds);
