@@ -19,4 +19,8 @@ public final class DeviceServiceLogConstant {
     public static final String LIST_MAPPED = "Mapped device list rows: count={}, owners={}";
     public static final String MAPPING_OWNER = "Mapping device owner: deviceId={}";
     public static final String OWNER_MAPPED = "Mapped device owner: deviceId={}, owned={}";
+    public static final String MAPPING_DETAIL = "Mapping device detail: deviceId={}";
+    public static final String DETAIL_MAPPED = "Mapped device detail: deviceId={}, enrolled={}";
+    public static final String MAPPING_COMMANDS = "Mapping device commands: count={}";
+    public static final String COMMANDS_MAPPED = "Mapped device commands: count={}, requesters={}";
 }

@@ -1,8 +1,7 @@
 package com.korur.oba.shrine.device.service;
 
 // 1. Framework-level
-
-// 2. Third-party
+import org.springframework.data.domain.Page;
 
 // 3. Java SDK
 import java.util.List;
@@ -11,6 +10,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.dto.DevicePushTarget;
+import com.korur.oba.shrine.device.dto.request.DeviceCommandQueryRequest;
+import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 
 /**
@@ -45,6 +46,20 @@ public interface DeviceCommandQueryService {
      *         organization has no live device with the ID
      */
     List<DeviceCommand> getCommandHistory(UUID organizationId, UUID deviceId);
+
+    /**
+     * Purpose:
+     * Lists one page of the command history of a device of the organization, across every enrollment.
+     * A row carries no payload, result, PIN or ErrorChain, only whether the Mac reported an error.
+     *
+     * @param organizationId the organization of the request
+     * @param deviceId       the device ID
+     * @param request        the paging and sort
+     * @return the page of commands
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
+     *         organization has no live device with the ID
+     */
+    Page<DeviceCommandResponse> listCommands(UUID organizationId, UUID deviceId, DeviceCommandQueryRequest request);
 
     /**
      * Purpose:

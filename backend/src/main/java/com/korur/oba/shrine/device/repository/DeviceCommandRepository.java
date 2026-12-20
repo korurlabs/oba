@@ -1,6 +1,8 @@
 package com.korur.oba.shrine.device.repository;
 
 // 1. Framework-level
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
@@ -46,4 +48,15 @@ public interface DeviceCommandRepository
      */
     List<DeviceCommand> findByDeviceIdAndOrganizationIdOrderByCreatedAtDescIdDesc(UUID deviceId,
             UUID organizationId);
+
+    /**
+     * Purpose:
+     * Reads one page of the command history of a device of the organization, in the page's order.
+     *
+     * @param deviceId       the device ID
+     * @param organizationId the organization of the request
+     * @param pageable       the page and its order, with the id tie-break
+     * @return the page of commands; empty when the device has none in the organization
+     */
+    Page<DeviceCommand> findByDeviceIdAndOrganizationId(UUID deviceId, UUID organizationId, Pageable pageable);
 }

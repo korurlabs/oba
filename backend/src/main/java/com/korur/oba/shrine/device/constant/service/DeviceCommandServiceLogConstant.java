@@ -26,4 +26,6 @@ public final class DeviceCommandServiceLogConstant {
     public static final String PUSH_TOKEN_CLEARED = "Cleared the push token Apple refused: enrollmentId={}, cleared={}";
     public static final String COMMAND_HISTORY_READING = "Reading device command history: deviceId={}";
     public static final String COMMAND_HISTORY_READ = "Read device command history: deviceId={}, commands={}";
+    public static final String COMMAND_PAGE_LISTING = "Listing device commands: deviceId={}, page={}, amount={}";
+    public static final String COMMAND_PAGE_LISTED = "Listed device commands: deviceId={}, count={}, total={}";
 }

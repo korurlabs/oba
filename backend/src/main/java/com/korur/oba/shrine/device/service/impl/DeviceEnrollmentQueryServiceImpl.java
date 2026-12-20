@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -16,6 +17,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.service.DeviceEnrollmentQueryServiceLogConstant;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
@@ -55,5 +57,20 @@ public class DeviceEnrollmentQueryServiceImpl implements DeviceEnrollmentQuerySe
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceEnrollmentQueryServiceLogConstant.OPEN_ENROLLMENT_CHECKED, openEnrollmentFound);
         return openEnrollmentFound;
+    }
+
+    @Override
+    public Optional<DeviceEnrollment> findActiveEnrollment(UUID organizationId, UUID deviceId) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceEnrollmentQueryServiceLogConstant.ACTIVE_ENROLLMENT_FINDING, deviceId);
+        // Read the one ACTIVE identity of the device, in the organization only.
+        Optional<DeviceEnrollment> activeEnrollment = deviceEnrollmentRepository
+                .findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId, DeviceEnrollmentStatus.ACTIVE);
+        // Record whether the Mac has one.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceEnrollmentQueryServiceLogConstant.ACTIVE_ENROLLMENT_FOUND, deviceId,
+                activeEnrollment.isPresent());
+        return activeEnrollment;
     }
 }

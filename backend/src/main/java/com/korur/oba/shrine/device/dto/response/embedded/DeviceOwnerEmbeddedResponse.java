@@ -12,7 +12,7 @@ import java.util.UUID;
  * with the owner the Mac reports.
  */
 @Builder
-@Schema(description = "Person who uses the Mac")
+@Schema(description = "Person who uses the Mac or asked for a command")
 public record DeviceOwnerEmbeddedResponse(
 
         @Schema(description = "User id", example = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
