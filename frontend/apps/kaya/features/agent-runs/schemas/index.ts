@@ -50,7 +50,11 @@ export const AGENT_RUN_ERROR_CODES = {
 export type AgentRunErrorName = keyof typeof AGENT_RUN_ERROR_CODES;
 
 // ── Enum Schemas ───────────────────────────────────────────────────
-export const AgentRunKindSchema = z.enum(["PLAN", "BUILD"]);
+/**
+ * What a run does: PLAN proposes a plan, BUILD builds the approved plan, FIX
+ * answers review comments and CI_FIX repairs failed checks on its pull request.
+ */
+export const AgentRunKindSchema = z.enum(["PLAN", "BUILD", "FIX", "CI_FIX"]);
 export type AgentRunKind = z.infer<typeof AgentRunKindSchema>;
 export const AgentRunKind = AgentRunKindSchema.enum;
 

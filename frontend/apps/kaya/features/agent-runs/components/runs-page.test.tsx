@@ -48,7 +48,7 @@ afterAll(() => {
 });
 
 const { RunRows, RunsPage } = await import("./runs-page");
-const { agentOptions, toAgentRunQuery } = await import("./run-list-data");
+const { agentOptions, runFilterCategories, toAgentRunQuery } = await import("./run-list-data");
 
 const messages = { ...sharedMessages, ...appMessages };
 
@@ -248,6 +248,34 @@ describe("run list filters", () => {
     expect(
       toAgentRunQuery({ agentUserId: "agent-1", state: "RUNNING", kind: "PLAN", page: 3 })
     ).toEqual({ page: 3, amount: 25, agentUserId: "agent-1", state: "RUNNING", kind: "PLAN" });
+  });
+
+  /**
+   * Every kind the server sends, fix runs included, reads as words in the rows and in the Kind
+   * filter, never as a message key.
+   */
+  test("names every run kind in the rows and offers each in the Kind filter", () => {
+    const html = markup(
+      <RunRows
+        now={NOW}
+        runs={[row({ id: "run-fix", kind: "FIX" }), row({ id: "run-ci", kind: "CI_FIX" })]}
+      />
+    );
+    expect(html).toContain(">Fix review comments<");
+    expect(html).toContain(">Fix failed checks<");
+    expect(html).not.toContain("kind.");
+
+    const runMessages: Messages = appMessages;
+    const t = createTranslator({ locale: "en", messages: runMessages, namespace: "agentRuns" });
+    const kind = runFilterCategories(t, filters, () => {}, [], null).find(
+      (category) => category.key === "kind"
+    );
+    expect(kind?.options).toEqual([
+      { value: "PLAN", label: "Plan" },
+      { value: "BUILD", label: "Build" },
+      { value: "FIX", label: "Fix review comments" },
+      { value: "CI_FIX", label: "Fix failed checks" },
+    ]);
   });
 
   /**

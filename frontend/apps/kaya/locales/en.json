@@ -37,7 +37,9 @@
     },
     "kind": {
       "PLAN": "Plan",
-      "BUILD": "Build"
+      "BUILD": "Build",
+      "FIX": "Fix review comments",
+      "CI_FIX": "Fix failed checks"
     },
     "state": {
       "QUEUED": "Queued",
