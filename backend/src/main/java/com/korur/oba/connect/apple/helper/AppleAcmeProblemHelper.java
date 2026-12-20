@@ -1,11 +1,14 @@
 package com.korur.oba.connect.apple.helper;
 
 // 1. Framework-level
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.stereotype.Component;
+import org.springframework.web.ErrorResponse;
 
 // 2. Third-party
 import jakarta.servlet.http.HttpServletResponse;
@@ -82,13 +85,16 @@ public class AppleAcmeProblemHelper {
                 connectionId, problemType, problemType.getStatus().value());
         // A fresh nonce lets the Mac send its next request, a retry after badNonce included.
         String nonce = appleAcmeNonceService.issueNonce(organizationId, connectionId);
+        // A refused algorithm names the ones this server accepts, so the client can sign again.
+        List<String> algorithms = selectAcceptedAlgorithms(problemType);
         // The problem document in the type a Mac's ACME client reads.
         return ResponseEntity.status(problemType.getStatus())
                 .cacheControl(CacheControl.noStore())
                 .header(AppleAcmeConstant.HEADER_REPLAY_NONCE, nonce)
                 .header(AppleAcmeConstant.HEADER_LINK, appleAcmeUrlHelper.buildIndexLink(connectionId))
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-                .body(new AppleAcmeProblemResponse(problemType.getType(), detail, problemType.getStatus().value()));
+                .body(new AppleAcmeProblemResponse(problemType.getType(), detail, problemType.getStatus().value(),
+                        algorithms));
     }
 
     /**
@@ -137,6 +143,36 @@ public class AppleAcmeProblemHelper {
             return AppleAcmeProblemType.SERVER_INTERNAL;
         }
         return AppleAcmeProblemType.MALFORMED;
+    }
+
+    /**
+     * Purpose:
+     * Selects the ACME error a failure outside the ACME services answers with: Spring's own refusal of a
+     * request it cannot bind (a path id that is no UUID, a body that does not read, a 4xx of Spring MVC)
+     * is the Mac's mistake and answers malformed; anything else is a server fault.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param exception the failure
+     * @return REQUEST_UNREADABLE for a client mistake, SERVER_INTERNAL otherwise
+     */
+    public AppleAcmeProblemType selectUnexpectedProblemType(Exception exception) {
+        if (exception instanceof TypeMismatchException || exception instanceof HttpMessageNotReadableException) {
+            return AppleAcmeProblemType.REQUEST_UNREADABLE;
+        }
+        if (exception instanceof ErrorResponse errorResponse && errorResponse.getStatusCode().is4xxClientError()) {
+            return AppleAcmeProblemType.REQUEST_UNREADABLE;
+        }
+        return AppleAcmeProblemType.SERVER_INTERNAL;
+    }
+
+    private static List<String> selectAcceptedAlgorithms(AppleAcmeProblemType problemType) {
+        if (problemType != AppleAcmeProblemType.BAD_SIGNATURE_ALGORITHM) {
+            return null;
+        }
+        return AppleAcmeConstant.SIGNATURE_ALGORITHMS;
     }
 
     private static void copyHeaders(HttpServletResponse response, int status, HttpHeaders headers) {

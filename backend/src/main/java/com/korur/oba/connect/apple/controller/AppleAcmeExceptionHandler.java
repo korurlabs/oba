@@ -17,7 +17,6 @@ import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeProblemResponse;
 import com.korur.oba.connect.apple.enums.AppleAcmeProblemType;
 import com.korur.oba.connect.apple.helper.AppleAcmeProblemHelper;
-import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -30,7 +29,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Bigger picture:
  * It runs before the global handler and only for the signed ACME controller, so a Mac never receives
  * the API envelope and every other endpoint keeps it. A refusal of the ACME services answers its ACME
- * error type; anything else is a server fault, logged here and answered serverInternal without detail.
+ * error type. Spring's own refusal of a request it cannot bind, such as a path id that is no UUID, is the
+ * Mac's mistake and answers malformed with 400, logged at info by exception class; anything else is a
+ * server fault, logged here and answered serverInternal without detail.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -72,7 +73,8 @@ public class AppleAcmeExceptionHandler {
 
     /**
      * Purpose:
-     * Answers an unexpected failure as serverInternal, logging it in full on the server only.
+     * Answers a failure outside the ACME services: malformed for Spring's refusal of the request, else
+     * serverInternal, logging a server fault in full on the server only.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -85,12 +87,23 @@ public class AppleAcmeExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<AppleAcmeProblemResponse> handleUnexpectedException(
             Exception exception, @AuthenticationPrincipal UlakAcmePrincipal principal) {
-        // Log the failure with its cause on the server.
-        loggingService.error(LOG_PREFIX, LogLayer.HANDLER, AppleAcmeProblemHelperLogConstant.UNEXPECTED_ERROR,
-                exception, principal.connectionId());
-        // Answer the generic message only.
-        return appleAcmeProblemHelper.buildAnswer(principal.organizationId(), principal.connectionId(),
-                AppleAcmeProblemType.SERVER_INTERNAL, ExceptionInternalError.UNEXPECTED.getMessage());
+        // Spring's refusal of the request is the Mac's mistake; anything else is a server fault.
+        AppleAcmeProblemType problemType = appleAcmeProblemHelper.selectUnexpectedProblemType(exception);
+        // Log a mistake by its exception class at info, a server fault with its cause.
+        logUnexpected(exception, problemType, principal);
+        // Answer the generic detail of the type only, never the message of the failure.
+        return appleAcmeProblemHelper.buildAnswer(principal.organizationId(), principal.connectionId(), problemType,
+                problemType.getDetail());
+    }
+
+    private void logUnexpected(Exception exception, AppleAcmeProblemType problemType, UlakAcmePrincipal principal) {
+        if (problemType == AppleAcmeProblemType.SERVER_INTERNAL) {
+            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, AppleAcmeProblemHelperLogConstant.UNEXPECTED_ERROR,
+                    exception, principal.connectionId());
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.HANDLER, AppleAcmeProblemHelperLogConstant.REQUEST_UNREADABLE,
+                principal.connectionId(), exception.getClass().getSimpleName());
     }
 
     private void logServerFault(ApplicationException exception, AppleAcmeProblemType problemType,

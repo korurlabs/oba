@@ -4,6 +4,8 @@ package com.korur.oba.connect.apple.helper;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 // 2. Third-party
 import org.junit.jupiter.api.DisplayName;
@@ -84,6 +86,39 @@ class AppleAcmeProblemHelperUnitTest {
             assertThat(answer.getHeaders().getCacheControl()).isEqualTo("no-store");
             assertThat(answer.getBody().type()).isEqualTo("urn:ietf:params:acme:error:badNonce");
             assertThat(answer.getBody().status()).isEqualTo(400);
+        }
+
+        @Test
+        @DisplayName("badSignatureAlgorithm answers 400 and lists the accepted algorithms")
+        void badSignatureAlgorithm_listsAlgorithms() {
+            // Arrange
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act
+            ResponseEntity<AppleAcmeProblemResponse> answer = helper().buildAnswer(organizationId, connectionId,
+                    AppleAcmeProblemType.BAD_SIGNATURE_ALGORITHM,
+                    AppleAcmeProblemType.BAD_SIGNATURE_ALGORITHM.getDetail());
+
+            // Assert
+            assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(answer.getBody().type()).isEqualTo("urn:ietf:params:acme:error:badSignatureAlgorithm");
+            assertThat(answer.getBody().algorithms()).containsExactly("ES256", "ES384");
+        }
+
+        @Test
+        @DisplayName("A signed url of another request answers unauthorized with 403 and no algorithms")
+        void urlMismatch_answersUnauthorized() {
+            // Arrange
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act
+            ResponseEntity<AppleAcmeProblemResponse> answer = helper().buildAnswer(organizationId, connectionId,
+                    AppleAcmeProblemType.URL_MISMATCH, AppleAcmeProblemType.URL_MISMATCH.getDetail());
+
+            // Assert
+            assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(answer.getBody().type()).isEqualTo("urn:ietf:params:acme:error:unauthorized");
+            assertThat(answer.getBody().algorithms()).isNull();
         }
 
         @Test
@@ -168,6 +203,46 @@ class AppleAcmeProblemHelperUnitTest {
             // Act
             AppleAcmeProblemType type = helper().selectProblemType(
                     new InternalServerErrorException(ExceptionInternalError.UNEXPECTED));
+
+            // Assert
+            assertThat(type).isEqualTo(AppleAcmeProblemType.SERVER_INTERNAL);
+        }
+    }
+
+    @Nested
+    @DisplayName("selectUnexpectedProblemType")
+    class SelectUnexpectedProblemType {
+
+        @Test
+        @DisplayName("A path value Spring cannot convert is the Mac's mistake")
+        void typeMismatch_answersRequestUnreadable() {
+            // Arrange
+            MethodArgumentTypeMismatchException mismatch = new MethodArgumentTypeMismatchException("not-a-uuid",
+                    UUID.class, "orderId", null, new IllegalArgumentException("not-a-uuid"));
+
+            // Act
+            AppleAcmeProblemType type = helper().selectUnexpectedProblemType(mismatch);
+
+            // Assert
+            assertThat(type).isEqualTo(AppleAcmeProblemType.REQUEST_UNREADABLE);
+        }
+
+        @Test
+        @DisplayName("A 4xx of Spring MVC is the Mac's mistake")
+        void springClientError_answersRequestUnreadable() {
+            // Act
+            AppleAcmeProblemType type = helper().selectUnexpectedProblemType(
+                    new HttpRequestMethodNotSupportedException("GET"));
+
+            // Assert
+            assertThat(type).isEqualTo(AppleAcmeProblemType.REQUEST_UNREADABLE);
+        }
+
+        @Test
+        @DisplayName("Any other failure is a server fault")
+        void otherFailure_answersServerInternal() {
+            // Act
+            AppleAcmeProblemType type = helper().selectUnexpectedProblemType(new IllegalStateException("broken"));
 
             // Assert
             assertThat(type).isEqualTo(AppleAcmeProblemType.SERVER_INTERNAL);

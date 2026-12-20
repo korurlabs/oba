@@ -14,4 +14,6 @@ public final class AppleAcmeProblemHelperLogConstant {
     public static final String PROBLEM_ANSWERED = "Refused an ACME request: connectionId={}, type={}, status={}";
     public static final String PROBLEM_WRITE_FAILED = "Could not write the ACME problem document: connectionId={}";
     public static final String UNEXPECTED_ERROR = "An ACME request failed unexpectedly: connectionId={}";
+    public static final String REQUEST_UNREADABLE =
+            "Refused an ACME request the endpoint cannot read: connectionId={}, exception={}";
 }

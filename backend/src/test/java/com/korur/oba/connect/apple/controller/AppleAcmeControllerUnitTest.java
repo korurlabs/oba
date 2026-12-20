@@ -170,6 +170,22 @@ class AppleAcmeControllerUnitTest {
         }
 
         @Test
+        @DisplayName("A path id that is no UUID is the Mac's mistake: malformed with 400, not serverInternal")
+        void pathIdNotUuid_answersMalformed() throws Exception {
+            // Arrange
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act & Assert
+            mockMvc.perform(post(path("order/not-a-uuid")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(header().string("Content-Type", "application/problem+json"))
+                    .andExpect(header().string("Replay-Nonce", "next-nonce"))
+                    .andExpect(jsonPath("$.type").value("urn:ietf:params:acme:error:malformed"))
+                    .andExpect(jsonPath("$.status").value(400))
+                    .andExpect(jsonPath("$.algorithms").doesNotExist());
+        }
+
+        @Test
         @DisplayName("A known key answers 200 with its existing account")
         void knownKey_answers200() throws Exception {
             // Arrange
