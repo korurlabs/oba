@@ -2574,7 +2574,7 @@
         "newCount": "{count, plural, one {# nieuwe vondst} other {# nieuwe vondsten}}"
       },
       "emptyFinds": "Geen vondsten om te beoordelen",
-      "emptyFindsDescription": "Na elke synchronisatie zet de ontdekking hier wat ze in Azure en GitHub vindt.",
+      "emptyFindsDescription": "Na elke synchronisatie zet de ontdekking hier wat ze in Azure en GitHub vindt, en de Macs die Ulak beheert.",
       "resourceTypes": {
         "AZURE_SUBSCRIPTION": "Azure-abonnement",
         "AZURE_AKS_CLUSTER": "AKS-cluster",
