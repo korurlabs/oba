@@ -280,16 +280,6 @@
       "version": "Claude Code {version}",
       "agent": "Agent"
     },
-    "billingTypes": {
-      "stripe_subscription": "Subscription",
-      "stripe_subscription_contracted": "Contracted subscription",
-      "stripe_subscription_enterprise_self_serve": "Enterprise self-serve subscription",
-      "apple_subscription": "Apple subscription",
-      "google_play_subscription": "Google Play subscription",
-      "aws_marketplace": "AWS Marketplace",
-      "c4e_consumption_trial": "Consumption trial",
-      "usage_based": "Usage-based"
-    },
     "usage": {
       "fiveHour": "5-hour",
       "fiveHourShort": "5h",
@@ -2097,6 +2087,18 @@
     "minutesAgo": "{minutes} min ago",
     "hoursAgo": "{hours} h ago",
     "daysAgo": "{days} d ago"
+  },
+  "claudePlan": {
+    "billingTypes": {
+      "stripe_subscription": "Subscription",
+      "stripe_subscription_contracted": "Contracted subscription",
+      "stripe_subscription_enterprise_self_serve": "Enterprise self-serve subscription",
+      "apple_subscription": "Apple subscription",
+      "google_play_subscription": "Google Play subscription",
+      "aws_marketplace": "AWS Marketplace",
+      "c4e_consumption_trial": "Consumption trial",
+      "usage_based": "Usage-based"
+    }
   },
   "memberName": {
     "unknown": "Unknown",

@@ -5,10 +5,10 @@ import { useTranslations } from "next-intl";
 
 import { Badge } from "@oba/ui/sky/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
+import { accountPlanText } from "@/lib/claude-plan";
 import { ageText } from "@/lib/format-time";
 
 import type { MachineAgent, MachineResponse } from "../schemas";
-import { accountPlanText } from "./machine-account";
 import { MachineActions } from "./machine-actions";
 import { cloudKeyAgent } from "./machine-text";
 import { MachineUsageCompact } from "./machine-usage";
@@ -42,6 +42,7 @@ export type MachinesTableProps = {
 export function MachinesTable({ machines, now, agents = NO_AGENTS }: MachinesTableProps) {
   const t = useTranslations("machines");
   const tTime = useTranslations("time");
+  const tPlan = useTranslations("claudePlan");
   return (
     <Table>
       <TableHeader>
@@ -61,7 +62,7 @@ export function MachinesTable({ machines, now, agents = NO_AGENTS }: MachinesTab
       <TableBody>
         {machines.map((machine: MachineResponse) => {
           const email = machine.account?.accountEmail;
-          const plan = accountPlanText(t, machine.account);
+          const plan = accountPlanText(tPlan, machine.account);
           const agent = cloudKeyAgent(machine, agents);
           const version = machine.claudeCodeVersion
             ? t("table.version", { version: machine.claudeCodeVersion })
