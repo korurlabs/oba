@@ -8,6 +8,7 @@
     "humans": "Mensen",
     "groups": "Groepen",
     "legalEntities": "Rechtspersonen",
+    "devices": "Apparaten",
     "access": "Toegang",
     "invitations": "Uitnodigingen",
     "integrations": "Integraties",
@@ -870,6 +871,41 @@
       "runbookExistingKeys": "Bestaande runbooks houden hun sleutels, zoals KRBK-07. Alleen nieuwe runbooks krijgen het nieuwe voorvoegsel, en hun nummers lopen door.",
       "updateSuccess": "Kazan-instellingen opgeslagen.",
       "updateError": "De Kazan-instellingen konden niet worden opgeslagen."
+    }
+  },
+  "devices": {
+    "searchLabel": "Zoeken op serienummer of naam",
+    "loading": "Apparaten laden",
+    "emptyTitle": "Nog geen apparaten",
+    "emptyDescription": "Macs verschijnen hier zodra ze zich via Apple Business aanmelden.",
+    "filteredTitle": "Geen apparaten gevonden",
+    "columns": {
+      "serialNumber": "Serienummer",
+      "name": "Naam",
+      "owner": "Eigenaar",
+      "model": "Model",
+      "osVersion": "macOS",
+      "status": "Status",
+      "lastCheckIn": "Laatste check-in"
+    },
+    "statuses": {
+      "PENDING": "In afwachting",
+      "ENROLLED": "Aangemeld",
+      "UNENROLLED": "Afgemeld"
+    },
+    "sortBy": "Sorteren op {column}",
+    "sortedAscending": "{column}, oplopend gesorteerd. Aflopend sorteren",
+    "sortedDescending": "{column}, aflopend gesorteerd. Oplopend sorteren",
+    "ownersLoadError": "De leden konden niet worden geladen",
+    "notReported": "Niet gemeld",
+    "unassigned": "Niet toegewezen",
+    "suggestedOwner": "Voorgesteld: {email}",
+    "neverCheckedIn": "Nooit",
+    "pagination": {
+      "label": "Pagina's met apparaten",
+      "previous": "Vorige",
+      "next": "Volgende",
+      "summary": "Pagina {page} van {pages} · {total} apparaten"
     }
   }
 }

@@ -119,7 +119,7 @@ beforeEach(() => {
 describe("UlakShell menu", () => {
   test("lists Agents first, then the other pages of the organization in order", () => {
     const html = render();
-    const labels = ["Agents", "Humans", "Groups", "Legal entities", "Access", "Invitations"];
+    const labels = ["Agents", "Humans", "Groups", "Legal entities", "Devices", "Access", "Invitations"];
     const positions = labels.map((label) => html.indexOf(`<span>${label}</span>`));
     expect(positions.every((position) => position > -1)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
@@ -128,6 +128,7 @@ describe("UlakShell menu", () => {
       "/humans",
       "/groups",
       "/legal-entities",
+      "/devices",
       "/access",
       "/invitations",
     ].map((href) => html.indexOf(`href="${href}"`));

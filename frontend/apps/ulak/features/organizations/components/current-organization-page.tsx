@@ -14,6 +14,7 @@ import { LegalEntitiesTab } from "@/features/organizations/components/organizati
 import { GroupsTab } from "@/features/organizations/components/organization-groups-tab";
 import { AccessTab } from "@/features/organizations/components/organization-access-tab";
 import { AgentsTab } from "@/features/agents/components/organization-agents-tab";
+import { DevicesTab } from "@/features/devices/components/devices-tab";
 import { IntegrationsTab } from "@/features/integrations/components/integrations-tab";
 import { AzureConnectionsTab } from "@/features/integrations/components/azure-connections-tab";
 import { AppleConnectionTab } from "@/features/integrations/components/apple-connection-tab";
@@ -29,6 +30,7 @@ export type OrganizationSection =
   | "humans"
   | "groups"
   | "legalEntities"
+  | "devices"
   | "access"
   | "invitations"
   | "integrations"
@@ -44,6 +46,7 @@ const SECTION_TITLE_KEYS = {
   humans: "humans",
   groups: "groups",
   legalEntities: "legalEntities",
+  devices: "devices",
   access: "access",
   invitations: "invitations",
   integrations: "integrations",
@@ -58,6 +61,7 @@ const SECTION_TITLE_KEYS = {
 const ADMIN_ONLY_SECTIONS: readonly OrganizationSection[] = [
   "agents",
   "groups",
+  "devices",
   "access",
   "appSettings",
   "integrations",
@@ -103,7 +107,7 @@ const TABBED_SECTIONS: ReadonlySet<OrganizationSection> = new Set(["settings", "
  * the page's name, the organization's name, and for some sections a line on
  * what the section holds.
  *
- * OWNER and ADMIN get edit controls. Agents, Groups, Access, App settings and the integrations
+ * OWNER and ADMIN get edit controls. Agents, Groups, Devices, Access, App settings and the integrations
  * answer not found to anyone else, and Legal entities to a GUEST, because the API lets only those
  * roles read them. The role comes from the current-user ("me") query: while it
  * loads the skeleton shows, and when no user could be loaded an error with a
@@ -217,6 +221,8 @@ function SectionBody({
       return <GroupsTab organizationId={organizationId} />;
     case "legalEntities":
       return <LegalEntitiesTab organizationId={organizationId} canEdit={canEdit} />;
+    case "devices":
+      return <DevicesTab organizationId={organizationId} />;
     case "access":
       return <AccessTab organizationId={organizationId} />;
     case "invitations":

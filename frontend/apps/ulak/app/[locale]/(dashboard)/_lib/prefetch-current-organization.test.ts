@@ -81,6 +81,9 @@ const SECTION_KEYS: Record<OrganizationSection, readonly (readonly unknown[])[]>
   humans: [MEMBER_KEYS.list("org-1")],
   groups: [GROUP_KEYS.list("org-1")],
   legalEntities: [LEGAL_ENTITY_KEYS.list("org-1")],
+  // The devices page prefetches its paged list itself, under the URL's query;
+  // the members fill its owner filter.
+  devices: [MEMBER_KEYS.list("org-1")],
   access: [APP_ACCESS_KEYS.grants("org-1"), APP_ACCESS_KEYS.members("org-1")],
   invitations: [INVITATION_KEYS.list("org-1")],
   integrations: [AZURE_CONNECTION_KEYS.list("org-1"), APPLE_CONNECTION_KEYS.list("org-1")],

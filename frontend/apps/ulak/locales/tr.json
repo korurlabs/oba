@@ -8,6 +8,7 @@
     "humans": "İnsanlar",
     "groups": "Gruplar",
     "legalEntities": "Tüzel kişiler",
+    "devices": "Cihazlar",
     "access": "Erişim",
     "invitations": "Davetler",
     "integrations": "Entegrasyonlar",
@@ -870,6 +871,41 @@
       "runbookExistingKeys": "Mevcut runbook'lar KRBK-07 gibi anahtarlarını korur. Yeni önek yalnızca yeni runbook'lara verilir ve numaraları devam eder.",
       "updateSuccess": "Kazan ayarları kaydedildi.",
       "updateError": "Kazan ayarları kaydedilemedi."
+    }
+  },
+  "devices": {
+    "searchLabel": "Seri numarası veya ada göre ara",
+    "loading": "Cihazlar yükleniyor",
+    "emptyTitle": "Henüz cihaz yok",
+    "emptyDescription": "Mac'ler Apple Business üzerinden kaydolduğunda burada görünür.",
+    "filteredTitle": "Eşleşen cihaz yok",
+    "columns": {
+      "serialNumber": "Seri numarası",
+      "name": "Ad",
+      "owner": "Sahip",
+      "model": "Model",
+      "osVersion": "macOS",
+      "status": "Durum",
+      "lastCheckIn": "Son bağlantı"
+    },
+    "statuses": {
+      "PENDING": "Beklemede",
+      "ENROLLED": "Kayıtlı",
+      "UNENROLLED": "Kaydı silindi"
+    },
+    "sortBy": "{column} sütununa göre sırala",
+    "sortedAscending": "{column}, artan sıralı. Azalan sırala",
+    "sortedDescending": "{column}, azalan sıralı. Artan sırala",
+    "ownersLoadError": "Üyeler yüklenemedi",
+    "notReported": "Bildirilmedi",
+    "unassigned": "Atanmadı",
+    "suggestedOwner": "Önerilen: {email}",
+    "neverCheckedIn": "Hiç",
+    "pagination": {
+      "label": "Cihaz sayfaları",
+      "previous": "Önceki",
+      "next": "Sonraki",
+      "summary": "Sayfa {page} / {pages} · {total} cihaz"
     }
   }
 }

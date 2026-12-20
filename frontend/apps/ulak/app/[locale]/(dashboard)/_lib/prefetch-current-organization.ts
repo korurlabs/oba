@@ -58,6 +58,13 @@ function appleConnectionsQuery(organizationId: string): OrganizationQuery {
   };
 }
 
+function membersQuery(organizationId: string): OrganizationQuery {
+  return {
+    queryKey: MEMBER_KEYS.list(organizationId),
+    queryFn: () => listOrganizationMembers(organizationId),
+  };
+}
+
 /** The lists each section's view queries on mount, besides the organization. */
 function sectionQueries(organizationId: string, section: OrganizationSection): OrganizationQuery[] {
   switch (section) {
@@ -69,12 +76,7 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
         },
       ];
     case "humans":
-      return [
-        {
-          queryKey: MEMBER_KEYS.list(organizationId),
-          queryFn: () => listOrganizationMembers(organizationId),
-        },
-      ];
+      return [membersQuery(organizationId)];
     case "groups":
       return [
         {
@@ -115,6 +117,11 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
       return [azureConnectionsQuery(organizationId)];
     case "appleIntegration":
       return [appleConnectionsQuery(organizationId)];
+    // The device page prefetches its list itself, because the list's key
+    // carries the filters, sort and page of the URL. The members fill the
+    // owner filter.
+    case "devices":
+      return [membersQuery(organizationId)];
     case "settings":
       return [];
     case "appSettings":
