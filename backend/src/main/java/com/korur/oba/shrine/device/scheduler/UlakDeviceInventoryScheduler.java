@@ -66,6 +66,20 @@ public class UlakDeviceInventoryScheduler {
         Instant askedBefore = Instant.now(clock).minus(DeviceInventoryConstant.INVENTORY_INTERVAL);
         List<DeviceEnrollment> dueEnrollments = deviceEnrollmentQueryService.listDueForInventory(askedBefore,
                 DeviceInventoryConstant.INVENTORY_BATCH_SIZE);
+        // Queue each due Mac on its own, so one broken device never stops the rest of the batch.
+        queueEnrollments(dueEnrollments);
+    }
+
+    /**
+     * Purpose:
+     * Queues the inventory commands of each given enrollment and logs how many were queued and how many failed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    private void queueEnrollments(List<DeviceEnrollment> dueEnrollments) {
         if (dueEnrollments.isEmpty()) {
             return;
         }
