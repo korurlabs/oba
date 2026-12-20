@@ -24,11 +24,14 @@ import java.net.URI;
 import com.korur.oba.connect.apple.constant.AppleAcmeConstant;
 import com.korur.oba.connect.apple.constant.controller.AppleAcmeControllerLogConstant;
 import com.korur.oba.connect.apple.dto.AppleAcmeAccountRegistration;
+import com.korur.oba.connect.apple.dto.AppleAcmeCreatedOrder;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeAccountResponse;
+import com.korur.oba.connect.apple.dto.response.AppleAcmeOrderResponse;
 import com.korur.oba.connect.apple.helper.AppleAcmeUrlHelper;
 import com.korur.oba.connect.apple.service.AppleAcmeAccountService;
 import com.korur.oba.connect.apple.service.AppleAcmeNonceService;
+import com.korur.oba.connect.apple.service.AppleAcmeOrderService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -58,6 +61,7 @@ public class AppleAcmeController {
 
     private final AppleAcmeAccountService appleAcmeAccountService;
     private final AppleAcmeNonceService appleAcmeNonceService;
+    private final AppleAcmeOrderService appleAcmeOrderService;
     private final AppleAcmeUrlHelper appleAcmeUrlHelper;
     private final LoggingService loggingService;
 
@@ -95,13 +99,45 @@ public class AppleAcmeController {
         return answer(principal, status, location, new AppleAcmeAccountResponse(AppleAcmeConstant.STATUS_VALID));
     }
 
+    /**
+     * Purpose:
+     * Places an order for the ClientIdentifier of the Mac's enrollment profile.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param principal the verified request of a kid account
+     * @return the order, its URL in Location
+     */
+    @PostMapping("/new-order")
+    @Operation(summary = "Place an ACME order", description = "Orders a Mac identity certificate for a ClientIdentifier")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Order placed"),
+            @ApiResponse(responseCode = "400", description = "Payload unreadable, or no live ClientIdentifier"),
+            @ApiResponse(responseCode = "401", description = "JWS, nonce, account or connection refused"),
+            @ApiResponse(responseCode = "413", description = "Body larger than 64 KiB")
+    })
+    public ResponseEntity<AppleAcmeOrderResponse> newOrder(
+            @Parameter(hidden = true) @AuthenticationPrincipal UlakAcmePrincipal principal) {
+        loggingService.debug(LOG_PREFIX, LogLayer.CONTROLLER, AppleAcmeControllerLogConstant.NEW_ORDER_REQUEST,
+                principal.connectionId(), principal.accountId());
+        AppleAcmeCreatedOrder created = appleAcmeOrderService.createOrder(principal);
+        URI location = URI.create(appleAcmeUrlHelper.buildUrl(principal.connectionId(),
+                AppleAcmeConstant.RESOURCE_ORDER, created.orderId()));
+        return answer(principal, HttpStatus.CREATED, location, created.order());
+    }
+
     private <T> ResponseEntity<T> answer(UlakAcmePrincipal principal, HttpStatus status, URI location, T body) {
         String nonce = appleAcmeNonceService.issueNonce(principal.organizationId(), principal.connectionId());
-        return ResponseEntity.status(status)
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(status)
                 .cacheControl(CacheControl.noStore())
-                .location(location)
                 .header(AppleAcmeConstant.HEADER_REPLAY_NONCE, nonce)
-                .header(AppleAcmeConstant.HEADER_LINK, appleAcmeUrlHelper.buildIndexLink(principal.connectionId()))
-                .body(body);
+                .header(AppleAcmeConstant.HEADER_LINK, appleAcmeUrlHelper.buildIndexLink(principal.connectionId()));
+        // Only a created or registered resource names its URL in Location.
+        if (location != null) {
+            builder.location(location);
+        }
+        return builder.body(body);
     }
 }

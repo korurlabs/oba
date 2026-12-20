@@ -25,11 +25,14 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.dto.AppleAcmeAccountRegistration;
+import com.korur.oba.connect.apple.dto.AppleAcmeCreatedOrder;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
+import com.korur.oba.connect.apple.dto.response.AppleAcmeOrderResponse;
 import com.korur.oba.connect.apple.helper.AppleAcmeUrlHelper;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleAcmeAccountService;
 import com.korur.oba.connect.apple.service.AppleAcmeNonceService;
+import com.korur.oba.connect.apple.service.AppleAcmeOrderService;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.mockito.Mockito.when;
@@ -66,6 +69,9 @@ class AppleAcmeControllerUnitTest {
     @Mock
     private AppleAcmeNonceService appleAcmeNonceService;
 
+    @Mock
+    private AppleAcmeOrderService appleAcmeOrderService;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -85,7 +91,7 @@ class AppleAcmeControllerUnitTest {
         AppleAcmeUrlHelper urlHelper = new AppleAcmeUrlHelper(
                 new ApplePlatformSettings(null, null, URI.create(ORIGIN)));
         mockMvc = MockMvcBuilders.standaloneSetup(new AppleAcmeController(appleAcmeAccountService,
-                        appleAcmeNonceService, urlHelper, new LoggingService()))
+                        appleAcmeNonceService, appleAcmeOrderService, urlHelper, new LoggingService()))
                 .setCustomArgumentResolvers(principalResolver)
                 .build();
     }
@@ -127,6 +133,31 @@ class AppleAcmeControllerUnitTest {
             mockMvc.perform(post(path("new-account")))
                     .andExpect(status().isOk())
                     .andExpect(header().string("Location", ORIGIN + path("account/" + accountId)));
+        }
+    }
+
+    @Nested
+    @DisplayName("new-order")
+    class NewOrder {
+
+        @Test
+        @DisplayName("A placed order answers 201 with the order URL and a fresh nonce")
+        void placedOrder_answers201() throws Exception {
+            // Arrange
+            UUID orderId = UUID.randomUUID();
+            AppleAcmeOrderResponse order = new AppleAcmeOrderResponse("pending", null, null, null,
+                    ORIGIN + path("finalize/" + orderId), null);
+            when(appleAcmeOrderService.createOrder(principal)).thenReturn(new AppleAcmeCreatedOrder(orderId, order));
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act & Assert
+            mockMvc.perform(post(path("new-order")))
+                    .andExpect(status().isCreated())
+                    .andExpect(header().string("Location", ORIGIN + path("order/" + orderId)))
+                    .andExpect(header().string("Replay-Nonce", "next-nonce"))
+                    .andExpect(jsonPath("$.status").value("pending"))
+                    .andExpect(jsonPath("$.finalize").value(ORIGIN + path("finalize/" + orderId)))
+                    .andExpect(jsonPath("$.certificate").doesNotExist());
         }
     }
 }

@@ -25,4 +25,6 @@ public final class DeviceEnrollmentQueryServiceLogConstant {
     public static final String DUE_INVENTORY_LISTED = "Listed enrollments due for inventory: due={}";
     public static final String SIGNER_ENROLLMENT_FINDING = "Finding the enrollment of identity certificate {}";
     public static final String SIGNER_ENROLLMENT_FOUND = "Found the enrollment of an identity certificate: found={}";
+    public static final String LIVE_REQUEST_FINDING = "Finding a live enrollment request of organization {}";
+    public static final String LIVE_REQUEST_FOUND = "Found a live enrollment request of organization {}: {}";
 }
