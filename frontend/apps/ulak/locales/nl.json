@@ -756,7 +756,7 @@
     },
     "emailPolicy": {
       "title": "E-maildomeinen van leden",
-      "description": "Alleen adressen op deze domeinen kunnen lid worden. Bestaande leden en openstaande uitnodigingen veranderen niet.",
+      "description": "Alleen adressen op deze domeinen kunnen lid worden. Bestaande leden behouden hun rol. Een openstaande uitnodiging voor een adres dat deze regel weigert, kan niet meer worden geaccepteerd.",
       "domains": "Toegestane domeinen",
       "domainsHint": "Bijvoorbeeld korur.com. Zonder domeinen kan elk adres lid worden.",
       "domainPlaceholder": "korur.com",

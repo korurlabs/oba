@@ -756,7 +756,7 @@
     },
     "emailPolicy": {
       "title": "Member e-mail domains",
-      "description": "Only addresses on these domains can join as members. Existing members and pending invitations are not changed.",
+      "description": "Only addresses on these domains can join as members. Existing members keep their role. A pending invitation to an address this rule refuses can no longer be accepted.",
       "domains": "Allowed domains",
       "domainsHint": "For example korur.com. Without domains, every address can join.",
       "domainPlaceholder": "korur.com",

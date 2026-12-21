@@ -27,9 +27,9 @@ const EMPTY_POLICY: EmailPolicyFormValues = {
 };
 
 /**
- * The organization's allowed e-mail domains and guest policy. Rendered only
- * for an OWNER or ADMIN, the roles the API lets read and write the rule. Save
- * sends the whole rule; existing members and invitations stay as they are.
+ * The organization's allowed e-mail domains and guest policy, shown only to an OWNER or ADMIN, the
+ * roles the API lets read and write the rule. Save sends the whole rule. Existing members keep
+ * their role; a pending invitation the rule refuses stays pending but can no longer be accepted.
  */
 export function OrganizationEmailPolicyCard({ organizationId }: { organizationId: string }) {
   const t = useTranslations("organization");

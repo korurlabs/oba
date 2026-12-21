@@ -756,7 +756,7 @@
     },
     "emailPolicy": {
       "title": "Üye e-posta alan adları",
-      "description": "Yalnızca bu alan adlarındaki adresler üye olabilir. Mevcut üyeler ve bekleyen davetler değişmez.",
+      "description": "Yalnızca bu alan adlarındaki adresler üye olabilir. Mevcut üyeler rollerini korur. Bu kuralın reddettiği bir adrese gönderilen bekleyen davet artık kabul edilemez.",
       "domains": "İzin verilen alan adları",
       "domainsHint": "Örneğin korur.com. Alan adı yoksa her adres katılabilir.",
       "domainPlaceholder": "korur.com",
