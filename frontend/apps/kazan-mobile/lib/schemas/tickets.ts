@@ -164,7 +164,7 @@ export const ticketDetailSchema = z.object({
   labels: z.array(ticketOptionSchema).nullable().optional(),
   sprint: ticketSprintSchema.nullable().optional(),
   backlog: z.object({ id: z.string() }).nullable().optional(),
-  percentage: z.number().nullable().optional(),
+  percentage: z.number(),
   weight: z.number().nullable().optional(),
   playbookId: z.string().nullable().optional(),
   reviewers: z.array(ticketPersonSchema).nullable().optional(),

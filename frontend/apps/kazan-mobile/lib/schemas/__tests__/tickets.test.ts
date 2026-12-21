@@ -49,6 +49,7 @@ describe("subTicketSchema", () => {
         { ...SUB_TICKET, id: "t-3", key: "KZN-3", sprint: null },
       ],
       sprint: { id: "s-1", name: "Sprint 14" },
+      percentage: 0,
       version: 0,
     });
     expect(detail.subTickets?.map((sub) => sub.sprint?.name ?? null)).toEqual(["Sprint 15", null]);

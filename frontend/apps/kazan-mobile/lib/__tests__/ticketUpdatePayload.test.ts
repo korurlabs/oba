@@ -139,6 +139,7 @@ describe("toTicketUpdateRequest", () => {
       missionRank: "S",
       dueDate: null,
       board: { id: "b-1", name: "Kazan", slug: "kazan" },
+      percentage: 0,
       version: 0,
     };
     expect(toTicketUpdateRequest(sparse, {})).toEqual({
@@ -153,7 +154,7 @@ describe("toTicketUpdateRequest", () => {
       vulnerabilityId: null,
       playbookId: null,
       parentTicketId: null,
-      percentage: null,
+      percentage: 0,
       weight: null,
       missionRank: "S",
       rca: null,

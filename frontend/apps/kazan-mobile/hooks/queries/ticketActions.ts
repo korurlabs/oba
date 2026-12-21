@@ -46,6 +46,17 @@ export interface TicketUpdate {
  */
 export type SubTicketMoveMode = "NONE" | "UNFINISHED" | "SELECTED";
 
+/**
+ * The mutation scope that makes writes run one after another. A full update
+ * carries the version it read, so a second write sent before the first one
+ * answers would carry a version the first already raised and be refused as
+ * outdated; in one scope, each write waits and reads the version the
+ * previous one stored.
+ */
+export function ticketWriteScope(scopeKey: string): { id: string } {
+  return { id: `ticket-write:${scopeKey}` };
+}
+
 function requireRef(ref: TicketRef | undefined): TicketRef {
   if (!ref) throw new Error("The ticket is not resolved yet");
   return ref;
@@ -105,11 +116,13 @@ export function useUpdateTicket(ref: TicketRef | undefined) {
   const orgId: string | null = useActiveOrganizationId();
   const detailKey = ticketKeys.detail(orgId ?? "", ref?.boardId ?? "", ref?.ticketId ?? "");
   return useMutation<TicketDetail, Error, TicketUpdate, { previous?: TicketDetail }>({
+    scope: ticketWriteScope(`${ref?.boardId ?? ""}:${ref?.ticketId ?? ""}`),
     mutationFn: async ({ body }) => {
       const target: TicketRef = requireRef(ref);
       if (isStatusOnlyChange(body)) return putTicketStatus(target, body.status);
       // The cached detail already shows the change (onMutate runs first); the
       // optimistic copy keeps the version read, and `body` lays the change over it.
+      // An earlier write of this ticket has stored its answer, and so its version, by now.
       const detail: TicketDetail | undefined = queryClient.getQueryData<TicketDetail>(detailKey);
       if (!detail) throw new Error("The ticket is not loaded yet");
       return putTicketUpdate(target, detail, body);

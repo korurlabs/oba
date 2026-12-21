@@ -37,8 +37,8 @@ export interface TicketUpdateRequest {
   /** Only an INCIDENT ticket takes a playbook. */
   playbookId: string | null;
   parentTicketId: string | null;
-  /** Null resets it to 0. */
-  percentage: number | null;
+  /** Required, a whole number from 0 to 100; the API refuses a missing value with 422. */
+  percentage: number;
   weight: number | null;
   missionRank: string | null;
   rca: string | null;
@@ -90,7 +90,7 @@ function requestOf(detail: TicketDetail): TicketUpdateRequest {
     vulnerabilityId: detail.vulnerability?.id ?? null,
     playbookId: detail.playbookId ?? null,
     parentTicketId: detail.parentTicketId ?? null,
-    percentage: detail.percentage ?? null,
+    percentage: detail.percentage,
     weight: detail.weight ?? null,
     missionRank: detail.missionRank,
     rca: detail.rca ?? null,

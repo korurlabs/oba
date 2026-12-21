@@ -16,7 +16,11 @@ import {
 import type { IncidentCloseValues } from "@/components/ticket/incidentCloseModel";
 import { toast } from "@/components/ui/toast";
 import type { TicketTarget } from "@/hooks/queries/bulkResult";
-import { putTicketChanges, type TicketUpdateBody } from "@/hooks/queries/ticketActions";
+import {
+  putTicketChanges,
+  ticketWriteScope,
+  type TicketUpdateBody,
+} from "@/hooks/queries/ticketActions";
 import { boardTicketKeys } from "@/hooks/queries/boards";
 import { invalidateTicketViews, ticketKeys } from "@/hooks/queries/tickets";
 import { translate } from "@/i18n";
@@ -212,6 +216,9 @@ export function useUpdateBoardTicket(viewBoardId: string) {
   const orgId: string | null = useActiveOrganizationId();
   const boardKey: QueryKey = boardTicketKeys.board(orgId ?? "", viewBoardId);
   return useMutation<void, Error, BoardTicketUpdate, { snapshot: Snapshot }>({
+    // The scope is fixed per hook, not per call, so the view's writes run one
+    // after another; each then reads the ticket after the previous one landed.
+    scope: ticketWriteScope(`board-view:${viewBoardId}`),
     mutationFn: async ({ target, body }) => {
       await putTicketChanges(target, body);
     },

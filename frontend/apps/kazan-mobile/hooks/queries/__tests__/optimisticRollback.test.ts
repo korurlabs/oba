@@ -106,7 +106,7 @@ const { apiErrorToastMessage } = await import("@/components/auth/apiErrorToastMo
 const { boardTicketKeys } = await import("@/hooks/queries/boards");
 const { chatKeys } = await import("@/hooks/queries/chatCache");
 const { useToggleChatReaction } = await import("@/hooks/queries/chatMutations");
-const { useTicketMove } = await import("@/hooks/queries/ticketMoves");
+const { useTicketMove, useUpdateBoardTicket } = await import("@/hooks/queries/ticketMoves");
 const { useUpdateTicket } = await import("@/hooks/queries/ticketActions");
 const { ticketKeys } = await import("@/hooks/queries/tickets");
 const { useWriteFailure } = await import("@/components/ticket/useWriteFailure");
@@ -148,9 +148,11 @@ let gate: Promise<void> | null = null;
 let announced: string[] = [];
 let toasts: (string | null)[] = [];
 let requests: { method: string; url: string; data: unknown }[] = [];
+/** The version the API holds: a read answers with it and every write raises it. */
+let storedVersion = 1;
 
 /** The detail a ticket read or write answers with, as `TicketDetailResponse` holds it. */
-function detailAnswer(ticketId: string, status: string): unknown {
+function detailAnswer(ticketId: string, status: string, version: number = 1): unknown {
   return {
     id: ticketId,
     createdAt: "2026-11-01T09:00:00Z",
@@ -163,7 +165,8 @@ function detailAnswer(ticketId: string, status: string): unknown {
     missionRank: "M",
     dueDate: null,
     board: { id: BOARD, name: "Board", slug: "board" },
-    version: 1,
+    percentage: 0,
+    version,
   };
 }
 
@@ -176,6 +179,7 @@ beforeEach(() => {
   announced = [];
   toasts = [];
   requests = [];
+  storedVersion = 1;
   api.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
     const respond = (status: number, data: unknown): AxiosResponse => ({
       config,
@@ -203,7 +207,11 @@ beforeEach(() => {
     const ticketRead: RegExpMatchArray | null = url.match(/\/tickets\/([^/]+)(\/status)?$/);
     if (ticketRead) {
       const status: string = config.method === "get" ? "IN_REVIEW" : "DONE";
-      return respond(200, { success: true, data: detailAnswer(ticketRead[1]!, status) });
+      if (config.method === "put") storedVersion += 1;
+      return respond(200, {
+        success: true,
+        data: detailAnswer(ticketRead[1]!, status, storedVersion),
+      });
     }
     return respond(200, { success: true, data: [] });
   };
@@ -413,5 +421,52 @@ describe("a ticket update refused as outdated", () => {
     ]);
     expect(shownErrors).toEqual([]);
     expect(client.getQueryState(detailKey)?.isInvalidated).toBe(true);
+  });
+});
+
+describe("two quick edits of one ticket", () => {
+  const REF = { boardId: BOARD, ticketId: "t1" };
+
+  /** The method, path and sent version of every request. */
+  function sent(): string[] {
+    return requests.map((request) => {
+      const version: unknown = (request.data as { version?: number } | undefined)?.version;
+      return `${request.method} ${request.url}${version === undefined ? "" : ` v${version}`}`;
+    });
+  }
+
+  it("sends the second update of the ticket screen with the version the first returned", async () => {
+    const client: QueryClient = newClient();
+    client.setQueryData(ticketKeys.detail(ORG_ID, BOARD, "t1"), detailAnswer("t1", "TODO"));
+    const update = renderHook(client, () => useUpdateTicket(REF));
+    await Promise.all([
+      update.mutateAsync({
+        body: { priority: "P1" },
+        optimistic: (current) => ({ ...current, priority: "P1" }),
+      }),
+      update.mutateAsync({
+        body: { title: "Renamed" },
+        optimistic: (current) => ({ ...current, title: "Renamed" }),
+      }),
+    ]);
+    expect(sent()).toEqual([
+      `put /kazan/boards/${BOARD}/tickets/t1 v1`,
+      `put /kazan/boards/${BOARD}/tickets/t1 v2`,
+    ]);
+  });
+
+  it("reads the ticket for the second board card edit only after the first one landed", async () => {
+    const client: QueryClient = newClient();
+    const update = renderHook(client, () => useUpdateBoardTicket(BOARD));
+    await Promise.all([
+      update.mutateAsync({ target: REF, body: { priority: "P1" }, optimistic: (row) => row }),
+      update.mutateAsync({ target: REF, body: { title: "Renamed" }, optimistic: (row) => row }),
+    ]);
+    expect(sent()).toEqual([
+      `get /kazan/boards/${BOARD}/tickets/t1`,
+      `put /kazan/boards/${BOARD}/tickets/t1 v1`,
+      `get /kazan/boards/${BOARD}/tickets/t1`,
+      `put /kazan/boards/${BOARD}/tickets/t1 v2`,
+    ]);
   });
 });
