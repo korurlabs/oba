@@ -142,6 +142,29 @@ public final class TicketConstant {
     public static final String FIELD_VULNERABILITY_ID = "vulnerabilityId";
 
     /**
+     * The ticket page inside Kazan; the ticket key follows it. The key must be encoded as a path segment,
+     * because a board prefix may hold any character and a space, "?" or "../" in it would break the link
+     * or lead to another page.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String TICKET_PATH_PREFIX = "/ticket/";
+
+    /**
+     * Stands between the key and the title in a ticket's label. Ticket keys normally hold no space, so one
+     * space keeps the two apart.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String TICKET_LABEL_SEPARATOR = " ";
+
+    /**
      * The longest key the key filter of the ticket list accepts; a stored key is at most 50 characters.
      */
     public static final int KEY_FILTER_MAX_LENGTH = 50;
