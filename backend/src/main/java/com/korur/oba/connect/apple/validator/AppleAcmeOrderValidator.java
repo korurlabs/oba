@@ -230,6 +230,70 @@ public class AppleAcmeOrderValidator {
         throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_ATTESTATION_REFUSED);
     }
 
+    /**
+     * Purpose:
+     * Ensures a finalize carries a certificate request at all.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param order the READY order
+     * @param csr   the PKCS#10 request, DER in base64url
+     * @throws BadRequestException API_APPLE_ACME_CSR_REFUSED when it is missing or blank
+     */
+    public void ensureCertificateRequestPresent(AppleAcmeOrder order, String csr) {
+        if (csr != null && !csr.isBlank()) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeOrderValidatorLogConstant.CSR_MISSING,
+                order.getId());
+        throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_CSR_REFUSED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures a certificate request is signed by the key it carries, so the Mac proved it holds that key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param order          the READY order
+     * @param signatureValid whether the request's signature verified with its own key
+     * @throws BadRequestException API_APPLE_ACME_CSR_REFUSED when it did not
+     */
+    public void ensureCertificateRequestSigned(AppleAcmeOrder order, boolean signatureValid) {
+        if (signatureValid) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeOrderValidatorLogConstant.CSR_SIGNATURE_INVALID,
+                order.getId());
+        throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_CSR_REFUSED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures a certificate request carries the key the attestation proved to live in the Mac's Secure
+     * Enclave, so a certificate can only ever name a hardware-bound key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param order     the READY order, holding the hash of the attested key
+     * @param keySha256 the SHA-256 of the request's DER SubjectPublicKeyInfo, in hex
+     * @throws BadRequestException API_APPLE_ACME_CSR_REFUSED when the keys differ
+     */
+    public void ensureCertificateRequestKeyAttested(AppleAcmeOrder order, String keySha256) {
+        if (keySha256.equals(order.getAttestedKeySha256())) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeOrderValidatorLogConstant.CSR_KEY_NOT_ATTESTED,
+                order.getId());
+        throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_CSR_REFUSED);
+    }
+
     private static boolean isClientIdentifier(AppleAcmeIdentifier identifier) {
         return identifier != null
                 && AppleAcmeConstant.IDENTIFIER_PERMANENT.equals(identifier.type())

@@ -86,6 +86,8 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
     API_APPLE_ACME_ATTESTATION_REFUSED("APL_API_012",
             "The device attestation does not verify for this order.", ExceptionCategory.API),
     API_APPLE_ACME_ORDER_EXPIRED("APL_API_013", "The ACME order has expired.", ExceptionCategory.API),
+    API_APPLE_ACME_CSR_REFUSED("APL_API_014",
+            "The certificate request is unreadable, unsigned or not for the attested key.", ExceptionCategory.API),
     API_APPLE_ACME_POST_AS_GET_PAYLOAD("APL_API_018",
             "A POST-as-GET request must have an empty payload.", ExceptionCategory.API),
     // Answered with 413: a Mac's message is refused above its limit before the signature is checked.
@@ -127,6 +129,8 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
             "The push certificate request could not be created.", ExceptionCategory.INT),
     INT_APPLE_ENROLLMENT_PROFILE_FAILED("APL_INT_005",
             "The enrollment profile could not be built or signed.", ExceptionCategory.INT),
+    INT_APPLE_ACME_ISSUANCE_FAILED("APL_INT_006",
+            "The Mac identity certificate could not be issued.", ExceptionCategory.INT),
     INT_APPLE_ACME_ACCOUNT_KEY_UNREADABLE("APL_INT_007",
             "A verified ACME account key could not be read.", ExceptionCategory.INT);
 
