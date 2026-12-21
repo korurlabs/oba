@@ -1234,6 +1234,7 @@
     "defaultClearError": "Failed to remove the default column layout"
   },
   "incidentsPage": {
+    "searchPlaceholder": "Search incidents…",
     "emptyTitle": "No incidents yet",
     "emptyDescription": "Create an incident when something breaks in production, and it appears here.",
     "create": "Create Incident"
@@ -1690,6 +1691,7 @@
     }
   },
   "drills": {
+    "searchPlaceholder": "Search drills…",
     "title": "Drills",
     "description": "The drill tickets of your boards: procedure tests, response exercises and chaos experiments, and the controls they prove.",
     "emptyTitle": "No drills yet",
@@ -2219,7 +2221,6 @@
       "title": "Controls",
       "description": "The controls your compliance score is built from, with their weight and current outcome.",
       "subtitle": "What we do about it.",
-      "back": "Back to Compliance Score",
       "empty": "No controls yet",
       "emptyFiltered": "No controls match these filters",
       "emptyDescription": "Add a control to start building your compliance score.",
@@ -2301,7 +2302,6 @@
     "soa": {
       "title": "Requirements",
       "description": "What ISO asks for and which apply: the Statement of Applicability (SoA) of ISO/IEC 27001:2022.",
-      "back": "Back to Compliance Score",
       "readOnly": "Only organization admins can change applicability.",
       "empty": "No requirements yet",
       "emptyDescription": "The requirements appear here once the framework is set up on the server.",
@@ -2386,7 +2386,6 @@
     "assets": {
       "title": "Assets",
       "subtitle": "What we protect.",
-      "back": "Back to Compliance Score",
       "empty": "No assets yet",
       "emptyDescription": "Add the information, software and services the organization protects.",
       "emptyFiltered": "No assets match these filters",
@@ -2630,7 +2629,6 @@
     "risks": {
       "title": "Risks",
       "subtitle": "What can go wrong with it.",
-      "back": "Back to Compliance Score",
       "empty": "No risks yet",
       "emptyDescription": "Add a risk as a scenario on one or more assets.",
       "emptyFiltered": "No risks match these filters",
@@ -2868,7 +2866,6 @@
       },
       "title": "Policies",
       "subtitle": "What we commit to.",
-      "back": "Back to Compliance Score",
       "empty": "No policies yet",
       "emptyDescription": "Add a policy with its owner and text.",
       "emptyFiltered": "No policies match these filters",
@@ -2932,7 +2929,6 @@
     "evidence": {
       "title": "Evidence",
       "subtitle": "Proof that it works.",
-      "back": "Back to Compliance Score",
       "empty": "No evidence yet",
       "emptyDescription": "Add a pull request, ticket, backup run or file that proves a control works.",
       "emptyFiltered": "No evidence matches these filters",

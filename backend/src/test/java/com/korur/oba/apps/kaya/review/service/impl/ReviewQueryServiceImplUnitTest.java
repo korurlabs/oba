@@ -38,7 +38,12 @@ import com.korur.oba.apps.kaya.review.dto.response.FileHistoryResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ReviewResponse;
 import com.korur.oba.apps.kaya.review.entity.Review;
 import com.korur.oba.apps.kaya.review.enums.ReviewDecision;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.review.helper.ReviewAccessHelper;
+import com.korur.oba.apps.kaya.review.validator.ReviewValidator;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.apps.kaya.review.mapper.ReviewMapper;
 import com.korur.oba.apps.kaya.review.repository.ReviewRepository;
 import com.korur.oba.apps.kaya.version.dto.embedded.FileHistoryEntry;
@@ -58,6 +63,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -91,7 +97,9 @@ class ReviewQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ReviewQueryServiceImpl(organizationAccessQueryService, versionQueryService, releaseQueryService,
-                reviewRepository, new ReviewAccessHelper(), reviewMapper, loggingService);
+                reviewRepository, new ReviewAccessHelper(), reviewMapper, loggingService, mock(KayaUserQueryService.class),
+                mock(OrganizationMemberQueryService.class), mock(PackQueryService.class), mock(AgentReviewValidator.class),
+                new ReviewValidator(loggingService));
         // The mapper describes each review with its reviewer's name, in the order given.
         when(reviewMapper.toResponses(eq(ORGANIZATION), anyList()))
                 .thenAnswer(invocation -> reviewResponsesOf(invocation.getArgument(1)));

@@ -62,6 +62,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
@@ -150,6 +151,9 @@ class DocumentServiceImplUnitTest {
     private OrganizationAccessService organizationAccessService;
 
     @Mock
+    private AppAccessQueryService appAccessQueryService;
+
+    @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
 
     @Mock
@@ -194,7 +198,8 @@ class DocumentServiceImplUnitTest {
         service = new DocumentServiceImpl(documentRepository, new DocumentValidator(documentRepository, organizationMemberQueryService, loggingService),
                 new DocumentTemplateValidator(documentTemplateRepository, loggingService), documentMapperHelper, documentFileStorage, documentTemplateQueryService, legalEntityQueryService,
                 resourceAccessQueryService, mailQueryService, attachmentService, loggingService, documentFolderQueryService,
-                new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService),
+                new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, appAccessQueryService,
+                        loggingService),
                 new TransactionTemplate(transactionManager),
                 new DocumentEditorConfigHelper(euroOfficeProperties, euroOfficeJwtHelper, loggingService),
                 euroOfficeClient);
