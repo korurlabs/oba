@@ -7,7 +7,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -16,6 +18,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -23,18 +28,23 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
+import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubLabelPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
@@ -45,7 +55,9 @@ import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
@@ -63,6 +75,8 @@ class AgentReviewValidatorUnitTest {
     private static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
     private static final String OLDER_HEAD_SHA = "89abcdef0123456789abcdef0123456789abcdef";
     private static final String AUTHOR_LOGIN = "octo-dev";
+    private static final String SIZE_CHECK_NAME = "pr-size-limit";
+    private static final long GITHUB_ACTIONS_APP_ID = 15368L;
     private static final Instant NOW = Instant.parse("2026-12-10T12:00:00Z");
 
     @Mock
@@ -133,6 +147,37 @@ class AgentReviewValidatorUnitTest {
         return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, AUTHOR_LOGIN, "MEMBER",
                 Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42", "feat/x", "main",
                 HEAD_SHA, REPOSITORY, null, "main", null, additions, deletions, labels);
+    }
+
+    /** The runs of the size check on the approved head, one per conclusion, null for a run queued or running. */
+    private static GithubCheckRunListPayload sizeCheckRunsConcluding(List<String> conclusions, boolean complete) {
+        List<GithubCheckRunPayload> checkRuns = new ArrayList<>();
+        // One run for every conclusion, in the order given.
+        for (String conclusion : conclusions) {
+            checkRuns.add(new GithubCheckRunPayload(conclusion));
+        }
+        return new GithubCheckRunListPayload(checkRuns, complete);
+    }
+
+    /** Runs of the size check on one head that all judged it and passed, cancelled runs left aside. */
+    static List<Arguments> sizeCheckRunsThatPassed() {
+        return List.of(
+                Arguments.of("one run concluded success", List.of("success")),
+                Arguments.of("two runs concluded success", List.of("success", "success")),
+                Arguments.of("a run cancelled by a newer one that concluded success",
+                        List.of("success", "cancelled")));
+    }
+
+    /** Runs of the size check on one head among which one is still queued or running or concluded otherwise. */
+    static List<Arguments> sizeCheckRunsThatHaveNotPassed() {
+        return List.of(
+                Arguments.of("one run still queued or running", Arrays.asList((String) null)),
+                Arguments.of("a newer run still queued or running after a success", Arrays.asList(null, "success")),
+                Arguments.of("one run concluded failure", List.of("failure")),
+                Arguments.of("a failure next to a success", List.of("failure", "success")),
+                Arguments.of("one run skipped", List.of("skipped")),
+                Arguments.of("one run neutral", List.of("neutral")),
+                Arguments.of("one run timed out", List.of("timed_out")));
     }
 
     /** The row Kaya keeps for an agent run's pull request, with the head it last read and no guard finding. */
@@ -683,6 +728,118 @@ class AgentReviewValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Reading what the size check says about an approved head")
+    class FindSizeCheckState {
+
+        /** The size check's runs that GitHub Actions posted on the head answer the given conclusions. */
+        private void sizeCheckRunsConclude(List<String> conclusions, boolean complete) {
+            when(githubReviewerClient.listCheckRuns(REPOSITORY, NUMBER, HEAD_SHA, SIZE_CHECK_NAME,
+                    GITHUB_ACTIONS_APP_ID)).thenReturn(sizeCheckRunsConcluding(conclusions, complete));
+        }
+
+        /**
+         * Runs that all judged the head and passed, cancelled runs left aside, say the size check passed; only runs
+         * GitHub Actions posted are asked for.
+         */
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidatorUnitTest"
+                + "#sizeCheckRunsThatPassed")
+        @DisplayName("Size check runs of GitHub Actions that all passed say the size check passed")
+        void sizeCheckRunsAllPassed_answersPassed(String situation, List<String> conclusions) {
+            // Arrange: the size check runs GitHub Actions posted on the approved head concluded as given.
+            sizeCheckRunsConclude(conclusions, true);
+
+            // Act: the size check of the approved head is read.
+            AgentPullRequestSizeCheckState sizeCheck = validator.findSizeCheckState(REPOSITORY, NUMBER, HEAD_SHA);
+
+            // Assert: the size check passed.
+            assertThat(sizeCheck).isEqualTo(AgentPullRequestSizeCheckState.PASSED);
+        }
+
+        /** A run still at work or one that did not succeed shows nothing about the size, so it has not passed. */
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidatorUnitTest"
+                + "#sizeCheckRunsThatHaveNotPassed")
+        @DisplayName("A size check run still queued or running, or concluded other than success, has not passed")
+        void sizeCheckRunNotSucceeded_answersNotPassed(String situation, List<String> conclusions) {
+            // Arrange: the size check runs on the approved head concluded as given.
+            sizeCheckRunsConclude(conclusions, true);
+
+            // Act: the size check of the approved head is read.
+            AgentPullRequestSizeCheckState sizeCheck = validator.findSizeCheckState(REPOSITORY, NUMBER, HEAD_SHA);
+
+            // Assert: the size check has not passed.
+            assertThat(sizeCheck).isEqualTo(AgentPullRequestSizeCheckState.NOT_PASSED);
+        }
+
+        /** Runs that were all cancelled stopped before any judged the head. */
+        @Test
+        @DisplayName("A head whose size check runs were all cancelled has a size check that has not passed")
+        void sizeCheckRunsAllCancelled_answersNotPassed() {
+            // Arrange: both size check runs on the approved head were cancelled.
+            sizeCheckRunsConclude(List.of("cancelled", "cancelled"), true);
+
+            // Act: the size check of the approved head is read.
+            AgentPullRequestSizeCheckState sizeCheck = validator.findSizeCheckState(REPOSITORY, NUMBER, HEAD_SHA);
+
+            // Assert: the size check has not passed.
+            assertThat(sizeCheck).isEqualTo(AgentPullRequestSizeCheckState.NOT_PASSED);
+        }
+
+        /** A list GitHub cut off may hide a run that did not pass. */
+        @Test
+        @DisplayName("A head with more size check runs than one read holds has a size check that has not passed")
+        void sizeCheckRunsCutOff_answersNotPassed() {
+            // Arrange: the runs read all passed, but GitHub holds more than one read returned.
+            sizeCheckRunsConclude(List.of("success"), false);
+
+            // Act: the size check of the approved head is read.
+            AgentPullRequestSizeCheckState sizeCheck = validator.findSizeCheckState(REPOSITORY, NUMBER, HEAD_SHA);
+
+            // Assert: the size check has not passed.
+            assertThat(sizeCheck).isEqualTo(AgentPullRequestSizeCheckState.NOT_PASSED);
+        }
+
+        /**
+         * A head without any run of the size check belongs to a repository without it, where GitHub's count decides.
+         */
+        @Test
+        @DisplayName("A head without any size check run has no size check")
+        void noSizeCheckRun_answersAbsent() {
+            // Arrange: the approved head carries no run of the size check.
+            sizeCheckRunsConclude(List.of(), true);
+
+            // Act: the size check of the approved head is read.
+            AgentPullRequestSizeCheckState sizeCheck = validator.findSizeCheckState(REPOSITORY, NUMBER, HEAD_SHA);
+
+            // Assert: there is no size check.
+            assertThat(sizeCheck).isEqualTo(AgentPullRequestSizeCheckState.ABSENT);
+        }
+
+        /**
+         * A size check Kaya could not read is no proof of a missing check, so an outage never lets a larger pull
+         * request merge without a person; the failure is logged at error.
+         */
+        @Test
+        @DisplayName("A size check that cannot be read counts as not passed and is logged at error")
+        void sizeCheckReadFails_answersNotPassedAndLogsTheFailure() {
+            // Arrange: the size check cannot be read.
+            BadGatewayException failure = new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+            when(githubReviewerClient.listCheckRuns(REPOSITORY, NUMBER, HEAD_SHA, SIZE_CHECK_NAME,
+                    GITHUB_ACTIONS_APP_ID)).thenThrow(failure);
+
+            // Act: the size check of the approved head is read.
+            AgentPullRequestSizeCheckState sizeCheck = validator.findSizeCheckState(REPOSITORY, NUMBER, HEAD_SHA);
+
+            // Assert: the size check has not passed, and the failed read was logged at error.
+            assertThat(sizeCheck).isEqualTo(AgentPullRequestSizeCheckState.NOT_PASSED);
+            verify(loggingService).error(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentReviewExceptionLogConstant.SIZE_CHECK_READ_FAILED), eq(failure), eq(REPOSITORY),
+                    eq(NUMBER), eq(HEAD_SHA), eq(SIZE_CHECK_NAME));
+        }
+    }
+
+    @Nested
     @DisplayName("Telling whether an approved agent pull request may go to auto-merge")
     class IsClearedForAutoMerge {
 
@@ -941,6 +1098,33 @@ class AgentReviewValidatorUnitTest {
             // Act and Assert: 811 added lines in GitHub's count are cleared by the size check.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA, REPOSITORY,
                     openingAgentId, AgentPullRequestSizeCheckState.PASSED)).isTrue();
+        }
+
+        /** A passed size check clears the size while GitHub's total stays within the ceiling. */
+        @Test
+        @DisplayName("A passed size check clears a pull request with 1400 lines in GitHub's count")
+        void sizeCheckPassedWithinTheCeiling_isCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: 1400 added lines in GitHub's count, with the size check passed, are cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestIntoMainChanging(1400, 0),
+                    HEAD_SHA, REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.PASSED)).isTrue();
+        }
+
+        /**
+         * The size check's excluded paths match by folder name, so code in a folder named like fixtures counts
+         * nothing there; GitHub's total above the ceiling keeps the change with a person.
+         */
+        @Test
+        @DisplayName("A passed size check does not clear a pull request with 1600 lines in GitHub's count")
+        void sizeCheckPassedAboveTheCeiling_isNotCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+
+            // Act and Assert: 1600 lines in GitHub's count are not cleared, though the size check passed.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestIntoMainChanging(1200, 400),
+                    HEAD_SHA, REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.PASSED)).isFalse();
         }
 
         /** In a repository without its own size check, a pull request GitHub counts as small still merges alone. */

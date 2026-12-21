@@ -21,6 +21,9 @@ import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
+import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubLabelPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
@@ -403,6 +406,38 @@ public class AgentReviewValidator {
     }
 
     /**
+     * Reads the runs of the repository's own size check, {@link AgentReviewConstant#AUTO_MERGE_SIZE_CHECK_NAME}, that
+     * GitHub Actions posted on the approved head, and tells what they say about the pull request's size.
+     *
+     * Only a run of GitHub Actions comes from the repository's own workflow; any other app with checks access could
+     * post a run of the same name. A failed read cannot show that the check passed, so it counts as not passed: an
+     * outage never lets a larger pull request merge without a person. The failed read is logged at error.
+     *
+     * @param repository      the repository as the review list spells it
+     * @param number          the pull request number
+     * @param approvedHeadSha the head commit the approval was given on
+     * @return {@link AgentPullRequestSizeCheckState#PASSED}, {@link AgentPullRequestSizeCheckState#NOT_PASSED} or
+     *         {@link AgentPullRequestSizeCheckState#ABSENT}, see {@link #selectSizeCheckState}
+     */
+    public AgentPullRequestSizeCheckState findSizeCheckState(String repository, int number, String approvedHeadSha) {
+        GithubCheckRunListPayload sizeCheckRuns;
+        try {
+            // Read the size check's runs on the approved head that GitHub Actions posted.
+            sizeCheckRuns = githubReviewerClient.listCheckRuns(repository, number, approvedHeadSha,
+                    AgentReviewConstant.AUTO_MERGE_SIZE_CHECK_NAME, GithubConstant.GITHUB_ACTIONS_APP_ID);
+        } catch (RuntimeException failure) {
+            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the review is already
+            // posted, and a size check that could not be read counts as not passed, so a person merges the pull
+            // request instead of the merge queue.
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.SIZE_CHECK_READ_FAILED,
+                    failure, repository, number, approvedHeadSha, AgentReviewConstant.AUTO_MERGE_SIZE_CHECK_NAME);
+            return AgentPullRequestSizeCheckState.NOT_PASSED;
+        }
+        // Tell what the runs say about the pull request's size.
+        return selectSizeCheckState(sizeCheckRuns);
+    }
+
+    /**
      * Tells whether an approved pull request an agent run opened may be handed to GitHub's auto-merge, so the merge
      * queue merges it without a person.
      *
@@ -413,9 +448,10 @@ public class AgentReviewValidator {
      * also merges without a person only while it is as small as the team keeps a pull request reviewable. The
      * repository's own size check, {@link AgentReviewConstant#AUTO_MERGE_SIZE_CHECK_NAME}, decides that when it ran on
      * the approved head, because it counts what the team counts: tests and generated files do not make a change
-     * harder to review the way the code it ships does. A size check that passed there clears the size whatever
-     * GitHub's total; one still queued or running, one that did not pass, or one Kaya could not read leaves the pull
-     * request to a person. The check also passes a larger pull request that carries
+     * harder to review the way the code it ships does. A size check that passed there clears the size up to
+     * {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES_WITH_SIZE_CHECK} of GitHub's total, because its excluded
+     * paths match by folder name; one still queued or running, one that did not pass, or one Kaya could not read
+     * leaves the pull request to a person. The check also passes a larger pull request that carries
      * {@link AgentReviewConstant#AUTO_MERGE_SIZE_OVERRIDE_LABEL}, which is a person's call, so such a pass, like a head
      * without any run of that check, as in a repository without it, is held to GitHub's count of added plus deleted
      * lines, see {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES}; a larger one, or one whose size GitHub did
@@ -438,10 +474,11 @@ public class AgentReviewValidator {
      * @param sizeCheck             what the repository's own size check says about the approved head, as read from
      *                              GitHub before this is asked
      * @return true when Kaya knows the run that opened the pull request and it is not the reviewer agent's, Kaya read
-     *         the approved head, none of its guards flagged the pull request, it merges into the default branch, and
-     *         either the repository's size check passed on the approved head without the override label or,
-     *         without such a pass or any run of that check, GitHub counted at most
-     *         {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES} added plus deleted lines
+     *         the approved head, none of its guards flagged the pull request, it merges into the default branch, the
+     *         repository's size check has not failed or stayed unread on the approved head, and GitHub counted at
+     *         most {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES_WITH_SIZE_CHECK} added plus deleted lines
+     *         when that check passed without the override label, or at most
+     *         {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES} otherwise
      */
     public boolean isClearedForAutoMerge(AgentPullRequest agentPullRequest, GithubPullRequestPayload pullRequest,
                                          String approvedHeadSha, String repository, UUID openingRunAgentUserId,
@@ -492,45 +529,94 @@ public class AgentReviewValidator {
                     approvedHeadSha, AgentReviewConstant.AUTO_MERGE_SIZE_CHECK_NAME);
             return false;
         }
-        // A passed size check counts what the team counts and decides alone, unless the override label let it pass
-        // a larger pull request: then the pass says nothing about the size. Without a size check that decides, only a
-        // pull request GitHub counted as small enough to review merges without a person; a size GitHub did not give
-        // is unknown and counts as too large.
-        boolean sizeCheckDecides = sizeCheck == AgentPullRequestSizeCheckState.PASSED
-                && !isSizeCheckOverridable(pullRequest);
+        // A passed size check counts what the team counts and decides, unless the override label let it pass a
+        // larger pull request: then the pass says nothing about the size. Its excluded paths match by folder name, so
+        // GitHub's count still holds a higher ceiling. Without a size check that decides, only a pull request GitHub
+        // counted as small enough to review merges without a person. A size GitHub did not give is unknown and
+        // counts as too large.
+        int lineLimit = selectLineLimit(sizeCheck, pullRequest);
         Integer additions = pullRequest.additions();
         Integer deletions = pullRequest.deletions();
-        if (!sizeCheckDecides && (additions == null || deletions == null
-                || additions + deletions > AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES)) {
+        if (additions == null || deletions == null || additions + deletions > lineLimit) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.AUTO_MERGE_TOO_LARGE,
-                    repository, pullRequest.number(), additions, deletions,
-                    AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES);
+                    repository, pullRequest.number(), additions, deletions, lineLimit);
             return false;
         }
         return true;
     }
 
     /**
-     * Tells whether the size check's pass on a pull request may come from {@link
-     * AgentReviewConstant#AUTO_MERGE_SIZE_OVERRIDE_LABEL} rather than from its size. The check passes a larger pull
-     * request when someone other than its author applied that label, and the reviewer agent's account is such
-     * someone, so a label would otherwise let an agent's large change merge without a person. Labels GitHub did not
-     * give are unknown and may hold the override.
+     * Tells what the size check's runs on the approved head say about the pull request's size.
      *
-     * @return true when the pull request carries the override label or GitHub did not give its labels
+     * Every pull request event starts a run of the size check, and a newer run cancels one still running, so a head
+     * can carry several runs. The check passed only when every run that judged the head concluded success and none
+     * is still queued or running; a cancelled run judged nothing and is left out. A head without any run of the
+     * check belongs to a repository without it. A list longer than one read, or a head whose runs were all cancelled,
+     * cannot show that the check passed, so each counts as not passed.
+     *
+     * @return {@link AgentPullRequestSizeCheckState#PASSED}, {@link AgentPullRequestSizeCheckState#NOT_PASSED} or
+     *         {@link AgentPullRequestSizeCheckState#ABSENT} by the rules above
      */
-    private boolean isSizeCheckOverridable(GithubPullRequestPayload pullRequest) {
+    private static AgentPullRequestSizeCheckState selectSizeCheckState(GithubCheckRunListPayload sizeCheckRuns) {
+        // A list cut off after one read may hide a run that did not pass.
+        if (!sizeCheckRuns.complete()) {
+            return AgentPullRequestSizeCheckState.NOT_PASSED;
+        }
+        // A head without any run of the size check belongs to a repository without that check.
+        if (sizeCheckRuns.checkRuns().isEmpty()) {
+            return AgentPullRequestSizeCheckState.ABSENT;
+        }
+        boolean anyRunJudgedTheHead = false;
+        // Look at every run of the size check on the head.
+        for (GithubCheckRunPayload checkRun : sizeCheckRuns.checkRuns()) {
+            // A cancelled run stopped before it judged the head, so it says nothing about the size.
+            if (GithubConstant.CHECK_RUN_CONCLUSION_CANCELLED.equals(checkRun.conclusion())) {
+                continue;
+            }
+            // A run still queued or running, or one that concluded anything but success, has not let the head pass.
+            if (!GithubConstant.CHECK_RUN_CONCLUSION_SUCCESS.equals(checkRun.conclusion())) {
+                return AgentPullRequestSizeCheckState.NOT_PASSED;
+            }
+            anyRunJudgedTheHead = true;
+        }
+        // Runs that were all cancelled never judged the head, so the check has not passed on it.
+        if (!anyRunJudgedTheHead) {
+            return AgentPullRequestSizeCheckState.NOT_PASSED;
+        }
+        return AgentPullRequestSizeCheckState.PASSED;
+    }
+
+    /**
+     * Selects the most added plus deleted lines, as GitHub counts them, the pull request may have to merge without a
+     * person.
+     *
+     * A passed size check decides the size, bounded by
+     * {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES_WITH_SIZE_CHECK}. The check also passes a larger pull
+     * request when someone other than its author applied {@link AgentReviewConstant#AUTO_MERGE_SIZE_OVERRIDE_LABEL},
+     * and the reviewer agent's account is such someone, so a label would otherwise let an agent's large change merge
+     * without a person: such a pass, and one whose labels GitHub did not give, is held to
+     * {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES} like a pull request without a passed size check.
+     *
+     * @return the line limit by the rules above
+     */
+    private static int selectLineLimit(AgentPullRequestSizeCheckState sizeCheck,
+                                       GithubPullRequestPayload pullRequest) {
+        // Without a passed size check, GitHub's count holds the team's limit.
+        if (sizeCheck != AgentPullRequestSizeCheckState.PASSED) {
+            return AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES;
+        }
         // Labels GitHub did not give may hold the override.
         if (pullRequest.labels() == null) {
-            return true;
+            return AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES;
         }
-        // Look for the override label among the pull request's labels.
+        // A pass the override label gave says nothing about the size.
         for (GithubLabelPayload label : pullRequest.labels()) {
             if (label != null && AgentReviewConstant.AUTO_MERGE_SIZE_OVERRIDE_LABEL.equals(label.name())) {
-                return true;
+                return AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES;
             }
         }
-        return false;
+        // The size check decides, under the higher ceiling on GitHub's count.
+        return AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES_WITH_SIZE_CHECK;
     }
 
     /**

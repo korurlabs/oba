@@ -236,6 +236,10 @@ public final class GithubConstant {
 
     public static final String CHECK_RUN_CONCLUSION_SUCCESS = "success";
 
+    // The GitHub Actions app, the one the repository's required checks name: only a run it posted comes from the
+    // repository's own workflow, as any other app with checks access could post a run of the same name.
+    public static final long GITHUB_ACTIONS_APP_ID = 15368L;
+
     // A run stopped before it gave a verdict, for a workflow job most often because a newer run of the same
     // workflow replaced it.
     public static final String CHECK_RUN_CONCLUSION_CANCELLED = "cancelled";

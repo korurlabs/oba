@@ -19,9 +19,6 @@ public final class AgentReviewServiceLogConstant {
                     + "number={}, headSha={}";
     public static final String SIZE_CHECK_READ =
             "Size check of an approved agent pull request read: repository={}, number={}, headSha={}, sizeCheck={}";
-    public static final String SIZE_CHECK_READ_FAILED =
-            "The size check of an approved agent pull request could not be read, so it counts as not passed: "
-                    + "repository={}, number={}, headSha={}, checkName={}";
     public static final String VERDICT_RECORD_FAILED =
             "The head of a posted agent review was not recorded; the sweep may ask for its review again: "
                     + "repository={}, number={}, headSha={}";

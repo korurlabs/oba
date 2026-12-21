@@ -53,4 +53,7 @@ public final class AgentReviewExceptionLogConstant {
             "Auto-merge not requested, the repository's size check has not passed on the approved head: it is "
                     + "queued or running, it concluded other than success, or it could not be read: repository={}, "
                     + "number={}, approvedHeadSha={}, checkName={}";
+    public static final String SIZE_CHECK_READ_FAILED =
+            "The size check of an approved agent pull request could not be read, so it counts as not passed: "
+                    + "repository={}, number={}, headSha={}, checkName={}";
 }

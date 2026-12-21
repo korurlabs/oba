@@ -220,36 +220,42 @@ public class GithubReviewerClient {
     }
 
     /**
-     * Reads the check runs of one name on a commit with the reviewer account's token, such as the runs of a workflow
-     * job that judges every pull request. GitHub lets a classic token read them on a public repository without an
-     * added scope; only a private repository needs the repo scope
+     * Reads the check runs of one name that one GitHub App posted on a commit, with the reviewer account's token,
+     * such as the runs of a workflow job that judges every pull request. GitHub lets a classic token read them on a
+     * public repository without an added scope; only a private repository needs the repo scope
      * (https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference).
      *
      * GitHub answers with its default filter, the latest runs, and GitHub Actions gives every workflow run a check
      * suite of its own, so a commit that several workflow runs judged carries one run of the job for each of them,
-     * a cancelled one included. One page of {@link GithubConstant#ACTIVITY_PER_PAGE} runs is read; a commit with
-     * more runs of that name is answered as incomplete, because the runs left out may not have passed.
+     * a cancelled one included. GitHub is asked for the app's runs only, and a run another app posted is left out
+     * all the same, because any app with checks access can post a run of the same name. One page of
+     * {@link GithubConstant#ACTIVITY_PER_PAGE} runs is read; a commit with more runs of that name is answered as
+     * incomplete, because the runs left out may not have passed.
      *
      * @param fullName  the repository's "owner/name"
      * @param number    the pull request number, for the log
      * @param headSha   the commit
      * @param checkName the check run's name, for a workflow job the job's name
-     * @return the check runs with what each concluded, without any when the commit has none of that name
+     * @param appId     the ID of the GitHub App whose runs count, for a workflow job
+     *                  {@link GithubConstant#GITHUB_ACTIONS_APP_ID}
+     * @return the check runs of that app with what each concluded, without any when the commit has none of that
+     *         name
      * @throws InternalServerErrorException {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
      *                                      token is blank, {@link ExceptionInternalError#UNEXPECTED} when the
      *                                      repository name is not "owner/name"; both before anything is sent
      * @throws ApplicationException         a GHB error when GitHub refused the call, answered with an error, or
      *                                      gave no answer
      */
-    public GithubCheckRunListPayload listCheckRuns(String fullName, int number, String headSha, String checkName) {
+    public GithubCheckRunListPayload listCheckRuns(String fullName, int number, String headSha, String checkName,
+                                                   long appId) {
         // Without the token nothing can be read, so nothing is sent.
         githubReviewerValidator.ensureTokenSet(fullName, number);
         // The commit's address needs both the owner and the name.
         githubReviewerValidator.ensureOwnerAndName(fullName);
         // The owner and the name are two path variables, because one variable would encode the "/" between them.
         String[] repositoryName = fullName.split(GithubConstant.FULL_NAME_SEPARATOR, 2);
-        // Read the commit's runs of that name and keep what each concluded.
-        return getCheckRuns(fullName, repositoryName, number, headSha, checkName);
+        // Read the commit's runs of that name by that app and keep what each concluded.
+        return getCheckRuns(fullName, repositoryName, number, headSha, checkName, appId);
     }
 
     /**
@@ -330,16 +336,17 @@ public class GithubReviewerClient {
     }
 
     /**
-     * Reads one page of the commit's check runs of that name with the reviewer account's token and answers what each
-     * concluded, marked incomplete when GitHub counts more runs than the page holds. A non-2xx answer is translated
-     * as GitHub's other answers are, and a call without an answer is unreachable.
+     * Reads one page of the commit's check runs of that name by that app with the reviewer account's token and
+     * answers what each concluded, marked incomplete when GitHub counts more runs than the page holds. A non-2xx
+     * answer is translated as GitHub's other answers are, and a call without an answer is unreachable.
      */
     private GithubCheckRunListPayload getCheckRuns(String fullName, String[] repositoryName, int number,
-                                                   String headSha, String checkName) {
+                                                   String headSha, String checkName, long appId) {
         try {
             GithubApiCheckRunList list = restClient.get()
                     .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_COMMIT_CHECK_RUNS)
                             .queryParam(GithubConstant.PARAM_CHECK_NAME, checkName)
+                            .queryParam(GithubConstant.PARAM_APP_ID, appId)
                             .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
                             .build(repositoryName[0], repositoryName[1], headSha))
                     .headers((HttpHeaders headers) -> headers.setBearerAuth(properties.getToken().trim()))
@@ -350,11 +357,16 @@ public class GithubReviewerClient {
                 return new GithubCheckRunListPayload(List.of(), true);
             }
             List<GithubCheckRunPayload> checkRuns = new ArrayList<>();
-            // Keep what every run on the page concluded, in GitHub's order.
+            // Keep what every run of that app on the page concluded, in GitHub's order.
             for (GithubApiCheckRun checkRun : list.checkRuns()) {
+                // A run another app posted, or one that names no app, is not the app's verdict.
+                if (checkRun.app() == null || checkRun.app().id() == null || checkRun.app().id() != appId) {
+                    continue;
+                }
                 checkRuns.add(new GithubCheckRunPayload(checkRun.conclusion()));
             }
-            return new GithubCheckRunListPayload(checkRuns, list.totalCount() <= checkRuns.size());
+            // GitHub counts the runs its own filter kept, so the page as GitHub sent it tells whether runs are missing.
+            return new GithubCheckRunListPayload(checkRuns, list.totalCount() <= list.checkRuns().size());
         } catch (RestClientResponseException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, fullName, number,
                     exception.getStatusCode().value());

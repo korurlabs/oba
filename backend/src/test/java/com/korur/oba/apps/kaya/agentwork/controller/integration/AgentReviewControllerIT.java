@@ -60,6 +60,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
     private static final String REVIEW_URL = "https://github.com/korurlabs/approval-it/pull/1#pullrequestreview-80";
     private static final String NODE_ID = "PR_kwDOAgentReview";
     private static final String SIZE_CHECK_NAME = "pr-size-limit";
+    private static final long GITHUB_ACTIONS_APP_ID = 15368L;
 
     @Autowired
     private GithubClient githubClient;
@@ -282,7 +283,8 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         doReturn(List.of()).when(githubClient).listWorkflowRuns(APPROVAL_REPOSITORY, HEAD_SHA);
         // The repository has no size check of its own, so GitHub's count of 50 lines decides.
         doReturn(new GithubCheckRunListPayload(List.of(), true)).when(githubReviewerClient)
-                .listCheckRuns(APPROVAL_REPOSITORY, number, HEAD_SHA, SIZE_CHECK_NAME);
+                .listCheckRuns(APPROVAL_REPOSITORY, number, HEAD_SHA, SIZE_CHECK_NAME,
+                        GITHUB_ACTIONS_APP_ID);
         doNothing().when(githubReviewerClient).enableAutoMerge(any(), anyInt(), any(), any());
 
         // Act: the reviewer agent's session posts its approval of that head.
@@ -327,7 +329,8 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
                 .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
         doReturn(new GithubCheckRunListPayload(List.of(new GithubCheckRunPayload("success"),
                 new GithubCheckRunPayload("cancelled")), true))
-                .when(githubReviewerClient).listCheckRuns(APPROVAL_REPOSITORY, number, HEAD_SHA, SIZE_CHECK_NAME);
+                .when(githubReviewerClient).listCheckRuns(APPROVAL_REPOSITORY, number, HEAD_SHA, SIZE_CHECK_NAME,
+                        GITHUB_ACTIONS_APP_ID);
         doNothing().when(githubReviewerClient).enableAutoMerge(any(), anyInt(), any(), any());
 
         // Act: the reviewer agent's session posts its approval of that head.

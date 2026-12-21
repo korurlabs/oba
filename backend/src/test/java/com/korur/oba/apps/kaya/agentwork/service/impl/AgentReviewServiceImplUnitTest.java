@@ -9,9 +9,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -39,8 +36,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -66,8 +61,6 @@ import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
-import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
-import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -96,7 +89,6 @@ class AgentReviewServiceImplUnitTest {
     private static final String BODY = "backend/src/Foo.java:12 the null check is missing";
     private static final String REVIEW_URL = "https://github.com/korurlabs/oba/pull/42#pullrequestreview-80";
     private static final String NODE_ID = "PR_kwDOAbc42";
-    private static final String SIZE_CHECK_NAME = "pr-size-limit";
     private static final Instant NOW = Instant.parse("2026-12-10T12:00:00Z");
     private static final String AGENT_DESCRIPTION =
             "Adds the null check.\n\n<!-- kaya-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->";
@@ -171,18 +163,8 @@ class AgentReviewServiceImplUnitTest {
 
     /** The approved head carries no run of the size check, as in a repository without that check. */
     private void theRepositoryHasNoSizeCheck() {
-        when(githubReviewerClient.listCheckRuns(LISTED_REPOSITORY, NUMBER, HEAD_SHA, SIZE_CHECK_NAME))
-                .thenReturn(new GithubCheckRunListPayload(List.of(), true));
-    }
-
-    /** The runs of the size check on the approved head, one per conclusion, null for a run queued or running. */
-    private static GithubCheckRunListPayload sizeCheckRunsConcluding(List<String> conclusions, boolean complete) {
-        List<GithubCheckRunPayload> checkRuns = new ArrayList<>();
-        // One run for every conclusion, in the order given.
-        for (String conclusion : conclusions) {
-            checkRuns.add(new GithubCheckRunPayload(conclusion));
-        }
-        return new GithubCheckRunListPayload(checkRuns, complete);
+        when(agentReviewValidator.findSizeCheckState(LISTED_REPOSITORY, NUMBER, HEAD_SHA))
+                .thenReturn(AgentPullRequestSizeCheckState.ABSENT);
     }
 
     /** A run of another agent than the reviewer opened the pull request, whose row Kaya keeps. */
@@ -190,27 +172,6 @@ class AgentReviewServiceImplUnitTest {
         when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
                 .thenReturn(Optional.of(agentPullRequest));
         when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.of(openingRun));
-    }
-
-    /** Runs of the size check on one head that all judged it and passed, cancelled runs left aside. */
-    static List<Arguments> sizeCheckRunsThatPassed() {
-        return List.of(
-                Arguments.of("one run concluded success", List.of("success")),
-                Arguments.of("two runs concluded success", List.of("success", "success")),
-                Arguments.of("a run cancelled by a newer one that concluded success",
-                        List.of("success", "cancelled")));
-    }
-
-    /** Runs of the size check on one head among which one is still queued or running or concluded otherwise. */
-    static List<Arguments> sizeCheckRunsThatHaveNotPassed() {
-        return List.of(
-                Arguments.of("one run still queued or running", Arrays.asList((String) null)),
-                Arguments.of("a newer run still queued or running after a success", Arrays.asList(null, "success")),
-                Arguments.of("one run concluded failure", List.of("failure")),
-                Arguments.of("a failure next to a success", List.of("failure", "success")),
-                Arguments.of("one run skipped", List.of("skipped")),
-                Arguments.of("one run neutral", List.of("neutral")),
-                Arguments.of("one run timed out", List.of("timed_out")));
     }
 
     /**
@@ -505,137 +466,25 @@ class AgentReviewServiceImplUnitTest {
         }
 
         /**
-         * The repository's own size check counts what the team counts, so its runs on the approved head are read
-         * with the reviewer account and decide the size the clearance is judged on.
+         * The repository's own size check counts what the team counts, so what it says about the approved head is
+         * read before the clearance and decides the size the clearance is judged on.
          */
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("com.korur.oba.apps.kaya.agentwork.service.impl.AgentReviewServiceImplUnitTest"
-                + "#sizeCheckRunsThatPassed")
-        @DisplayName("An approval reads the size check on the approved head, and runs that all passed clear its size")
-        void sizeCheckRunsAllPassed_judgesTheClearanceWithThePassedSizeCheck(String situation,
-                                                                             List<String> conclusions) {
-            // Arrange: GitHub stores the approval of another agent's pull request, and the size check runs on the
-            // approved head concluded as given.
+        @Test
+        @DisplayName("An approval reads the size check on the approved head and judges the clearance with it")
+        void approvalOfAgentPullRequest_judgesTheClearanceWithTheSizeCheckOfTheApprovedHead() {
+            // Arrange: GitHub stores the approval of another agent's pull request, and the size check passed on the
+            // approved head.
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
             anAgentPullRequestOfAnotherAgentsRun();
-            when(githubReviewerClient.listCheckRuns(LISTED_REPOSITORY, NUMBER, HEAD_SHA, SIZE_CHECK_NAME))
-                    .thenReturn(sizeCheckRunsConcluding(conclusions, true));
+            when(agentReviewValidator.findSizeCheckState(LISTED_REPOSITORY, NUMBER, HEAD_SHA))
+                    .thenReturn(AgentPullRequestSizeCheckState.PASSED);
 
             // Act: the agent posts its approval.
             service.post(agent, request);
 
-            // Assert: the clearance was judged with a passed size check.
+            // Assert: the clearance was judged with the size check of the approved head.
             verify(agentReviewValidator).isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
                     LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.PASSED);
-        }
-
-        /** A run still at work or one that did not succeed shows nothing about the size, so it has not passed. */
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("com.korur.oba.apps.kaya.agentwork.service.impl.AgentReviewServiceImplUnitTest"
-                + "#sizeCheckRunsThatHaveNotPassed")
-        @DisplayName("A size check run still queued or running, or concluded other than success, has not passed")
-        void sizeCheckRunNotSucceeded_judgesTheClearanceWithASizeCheckNotPassed(String situation,
-                                                                                List<String> conclusions) {
-            // Arrange: GitHub stores the approval of another agent's pull request, and the size check runs on the
-            // approved head concluded as given.
-            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
-            anAgentPullRequestOfAnotherAgentsRun();
-            when(githubReviewerClient.listCheckRuns(LISTED_REPOSITORY, NUMBER, HEAD_SHA, SIZE_CHECK_NAME))
-                    .thenReturn(sizeCheckRunsConcluding(conclusions, true));
-
-            // Act: the agent posts its approval.
-            AgentReviewResponse response = service.post(agent, request);
-
-            // Assert: the clearance was judged with a size check that has not passed, and auto-merge was not asked
-            // for.
-            verify(agentReviewValidator).isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
-                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.NOT_PASSED);
-            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
-        }
-
-        /** Runs that were all cancelled stopped before any judged the head. */
-        @Test
-        @DisplayName("A head whose size check runs were all cancelled has a size check that has not passed")
-        void sizeCheckRunsAllCancelled_judgesTheClearanceWithASizeCheckNotPassed() {
-            // Arrange: GitHub stores the approval of another agent's pull request, and both size check runs on the
-            // approved head were cancelled.
-            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
-            anAgentPullRequestOfAnotherAgentsRun();
-            when(githubReviewerClient.listCheckRuns(LISTED_REPOSITORY, NUMBER, HEAD_SHA, SIZE_CHECK_NAME))
-                    .thenReturn(sizeCheckRunsConcluding(List.of("cancelled", "cancelled"), true));
-
-            // Act: the agent posts its approval.
-            service.post(agent, request);
-
-            // Assert: the clearance was judged with a size check that has not passed.
-            verify(agentReviewValidator).isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
-                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.NOT_PASSED);
-        }
-
-        /** A list GitHub cut off may hide a run that did not pass. */
-        @Test
-        @DisplayName("A head with more size check runs than one read holds has a size check that has not passed")
-        void sizeCheckRunsCutOff_judgesTheClearanceWithASizeCheckNotPassed() {
-            // Arrange: GitHub stores the approval of another agent's pull request; the runs read all passed, but
-            // GitHub holds more than one read returned.
-            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
-            anAgentPullRequestOfAnotherAgentsRun();
-            when(githubReviewerClient.listCheckRuns(LISTED_REPOSITORY, NUMBER, HEAD_SHA, SIZE_CHECK_NAME))
-                    .thenReturn(sizeCheckRunsConcluding(List.of("success"), false));
-
-            // Act: the agent posts its approval.
-            service.post(agent, request);
-
-            // Assert: the clearance was judged with a size check that has not passed.
-            verify(agentReviewValidator).isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
-                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.NOT_PASSED);
-        }
-
-        /** A head without any run of the size check belongs to a repository without it, where GitHub's count decides. */
-        @Test
-        @DisplayName("A head without any size check run has no size check")
-        void noSizeCheckRun_judgesTheClearanceWithoutASizeCheck() {
-            // Arrange: GitHub stores the approval of another agent's pull request, and the approved head carries no
-            // run of the size check.
-            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
-            anAgentPullRequestOfAnotherAgentsRun();
-            theRepositoryHasNoSizeCheck();
-
-            // Act: the agent posts its approval.
-            service.post(agent, request);
-
-            // Assert: the clearance was judged without a size check.
-            verify(agentReviewValidator).isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
-                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT);
-        }
-
-        /**
-         * A size check Kaya could not read is no proof of a missing check, so an outage never lets a larger pull
-         * request merge without a person; the failure is logged at error and the review stays posted.
-         */
-        @Test
-        @DisplayName("A size check that cannot be read counts as not passed, is logged at error, and the review is "
-                + "still answered")
-        void sizeCheckReadFails_judgesTheClearanceWithASizeCheckNotPassed() {
-            // Arrange: GitHub stores the approval of another agent's pull request, but the size check cannot be read.
-            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
-            anAgentPullRequestOfAnotherAgentsRun();
-            BadGatewayException failure = new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
-            when(githubReviewerClient.listCheckRuns(LISTED_REPOSITORY, NUMBER, HEAD_SHA, SIZE_CHECK_NAME))
-                    .thenThrow(failure);
-
-            // Act: the agent posts its approval.
-            AgentReviewResponse response = service.post(agent, request);
-
-            // Assert: the clearance was judged with a size check that has not passed, the failed read was logged at
-            // error, and the review is answered without auto-merge.
-            verify(agentReviewValidator).isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
-                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.NOT_PASSED);
-            verify(loggingService).error(any(), eq(LogLayer.SERVICE),
-                    eq(AgentReviewServiceLogConstant.SIZE_CHECK_READ_FAILED), eq(failure), eq(LISTED_REPOSITORY),
-                    eq(NUMBER), eq(HEAD_SHA), eq(SIZE_CHECK_NAME));
-            assertThat(response.reviewId()).isEqualTo(80L);
-            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
         }
 
         /**

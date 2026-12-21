@@ -21,6 +21,7 @@ import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -60,8 +61,9 @@ class GithubReviewerClientUnitTest {
     private static final String NODE_ID = "PR_kwDOAbc42";
     private static final String PULL_REQUEST_URL = "https://api.github.com/repos/korurlabs/sandbox/pulls/42";
     private static final String CHECK_NAME = "pr-size-limit";
+    private static final long GITHUB_ACTIONS_APP_ID = 15368L;
     private static final String CHECK_RUNS_URL = "https://api.github.com/repos/korurlabs/sandbox/commits/" + HEAD_SHA
-            + "/check-runs?check_name=pr-size-limit&per_page=100";
+            + "/check-runs?check_name=pr-size-limit&app_id=15368&per_page=100";
     private static final String DESCRIPTION =
             "Adds the null check.\n\n<!-- kaya-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->";
 
@@ -557,23 +559,30 @@ class GithubReviewerClientUnitTest {
     @DisplayName("Reading the check runs of one name on a commit")
     class ListCheckRuns {
 
-        /** The runs are read once with the reviewer account's token, and each run's conclusion comes back. */
+        /**
+         * The runs are read once with the reviewer account's token, for the name and the app, and each run's
+         * conclusion comes back.
+         */
         @Test
-        @DisplayName("The runs of the name on the commit are read once with the reviewer token, with their conclusions")
-        void validInput_readsTheRunsOfTheNameWithTheReviewerToken() {
-            // Arrange: GitHub answers with two runs of the check on the commit, one passed and one still running.
+        @DisplayName("The runs of the name and the app on the commit are read once with the reviewer token, with "
+                + "their conclusions")
+        void validInput_readsTheRunsOfTheNameAndTheAppWithTheReviewerToken() {
+            // Arrange: GitHub answers the read for the name and the app with two runs of the check on the commit, one
+            // passed and one still running.
             server.expect(once(), requestTo(CHECK_RUNS_URL))
                     .andExpect(method(HttpMethod.GET))
+                    .andExpect(queryParam("app_id", "15368"))
                     .andExpect(header("Authorization", "Bearer " + TOKEN))
                     .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
                             .body("{\"total_count\":2,\"check_runs\":["
                                     + "{\"id\":11,\"name\":\"pr-size-limit\",\"status\":\"completed\","
-                                    + "\"conclusion\":\"success\"},"
+                                    + "\"conclusion\":\"success\",\"app\":{\"id\":15368}},"
                                     + "{\"id\":12,\"name\":\"pr-size-limit\",\"status\":\"in_progress\","
-                                    + "\"conclusion\":null}]}"));
+                                    + "\"conclusion\":null,\"app\":{\"id\":15368}}]}"));
 
             // Act: the runs of the check are read.
-            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME);
+            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME,
+                    GITHUB_ACTIONS_APP_ID);
 
             // Assert: both runs came back with their conclusions in GitHub's order, as the whole list, after one read.
             assertThat(checkRuns.checkRuns()).extracting(GithubCheckRunPayload::conclusion)
@@ -592,7 +601,8 @@ class GithubReviewerClientUnitTest {
                             .body("{\"total_count\":0,\"check_runs\":[]}"));
 
             // Act: the runs of the check are read.
-            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME);
+            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME,
+                    GITHUB_ACTIONS_APP_ID);
 
             // Assert: no run came back, and nothing is missing.
             assertThat(checkRuns.checkRuns()).isEmpty();
@@ -608,14 +618,42 @@ class GithubReviewerClientUnitTest {
             server.expect(once(), requestTo(CHECK_RUNS_URL))
                     .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
                             .body("{\"total_count\":101,\"check_runs\":[{\"id\":11,\"name\":\"pr-size-limit\","
-                                    + "\"conclusion\":\"success\"}]}"));
+                                    + "\"conclusion\":\"success\",\"app\":{\"id\":15368}}]}"));
 
             // Act: the runs of the check are read.
-            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME);
+            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME,
+                    GITHUB_ACTIONS_APP_ID);
 
             // Assert: the run read came back, and the list is marked incomplete.
             assertThat(checkRuns.checkRuns()).extracting(GithubCheckRunPayload::conclusion).containsExactly("success");
             assertThat(checkRuns.complete()).isFalse();
+            server.verify();
+        }
+
+        /**
+         * Any app with checks access can post a run of the same name, so a run another app posted, or one that names
+         * no app, is left out even when GitHub returns it.
+         */
+        @Test
+        @DisplayName("A run of the name that another app posted, or that names no app, is left out")
+        void runOfAnotherApp_isLeftOut() {
+            // Arrange: GitHub returns a run of the app, a run of another app and a run that names no app.
+            server.expect(once(), requestTo(CHECK_RUNS_URL))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"total_count\":3,\"check_runs\":["
+                                    + "{\"id\":11,\"name\":\"pr-size-limit\",\"conclusion\":\"failure\","
+                                    + "\"app\":{\"id\":15368}},"
+                                    + "{\"id\":12,\"name\":\"pr-size-limit\",\"conclusion\":\"success\","
+                                    + "\"app\":{\"id\":99}},"
+                                    + "{\"id\":13,\"name\":\"pr-size-limit\",\"conclusion\":\"success\"}]}"));
+
+            // Act: the runs of the check are read.
+            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME,
+                    GITHUB_ACTIONS_APP_ID);
+
+            // Assert: only the app's run came back, and the list GitHub sent was whole.
+            assertThat(checkRuns.checkRuns()).extracting(GithubCheckRunPayload::conclusion).containsExactly("failure");
+            assertThat(checkRuns.complete()).isTrue();
             server.verify();
         }
 
@@ -628,7 +666,7 @@ class GithubReviewerClientUnitTest {
 
             // Act: the runs of the check are read.
             InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
-                    () -> client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME));
+                    () -> client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME, GITHUB_ACTIONS_APP_ID));
 
             // Assert: the refusal names the missing configuration, and no request went out.
             assertThat(exception.getErrorCode())
@@ -642,7 +680,7 @@ class GithubReviewerClientUnitTest {
         void nameWithoutOwner_throwsUnexpectedWithoutRequest() {
             // Act: the runs of the check are read for a name with no "/".
             InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
-                    () -> client.listCheckRuns("sandbox", NUMBER, HEAD_SHA, CHECK_NAME));
+                    () -> client.listCheckRuns("sandbox", NUMBER, HEAD_SHA, CHECK_NAME, GITHUB_ACTIONS_APP_ID));
 
             // Assert: the refusal is unexpected, and no request went out.
             assertThat(exception.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode());
@@ -658,7 +696,7 @@ class GithubReviewerClientUnitTest {
 
             // Act: the runs of the check are read.
             BadGatewayException exception = assertThrows(BadGatewayException.class,
-                    () -> client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME));
+                    () -> client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME, GITHUB_ACTIONS_APP_ID));
 
             // Assert: the refusal names GitHub as unreachable.
             assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
