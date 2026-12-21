@@ -1,6 +1,10 @@
 package com.korur.oba.connect.apple.service.impl;
 
+// 1. Framework-level
+import org.springframework.dao.DataIntegrityViolationException;
+
 // 2. Third-party
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -11,10 +15,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
+import java.sql.SQLException;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.constant.AppleAcmeConstant;
 import com.korur.oba.connect.apple.dto.AppleAcmeAccountRegistration;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
 import com.korur.oba.connect.apple.dto.request.AppleAcmeNewAccountRequest;
@@ -28,6 +34,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorE
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -120,7 +127,7 @@ class AppleAcmeAccountServiceImplUnitTest {
             when(appleAcmePayloadHelper.readPayload("{}", AppleAcmeNewAccountRequest.class)).thenReturn(request);
             when(appleAcmeAccountRepository.findByConnectionIdAndJwkThumbprint(eq(connectionId), anyString()))
                     .thenReturn(Optional.empty());
-            when(appleAcmeAccountRepository.save(any(AppleAcmeAccount.class))).thenAnswer(invocation -> {
+            when(appleAcmeAccountRepository.saveAndFlush(any(AppleAcmeAccount.class))).thenAnswer(invocation -> {
                 AppleAcmeAccount saved = invocation.getArgument(0);
                 saved.setId(accountId);
                 return saved;
@@ -132,7 +139,7 @@ class AppleAcmeAccountServiceImplUnitTest {
             // Assert
             assertThat(registration).isEqualTo(new AppleAcmeAccountRegistration(accountId, true));
             ArgumentCaptor<AppleAcmeAccount> captor = ArgumentCaptor.forClass(AppleAcmeAccount.class);
-            verify(appleAcmeAccountRepository).save(captor.capture());
+            verify(appleAcmeAccountRepository).saveAndFlush(captor.capture());
             assertThat(captor.getValue().getOrganizationId()).isEqualTo(organizationId);
             assertThat(captor.getValue().getConnectionId()).isEqualTo(connectionId);
             assertThat(captor.getValue().getPublicJwk()).isEqualTo(publicKey);
@@ -153,10 +160,10 @@ class AppleAcmeAccountServiceImplUnitTest {
 
             // Assert
             assertThat(registration).isEqualTo(new AppleAcmeAccountRegistration(accountId, false));
-            verify(appleAcmeAccountRepository, never()).save(any());
+            verify(appleAcmeAccountRepository, never()).saveAndFlush(any());
             verify(appleAcmeRequestValidator).ensureAccountMayBeCreated(connectionId, request, Optional.of(existing));
         }
-    
+
         @Test
         @DisplayName("An account key that does not read is a server fault with an internal code, and nothing is stored")
         void unreadableKey_failsInternally() {
@@ -171,7 +178,46 @@ class AppleAcmeAccountServiceImplUnitTest {
             // Assert
             assertThat(failure.getErrorCode())
                     .isEqualTo(ExceptionDomainAppleError.INT_APPLE_ACME_ACCOUNT_KEY_UNREADABLE.getCode());
-            verify(appleAcmeAccountRepository, never()).save(any());
+            verify(appleAcmeAccountRepository, never()).saveAndFlush(any());
         }
-}
+
+        @Test
+        @DisplayName("A concurrent request that stored the same key first answers its account with 200")
+        void raceOnSameKey_answersWinner() {
+            // Arrange
+            AppleAcmeAccount winner = AppleAcmeAccount.builder().id(accountId).build();
+            when(appleAcmePayloadHelper.readPayload("{}", AppleAcmeNewAccountRequest.class)).thenReturn(request);
+            when(appleAcmeAccountRepository.findByConnectionIdAndJwkThumbprint(eq(connectionId), anyString()))
+                    .thenReturn(Optional.empty())
+                    .thenReturn(Optional.of(winner));
+            when(appleAcmeAccountRepository.saveAndFlush(any(AppleAcmeAccount.class)))
+                    .thenThrow(violationOf(AppleAcmeConstant.ACCOUNT_KEY_UNIQUE_CONSTRAINT));
+
+            // Act
+            AppleAcmeAccountRegistration registration = service.registerAccount(principal);
+
+            // Assert
+            assertThat(registration).isEqualTo(new AppleAcmeAccountRegistration(accountId, false));
+        }
+
+        @Test
+        @DisplayName("Any other integrity failure is not taken for a lost race")
+        void otherViolation_propagates() {
+            // Arrange
+            when(appleAcmePayloadHelper.readPayload("{}", AppleAcmeNewAccountRequest.class)).thenReturn(request);
+            when(appleAcmeAccountRepository.findByConnectionIdAndJwkThumbprint(eq(connectionId), anyString()))
+                    .thenReturn(Optional.empty());
+            when(appleAcmeAccountRepository.saveAndFlush(any(AppleAcmeAccount.class)))
+                    .thenThrow(violationOf("apple_acme_accounts_organization_id_fk"));
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.registerAccount(principal))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+
+        private DataIntegrityViolationException violationOf(String constraint) {
+            return new DataIntegrityViolationException("duplicate",
+                    new ConstraintViolationException("duplicate", new SQLException("duplicate"), constraint));
+        }
+    }
 }
