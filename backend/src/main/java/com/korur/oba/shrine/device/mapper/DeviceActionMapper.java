@@ -4,6 +4,7 @@ package com.korur.oba.shrine.device.mapper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.LinkedHashMap;
@@ -39,18 +40,10 @@ import com.korur.oba.shrine.identity.entity.User;
  * @updated 2026-12-21
  */
 @Component
+@RequiredArgsConstructor
 public class DeviceActionMapper {
 
     private final DeviceHelper deviceHelper;
-
-    /**
-     * Creates the mapper with the helper that names a Mac.
-     *
-     * @param deviceHelper selects the name the email shows for the Mac
-     */
-    public DeviceActionMapper(DeviceHelper deviceHelper) {
-        this.deviceHelper = deviceHelper;
-    }
 
     /**
      * Maps a queued lock or erase to its response.
