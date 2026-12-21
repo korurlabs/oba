@@ -338,10 +338,6 @@ class MentionQueryServiceImplUnitTest {
     }
 
     /**
-     * Serves the USER type from a readable set per organization that a test can change, and records the
-     * organization and ids of every call.
-     */
-    /**
      * The given providers plus one that reads nothing for every other mention type. The registry refuses to start
      * while a type has no provider, so the cases keep working when a later change adds a type they do not use.
      */
@@ -358,6 +354,10 @@ class MentionQueryServiceImplUnitTest {
         return providers;
     }
 
+    /**
+     * Serves the USER type from a readable set per organization that a test can change, and records the
+     * organization and ids of every call.
+     */
     private static final class TestUserProvider implements MentionProvider {
 
         private final Map<UUID, Set<UUID>> readableByOrganization = new HashMap<>();

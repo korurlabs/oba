@@ -32,8 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The mentioned-in list shows the newest mentions of one target first and never leaks a mention of
  * another organization. The order, the tie-break on id, the scoping and the limit are decided by the
  * derived query and the database, so they are proven on real rows. Each test makes its own organizations
- * and random ids, so a database shared with other tests is not disturbed. MentionEntityType has the single
- * constant USER, so a mention of another target type cannot be stored and is not covered.
+ * and random ids, so a database shared with other tests is not disturbed.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -52,7 +51,7 @@ class EntityMentionRepositoryIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
-     * Saves a mention of the target from a new random source and sets its created_at.
+     * Saves a mention of a user target from a new random source and sets its created_at.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -64,11 +63,29 @@ class EntityMentionRepositoryIT extends ObaIntegrationTest {
      * @return the id of the saved mention
      */
     private UUID saveMention(UUID organizationId, UUID targetId, Instant createdAt) {
+        return saveMention(organizationId, MentionEntityType.USER, targetId, createdAt);
+    }
+
+    /**
+     * Purpose:
+     * Saves a mention of a target of the given type from a new random source and sets its created_at.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization of the mention
+     * @param targetType     the type of the mentioned entity
+     * @param targetId       the mentioned entity
+     * @param createdAt      the creation time written to the row
+     * @return the id of the saved mention
+     */
+    private UUID saveMention(UUID organizationId, MentionEntityType targetType, UUID targetId, Instant createdAt) {
         EntityMention mention = entityMentionRepository.saveAndFlush(EntityMention.builder()
                 .organizationId(organizationId)
                 .sourceType(MentionEntityType.USER)
                 .sourceId(UUID.randomUUID())
-                .targetType(MentionEntityType.USER)
+                .targetType(targetType)
                 .targetId(targetId)
                 .build());
         jdbcTemplate.update("UPDATE shrine.entity_mentions SET created_at = ? WHERE id = ?",
@@ -170,6 +187,22 @@ class EntityMentionRepositoryIT extends ObaIntegrationTest {
 
             // Assert: only the mention of the asked target is returned.
             assertThat(idsOf(found)).containsExactly(ownId);
+        }
+
+        @Test
+        @DisplayName("A mention of another target type with the same id is not returned")
+        void sameIdOfAnotherTargetType_isExcluded() {
+            // Arrange: one id mentioned once as a user and once as a ticket in one organization.
+            Organization organization = createOrganization();
+            UUID targetId = UUID.randomUUID();
+            UUID userMentionId = saveMention(organization.getId(), MentionEntityType.USER, targetId, MIDDLE);
+            saveMention(organization.getId(), MentionEntityType.TICKET, targetId, NEWEST);
+
+            // Act: the user mentions of the id are asked for.
+            List<EntityMention> found = findMentions(organization.getId(), targetId, 10);
+
+            // Assert: only the user mention is returned.
+            assertThat(idsOf(found)).containsExactly(userMentionId);
         }
 
         @Test
