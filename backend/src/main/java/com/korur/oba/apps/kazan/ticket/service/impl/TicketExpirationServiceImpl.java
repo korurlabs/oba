@@ -89,15 +89,8 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
         return emailsQueued;
     }
 
-    /**
-     * The step due now; null for a missing, done or retyped ticket and an expiry beyond its first reminder.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private Integer selectDueStep(Ticket ticket, Instant now) {
+        // A deleted, done or changed ticket, or one without expiration details, is not reminded about.
         if (ticket == null || ticket.getStatus() == TicketStatus.DONE || ticket.getType() != TicketType.EXPIRATION
                 || ticket.getExpiration() == null) {
             return null;
@@ -105,15 +98,8 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
         return ticketExpirationReminderPlanner.dueStep(ticket.getExpiration(), now);
     }
 
-    /**
-     * The ticket when a step is due now; null otherwise, so the run reminds nobody.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private Ticket selectTicketWhenDue(UUID ticketId, Ticket ticket, Integer dueStep) {
+        // A ticket whose expiry is not within a step yet is skipped and the skip is observed.
         if (dueStep == null) {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, TicketExpirationServiceLogConstant.TICKET_NOT_DUE,
                     ticketId);
@@ -122,26 +108,20 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
         return ticket;
     }
 
-    /**
-     * Each human assignee and reviewer who may still open Kazan, once, assignees first; else the organization's
-     * active OWNERs and ADMINs, so an unassigned expiry still reaches someone who can act. No ticket, nobody.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private List<User> resolveRecipients(Ticket ticket) {
         List<User> recipients = new ArrayList<>();
+        // A ticket deleted since has nobody to remind.
         if (ticket == null) {
             return recipients;
         }
         List<User> candidates = new ArrayList<>();
         List<UUID> recipientIds = new ArrayList<>();
         List<User> people = new ArrayList<>();
+        // The assignees are reminded first.
         for (TicketAssignee assignee : ticket.getAssignees()) {
             people.add(assignee.getUser());
         }
+        // The reviewers are reminded as well.
         for (TicketReviewer reviewer : ticket.getReviewers()) {
             people.add(reviewer.getUser());
         }
@@ -156,11 +136,13 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
         UUID organizationId = ticket.getBoard().getOrganizationId();
         Set<UUID> peopleWithKazanAccess = appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
                 recipientIds);
+        // Only a person who can still open the ticket is reminded.
         for (User candidate : candidates) {
             if (peopleWithKazanAccess.contains(candidate.getId())) {
                 recipients.add(candidate);
             }
         }
+        // People on the ticket who can act are reminded themselves.
         if (!recipients.isEmpty()) {
             return recipients;
         }
@@ -170,19 +152,13 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
         return userQueryService.getUserEntitiesByIds(new ArrayList<>(adminIds));
     }
 
-    /**
-     * Records the due step per person and queues an email only for a new record; returns the emails queued.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private int recordAndQueueReminders(Ticket ticket, List<User> recipients, Integer dueStep, Instant now) {
         int emailsQueued = 0;
+        // Each recipient is recorded at this step before an email is queued.
         for (User recipient : recipients) {
             int recorded = ticketExpirationReminderRepository.insertIfAbsent(ticket.getBoard().getOrganizationId(),
                     ticket.getId(), recipient.getId(), ticket.getExpiration().getExpiresAt(), dueStep);
+            // Only a new record queues an email, so a repeated run sends none twice.
             if (recorded == 1) {
                 long daysLeft = ticketExpirationReminderPlanner.daysLeft(ticket.getExpiration(), now);
                 outboxEventService.create(ticketExpirationReminderMapper.toReminderEmail(recipient.getEmail(),
