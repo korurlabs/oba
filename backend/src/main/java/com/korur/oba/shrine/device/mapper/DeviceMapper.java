@@ -507,9 +507,9 @@ public class DeviceMapper {
                     systemIntegrityProtectionEnabled = on;
                 }
             }
-            entries.add(new DevicePostureEntry(device.getSerialNumber(), device.getOsVersion(),
-                    device.getLastCheckInAt(), fileVaultEnabled, firewallEnabled, systemIntegrityProtectionEnabled,
-                    null, null));
+            entries.add(new DevicePostureEntry(device.getId(), device.getSerialNumber(),
+                    device.getOsVersion(), device.getLastCheckInAt(), fileVaultEnabled, firewallEnabled,
+                    systemIntegrityProtectionEnabled, null, null));
         }
         return entries;
     }
