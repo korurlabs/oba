@@ -153,7 +153,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
     @Test
     @DisplayName("An ADMIN's submit fires the reviewer agent with the change review text of that version")
     void submit_adminChange_firesTheReviewerAgent() throws Exception {
-        // Act
+        // Act: an ADMIN submits a change.
         UUID versionId = adminChange();
 
         // Assert: the reviewer's routine is fired with the change review text naming the version.
@@ -164,20 +164,20 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
     @Test
     @DisplayName("A MEMBER's submit does not fire the reviewer agent, so the change waits for an admin")
     void submit_memberChange_firesNothing() throws Exception {
-        // Act
+        // Act: a MEMBER submits a change.
         inReview(jwtOf(tenant.member().getUser()), "AGENTS.md", "# Agents v2\n");
 
-        // Assert
+        // Assert: the reviewer's routine is not fired with a change review text.
         verify(anthropicRoutineClient, after(1500).never()).fire(anyString(), anyString(), contains("CHANGE_REVIEW"));
     }
 
     @Test
     @DisplayName("The reviewer agent reads an ADMIN's change with its pack name and file diffs")
     void get_adminChange_answers200() throws Exception {
-        // Arrange
+        // Arrange: an ADMIN's change in review.
         UUID versionId = adminChange();
 
-        // Act and Assert
+        // Act and Assert: the reviewer agent reads the change and gets 200 with the version, the pack name, the violations and the file diffs.
         mockMvc.perform(asAgent(machineToken, get(AGENT_CHANGE_REVIEWS + "/" + versionId), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version.id").value(versionId.toString()))
@@ -191,10 +191,10 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
     @Test
     @DisplayName("A MEMBER's change is not served to the reviewer agent: 403 KAY_CFG_004 PROPOSER_ROLE")
     void get_memberChange_answers403() throws Exception {
-        // Arrange
+        // Arrange: a MEMBER's change in review.
         UUID versionId = inReview(jwtOf(tenant.member().getUser()), "AGENTS.md", "# Agents v2\n");
 
-        // Act and Assert
+        // Act and Assert: the reviewer agent reads the change and gets 403 with the PROPOSER_ROLE reason.
         mockMvc.perform(asAgent(machineToken, get(AGENT_CHANGE_REVIEWS + "/" + versionId), null))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("KAY_CFG_004"))
@@ -208,7 +208,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         UUID versionId = jdbcTemplate.queryForObject("SELECT current_version_id FROM kaya.packs WHERE id = ?",
                 UUID.class, packId);
 
-        // Act and Assert
+        // Act and Assert: the reviewer agent reads the approved version and gets 409.
         mockMvc.perform(asAgent(machineToken, get(AGENT_CHANGE_REVIEWS + "/" + versionId), null))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("KAY_CFG_017"));
@@ -217,11 +217,11 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
     @Test
     @DisplayName("A person's machine token may not read the change: 403 KAY_AGW_045")
     void get_person_answers403() throws Exception {
-        // Arrange
+        // Arrange: an ADMIN's change in review and a machine token of a person.
         UUID versionId = adminChange();
         String personToken = issueMachineToken(personId());
 
-        // Act and Assert
+        // Act and Assert: the person reads the change and gets 403.
         mockMvc.perform(asAgent(personToken, get(AGENT_CHANGE_REVIEWS + "/" + versionId), null))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_045"));
@@ -231,10 +231,10 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
     @DisplayName("The reviewer agent's approval with an empty comment answers 201, approves the change in its "
             + "name and stores no comment")
     void post_approveWithEmptyComment_answers201AndApproves() throws Exception {
-        // Arrange
+        // Arrange: an ADMIN's change in review.
         UUID versionId = adminChange();
 
-        // Act and Assert
+        // Act and Assert: the reviewer agent approves with an empty comment, gets 201, and the version is approved by the agent with no comment stored.
         decide(machineToken, versionId, submittedAtOf(versionId), "APPROVE", "")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.versionId").value(versionId.toString()))
@@ -251,10 +251,10 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
     @Test
     @DisplayName("The reviewer agent's rejection with a reason answers 201 and sends the change back as a draft")
     void post_rejectWithComment_answers201AndSendsBack() throws Exception {
-        // Arrange
+        // Arrange: an ADMIN's change in review.
         UUID versionId = adminChange();
 
-        // Act and Assert
+        // Act and Assert: the reviewer agent rejects with a reason, gets 201, and the version is a draft again.
         decide(machineToken, versionId, submittedAtOf(versionId), "REJECT", "Keep the logging rule")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.decision").value("REJECT"))
@@ -297,7 +297,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         // Arrange: an OWNER's change that adds a hook script.
         UUID versionId = inReview(ownerJwt(tenant), ".agents/hooks/check.sh", "#!/bin/sh\nexit 0\n");
 
-        // Act and Assert
+        // Act and Assert: the reviewer agent approves it and gets 403 with the EXECUTABLE reason; the change stays in review.
         decide(machineToken, versionId, submittedAtOf(versionId), "APPROVE", null)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("KAY_CFG_004"))
@@ -312,7 +312,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         UUID versionId = adminChange();
         jdbcTemplate.update("UPDATE kaya.versions SET proposed_by = ?::uuid WHERE id = ?", reviewerAgentId, versionId);
 
-        // Act and Assert
+        // Act and Assert: the reviewer agent approves it and gets 403 with the AGENT_PROPOSER reason; the change stays in review.
         decide(machineToken, versionId, submittedAtOf(versionId), "APPROVE", null)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("KAY_CFG_004"))
@@ -323,10 +323,10 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
     @Test
     @DisplayName("A comment answers 422 GEN_VAL_001 and the change stays in review")
     void post_comment_answers422() throws Exception {
-        // Arrange
+        // Arrange: an ADMIN's change in review.
         UUID versionId = adminChange();
 
-        // Act and Assert
+        // Act and Assert: the reviewer agent sends a COMMENT and gets 422; the change stays in review.
         decide(machineToken, versionId, submittedAtOf(versionId), "COMMENT", "Looks fine")
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
@@ -336,10 +336,10 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
     @Test
     @DisplayName("A rejection without a reason answers 422 GEN_VAL_001 and the change stays in review")
     void post_rejectWithoutComment_answers422() throws Exception {
-        // Arrange
+        // Arrange: an ADMIN's change in review.
         UUID versionId = adminChange();
 
-        // Act and Assert
+        // Act and Assert: the reviewer agent rejects with an empty reason and gets 422; the change stays in review.
         decide(machineToken, versionId, submittedAtOf(versionId), "REJECT", "")
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
@@ -349,11 +349,11 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
     @Test
     @DisplayName("Another agent's machine token is refused with 403 KAY_AGW_045 and the change stays in review")
     void post_anotherAgent_answers403() throws Exception {
-        // Arrange
+        // Arrange: an ADMIN's change in review and the machine token of another agent.
         UUID versionId = adminChange();
         String otherToken = issueMachineToken(fireableAgent());
 
-        // Act and Assert
+        // Act and Assert: the other agent approves and gets 403; the change stays in review.
         decide(otherToken, versionId, submittedAtOf(versionId), "APPROVE", null)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_045"));

@@ -116,7 +116,7 @@ class ReviewQueryServiceImplUnitReviewerAgentTest {
         @Test
         @DisplayName("A change the agent may decide is served with its pack name, violations and file diffs")
         void allowedChange_servedWithPackViolationsAndDiffs() {
-            // Arrange
+            // Arrange: an ADMIN's change in review, with one violation, one file diff and a pack name.
             VersionResponse versionResponse = VersionResponse.builder().id(versionId).packId(packId).number(4)
                     .status(VersionStatus.IN_REVIEW).proposedBy(proposerId).proposedByName("Ada Admin").build();
             List<Violation> violations = List.of(new Violation("AGENTS.md", ViolationRule.SYMLINK_DANGLING, "dangling",
@@ -128,10 +128,10 @@ class ReviewQueryServiceImplUnitReviewerAgentTest {
             when(packQueryService.getEntityById(organizationId, packId))
                     .thenReturn(Pack.builder().id(packId).name("org-pack").build());
 
-            // Act
+            // Act: the reviewer agent reads the change.
             AgentChangeReviewResponse response = service.getAgentChangeReview(reviewer, versionId);
 
-            // Assert
+            // Assert: the response holds the version, the pack name, the violations and the files.
             assertSame(versionResponse, response.version());
             assertEquals("org-pack", response.packName());
             assertEquals(violations, response.violations());
@@ -141,14 +141,14 @@ class ReviewQueryServiceImplUnitReviewerAgentTest {
         @Test
         @DisplayName("A MEMBER's change is not served to the agent, so it never reads a change an admin must decide")
         void memberProposedChange_forbiddenWithTheReason() {
-            // Arrange
+            // Arrange: a change in review that a MEMBER proposed.
             proposer(UserKind.HUMAN, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE);
 
-            // Act
+            // Act: the reviewer agent reads the change.
             ForbiddenException exception = assertThrows(ForbiddenException.class,
                     () -> service.getAgentChangeReview(reviewer, versionId));
 
-            // Assert
+            // Assert: the read is forbidden with PROPOSER_ROLE and no diff is read.
             assertEquals("KAY_CFG_004", exception.getErrorCode());
             assertEquals(ReviewConstant.REASON_PROPOSER_ROLE, exception.getErrorValues().get(ReviewConstant.FIELD_REASON));
             verify(versionQueryService, never()).getDiff(any(), any(), any(), any());
@@ -157,14 +157,14 @@ class ReviewQueryServiceImplUnitReviewerAgentTest {
         @Test
         @DisplayName("A version that no longer waits for a review is a conflict")
         void versionNotInReview_conflict() {
-            // Arrange
+            // Arrange: a version that is a draft again.
             version.setStatus(VersionStatus.DRAFT);
 
-            // Act
+            // Act: the reviewer agent reads the change.
             ConflictException exception = assertThrows(ConflictException.class,
                     () -> service.getAgentChangeReview(reviewer, versionId));
 
-            // Assert
+            // Assert: the read is a conflict and the releases are not checked.
             assertEquals("KAY_CFG_017", exception.getErrorCode());
             verifyNoInteractions(releaseQueryService);
         }
@@ -172,11 +172,11 @@ class ReviewQueryServiceImplUnitReviewerAgentTest {
         @Test
         @DisplayName("A caller that is not the reviewer agent is refused before the version is read")
         void callerNotTheReviewerAgent_forbiddenBeforeTheVersionIsRead() {
-            // Act
+            // Act: an agent that is not the reviewer agent reads the change.
             ForbiddenException exception = assertThrows(ForbiddenException.class,
                     () -> service.getAgentChangeReview(agent(UUID.randomUUID()), versionId));
 
-            // Assert
+            // Assert: the read is forbidden and the version is never read.
             assertEquals("KAY_AGW_045", exception.getErrorCode());
             verifyNoInteractions(versionQueryService);
         }
@@ -189,62 +189,62 @@ class ReviewQueryServiceImplUnitReviewerAgentTest {
         @Test
         @DisplayName("A plain change of an active ADMIN may be decided by the agent")
         void activeAdminProposer_noRefusal() {
-            // Act
+            // Act: the refusal for the reviewer agent is looked up.
             Optional<String> refusal = service.findAgentRefusal(organizationId, version, reviewer.getId());
 
-            // Assert
+            // Assert: there is no refusal.
             assertEquals(Optional.empty(), refusal);
         }
 
         @Test
         @DisplayName("An executable change waits for an OWNER")
         void executableChange_refusedAsExecutable() {
-            // Arrange
+            // Arrange: a change in review that runs code on a developer's machine.
             version.setExecutableChange(true);
 
-            // Act
+            // Act: the refusal for the reviewer agent is looked up.
             Optional<String> refusal = service.findAgentRefusal(organizationId, version, reviewer.getId());
 
-            // Assert
+            // Assert: the refusal is EXECUTABLE.
             assertEquals(Optional.of(ReviewConstant.REASON_EXECUTABLE), refusal);
         }
 
         @Test
         @DisplayName("A change an agent proposed waits for a person")
         void agentProposer_refusedAsAgentProposer() {
-            // Arrange
+            // Arrange: a proposer that is an agent.
             proposer(UserKind.AGENT, OrganizationMemberRole.ADMIN, OrganizationMemberStatus.ACTIVE);
 
-            // Act
+            // Act: the refusal for the reviewer agent is looked up.
             Optional<String> refusal = service.findAgentRefusal(organizationId, version, reviewer.getId());
 
-            // Assert
+            // Assert: the refusal is AGENT_PROPOSER.
             assertEquals(Optional.of(ReviewConstant.REASON_AGENT_PROPOSER), refusal);
         }
 
         @Test
         @DisplayName("A change of a disabled ADMIN still needs an admin")
         void disabledAdminProposer_refusedForProposerRole() {
-            // Arrange
+            // Arrange: a proposer who is an ADMIN with a disabled membership.
             proposer(UserKind.HUMAN, OrganizationMemberRole.ADMIN, OrganizationMemberStatus.DISABLED);
 
-            // Act
+            // Act: the refusal for the reviewer agent is looked up.
             Optional<String> refusal = service.findAgentRefusal(organizationId, version, reviewer.getId());
 
-            // Assert
+            // Assert: the refusal is PROPOSER_ROLE.
             assertEquals(Optional.of(ReviewConstant.REASON_PROPOSER_ROLE), refusal);
         }
 
         @Test
         @DisplayName("A change of someone who is no member any more still needs an admin")
         void removedProposer_refusedForProposerRole() {
-            // Arrange
+            // Arrange: a proposer who is no member of the organization any more.
             when(organizationMemberQueryService.findMember(organizationId, proposerId)).thenReturn(Optional.empty());
 
-            // Act
+            // Act: the refusal for the reviewer agent is looked up.
             Optional<String> refusal = service.findAgentRefusal(organizationId, version, reviewer.getId());
 
-            // Assert
+            // Assert: the refusal is PROPOSER_ROLE.
             assertEquals(Optional.of(ReviewConstant.REASON_PROPOSER_ROLE), refusal);
         }
     }

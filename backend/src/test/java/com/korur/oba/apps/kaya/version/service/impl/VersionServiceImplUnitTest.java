@@ -256,55 +256,68 @@ class VersionServiceImplUnitTest {
         verify(packService).setCurrentVersion(organizationId, packId, draftId);
     }
 
-    @Test
-    void submit_changedOwnDraft_putsItInReviewAndPublishesTheSubmittedEvent() {
-        // Arrange
-        Version draft = givenOwnDraft();
-        when(versionQueryService.render(organizationId, current)).thenReturn(List.of(rendered(RULE, "# Core\n")));
-        when(versionQueryService.render(organizationId, draft))
-                .thenReturn(List.of(new RenderedFile(RULE, FileMode.FILE, null, "# Edited\n".getBytes(StandardCharsets.UTF_8),
-                        "1".repeat(64), UUID.randomUUID(), null)));
+    @Nested
+    @DisplayName("submit: a person sends their draft to review")
+    class Submit {
 
-        // Act
-        Version submitted = service.submit(user, organizationId, draftId, "Tighten the core rule");
+        @Test
+        @DisplayName("A changed own draft goes into review and the reviewer agent is told")
+        void changedOwnDraft_putsItInReviewAndPublishesTheSubmittedEvent() {
+            // Arrange: an own draft whose rule file differs from the current version.
+            Version draft = givenOwnDraft();
+            when(versionQueryService.render(organizationId, current)).thenReturn(List.of(rendered(RULE, "# Core\n")));
+            when(versionQueryService.render(organizationId, draft))
+                    .thenReturn(List.of(new RenderedFile(RULE, FileMode.FILE, null, "# Edited\n".getBytes(StandardCharsets.UTF_8),
+                            "1".repeat(64), UUID.randomUUID(), null)));
 
-        // Assert
-        assertEquals(VersionStatus.IN_REVIEW, submitted.getStatus());
-        verify(applicationEventPublisher).publishEvent(new VersionSubmittedEvent(organizationId, draftId));
+            // Act: the owner submits the draft.
+            Version submitted = service.submit(user, organizationId, draftId, "Tighten the core rule");
+
+            // Assert: the version is in review and the submitted event is published.
+            assertEquals(VersionStatus.IN_REVIEW, submitted.getStatus());
+            verify(applicationEventPublisher).publishEvent(new VersionSubmittedEvent(organizationId, draftId));
+        }
+
+        @Test
+        @DisplayName("An unchanged own draft is refused and no event is published")
+        void unchangedOwnDraft_publishesNoEvent() {
+            // Arrange: an own draft that renders the same files as the current version.
+            Version draft = givenOwnDraft();
+            List<RenderedFile> sameFiles = List.of(rendered(RULE, "# Core\n"));
+            when(versionQueryService.render(organizationId, current)).thenReturn(sameFiles);
+            when(versionQueryService.render(organizationId, draft)).thenReturn(sameFiles);
+
+            // Act: the owner submits the draft and the submit is refused.
+            assertThrows(ConflictException.class, () -> service.submit(user, organizationId, draftId, "Tighten the core rule"));
+
+            // Assert: no event reaches the reviewer agent.
+            verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
+        }
     }
 
-    @Test
-    void submit_unchangedOwnDraft_publishesNoEvent() {
-        // Arrange
-        Version draft = givenOwnDraft();
-        List<RenderedFile> sameFiles = List.of(rendered(RULE, "# Core\n"));
-        when(versionQueryService.render(organizationId, current)).thenReturn(sameFiles);
-        when(versionQueryService.render(organizationId, draft)).thenReturn(sameFiles);
+    @Nested
+    @DisplayName("propose: an agent or a person proposes files for a pack")
+    class Propose {
 
-        // Act
-        assertThrows(ConflictException.class, () -> service.submit(user, organizationId, draftId, "Tighten the core rule"));
+        @Test
+        @DisplayName("A proposal that changes a file is stored in review and the reviewer agent is told")
+        void changedFile_putsItInReviewAndPublishesTheSubmittedEvent() {
+            // Arrange: a pack whose current version holds the rule, and a proposal that edits it.
+            givenPack(current.getId());
+            when(versionQueryService.getEntityById(organizationId, current.getId())).thenReturn(current);
+            when(versionQueryService.render(organizationId, current)).thenReturn(List.of(rendered(RULE, "# Core\n")));
+            List<ProposalFileRequest> files = List.of(
+                    new ProposalFileRequest(RULE, FileMode.FILE, FileEncoding.UTF_8, "# Edited\n", null, null));
 
-        // Assert
-        verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
-    }
+            // Act: the proposal is made.
+            service.propose(user.getId(), organizationId, packId, Map.of(), files, "Tighten the core rule");
 
-    @Test
-    void propose_changedFile_putsItInReviewAndPublishesTheSubmittedEvent() {
-        // Arrange: a pack whose current version holds the rule, and a proposal that edits it.
-        givenPack(current.getId());
-        when(versionQueryService.getEntityById(organizationId, current.getId())).thenReturn(current);
-        when(versionQueryService.render(organizationId, current)).thenReturn(List.of(rendered(RULE, "# Core\n")));
-        List<ProposalFileRequest> files = List.of(
-                new ProposalFileRequest(RULE, FileMode.FILE, FileEncoding.UTF_8, "# Edited\n", null, null));
-
-        // Act
-        service.propose(user.getId(), organizationId, packId, Map.of(), files, "Tighten the core rule");
-
-        // Assert: the proposal is stored in review, and the reviewer agent is told after the commit.
-        ArgumentCaptor<Version> saved = ArgumentCaptor.forClass(Version.class);
-        verify(versionRepository, atLeastOnce()).saveAndFlush(saved.capture());
-        assertEquals(VersionStatus.IN_REVIEW, saved.getValue().getStatus());
-        verify(applicationEventPublisher).publishEvent(new VersionSubmittedEvent(organizationId, draftId));
+            // Assert: the proposal is stored in review, and the reviewer agent is told after the commit.
+            ArgumentCaptor<Version> saved = ArgumentCaptor.forClass(Version.class);
+            verify(versionRepository, atLeastOnce()).saveAndFlush(saved.capture());
+            assertEquals(VersionStatus.IN_REVIEW, saved.getValue().getStatus());
+            verify(applicationEventPublisher).publishEvent(new VersionSubmittedEvent(organizationId, draftId));
+        }
     }
 
     @Nested

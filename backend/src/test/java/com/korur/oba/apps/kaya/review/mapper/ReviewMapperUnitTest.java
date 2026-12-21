@@ -25,19 +25,25 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.release.dto.response.ReleaseResponse;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
+import com.korur.oba.apps.kaya.review.dto.request.AgentChangeReviewDecisionRequest;
 import com.korur.oba.apps.kaya.review.dto.request.ReviewRequest;
+import com.korur.oba.apps.kaya.review.dto.response.AgentChangeReviewDecisionResponse;
+import com.korur.oba.apps.kaya.review.dto.response.AgentChangeReviewResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeDetailResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeResponse;
 import com.korur.oba.apps.kaya.review.dto.response.FileHistoryResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ReviewResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ReviewResultResponse;
 import com.korur.oba.apps.kaya.review.entity.Review;
+import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.review.enums.ReviewDecision;
 import com.korur.oba.apps.kaya.review.helper.ReviewAccessHelper;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 import com.korur.oba.apps.kaya.version.dto.embedded.FileHistoryEntry;
+import com.korur.oba.apps.kaya.version.dto.response.FileDiffResponse;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
+import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.enums.FileChange;
 import com.korur.oba.apps.kaya.version.enums.VersionSource;
 import com.korur.oba.apps.kaya.version.enums.VersionStatus;
@@ -547,6 +553,99 @@ class ReviewMapperUnitTest {
             assertThat(reviewResult.review()).isEqualTo(review);
             assertThat(reviewResult.version()).isEqualTo(version);
             assertThat(reviewResult.releases()).isEqualTo(releases);
+        }
+    }
+
+    @Nested
+    @DisplayName("Turning the reviewer agent's decision into a review")
+    class ToReviewRequest {
+
+        @Test
+        @DisplayName("The decision and the comment become the review a person would leave")
+        void decisionWithComment_mapsEveryField() {
+            // Arrange: a rejection by the reviewer agent that explains itself.
+            AgentChangeReviewDecisionRequest request = new AgentChangeReviewDecisionRequest(UUID.randomUUID(),
+                    Instant.parse("2026-12-21T09:15:00Z"), ReviewDecision.REJECT, "Keep LoggingService");
+
+            // Act: the decision is mapped to a review request.
+            ReviewRequest reviewRequest = mapper.toReviewRequest(request);
+
+            // Assert: the decision and the comment carry over.
+            assertThat(reviewRequest.decision()).isEqualTo(ReviewDecision.REJECT);
+            assertThat(reviewRequest.comment()).isEqualTo("Keep LoggingService");
+        }
+
+        @Test
+        @DisplayName("A blank comment is stored as none")
+        void blankComment_becomesNone() {
+            // Arrange: an approval whose comment is only spaces.
+            AgentChangeReviewDecisionRequest request = new AgentChangeReviewDecisionRequest(UUID.randomUUID(),
+                    Instant.parse("2026-12-21T09:15:00Z"), ReviewDecision.APPROVE, "   ");
+
+            // Act: the decision is mapped to a review request.
+            ReviewRequest reviewRequest = mapper.toReviewRequest(request);
+
+            // Assert: the decision stays and the comment is none.
+            assertThat(reviewRequest.decision()).isEqualTo(ReviewDecision.APPROVE);
+            assertThat(reviewRequest.comment()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading a change in review as the reviewer agent")
+    class ToAgentChangeReviewResponse {
+
+        @Test
+        @DisplayName("The version, the pack name, the broken rules and the files reach the agent")
+        void change_mapsEveryField() {
+            // Arrange: a version in review, its pack name, one broken rule and one changed file.
+            VersionResponse version = aVersionInReview();
+            List<Violation> violations = List.of(new Violation("rule.md", ViolationRule.PATH_NOT_ALLOWED,
+                    "Path not allowed", null, List.of(), null));
+            List<FileDiffResponse> files = List.of(FileDiffResponse.builder()
+                    .path(".agents/rules/core.md")
+                    .change(FileChange.MODIFIED)
+                    .oldMode(FileMode.FILE)
+                    .newMode(FileMode.FILE)
+                    .oldSha256("old-sha")
+                    .newSha256("new-sha")
+                    .oldSymlinkTarget("old-target")
+                    .newSymlinkTarget("new-target")
+                    .binary(false)
+                    .unifiedDiff("-old\n+new\n")
+                    .build());
+
+            // Act: the change is mapped for the reviewer agent.
+            AgentChangeReviewResponse response = mapper.toAgentChangeReviewResponse(version, "org-pack", violations,
+                    files);
+
+            // Assert: every field carries its value.
+            assertThat(response.version()).isEqualTo(version);
+            assertThat(response.packName()).isEqualTo("org-pack");
+            assertThat(response.violations()).isEqualTo(violations);
+            assertThat(response.files()).isEqualTo(files);
+        }
+    }
+
+    @Nested
+    @DisplayName("Answering the reviewer agent with its stored decision")
+    class ToAgentDecisionResponse {
+
+        @Test
+        @DisplayName("The version, the decision, the status after it and the review id reach the agent")
+        void decision_mapsEveryField() {
+            // Arrange: a stored approval and the version it released.
+            Review review = anApproval();
+            Version version = Version.builder().id(UUID.randomUUID()).status(VersionStatus.APPROVED).build();
+
+            // Act: the stored decision is mapped for the reviewer agent.
+            AgentChangeReviewDecisionResponse response = mapper.toAgentDecisionResponse(review, version);
+
+            // Assert: every field carries its value.
+            assertThat(response.versionId()).isEqualTo(version.getId());
+            assertThat(response.decision()).isEqualTo("APPROVE");
+            assertThat(response.status()).isEqualTo("APPROVED");
+            assertThat(response.reviewId()).isEqualTo(review.getId());
         }
     }
 }

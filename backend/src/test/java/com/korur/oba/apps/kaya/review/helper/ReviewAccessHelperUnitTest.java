@@ -67,118 +67,118 @@ class ReviewAccessHelperUnitTest {
         @Test
         @DisplayName("The agent may decide a change that runs nothing and that an ADMIN proposed")
         void adminProposedPlainChange_allowed() {
-            // Arrange
+            // Arrange: a change that runs nothing, proposed by an ADMIN.
             Version version = agentReviewed(false, proposer);
 
-            // Act
+            // Act: the helper judges the change for the reviewer agent.
             Optional<String> refusal = helper.agentRefusal(reviewer, version, false, OrganizationMemberRole.ADMIN);
 
-            // Assert
+            // Assert: the agent is not refused.
             assertEquals(Optional.empty(), refusal);
         }
 
         @Test
         @DisplayName("The agent may decide a change that runs nothing and that an OWNER proposed")
         void ownerProposedPlainChange_allowed() {
-            // Arrange
+            // Arrange: a change that runs nothing, proposed by an OWNER.
             Version version = agentReviewed(false, proposer);
 
-            // Act
+            // Act: the helper judges the change for the reviewer agent.
             Optional<String> refusal = helper.agentRefusal(reviewer, version, false, OrganizationMemberRole.OWNER);
 
-            // Assert
+            // Assert: the agent is not refused.
             assertEquals(Optional.empty(), refusal);
         }
 
         @Test
         @DisplayName("An agent never approves code that runs on a developer's machine, even an OWNER's")
         void executableChange_refusedAsExecutable() {
-            // Arrange
+            // Arrange: a change that runs code on a developer's machine, proposed by an OWNER.
             Version version = agentReviewed(true, proposer);
 
-            // Act
+            // Act: the helper judges the change for the reviewer agent.
             Optional<String> refusal = helper.agentRefusal(reviewer, version, false, OrganizationMemberRole.OWNER);
 
-            // Assert
+            // Assert: the refusal is EXECUTABLE.
             assertEquals(Optional.of(ReviewConstant.REASON_EXECUTABLE), refusal);
         }
 
         @Test
         @DisplayName("A change whose executable flag was never set is treated as executable")
         void executableFlagUnset_refusedAsExecutable() {
-            // Arrange
+            // Arrange: a change whose executable flag was never set, proposed by an OWNER.
             Version version = Version.builder().id(UUID.randomUUID()).proposedBy(proposer).executableChange(null)
                     .source(VersionSource.MANUAL).build();
 
-            // Act
+            // Act: the helper judges the change for the reviewer agent.
             Optional<String> refusal = helper.agentRefusal(reviewer, version, false, OrganizationMemberRole.OWNER);
 
-            // Assert
+            // Assert: the refusal is EXECUTABLE.
             assertEquals(Optional.of(ReviewConstant.REASON_EXECUTABLE), refusal);
         }
 
         @Test
         @DisplayName("A change an agent proposed waits for a person")
         void agentProposer_refusedAsAgentProposer() {
-            // Arrange
+            // Arrange: a plain change whose proposer is an agent.
             Version version = agentReviewed(false, proposer);
 
-            // Act
+            // Act: the helper judges the change for the reviewer agent.
             Optional<String> refusal = helper.agentRefusal(reviewer, version, true, OrganizationMemberRole.ADMIN);
 
-            // Assert
+            // Assert: the refusal is AGENT_PROPOSER.
             assertEquals(Optional.of(ReviewConstant.REASON_AGENT_PROPOSER), refusal);
         }
 
         @Test
         @DisplayName("The reviewer agent never decides its own change")
         void reviewerAgentIsProposer_refusedAsAgentProposer() {
-            // Arrange
+            // Arrange: a plain change proposed by the reviewer agent itself.
             Version version = agentReviewed(false, reviewer);
 
-            // Act
+            // Act: the helper judges the change for the reviewer agent.
             Optional<String> refusal = helper.agentRefusal(reviewer, version, false, OrganizationMemberRole.ADMIN);
 
-            // Assert
+            // Assert: the refusal is AGENT_PROPOSER.
             assertEquals(Optional.of(ReviewConstant.REASON_AGENT_PROPOSER), refusal);
         }
 
         @Test
         @DisplayName("A MEMBER's change still needs an admin")
         void memberProposer_refusedForProposerRole() {
-            // Arrange
+            // Arrange: a plain change proposed by a MEMBER.
             Version version = agentReviewed(false, proposer);
 
-            // Act
+            // Act: the helper judges the change for the reviewer agent.
             Optional<String> refusal = helper.agentRefusal(reviewer, version, false, OrganizationMemberRole.MEMBER);
 
-            // Assert
+            // Assert: the refusal is PROPOSER_ROLE.
             assertEquals(Optional.of(ReviewConstant.REASON_PROPOSER_ROLE), refusal);
         }
 
         @Test
         @DisplayName("A change of someone who is no active member any more still needs an admin")
         void proposerNoActiveMember_refusedForProposerRole() {
-            // Arrange
+            // Arrange: a plain change whose proposer has no active membership.
             Version version = agentReviewed(false, proposer);
 
-            // Act
+            // Act: the helper judges the change for the reviewer agent.
             Optional<String> refusal = helper.agentRefusal(reviewer, version, false, null);
 
-            // Assert
+            // Assert: the refusal is PROPOSER_ROLE.
             assertEquals(Optional.of(ReviewConstant.REASON_PROPOSER_ROLE), refusal);
         }
 
         @Test
         @DisplayName("An executable change of an agent is refused for running code first")
         void executableChangeOfAnAgent_refusedAsExecutableFirst() {
-            // Arrange
+            // Arrange: an executable change proposed by an agent that is also a MEMBER.
             Version version = agentReviewed(true, proposer);
 
-            // Act
+            // Act: the helper judges the change for the reviewer agent.
             Optional<String> refusal = helper.agentRefusal(reviewer, version, true, OrganizationMemberRole.MEMBER);
 
-            // Assert
+            // Assert: the refusal is EXECUTABLE, which is checked first.
             assertEquals(Optional.of(ReviewConstant.REASON_EXECUTABLE), refusal);
         }
 

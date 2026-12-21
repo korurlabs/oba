@@ -107,24 +107,24 @@ class AgentChangeSubmittedListenerUnitTest {
         @Test
         @DisplayName("Without a configured reviewer agent nothing is read or fired, so the change waits for a person")
         void noReviewerConfigured_firesNothing() {
-            // Act
+            // Act: the submit has committed.
             listener.onVersionSubmitted(event);
 
-            // Assert
+            // Assert: nothing is read and no routine is fired.
             verifyNoInteractions(userQueryService, versionQueryService, reviewQueryService, agentRoutineService);
         }
 
         @Test
         @DisplayName("A reviewer agent of another organization is not asked about this organization's change")
         void reviewerOfAnotherOrganization_firesNothing() {
-            // Arrange
+            // Arrange: a configured reviewer agent that is not an agent of this organization.
             agentReviewProperties.setAgentUserId(reviewerAgentUserId);
             when(userQueryService.findAgent(organizationId, reviewerAgentUserId)).thenReturn(Optional.empty());
 
-            // Act
+            // Act: the submit has committed.
             listener.onVersionSubmitted(event);
 
-            // Assert
+            // Assert: the version, the review and the routine are not touched.
             verifyNoInteractions(versionQueryService, reviewQueryService, agentRoutineService);
         }
 
@@ -133,15 +133,15 @@ class AgentChangeSubmittedListenerUnitTest {
                 ReviewConstant.REASON_PROPOSER_ROLE})
         @DisplayName("An executable change, an agent's change or a MEMBER's change is never sent to the agent")
         void refusedChange_firesNothing(String reason) {
-            // Arrange
+            // Arrange: a reviewer agent of the organization and a change that the agent may not decide, for the given reason.
             reviewerOfTheOrganization();
             when(reviewQueryService.findAgentRefusal(organizationId, version, reviewerAgentUserId))
                     .thenReturn(Optional.of(reason));
 
-            // Act
+            // Act: the submit has committed.
             listener.onVersionSubmitted(event);
 
-            // Assert
+            // Assert: no routine is fired and the pack is not even read.
             verify(agentRoutineService, never()).fire(any(), any(), anyString());
             verifyNoInteractions(packQueryService);
         }
