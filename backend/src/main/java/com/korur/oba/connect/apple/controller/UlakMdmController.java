@@ -40,14 +40,15 @@ import com.korur.oba.shrine.device.service.DeviceCheckInService;
  * raw body against the path connection's device CA, so only an enrolled Mac reaches this controller, as
  * the principal that names its organization, device and enrollment. The connection segment of the path
  * was read by the filter. The body is taken as the bytes the filter checked, so what is read is exactly
- * what was signed. A handled check-in answers 200 with an empty body, and a connect answers 200 with the
+ * what was signed. A handled check-in answers 200 with an empty body, except DeclarativeManagement, which
+ * answers with Apple's JSON body; a connect answers 200 with the
  * next command as a property list or with an empty body when there is none, which is what the MDM client
  * expects; it reads no CustomResponse envelope.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @RestController
 @RequiredArgsConstructor
@@ -67,10 +68,11 @@ public class UlakMdmController {
     @PutMapping("/{connectionId}/checkin")
     @Operation(summary = "Receive Mac check-in",
             description = "Handles Authenticate, TokenUpdate and CheckOut of an enrolled Mac and answers 200 with "
-                    + "an empty body. Authorized by the Mdm-Signature header, a detached CMS signature over the body "
-                    + "by the Mac's identity certificate, not a JWT")
+                    + "an empty body; answers DeclarativeManagement for the tokens and declaration-items endpoints "
+                    + "with Apple's JSON body. Authorized by the Mdm-Signature header, a detached CMS signature "
+                    + "over the body by the Mac's identity certificate, not a JWT")
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Message handled"),
+            @ApiResponse(responseCode = "200", description = "Message handled; a JSON body for DeclarativeManagement"),
             @ApiResponse(responseCode = "400", description = "The body is not a readable check-in message Ulak "
                     + "handles (APL_API_017)"),
             @ApiResponse(responseCode = "401", description = "Missing or wrong signature, an unknown connection, or "
@@ -79,7 +81,7 @@ public class UlakMdmController {
             @ApiResponse(responseCode = "413", description = "The body is larger than 1 MiB (APL_API_016)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<Void> checkIn(
+    public ResponseEntity<byte[]> checkIn(
             @Parameter(hidden = true) @AuthenticationPrincipal UlakDevicePrincipal principal,
             @RequestBody byte[] body) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, UlakMdmControllerLogConstant.CHECK_IN_REQUEST,
@@ -87,12 +89,12 @@ public class UlakMdmController {
 
         // Read the message from the plist body; an unreadable one is refused before the device domain runs.
         DeviceCheckInMessage message = appleMdmPlistHelper.readCheckIn(body);
-        // Each message moves the enrollment in its own transaction.
-        applyCheckIn(principal, message);
+        // Each message moves the enrollment, or reads the declarations, in its own transaction.
+        Optional<byte[]> answer = applyCheckIn(principal, message);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, UlakMdmControllerLogConstant.CHECK_IN_COMPLETED,
                 principal.enrollmentId(), message.messageType());
-        return ResponseEntity.ok().build();
+        return buildCheckInResponse(answer);
     }
 
     /**
@@ -134,13 +136,26 @@ public class UlakMdmController {
     // Hands the message to the transition of its type. Each transition is a transactional method of the
     // service proxy; a dispatching method inside the service would call it on itself, past the proxy, and
     // the message would run without its transaction and device-row lock. So the choice is made here.
-    private void applyCheckIn(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
+    // Only DeclarativeManagement answers with a body.
+    private Optional<byte[]> applyCheckIn(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
         switch (message.messageType()) {
             // UserAuthenticate is the Authenticate of a user channel, which the first step refuses with 410.
             case AUTHENTICATE, USER_AUTHENTICATE -> deviceCheckInService.authenticate(principal, message);
             case TOKEN_UPDATE -> deviceCheckInService.updateToken(principal, message);
             case CHECK_OUT -> deviceCheckInService.checkOut(principal, message);
+            case DECLARATIVE_MANAGEMENT -> {
+                return Optional.of(deviceCheckInService.answerDeclarativeManagement(principal, message));
+            }
         }
+        return Optional.empty();
+    }
+
+    // The declarative management answer as JSON, or an empty body for the other check-ins.
+    private ResponseEntity<byte[]> buildCheckInResponse(Optional<byte[]> answer) {
+        if (answer.isEmpty()) {
+            return ResponseEntity.ok().build();
+        }
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(answer.get());
     }
 
     // The next command as an XML property list, or an empty body when the Mac has none.

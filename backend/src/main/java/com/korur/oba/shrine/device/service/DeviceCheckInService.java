@@ -98,6 +98,31 @@ public interface DeviceCheckInService {
 
     /**
      * Purpose:
+     * Answers a DeclarativeManagement check-in for the tokens or declaration-items endpoint with the JSON
+     * body Apple specifies.
+     *
+     * Bigger picture:
+     * Only a managed Mac is answered, and only with its own organization's declarations, taken from the
+     * verified signer and never from the message. A renewal not promoted yet is promoted first, like on
+     * any other signed message but Authenticate, so the Mac's first sync on its new certificate is answered.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param principal the verified signer
+     * @param message   the DeclarativeManagement message, with an endpoint Ulak answers
+     * @return the JSON body of the TokensResponse or DeclarationItemsResponse
+     * @throws com.korur.oba.dojo.exception.internal.auth.UnauthorizedException when the device or
+     *         enrollment is missing, the enrollment is neither ACTIVE nor a renewal, or the renewed
+     *         enrollment does not allow the promotion
+     * @throws com.korur.oba.dojo.exception.internal.business.GoneException DEV_STA_003 for a message of a
+     *         user channel
+     */
+    byte[] answerDeclarativeManagement(UlakDevicePrincipal principal, DeviceCheckInMessage message);
+
+    /**
+     * Purpose:
      * Applies a connect: records the Mac's status for the command it reports on and hands out its next
      * command.
      *

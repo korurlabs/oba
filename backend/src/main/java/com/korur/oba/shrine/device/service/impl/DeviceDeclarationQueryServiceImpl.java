@@ -6,6 +6,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
@@ -24,8 +26,10 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceDeclarationServiceLogConstant;
+import com.korur.oba.shrine.device.dto.DeviceDeclarationSet;
 import com.korur.oba.shrine.device.dto.DeviceSyncTokens;
 import com.korur.oba.shrine.device.entity.DeviceDeclaration;
+import com.korur.oba.shrine.device.mapper.DeviceDeclarationMapper;
 import com.korur.oba.shrine.device.repository.DeviceDeclarationRepository;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 
@@ -46,6 +50,8 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceDeclarationQueryServiceImpl.class);
 
     private final DeviceDeclarationRepository deviceDeclarationRepository;
+    private final DeviceDeclarationMapper deviceDeclarationMapper;
+    private final ObjectMapper objectMapper;
     private final LoggingService loggingService;
 
     @Override
@@ -61,6 +67,35 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.SYNC_TOKENS_READ,
                 declarations.size());
         return syncTokens;
+    }
+
+    @Override
+    public byte[] buildDeclarativeManagementAnswer(UUID organizationId, String endpoint) {
+        // Record which endpoint is answered.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.DECLARATIVE_MANAGEMENT_ANSWER_BUILDING, endpoint);
+        // Read the organization's declarations in identifier order, the order the token is computed in.
+        List<DeviceDeclaration> declarations =
+                deviceDeclarationRepository.findByOrganizationIdOrderByIdentifierAsc(organizationId);
+        // Derive the token a Mac compares to learn whether any declaration changed.
+        DeviceSyncTokens syncTokens = buildSyncTokens(declarations);
+        // Put together the answer of the endpoint the Mac asked for.
+        Object response = buildResponse(endpoint, new DeviceDeclarationSet(declarations, syncTokens));
+        // The Mac reads the answer as JSON.
+        byte[] body = writeJson(response);
+        // Record how many declarations the answer covers.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.DECLARATIVE_MANAGEMENT_ANSWER_BUILT, endpoint,
+                declarations.size());
+        return body;
+    }
+
+    // The plist reader admits only the two endpoints Ulak answers, so anything but tokens is declaration-items.
+    private Object buildResponse(String endpoint, DeviceDeclarationSet declarationSet) {
+        if (DeviceDeclarationConstant.ENDPOINT_TOKENS.equals(endpoint)) {
+            return deviceDeclarationMapper.toTokensResponse(declarationSet.syncTokens());
+        }
+        return deviceDeclarationMapper.toItemsResponse(declarationSet);
     }
 
     // The declarations token is a digest of every identifier with its server token in identifier order, so
@@ -86,5 +121,16 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
             }
         }
         return new DeviceSyncTokens(HexFormat.of().formatHex(digest.digest()), timestamp);
+    }
+
+    private byte[] writeJson(Object response) {
+        try {
+            return objectMapper.writeValueAsBytes(response);
+        } catch (JacksonException e) {
+            // The response is built from plain records of strings, so only a server fault ends here.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceDeclarationServiceLogConstant.RESPONSE_WRITE_FAILED, e);
+            throw new InternalServerErrorException(ExceptionInternalError.JSON_SERIALIZATION);
+        }
     }
 }
