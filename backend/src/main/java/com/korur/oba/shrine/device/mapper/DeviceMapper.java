@@ -32,6 +32,7 @@ import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
+import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceCommandErrorEmbeddedResponse;
@@ -41,6 +42,7 @@ import com.korur.oba.shrine.device.dto.response.embedded.DeviceSecurityEmbeddedR
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
@@ -255,6 +257,26 @@ public class DeviceMapper {
         return values;
     }
 
+    /**
+     * Maps a page of a Mac's installed apps to their rows, in the given order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-22
+     */
+    public List<DeviceInstalledAppResponse> toInstalledAppResponses(List<DeviceInstalledApp> apps) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.MAPPING_INSTALLED_APPS,
+                apps.size());
+
+        // One row per app with what the Mac reported and when it was read
+        List<DeviceInstalledAppResponse> rows = buildInstalledAppRows(apps);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.INSTALLED_APPS_MAPPED,
+                rows.size());
+        return rows;
+    }
+
     /** Selects the assigned owner of each device, once each, in the order the devices come. */
     private Set<UUID> selectOwnerUserIds(List<Device> devices) {
         Set<UUID> ownerUserIds = new LinkedHashSet<>();
@@ -275,6 +297,29 @@ public class DeviceMapper {
             }
         }
         return requesterUserIds;
+    }
+
+    /**
+     * Builds one row per installed app, in the order the apps come.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-22
+     */
+    private List<DeviceInstalledAppResponse> buildInstalledAppRows(List<DeviceInstalledApp> apps) {
+        List<DeviceInstalledAppResponse> rows = new ArrayList<>();
+        // Copy what the Mac reported for each app and when it was read into its row
+        for (DeviceInstalledApp app : apps) {
+            rows.add(DeviceInstalledAppResponse.builder()
+                    .id(app.getId())
+                    .bundleId(app.getBundleId())
+                    .name(app.getName())
+                    .version(app.getVersion())
+                    .collectedAt(app.getCollectedAt())
+                    .build());
+        }
+        return rows;
     }
 
     /**

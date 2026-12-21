@@ -1,6 +1,8 @@
 package com.korur.oba.shrine.device.repository;
 
 // 1. Framework-level
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -18,8 +20,8 @@ import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 
 /**
  * Purpose:
- * Replaces the installed apps of an organization's Macs. Every query is scoped by the
- * organization, so another organization's apps are never removed.
+ * Reads and replaces the installed apps of an organization's Macs. Every query is scoped by the
+ * organization, so another organization's apps read as missing and are never removed.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -29,6 +31,22 @@ import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 @Repository
 public interface DeviceInstalledAppRepository
         extends JpaRepository<DeviceInstalledApp, UUID>, JpaSpecificationExecutor<DeviceInstalledApp> {
+
+    /**
+     * Purpose:
+     * Finds one page of the apps a device of the organization listed in its latest answer.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param deviceId       the device ID
+     * @param organizationId the organization that manages the Mac
+     * @param pageable       the page and its order
+     * @return the page of apps, empty when the device has listed none in the organization
+     */
+    Page<DeviceInstalledApp> findByDeviceIdAndOrganizationId(UUID deviceId, UUID organizationId,
+            Pageable pageable);
 
     /**
      * Purpose:
