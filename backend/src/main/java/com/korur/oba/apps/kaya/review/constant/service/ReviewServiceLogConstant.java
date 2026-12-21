@@ -24,7 +24,6 @@ public final class ReviewServiceLogConstant {
     public static final String SUBMITTED = "Draft {} of owner {} is in review, executable change {}";
 
     // --- Review ---
-    public static final String REVIEW_NOT_IN_REVIEW = "Version {} is {}, not in review; review by user {} refused";
     public static final String REVIEW_COMMENT_MISSING = "Review {} of version {} by user {} has no comment";
     public static final String REVIEW_BY_PROPOSER = "User {} proposed version {} and may not review it";
     public static final String REVIEW_ROLE_TOO_LOW = "User {} with role {} may not review version {}, which needs {}";

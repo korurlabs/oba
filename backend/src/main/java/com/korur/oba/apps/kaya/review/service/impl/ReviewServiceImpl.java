@@ -17,7 +17,6 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
-import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -50,7 +49,6 @@ import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 import com.korur.oba.apps.kaya.version.entity.Version;
-import com.korur.oba.apps.kaya.version.enums.VersionStatus;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
 import com.korur.oba.apps.kaya.version.service.VersionService;
 
@@ -105,7 +103,8 @@ public class ReviewServiceImpl implements ReviewService {
     public ReviewResultResponse review(User user, UUID organizationId, UUID versionId, ReviewRequest request) {
         OrganizationMemberRole role = organizationAccessQueryService.verifyTenantAccess(user, organizationId).getRole();
         Version version = versionQueryService.getEntityById(organizationId, versionId);
-        requireInReview(user, version);
+        // Only a version that waits for a review takes a review, the same check the reviewer agent's decision makes.
+        reviewValidator.ensureInReview(user.getId(), version);
         if (request.decision() != ReviewDecision.APPROVE && request.comment() == null) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.REVIEW_COMMENT_MISSING,
                     request.decision(), versionId, user.getId());
@@ -222,17 +221,6 @@ public class ReviewServiceImpl implements ReviewService {
             return response;
         }
         return reviewMapper.toApprovedVersion(response, review);
-    }
-
-    private void requireInReview(User user, Version version) {
-        if (version.getStatus() == VersionStatus.IN_REVIEW) {
-            return;
-        }
-        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.REVIEW_NOT_IN_REVIEW,
-                version.getId(), version.getStatus(), user.getId());
-        throw new ConflictException(ExceptionDomainKayaError.REVIEW_VERSION_NOT_IN_REVIEW,
-                Map.of(ReviewConstant.FIELD_VERSION_ID, version.getId().toString(),
-                        ReviewConstant.FIELD_STATUS, version.getStatus().name()));
     }
 
     private void requireAllowed(User user, OrganizationMemberRole role, Version version, boolean approve) {
