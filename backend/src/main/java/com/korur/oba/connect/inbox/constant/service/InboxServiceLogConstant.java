@@ -25,24 +25,19 @@ public final class InboxServiceLogConstant {
             "Notifying inbox recipients: organizationId={}, app={}, kind={}";
     public static final String RECIPIENTS_NOTIFIED = "Notified inbox recipients: count={}";
 
-    public static final String SELECTING_RECIPIENTS =
-            "Selecting inbox recipients other than the actor: given={}";
-    public static final String RECIPIENTS_SELECTED =
-            "Selected inbox recipients other than the actor: count={}";
+    public static final String SELECTING_RECIPIENTS = "Selecting inbox recipients: given={}";
+    public static final String RECIPIENTS_SELECTED = "Selected inbox recipients: count={}";
 
-    public static final String SELECTING_PEOPLE =
-            "Selecting people to notify in the inbox: recipients={}, usersFound={}";
-    public static final String PEOPLE_SELECTED = "Selected people to notify in the inbox: count={}";
+    public static final String SELECTING_PEOPLE = "Selecting people: recipients={}, usersFound={}";
+    public static final String PEOPLE_SELECTED = "Selected people to notify: count={}";
 
     public static final String BUILDING_NOTIFICATIONS = "Building inbox notifications: people={}";
     public static final String NOTIFICATIONS_BUILT = "Built inbox notifications: count={}";
 
-    public static final String STORING_NOTIFICATIONS =
-            "Storing and announcing inbox notifications: count={}";
+    public static final String STORING_NOTIFICATIONS = "Storing inbox notifications: count={}";
     public static final String NO_RECIPIENT_LEFT =
             "No inbox recipient left, nothing stored: organizationId={}, app={}, kind={}";
     public static final String NOTIFICATIONS_CREATED =
             "Inbox notifications created: organizationId={}, app={}, kind={}, count={}";
-    public static final String NOTIFICATIONS_STORED =
-            "Stored and announced inbox notifications: count={}";
+    public static final String NOTIFICATIONS_STORED = "Stored inbox notifications: count={}";
 }
