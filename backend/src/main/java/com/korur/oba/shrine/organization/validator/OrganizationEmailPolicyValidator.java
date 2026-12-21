@@ -87,7 +87,7 @@ public class OrganizationEmailPolicyValidator {
         ExceptionDomainOrganizationError refusal = findRefusal(allowedDomains,
                 organization.getGuestEmailPolicy(), emailDomain, role);
         if (refusal != null) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, OrganizationExceptionLogConstant.EMAIL_POLICY_REFUSED,
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, OrganizationExceptionLogConstant.EMAIL_POLICY_REFUSED,
                     organizationId, emailDomain, role, organization.getGuestEmailPolicy());
             throw new ValidationException(refusal);
         }

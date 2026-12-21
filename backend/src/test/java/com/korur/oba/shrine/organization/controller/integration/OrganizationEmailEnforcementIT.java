@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.organization.controller.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.ResultActions;
@@ -110,131 +111,175 @@ class OrganizationEmailEnforcementIT extends AbstractTenantIT {
     }
 
     @Test
+    @DisplayName("An invitation as member outside the allowed domains is refused with ORG_VAL_004 and stores no invitation")
     void inviteMemberOutsideDomains_answers422OrgVal004AndStoresNoInvitation() throws Exception {
+        // Arrange
         Tenant tenant = newTenant();
         setPolicy(tenant, "ANY_DOMAIN", "korur.com", "fepatex.nl");
 
-        invite(tenant, "x@gmail.com", OrganizationMemberRole.MEMBER)
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("ORG_VAL_004"));
+        // Act
+        ResultActions result = invite(tenant, "x@gmail.com", OrganizationMemberRole.MEMBER);
 
+        // Assert
+        result.andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("ORG_VAL_004"));
         assertEquals(0L, invitationRows(tenant, "x@gmail.com"));
     }
 
     @Test
+    @DisplayName("An invitation as member on an allowed domain is sent and stored")
     void inviteMemberOnAllowedDomain_isSent() throws Exception {
+        // Arrange
         Tenant tenant = newTenant();
         setPolicy(tenant, "ANY_DOMAIN", "korur.com", "fepatex.nl");
 
-        invite(tenant, "y@fepatex.nl", OrganizationMemberRole.MEMBER).andExpect(status().is2xxSuccessful());
+        // Act
+        ResultActions result = invite(tenant, "y@fepatex.nl", OrganizationMemberRole.MEMBER);
 
+        // Assert
+        result.andExpect(status().is2xxSuccessful());
         assertEquals(1L, invitationRows(tenant, "y@fepatex.nl"));
     }
 
     @Test
+    @DisplayName("Under the allowed-domains guest policy, a guest invitation outside the domains is refused with ORG_VAL_005")
     void inviteGuestOutsideDomainsUnderAllowedDomains_answers422OrgVal005() throws Exception {
+        // Arrange
         Tenant tenant = newTenant();
         setPolicy(tenant, "ALLOWED_DOMAINS", "korur.com");
 
-        invite(tenant, "g@gmail.com", OrganizationMemberRole.GUEST)
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("ORG_VAL_005"));
+        // Act
+        ResultActions result = invite(tenant, "g@gmail.com", OrganizationMemberRole.GUEST);
 
+        // Assert
+        result.andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("ORG_VAL_005"));
         assertEquals(0L, invitationRows(tenant, "g@gmail.com"));
     }
 
     @Test
+    @DisplayName("Under the no-guests policy, a guest invitation is refused with ORG_VAL_006 even on an allowed domain")
     void inviteGuestUnderNoGuests_answers422OrgVal006() throws Exception {
+        // Arrange
         Tenant tenant = newTenant();
         setPolicy(tenant, "NO_GUESTS", "korur.com");
 
-        invite(tenant, "g@korur.com", OrganizationMemberRole.GUEST)
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("ORG_VAL_006"));
+        // Act
+        ResultActions result = invite(tenant, "g@korur.com", OrganizationMemberRole.GUEST);
 
+        // Assert
+        result.andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("ORG_VAL_006"));
         assertEquals(0L, invitationRows(tenant, "g@korur.com"));
     }
 
     @Test
+    @DisplayName("Accepting a member invitation after the policy excluded the invitee's domain is refused with ORG_VAL_004, and the invitation stays pending")
     void acceptAfterThePolicyTightened_answers422OrgVal004AndTheInvitationStaysPending() throws Exception {
+        // Arrange
         Tenant tenant = newTenant();
         User invitee = createUser();
         Invitation invitation = pendingInvitation(tenant, invitee.getEmail(), OrganizationMemberRole.MEMBER);
         setPolicy(tenant, "ANY_DOMAIN", "korur.com");
 
-        accept(invitee, invitation)
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("ORG_VAL_004"));
+        // Act
+        ResultActions result = accept(invitee, invitation);
 
+        // Assert
+        result.andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("ORG_VAL_004"));
         assertEquals("PENDING", storedInvitationStatus(invitation));
         assertEquals(0L, liveMemberships(tenant, invitee));
     }
 
     @Test
+    @DisplayName("Accepting a guest invitation after the organization stopped taking guests is refused with ORG_VAL_006, and the invitation stays pending")
     void acceptGuestInvitationAfterNoGuests_answers422OrgVal006AndTheInvitationStaysPending() throws Exception {
+        // Arrange
         Tenant tenant = newTenant();
         User invitee = createUser();
         Invitation invitation = pendingInvitation(tenant, invitee.getEmail(), OrganizationMemberRole.GUEST);
         setPolicy(tenant, "NO_GUESTS", "korur.com");
 
-        accept(invitee, invitation)
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("ORG_VAL_006"));
+        // Act
+        ResultActions result = accept(invitee, invitation);
 
+        // Assert
+        result.andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("ORG_VAL_006"));
         assertEquals("PENDING", storedInvitationStatus(invitation));
     }
 
     @Test
+    @DisplayName("Raising a member outside the allowed domains to admin is refused with ORG_VAL_004, and the stored role is unchanged")
     void raiseOutsiderRole_answers422OrgVal004AndKeepsTheRole() throws Exception {
+        // Arrange
         Tenant tenant = newTenant();
         User member = tenant.member().getUser();
         setPolicy(tenant, "ANY_DOMAIN", "korur.com");
 
-        changeRole(tenant, member, OrganizationMemberRole.ADMIN)
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("ORG_VAL_004"));
+        // Act
+        ResultActions result = changeRole(tenant, member, OrganizationMemberRole.ADMIN);
 
+        // Assert
+        result.andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("ORG_VAL_004"));
         assertEquals("MEMBER", storedRole(tenant, member));
     }
 
     @Test
+    @DisplayName("Lowering an admin outside the allowed domains to member is never refused by the policy")
     void demoteOutsider_isAllowedUnderTheRule() throws Exception {
+        // Arrange
         Tenant tenant = newTenant();
         User admin = tenant.admin().getUser();
         setPolicy(tenant, "ANY_DOMAIN", "korur.com");
 
-        changeRole(tenant, admin, OrganizationMemberRole.MEMBER)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.role").value("MEMBER"));
+        // Act
+        ResultActions result = changeRole(tenant, admin, OrganizationMemberRole.MEMBER);
 
+        // Assert
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.role").value("MEMBER"));
         assertEquals("MEMBER", storedRole(tenant, admin));
     }
 
     @Test
+    @DisplayName("Restoring a member removed before the policy excluded their domain is refused with ORG_VAL_004, and they stay removed")
     void restoreOutsiderRemovedBeforeTheRule_answers422OrgVal004AndStaysRemoved() throws Exception {
+        // Arrange
         Tenant tenant = newTenant();
         User leaver = tenant.member().getUser();
         removeMember(tenant, leaver);
         setPolicy(tenant, "ANY_DOMAIN", "korur.com");
 
-        restore(tenant, leaver)
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("ORG_VAL_004"));
+        // Act
+        ResultActions result = restore(tenant, leaver);
 
+        // Assert
+        result.andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("ORG_VAL_004"));
         assertEquals(0L, liveMemberships(tenant, leaver));
     }
 
     @Test
+    @DisplayName("An organization without allowed domains invites, raises and restores as it did before the policy existed")
     void organizationWithoutDomains_invitesRaisesAndRestoresAsBefore() throws Exception {
+        // Arrange
         Tenant tenant = newTenant();
         User member = tenant.member().getUser();
         User leaver = tenant.admin().getUser();
         removeMember(tenant, leaver);
 
-        invite(tenant, "anyone@gmail.com", OrganizationMemberRole.MEMBER).andExpect(status().is2xxSuccessful());
-        changeRole(tenant, member, OrganizationMemberRole.ADMIN).andExpect(status().isOk());
-        restore(tenant, leaver).andExpect(status().isOk());
+        // Act
+        ResultActions invited = invite(tenant, "anyone@gmail.com", OrganizationMemberRole.MEMBER);
+        ResultActions raised = changeRole(tenant, member, OrganizationMemberRole.ADMIN);
+        ResultActions restored = restore(tenant, leaver);
 
+        // Assert
+        invited.andExpect(status().is2xxSuccessful());
+        raised.andExpect(status().isOk());
+        restored.andExpect(status().isOk());
         assertEquals("ADMIN", storedRole(tenant, member));
         assertEquals(1L, liveMemberships(tenant, leaver));
     }
