@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Create Device Installed Apps
--- V1_2_247__Shrine_Create_Device_Installed_Apps.sql
+-- V1_2_253__Shrine_Create_Device_Installed_Apps.sql
 --
 -- A device installed app row is one application a Mac listed in its latest
 -- InstalledApplicationList answer, with the time Ulak read the answer. Each
