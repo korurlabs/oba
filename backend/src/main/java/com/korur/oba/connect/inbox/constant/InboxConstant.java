@@ -22,6 +22,13 @@ public final class InboxConstant {
     public static final String EXECUTOR_BEAN_NAME = "inboxExecutor";
     public static final String EXECUTOR_THREAD_PREFIX = "inbox-";
 
+    // --- Entity fields ---
+    // Property names of InboxNotification, not column names: a query names the entity's properties.
+    public static final String FIELD_ORGANIZATION_ID = "organizationId";
+    public static final String FIELD_RECIPIENT_ID = "recipientId";
+    public static final String FIELD_APP = "app";
+    public static final String FIELD_READ_AT = "readAt";
+
     // --- Validation ---
     // The database checks the same rules.
     public static final int SUBJECT_MAX_LENGTH = 300;
