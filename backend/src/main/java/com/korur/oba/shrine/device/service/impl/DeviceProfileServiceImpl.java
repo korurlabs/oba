@@ -168,6 +168,7 @@ public class DeviceProfileServiceImpl implements DeviceProfileService {
             install = storedInstall.get();
             install.setStatus(pendingStatus);
             install.setLastCommandId(commandId);
+            // An install aims at a new version; a removal names none, so the row keeps the version it aimed at.
             if (targetVersion != null) {
                 install.setTargetVersion(targetVersion);
             }

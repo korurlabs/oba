@@ -237,6 +237,31 @@ class DeviceProfileServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A first install starts a row pending for the profile's version with nothing installed")
+        void profileNeverQueued_startsARowPendingForTheVersion() {
+            // Arrange: version 2 of a profile that no command ever reached on this Mac.
+            DeviceProfile profile = aStoredProfile(2, PAYLOAD);
+            profile.setSignedProfileBase64(Base64.getEncoder().encodeToString(SIGNED));
+            DeviceCommand queued = aCommand(DeviceCommandRequestType.INSTALL_PROFILE, DeviceCommandStatus.QUEUED);
+            when(deviceValidator.ensureProfileExists(ORGANIZATION_ID, profile.getId())).thenReturn(profile);
+            when(deviceCommandService.enqueueProfileCommand(eq(ORGANIZATION_ID), eq(DEVICE_ID),
+                    eq(DeviceCommandRequestType.INSTALL_PROFILE), anyString(), eq(IDENTIFIER))).thenReturn(queued);
+            when(deviceProfileInstallRepository.findByDeviceIdAndProfileIdAndOrganizationId(DEVICE_ID,
+                    profile.getId(), ORGANIZATION_ID)).thenReturn(Optional.empty());
+
+            // Act: the profile is installed on the Mac.
+            service.installProfile(ORGANIZATION_ID, DEVICE_ID, profile.getId());
+
+            // Assert: a new row waits for version 2, and nothing is installed yet.
+            ArgumentCaptor<DeviceProfileInstall> saved = ArgumentCaptor.forClass(DeviceProfileInstall.class);
+            verify(deviceProfileInstallRepository).save(saved.capture());
+            assertThat(saved.getValue().getStatus()).isEqualTo(DeviceProfileInstallStatus.INSTALL_PENDING);
+            assertThat(saved.getValue().getTargetVersion()).isEqualTo(2);
+            assertThat(saved.getValue().getInstalledVersion()).isNull();
+            assertThat(saved.getValue().getLastCommandId()).isEqualTo(queued.getId());
+        }
+
+        @Test
         @DisplayName("A profile the organization does not have is refused and nothing is queued")
         void unknownProfile_queuesNothing() {
             // Arrange: the validator refuses the profile.
@@ -282,6 +307,30 @@ class DeviceProfileServiceImplUnitTest {
             assertThat(saved.getValue().getProfileId()).isEqualTo(profile.getId());
             assertThat(saved.getValue().getDeviceId()).isEqualTo(DEVICE_ID);
             assertThat(saved.getValue().getLastCommandId()).isEqualTo(queued.getId());
+        }
+
+        @Test
+        @DisplayName("Removing an installed profile marks the row pending and keeps the version it aimed at")
+        void installedProfile_marksRemovalPendingAndKeepsTheVersions() {
+            // Arrange: the Mac runs version 1, which its row aimed at.
+            DeviceProfile profile = aStoredProfile(1, PAYLOAD);
+            DeviceCommand queued = aCommand(DeviceCommandRequestType.REMOVE_PROFILE, DeviceCommandStatus.QUEUED);
+            DeviceProfileInstall install = anInstall(DeviceProfileInstallStatus.INSTALLED, 1, 1, UUID.randomUUID());
+            when(deviceValidator.ensureProfileExists(ORGANIZATION_ID, profile.getId())).thenReturn(profile);
+            when(deviceCommandService.enqueueProfileCommand(eq(ORGANIZATION_ID), eq(DEVICE_ID),
+                    eq(DeviceCommandRequestType.REMOVE_PROFILE), anyString(), eq(IDENTIFIER))).thenReturn(queued);
+            when(deviceProfileInstallRepository.findByDeviceIdAndProfileIdAndOrganizationId(DEVICE_ID,
+                    profile.getId(), ORGANIZATION_ID)).thenReturn(Optional.of(install));
+
+            // Act: the profile is removed from the Mac.
+            service.removeProfile(ORGANIZATION_ID, DEVICE_ID, profile.getId());
+
+            // Assert: the row waits for the removal and still names version 1 as target and installed.
+            assertThat(install.getStatus()).isEqualTo(DeviceProfileInstallStatus.REMOVE_PENDING);
+            assertThat(install.getTargetVersion()).isEqualTo(1);
+            assertThat(install.getInstalledVersion()).isEqualTo(1);
+            assertThat(install.getLastCommandId()).isEqualTo(queued.getId());
+            verify(deviceProfileInstallRepository).save(install);
         }
 
         @Test
