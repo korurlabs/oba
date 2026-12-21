@@ -25,10 +25,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The outbox processor against the real database, where the claim's row lock and the transactions around
  * the dead letter move are real. An event the outbox job hung on kept the one scheduler thread, and so every
  * scheduled job of the instance, waiting for good.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-22
  */
 class OutboxEventProcessorIT extends ObaIntegrationTest {
 
-    /** An APPLE event of a type the Apple handler does not send, which it refuses with an internal error. */
+    // An APPLE event of a type the Apple handler does not send, which it refuses with an internal error.
     private static final String INSERT_UNSUPPORTED_APPLE_EVENT = """
             INSERT INTO shrine.outbox_events (id, payload, event_type, target_system, next_attempt_at)
             VALUES (?, '{}', 'WELCOME_EMAIL'::shrine_outbox_event_type_enum,
@@ -63,7 +68,9 @@ class OutboxEventProcessorIT extends ObaIntegrationTest {
             }
 
             // Assert
+            // The event has left the active outbox.
             assertThat(count("SELECT count(*) FROM shrine.outbox_events WHERE id = ?", eventId)).isZero();
+            // It is kept once in the dead letter table.
             assertThat(count("SELECT count(*) FROM shrine.outbox_dead_events WHERE original_event_id = ?", eventId))
                     .isEqualTo(1L);
         }

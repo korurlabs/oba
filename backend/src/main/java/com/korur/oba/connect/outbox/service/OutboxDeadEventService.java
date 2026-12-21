@@ -14,6 +14,10 @@ public interface OutboxDeadEventService {
      * the original from the active outbox table, in the transaction that claimed the event, so the
      * move and the failure it records commit or roll back together.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-22
      * @param event the outbox event that permanently failed, which already records the last failure
      */
     void moveToDeadLetter(OutboxEvent event);

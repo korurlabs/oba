@@ -37,6 +37,11 @@ public class OutboxDeadEventServiceImpl implements OutboxDeadEventService {
      * that transaction ends, so a separate transaction here would wait on the delete for a lock its own
      * caller never releases: the outbox job would hang for good, holding two connections, and with it
      * every other job on the one scheduler thread.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-22
      */
     @Override
     @Transactional
