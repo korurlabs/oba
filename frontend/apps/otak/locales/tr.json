@@ -942,7 +942,7 @@
         "otherRelation": "Bu belge başka bir ilişkiye ait.",
         "mailSent": "Bu e-posta gönderildi ya da gönderiliyor; ekleri artık değiştirilemez.",
         "duplicate": "Bu PDF e-postaya zaten ekli.",
-        "noOtakAccess": "Otak erişiminiz yok.",
+        "noAruAccess": "Belgelerle çalışmak için Aru erişiminiz olmalı. Aru erişimini kuruluşun sahibi veya yöneticisi Ulak'tan verir.",
         "forbidden": "Bunu yapma yetkiniz yok."
       }
     }
