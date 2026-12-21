@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kalkan.page.service.impl;
 
 // 1. Framework-level
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -9,8 +10,10 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -85,6 +88,91 @@ public class KalkanPageQueryServiceImpl implements KalkanPageQueryService {
                     return new NotFoundException(ExceptionDomainKalkanError.NOT_PAGE_FOUND,
                             Map.of(KalkanPageConstant.FIELD_PAGE_ID, pageId.toString()));
                 });
+    }
+
+    @Override
+    public List<KalkanPage> getEntities(UUID organizationId, Collection<UUID> pageIds) {
+        // Record which organization the lookup by id is scoped to.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.PAGES_FINDING,
+                organizationId);
+        // Read the requested pages that are live and belong to the organization.
+        List<KalkanPage> pagesOfTheOrganization = findPagesOfTheOrganization(organizationId, pageIds);
+        // Record how many pages of the organization were found.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.PAGES_FOUND,
+                pagesOfTheOrganization.size(), organizationId);
+        return pagesOfTheOrganization;
+    }
+
+    @Override
+    public List<KalkanPage> searchByTitle(UUID organizationId, String search, int amount) {
+        // Record which organization searches and how many pages were asked for; the text stays out of the log.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.TITLE_SEARCHING,
+                organizationId, amount);
+        // Turn the text into a LIKE pattern that matches anywhere, with its own wildcards escaped.
+        String titlePattern = buildTitlePattern(search);
+        // Read the most recently changed pages of the organization with a matching title.
+        List<KalkanPage> pagesMatchingTheTitle = findPagesMatchingTheTitle(organizationId, titlePattern, amount);
+        // Record how many pages matched.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.TITLE_SEARCHED,
+                organizationId, pagesMatchingTheTitle.size());
+        return pagesMatchingTheTitle;
+    }
+
+    /** The requested pages that are live and belong to the organization. */
+    private List<KalkanPage> findPagesOfTheOrganization(UUID organizationId, Collection<UUID> pageIds) {
+        // An empty IN list is not valid SQL everywhere, and there is nothing to read.
+        if (pageIds == null || pageIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.PAGES_SELECTING,
+                organizationId, pageIds.size());
+        // The organization filter drops foreign ids; the soft-delete filter drops deleted pages.
+        List<KalkanPage> pages = kalkanPageRepository.findByOrganizationIdAndIdIn(organizationId, pageIds);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.PAGES_SELECTED,
+                pages.size(), organizationId);
+        return pages;
+    }
+
+    /** The lower case LIKE pattern of the search text; null when the text can match no title. */
+    private String buildTitlePattern(String search) {
+        // Blank text would match every page, so it matches nothing instead.
+        if (search == null || search.isBlank()) {
+            return null;
+        }
+        String strippedSearch = search.strip();
+        // No title is longer than its column, so a longer text matches nothing.
+        if (strippedSearch.length() > KalkanPageConstant.TITLE_SEARCH_MAX_LENGTH) {
+            return null;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.TITLE_PATTERN_BUILDING);
+        // A percent, underscore or backslash typed by the user matches itself, not any text.
+        String escapedSearch = strippedSearch.toLowerCase(Locale.ROOT)
+                .replaceAll(KalkanPageConstant.LIKE_SPECIAL_CHARACTERS_PATTERN,
+                        KalkanPageConstant.LIKE_ESCAPED_REPLACEMENT);
+        String titlePattern = KalkanPageConstant.LIKE_WILDCARD + escapedSearch + KalkanPageConstant.LIKE_WILDCARD;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.TITLE_PATTERN_BUILT);
+        return titlePattern;
+    }
+
+    /** The most recently changed pages of the organization whose title matches the pattern. */
+    private List<KalkanPage> findPagesMatchingTheTitle(UUID organizationId, String titlePattern, int amount) {
+        // A search for no pages is asked for nothing, so the pages are not read.
+        if (amount < 1) {
+            return new ArrayList<>();
+        }
+        // Text that can match no title reads nothing.
+        if (titlePattern == null) {
+            return new ArrayList<>();
+        }
+        // The cap keeps one search a bounded query, whatever the caller asks for.
+        int cappedAmount = Math.min(amount, KalkanPageConstant.TITLE_SEARCH_MAX_AMOUNT);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.TITLE_PAGES_SELECTING,
+                organizationId, cappedAmount);
+        List<KalkanPage> pages = kalkanPageRepository.searchByTitle(organizationId, titlePattern,
+                Limit.of(cappedAmount));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.TITLE_PAGES_SELECTED,
+                pages.size(), organizationId);
+        return pages;
     }
 
     @Override
