@@ -4,8 +4,6 @@ package com.korur.oba.shrine.device.service;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
-import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceSyncTokens;
 
 /**
@@ -40,24 +38,20 @@ public interface DeviceDeclarationQueryService {
 
     /**
      * Purpose:
-     * Answers a DeclarativeManagement check-in for the tokens or declaration-items endpoint with the JSON
-     * body Apple specifies.
+     * Builds the JSON body Apple specifies for the tokens or declaration-items endpoint of a
+     * DeclarativeManagement check-in.
      *
      * Bigger picture:
-     * Only a Mac whose enrollment is ACTIVE is answered, and only with its own organization's declarations,
-     * taken from the verified signer and never from the message.
+     * The caller has verified the Mac and passes the organization of the verified signer, never one taken
+     * from the message, so a Mac only ever sees its own organization's declarations.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
      * @updated 2026-12-21
-     * @param principal the verified signer
-     * @param message   the DeclarativeManagement message, with an endpoint Ulak answers
+     * @param organizationId the organization of the verified signer
+     * @param endpoint       the endpoint the Mac asked for, one Ulak answers
      * @return the JSON body of the TokensResponse or DeclarationItemsResponse
-     * @throws com.korur.oba.dojo.exception.internal.auth.UnauthorizedException when the enrollment is
-     *         missing, of another device or not ACTIVE
-     * @throws com.korur.oba.dojo.exception.internal.business.GoneException DEV_STA_003 for a message of a
-     *         user channel
      */
-    byte[] answerDeclarativeManagement(UlakDevicePrincipal principal, DeviceCheckInMessage message);
+    byte[] buildDeclarativeManagementAnswer(UUID organizationId, String endpoint);
 }

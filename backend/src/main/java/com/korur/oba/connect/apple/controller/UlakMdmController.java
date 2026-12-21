@@ -30,7 +30,6 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.service.DeviceCheckInService;
-import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 
 /**
  * Purpose:
@@ -61,7 +60,6 @@ public class UlakMdmController {
 
     private final AppleMdmPlistHelper appleMdmPlistHelper;
     private final DeviceCheckInService deviceCheckInService;
-    private final DeviceDeclarationQueryService deviceDeclarationQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -146,7 +144,7 @@ public class UlakMdmController {
             case TOKEN_UPDATE -> deviceCheckInService.updateToken(principal, message);
             case CHECK_OUT -> deviceCheckInService.checkOut(principal, message);
             case DECLARATIVE_MANAGEMENT -> {
-                return Optional.of(deviceDeclarationQueryService.answerDeclarativeManagement(principal, message));
+                return Optional.of(deviceCheckInService.answerDeclarativeManagement(principal, message));
             }
         }
         return Optional.empty();

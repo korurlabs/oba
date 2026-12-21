@@ -21,8 +21,8 @@ public final class DeviceDeclarationServiceLogConstant {
     public static final String SYNC_TOKENS_READ = "Read the declaration sync tokens: declarations={}";
     public static final String SYNC_TOKENS_FAILED = "Could not derive the declaration sync tokens";
     public static final String RESPONSE_WRITE_FAILED = "Could not write the declarative management answer";
-    public static final String DECLARATIVE_MANAGEMENT_RECEIVED =
-            "Declarative management check-in received: enrollmentId={}, endpoint={}";
-    public static final String DECLARATIVE_MANAGEMENT_ANSWERED =
-            "Declarative management check-in answered: enrollmentId={}, endpoint={}, declarations={}";
+    public static final String DECLARATIVE_MANAGEMENT_ANSWER_BUILDING =
+            "Building the declarative management answer: endpoint={}";
+    public static final String DECLARATIVE_MANAGEMENT_ANSWER_BUILT =
+            "Built the declarative management answer: endpoint={}, declarations={}";
 }

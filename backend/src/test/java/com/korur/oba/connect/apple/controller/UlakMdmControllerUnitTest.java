@@ -17,6 +17,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -37,7 +39,6 @@ import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.service.DeviceCheckInService;
-import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 
 /**
  * Unit tests of the MDM check-in endpoint.
@@ -61,8 +62,6 @@ class UlakMdmControllerUnitTest {
     @Mock
     private DeviceCheckInService deviceCheckInService;
 
-    @Mock
-    private DeviceDeclarationQueryService deviceDeclarationQueryService;
 
     @Mock
     private LoggingService loggingService;
@@ -97,12 +96,12 @@ class UlakMdmControllerUnitTest {
         }
 
         @Test
-        @DisplayName("A DeclarativeManagement is answered 200 with the JSON body of the declaration service")
+        @DisplayName("A DeclarativeManagement is answered 200 with the JSON body of the check-in service")
         void declarativeManagement_returnsJsonBody() {
             // Arrange
             DeviceCheckInMessage message = readsAs(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT);
             byte[] answer = "{}".getBytes(StandardCharsets.UTF_8);
-            when(deviceDeclarationQueryService.answerDeclarativeManagement(PRINCIPAL, message)).thenReturn(answer);
+            when(deviceCheckInService.answerDeclarativeManagement(PRINCIPAL, message)).thenReturn(answer);
 
             // Act
             ResponseEntity<byte[]> response = controller.checkIn(PRINCIPAL, BODY);
@@ -111,7 +110,8 @@ class UlakMdmControllerUnitTest {
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertEquals(MediaType.APPLICATION_JSON, response.getHeaders().getContentType());
             assertEquals(answer, response.getBody());
-            verifyNoInteractions(deviceCheckInService);
+            verify(deviceCheckInService, never()).authenticate(any(), any());
+            verify(deviceCheckInService, never()).checkOut(any(), any());
         }
 
         @Test

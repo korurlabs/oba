@@ -64,27 +64,34 @@ public class DeviceDeclarationMapper {
      */
     public DeviceDeclarationItemsResponse toItemsResponse(List<DeviceDeclaration> declarations,
             String declarationsToken) {
-        List<DeviceDeclarationItemsResponse.Item> activations = new ArrayList<>();
-        List<DeviceDeclarationItemsResponse.Item> assets = new ArrayList<>();
-        List<DeviceDeclarationItemsResponse.Item> configurations = new ArrayList<>();
-        List<DeviceDeclarationItemsResponse.Item> management = new ArrayList<>();
-        for (DeviceDeclaration declaration : declarations) {
-            DeviceDeclarationItemsResponse.Item item = new DeviceDeclarationItemsResponse.Item(
-                    declaration.getIdentifier(), declaration.getServerToken());
-            String type = declaration.getType();
-            // The table's type check admits only these four classes, so every row lands in one list.
-            if (type.startsWith(DeviceDeclarationConstant.TYPE_PREFIX_ACTIVATION)) {
-                activations.add(item);
-            } else if (type.startsWith(DeviceDeclarationConstant.TYPE_PREFIX_ASSET)) {
-                assets.add(item);
-            } else if (type.startsWith(DeviceDeclarationConstant.TYPE_PREFIX_CONFIGURATION)) {
-                configurations.add(item);
-            } else if (type.startsWith(DeviceDeclarationConstant.TYPE_PREFIX_MANAGEMENT)) {
-                management.add(item);
-            }
-        }
+        // Each declaration class has its own list; the table's type check admits only these four classes, so
+        // every row lands in one list.
+        List<DeviceDeclarationItemsResponse.Item> activations =
+                selectItemsOfClass(declarations, DeviceDeclarationConstant.TYPE_PREFIX_ACTIVATION);
+        List<DeviceDeclarationItemsResponse.Item> assets =
+                selectItemsOfClass(declarations, DeviceDeclarationConstant.TYPE_PREFIX_ASSET);
+        List<DeviceDeclarationItemsResponse.Item> configurations =
+                selectItemsOfClass(declarations, DeviceDeclarationConstant.TYPE_PREFIX_CONFIGURATION);
+        List<DeviceDeclarationItemsResponse.Item> management =
+                selectItemsOfClass(declarations, DeviceDeclarationConstant.TYPE_PREFIX_MANAGEMENT);
+        // Apple's schema requires all four lists, each present even when empty.
         return new DeviceDeclarationItemsResponse(
                 new DeviceDeclarationItemsResponse.Declarations(activations, assets, configurations, management),
                 declarationsToken);
+    }
+
+    /** The identifier and server token of every declaration whose type belongs to one class, in list order. */
+    private List<DeviceDeclarationItemsResponse.Item> selectItemsOfClass(List<DeviceDeclaration> declarations,
+            String typePrefix) {
+        List<DeviceDeclarationItemsResponse.Item> items = new ArrayList<>();
+        // Look at every declaration of the organization.
+        for (DeviceDeclaration declaration : declarations) {
+            // Keep a declaration whose type names this class.
+            if (declaration.getType().startsWith(typePrefix)) {
+                items.add(new DeviceDeclarationItemsResponse.Item(declaration.getIdentifier(),
+                        declaration.getServerToken()));
+            }
+        }
+        return items;
     }
 }

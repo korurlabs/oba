@@ -59,6 +59,7 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
@@ -115,6 +116,8 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private DeviceInventoryService deviceInventoryService;
     @Mock
+    private DeviceDeclarationQueryService deviceDeclarationQueryService;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -127,7 +130,8 @@ class DeviceCheckInServiceImplUnitTest {
         service = new DeviceCheckInServiceImpl(deviceRepository, deviceEnrollmentRepository, deviceCommandRepository,
                 deviceEnrollmentRequestRepository, new DeviceEnrollmentMapper(),
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
-                aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, loggingService);
+                aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, deviceDeclarationQueryService,
+                loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -168,6 +172,11 @@ class DeviceCheckInServiceImplUnitTest {
     private static DeviceCheckInMessage tokenUpdate(String topic, boolean userChannel) {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.TOKEN_UPDATE, topic, null, null, null, null, null,
                 null, PUSH_TOKEN, PUSH_MAGIC, true, userChannel, null);
+    }
+
+    private static DeviceCheckInMessage declarativeManagement(boolean userChannel) {
+        return new DeviceCheckInMessage(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, null, null, null, null,
+                null, null, null, null, null, false, userChannel, "tokens");
     }
 
     private static DeviceCheckInMessage checkOut() {
@@ -507,6 +516,81 @@ class DeviceCheckInServiceImplUnitTest {
             assertThrows(UnauthorizedException.class, () -> service.checkOut(principal(authenticated), checkOut()));
             assertEquals(DeviceEnrollmentStatus.AUTHENTICATED, authenticated.getStatus());
             assertEquals(DeviceStatus.PENDING, device.getStatus());
+        }
+    }
+
+    @Nested
+    @DisplayName("answerDeclarativeManagement")
+    class AnswerDeclarativeManagement {
+
+        private final byte[] answer = "{\"SyncTokens\":{}}".getBytes();
+
+        @Test
+        @DisplayName("An ACTIVE enrollment gets its organization's answer and stays as it is")
+        void activeEnrollment_returnsAnswer() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            when(deviceDeclarationQueryService.buildDeclarativeManagementAnswer(ORGANIZATION_ID, "tokens"))
+                    .thenReturn(answer);
+
+            // Act
+            byte[] body = service.answerDeclarativeManagement(principal(active), declarativeManagement(false));
+
+            // Assert
+            assertEquals(answer, body);
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
+            assertNotNull(device.getLastCheckInAt());
+            verify(deviceCommandRepository, never()).moveRenewedCommands(any(), any(), anyCollection(), any(),
+                    any());
+        }
+
+        @Test
+        @DisplayName("A renewal not promoted yet is promoted with the renewed push values, then answered")
+        void pendingRenewal_promotesThenAnswers() {
+            // Arrange
+            DeviceEnrollment renewed = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            renewed.setPushToken(PUSH_TOKEN);
+            DeviceEnrollment renewal = enrollment(DeviceEnrollmentStatus.PENDING, renewed.getId());
+            activeEnrollmentIs(renewed);
+            when(deviceDeclarationQueryService.buildDeclarativeManagementAnswer(ORGANIZATION_ID, "tokens"))
+                    .thenReturn(answer);
+
+            // Act
+            byte[] body = service.answerDeclarativeManagement(principal(renewal), declarativeManagement(false));
+
+            // Assert
+            assertEquals(answer, body);
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, renewal.getStatus());
+            assertEquals(DeviceEnrollmentStatus.INACTIVE, renewed.getStatus());
+            assertEquals(DeviceDeactivationReason.RENEWED, renewed.getDeactivationReason());
+            assertEquals(PUSH_TOKEN, renewal.getPushToken());
+            verify(deviceCommandRepository).moveRenewedCommands(eq(renewed.getId()), eq(renewal.getId()),
+                    anyCollection(), eq(DeviceCommandStatus.EXPIRED), any());
+        }
+
+        @Test
+        @DisplayName("An AUTHENTICATED first enrollment answers 401 and sees no declaration")
+        void authenticatedFirstEnrollment_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class,
+                    () -> service.answerDeclarativeManagement(principal(authenticated), declarativeManagement(false)));
+            assertEquals(DeviceEnrollmentStatus.AUTHENTICATED, authenticated.getStatus());
+            verifyNoInteractions(deviceDeclarationQueryService);
+        }
+
+        @Test
+        @DisplayName("A declarative management request of a user channel answers 410")
+        void userChannel_throwsGone() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+
+            // Act and Assert
+            assertThrows(GoneException.class,
+                    () -> service.answerDeclarativeManagement(principal(active), declarativeManagement(true)));
+            verifyNoInteractions(deviceDeclarationQueryService);
         }
     }
 

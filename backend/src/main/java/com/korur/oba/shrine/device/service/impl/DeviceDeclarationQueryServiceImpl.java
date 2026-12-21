@@ -16,11 +16,9 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -28,15 +26,11 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceDeclarationServiceLogConstant;
-import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceSyncTokens;
 import com.korur.oba.shrine.device.entity.DeviceDeclaration;
-import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.mapper.DeviceDeclarationMapper;
 import com.korur.oba.shrine.device.repository.DeviceDeclarationRepository;
-import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
-import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 
 /**
  * Purpose:
@@ -55,8 +49,6 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceDeclarationQueryServiceImpl.class);
 
     private final DeviceDeclarationRepository deviceDeclarationRepository;
-    private final DeviceEnrollmentRepository deviceEnrollmentRepository;
-    private final DeviceCheckInValidator deviceCheckInValidator;
     private final DeviceDeclarationMapper deviceDeclarationMapper;
     private final ObjectMapper objectMapper;
     private final LoggingService loggingService;
@@ -77,28 +69,23 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
     }
 
     @Override
-    public byte[] answerDeclarativeManagement(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
+    public byte[] buildDeclarativeManagementAnswer(UUID organizationId, String endpoint) {
+        // Record which endpoint is answered.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                DeviceDeclarationServiceLogConstant.DECLARATIVE_MANAGEMENT_RECEIVED, principal.enrollmentId(),
-                message.endpoint());
-        // Ulak never serves a user channel, so a user's declarative management answers 410.
-        deviceCheckInValidator.ensureDeviceChannel(message, principal.enrollmentId());
-        // Re-read the signer's enrollment; the signature check saw an older state.
-        Optional<DeviceEnrollment> storedEnrollment = deviceEnrollmentRepository.findByIdAndOrganizationId(
-                principal.enrollmentId(), principal.organizationId());
-        DeviceEnrollment enrollment = deviceCheckInValidator.ensureEnrollmentOfDevice(storedEnrollment, principal,
-                message.messageType());
-        // Declarative management is turned on for a managed Mac, which is one with an ACTIVE enrollment.
-        deviceCheckInValidator.ensureDeclarativeManagementAllowed(enrollment);
-        // The organization comes from the verified signer, so a Mac only ever sees its own organization's list.
+                DeviceDeclarationServiceLogConstant.DECLARATIVE_MANAGEMENT_ANSWER_BUILDING, endpoint);
+        // Read the organization's declarations in identifier order, the order the token is computed in.
         List<DeviceDeclaration> declarations =
-                deviceDeclarationRepository.findByOrganizationIdOrderByIdentifierAsc(principal.organizationId());
+                deviceDeclarationRepository.findByOrganizationIdOrderByIdentifierAsc(organizationId);
+        // Derive the token a Mac compares to learn whether any declaration changed.
         DeviceSyncTokens syncTokens = buildSyncTokens(declarations);
-        Object response = buildResponse(message.endpoint(), declarations, syncTokens);
+        // Put together the answer of the endpoint the Mac asked for.
+        Object response = buildResponse(endpoint, declarations, syncTokens);
+        // The Mac reads the answer as JSON.
         byte[] body = writeJson(response);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
-                DeviceDeclarationServiceLogConstant.DECLARATIVE_MANAGEMENT_ANSWERED, enrollment.getId(),
-                message.endpoint(), declarations.size());
+        // Record how many declarations the answer covers.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.DECLARATIVE_MANAGEMENT_ANSWER_BUILT, endpoint,
+                declarations.size());
         return body;
     }
 

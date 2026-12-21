@@ -587,14 +587,24 @@ class DeviceCheckInValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A PENDING enrollment, such as a renewal not promoted yet, answers 401")
-        void pendingEnrollment_throwsUnauthorized() {
+        @DisplayName("A renewal not promoted yet may take declarative management, which promotes it")
+        void pendingRenewal_passes() {
             // Arrange
-            DeviceEnrollment pending = enrollment(DeviceEnrollmentStatus.PENDING, UUID.randomUUID());
+            DeviceEnrollment renewal = enrollment(DeviceEnrollmentStatus.PENDING, UUID.randomUUID());
+
+            // Act and Assert
+            assertDoesNotThrow(() -> deviceCheckInValidator.ensureDeclarativeManagementAllowed(renewal));
+        }
+
+        @Test
+        @DisplayName("A first enrollment that is not ACTIVE yet answers 401")
+        void authenticatedFirstEnrollment_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
 
             // Act and Assert
             assertThrows(UnauthorizedException.class,
-                    () -> deviceCheckInValidator.ensureDeclarativeManagementAllowed(pending));
+                    () -> deviceCheckInValidator.ensureDeclarativeManagementAllowed(authenticated));
         }
     }
 }

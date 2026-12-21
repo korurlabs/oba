@@ -18,6 +18,8 @@ public final class DeviceCheckInServiceLogConstant {
             "Promoted a device enrollment: enrollmentId={}, previousEnrollmentId={}, reason={}";
     public static final String ENROLLMENT_CHECKED_OUT =
             "Checked out a device enrollment: enrollmentId={}, voidedEnrollments={}, canceledCommands={}";
+    public static final String DECLARATIVE_MANAGEMENT_ANSWERED =
+            "Answered a declarative management check-in: enrollmentId={}, endpoint={}";
     public static final String CONNECT_RECEIVED =
             "Handling a device connect: enrollmentId={}, status={}, commandUuid={}";
     public static final String CONNECT_HANDLED =
