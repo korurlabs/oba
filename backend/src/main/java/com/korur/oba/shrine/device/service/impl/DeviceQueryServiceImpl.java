@@ -10,7 +10,9 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -20,12 +22,16 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.service.DeviceQueryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
+import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceInventory;
+import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.mapper.DeviceMapper;
+import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceQueryService;
 import com.korur.oba.shrine.device.specification.DeviceSpecification;
@@ -42,7 +48,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @Service
 @RequiredArgsConstructor
@@ -52,6 +58,7 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceQueryServiceImpl.class);
 
     private final DeviceRepository deviceRepository;
+    private final DeviceInventoryRepository deviceInventoryRepository;
     private final DeviceMapper deviceMapper;
     private final DeviceValidator deviceValidator;
     private final SortResolver sortResolver;
@@ -103,6 +110,29 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
         // Record how many Macs are under management.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.ENROLLED_DEVICES_LISTED,
                 organizationId, entries.size());
+        return entries;
+    }
+
+    @Override
+    public List<DevicePostureEntry> listPostureDevices(UUID organizationId) {
+        // Record which organization's Macs are asked for to be checked.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.POSTURE_DEVICES_LISTING,
+                organizationId);
+        // Only an enrolled Mac is under management; pending, unenrolled and deleted ones are left out.
+        List<Device> enrolledDevices = deviceRepository.findByOrganizationIdAndStatusOrderBySerialNumberAsc(
+                organizationId, DeviceStatus.ENROLLED);
+        // Read every SecurityInfo answer of the organization in one query, keyed by its device.
+        List<DeviceInventory> securityInfos = deviceInventoryRepository.findByOrganizationIdAndKind(organizationId,
+                DeviceInventoryKind.SECURITY_INFO);
+        Map<UUID, DeviceInventory> securityInfoByDeviceId = new HashMap<>();
+        for (DeviceInventory securityInfo : securityInfos) {
+            securityInfoByDeviceId.put(securityInfo.getDeviceId(), securityInfo);
+        }
+        // Keep only what the device rules read about each Mac.
+        List<DevicePostureEntry> entries = deviceMapper.toPostureEntries(enrolledDevices, securityInfoByDeviceId);
+        // Record how many Macs are checked and how many have reported their protection state.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.POSTURE_DEVICES_LISTED,
+                organizationId, entries.size(), securityInfoByDeviceId.size());
         return entries;
     }
 

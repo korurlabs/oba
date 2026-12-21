@@ -29,6 +29,7 @@ import com.korur.oba.shrine.device.constant.service.DeviceServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
+import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
@@ -113,6 +114,55 @@ public class DeviceMapper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.ASSET_ENTRIES_MAPPED,
                 entries.size());
         return entries;
+    }
+
+    /**
+     * Purpose:
+     * Builds the entries the device rules read about the organization's enrolled Macs.
+     *
+     * Bigger picture:
+     * Only a protection value the Mac reported as a boolean is kept; a missing or malformed one stays null, so the
+     * rule that reads it answers UNKNOWN. Gatekeeper and the installed profiles are not recorded yet and stay null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param devices                the Macs, in the order to keep
+     * @param securityInfoByDeviceId the SecurityInfo answer of each Mac that has one, by device ID
+     * @return one entry per Mac, in the same order
+     */
+    public List<DevicePostureEntry> toPostureEntries(List<Device> devices,
+                                                     Map<UUID, DeviceInventory> securityInfoByDeviceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.MAPPING_POSTURE_ENTRIES,
+                devices.size());
+        List<DevicePostureEntry> entries = new ArrayList<>();
+        // One entry per Mac, field by field; a Mac without a SecurityInfo answer reports no protection.
+        for (Device device : devices) {
+            Map<String, Object> securityFields = Map.of();
+            DeviceInventory securityInfo = securityInfoByDeviceId.get(device.getId());
+            if (securityInfo != null) {
+                securityFields = securityInfo.getData();
+            }
+            entries.add(new DevicePostureEntry(device.getSerialNumber(), device.getOsVersion(),
+                    device.getLastCheckInAt(),
+                    readReportedSwitch(securityFields, DeviceInventoryConstant.FIELD_FILEVAULT_ENABLED),
+                    readReportedSwitch(securityFields, DeviceInventoryConstant.FIELD_FIREWALL_ENABLED),
+                    readReportedSwitch(securityFields,
+                            DeviceInventoryConstant.FIELD_SYSTEM_INTEGRITY_PROTECTION_ENABLED),
+                    null, null));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.POSTURE_ENTRIES_MAPPED,
+                entries.size());
+        return entries;
+    }
+
+    /** A reported protection switch, or null when the Mac did not report it as a boolean. */
+    private static Boolean readReportedSwitch(Map<String, Object> securityFields, String field) {
+        if (securityFields.get(field) instanceof Boolean switchedOn) {
+            return switchedOn;
+        }
+        return null;
     }
 
     /**

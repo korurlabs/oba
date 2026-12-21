@@ -30,6 +30,7 @@ import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
+import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
@@ -679,6 +680,35 @@ class DeviceMapperUnitTest {
                     new DeviceAssetEntry("C02TEST0001", "MacBook", "MacBook Pro", ownerUserId),
                     new DeviceAssetEntry("C02TEST0002", null, null, null));
             verifyNoInteractions(userQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("toPostureEntries")
+    class ToPostureEntries {
+
+        @Test
+        @DisplayName("A Mac keeps its reported switches; a Mac without SecurityInfo and a malformed value stay null")
+        void reportedSwitches_areKeptAndTheRestStayNull() {
+            // Arrange: one Mac reported FileVault on, the firewall off, SIP as text; the other reported nothing.
+            Instant lastCheckInAt = Instant.parse("2026-12-20T09:00:00Z");
+            Device reporting = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0001").osVersion("15.2")
+                    .lastCheckInAt(lastCheckInAt).build();
+            Device silent = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0002").build();
+            DeviceInventory securityInfo = DeviceInventory.builder().deviceId(reporting.getId())
+                    .kind(DeviceInventoryKind.SECURITY_INFO)
+                    .data(Map.of("FDE_Enabled", true, "FirewallSettings.FirewallEnabled", false,
+                            "SystemIntegrityProtectionEnabled", "yes"))
+                    .build();
+
+            // Act: the Macs are mapped for the device rules.
+            List<DevicePostureEntry> entries = mapper.toPostureEntries(List.of(reporting, silent),
+                    Map.of(reporting.getId(), securityInfo));
+
+            // Assert: booleans are kept, the text value and every unreported value are null.
+            assertThat(entries).containsExactly(
+                    new DevicePostureEntry("C02TEST0001", "15.2", lastCheckInAt, true, false, null, null, null),
+                    new DevicePostureEntry("C02TEST0002", null, null, null, null, null, null, null));
         }
     }
 }
