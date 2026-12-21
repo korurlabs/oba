@@ -191,7 +191,8 @@ class OrganizationEmailPolicyIT extends AbstractTenantIT {
         putPolicy(tenant, admin, "{\"allowedDomains\":[\"korur.com\"],\"guestPolicy\":\"ALLOWED_DOMAINS\"}")
                 .andExpect(status().isOk());
 
-        assertEquals(1L, count("SELECT count(*) FROM kaya.user_audit_entries WHERE user_id = ?::uuid "
-                + "AND action::text = 'EMAIL_POLICY_UPDATED'", admin.getId().toString()));
+        assertEquals(1L, count("SELECT count(*) FROM dojo.audit_logs WHERE organization_id = ?::uuid "
+                + "AND action = 'EMAIL_POLICY_UPDATED' AND user_id = ?::uuid "
+                + "AND new_values ->> 'guestPolicy' = 'ALLOWED_DOMAINS'", tenant.id(), admin.getId().toString()));
     }
 }

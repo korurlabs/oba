@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -16,6 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -40,8 +43,10 @@ import com.korur.oba.shrine.organization.dto.response.OrganizationEmailPolicyRes
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationEmailDomain;
 import com.korur.oba.shrine.organization.enums.OrganizationGuestEmailPolicy;
+import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.mapper.OrganizationMapper;
 import com.korur.oba.shrine.organization.repository.OrganizationRepository;
+import com.korur.oba.shrine.organization.validator.OrganizationEmailPolicyValidator;
 import com.korur.oba.shrine.organization.validator.OrganizationValidator;
 
 @ExtendWith(MockitoExtension.class)
@@ -56,6 +61,9 @@ class OrganizationEmailPolicyServiceImplUnitTest {
     // The real mapper, so the answers prove the domains on the organization after the change.
     @Spy
     private OrganizationMapper organizationMapper = new OrganizationMapper();
+
+    @Mock
+    private OrganizationEmailPolicyValidator organizationEmailPolicyValidator;
 
     @Mock
     private AuditLogMapper auditLogMapper;
@@ -168,43 +176,58 @@ class OrganizationEmailPolicyServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A domain listed twice is refused with ORG_VAL_007 before anything is read or written")
+        @DisplayName("Both policy rules are checked with the request before the organization is locked and loaded")
+        void validChange_checksRulesThenLocksThenLoads() {
+            // Arrange
+            stubStoredState(OrganizationGuestEmailPolicy.ANY_DOMAIN);
+            OrganizationEmailPolicyUpdateRequest request =
+                    request(OrganizationGuestEmailPolicy.NO_GUESTS, "korur.com");
+
+            // Act
+            service.updatePolicy(actor, organizationId, request);
+
+            // Assert
+            InOrder order = inOrder(organizationEmailPolicyValidator, organizationRepository, organizationValidator);
+            order.verify(organizationEmailPolicyValidator).ensureDomainsListedOnce(organizationId, List.of("korur.com"));
+            order.verify(organizationEmailPolicyValidator).ensureGuestRestrictionHasDomains(organizationId,
+                    OrganizationGuestEmailPolicy.NO_GUESTS, List.of("korur.com"));
+            order.verify(organizationRepository).lockById(organizationId);
+            order.verify(organizationValidator).ensureOrganizationExists(organizationId);
+            order.verify(organizationRepository).save(organization);
+        }
+
+        @Test
+        @DisplayName("A domain listed twice is refused before anything is locked, read or written")
         void duplicateDomain_throwsValidationAndWritesNothing() {
             // Arrange
             OrganizationEmailPolicyUpdateRequest request =
                     request(OrganizationGuestEmailPolicy.ALLOWED_DOMAINS, "korur.com", "korur.com");
+            doThrow(new ValidationException(ExceptionDomainOrganizationError.VAL_EMAIL_DOMAIN_DUPLICATE))
+                    .when(organizationEmailPolicyValidator)
+                    .ensureDomainsListedOnce(organizationId, request.allowedDomains());
 
             // Act and Assert
             assertThatThrownBy(() -> service.updatePolicy(actor, organizationId, request))
                     .isInstanceOfSatisfying(ValidationException.class,
                             exception -> assertThat(exception.getErrorCode()).isEqualTo("ORG_VAL_007"));
-            verifyNoInteractions(organizationValidator, organizationRepository, auditService);
+            verifyNoInteractions(organizationValidator, organizationRepository, auditService, auditLogMapper);
         }
 
         @Test
-        @DisplayName("A guest restriction without an allowed domain is refused with ORG_VAL_008")
-        void allowedDomainsPolicyWithoutDomains_throwsValidationAndWritesNothing() {
+        @DisplayName("A guest restriction without an allowed domain is refused before anything is locked, read or written")
+        void guestRestrictionWithoutDomains_throwsValidationAndWritesNothing() {
             // Arrange
             OrganizationEmailPolicyUpdateRequest request = request(OrganizationGuestEmailPolicy.ALLOWED_DOMAINS);
+            doThrow(new ValidationException(ExceptionDomainOrganizationError.VAL_GUEST_POLICY_NEEDS_DOMAINS))
+                    .when(organizationEmailPolicyValidator)
+                    .ensureGuestRestrictionHasDomains(organizationId, OrganizationGuestEmailPolicy.ALLOWED_DOMAINS,
+                            request.allowedDomains());
 
             // Act and Assert
             assertThatThrownBy(() -> service.updatePolicy(actor, organizationId, request))
                     .isInstanceOfSatisfying(ValidationException.class,
                             exception -> assertThat(exception.getErrorCode()).isEqualTo("ORG_VAL_008"));
-            verifyNoInteractions(organizationValidator, organizationRepository, auditService);
-        }
-
-        @Test
-        @DisplayName("NO_GUESTS without an allowed domain is refused too, because an empty list means no rule")
-        void noGuestsPolicyWithoutDomains_throwsValidation() {
-            // Arrange
-            OrganizationEmailPolicyUpdateRequest request = request(OrganizationGuestEmailPolicy.NO_GUESTS);
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.updatePolicy(actor, organizationId, request))
-                    .isInstanceOfSatisfying(ValidationException.class,
-                            exception -> assertThat(exception.getErrorCode()).isEqualTo("ORG_VAL_008"));
-            verify(organizationRepository, never()).save(any());
+            verifyNoInteractions(organizationValidator, organizationRepository, auditService, auditLogMapper);
         }
 
         @Test
@@ -218,7 +241,8 @@ class OrganizationEmailPolicyServiceImplUnitTest {
             // Act and Assert
             assertThatThrownBy(() -> service.updatePolicy(actor, organizationId, request))
                     .isInstanceOf(NotFoundException.class);
-            verifyNoInteractions(organizationRepository, auditService);
+            verify(organizationRepository, never()).save(any());
+            verifyNoInteractions(auditService);
         }
 
         @Test
@@ -241,22 +265,6 @@ class OrganizationEmailPolicyServiceImplUnitTest {
             assertThat(newValues.getValue()).containsEntry("allowedDomains", List.of("korur.com"))
                     .containsEntry("guestPolicy", "NO_GUESTS");
             verify(auditService).log(any(AuditLogRequest.class));
-        }
-
-        @Test
-        @DisplayName("A refused request writes no audit entry")
-        void refusedRequest_writesNoAudit() {
-            // Arrange
-            OrganizationEmailPolicyUpdateRequest request =
-                    request(OrganizationGuestEmailPolicy.ALLOWED_DOMAINS, "a.com", "a.com");
-
-            // Act
-            assertThatThrownBy(() -> service.updatePolicy(actor, organizationId, request))
-                    .isInstanceOf(ValidationException.class);
-
-            // Assert
-            verifyNoInteractions(auditService, auditLogMapper);
-            verify(organizationRepository, never()).save(any());
         }
     }
 }

@@ -17,7 +17,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
-import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -27,11 +26,10 @@ import com.korur.oba.shrine.organization.dto.request.OrganizationEmailPolicyUpda
 import com.korur.oba.shrine.organization.dto.response.OrganizationEmailPolicyResponse;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationEmailDomain;
-import com.korur.oba.shrine.organization.enums.OrganizationGuestEmailPolicy;
-import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.mapper.OrganizationMapper;
 import com.korur.oba.shrine.organization.repository.OrganizationRepository;
 import com.korur.oba.shrine.organization.service.OrganizationEmailPolicyService;
+import com.korur.oba.shrine.organization.validator.OrganizationEmailPolicyValidator;
 import com.korur.oba.shrine.organization.validator.OrganizationValidator;
 
 /**
@@ -56,9 +54,11 @@ public class OrganizationEmailPolicyServiceImpl implements OrganizationEmailPoli
 
     // Stores the organization, which holds the guest policy and owns its allowed domains.
     private final OrganizationRepository organizationRepository;
-    // Loads the organization and builds the policy before and after the change.
+    // Loads the organization; the mapper builds the policy before and after the change.
     private final OrganizationValidator organizationValidator;
     private final OrganizationMapper organizationMapper;
+    // Refuses a policy that breaks a rule before anything is written.
+    private final OrganizationEmailPolicyValidator organizationEmailPolicyValidator;
     // Builds and stores the audit entry of the change.
     private final AuditLogMapper auditLogMapper;
     private final AuditService auditService;
@@ -72,9 +72,13 @@ public class OrganizationEmailPolicyServiceImpl implements OrganizationEmailPoli
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, OrganizationServiceLogConstant.EMAIL_POLICY_UPDATING,
                 actor.getId(), organizationId, request.allowedDomains().size(), request.guestPolicy());
         // Refuse a domain listed twice before any write, so each listed domain is one stored row.
-        ensureDomainsListedOnce(organizationId, request);
+        organizationEmailPolicyValidator.ensureDomainsListedOnce(organizationId, request.allowedDomains());
         // Refuse a guest restriction without domains, because an empty list means the organization has no rule.
-        ensureGuestRestrictionHasDomains(organizationId, request);
+        organizationEmailPolicyValidator.ensureGuestRestrictionHasDomains(organizationId, request.guestPolicy(),
+                request.allowedDomains());
+        // Lock the organization row first, so a second change at the same time waits and then compares its list
+        // with the domains this change commits, never with the same old list.
+        organizationRepository.lockById(organizationId);
         // Load the organization, which owns the domains in force, the starting point of the change.
         Organization organization = organizationValidator.ensureOrganizationExists(organizationId);
         // Keep the policy in force before the change for the audit trail.
@@ -99,49 +103,38 @@ public class OrganizationEmailPolicyServiceImpl implements OrganizationEmailPoli
         return newPolicy;
     }
 
-    private void ensureDomainsListedOnce(UUID organizationId, OrganizationEmailPolicyUpdateRequest request) {
-        Set<String> seenDomains = new HashSet<>();
-        for (String domain : request.allowedDomains()) {
-            // Set.add answers false for a domain already seen.
-            if (!seenDomains.add(domain)) {
-                loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
-                        OrganizationServiceLogConstant.EMAIL_POLICY_DOMAIN_DUPLICATE, organizationId, domain);
-                throw new ValidationException(ExceptionDomainOrganizationError.VAL_EMAIL_DOMAIN_DUPLICATE);
-            }
-        }
-    }
-
-    private void ensureGuestRestrictionHasDomains(UUID organizationId, OrganizationEmailPolicyUpdateRequest request) {
-        boolean restrictsGuests = request.guestPolicy() != OrganizationGuestEmailPolicy.ANY_DOMAIN;
-        if (restrictsGuests && request.allowedDomains().isEmpty()) {
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
-                    OrganizationServiceLogConstant.EMAIL_POLICY_GUEST_POLICY_NEEDS_DOMAINS, organizationId,
-                    request.guestPolicy());
-            throw new ValidationException(ExceptionDomainOrganizationError.VAL_GUEST_POLICY_NEEDS_DOMAINS);
-        }
-    }
-
     private int removeDomainsLeftOut(Organization organization, OrganizationEmailPolicyUpdateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, OrganizationServiceLogConstant.EMAIL_POLICY_DOMAINS_REMOVING,
+                organization.getId(), request.allowedDomains().size());
         Set<String> listedDomains = new HashSet<>(request.allowedDomains());
         int removedCount = 0;
         Iterator<OrganizationEmailDomain> storedDomains = organization.getEmailDomains().iterator();
+        // Walk the stored domains through the iterator, so a domain can be taken off while walking.
         while (storedDomains.hasNext()) {
             OrganizationEmailDomain domain = storedDomains.next();
+            // Take off a stored domain the new list leaves out; a listed one keeps its row.
             if (!listedDomains.contains(domain.getDomain())) {
                 storedDomains.remove();
                 removedCount++;
             }
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, OrganizationServiceLogConstant.EMAIL_POLICY_DOMAINS_REMOVED,
+                organization.getId(), removedCount);
         return removedCount;
     }
 
     private int addMissingDomains(Organization organization, OrganizationEmailPolicyUpdateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, OrganizationServiceLogConstant.EMAIL_POLICY_DOMAINS_ADDING,
+                organization.getId(), request.allowedDomains().size());
         Set<String> storedDomains = new HashSet<>();
+        // Note every domain the organization allows already.
         for (OrganizationEmailDomain domain : organization.getEmailDomains()) {
             storedDomains.add(domain.getDomain());
         }
         int addedCount = 0;
+        // Look at every listed domain.
         for (String domain : request.allowedDomains()) {
+            // Add a listed domain the organization does not allow yet; an allowed one is already stored.
             if (!storedDomains.contains(domain)) {
                 // The collection's join column is read-only, so the new row carries its organization itself.
                 organization.getEmailDomains().add(OrganizationEmailDomain.builder()
@@ -151,6 +144,8 @@ public class OrganizationEmailPolicyServiceImpl implements OrganizationEmailPoli
                 addedCount++;
             }
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, OrganizationServiceLogConstant.EMAIL_POLICY_DOMAINS_ADDED,
+                organization.getId(), addedCount);
         return addedCount;
     }
 

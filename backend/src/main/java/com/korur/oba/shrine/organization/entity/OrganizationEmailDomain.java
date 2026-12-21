@@ -32,7 +32,6 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @author Merthan Tukus
  * @since 2026-12-21
  * @updated 2026-12-21
- * @see com.korur.oba.shrine.organization.repository.OrganizationEmailDomainRepository
  */
 @Entity
 @Table(name = "organization_email_domains", schema = "shrine")
