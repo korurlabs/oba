@@ -17,4 +17,11 @@ public final class AppleMdmRequestValidatorLogConstant {
 
     public static final String CONNECTION_RESOLVING = "Resolving the Apple connection of device path {}";
     public static final String CONNECTION_RESOLVED = "Resolved the Apple connection of device path {}: found={}";
+    public static final String MESSAGE_REFUSED = "Refused a device message: {}";
+
+    public static final String REASON_BINARY_PLIST = "binary property list";
+    public static final String REASON_MALFORMED_XML = "malformed XML";
+    public static final String REASON_ENTITY_DECLARATIONS = "document type with declarations of its own";
+    public static final String REASON_TOO_DEEP = "nesting deeper than allowed";
+    public static final String REASON_NOT_A_DICTIONARY = "not a property list dictionary";
 }

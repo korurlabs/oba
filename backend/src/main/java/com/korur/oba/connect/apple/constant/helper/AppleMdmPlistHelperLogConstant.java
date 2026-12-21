@@ -1,0 +1,18 @@
+package com.korur.oba.connect.apple.constant.helper;
+
+/**
+ * Log messages of the MDM property list helper. They give sizes, key counts and exception classes,
+ * never a value of the body, because a Mac's message can carry its push tokens and bootstrap token.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class AppleMdmPlistHelperLogConstant {
+
+    private AppleMdmPlistHelperLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String MESSAGE_READING = "Reading a device message of {} bytes";
+    public static final String MESSAGE_READ = "Read a device message with {} keys";
+    public static final String MESSAGE_UNPARSABLE = "A device message could not be parsed: {}";
+    public static final String PARSER_UNAVAILABLE = "The XML parser for device messages could not be configured";
+}
