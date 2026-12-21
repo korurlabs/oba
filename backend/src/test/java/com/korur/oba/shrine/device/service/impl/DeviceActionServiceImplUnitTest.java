@@ -254,16 +254,43 @@ class DeviceActionServiceImplUnitTest {
             DeviceActionResponse response = service.erase(owner, organizationId, deviceId,
                     new DeviceEraseRequest(SERIAL_NUMBER.toLowerCase(), REASON));
 
-            // Assert: an EraseDevice due in seven days, audited as an erase.
+            // Assert: an EraseDevice with a six-digit PIN kept out of its payload, due in seven days.
             ArgumentCaptor<String> plist = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<String> pin = ArgumentCaptor.forClass(String.class);
             verify(deviceCommandService).enqueueDeviceAction(eq(organizationId), eq(deviceId),
-                    eq(DeviceCommandRequestType.ERASE_DEVICE), plist.capture(), anyString(), eq(owner.getId()),
+                    eq(DeviceCommandRequestType.ERASE_DEVICE), plist.capture(), pin.capture(), eq(owner.getId()),
                     eq(NOW.plus(Duration.ofDays(7))));
+            assertThat(pin.getValue()).matches("[0-9]{6}");
             assertThat(plist.getValue()).contains("EraseDevice").doesNotContain("<key>PIN</key>");
+            // One audit row with the serial, the command and the reason, never the PIN.
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Map<String, Object>> auditValues = ArgumentCaptor.forClass(Map.class);
             verify(auditLogMapper).toRequest(eq(organizationId), eq(owner.getId()), eq("DEVICE_ERASED"),
-                    eq("Device"), eq(deviceId), isNull(), any());
+                    eq("Device"), eq(deviceId), isNull(), auditValues.capture());
+            assertThat(auditValues.getValue()).containsEntry("serialNumber", SERIAL_NUMBER)
+                    .containsEntry("commandUuid", response.commandUuid())
+                    .containsEntry("reason", REASON);
+            assertThat(auditValues.getValue().toString()).doesNotContain(pin.getValue());
             verify(auditService).logInCurrentTransaction(any());
+            // The response names the queued erase, and the PIN and reason never reach a log line.
             assertThat(response.requestType()).isEqualTo(DeviceCommandRequestType.ERASE_DEVICE);
+            assertThat(response.toString()).doesNotContain(pin.getValue());
+            assertNeverLogged(pin.getValue());
+            assertNeverLogged(REASON);
+        }
+
+        @Test
+        @DisplayName("A device of another organization answers 404 and queues and audits nothing")
+        void deviceOfAnotherOrganization_isNotFound() {
+            // Arrange: the device-row lock finds no device of the organization.
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.empty());
+            DeviceEraseRequest request = new DeviceEraseRequest(SERIAL_NUMBER, REASON);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.erase(owner, organizationId, deviceId, request))
+                    .isInstanceOf(NotFoundException.class);
+            verifyNoInteractions(deviceCommandService, auditService);
         }
 
         @Test

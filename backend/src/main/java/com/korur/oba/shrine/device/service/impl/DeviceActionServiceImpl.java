@@ -99,7 +99,7 @@ public class DeviceActionServiceImpl implements DeviceActionService {
                 deviceActionMapper.toAuditValues(device, command, request.reason())));
         // Record the business event with ids only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceActionServiceLogConstant.LOCKED, deviceId,
-                command.getCommandUuid(), actor.getId());
+                command.getCommandUuid());
         return deviceActionMapper.toResponse(device, command);
     }
 
@@ -134,7 +134,7 @@ public class DeviceActionServiceImpl implements DeviceActionService {
                 deviceActionMapper.toAuditValues(device, command, request.reason())));
         // Record the business event with ids only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceActionServiceLogConstant.ERASED, deviceId,
-                command.getCommandUuid(), actor.getId());
+                command.getCommandUuid());
         return deviceActionMapper.toResponse(device, command);
     }
 }

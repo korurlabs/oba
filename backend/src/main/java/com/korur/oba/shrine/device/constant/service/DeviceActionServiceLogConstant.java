@@ -11,7 +11,7 @@ public final class DeviceActionServiceLogConstant {
     }
 
     public static final String LOCKING = "Locking device: deviceId={}";
-    public static final String LOCKED = "Queued device lock: deviceId={}, commandUuid={}, actorId={}";
+    public static final String LOCKED = "Queued device lock: deviceId={}, commandUuid={}";
     public static final String ERASING = "Erasing device: deviceId={}";
-    public static final String ERASED = "Queued device erase: deviceId={}, commandUuid={}, actorId={}";
+    public static final String ERASED = "Queued device erase: deviceId={}, commandUuid={}";
 }

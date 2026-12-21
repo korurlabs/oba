@@ -242,5 +242,34 @@ class DeviceActionIT extends ObaIntegrationTest {
             act(owner, device.getId(), "erase", "{\"reason\":\"Stolen\"}").andExpect(status().isUnprocessableEntity());
             assertEquals(0L, count(COMMANDS_OF_DEVICE, device.getId(), "ERASE_DEVICE"));
         }
+
+        @Test
+        @DisplayName("A Mac without an ACTIVE enrollment answers 409 DEV_STA_001 and queues and audits nothing")
+        void unenrolledMac_isRefused() throws Exception {
+            // Arrange: a Mac that never enrolled.
+            Device unenrolled = saveDevice(organization);
+
+            // Act and Assert
+            act(owner, unenrolled.getId(), "erase", eraseBody(unenrolled.getSerialNumber()))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("DEV_STA_001"));
+            assertEquals(0L, count(COMMANDS_OF_DEVICE, unenrolled.getId(), "ERASE_DEVICE"));
+            assertEquals(0L, count(AUDITS_OF_DEVICE, unenrolled.getId(), "DEVICE_ERASED"));
+        }
+
+        @Test
+        @DisplayName("A device of another organization answers 404 DEV_NOT_001 and queues and audits nothing")
+        void deviceOfAnotherOrganization_isNotFound() throws Exception {
+            // Arrange: a managed Mac of another organization.
+            Device otherDevice = saveDevice(createOrganization());
+            saveActiveEnrollment(otherDevice);
+
+            // Act and Assert
+            act(owner, otherDevice.getId(), "erase", eraseBody(otherDevice.getSerialNumber()))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("DEV_NOT_001"));
+            assertEquals(0L, count(COMMANDS_OF_DEVICE, otherDevice.getId(), "ERASE_DEVICE"));
+            assertEquals(0L, count(AUDITS_OF_DEVICE, otherDevice.getId(), "DEVICE_ERASED"));
+        }
     }
 }
