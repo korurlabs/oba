@@ -113,6 +113,7 @@ public class AppleMdmPlistHelper {
     private static final String KEY_AWAITING_CONFIGURATION = "AwaitingConfiguration";
     private static final String KEY_USER_ID = "UserID";
     private static final String KEY_USER_SHORT_NAME = "UserShortName";
+    private static final String KEY_ENDPOINT = "Endpoint";
     private static final String KEY_STATUS = "Status";
     private static final String KEY_COMMAND_UUID = "CommandUUID";
     private static final String KEY_ERROR_CHAIN = "ErrorChain";
@@ -202,8 +203,11 @@ public class AppleMdmPlistHelper {
         String udid = readString(message, KEY_UDID, MAX_IDENTIFIER_LENGTH);
         String pushToken = readHexData(message, KEY_TOKEN, MAX_PUSH_TOKEN_BYTES);
         String pushMagic = readString(message, KEY_PUSH_MAGIC, MAX_IDENTIFIER_LENGTH);
+        String endpoint = readString(message, KEY_ENDPOINT, MAX_NAME_LENGTH);
         // Each type needs its own keys; a message without them is refused before the device domain runs.
         appleMdmRequestValidator.ensureCheckInComplete(messageType, topic, serialNumber, udid, pushToken, pushMagic);
+        // A declarative management endpoint Ulak does not answer is refused the same way.
+        appleMdmRequestValidator.ensureDeclarativeEndpointSupported(messageType, endpoint);
         // A user ID or short name marks a message of a user channel.
         boolean userChannel = message.containsKey(KEY_USER_ID) || message.containsKey(KEY_USER_SHORT_NAME);
         DeviceCheckInMessage checkIn = new DeviceCheckInMessage(messageType, topic, serialNumber, udid,
@@ -211,7 +215,7 @@ public class AppleMdmPlistHelper {
                 readString(message, KEY_OS_VERSION, MAX_VERSION_LENGTH),
                 readString(message, KEY_BUILD_VERSION, MAX_VERSION_LENGTH),
                 readString(message, KEY_DEVICE_NAME, MAX_NAME_LENGTH), pushToken, pushMagic,
-                readBoolean(message, KEY_AWAITING_CONFIGURATION), userChannel);
+                readBoolean(message, KEY_AWAITING_CONFIGURATION), userChannel, endpoint);
         // Record the outcome by type only.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.CHECK_IN_READ,
                 messageType);

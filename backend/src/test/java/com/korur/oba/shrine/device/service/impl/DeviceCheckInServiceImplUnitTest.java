@@ -162,17 +162,17 @@ class DeviceCheckInServiceImplUnitTest {
 
     private static DeviceCheckInMessage authenticate(String serialNumber, String udid) {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.AUTHENTICATE, TOPIC, serialNumber, udid,
-                "Mac14,2", "15.2", "24C101", "Test Mac", null, null, false, false);
+                "Mac14,2", "15.2", "24C101", "Test Mac", null, null, false, false, null);
     }
 
     private static DeviceCheckInMessage tokenUpdate(String topic, boolean userChannel) {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.TOKEN_UPDATE, topic, null, null, null, null, null,
-                null, PUSH_TOKEN, PUSH_MAGIC, true, userChannel);
+                null, PUSH_TOKEN, PUSH_MAGIC, true, userChannel, null);
     }
 
     private static DeviceCheckInMessage checkOut() {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.CHECK_OUT, null, null, null, null, null, null,
-                null, null, null, false, false);
+                null, null, null, false, false, null);
     }
 
     @Nested
@@ -206,7 +206,7 @@ class DeviceCheckInServiceImplUnitTest {
             // Arrange
             DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
             DeviceCheckInMessage message = new DeviceCheckInMessage(DeviceCheckInMessageType.USER_AUTHENTICATE,
-                    TOPIC, null, null, null, null, null, null, null, null, false, false);
+                    TOPIC, null, null, null, null, null, null, null, null, false, false, null);
 
             // Act and Assert
             assertThrows(GoneException.class, () -> service.authenticate(principal(active), message));

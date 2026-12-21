@@ -90,12 +90,12 @@ class DeviceCheckInValidatorUnitTest {
     private static DeviceCheckInMessage message(DeviceCheckInMessageType messageType, String topic,
             boolean userChannel) {
         return new DeviceCheckInMessage(messageType, topic, SERIAL, UDID, null, null, null, null, null, null, false,
-                userChannel);
+                userChannel, null);
     }
 
     private static DeviceCheckInMessage authenticate(String serialNumber, String udid) {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.AUTHENTICATE, TOPIC, serialNumber, udid, null, null,
-                null, null, null, null, false, false);
+                null, null, null, null, false, false, null);
     }
 
     private static AppleMdmConnection connection(String topic) {
@@ -569,6 +569,32 @@ class DeviceCheckInValidatorUnitTest {
             assertThrows(UnauthorizedException.class, () -> deviceCheckInValidator.ensureCommandAwaitingReport(
                     Optional.of(expiredUnsent), report(DeviceConnectStatus.ERROR, expiredUnsent.getCommandUuid()),
                     UUID.randomUUID()));
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureDeclarativeManagementAllowed")
+    class EnsureDeclarativeManagementAllowed {
+
+        @Test
+        @DisplayName("An ACTIVE enrollment may take declarative management")
+        void activeEnrollment_passes() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+
+            // Act and Assert
+            assertDoesNotThrow(() -> deviceCheckInValidator.ensureDeclarativeManagementAllowed(active));
+        }
+
+        @Test
+        @DisplayName("A PENDING enrollment, such as a renewal not promoted yet, answers 401")
+        void pendingEnrollment_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment pending = enrollment(DeviceEnrollmentStatus.PENDING, UUID.randomUUID());
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class,
+                    () -> deviceCheckInValidator.ensureDeclarativeManagementAllowed(pending));
         }
     }
 }

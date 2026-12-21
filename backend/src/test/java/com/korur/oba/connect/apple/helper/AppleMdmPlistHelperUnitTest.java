@@ -191,8 +191,10 @@ class AppleMdmPlistHelperUnitTest {
     /** Check-in messages that must be refused, each with the check it fails. */
     static List<Arguments> refusedCheckIns() {
         return List.of(
-                Arguments.of(UlakMdmPlistTestData.message("DeclarativeManagement"),
+                Arguments.of(UlakMdmPlistTestData.message("SetBootstrapToken"),
                         AppleMdmRequestValidatorLogConstant.REASON_UNSUPPORTED_TYPE),
+                Arguments.of(UlakMdmPlistTestData.message("DeclarativeManagement", "Endpoint", "status"),
+                        AppleMdmRequestValidatorLogConstant.REASON_UNSUPPORTED_ENDPOINT),
                 Arguments.of(UlakMdmPlistTestData.message("Authenticate", "Topic", "topic", "SerialNumber", "C02"),
                         AppleMdmRequestValidatorLogConstant.REASON_MISSING_KEY),
                 Arguments.of(UlakMdmPlistTestData.message("TokenUpdate", "Topic", "topic", "PushMagic", "magic"),
@@ -241,6 +243,21 @@ class AppleMdmPlistHelperUnitTest {
             assertEquals("C02TEST", message.serialNumber());
             assertEquals("15.2", message.osVersion());
             assertFalse(message.userChannel());
+        }
+
+        @Test
+        @DisplayName("A DeclarativeManagement is read with the endpoint the Mac asks for")
+        void declarativeManagement_returnsEndpoint() {
+            // Arrange
+            byte[] body = UlakMdmPlistTestData.body(UlakMdmPlistTestData.message("DeclarativeManagement",
+                    "UDID", "udid", "Endpoint", "declaration-items"));
+
+            // Act
+            DeviceCheckInMessage message = helper.readCheckIn(body);
+
+            // Assert
+            assertEquals(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, message.messageType());
+            assertEquals("declaration-items", message.endpoint());
         }
 
         @ParameterizedTest(name = "{1}")

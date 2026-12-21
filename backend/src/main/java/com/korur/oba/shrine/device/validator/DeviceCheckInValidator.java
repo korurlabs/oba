@@ -238,6 +238,28 @@ public class DeviceCheckInValidator {
 
     /**
      * Purpose:
+     * Ensures the enrollment may take a DeclarativeManagement check-in: it must be ACTIVE.
+     *
+     * Bigger picture:
+     * Ulak turns declarative management on only for a managed Mac. A renewal not promoted yet is refused
+     * until its next connect promotes it; the Mac asks again on its next sync.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param enrollment the signer's enrollment, re-read
+     * @throws UnauthorizedException when the enrollment is not ACTIVE
+     */
+    public void ensureDeclarativeManagementAllowed(DeviceEnrollment enrollment) {
+        if (enrollment.getStatus() != DeviceEnrollmentStatus.ACTIVE) {
+            throw refuse(enrollment.getId(), DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT,
+                    DeviceCheckInValidatorLogConstant.RULE_STATUS);
+        }
+    }
+
+    /**
+     * Purpose:
      * Refuses with 401 a status report on a command the Mac was not given.
      *
      * Bigger picture:

@@ -6,6 +6,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
@@ -14,9 +16,11 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -24,10 +28,15 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceDeclarationServiceLogConstant;
+import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceSyncTokens;
 import com.korur.oba.shrine.device.entity.DeviceDeclaration;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.mapper.DeviceDeclarationMapper;
 import com.korur.oba.shrine.device.repository.DeviceDeclarationRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
+import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 
 /**
  * Purpose:
@@ -46,6 +55,10 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceDeclarationQueryServiceImpl.class);
 
     private final DeviceDeclarationRepository deviceDeclarationRepository;
+    private final DeviceEnrollmentRepository deviceEnrollmentRepository;
+    private final DeviceCheckInValidator deviceCheckInValidator;
+    private final DeviceDeclarationMapper deviceDeclarationMapper;
+    private final ObjectMapper objectMapper;
     private final LoggingService loggingService;
 
     @Override
@@ -61,6 +74,40 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.SYNC_TOKENS_READ,
                 declarations.size());
         return syncTokens;
+    }
+
+    @Override
+    public byte[] answerDeclarativeManagement(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.DECLARATIVE_MANAGEMENT_RECEIVED, principal.enrollmentId(),
+                message.endpoint());
+        // Ulak never serves a user channel, so a user's declarative management answers 410.
+        deviceCheckInValidator.ensureDeviceChannel(message, principal.enrollmentId());
+        // Re-read the signer's enrollment; the signature check saw an older state.
+        Optional<DeviceEnrollment> storedEnrollment = deviceEnrollmentRepository.findByIdAndOrganizationId(
+                principal.enrollmentId(), principal.organizationId());
+        DeviceEnrollment enrollment = deviceCheckInValidator.ensureEnrollmentOfDevice(storedEnrollment, principal,
+                message.messageType());
+        // Declarative management is turned on for a managed Mac, which is one with an ACTIVE enrollment.
+        deviceCheckInValidator.ensureDeclarativeManagementAllowed(enrollment);
+        // The organization comes from the verified signer, so a Mac only ever sees its own organization's list.
+        List<DeviceDeclaration> declarations =
+                deviceDeclarationRepository.findByOrganizationIdOrderByIdentifierAsc(principal.organizationId());
+        DeviceSyncTokens syncTokens = buildSyncTokens(declarations);
+        Object response = buildResponse(message.endpoint(), declarations, syncTokens);
+        byte[] body = writeJson(response);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.DECLARATIVE_MANAGEMENT_ANSWERED, enrollment.getId(),
+                message.endpoint(), declarations.size());
+        return body;
+    }
+
+    // The plist reader admits only the two endpoints Ulak answers, so anything but tokens is declaration-items.
+    private Object buildResponse(String endpoint, List<DeviceDeclaration> declarations, DeviceSyncTokens syncTokens) {
+        if (DeviceDeclarationConstant.ENDPOINT_TOKENS.equals(endpoint)) {
+            return deviceDeclarationMapper.toTokensResponse(syncTokens);
+        }
+        return deviceDeclarationMapper.toItemsResponse(declarations, syncTokens.declarationsToken());
     }
 
     // The declarations token is a digest of every identifier with its server token in identifier order, so
@@ -86,5 +133,16 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
             }
         }
         return new DeviceSyncTokens(HexFormat.of().formatHex(digest.digest()), timestamp);
+    }
+
+    private byte[] writeJson(Object response) {
+        try {
+            return objectMapper.writeValueAsBytes(response);
+        } catch (JacksonException e) {
+            // The response is built from plain records of strings, so only a server fault ends here.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceDeclarationServiceLogConstant.RESPONSE_WRITE_FAILED, e);
+            throw new InternalServerErrorException(ExceptionInternalError.JSON_SERIALIZATION);
+        }
     }
 }
