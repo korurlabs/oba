@@ -270,18 +270,34 @@ describe("TicketRuns", () => {
   });
 
   /**
-   * Each review state of the newest version shows its badge, an older version without a state shows
-   * as superseded, and the plan text shows.
+   * Each review state of the newest version shows its badge, and the plan text shows.
    */
   test.each([
     ["OPEN", "Waiting for review"],
     ["APPROVED", "Approved"],
     ["CHANGES_REQUESTED", "Changes requested"],
-    [null, "Superseded"],
   ] as const)("renders a %s plan version", (state, label) => {
     const html = render({ plans: [plan(1, state)] });
     expect(html).toContain(`>${label}<`);
     expect(html).toContain("Plan text v1");
+  });
+
+  /**
+   * An older version without a review state shows no status badge, only its number, repository,
+   * date and plan text.
+   */
+  test("renders an older plan version without a status badge", () => {
+    const html = render({ plans: [plan(1, null), plan(2, "OPEN")] });
+    const start = html.indexOf('id="plan-version-1"');
+    const older = html.slice(start, html.indexOf("</article>", start));
+    expect(older).toContain(">Plan v1<");
+    expect(older).toContain("acme/api");
+    expect(older).toContain(
+      new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(NOW)
+    );
+    expect(older).toContain("Plan text v1");
+    expect(older).not.toContain('data-slot="badge"');
+    expect(html).not.toContain("Superseded");
   });
 
   /**

@@ -23,7 +23,11 @@ import {
 
 type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "secondary";
 
-/** The badge colour of each version status; its words are `changes.status.<STATUS>`. */
+/**
+ * The badge colour of each version status; its words are `changes.status.<STATUS>`.
+ * A SUPERSEDED version reads as approved earlier, since it was, and keeps a
+ * quieter colour so the version that replaced it stands out.
+ */
 export const STATUS_VARIANTS: Readonly<Record<VersionStatus, BadgeVariant>> = {
   DRAFT: "muted",
   IN_REVIEW: "warning",
@@ -32,7 +36,12 @@ export const STATUS_VARIANTS: Readonly<Record<VersionStatus, BadgeVariant>> = {
   SUPERSEDED: "secondary",
 };
 
-/** The statuses offered as a filter; REJECTED is never set, since a rejection reopens the change. */
+/**
+ * The statuses offered as a filter. REJECTED is never set, since a rejection
+ * reopens the change. SUPERSEDED keeps an option of its own, worded as its
+ * rows read, because the list filters by one status and the approved option
+ * returns only the current versions.
+ */
 export const STATUS_FILTERS: readonly VersionStatus[] = [
   "IN_REVIEW",
   "DRAFT",

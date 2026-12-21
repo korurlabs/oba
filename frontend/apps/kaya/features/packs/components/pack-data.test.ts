@@ -130,7 +130,7 @@ describe("version rows", () => {
       version("b", 2, "SUPERSEDED", "u"),
       version("c", 3, "REJECTED", "u"),
     ]).map((row) => tChanges(`status.${row.status}`));
-    expect(labels).toEqual(["In review", "Superseded", "Rejected"]);
+    expect(labels).toEqual(["In review", "Approved earlier", "Rejected"]);
   });
 });
 

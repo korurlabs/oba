@@ -17,6 +17,7 @@ import {
   personReference,
   rebaseConflictsOf,
   reviewActions,
+  STATUS_FILTERS,
   toChangeQuery,
   type PeopleLookup,
 } from "./change-data";
@@ -183,6 +184,18 @@ describe("toChangeQuery", () => {
       amount: 25,
       packId: "k-1",
     });
+  });
+});
+
+describe("STATUS_FILTERS", () => {
+  /**
+   * The list filters by one status, so an earlier approved version keeps an option of its own,
+   * worded as its rows read, and no option says superseded.
+   */
+  test("offers each status by distinct words, earlier approved ones apart", () => {
+    const labels = STATUS_FILTERS.map((status) => t(`status.${status}`));
+    expect(labels).toEqual(["In review", "Draft", "Approved", "Approved earlier"]);
+    expect(labels.join(" ")).not.toMatch(/superseded/i);
   });
 });
 
