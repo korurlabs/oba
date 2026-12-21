@@ -340,6 +340,14 @@ class MentionQueryServiceImplUnitTest {
     /**
      * The given providers plus one that reads nothing for every other mention type. The registry refuses to start
      * while a type has no provider, so the cases keep working when a later change adds a type they do not use.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param userProvider             the provider of the USER type
+     * @param compliancePolicyProvider the provider of the COMPLIANCE_POLICY type
+     * @return the two providers and one silent provider for each other type
      */
     private static List<MentionProvider> withSilentProvidersForOtherTypes(MentionProvider userProvider,
             MentionProvider compliancePolicyProvider) {
@@ -357,6 +365,11 @@ class MentionQueryServiceImplUnitTest {
     /**
      * Serves the USER type from a readable set per organization that a test can change, and records the
      * organization and ids of every call.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private static final class TestUserProvider implements MentionProvider {
 
@@ -416,6 +429,11 @@ class MentionQueryServiceImplUnitTest {
     /**
      * Serves the COMPLIANCE_POLICY type with nothing readable, and records the ids of every call so a case can
      * show that USER mentions never reach it.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private static final class TestCompliancePolicyProvider implements MentionProvider {
 
@@ -445,6 +463,11 @@ class MentionQueryServiceImplUnitTest {
 
     /**
      * Serves one mention type the cases do not use, with nothing readable.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private static final class TestSilentProvider implements MentionProvider {
 
