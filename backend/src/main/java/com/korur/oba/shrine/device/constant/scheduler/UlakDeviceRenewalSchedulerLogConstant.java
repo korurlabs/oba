@@ -18,6 +18,8 @@ public final class UlakDeviceRenewalSchedulerLogConstant {
     public static final String EXPIRING_NOT_READ = "Mac identities ending before {} could not be read";
     public static final String EXPIRY_REPORT_FAILED =
             "Reporting the ending identity of enrollment {} in organization {} failed";
+    public static final String EXPIRY_REPORT_REFUSED =
+            "Reporting the ending identity of enrollment {} in organization {} was refused: {}";
     public static final String EXPIRY_RUN_COMPLETED =
             "Reported ending Mac identities before {}: found={}, created={}, failed={}";
 }

@@ -69,8 +69,31 @@ class UlakDeviceRenewalSchedulerUnitTest {
             DeviceEnrollment first = anEnrollment();
             DeviceEnrollment second = anEnrollment();
             when(deviceEnrollmentQueryService.listEndingWithoutRenewal(ENDS_BEFORE)).thenReturn(List.of(first, second));
-            when(deviceCertificateExpiryAlertService.reportEndingEnrollment(first))
-                    .thenThrow(new NotFoundException());
+            NotFoundException refusal = new NotFoundException();
+            when(deviceCertificateExpiryAlertService.reportEndingEnrollment(first)).thenThrow(refusal);
+            when(deviceCertificateExpiryAlertService.reportEndingEnrollment(second)).thenReturn(IncidentOutcome.CREATED);
+
+            // Act: the daily run reports.
+            scheduler.reportEndingIdentities();
+
+            // Assert: the second Mac was still reported; the refusal, logged where it was thrown, is noted at
+            // warn by its error code and never logged again as an error.
+            verify(deviceCertificateExpiryAlertService).reportEndingEnrollment(second);
+            verify(loggingService).warn(any(), any(), any(String.class), eq(first.getId()),
+                    eq(first.getOrganizationId()), eq(refusal.getErrorCode()));
+            verify(loggingService, never()).error(any(), any(), any(String.class), any(NotFoundException.class),
+                    any(), any());
+        }
+
+        @Test
+        @DisplayName("An unexpected failure of one report is logged as an error and the others still run")
+        void unexpectedReportFailure_loggedAsError() {
+            // Arrange: two ending enrollments; the first report fails unexpectedly.
+            DeviceEnrollment first = anEnrollment();
+            DeviceEnrollment second = anEnrollment();
+            IllegalStateException failure = new IllegalStateException("database unavailable");
+            when(deviceEnrollmentQueryService.listEndingWithoutRenewal(ENDS_BEFORE)).thenReturn(List.of(first, second));
+            when(deviceCertificateExpiryAlertService.reportEndingEnrollment(first)).thenThrow(failure);
             when(deviceCertificateExpiryAlertService.reportEndingEnrollment(second)).thenReturn(IncidentOutcome.CREATED);
 
             // Act: the daily run reports.
@@ -78,8 +101,8 @@ class UlakDeviceRenewalSchedulerUnitTest {
 
             // Assert: the second Mac was still reported, and the failure was logged as an error.
             verify(deviceCertificateExpiryAlertService).reportEndingEnrollment(second);
-            verify(loggingService).error(any(), any(), any(String.class), any(NotFoundException.class),
-                    eq(first.getId()), eq(first.getOrganizationId()));
+            verify(loggingService).error(any(), any(), any(String.class), eq(failure), eq(first.getId()),
+                    eq(first.getOrganizationId()));
         }
 
         @Test

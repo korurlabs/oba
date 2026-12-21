@@ -14,6 +14,7 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -32,12 +33,13 @@ import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
  * A Mac whose identity certificate ends is refused at every check-in and drops out of management, so
  * every ACTIVE enrollment within 14 days of its end with no renewal under way is reported as a ticket
  * of its organization. Each report runs in its own transaction, so one organization without a board
- * for Ulak incidents never stops the reports of the others.
+ * for Ulak incidents never stops the reports of the others. A refusal of the report was logged where it
+ * was thrown and is noted here at warn; only an unexpected failure is logged here at error.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @Component
 @RequiredArgsConstructor
@@ -90,6 +92,14 @@ public class UlakDeviceRenewalScheduler {
                 if (outcome == IncidentOutcome.CREATED) {
                     created++;
                 }
+            } catch (ApplicationException e) {
+                failed++;
+                // rule-10-no-op -- reason: the refusal was logged where it was thrown, such as an organization
+                // without a board for Ulak incidents; the other Macs must still be reported, and the next
+                // daily run finds this one again.
+                loggingService.warn(LOG_PREFIX, LogLayer.SCHEDULER,
+                        UlakDeviceRenewalSchedulerLogConstant.EXPIRY_REPORT_REFUSED, enrollment.getId(),
+                        enrollment.getOrganizationId(), e.getErrorCode());
             } catch (RuntimeException e) {
                 failed++;
                 // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job
