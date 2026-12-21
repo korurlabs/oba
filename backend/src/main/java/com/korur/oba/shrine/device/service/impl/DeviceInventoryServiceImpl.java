@@ -139,17 +139,33 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
         Instant collectedAt = Instant.now(clock);
         // The newer answer replaces the whole list, so an app removed from the Mac leaves the page.
         int removedApps = deviceInstalledAppRepository.deleteByDeviceIdAndOrganizationId(deviceId, organizationId);
-        List<DeviceInstalledApp> storedApps = buildInstalledApps(organizationId, deviceId, apps, collectedAt);
+        // The Mac controls every value, so an app with a value longer than its column is left out rather than
+        // stored cut or failing the acknowledgement.
+        List<DeviceInstalledAppReport> appsThatFit = selectAppsThatFitTheColumns(apps);
+        List<DeviceInstalledApp> storedApps = buildInstalledApps(organizationId, deviceId, appsThatFit, collectedAt);
         deviceInstalledAppRepository.saveAll(storedApps);
         // Record the outcome by counts only; a large left-out count points at a crafted or unusual answer.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INSTALLED_APPS_RECORDED,
                 deviceId, removedApps, storedApps.size(), apps.size() - storedApps.size());
     }
 
-    /**
-     * The listed apps as rows to store, up to the cap. The Mac controls every value, so an app with a value
-     * longer than its column is left out rather than stored cut or failing the acknowledgement.
-     */
+    /** The listed apps whose every value fits its column, in the Mac's order. */
+    private List<DeviceInstalledAppReport> selectAppsThatFitTheColumns(List<DeviceInstalledAppReport> apps) {
+        List<DeviceInstalledAppReport> appsThatFit = new ArrayList<>();
+        for (DeviceInstalledAppReport app : apps) {
+            boolean nameFits = app.name().length() <= DeviceInventoryConstant.APP_NAME_MAX_LENGTH;
+            boolean bundleIdFits = app.bundleId() == null
+                    || app.bundleId().length() <= DeviceInventoryConstant.APP_BUNDLE_ID_MAX_LENGTH;
+            boolean versionFits = app.version() == null
+                    || app.version().length() <= DeviceInventoryConstant.APP_VERSION_MAX_LENGTH;
+            if (nameFits && bundleIdFits && versionFits) {
+                appsThatFit.add(app);
+            }
+        }
+        return appsThatFit;
+    }
+
+    /** The apps as rows to store, up to the cap, so a crafted answer cannot fill the table. */
     private List<DeviceInstalledApp> buildInstalledApps(UUID organizationId, UUID deviceId,
             List<DeviceInstalledAppReport> apps, Instant collectedAt) {
         List<DeviceInstalledApp> storedApps = new ArrayList<>();
@@ -157,29 +173,16 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
             if (storedApps.size() >= DeviceInventoryConstant.INSTALLED_APPS_MAX_COUNT) {
                 break;
             }
-            if (fitsInstalledAppColumns(app)) {
-                storedApps.add(DeviceInstalledApp.builder()
-                        .organizationId(organizationId)
-                        .deviceId(deviceId)
-                        .bundleId(app.bundleId())
-                        .name(app.name())
-                        .version(app.version())
-                        .collectedAt(collectedAt)
-                        .build());
-            }
+            storedApps.add(DeviceInstalledApp.builder()
+                    .organizationId(organizationId)
+                    .deviceId(deviceId)
+                    .bundleId(app.bundleId())
+                    .name(app.name())
+                    .version(app.version())
+                    .collectedAt(collectedAt)
+                    .build());
         }
         return storedApps;
-    }
-
-    /** Whether every value of the app fits its column. */
-    private boolean fitsInstalledAppColumns(DeviceInstalledAppReport app) {
-        if (app.name().length() > DeviceInventoryConstant.APP_NAME_MAX_LENGTH) {
-            return false;
-        }
-        if (app.bundleId() != null && app.bundleId().length() > DeviceInventoryConstant.APP_BUNDLE_ID_MAX_LENGTH) {
-            return false;
-        }
-        return app.version() == null || app.version().length() <= DeviceInventoryConstant.APP_VERSION_MAX_LENGTH;
     }
 
     /** The device's ACTIVE enrollment, read under the device-row lock; none when the device is gone. */

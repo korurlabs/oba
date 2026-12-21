@@ -391,12 +391,8 @@ public class AppleMdmPlistHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READING,
                 KEY_INSTALLED_APPLICATION_LIST, resultPlist.length());
         NSDictionary message = readMessage(resultPlist.getBytes(StandardCharsets.UTF_8));
-        List<DeviceInstalledAppReport> apps = new ArrayList<>();
-        if (message.objectForKey(KEY_INSTALLED_APPLICATION_LIST) instanceof NSArray listedApps) {
-            for (NSObject listedApp : listedApps.getArray()) {
-                addInstalledApp(listedApp, apps);
-            }
-        }
+        // Keep each listed app that has a Name, in the Mac's order.
+        List<DeviceInstalledAppReport> apps = selectInstalledApps(message);
         // Record the outcome by app count only.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READ,
                 KEY_INSTALLED_APPLICATION_LIST, apps.size());
@@ -405,24 +401,42 @@ public class AppleMdmPlistHelper {
 
     /**
      * Purpose:
-     * Adds one listed app to the apps when it is a dictionary with a Name.
+     * The apps of the answer's list that are dictionaries with a Name. Each keeps its Identifier, its Name
+     * and its ShortVersion, or its Version when the ShortVersion is missing or blank; a value of another
+     * type reads as null.
      *
-     * @param listedApp one entry of the answer's list
-     * @param apps      the apps read so far
+     * @param message the acknowledged connect message
+     * @return the listed apps in the Mac's order; empty when the answer has no list
      */
-    private static void addInstalledApp(NSObject listedApp, List<DeviceInstalledAppReport> apps) {
-        if (!(listedApp instanceof NSDictionary app)) {
-            return;
+    private static List<DeviceInstalledAppReport> selectInstalledApps(NSDictionary message) {
+        List<DeviceInstalledAppReport> apps = new ArrayList<>();
+        if (!(message.objectForKey(KEY_INSTALLED_APPLICATION_LIST) instanceof NSArray listedApps)) {
+            return apps;
         }
-        String name = findText(app, KEY_APP_NAME);
-        if (name == null || name.isBlank()) {
-            return;
+        for (NSObject listedApp : listedApps.getArray()) {
+            // An entry that is not a dictionary carries no app.
+            if (!(listedApp instanceof NSDictionary app)) {
+                continue;
+            }
+            // An app without a Name cannot be shown, so it is left out.
+            if (!(app.objectForKey(KEY_APP_NAME) instanceof NSString name) || name.getContent().isBlank()) {
+                continue;
+            }
+            // The build Version stands in when the Mac reports no ShortVersion or a blank one.
+            String version = null;
+            if (app.objectForKey(KEY_APP_SHORT_VERSION) instanceof NSString shortVersion
+                    && !shortVersion.getContent().isBlank()) {
+                version = shortVersion.getContent();
+            } else if (app.objectForKey(KEY_APP_VERSION) instanceof NSString buildVersion) {
+                version = buildVersion.getContent();
+            }
+            String bundleId = null;
+            if (app.objectForKey(KEY_APP_IDENTIFIER) instanceof NSString identifier) {
+                bundleId = identifier.getContent();
+            }
+            apps.add(new DeviceInstalledAppReport(bundleId, name.getContent(), version));
         }
-        String version = findText(app, KEY_APP_SHORT_VERSION);
-        if (version == null || version.isBlank()) {
-            version = findText(app, KEY_APP_VERSION);
-        }
-        apps.add(new DeviceInstalledAppReport(findText(app, KEY_APP_IDENTIFIER), name, version));
+        return apps;
     }
 
     /**
