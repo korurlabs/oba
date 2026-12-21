@@ -25,6 +25,7 @@ import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -33,7 +34,7 @@ import com.korur.oba.shrine.identity.entity.User;
 @DisplayName("Lock and erase mapper")
 class DeviceActionMapperUnitTest {
 
-    private final DeviceActionMapper mapper = new DeviceActionMapper();
+    private final DeviceActionMapper mapper = new DeviceActionMapper(new DeviceHelper());
 
     private Device aDevice() {
         return Device.builder().id(UUID.randomUUID()).serialNumber("C02XK1ABJGH5").build();

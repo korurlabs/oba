@@ -59,6 +59,7 @@ import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.device.mapper.DeviceActionMapper;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
@@ -119,7 +120,7 @@ class DeviceActionServiceImplUnitTest {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
                 deviceEnrollmentRequestRepository, loggingService);
         service = new DeviceActionServiceImpl(deviceCommandRepository, deviceCommandService, deviceValidator,
-                new DeviceActionValidator(loggingService), new DeviceActionMapper(),
+                new DeviceActionValidator(loggingService), new DeviceActionMapper(new DeviceHelper()),
                 new DeviceActionCommandBuilder(loggingService), auditService, auditLogMapper,
                 organizationMemberQueryService, userQueryService, outboxEventService, loggingService,
                 Clock.fixed(NOW, ZoneOffset.UTC));

@@ -21,6 +21,7 @@ import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.dto.response.DeviceActionResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
+import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -39,6 +40,17 @@ import com.korur.oba.shrine.identity.entity.User;
  */
 @Component
 public class DeviceActionMapper {
+
+    private final DeviceHelper deviceHelper;
+
+    /**
+     * Creates the mapper with the helper that names a Mac.
+     *
+     * @param deviceHelper selects the name the email shows for the Mac
+     */
+    public DeviceActionMapper(DeviceHelper deviceHelper) {
+        this.deviceHelper = deviceHelper;
+    }
 
     /**
      * Maps a queued lock or erase to its response.
@@ -89,19 +101,10 @@ public class DeviceActionMapper {
             EmailTemplateType templateType) {
         Map<String, String> variables = new LinkedHashMap<>();
         variables.put(DeviceActionConstant.EMAIL_VARIABLE_REQUESTED_BY, actor.getEmail());
-        variables.put(DeviceActionConstant.EMAIL_VARIABLE_DEVICE_NAME, selectDeviceName(device));
+        variables.put(DeviceActionConstant.EMAIL_VARIABLE_DEVICE_NAME, deviceHelper.selectDisplayName(device));
         variables.put(DeviceActionConstant.EMAIL_VARIABLE_SERIAL_NUMBER, device.getSerialNumber());
         EmailRequest emailRequest = new EmailRequest(null, List.of(ownerEmail), templateType, variables, null);
         return new OutboxCreateDTO(emailRequest, OutboxEventType.ULAK_DEVICE_OWNER_EMAIL,
                 ConnectOutboxSystem.NOTIFICATION);
-    }
-
-    /** The name the email shows for the Mac: its reported name, or its serial when it never reported one. */
-    private String selectDeviceName(Device device) {
-        String deviceName = device.getName();
-        if (deviceName == null) {
-            deviceName = device.getSerialNumber();
-        }
-        return deviceName;
     }
 }

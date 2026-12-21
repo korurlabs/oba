@@ -110,10 +110,10 @@ public class DeviceActionServiceImpl implements DeviceActionService {
                 DeviceActionConstant.AUDIT_ACTION_DEVICE_LOCKED, DeviceConstant.AUDIT_ENTITY_TYPE, deviceId, null,
                 deviceActionMapper.toAuditValues(device, command, request.reason())));
         // Every active OWNER, the requester included, so a stolen session is seen by the person it belongs to.
-        Set<UUID> ownerIds = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+        Set<UUID> ownersToWarn = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
                 Set.of(OrganizationMemberRole.OWNER));
         // One email per OWNER, written in this transaction so it is sent only when the lock commits.
-        int ownerEmailCount = queueOwnerEmails(ownerIds, actor, device, EmailTemplateType.DEVICE_LOCK_REQUESTED);
+        int ownerEmailCount = queueOwnerEmails(ownersToWarn, actor, device, EmailTemplateType.DEVICE_LOCK_REQUESTED);
         // Record the business event with ids only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceActionServiceLogConstant.LOCKED, deviceId,
                 command.getCommandUuid(), ownerEmailCount);
@@ -150,10 +150,10 @@ public class DeviceActionServiceImpl implements DeviceActionService {
                 DeviceActionConstant.AUDIT_ACTION_DEVICE_ERASED, DeviceConstant.AUDIT_ENTITY_TYPE, deviceId, null,
                 deviceActionMapper.toAuditValues(device, command, request.reason())));
         // Every active OWNER, the requester included, so a stolen session is seen by the person it belongs to.
-        Set<UUID> ownerIds = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+        Set<UUID> ownersToWarn = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
                 Set.of(OrganizationMemberRole.OWNER));
         // One email per OWNER, written in this transaction so it is sent only when the erase commits.
-        int ownerEmailCount = queueOwnerEmails(ownerIds, actor, device, EmailTemplateType.DEVICE_ERASE_REQUESTED);
+        int ownerEmailCount = queueOwnerEmails(ownersToWarn, actor, device, EmailTemplateType.DEVICE_ERASE_REQUESTED);
         // Record the business event with ids only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceActionServiceLogConstant.ERASED, deviceId,
                 command.getCommandUuid(), ownerEmailCount);
@@ -164,17 +164,18 @@ public class DeviceActionServiceImpl implements DeviceActionService {
      * Queues the email of each OWNER as an outbox event of the current transaction; it never names the
      * PIN or the reason.
      *
-     * @param ownerIds     the active OWNERs of the organization
+     * @param ownersToWarn the active OWNERs of the organization
      * @param actor        the OWNER who asked for the lock or erase
      * @param device       the device
      * @param templateType DEVICE_LOCK_REQUESTED or DEVICE_ERASE_REQUESTED
      * @return how many emails were queued
      */
-    private int queueOwnerEmails(Set<UUID> ownerIds, User actor, Device device, EmailTemplateType templateType) {
+    private int queueOwnerEmails(Set<UUID> ownersToWarn, User actor, Device device, EmailTemplateType templateType) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceActionServiceLogConstant.OWNER_EMAILS_QUEUEING,
-                device.getId(), templateType, ownerIds.size());
+                device.getId(), templateType, ownersToWarn.size());
         int queuedEmails = 0;
-        for (UUID ownerId : ownerIds) {
+        // Every OWNER gets their own email, so each can tell whether the lock or erase was theirs to expect.
+        for (UUID ownerId : ownersToWarn) {
             User owner = userQueryService.getUserEntityById(ownerId);
             outboxEventService.create(deviceActionMapper.toActionRequestedEmail(owner.getEmail(), actor, device,
                     templateType));
