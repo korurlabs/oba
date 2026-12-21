@@ -2,6 +2,7 @@ package com.korur.oba.connect.apple.controller;
 
 // 1. Framework-level
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
 // 2. Third-party
@@ -21,6 +22,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -30,6 +32,8 @@ import com.korur.oba.connect.apple.helper.AppleMdmPlistHelper;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
+import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
+import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.service.DeviceCheckInService;
 
@@ -136,6 +140,45 @@ class UlakMdmControllerUnitTest {
             // Act and Assert: the refusal reaches the caller and the device domain never runs
             assertThrows(BadRequestException.class, () -> controller.checkIn(PRINCIPAL, BODY));
             verifyNoInteractions(deviceCheckInService);
+        }
+    }
+
+    @Nested
+    @DisplayName("connect")
+    class Connect {
+
+        @Test
+        @DisplayName("A waiting command is answered 200 with its property list")
+        void waitingCommand_returnsCommandPlist() {
+            // Arrange
+            DeviceConnectMessage message = new DeviceConnectMessage(DeviceConnectStatus.IDLE, null, null, null);
+            byte[] command = {4, 5, 6};
+            when(appleMdmPlistHelper.readConnect(BODY)).thenReturn(message);
+            when(deviceCheckInService.connect(PRINCIPAL, message)).thenReturn(Optional.of(command));
+
+            // Act
+            ResponseEntity<byte[]> response = controller.connect(PRINCIPAL, BODY);
+
+            // Assert
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertEquals(MediaType.APPLICATION_XML, response.getHeaders().getContentType());
+            assertEquals(command, response.getBody());
+        }
+
+        @Test
+        @DisplayName("No waiting command is answered 200 with an empty body")
+        void noCommand_returnsEmptyOk() {
+            // Arrange
+            DeviceConnectMessage message = new DeviceConnectMessage(DeviceConnectStatus.IDLE, null, null, null);
+            when(appleMdmPlistHelper.readConnect(BODY)).thenReturn(message);
+            when(deviceCheckInService.connect(PRINCIPAL, message)).thenReturn(Optional.empty());
+
+            // Act
+            ResponseEntity<byte[]> response = controller.connect(PRINCIPAL, BODY);
+
+            // Assert
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertNull(response.getBody());
         }
     }
 }

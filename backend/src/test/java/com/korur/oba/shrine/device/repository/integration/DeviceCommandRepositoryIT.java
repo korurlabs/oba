@@ -17,6 +17,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -761,6 +762,112 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
             assertEquals(renewal.getId(), reload(sentExpired).getEnrollmentId());
             assertEquals(enrollment.getId(), reload(unsentExpired).getEnrollmentId());
             assertEquals(enrollment.getId(), reload(acknowledged).getEnrollmentId());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Finding the command a Mac's status report names, only among its own enrollment's commands.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("findByCommandUuidAndEnrollmentIdAndOrganizationId")
+    class FindReportedCommand {
+
+        @Test
+        @DisplayName("The command of the enrollment is found by its CommandUUID")
+        void ownCommand_isFound() {
+            // Arrange: the Mac has a command.
+            DeviceCommand command = deviceCommandRepository.saveAndFlush(aCommand(organization, device, enrollment));
+
+            // Act: the Mac reports on it.
+            Optional<DeviceCommand> found = deviceCommandRepository.findByCommandUuidAndEnrollmentIdAndOrganizationId(
+                    command.getCommandUuid(), enrollment.getId(), organization.getId());
+
+            // Assert: it is the same command.
+            assertEquals(command.getId(), found.orElseThrow().getId());
+        }
+
+        @Test
+        @DisplayName("A command of another enrollment or another organization is never found")
+        void commandOfAnotherEnrollmentOrOrganization_isNotFound() {
+            // Arrange: another Mac of the organization has a command.
+            Device otherDevice = saveDevice(organization);
+            DeviceEnrollment otherEnrollment = saveActiveEnrollment(organization, otherDevice);
+            DeviceCommand foreign = deviceCommandRepository.saveAndFlush(
+                    aCommand(organization, otherDevice, otherEnrollment));
+
+            // Act: this Mac reports on it, and on it under another organization.
+            Optional<DeviceCommand> byOtherEnrollment =
+                    deviceCommandRepository.findByCommandUuidAndEnrollmentIdAndOrganizationId(
+                            foreign.getCommandUuid(), enrollment.getId(), organization.getId());
+            Optional<DeviceCommand> byOtherOrganization =
+                    deviceCommandRepository.findByCommandUuidAndEnrollmentIdAndOrganizationId(
+                            foreign.getCommandUuid(), otherEnrollment.getId(), otherOrganization.getId());
+
+            // Assert: neither finds it.
+            assertFalse(byOtherEnrollment.isPresent());
+            assertFalse(byOtherOrganization.isPresent());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Choosing the next command of an enrollment: the oldest one in the given statuses.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc")
+    class FindNextCommand {
+
+        @Test
+        @DisplayName("The oldest command in the given statuses comes first; answered ones and other statuses never")
+        void oldestInStatuses_isChosen() {
+            // Arrange: an answered command first, then a NOT_NOW one, then a QUEUED one.
+            DeviceCommand answered = aCommand(organization, device, enrollment);
+            answered.setStatus(DeviceCommandStatus.ACKNOWLEDGED);
+            saveQueuedAt(answered, Instant.parse("2026-12-20T09:00:00Z"));
+            DeviceCommand declined = aCommand(organization, device, enrollment);
+            declined.setStatus(DeviceCommandStatus.NOT_NOW);
+            DeviceCommand savedDeclined = saveQueuedAt(declined, Instant.parse("2026-12-20T10:00:00Z"));
+            DeviceCommand queued = saveQueuedAt(aCommand(organization, device, enrollment),
+                    Instant.parse("2026-12-20T11:00:00Z"));
+
+            // Act: the next command with and without the declined ones.
+            Optional<DeviceCommand> withDeclined = deviceCommandRepository
+                    .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(enrollment.getId(),
+                            organization.getId(), List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT,
+                                    DeviceCommandStatus.NOT_NOW));
+            Optional<DeviceCommand> withoutDeclined = deviceCommandRepository
+                    .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(enrollment.getId(),
+                            organization.getId(), List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT));
+
+            // Assert: the oldest open one in each set.
+            assertEquals(savedDeclined.getId(), withDeclined.orElseThrow().getId());
+            assertEquals(queued.getId(), withoutDeclined.orElseThrow().getId());
+        }
+
+        @Test
+        @DisplayName("Another organization never gets the enrollment's commands")
+        void otherOrganization_getsNothing() {
+            // Arrange: the Mac has a QUEUED command.
+            deviceCommandRepository.saveAndFlush(aCommand(organization, device, enrollment));
+
+            // Act: the next command is asked for under another organization.
+            Optional<DeviceCommand> next = deviceCommandRepository
+                    .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(enrollment.getId(),
+                            otherOrganization.getId(), List.of(DeviceCommandStatus.QUEUED));
+
+            // Assert: there is none.
+            assertFalse(next.isPresent());
         }
     }
 }

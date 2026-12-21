@@ -29,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.HexFormat;
 import javax.xml.XMLConstants;
@@ -249,26 +250,25 @@ public class AppleMdmPlistHelper {
      * Bigger picture:
      * The Command dictionary was stored at queueing, before its CommandUUID existed, so the two are put
      * together here. It is read with the same locked-down parser as a Mac's body. A stored payload that is
-     * not a dictionary is a fault of Ulak, answered 500 and never quoted in the log.
+     * not a dictionary gives no body, so the caller can end that command; it is never quoted in the log.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
      * @updated 2026-12-20
      * @param delivery the command to hand out
-     * @return the response body
-     * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException when the
-     *         stored Command dictionary cannot be read
+     * @return the response body, or empty when the stored Command dictionary cannot be read
      */
-    public byte[] writeCommand(DeviceCommandDelivery delivery) {
+    public Optional<byte[]> writeCommand(DeviceCommandDelivery delivery) {
         // Record what is written, by ids only: the Command dictionary can carry a secret.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.COMMAND_WRITING,
                 delivery.commandUuid(), delivery.requestType());
         // Read the stored Command dictionary with the same locked-down parser.
         Document document = parseDocument(delivery.commandPlist().getBytes(StandardCharsets.UTF_8));
         NSDictionary command = convertToDictionary(document);
-        appleMdmRequestValidator.ensureStoredCommandReadable(command != null, delivery.commandUuid(),
-                delivery.requestType());
+        if (command == null) {
+            return Optional.empty();
+        }
         // The Mac answers with the CommandUUID, so it travels beside the Command dictionary.
         NSDictionary root = new NSDictionary();
         root.put(KEY_COMMAND_UUID, delivery.commandUuid().toString());
@@ -276,7 +276,7 @@ public class AppleMdmPlistHelper {
         byte[] responseBody = root.toXMLPropertyList().getBytes(StandardCharsets.UTF_8);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.COMMAND_WRITTEN,
                 delivery.commandUuid(), responseBody.length);
-        return responseBody;
+        return Optional.of(responseBody);
     }
 
     /**

@@ -21,10 +21,15 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.validator.DeviceCheckInValidatorLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
+import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.enums.DeviceMessageKind;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 
 /**
@@ -113,7 +118,7 @@ public class DeviceCheckInValidator {
      * @return the device
      * @throws UnauthorizedException when the device is gone
      */
-    public Device ensureDeviceExists(Optional<Device> device, UUID enrollmentId, DeviceCheckInMessageType messageType) {
+    public Device ensureDeviceExists(Optional<Device> device, UUID enrollmentId, DeviceMessageKind messageType) {
         return device.orElseThrow(() -> refuse(enrollmentId, messageType,
                 DeviceCheckInValidatorLogConstant.RULE_DEVICE_MISSING));
     }
@@ -137,7 +142,7 @@ public class DeviceCheckInValidator {
      * @throws UnauthorizedException when the enrollment may not take a message
      */
     public DeviceEnrollment ensureEnrollmentOfDevice(Optional<DeviceEnrollment> enrollment,
-            UlakDevicePrincipal principal, DeviceCheckInMessageType messageType) {
+            UlakDevicePrincipal principal, DeviceMessageKind messageType) {
         if (enrollment.isEmpty() || !enrollment.get().getDeviceId().equals(principal.deviceId())
                 || enrollment.get().getStatus() == DeviceEnrollmentStatus.INACTIVE) {
             throw refuse(principal.enrollmentId(), messageType,
@@ -210,6 +215,65 @@ public class DeviceCheckInValidator {
 
     /**
      * Purpose:
+     * Refuses with 401 a connect on an enrollment that is neither ACTIVE nor a renewal.
+     *
+     * Bigger picture:
+     * Commands belong to an ACTIVE enrollment. A renewal reaches ACTIVE on its first connect, because
+     * macOS may switch to the new certificate without sending Authenticate; a first enrollment that never
+     * sent its TokenUpdate has no commands to fetch.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param enrollment the signer's enrollment
+     * @param status     the reported status, for the log line
+     * @throws UnauthorizedException when the enrollment's state does not allow a connect
+     */
+    public void ensureConnectAllowed(DeviceEnrollment enrollment, DeviceConnectStatus status) {
+        if (enrollment.getStatus() != DeviceEnrollmentStatus.ACTIVE && enrollment.getRenewsEnrollmentId() == null) {
+            throw refuse(enrollment.getId(), status, DeviceCheckInValidatorLogConstant.RULE_STATUS);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Refuses with 401 a status report on a command the Mac was not given.
+     *
+     * Bigger picture:
+     * A report is accepted only for a command of the signer's own enrollment and organization that was
+     * sent and not answered yet, or that expired after it was sent, so a late acknowledgement still
+     * counts. An unknown CommandUUID, a command of another Mac or enrollment, and a replayed report on a
+     * command already answered all change nothing. The log line names the CommandUUID, never the body.
+     * Idle reports on no command and always passes.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param reportedCommand the command of the enrollment with the reported CommandUUID, if any
+     * @param message         the connect message
+     * @param enrollmentId    the signer's enrollment
+     * @throws UnauthorizedException when the report names no command awaiting the Mac's answer
+     */
+    public void ensureCommandAwaitingReport(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message,
+            UUID enrollmentId) {
+        if (message.status() == DeviceConnectStatus.IDLE) {
+            return;
+        }
+        boolean awaitingReport = reportedCommand.isPresent()
+                && (reportedCommand.get().getStatus() == DeviceCommandStatus.SENT
+                || (reportedCommand.get().getStatus() == DeviceCommandStatus.EXPIRED
+                && reportedCommand.get().getSentAt() != null));
+        if (!awaitingReport) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, DeviceCheckInValidatorLogConstant.REPORT_REFUSED,
+                    enrollmentId, message.status(), message.commandUuid());
+            throw new UnauthorizedException();
+        }
+    }
+
+    /**
+     * Purpose:
      * Refuses with 401 a CheckOut on an enrollment that is neither ACTIVE nor a renewal.
      *
      * Bigger picture:
@@ -250,7 +314,7 @@ public class DeviceCheckInValidator {
      * @throws UnauthorizedException when the renewal does not renew the device's ACTIVE enrollment
      */
     public void ensureRenewsActiveEnrollment(Device device, DeviceEnrollment enrollment,
-            Optional<DeviceEnrollment> activeEnrollment, DeviceCheckInMessageType messageType) {
+            Optional<DeviceEnrollment> activeEnrollment, DeviceMessageKind messageType) {
         if (enrollment.getStatus() == DeviceEnrollmentStatus.ACTIVE || enrollment.getRenewsEnrollmentId() == null) {
             return;
         }
@@ -264,7 +328,7 @@ public class DeviceCheckInValidator {
     }
 
     // Logs the broken rule by name only and builds the 401, whose body is the same whatever the rule.
-    private UnauthorizedException refuse(UUID enrollmentId, DeviceCheckInMessageType messageType, String rule) {
+    private UnauthorizedException refuse(UUID enrollmentId, DeviceMessageKind messageType, String rule) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, DeviceCheckInValidatorLogConstant.MESSAGE_REFUSED,
                 enrollmentId, messageType, rule);
         return new UnauthorizedException();

@@ -17,19 +17,25 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.dto.AppleMdmConnection;
 import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
+import com.korur.oba.connect.apple.helper.AppleMdmPlistHelper;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.device.constant.DeviceCheckInConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceCheckInServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
+import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
+import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
@@ -51,7 +57,8 @@ import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
  * older ACTIVE enrollment, so the old certificate keeps working until the new one is proven in use. A
  * renewal may skip Authenticate: its first message promotes it when the enrollment it renews is still
  * ACTIVE and names the same Mac. CheckOut ends the ACTIVE enrollment, voids every enrollment that never
- * became ACTIVE and cancels the enrollment's open commands, so nothing acts on the Mac afterwards.
+ * became ACTIVE and cancels the enrollment's open commands, so nothing acts on the Mac afterwards. A
+ * connect records the Mac's answer on the command it reports on and hands out the next one.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -72,6 +79,14 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     // An enrollment that has not become ACTIVE yet and is voided when the Mac's management ends.
     private static final List<DeviceEnrollmentStatus> UNPROMOTED_STATUSES =
             List.of(DeviceEnrollmentStatus.PENDING, DeviceEnrollmentStatus.AUTHENTICATED);
+    // On Idle the Mac may be given a command never sent, one sent but never answered (an Idle means the Mac
+    // holds no command, so the send was lost), or one it declined earlier with NotNow.
+    private static final List<DeviceCommandStatus> DELIVERABLE_ON_IDLE =
+            List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
+    // Apple's client sends Idle once it can run a declined command again, so after any report the declined
+    // commands wait for that Idle and the Mac is never handed back what it cannot run yet.
+    private static final List<DeviceCommandStatus> DELIVERABLE_AFTER_REPORT =
+            List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT);
 
     private final DeviceRepository deviceRepository;
     private final DeviceEnrollmentRepository deviceEnrollmentRepository;
@@ -82,6 +97,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     private final AppleConnectionQueryService appleConnectionQueryService;
     private final AuditService auditService;
     private final AuditLogMapper auditLogMapper;
+    private final AESEncryptionService aesEncryptionService;
+    private final AppleMdmPlistHelper appleMdmPlistHelper;
     private final LoggingService loggingService;
 
     @Override
@@ -246,6 +263,56 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
                 enrollment.getId(), message.messageType(), enrollment.getStatus());
     }
 
+    @Override
+    @Transactional
+    public Optional<byte[]> connect(UlakDevicePrincipal principal, DeviceConnectMessage message) {
+        // Record what was asked by ids only; a command result can carry secrets of the Mac.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CONNECT_RECEIVED,
+                principal.enrollmentId(), message.status(), message.commandUuid());
+        // Lock the device first, so no two transitions of one Mac interleave.
+        Optional<Device> lockedDevice = deviceRepository.findByIdAndOrganizationIdForUpdate(principal.deviceId(),
+                principal.organizationId());
+        Device device = deviceCheckInValidator.ensureDeviceExists(lockedDevice, principal.enrollmentId(),
+                message.status());
+        // Re-read the signer's enrollment under the lock; the signature check saw an older state.
+        Optional<DeviceEnrollment> storedEnrollment = deviceEnrollmentRepository.findByIdAndOrganizationId(
+                principal.enrollmentId(), principal.organizationId());
+        DeviceEnrollment enrollment = deviceCheckInValidator.ensureEnrollmentOfDevice(storedEnrollment, principal,
+                message.status());
+        // Only an ACTIVE enrollment, or a renewal promoted by this connect, has commands.
+        deviceCheckInValidator.ensureConnectAllowed(enrollment, message.status());
+        Instant now = Instant.now();
+        // A renewal not promoted yet is promoted first, so the Mac reports under the identity it uses.
+        Optional<DeviceEnrollment> enrollmentToEnd = findEnrollmentToEnd(device, enrollment);
+        // A renewal must renew the device's ACTIVE enrollment, attested by the same Mac.
+        deviceCheckInValidator.ensureRenewsActiveEnrollment(device, enrollment, enrollmentToEnd, message.status());
+        // Keep the enrollment as it was, for the audit row of the promotion.
+        Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(enrollment);
+        // A renewal promoted without a TokenUpdate takes the push values of the enrollment it renews.
+        copyValuesOfRenewedEnrollment(enrollment, enrollmentToEnd);
+        // End the renewed enrollment first, because the database allows one ACTIVE enrollment per device.
+        endEnrollmentBeforePromotion(enrollment, enrollmentToEnd, now);
+        // The renewal takes over every open command, so a report on one of them is not lost.
+        moveCommandsToPromotedEnrollment(enrollment, enrollmentToEnd, now);
+        // Make the renewal ACTIVE, unless the enrollment already is.
+        activateEnrollment(device, enrollment, enrollmentToEnd, oldValues, now);
+        // Find the command the status reports on, among the enrollment's own commands only.
+        Optional<DeviceCommand> reportedCommand = findReportedCommand(enrollment, message);
+        // A report on a command the Mac was not given, or already answered, changes nothing.
+        deviceCheckInValidator.ensureCommandAwaitingReport(reportedCommand, message, enrollment.getId());
+        // Record the Mac's answer on the command.
+        recordCommandStatus(reportedCommand, message, now);
+        // Which commands the Mac may be handed depends on what it reported.
+        List<DeviceCommandStatus> deliverableStatuses = selectDeliverableStatuses(message);
+        // Hand out the oldest command the Mac may run next, now SENT, as the body the Mac receives.
+        Optional<byte[]> delivery = deliverCommand(enrollment, deliverableStatuses, now);
+        device.setLastCheckInAt(now);
+        // Record the outcome by ids and statuses only.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CONNECT_HANDLED,
+                enrollment.getId(), message.status(), message.commandUuid(), delivery.isPresent());
+        return delivery;
+    }
+
     /** The device's ACTIVE enrollment that promoting this enrollment ends; none when it is ACTIVE already. */
     private Optional<DeviceEnrollment> findEnrollmentToEnd(Device device, DeviceEnrollment enrollment) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
@@ -359,6 +426,130 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
                 "activateEnrollment", enrollment.getId());
+    }
+
+    /** The command of the enrollment that the status reports on; none for Idle or a CommandUUID Ulak never made. */
+    private Optional<DeviceCommand> findReportedCommand(DeviceEnrollment enrollment, DeviceConnectMessage message) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "findReportedCommand", enrollment.getId());
+        Optional<DeviceCommand> reportedCommand = Optional.empty();
+        // Idle reports on no command; every other status names one by its CommandUUID.
+        if (message.status() != DeviceConnectStatus.IDLE && message.commandUuid() != null) {
+            reportedCommand = deviceCommandRepository.findByCommandUuidAndEnrollmentIdAndOrganizationId(
+                    message.commandUuid(), enrollment.getId(), enrollment.getOrganizationId());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "findReportedCommand", enrollment.getId());
+        return reportedCommand;
+    }
+
+    /**
+     * Records the Mac's answer: Acknowledged keeps the result encrypted, Error and CommandFormatError keep
+     * the ErrorChain, and NotNow keeps the command open until the Mac connects again.
+     */
+    private void recordCommandStatus(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message,
+            Instant now) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "recordCommandStatus", message.commandUuid());
+        // Idle reports on no command, so it never comes with one and has nothing to record.
+        if (reportedCommand.isPresent()) {
+            DeviceCommand command = reportedCommand.get();
+            switch (message.status()) {
+                // The result can hold secrets of the Mac, so it is stored only encrypted.
+                case ACKNOWLEDGED -> {
+                    command.setStatus(DeviceCommandStatus.ACKNOWLEDGED);
+                    command.setResultPlistEncrypted(aesEncryptionService.encrypt(message.resultPlist()));
+                    command.setCompletedAt(now);
+                }
+                case ERROR -> {
+                    command.setStatus(DeviceCommandStatus.ERROR);
+                    command.setErrorChain(message.errorChain());
+                    command.setCompletedAt(now);
+                }
+                case COMMAND_FORMAT_ERROR -> {
+                    command.setStatus(DeviceCommandStatus.COMMAND_FORMAT_ERROR);
+                    command.setErrorChain(message.errorChain());
+                    command.setCompletedAt(now);
+                }
+                // A command given up after it was sent stays given up when the Mac declines it.
+                case NOT_NOW -> {
+                    if (command.getStatus() == DeviceCommandStatus.SENT) {
+                        command.setStatus(DeviceCommandStatus.NOT_NOW);
+                    }
+                }
+            }
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.COMMAND_STATUS_RECORDED,
+                    command.getCommandUuid(), command.getRequestType(), command.getStatus());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "recordCommandStatus", message.commandUuid());
+    }
+
+    /** The statuses of the commands the Mac may be handed now; declined ones only on Idle. */
+    private List<DeviceCommandStatus> selectDeliverableStatuses(DeviceConnectMessage message) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "selectDeliverableStatuses", message.commandUuid());
+        List<DeviceCommandStatus> deliverableStatuses = DELIVERABLE_AFTER_REPORT;
+        // A declined command offered before the Mac's next Idle would only be declined again.
+        if (message.status() == DeviceConnectStatus.IDLE) {
+            deliverableStatuses = DELIVERABLE_ON_IDLE;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "selectDeliverableStatuses", message.commandUuid());
+        return deliverableStatuses;
+    }
+
+    /**
+     * Marks the oldest deliverable command SENT and returns the body the Mac receives; nothing when there is
+     * none. A command whose stored payload cannot be decrypted or read is ended as COMMAND_FORMAT_ERROR
+     * without an ErrorChain, which tells it apart from one the Mac refused to read, and the next one is
+     * taken, so one broken payload never blocks the commands behind it, a lock or an erase included.
+     */
+    private Optional<byte[]> deliverCommand(DeviceEnrollment enrollment, List<DeviceCommandStatus> deliverableStatuses,
+            Instant now) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "deliverCommand", enrollment.getId());
+        Optional<byte[]> delivery = Optional.empty();
+        Optional<DeviceCommand> nextCommand =
+                deviceCommandRepository.findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+                        enrollment.getId(), enrollment.getOrganizationId(), deliverableStatuses);
+        // Each ended command leaves the deliverable statuses, so the loop ends when the queue runs out.
+        while (delivery.isEmpty() && nextCommand.isPresent()) {
+            DeviceCommand command = nextCommand.get();
+            String commandPlist = null;
+            try {
+                commandPlist = aesEncryptionService.decrypt(command.getPayloadPlistEncrypted());
+            } catch (RuntimeException e) {
+                // The command is ended below; the failure names the command only, never its payload.
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                        DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNDECRYPTABLE, e, command.getCommandUuid());
+            }
+            // An empty or undecryptable payload holds no Command dictionary to write.
+            if (commandPlist != null && !commandPlist.isBlank()) {
+                delivery = appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(command.getCommandUuid(),
+                        command.getRequestType(), commandPlist));
+            }
+            if (delivery.isPresent()) {
+                // The Mac's answer is accepted only for a command marked SENT to it.
+                command.setStatus(DeviceCommandStatus.SENT);
+                command.setSentAt(now);
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.COMMAND_SENT,
+                        command.getCommandUuid(), command.getRequestType());
+            } else {
+                command.setStatus(DeviceCommandStatus.COMMAND_FORMAT_ERROR);
+                command.setCompletedAt(now);
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                        DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNREADABLE, command.getCommandUuid(),
+                        command.getRequestType(), command.getEnrollmentId());
+                // The query flushes the ended command first, so it no longer counts as deliverable.
+                nextCommand = deviceCommandRepository
+                        .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+                                enrollment.getId(), enrollment.getOrganizationId(), deliverableStatuses);
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "deliverCommand", enrollment.getId());
+        return delivery;
     }
 
     /** Sets every enrollment that never became ACTIVE INACTIVE as VOIDED. */

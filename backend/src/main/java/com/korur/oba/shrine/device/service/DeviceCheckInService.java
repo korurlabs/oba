@@ -5,15 +5,18 @@ package com.korur.oba.shrine.device.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
+import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 
 /**
  * Purpose:
  * Handles the check-in messages of a managed Mac: Authenticate, TokenUpdate and CheckOut, which move its
- * enrollment through PENDING, AUTHENTICATED, ACTIVE and INACTIVE.
+ * enrollment through PENDING, AUTHENTICATED, ACTIVE and INACTIVE; and its connect messages, which report
+ * on its commands and fetch the next one.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -91,4 +94,33 @@ public interface DeviceCheckInService {
      *         user channel
      */
     void checkOut(UlakDevicePrincipal principal, DeviceCheckInMessage message);
+
+    /**
+     * Purpose:
+     * Applies a connect: records the Mac's status for the command it reports on and hands out its next
+     * command.
+     *
+     * Bigger picture:
+     * A renewal not promoted yet is promoted first, which moves the renewed enrollment's open commands to
+     * it, so a report on one of them is not lost. Acknowledged stores the result encrypted, Error and
+     * CommandFormatError store the ErrorChain, and NotNow keeps the command open. The next command is the
+     * oldest one of the enrollment the Mac has not answered: QUEUED, SENT but never answered, or NOT_NOW.
+     * NOT_NOW commands are offered only on Idle, which is how Apple's client says it can run them again,
+     * so the Mac is never handed back what it declined while it is still busy. A command whose stored
+     * payload cannot be decrypted or read ends as COMMAND_FORMAT_ERROR and the next one is taken, so one
+     * broken payload never blocks the queue, nor loses the report of the same connect.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param principal the verified signer
+     * @param message   the connect message read from the body
+     * @return the next command as the property list body the Mac receives, now SENT; empty when the Mac
+     *         has none
+     * @throws com.korur.oba.dojo.exception.internal.auth.UnauthorizedException when the enrollment's
+     *         state or the renewed enrollment does not allow a connect, or the report names no command of
+     *         the enrollment awaiting the Mac's answer
+     */
+    Optional<byte[]> connect(UlakDevicePrincipal principal, DeviceConnectMessage message);
 }
