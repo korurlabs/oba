@@ -24,6 +24,9 @@ public final class TicketFullPutBody {
     private static final List<String> DRILL_FIELDS = List.of("type", "runbookId", "playbookId", "intervalMonths",
             "hypothesis", "scope", "allowedFaults", "abortConditions", "rollback");
 
+    private static final List<String> EXPIRATION_FIELDS = List.of("type", "expiresAt", "firstReminderDays",
+            "renewalMonths", "assetId");
+
     private TicketFullPutBody() {
     }
 
@@ -51,7 +54,8 @@ public final class TicketFullPutBody {
         body.put("assigneeIds", idsOf(ticket.get("assignees"), "userId"));
         body.put("reviewerIds", idsOf(ticket.get("reviewers"), "userId"));
         body.put("labelIds", idsOf(ticket.get("labels"), "id"));
-        body.put("drill", drillOf(ticket.get("drill")));
+        body.put("drill", nestedOf(ticket.get("drill"), DRILL_FIELDS));
+        body.put("expiration", nestedOf(ticket.get("expiration"), EXPIRATION_FIELDS));
         if (changes != null) {
             Map<String, Object> replaced = JSON.readValue(changes, Map.class);
             body.putAll(replaced);
@@ -80,14 +84,14 @@ public final class TicketFullPutBody {
     }
 
     @SuppressWarnings("unchecked")
-    private static Object drillOf(Object drillAnswer) {
-        if (drillAnswer == null) {
+    private static Object nestedOf(Object nestedAnswer, List<String> requestFields) {
+        if (nestedAnswer == null) {
             return null;
         }
-        Map<String, Object> drill = new LinkedHashMap<>();
-        for (String field : DRILL_FIELDS) {
-            drill.put(field, ((Map<String, Object>) drillAnswer).get(field));
+        Map<String, Object> nested = new LinkedHashMap<>();
+        for (String field : requestFields) {
+            nested.put(field, ((Map<String, Object>) nestedAnswer).get(field));
         }
-        return drill;
+        return nested;
     }
 }

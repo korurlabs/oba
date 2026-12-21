@@ -161,6 +161,13 @@ public record TicketUpdateRequest(
         @Valid
         TicketDrillRequest drill,
 
+        // Expiration details: required for type EXPIRATION and refused for any other. They replace the stored ones
+        // whole.
+        @Schema(description = "Expiration details; required for type EXPIRATION and refused for any other type. "
+                + "They replace the stored details whole", nullable = true)
+        @Valid
+        TicketExpirationRequest expiration,
+
         // The version the client read; a missing one is refused, any other than the stored one with 409.
         @Schema(description = "The ticket version the change is based on", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "3")

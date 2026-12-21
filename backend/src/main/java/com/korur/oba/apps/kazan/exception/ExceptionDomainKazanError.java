@@ -215,6 +215,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_TICKET_KIND_FIXED("KAZ_VAL_115", "A Drill, Incident or Expiration ticket keeps its type, and no other ticket becomes one. Create a new ticket of that type instead.", ExceptionCategory.VAL),
     // An expiration ticket is worked and reminded by its expiry, so it cannot exist without its expiration type, expiry date and first reminder.
     VAL_TICKET_EXPIRATION_REQUIRED("KAZ_VAL_116", "An Expiration ticket needs its expiration details: type, expiry date and first reminder.", ExceptionCategory.VAL),
+    // Only an expiration ticket is reminded of an expiry, so no other ticket carries expiration details.
+    VAL_TICKET_EXPIRATION_NOT_ALLOWED("KAZ_VAL_117", "Only an Expiration ticket takes expiration details.", ExceptionCategory.VAL),
+    // The asset that expires is one an auditor finds in the organization's inventory, so a renewal never points at a foreign, retired or unreviewed asset.
+    VAL_TICKET_EXPIRATION_ASSET_NOT_FOUND("KAZ_VAL_118", "The asset must be an active inventory asset of this organization.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

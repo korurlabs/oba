@@ -100,10 +100,11 @@ public final class TicketExceptionLogConstant {
             "Playbook sent for a ticket that is no INCIDENT ticket: type={}, playbookId={}";
 
     /**
-     * Log message for an update that would turn a DRILL or INCIDENT ticket into another type, or another ticket into one.
+     * Log message for an update that would turn a DRILL, INCIDENT or EXPIRATION ticket into another type, or another
+     * ticket into one.
      */
     public static final String TICKET_KIND_FIXED =
-            "Ticket type change into or out of DRILL or INCIDENT refused: storedType={}, type={}";
+            "Ticket type change into or out of DRILL, INCIDENT or EXPIRATION refused: storedType={}, type={}";
 
     /**
      * Log message for when a ticket names a control that is unknown, deleted or of another organization.
@@ -132,4 +133,15 @@ public final class TicketExceptionLogConstant {
      * Log message for an EXPIRATION ticket sent without its expiration details.
      */
     public static final String TICKET_EXPIRATION_REQUIRED = "EXPIRATION ticket without expiration details";
+
+    /**
+     * Log message for expiration details sent with another type.
+     */
+    public static final String TICKET_EXPIRATION_NOT_ALLOWED = "Expiration details refused on a ticket of type {}";
+
+    /**
+     * Log message for an expiring asset that is no active inventory asset of the organization.
+     */
+    public static final String TICKET_EXPIRATION_ASSET_NOT_FOUND =
+            "Expiration asset not linkable: assetId={}, organizationId={}";
 }

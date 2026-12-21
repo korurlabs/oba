@@ -50,6 +50,7 @@ import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketBulkMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketExpirationRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketStatusUpdateRequest;
@@ -85,6 +86,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
+import com.korur.oba.apps.kazan.ticket.validator.TicketExpirationValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.connect.azure.service.BlobUrlRewriter;
@@ -145,6 +147,7 @@ public class TicketServiceImpl implements TicketService {
     private final TicketMapper ticketMapper;
     private final TicketQueryService ticketQueryService;
     private final TicketDrillValidator ticketDrillValidator;
+    private final TicketExpirationValidator ticketExpirationValidator;
     private final TicketHelper ticketHelper;
     private final TicketCreationHelper ticketCreationHelper;
     private final TicketStatusNormalizer ticketStatusNormalizer;
@@ -177,8 +180,10 @@ public class TicketServiceImpl implements TicketService {
         ticketDrillValidator.ensureRunbookUsable(organizationId, request.drill());
         // A response exercise, or a chaos experiment's response under test, works a live playbook of it.
         ticketDrillValidator.ensurePlaybookUsable(organizationId, request.drill());
-        // The request carries no expiration details, so it cannot create an EXPIRATION ticket.
-        ticketValidator.ensureNoExpirationWithoutDetails(request.type());
+        // Only an EXPIRATION ticket carries expiration details, and it is reminded from them.
+        ticketExpirationValidator.ensureExpirationDetailsMatchType(request.type(), request.expiration());
+        // The asset that expires is an active inventory asset of this organization.
+        ticketExpirationValidator.ensureAssetUsable(organizationId, request.expiration());
         // Only an incident is worked by a playbook named on the ticket, and it must be a live playbook of it.
         ticketLinkValidator.ensureIncidentPlaybookAllowed(request.type(), request.playbookId());
         ticketLinkValidator.ensurePlaybookLinkable(organizationId, request.playbookId());
@@ -321,6 +326,9 @@ public class TicketServiceImpl implements TicketService {
         // A DRILL ticket carries its drill details; the control it exercises is the ticket's control.
         setCreatedDrill(ticket, request.drill());
 
+        // An EXPIRATION ticket carries what expires, when, and how early its people are reminded.
+        setCreatedExpiration(ticket, request.expiration());
+
         // The persist cascades to the labels, assignees and reviewers added above, so
         // each gets its id now. A child added after it would only be persisted at the
         // flush after the response is mapped, and the response would carry a null id.
@@ -376,8 +384,8 @@ public class TicketServiceImpl implements TicketService {
             agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_TEXT_EDIT);
         }
 
-        // A drill or incident keeps its type, and no other ticket becomes one, so their details are never dropped
-        // or missing.
+        // A drill, incident or expiration keeps its type, and no other ticket becomes one, so their details are
+        // never dropped or missing and reminders never start or stop by a type change.
         ticketValidator.ensureTicketKindUnchanged(ticket.getType(), request.type());
 
         // A full update sends the drill details of a DRILL ticket every time and none for another type; the drill
@@ -388,6 +396,12 @@ public class TicketServiceImpl implements TicketService {
         ticketDrillValidator.ensureDrillFieldsMatchType(request.drill());
         ticketDrillValidator.ensureChangedRunbookUsable(organizationId, request.drill(), ticket.getDrill());
         ticketDrillValidator.ensureChangedPlaybookUsable(organizationId, request.drill(), ticket.getDrill());
+
+        // A full update sends the expiration details of an EXPIRATION ticket every time and none for another type.
+        // The asset is checked only when it changes, like every other link.
+        ticketExpirationValidator.ensureExpirationDetailsMatchType(request.type(), request.expiration());
+        ticketExpirationValidator.ensureChangedAssetUsable(organizationId, request.expiration(),
+                ticket.getExpiration());
 
         // Only an incident is worked by a playbook named on the ticket.
         ticketLinkValidator.ensureIncidentPlaybookAllowed(request.type(), request.playbookId());
@@ -403,6 +417,9 @@ public class TicketServiceImpl implements TicketService {
         // Only a DRILL ticket takes drill details, since the database checks that a DRILL ticket has them and
         // every other ticket has none.
         applyUpdatedDrill(ticket, request);
+
+        // Only an EXPIRATION ticket takes expiration details; the sent ones replace the stored ones whole.
+        applyUpdatedExpiration(ticket, request);
 
         // An incident's playbook is set or cleared as sent; a new one must be a playbook of the organization.
         applyIncidentPlaybook(organizationId, ticket, request.playbookId());
@@ -778,7 +795,7 @@ public class TicketServiceImpl implements TicketService {
         // A suggestion carries no drill details, so it cannot become a DRILL ticket.
         ticketDrillValidator.ensureDrillDetailsMatchType(type, null, null);
         // Nor does it carry expiration details, so it cannot become an EXPIRATION ticket.
-        ticketValidator.ensureNoExpirationWithoutDetails(type);
+        ticketExpirationValidator.ensureExpirationDetailsMatchType(type, null);
 
         Ticket ticket = ticketCreationHelper.saveTodoBacklogTicket(board, backlog, title, description, key, type,
                 priority, created -> created.setCreatedBy(user));
@@ -1141,6 +1158,29 @@ public class TicketServiceImpl implements TicketService {
             return;
         }
         ticketMapper.updateDrill(ticket.getDrill(), request.drill());
+    }
+
+    /**
+     * Sets the expiration details of a new EXPIRATION ticket; a ticket of another type gets none.
+     */
+    private void setCreatedExpiration(Ticket ticket, TicketExpirationRequest expiration) {
+        if (expiration == null) {
+            return;
+        }
+        ticket.setExpiration(ticketMapper.toExpiration(expiration));
+    }
+
+    /**
+     * Applies the expiration details an update sends to an EXPIRATION ticket. The update keeps every ticket of its
+     * kind and an EXPIRATION ticket always sends its details, so the stored ones are replaced as a whole and a field
+     * left out is cleared. The ticket it follows up stays.
+     */
+    private void applyUpdatedExpiration(Ticket ticket, TicketUpdateRequest request) {
+        // Another type carries no expiration details.
+        if (ticket.getType() != TicketType.EXPIRATION) {
+            return;
+        }
+        ticketMapper.updateExpiration(ticket.getExpiration(), request.expiration());
     }
 
     /**

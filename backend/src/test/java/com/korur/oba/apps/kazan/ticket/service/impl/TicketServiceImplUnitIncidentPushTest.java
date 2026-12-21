@@ -88,6 +88,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
+import com.korur.oba.apps.kazan.ticket.validator.TicketExpirationValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -186,6 +187,9 @@ class TicketServiceImplUnitIncidentPushTest {
     private TicketDrillValidator ticketDrillValidator;
 
     @Mock
+    private TicketExpirationValidator ticketExpirationValidator;
+
+    @Mock
     private TicketLinkValidator ticketLinkValidator;
 
     @Mock
@@ -237,7 +241,7 @@ class TicketServiceImplUnitIncidentPushTest {
                 null, null, null, null, null,
                 null, backlogId, null, null, null,
                 null, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
         when(ticketMapper.toEntity(request)).thenReturn(mapped);
         when(backlogValidator.ensureBacklogExistsByBoard(backlogId, boardId)).thenReturn(backlog);
         ticketServiceImpl.createTicket(user, organizationId, boardId, request);

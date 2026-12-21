@@ -138,7 +138,8 @@ class TicketMapperUnitTest {
             Instant dueDate = Instant.parse("2026-12-31T00:00:00Z");
             TicketCreateRequest request = new TicketCreateRequest("Title", "Description", TicketType.INCIDENT,
                     TicketPriority.HIGH, TicketStatus.IN_PROGRESS, 5, MissionRank.L, "Root cause", "Lessons",
-                    dueDate, null, null, null, null, null, null, null, null, List.of(), List.of(), List.of(), null);
+                    dueDate, null, null, null, null, null, null, null, null, List.of(), List.of(), List.of(), null,
+                    null);
 
             // Act
             Ticket ticket = ticketMapper.toEntity(request);

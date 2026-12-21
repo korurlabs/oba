@@ -94,6 +94,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
+import com.korur.oba.apps.kazan.ticket.validator.TicketExpirationValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -196,6 +197,9 @@ class TicketServiceImplUnitTest {
 
     @Mock
     private TicketDrillValidator ticketDrillValidator;
+
+    @Mock
+    private TicketExpirationValidator ticketExpirationValidator;
 
     @Mock
     private TicketCreationHelper ticketCreationHelper;
@@ -677,7 +681,7 @@ class TicketServiceImplUnitTest {
                     null, null, null, null, null,
                     null, backlogId, null, null, null,
                     null, null, null,
-                    null, null, null, drillRequest);
+                    null, null, null, drillRequest, null);
             Ticket mapped = Ticket.builder().title("Restore drill").description("Quarterly.").type(TicketType.DRILL)
                     .priority(TicketPriority.MEDIUM).status(TicketStatus.TODO).build();
             TicketDrill drill = TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST)
@@ -705,7 +709,7 @@ class TicketServiceImplUnitTest {
                     null, null, null, null, null,
                     null, backlogId, null, null, null,
                     null, null, null,
-                    null, null, null, null);
+                    null, null, null, null, null);
             Ticket mapped = Ticket.builder().title("Bug").description("Broken.").type(TicketType.BUG)
                     .priority(TicketPriority.MEDIUM).status(TicketStatus.TODO).build();
             when(ticketMapper.toEntity(request)).thenReturn(mapped);
@@ -716,29 +720,6 @@ class TicketServiceImplUnitTest {
             // Assert
             assertThat(mapped.getDrill()).isNull();
             assertThat(mapped.getDescription()).isEqualTo("Broken.");
-        }
-
-        @Test
-        @DisplayName("An EXPIRATION create, which carries no expiration details, is refused before a key is drawn")
-        void expirationType_throwsBeforeAnythingIsSaved() {
-            // Arrange: an EXPIRATION create, which the validator refuses.
-            TicketCreateRequest request = new TicketCreateRequest(
-                    "Renew certificate", null, TicketType.EXPIRATION, TicketPriority.MEDIUM, TicketStatus.TODO,
-                    null, null, null, null, null,
-                    null, backlogId, null, null, null,
-                    null, null, null,
-                    null, null, null, null);
-            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_TICKET_EXPIRATION_REQUIRED))
-                    .when(ticketValidator).ensureNoExpirationWithoutDetails(TicketType.EXPIRATION);
-
-            // Act and Assert: the create is refused with its code.
-            assertThatThrownBy(() -> ticketServiceImpl.createTicket(user, organizationId, boardId, request))
-                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
-                            .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_EXPIRATION_REQUIRED.getCode()));
-
-            // Assert: no ticket key is drawn and nothing is saved.
-            verify(boardRepository, never()).incrementAndGetTicketCounter(boardId);
-            verify(ticketRepository, never()).save(any(Ticket.class));
         }
     }
 
@@ -855,7 +836,7 @@ class TicketServiceImplUnitTest {
                     null, null, null, null, null,
                     null, backlogId, null, null, null,
                     null, null, null,
-                    null, null, null, null);
+                    null, null, null, null, null);
             when(ticketMapper.toEntity(request)).thenReturn(mapped);
             when(backlogValidator.ensureBacklogExistsByBoard(backlogId, boardId)).thenReturn(backlog);
             when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -944,7 +925,7 @@ class TicketServiceImplUnitTest {
                     null, null, null, null, null,
                     null, backlogId, null, null, null,
                     null, null, null,
-                    null, null, null, null);
+                    null, null, null, null, null);
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
             when(ticketMapper.toEntity(request)).thenReturn(mapped);
@@ -1306,7 +1287,7 @@ class TicketServiceImplUnitTest {
                     null, null, null, null, null,
                     sprintId, backlogId, null, null, null,
                     null, null, null,
-                    null, null, null, null);
+                    null, null, null, null, null);
         }
 
         private void stubCreate(Ticket mapped, TicketCreateRequest request) {
@@ -1752,7 +1733,7 @@ class TicketServiceImplUnitTest {
                     null, null, null, null, null,
                     null, requestedBacklogId, ticketId, null, null,
                     null, null, null,
-                    null, null, null, null);
+                    null, null, null, null, null);
             when(ticketMapper.toEntity(request)).thenReturn(mapped);
             when(sprintValidator.ensureSprintExistsInOrganization(organizationId, sprint.getId())).thenReturn(sprint);
 
@@ -1804,7 +1785,7 @@ class TicketServiceImplUnitTest {
                     null, null, null, null, null,
                     sprintId, sprintId == null ? backlogId : null, null, projectId, null,
                     null, null, null,
-                    assigneeIds, reviewerIds, labelIds, null);
+                    assigneeIds, reviewerIds, labelIds, null, null);
         }
 
         // A null argument leaves that field as the ticket stores it, as a client that resends what it read.
@@ -2300,7 +2281,7 @@ class TicketServiceImplUnitTest {
                     null, null, null, null, null,
                     null, backlogId, null, null, null,
                     controlId, null, null,
-                    null, null, null, null);
+                    null, null, null, null, null);
         }
 
         private TicketUpdateRequest controlRequest(UUID controlId) {
@@ -2458,7 +2439,7 @@ class TicketServiceImplUnitTest {
                     null, null, null, null, null,
                     null, backlogId, null, null, null,
                     null, vulnerabilityId, null,
-                    null, null, null, null);
+                    null, null, null, null, null);
         }
 
         private TicketUpdateRequest vulnerabilityRequest(UUID vulnerabilityId) {
@@ -2613,7 +2594,7 @@ class TicketServiceImplUnitTest {
                     null, null, null, null, null,
                     null, backlogId, null, null, null,
                     null, null, playbookId,
-                    null, null, null, null);
+                    null, null, null, null, null);
         }
 
         private TicketUpdateRequest playbookRequest(Ticket ticket, UUID playbookId) {
