@@ -6,6 +6,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 import java.util.Map;
@@ -20,6 +22,7 @@ import com.korur.oba.shrine.device.constant.service.DeviceDeclarationServiceLogC
 import com.korur.oba.shrine.device.entity.DeviceDeclaration;
 import com.korur.oba.shrine.device.repository.DeviceDeclarationRepository;
 import com.korur.oba.shrine.device.service.DeviceDeclarationService;
+import com.korur.oba.shrine.device.validator.DeviceDeclarationValidator;
 
 /**
  * Purpose:
@@ -37,6 +40,8 @@ public class DeviceDeclarationServiceImpl implements DeviceDeclarationService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceDeclarationServiceImpl.class);
 
     private final DeviceDeclarationRepository deviceDeclarationRepository;
+    private final DeviceDeclarationValidator deviceDeclarationValidator;
+    private final ObjectMapper objectMapper;
     private final LoggingService loggingService;
 
     @Override
@@ -46,6 +51,8 @@ public class DeviceDeclarationServiceImpl implements DeviceDeclarationService {
         // Record which declaration is saved.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.DECLARATION_SAVING,
                 identifier);
+        // A type of no known class would be listed to no Mac, so it is refused before it is stored.
+        deviceDeclarationValidator.ensureKnownDeclarationClass(type);
         // The unique key on organization and identifier keeps one row per declaration.
         Optional<DeviceDeclaration> stored = deviceDeclarationRepository.findByOrganizationIdAndIdentifier(
                 organizationId, identifier);
@@ -93,6 +100,15 @@ public class DeviceDeclarationServiceImpl implements DeviceDeclarationService {
         if (stored.isEmpty()) {
             return true;
         }
-        return !stored.get().getType().equals(type) || !stored.get().getPayload().equals(payload);
+        if (!stored.get().getType().equals(type)) {
+            return true;
+        }
+        return !toCanonicalJson(stored.get().getPayload()).equals(toCanonicalJson(payload));
+    }
+
+    // jsonb reads a payload back with its own number types and key order (a Long 1 as an Integer), so both
+    // sides are compared as JSON trees parsed from their serialized form and equal JSON keeps the token.
+    private JsonNode toCanonicalJson(Map<String, Object> payload) {
+        return objectMapper.readTree(objectMapper.writeValueAsString(payload));
     }
 }

@@ -36,6 +36,8 @@ public interface DeviceDeclarationService {
      * @param type           the declaration's Type, starting with one of Apple's four declaration classes
      * @param payload        the declaration's Payload dictionary
      * @return true when the declaration is new or changed and got a new server token
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException DEV_VAL_001 when the type
+     *                                                                             starts with no known class
      */
     boolean saveDeclaration(UUID organizationId, String identifier, String type, Map<String, Object> payload);
 }

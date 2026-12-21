@@ -1,12 +1,12 @@
 package com.korur.oba.shrine.device.service.impl;
 
 // 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -14,21 +14,29 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import tools.jackson.databind.json.JsonMapper;
+
 // 3. Java SDK
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.entity.DeviceDeclaration;
+import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceDeclarationRepository;
+import com.korur.oba.shrine.device.validator.DeviceDeclarationValidator;
 
 /**
  * Unit tests of storing a declaration: a new or changed one gets a new server token, an unchanged one
@@ -53,10 +61,18 @@ class DeviceDeclarationServiceImplUnitTest {
     private DeviceDeclarationRepository deviceDeclarationRepository;
 
     @Mock
+    private DeviceDeclarationValidator deviceDeclarationValidator;
+
+    @Mock
     private LoggingService loggingService;
 
-    @InjectMocks
     private DeviceDeclarationServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        service = new DeviceDeclarationServiceImpl(deviceDeclarationRepository, deviceDeclarationValidator,
+                JsonMapper.builder().build(), loggingService);
+    }
 
     private DeviceDeclaration stored(Map<String, Object> payload) {
         return DeviceDeclaration.builder()
@@ -128,6 +144,44 @@ class DeviceDeclarationServiceImplUnitTest {
             // Assert
             assertFalse(changed);
             assertEquals(OLD_TOKEN, declaration.getServerToken());
+            verify(deviceDeclarationRepository, never()).save(any(DeviceDeclaration.class));
+        }
+
+        @Test
+        @DisplayName("A payload whose numbers read back from the column as narrower types keeps its token")
+        void sameJsonWithOtherNumberTypes_keepsToken() {
+            // Arrange
+            Map<String, Object> readBack = new LinkedHashMap<>();
+            readBack.put("TargetOSVersion", "15.2");
+            readBack.put("DeferralDays", Integer.valueOf(7));
+            DeviceDeclaration declaration = stored(readBack);
+            when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId, IDENTIFIER))
+                    .thenReturn(Optional.of(declaration));
+            Map<String, Object> saved = new LinkedHashMap<>();
+            saved.put("DeferralDays", Long.valueOf(7L));
+            saved.put("TargetOSVersion", "15.2");
+
+            // Act
+            boolean changed = service.saveDeclaration(organizationId, IDENTIFIER, TYPE, saved);
+
+            // Assert
+            assertFalse(changed);
+            assertEquals(OLD_TOKEN, declaration.getServerToken());
+            verify(deviceDeclarationRepository, never()).save(any(DeviceDeclaration.class));
+        }
+
+        @Test
+        @DisplayName("A type of no known declaration class is refused before anything is read or stored")
+        void unknownClass_isRefused() {
+            // Arrange
+            String type = "com.example.configuration.update";
+            doThrow(new ValidationException(ExceptionDomainDeviceError.VAL_DECLARATION_CLASS_UNKNOWN))
+                    .when(deviceDeclarationValidator).ensureKnownDeclarationClass(type);
+
+            // Act and Assert
+            assertThrows(ValidationException.class, () -> service.saveDeclaration(organizationId, IDENTIFIER, type,
+                    Map.of("TargetOSVersion", "15.2")));
+            verify(deviceDeclarationRepository, never()).findByOrganizationIdAndIdentifier(any(), any());
             verify(deviceDeclarationRepository, never()).save(any(DeviceDeclaration.class));
         }
     }
