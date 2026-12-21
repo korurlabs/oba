@@ -195,7 +195,8 @@ public class AppleAcmeController {
 
     /**
      * Purpose:
-     * Answers the device-attest-01 challenge of an order of the kid account (POST-as-GET).
+     * Answers the device-attest-01 challenge of an order of the kid account: verifies the attestation in
+     * the payload, or reads the challenge on a POST-as-GET.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -206,19 +207,20 @@ public class AppleAcmeController {
      * @return the challenge
      */
     @PostMapping("/chall/{orderId}")
-    @Operation(summary = "Read an ACME challenge", description = "The device-attest-01 challenge of an order")
+    @Operation(summary = "Answer an ACME challenge",
+            description = "Verifies the device-attest-01 attestation of an order, or reads the challenge")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "The payload is not empty"),
+            @ApiResponse(responseCode = "400", description = "Attestation refused, order expired or payload unreadable"),
             @ApiResponse(responseCode = "401", description = "Unknown connection"),
             @ApiResponse(responseCode = "403", description = "Signature does not verify (unauthorized)"),
             @ApiResponse(responseCode = "404", description = "No such order of this account")
     })
-    public ResponseEntity<AppleAcmeChallengeResponse> getChallenge(
+    public ResponseEntity<AppleAcmeChallengeResponse> answerChallenge(
             @Parameter(hidden = true) @AuthenticationPrincipal UlakAcmePrincipal principal,
             @PathVariable UUID orderId) {
         logResource(AppleAcmeConstant.RESOURCE_CHALLENGE, orderId, principal);
-        return answer(principal, HttpStatus.OK, null, appleAcmeOrderQueryService.getChallenge(principal, orderId));
+        return answer(principal, HttpStatus.OK, null, appleAcmeOrderService.answerChallenge(principal, orderId));
     }
 
     private void logResource(String resource, UUID orderId, UlakAcmePrincipal principal) {

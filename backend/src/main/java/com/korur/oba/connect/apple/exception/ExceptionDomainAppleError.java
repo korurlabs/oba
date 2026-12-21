@@ -83,6 +83,9 @@ public enum ExceptionDomainAppleError implements ExceptionDomainError {
             "No ACME account exists for this key.", ExceptionCategory.API),
     API_APPLE_ACME_IDENTIFIER_REJECTED("APL_API_011",
             "The order must name one permanent-identifier with a live ClientIdentifier.", ExceptionCategory.API),
+    API_APPLE_ACME_ATTESTATION_REFUSED("APL_API_012",
+            "The device attestation does not verify for this order.", ExceptionCategory.API),
+    API_APPLE_ACME_ORDER_EXPIRED("APL_API_013", "The ACME order has expired.", ExceptionCategory.API),
     API_APPLE_ACME_POST_AS_GET_PAYLOAD("APL_API_018",
             "A POST-as-GET request must have an empty payload.", ExceptionCategory.API),
     // Answered with 413: a Mac's message is refused above its limit before the signature is checked.

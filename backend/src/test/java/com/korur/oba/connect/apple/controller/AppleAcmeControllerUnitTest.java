@@ -269,8 +269,8 @@ class AppleAcmeControllerUnitTest {
     }
 
     @Nested
-    @DisplayName("Reading a challenge")
-    class GetChallenge {
+    @DisplayName("Answering a challenge")
+    class AnswerChallenge {
 
         private final UUID orderId = UUID.randomUUID();
 
@@ -278,7 +278,7 @@ class AppleAcmeControllerUnitTest {
         @DisplayName("The challenge answers its token")
         void challengeRead_answersToken() throws Exception {
             // Arrange
-            when(appleAcmeOrderQueryService.getChallenge(principal, orderId)).thenReturn(
+            when(appleAcmeOrderService.answerChallenge(principal, orderId)).thenReturn(
                     new AppleAcmeChallengeResponse("device-attest-01", "url", "pending", "token-one"));
             when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
 

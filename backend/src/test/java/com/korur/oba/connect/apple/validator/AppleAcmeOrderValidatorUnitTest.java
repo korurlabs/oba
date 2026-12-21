@@ -1,6 +1,7 @@
 package com.korur.oba.connect.apple.validator;
 
 // 1. Framework-level
+import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -15,11 +16,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.dto.AppleAcmeAttestation;
 import com.korur.oba.connect.apple.dto.AppleAcmeIdentifier;
 import com.korur.oba.connect.apple.dto.request.AppleAcmeNewOrderRequest;
 import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
@@ -153,6 +157,69 @@ class AppleAcmeOrderValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensurePostAsGet("chall", accountId, "{\"attObj\":\"AAAA\"}"))
                     .isInstanceOf(BadRequestException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "APL_API_018");
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureOrderOfAccountForUpdate")
+    class EnsureOrderOfAccountForUpdate {
+
+        @Test
+        @DisplayName("An order of another account answers 404")
+        void otherAccount_notFound() {
+            // Arrange
+            UUID orderId = UUID.randomUUID();
+            when(appleAcmeOrderRepository.findByIdAndAccountIdForUpdate(orderId, accountId))
+                    .thenReturn(Optional.empty());
+
+            // Act & Assert
+            assertThatThrownBy(() -> validator.ensureOrderOfAccountForUpdate(orderId, accountId))
+                    .isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureOrderLive")
+    class EnsureOrderLive {
+
+        @Test
+        @DisplayName("An order at its expiry is refused")
+        void atExpiry_refused() {
+            // Arrange
+            Instant now = Instant.now();
+            AppleAcmeOrder order = AppleAcmeOrder.builder().expiresAt(now).build();
+
+            // Act & Assert
+            assertThatThrownBy(() -> validator.ensureOrderLive(order, now))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_API_013");
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureAttestationMatchesOrder")
+    class EnsureAttestationMatchesOrder {
+
+        private final AppleAcmeOrder order = AppleAcmeOrder.builder().serialNumber("C02TESTSERIAL")
+                .challengeToken("token-one").build();
+        private final byte[] freshness = DigestUtils.sha256("token-one".getBytes(StandardCharsets.UTF_8));
+
+        @Test
+        @DisplayName("The order's serial and token with a UDID pass")
+        void matching_passes() {
+            // Act & Assert
+            validator.ensureAttestationMatchesOrder(order,
+                    new AppleAcmeAttestation("C02TESTSERIAL", "UDID-ONE", freshness, "key-hash"));
+        }
+
+        @Test
+        @DisplayName("An attestation without a UDID is refused")
+        void blankUdid_refused() {
+            // Act & Assert
+            assertThatThrownBy(() -> validator.ensureAttestationMatchesOrder(order,
+                    new AppleAcmeAttestation("C02TESTSERIAL", "", freshness, "key-hash")))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_API_012");
         }
     }
 }

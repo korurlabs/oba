@@ -4,18 +4,27 @@ package com.korur.oba.connect.apple.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.ClassPathResource;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.codec.digest.DigestUtils;
 
 // 3. Java SDK
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.security.PrivateKey;
+import java.security.cert.CertificateException;
+import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 
 // 4. Internal
+import com.korur.oba.connect.apple.constant.AppleAcmeConstant;
 import com.korur.oba.connect.apple.constant.AppleConstant;
 import com.korur.oba.connect.apple.constant.config.AppleConfigLogConstant;
+import com.korur.oba.connect.apple.dto.AppleAttestationRoot;
 import com.korur.oba.connect.apple.enums.AppleCredentialSource;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
 import com.korur.oba.connect.apple.properties.AppleProperties;
@@ -81,6 +90,41 @@ public class AppleConfig {
         loggingService.observe(LOG_PREFIX, LogLayer.CONFIG, AppleConfigLogConstant.PLATFORM_SETTINGS_CHECKED,
                 settings.isMdmVendorConfigured(), settings.isAcmeConfigured());
         return settings;
+    }
+
+    /**
+     * Reads Apple's Enterprise Attestation Root CA, the only anchor a Mac's device attestation may chain
+     * to. The certificate is public and bundled as DER; its fingerprint is checked so a replaced file
+     * stops the start instead of trusting another root.
+     *
+     * @return the root
+     * @throws IllegalStateException when the bundled file is missing, unreadable or another certificate
+     */
+    @Bean
+    public AppleAttestationRoot appleAttestationRoot() {
+        // Read the bundled DER.
+        byte[] der = readAttestationRootFile();
+        // Only Apple's root, by its fingerprint.
+        appleConfigValidator.ensureAttestationRootIsApple(DigestUtils.sha256Hex(der));
+        // Parse it once for every attestation.
+        return new AppleAttestationRoot(parseAttestationRoot(der));
+    }
+
+    private static byte[] readAttestationRootFile() {
+        try (InputStream input = new ClassPathResource(AppleAcmeConstant.ATTESTATION_ROOT_RESOURCE).getInputStream()) {
+            return input.readAllBytes();
+        } catch (IOException e) {
+            throw new IllegalStateException(AppleConstant.ATTESTATION_ROOT_UNREADABLE, e);
+        }
+    }
+
+    private static X509Certificate parseAttestationRoot(byte[] der) {
+        try {
+            return (X509Certificate) CertificateFactory.getInstance("X.509")
+                    .generateCertificate(new ByteArrayInputStream(der));
+        } catch (CertificateException e) {
+            throw new IllegalStateException(AppleConstant.ATTESTATION_ROOT_UNREADABLE, e);
+        }
     }
 
     private X509Certificate readMdmVendorCertificate(AppleProperties properties) {

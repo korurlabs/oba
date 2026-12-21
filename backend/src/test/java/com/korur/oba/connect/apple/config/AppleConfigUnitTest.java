@@ -1,6 +1,7 @@
 package com.korur.oba.connect.apple.config;
 
 // 1. Framework-level
+import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 // 4. Internal
+import com.korur.oba.connect.apple.dto.AppleAttestationRoot;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.fixture.AppleCredentialTestData;
 import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
@@ -195,6 +197,24 @@ class AppleConfigUnitTest {
 
             // Assert
             assertThat(exception.getMessage()).startsWith("ULAK_ACME_BASE_URL");
+        }
+    }
+
+    @Nested
+    @DisplayName("appleAttestationRoot")
+    class AppleAttestationRootBean {
+
+        @Test
+        @DisplayName("The bundled root is Apple's Enterprise Attestation Root CA")
+        void bundledRoot_isApples() throws Exception {
+            // Act
+            AppleAttestationRoot root = config.appleAttestationRoot();
+
+            // Assert
+            assertThat(root.certificate().getSubjectX500Principal().getName())
+                    .isEqualTo("C=US,O=Apple Inc.,CN=Apple Enterprise Attestation Root CA");
+            assertThat(DigestUtils.sha256Hex(root.certificate().getEncoded()))
+                    .isEqualTo("ccf59ef8fcb3017d97f8b5fa6fa90e7a3f9283f76b55ac6cf6eda8b8b949f05b");
         }
     }
 }

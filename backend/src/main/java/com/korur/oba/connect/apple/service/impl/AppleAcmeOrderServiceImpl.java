@@ -13,14 +13,20 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Optional;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.AppleAcmeConstant;
 import com.korur.oba.connect.apple.constant.service.AppleAcmeOrderServiceLogConstant;
+import com.korur.oba.connect.apple.dto.AppleAcmeAttestation;
 import com.korur.oba.connect.apple.dto.AppleAcmeCreatedOrder;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
+import com.korur.oba.connect.apple.dto.request.AppleAcmeChallengeAnswerRequest;
 import com.korur.oba.connect.apple.dto.request.AppleAcmeNewOrderRequest;
+import com.korur.oba.connect.apple.dto.response.AppleAcmeChallengeResponse;
 import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
+import com.korur.oba.connect.apple.enums.AppleAcmeOrderStatus;
+import com.korur.oba.connect.apple.helper.AppleAcmeAttestationHelper;
 import com.korur.oba.connect.apple.helper.AppleAcmePayloadHelper;
 import com.korur.oba.connect.apple.mapper.AppleAcmeOrderMapper;
 import com.korur.oba.connect.apple.repository.AppleAcmeOrderRepository;
@@ -45,6 +51,7 @@ public class AppleAcmeOrderServiceImpl implements AppleAcmeOrderService {
     private final AppleAcmePayloadHelper appleAcmePayloadHelper;
     private final AppleAcmeOrderValidator appleAcmeOrderValidator;
     private final AppleAcmeOrderMapper appleAcmeOrderMapper;
+    private final AppleAcmeAttestationHelper appleAcmeAttestationHelper;
     private final DeviceEnrollmentQueryService deviceEnrollmentQueryService;
     private final AESEncryptionService aesEncryptionService;
     private final LoggingService loggingService;
@@ -70,6 +77,44 @@ public class AppleAcmeOrderServiceImpl implements AppleAcmeOrderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeOrderServiceLogConstant.ORDER_CREATED,
                 saved.getId(), principal.accountId(), enrollmentRequest.id());
         return new AppleAcmeCreatedOrder(saved.getId(), appleAcmeOrderMapper.toOrderResponse(saved));
+    }
+
+    @Override
+    public AppleAcmeChallengeResponse answerChallenge(UlakAcmePrincipal principal, UUID orderId) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeOrderServiceLogConstant.CHALLENGE_ANSWERING,
+                orderId, principal.accountId());
+        // The order of this account, locked so two answers are checked one after the other.
+        AppleAcmeOrder order = appleAcmeOrderValidator.ensureOrderOfAccountForUpdate(orderId, principal.accountId());
+        // Only a pending order with an attestation in the payload is checked; anything else is read.
+        boolean attestationSent = isAttestationSent(order, principal.payload());
+        // Verify the attestation and record what it proved.
+        verifyAttestation(attestationSent, order, principal.payload());
+        // Record the outcome.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeOrderServiceLogConstant.CHALLENGE_ANSWERED,
+                orderId, order.getStatus());
+        return appleAcmeOrderMapper.toChallengeResponse(order);
+    }
+
+    private static boolean isAttestationSent(AppleAcmeOrder order, String payload) {
+        return order.getStatus() == AppleAcmeOrderStatus.PENDING && !payload.isEmpty();
+    }
+
+    private void verifyAttestation(boolean attestationSent, AppleAcmeOrder order, String payload) {
+        if (!attestationSent) {
+            return;
+        }
+        AppleAcmeChallengeAnswerRequest request =
+                appleAcmePayloadHelper.readPayload(payload, AppleAcmeChallengeAnswerRequest.class);
+        appleAcmeOrderValidator.ensureOrderLive(order, Instant.now());
+        AppleAcmeAttestation attestation = appleAcmeAttestationHelper.readAttestation(order.getId(), request.attObj());
+        appleAcmeOrderValidator.ensureAttestationMatchesOrder(order, attestation);
+        order.setAttestedUdid(attestation.udid());
+        order.setAttestedKeySha256(attestation.keySha256());
+        order.setStatus(AppleAcmeOrderStatus.READY);
+        appleAcmeOrderRepository.save(order);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeOrderServiceLogConstant.ORDER_ATTESTED,
+                order.getId());
     }
 
     private AppleAcmeOrder buildOrder(UlakAcmePrincipal principal, LiveEnrollmentRequest enrollmentRequest,
