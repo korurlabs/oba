@@ -1234,6 +1234,7 @@
     "defaultClearError": "Varsayılan sütun düzeni kaldırılamadı"
   },
   "incidentsPage": {
+    "searchPlaceholder": "Olay ara…",
     "emptyTitle": "Henüz olay yok",
     "emptyDescription": "Üretimde bir şey bozulduğunda bir olay oluşturun, burada görünür.",
     "create": "Olay Oluştur"
@@ -1690,6 +1691,7 @@
     }
   },
   "drills": {
+    "searchPlaceholder": "Tatbikat ara…",
     "title": "Tatbikatlar",
     "description": "Panolarınızdaki tatbikat biletleri: prosedür testleri, müdahale tatbikatları ve kaos deneyleri ile kanıtladıkları kontroller.",
     "emptyTitle": "Henüz tatbikat yok",
@@ -2219,7 +2221,6 @@
       "title": "Kontroller",
       "description": "Uyum puanınızı oluşturan kontroller, ağırlıkları ve güncel sonuçlarıyla.",
       "subtitle": "Bunun için ne yaptığımız.",
-      "back": "Uyum Puanına dön",
       "empty": "Henüz kontrol yok",
       "emptyFiltered": "Bu filtrelere uyan kontrol yok",
       "emptyDescription": "Uyum puanınızı oluşturmaya başlamak için bir kontrol ekleyin.",
@@ -2301,7 +2302,6 @@
     "soa": {
       "title": "Gereksinimler",
       "description": "ISO'nun istedikleri ve hangilerinin uygulandığı: ISO/IEC 27001:2022 Uygulanabilirlik Bildirgesi (Statement of Applicability, SoA).",
-      "back": "Uyum Puanına dön",
       "readOnly": "Uygulanabilirliği yalnızca organizasyon yöneticileri değiştirebilir.",
       "empty": "Henüz gereksinim yok",
       "emptyDescription": "Çerçeve sunucuda kurulduğunda gereksinimler burada görünür.",
@@ -2386,7 +2386,6 @@
     "assets": {
       "title": "Varlıklar",
       "subtitle": "Neyi koruyoruz.",
-      "back": "Uyum Puanına dön",
       "empty": "Henüz varlık yok",
       "emptyDescription": "Kuruluşun koruduğu bilgi, yazılım ve hizmetleri ekleyin.",
       "emptyFiltered": "Bu filtrelere uyan varlık yok",
@@ -2630,7 +2629,6 @@
     "risks": {
       "title": "Riskler",
       "subtitle": "Neler ters gidebilir.",
-      "back": "Uyum Puanına dön",
       "empty": "Henüz risk yok",
       "emptyDescription": "Bir veya daha fazla varlık üzerinde bir senaryo olarak risk ekleyin.",
       "emptyFiltered": "Bu filtrelere uyan risk yok",
@@ -2868,7 +2866,6 @@
       },
       "title": "Politikalar",
       "subtitle": "Neye bağlı kaldığımız.",
-      "back": "Uyum Puanına dön",
       "empty": "Henüz politika yok",
       "emptyDescription": "Sahibi ve metniyle bir politika ekleyin.",
       "emptyFiltered": "Bu filtrelere uyan politika yok",
@@ -2932,7 +2929,6 @@
     "evidence": {
       "title": "Kanıtlar",
       "subtitle": "İşe yaradığının kanıtı.",
-      "back": "Uyum Puanına dön",
       "empty": "Henüz kanıt yok",
       "emptyDescription": "Bir kontrolün çalıştığını kanıtlayan bir pull request, talep, yedekleme çalışması veya dosya ekleyin.",
       "emptyFiltered": "Bu filtrelere uyan kanıt yok",

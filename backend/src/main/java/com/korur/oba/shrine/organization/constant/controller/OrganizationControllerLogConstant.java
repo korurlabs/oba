@@ -56,4 +56,16 @@ public final class OrganizationControllerLogConstant {
     // Log message when a delete organization request completes.
     public static final String ORG_DELETE_REQUEST_COMPLETED =
             "Organization deletion request completed";
+
+    // Log message when a read of the e-mail policy is received, and when it completes.
+    public static final String EMAIL_POLICY_GET_REQUEST =
+            "Received request to read the e-mail policy: organizationId={}";
+    public static final String EMAIL_POLICY_GET_REQUEST_COMPLETED =
+            "E-mail policy read request completed: organizationId={}";
+
+    // Log message when an update of the e-mail policy is received, and when it completes.
+    public static final String EMAIL_POLICY_UPDATE_REQUEST =
+            "Received request to update the e-mail policy: organizationId={}, domains={}";
+    public static final String EMAIL_POLICY_UPDATE_REQUEST_COMPLETED =
+            "E-mail policy update request completed: organizationId={}";
 }

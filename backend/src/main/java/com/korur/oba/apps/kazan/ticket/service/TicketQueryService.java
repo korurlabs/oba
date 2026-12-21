@@ -200,6 +200,40 @@ public interface TicketQueryService {
     List<AllTicketListResponse> listActiveAssignedTickets(UUID userId, UUID organizationId, int limit);
 
     /**
+     * Searches the tickets the user may read by text: non-deleted tickets, sub-tickets
+     * included, on boards where the user is a member of any role, ordered by key.
+     *
+     * Blank text matches nothing rather than every ticket on the user's boards, and the
+     * method never throws for a user who is a member of no board. The caller bounds amount
+     * and the length of the search text; this method applies neither limit itself.
+     *
+     * @param userId         the user whose board memberships scope the search
+     * @param organizationId the organization whose boards are searched; a ticket of
+     *                       another organization is absent from the result
+     * @param search         the text to match; null or blank returns an empty list
+     * @param amount         the maximum number of tickets to return; below 1 returns an
+     *                       empty list
+     * @return at most amount accessible tickets ordered by key
+     */
+    List<Ticket> searchAccessibleTickets(UUID userId, UUID organizationId, String search, int amount);
+
+    /**
+     * Finds the live tickets among the given ids that belong to one organization, from any
+     * of its boards. Performs no board-membership check: a caller that shows a ticket to a
+     * user applies {@link #getAccessibleTickets} itself.
+     *
+     * A deleted, unknown or other-organization id is absent from the result; the method
+     * never throws for it.
+     *
+     * @param organizationId the organization the tickets must belong to; null returns an
+     *                       empty list
+     * @param ticketIds      the tickets; null or empty returns an empty list
+     * @return the live tickets of the organization among the requested ids, in no
+     *         particular order
+     */
+    List<Ticket> findEntityInOrganization(UUID organizationId, Collection<UUID> ticketIds);
+
+    /**
      * Counts the open work on the boards where the user is a member: the INCIDENT tickets
      * that are not DONE, and the tickets that are not DONE in the ACTIVE sprints of those
      * boards. Sub-tickets are left out, and a sprint shared with a board the user is not a

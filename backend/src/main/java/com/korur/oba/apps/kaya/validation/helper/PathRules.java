@@ -247,6 +247,16 @@ public final class PathRules {
         return SKILL_FILE.matcher(path).matches();
     }
 
+    /**
+     * Whether the path is any SKILL.md, at the root of the repository or at any depth, as Claude Code may load a
+     * SKILL.md wherever a skill or plugin directory nests it. A check of what a change grants uses this broader
+     * definition, so a SKILL.md below a skill's own folder is never taken as plain Markdown; {@link #isSkillFile}
+     * stays the stricter rule of where a skill's own file lies.
+     */
+    public static boolean isAnySkillFile(String path) {
+        return (SEPARATOR + path).endsWith(ValidationConstant.SKILL_FILE_SUFFIX);
+    }
+
     /** The directory of a skill's SKILL.md, such as .agents/skills/kazan. */
     public static String skillDirectory(String skillFilePath) {
         return skillFilePath.substring(0, skillFilePath.length() - ValidationConstant.SKILL_FILE_SUFFIX.length());
