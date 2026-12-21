@@ -18,8 +18,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -248,6 +250,11 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
             assertEquals(HexFormat.of().formatHex(PUSH_TOKEN), active.getPushToken());
             assertEquals(TOPIC, active.getPushTopic());
             assertEquals(DeviceStatus.ENROLLED, deviceRepository.findById(device.getId()).orElseThrow().getStatus());
+            // The new Mac's first inventory is queued with the promotion, not left to the daily run.
+            List<String> queuedTypes = jdbcTemplate.queryForList(
+                    "SELECT request_type FROM shrine.device_commands WHERE enrollment_id = ? AND status = 'QUEUED' "
+                            + "ORDER BY request_type", String.class, enrollment.getId());
+            assertEquals(List.of("DEVICE_INFORMATION", "SECURITY_INFO"), queuedTypes);
 
             // Act
             ResultActions checkOut = sendSigned(identity, checkOutBody());
@@ -605,8 +612,13 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
             assertEquals(DeviceCommandStatus.SENT, reloadCommand(queued).getStatus());
 
             // Act
+            NSDictionary queryResponses = new NSDictionary();
+            queryResponses.put("SerialNumber", device.getSerialNumber());
+            queryResponses.put("Model", "Mac15,3");
+            queryResponses.put("OSVersion", "26.1");
+            queryResponses.put("BuildVersion", "25B78");
             byte[] acknowledged = connectBody("Acknowledged", queued.getCommandUuid(), "QueryResponses",
-                    new NSDictionary());
+                    queryResponses);
             ResultActions report = connectSigned(identity, acknowledged);
 
             // Assert
@@ -616,6 +628,43 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
             assertNotNull(answered.getCompletedAt());
             assertEquals(new String(acknowledged, StandardCharsets.UTF_8),
                     aesEncryptionService.decrypt(answered.getResultPlistEncrypted()));
+            // The answer is stored as the device's details and inventory in the same request.
+            Device reported = deviceRepository.findById(device.getId()).orElseThrow();
+            assertEquals("Mac15,3", reported.getModel());
+            assertEquals("26.1", reported.getOsVersion());
+            assertEquals("25B78", reported.getOsBuild());
+            assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM shrine.device_inventory WHERE device_id = ? "
+                    + "AND kind = 'DEVICE_INFORMATION' AND collected_at IS NOT NULL", Integer.class, device.getId()));
+        }
+
+        @Test
+        @DisplayName("An acknowledged SecurityInfo stores the allowlisted state and never the recovery key")
+        void acknowledgedSecurityInfo_storesAllowlistedState() throws Exception {
+            // Arrange
+            activateEnrollment();
+            DeviceCommand sent = saveCommand(enrollment, DeviceCommandRequestType.SECURITY_INFO,
+                    DeviceCommandStatus.SENT, Instant.now(), null);
+            NSDictionary firewall = new NSDictionary();
+            firewall.put("FirewallEnabled", true);
+            NSDictionary securityInfo = new NSDictionary();
+            securityInfo.put("FDE_Enabled", false);
+            securityInfo.put("SystemIntegrityProtectionEnabled", true);
+            securityInfo.put("FirewallSettings", firewall);
+            securityInfo.put("RemoteDesktopEnabled", false);
+
+            // Act
+            ResultActions report = connectSigned(identity, connectBody("Acknowledged", sent.getCommandUuid(),
+                    "SecurityInfo", securityInfo));
+
+            // Assert
+            report.andExpect(status().isOk());
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, reloadCommand(sent).getStatus());
+            String stored = jdbcTemplate.queryForObject("SELECT data::text FROM shrine.device_inventory "
+                    + "WHERE device_id = ? AND kind = 'SECURITY_INFO'", String.class, device.getId());
+            assertTrue(stored.contains("\"FirewallSettings.FirewallEnabled\": true"));
+            assertTrue(stored.contains("\"SystemIntegrityProtectionEnabled\": true"));
+            assertTrue(stored.contains("\"FDE_Enabled\": false"));
+            assertFalse(stored.contains("RemoteDesktopEnabled"));
         }
 
         @Test

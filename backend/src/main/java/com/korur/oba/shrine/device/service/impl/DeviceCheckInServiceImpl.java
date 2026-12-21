@@ -30,6 +30,8 @@ import com.korur.oba.shrine.device.constant.service.DeviceCheckInServiceLogConst
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
+import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
@@ -45,6 +47,7 @@ import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceCheckInService;
+import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 
 /**
@@ -99,6 +102,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     private final AuditLogMapper auditLogMapper;
     private final AESEncryptionService aesEncryptionService;
     private final AppleMdmPlistHelper appleMdmPlistHelper;
+    private final DeviceInventoryService deviceInventoryService;
     private final LoggingService loggingService;
 
     @Override
@@ -183,6 +187,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         endEnrollmentBeforePromotion(enrollment, enrollmentToEnd, now);
         // Its open commands follow the promoted enrollment as renewal or re-enrollment requires.
         moveCommandsToPromotedEnrollment(enrollment, enrollmentToEnd, now);
+        // Only the TokenUpdate that makes the enrollment ACTIVE asks for its first inventory.
+        boolean promotedNow = enrollment.getStatus() != DeviceEnrollmentStatus.ACTIVE;
         // Make the enrollment ACTIVE, unless it already is.
         activateEnrollment(device, enrollment, enrollmentToEnd, oldValues, now);
         // A Mac sends TokenUpdate again whenever its token changes and after a cleared token, so every
@@ -192,6 +198,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         enrollment.setPushMagic(message.pushMagic());
         enrollment.setAwaitingConfiguration(message.awaitingConfiguration());
         device.setLastCheckInAt(now);
+        // A new Mac shows its model and security state right after enrollment, not at the next daily run.
+        queueFirstInventory(promotedNow, device);
         // Record the outcome by ids and the new status only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_HANDLED,
                 enrollment.getId(), message.messageType(), enrollment.getStatus());
@@ -302,6 +310,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         deviceCheckInValidator.ensureCommandAwaitingReport(reportedCommand, message, enrollment.getId());
         // Record the Mac's answer on the command.
         recordCommandStatus(reportedCommand, message, now);
+        // An inventory answer is stored with the acknowledgement that carried it, or not at all.
+        recordInventoryAnswer(reportedCommand, message, device);
         // Which commands the Mac may be handed depends on what it reported.
         List<DeviceCommandStatus> deliverableStatuses = selectDeliverableStatuses(message);
         // Hand out the oldest command the Mac may run next, now SENT, as the body the Mac receives.
@@ -483,6 +493,32 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
                 "recordCommandStatus", message.commandUuid());
+    }
+
+    /** Queues DeviceInformation and SecurityInfo for an enrollment this TokenUpdate made ACTIVE. */
+    private void queueFirstInventory(boolean promotedNow, Device device) {
+        if (promotedNow) {
+            deviceInventoryService.queueInventory(device.getOrganizationId(), device.getId());
+        }
+    }
+
+    /**
+     * Stores the answer of an acknowledged DeviceInformation or SecurityInfo command as the device's
+     * inventory; any other report has no inventory to store.
+     */
+    private void recordInventoryAnswer(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message,
+            Device device) {
+        if (reportedCommand.isEmpty() || message.status() != DeviceConnectStatus.ACKNOWLEDGED) {
+            return;
+        }
+        DeviceCommandRequestType requestType = reportedCommand.get().getRequestType();
+        if (requestType == DeviceCommandRequestType.DEVICE_INFORMATION) {
+            DeviceInformationReport report = appleMdmPlistHelper.readDeviceInformation(message.resultPlist());
+            deviceInventoryService.recordDeviceInformation(device.getOrganizationId(), device.getId(), report);
+        } else if (requestType == DeviceCommandRequestType.SECURITY_INFO) {
+            DeviceSecurityReport report = appleMdmPlistHelper.readSecurityInfo(message.resultPlist());
+            deviceInventoryService.recordSecurityInfo(device.getOrganizationId(), device.getId(), report);
+        }
     }
 
     /** The statuses of the commands the Mac may be handed now; declined ones only on Idle. */

@@ -57,12 +57,13 @@ public interface DeviceCheckInService {
      *
      * Bigger picture:
      * A first enrollment promotes from AUTHENTICATED, a renewal from PENDING. The older enrollment ends
-     * only now, so the old certificate keeps working until the new one is proven in use.
+     * only now, so the old certificate keeps working until the new one is proven in use. The promotion
+     * queues the Mac's first inventory, so its details show right after enrollment.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-21
      * @param principal the verified signer
      * @param message   the TokenUpdate message read from the body
      * @throws com.korur.oba.dojo.exception.internal.auth.UnauthorizedException when the enrollment's
@@ -109,11 +110,13 @@ public interface DeviceCheckInService {
      * so the Mac is never handed back what it declined while it is still busy. A command whose stored
      * payload cannot be decrypted or read ends as COMMAND_FORMAT_ERROR and the next one is taken, so one
      * broken payload never blocks the queue, nor loses the report of the same connect.
+     * An acknowledged DeviceInformation or SecurityInfo answer is stored as the device's inventory in the
+     * same transaction, so the command is never acknowledged without its answer.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-21
      * @param principal the verified signer
      * @param message   the connect message read from the body
      * @return the next command as the property list body the Mac receives, now SENT; empty when the Mac

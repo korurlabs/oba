@@ -34,6 +34,7 @@ import static org.mockito.Mockito.verify;
 // 3. Java SDK
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -52,6 +53,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
+import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
@@ -405,6 +408,141 @@ class AppleMdmPlistHelperUnitTest {
             verify(loggingService, atLeastOnce()).info(any(LogPrefix.class), any(LogLayer.class), anyString(),
                     logArguments.capture());
             assertThat(logArguments.getAllValues().toString()).doesNotContain(SECRET_MARKER);
+        }
+    }
+
+    /** An acknowledged answer as the Mac sends it, with the answer's dictionary under its key. */
+    private static String acknowledgedAnswer(String answerKey, NSDictionary answer) {
+        NSDictionary message = new NSDictionary();
+        message.put("Status", "Acknowledged");
+        message.put("CommandUUID", UUID.randomUUID().toString());
+        message.put("UDID", "UDID-OF-THE-TEST-MAC");
+        message.put(answerKey, answer);
+        return message.toXMLPropertyList();
+    }
+
+    @Nested
+    @DisplayName("readDeviceInformation")
+    class ReadDeviceInformation {
+
+        @Test
+        @DisplayName("The QueryResponses of a DeviceInformation answer become the report")
+        void queryResponses_returnsReport() {
+            // Arrange
+            NSDictionary responses = new NSDictionary();
+            responses.put("SerialNumber", "C02TESTSERIAL");
+            responses.put("UDID", "UDID-OF-THE-TEST-MAC");
+            responses.put("Model", "Mac14,2");
+            responses.put("OSVersion", "15.2");
+            responses.put("BuildVersion", "24C101");
+            responses.put("DeviceName", "Test Mac");
+            String answer = acknowledgedAnswer("QueryResponses", responses);
+
+            // Act
+            DeviceInformationReport report = helper.readDeviceInformation(answer);
+
+            // Assert
+            assertEquals(new DeviceInformationReport("C02TESTSERIAL", "UDID-OF-THE-TEST-MAC", "Mac14,2", "15.2",
+                    "24C101", "Test Mac"), report);
+        }
+
+        @Test
+        @DisplayName("A value of another type, or one left out, is passed on as null instead of refusing the answer")
+        void wrongTypeOrMissing_returnsNullValues() {
+            // Arrange
+            NSDictionary responses = new NSDictionary();
+            responses.put("Model", new NSNumber(42));
+            responses.put("OSVersion", "15.2");
+            String answer = acknowledgedAnswer("QueryResponses", responses);
+
+            // Act
+            DeviceInformationReport report = helper.readDeviceInformation(answer);
+
+            // Assert
+            assertNull(report.model());
+            assertNull(report.serialNumber());
+            assertEquals("15.2", report.osVersion());
+        }
+
+        @Test
+        @DisplayName("An answer without QueryResponses gives a report of null values")
+        void noQueryResponses_returnsEmptyReport() {
+            // Arrange
+            String answer = acknowledgedAnswer("Other", new NSDictionary());
+
+            // Act
+            DeviceInformationReport report = helper.readDeviceInformation(answer);
+
+            // Assert
+            assertEquals(new DeviceInformationReport(null, null, null, null, null, null), report);
+        }
+    }
+
+    @Nested
+    @DisplayName("readSecurityInfo")
+    class ReadSecurityInfo {
+
+        @Test
+        @DisplayName("Flags, numbers and texts are read by their dotted path and the recovery key travels apart")
+        void securityInfo_returnsFlattenedFieldsAndKey() {
+            // Arrange
+            byte[] recoveryKey = ("recovery-envelope-" + SECRET_MARKER).getBytes(StandardCharsets.UTF_8);
+            NSDictionary firewall = new NSDictionary();
+            firewall.put("FirewallEnabled", true);
+            firewall.put("Applications", new NSArray(new NSString("com.example.app")));
+            NSDictionary securityInfo = new NSDictionary();
+            securityInfo.put("FDE_Enabled", true);
+            securityInfo.put("SystemIntegrityProtectionEnabled", false);
+            securityInfo.put("AutoLockTime", 300);
+            securityInfo.put("FirewallSettings", firewall);
+            securityInfo.put("FDE_PersonalRecoveryKeyCMS", new NSData(recoveryKey));
+            NSDictionary secureBoot = new NSDictionary();
+            secureBoot.put("SecureBootLevel", "full");
+            securityInfo.put("SecureBoot", secureBoot);
+            String answer = acknowledgedAnswer("SecurityInfo", securityInfo);
+
+            // Act
+            DeviceSecurityReport report = helper.readSecurityInfo(answer);
+
+            // Assert
+            assertEquals(Boolean.TRUE, report.fields().get("FDE_Enabled"));
+            assertEquals(Boolean.FALSE, report.fields().get("SystemIntegrityProtectionEnabled"));
+            assertEquals(Boolean.TRUE, report.fields().get("FirewallSettings.FirewallEnabled"));
+            assertEquals(300L, report.fields().get("AutoLockTime"));
+            assertEquals("full", report.fields().get("SecureBoot.SecureBootLevel"));
+            assertFalse(report.fields().containsKey("FirewallSettings.Applications"));
+            assertFalse(report.fields().containsKey("FDE_PersonalRecoveryKeyCMS"));
+            assertEquals(Base64.getEncoder().encodeToString(recoveryKey), report.recoveryKeyCms());
+        }
+
+        @Test
+        @DisplayName("A Mac without FileVault sends no recovery key")
+        void noRecoveryKey_returnsNullKey() {
+            // Arrange
+            NSDictionary securityInfo = new NSDictionary();
+            securityInfo.put("FDE_Enabled", false);
+            String answer = acknowledgedAnswer("SecurityInfo", securityInfo);
+
+            // Act
+            DeviceSecurityReport report = helper.readSecurityInfo(answer);
+
+            // Assert
+            assertNull(report.recoveryKeyCms());
+            assertEquals(Boolean.FALSE, report.fields().get("FDE_Enabled"));
+        }
+
+        @Test
+        @DisplayName("An answer without SecurityInfo gives no fields")
+        void noSecurityInfo_returnsNoFields() {
+            // Arrange
+            String answer = acknowledgedAnswer("Other", new NSDictionary());
+
+            // Act
+            DeviceSecurityReport report = helper.readSecurityInfo(answer);
+
+            // Assert
+            assertTrue(report.fields().isEmpty());
+            assertNull(report.recoveryKeyCms());
         }
     }
 }
