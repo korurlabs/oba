@@ -8,6 +8,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketExpirationRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
@@ -45,6 +46,7 @@ public final class TicketUpdateRequestBuilder {
     private List<UUID> reviewerIds = new ArrayList<>();
     private List<UUID> labelIds = new ArrayList<>();
     private TicketDrillRequest drill;
+    private TicketExpirationRequest expiration;
     private long version;
 
     private TicketUpdateRequestBuilder() {
@@ -185,6 +187,11 @@ public final class TicketUpdateRequestBuilder {
         return this;
     }
 
+    public TicketUpdateRequestBuilder expiration(TicketExpirationRequest expiration) {
+        this.expiration = expiration;
+        return this;
+    }
+
     public TicketUpdateRequestBuilder version(long version) {
         this.version = version;
         return this;
@@ -193,6 +200,6 @@ public final class TicketUpdateRequestBuilder {
     public TicketUpdateRequest build() {
         return new TicketUpdateRequest(title, description, type, status, priority, projectId, milestoneId,
                 controlId, vulnerabilityId, playbookId, parentTicketId, percentage, weight, missionRank, rca,
-                lessonsLearned, dueDate, assigneeIds, reviewerIds, labelIds, drill, version);
+                lessonsLearned, dueDate, assigneeIds, reviewerIds, labelIds, drill, expiration, version);
     }
 }

@@ -146,31 +146,6 @@ class TicketValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Refusing an expiration ticket created without its expiration details")
-    class EnsureNoExpirationWithoutDetails {
-
-        @Test
-        @DisplayName("A create of an EXPIRATION ticket is refused with KAZ_VAL_116")
-        void expirationType_throwsValidationException() {
-            // Act and Assert: the create is refused with its code.
-            assertThatThrownBy(() -> ticketValidator.ensureNoExpirationWithoutDetails(TicketType.EXPIRATION))
-                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
-                        assertThat(ex.getErrorCode())
-                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_EXPIRATION_REQUIRED.getCode());
-                    });
-        }
-
-        @ParameterizedTest
-        @EnumSource(value = TicketType.class, names = {"EXPIRATION"}, mode = EnumSource.Mode.EXCLUDE)
-        @DisplayName("A create of any other type passes")
-        void otherType_passes(TicketType type) {
-            // Act and Assert
-            assertThatCode(() -> ticketValidator.ensureNoExpirationWithoutDetails(type))
-                    .doesNotThrowAnyException();
-        }
-    }
-
-    @Nested
     class EnsureIncidentCanBeClosed {
 
         private void assertMissing(Ticket ticket, TicketStatus previous, List<String> expectedMissing) {

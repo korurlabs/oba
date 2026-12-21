@@ -100,10 +100,20 @@ public final class TicketExceptionLogConstant {
             "Playbook sent for a ticket that is no INCIDENT ticket: type={}, playbookId={}";
 
     /**
-     * Log message for an update that would turn a DRILL or INCIDENT ticket into another type, or another ticket into one.
+     * Purpose:
+     * Log message for an update that would turn a DRILL, INCIDENT or EXPIRATION ticket into another type, or another
+     * ticket into one.
+     *
+     * Bigger picture:
+     * These kinds keep their own details, which a type change would leave behind or lack.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-21
      */
     public static final String TICKET_KIND_FIXED =
-            "Ticket type change into or out of DRILL or INCIDENT refused: storedType={}, type={}";
+            "Ticket type change into or out of DRILL, INCIDENT or EXPIRATION refused: storedType={}, type={}";
 
     /**
      * Log message for when a ticket names a control that is unknown, deleted or of another organization.
@@ -132,4 +142,33 @@ public final class TicketExceptionLogConstant {
      * Log message for an EXPIRATION ticket sent without its expiration details.
      */
     public static final String TICKET_EXPIRATION_REQUIRED = "EXPIRATION ticket without expiration details";
+
+    /**
+     * Purpose:
+     * Log message for expiration details sent with another type.
+     *
+     * Bigger picture:
+     * Only an EXPIRATION ticket holds expiration details, so the refusal names the type that was sent.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String TICKET_EXPIRATION_NOT_ALLOWED = "Expiration details refused on a ticket of type {}";
+
+    /**
+     * Purpose:
+     * Log message for an expiring asset that is no active inventory asset of the organization.
+     *
+     * Bigger picture:
+     * The asset and organization ids show which link was refused without echoing the request body.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String TICKET_EXPIRATION_ASSET_NOT_FOUND =
+            "Expiration asset not linkable: assetId={}, organizationId={}";
 }

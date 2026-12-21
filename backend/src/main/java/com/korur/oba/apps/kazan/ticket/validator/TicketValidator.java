@@ -254,33 +254,6 @@ public class TicketValidator {
     }
 
     /**
-     * Purpose:
-     * Refuses a create of an EXPIRATION ticket on a write path that carries no expiration details. Every other type
-     * passes.
-     *
-     * Bigger picture:
-     * An expiration ticket is reminded from its expiration type, expiry date and first reminder, and the database
-     * refuses one without them. A create request and an AI suggestion send none of these, so an EXPIRATION ticket
-     * is refused here with a 422 instead of failing at the database with a 500.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param type the type the create sends
-     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_TICKET_EXPIRATION_REQUIRED} if the type
-     *         is EXPIRATION
-     */
-    public void ensureNoExpirationWithoutDetails(TicketType type) {
-        // Every other type is created without expiration details.
-        if (type != TicketType.EXPIRATION) {
-            return;
-        }
-        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_EXPIRATION_REQUIRED);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_TICKET_EXPIRATION_REQUIRED);
-    }
-
-    /**
      * Refuses to close an incident whose root cause analysis or lessons learned is missing.
      *
      * Every incident closed must document its cause, so the move to DONE needs both texts. An

@@ -30,6 +30,7 @@ import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketExpirationRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
@@ -49,6 +50,7 @@ import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketLabel;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.helper.TicketSeriesReader;
@@ -217,6 +219,53 @@ public class TicketMapper {
         drill.setAbortConditions(request.abortConditions());
         drill.setRollback(request.rollback());
         drill.setIntervalMonths(request.intervalMonths());
+    }
+
+    /**
+     * Purpose:
+     * Maps the expiration details of a create request onto new expiration details.
+     *
+     * Bigger picture:
+     * The previous ticket is set only when a renewal opens the next expiration ticket of a series.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param request the expiration details the member sent
+     * @return the new expiration details
+     */
+    public TicketExpiration toExpiration(TicketExpirationRequest request) {
+        return TicketExpiration.builder()
+                .type(request.type())
+                .expiresAt(request.expiresAt())
+                .firstReminderDays(request.firstReminderDays())
+                .renewalMonths(request.renewalMonths())
+                .assetId(request.assetId())
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Replaces the expiration details of an EXPIRATION ticket with those of an update, as a full update.
+     *
+     * Bigger picture:
+     * A null renewal interval makes the expiry a one-off and a null asset clears it. The previous ticket stays,
+     * since it is the renewal history.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param expiration the stored expiration details
+     * @param request    the expiration details the member sent
+     */
+    public void updateExpiration(TicketExpiration expiration, TicketExpirationRequest request) {
+        expiration.setType(request.type());
+        expiration.setExpiresAt(request.expiresAt());
+        expiration.setFirstReminderDays(request.firstReminderDays());
+        expiration.setRenewalMonths(request.renewalMonths());
+        expiration.setAssetId(request.assetId());
     }
 
     /**

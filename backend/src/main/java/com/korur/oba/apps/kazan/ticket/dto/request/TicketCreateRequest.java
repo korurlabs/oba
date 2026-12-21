@@ -40,7 +40,7 @@ public record TicketCreateRequest(
         String description,
 
         // Ticket type classification; INCIDENT uses the P1 to P3 priorities, every other type LOWEST to HIGHEST.
-        @Schema(description = "Ticket type: BUG, FEATURE, TECH_DEBT, IMPROVEMENT, INCIDENT, PROBLEM, REFACTOR or DRILL. TASK is a deprecated alias of FEATURE and is stored as FEATURE. DRILL needs drill", nullable = false)
+        @Schema(description = "Ticket type: BUG, FEATURE, TECH_DEBT, IMPROVEMENT, INCIDENT, PROBLEM, REFACTOR, DRILL or EXPIRATION. TASK is a deprecated alias of FEATURE and is stored as FEATURE. DRILL needs drill, EXPIRATION needs expiration", nullable = false)
         @NotNull(message = "Ticket type is required")
         TicketType type,
 
@@ -128,6 +128,12 @@ public record TicketCreateRequest(
         // Drill details; sent only with type DRILL, which needs them.
         @Schema(description = "Drill details; required for type DRILL and refused for any other type", nullable = true)
         @Valid
-        TicketDrillRequest drill
+        TicketDrillRequest drill,
+
+        // Expiration details; sent only with type EXPIRATION, which needs them.
+        @Schema(description = "Expiration details; required for type EXPIRATION and refused for any other type",
+                nullable = true)
+        @Valid
+        TicketExpirationRequest expiration
 ) {
 }

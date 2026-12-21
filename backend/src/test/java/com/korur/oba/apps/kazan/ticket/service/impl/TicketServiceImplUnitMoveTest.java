@@ -72,6 +72,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketReviewerRepository;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
+import com.korur.oba.apps.kazan.ticket.validator.TicketExpirationValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketLinkValidator;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.connect.azure.service.BlobUrlRewriter;
@@ -177,6 +178,7 @@ class TicketServiceImplUnitMoveTest {
                 ticketMapper,
                 ticketQueryService,
                 mock(TicketDrillValidator.class),
+                mock(TicketExpirationValidator.class),
                 ticketHelper,
                 mock(TicketCreationHelper.class),
                 new TicketStatusNormalizer(new LoggingService()),
