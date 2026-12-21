@@ -304,15 +304,16 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
 
     private static List<UUID> findPeopleOnTicket(Ticket ticket) {
         List<UUID> people = new ArrayList<>();
-        // Each assignee counts once, also when they review the ticket too.
+        // Each assignee counts once, also when they review the ticket too; a deleted user reads as null and is
+        // left out, so the DONE never fails on someone who no longer exists.
         for (TicketAssignee assignee : ticket.getAssignees()) {
-            if (!people.contains(assignee.getUser().getId())) {
+            if (assignee.getUser() != null && !people.contains(assignee.getUser().getId())) {
                 people.add(assignee.getUser().getId());
             }
         }
-        // Each reviewer counts once, also when they are assigned as well.
+        // Each reviewer counts once, also when they are assigned as well; a deleted user is left out too.
         for (TicketReviewer reviewer : ticket.getReviewers()) {
-            if (!people.contains(reviewer.getUser().getId())) {
+            if (reviewer.getUser() != null && !people.contains(reviewer.getUser().getId())) {
                 people.add(reviewer.getUser().getId());
             }
         }
@@ -332,16 +333,17 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
                 .assetId(previousExpiration.getAssetId())
                 .previousTicketId(previousTicket.getId())
                 .build());
-        // An assignee who can still open Kazan carries over to the next ticket.
+        // An assignee who can still open Kazan carries over to the next ticket; a deleted user reads as null and
+        // carries over to nothing.
         for (TicketAssignee assignee : previousTicket.getAssignees()) {
-            if (peopleWithKazanAccess.contains(assignee.getUser().getId())) {
+            if (assignee.getUser() != null && peopleWithKazanAccess.contains(assignee.getUser().getId())) {
                 nextTicket.getAssignees().add(TicketAssignee.builder().ticket(nextTicket).user(assignee.getUser())
                         .build());
             }
         }
-        // A reviewer who can still open Kazan carries over to the next ticket.
+        // A reviewer who can still open Kazan carries over to the next ticket; a deleted user does not.
         for (TicketReviewer reviewer : previousTicket.getReviewers()) {
-            if (peopleWithKazanAccess.contains(reviewer.getUser().getId())) {
+            if (reviewer.getUser() != null && peopleWithKazanAccess.contains(reviewer.getUser().getId())) {
                 nextTicket.getReviewers().add(TicketReviewer.builder().ticket(nextTicket).user(reviewer.getUser())
                         .build());
             }

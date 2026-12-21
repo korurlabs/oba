@@ -592,6 +592,58 @@ class TicketExpirationServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("An assignee deleted since is left off; the next ticket opens with the people who remain")
+        void deletedAssignee_isLeftOutAndTheOthersMoveOn() {
+            // Arrange
+            // A finished yearly ticket assigned to a user deleted since (read as null) and to one who remains.
+            Ticket ticket = finishedYearlyTicket();
+            User staying = person(UserKind.HUMAN, "staying@example.com");
+            User reviewer = person(UserKind.HUMAN, "reviewer@example.com");
+            assign(ticket, null);
+            assign(ticket, staying);
+            addReviewer(ticket, reviewer);
+            when(ticketRepository.findFirstByExpiration_PreviousTicketId(ticketId)).thenReturn(Optional.empty());
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                    List.of(staying.getId(), reviewer.getId())))
+                    .thenReturn(Set.of(staying.getId(), reviewer.getId()));
+            storeNextTicketWhenAsked(ticket.getBoard());
+
+            // Act: the ticket reaches DONE.
+            service.completeExpirationTicket(organizationId, ticketId, UUID.randomUUID());
+
+            // Assert: only the people who remain are asked about and carried over.
+            Ticket next = captureNextTicket();
+            assertThat(next.getAssignees()).extracting(TicketAssignee::getUser).containsExactly(staying);
+            assertThat(next.getReviewers()).extracting(TicketReviewer::getUser).containsExactly(reviewer);
+        }
+
+        @Test
+        @DisplayName("A reviewer deleted since is left off; the next ticket opens with the people who remain")
+        void deletedReviewer_isLeftOutAndTheOthersMoveOn() {
+            // Arrange
+            // A finished yearly ticket reviewed by a user deleted since (read as null) and by one who remains.
+            Ticket ticket = finishedYearlyTicket();
+            User assignee = person(UserKind.HUMAN, "assignee@example.com");
+            User staying = person(UserKind.HUMAN, "staying@example.com");
+            assign(ticket, assignee);
+            addReviewer(ticket, null);
+            addReviewer(ticket, staying);
+            when(ticketRepository.findFirstByExpiration_PreviousTicketId(ticketId)).thenReturn(Optional.empty());
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                    List.of(assignee.getId(), staying.getId())))
+                    .thenReturn(Set.of(assignee.getId(), staying.getId()));
+            storeNextTicketWhenAsked(ticket.getBoard());
+
+            // Act: the ticket reaches DONE.
+            service.completeExpirationTicket(organizationId, ticketId, UUID.randomUUID());
+
+            // Assert: only the people who remain are asked about and carried over.
+            Ticket next = captureNextTicket();
+            assertThat(next.getAssignees()).extracting(TicketAssignee::getUser).containsExactly(assignee);
+            assertThat(next.getReviewers()).extracting(TicketReviewer::getUser).containsExactly(staying);
+        }
+
+        @Test
         @DisplayName("A ticket deleted before its completion is handled opens no next ticket")
         void deletedTicket_opensNothing() {
             // Arrange

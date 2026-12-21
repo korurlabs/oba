@@ -16,8 +16,10 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.ticket.constant.TicketExpirationConstant;
 import com.korur.oba.apps.kazan.ticket.service.TicketExpirationService;
+import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
 
@@ -36,7 +38,7 @@ import static com.korur.oba.apps.kazan.ticket.constant.scheduler.TicketExpiratio
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -58,16 +60,23 @@ public class TicketExpirationReminderScheduler {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-21
+     * @updated 2026-12-22
      */
     @Scheduled(cron = TicketExpirationConstant.RUN_CRON, zone = BusinessCalendar.SCHEDULER_ZONE_ID)
     public void remindDueTickets() {
-        // One moment for the whole run, so every ticket is measured against the same day.
-        Instant now = clock.instant();
-        // The open expiration tickets inside a reminder window; none when they cannot be read, which is logged.
-        List<UUID> ticketsDueForReminder = findTicketsDueForReminder(now);
-        // Remind each ticket on its own, so one failure holds back none of the others, and log how the run went.
-        remindEachDueTicket(ticketsDueForReminder, now);
+        // One request id for the whole run, so its log lines can be read together as one job.
+        LoggingMdc.putManaged(LoggingConstant.KEY_REQUEST_ID, UUID.randomUUID().toString());
+        try {
+            // One moment for the whole run, so every ticket is measured against the same day.
+            Instant now = clock.instant();
+            // The open expiration tickets inside a reminder window; none when they cannot be read, which is logged.
+            List<UUID> ticketsDueForReminder = findTicketsDueForReminder(now);
+            // Remind each ticket on its own, so one failure holds back none of the others, and log how it went.
+            remindEachDueTicket(ticketsDueForReminder, now);
+        } finally {
+            // The scheduler thread is reused, so the next job must not log under this run's request id.
+            LoggingMdc.clearManagedContext();
+        }
     }
 
     private List<UUID> findTicketsDueForReminder(Instant now) {
