@@ -186,6 +186,9 @@
       },
       "incident": {
         "create": "Olay Oluştur"
+      },
+      "expiration": {
+        "create": "Süre Bitimi Oluştur"
       }
     },
     "noTickets": "Bilet yok",
@@ -248,7 +251,8 @@
       "INCIDENT": "Olay",
       "PROBLEM": "Problem",
       "REFACTOR": "Yeniden düzenleme",
-      "DRILL": "Tatbikat"
+      "DRILL": "Tatbikat",
+      "EXPIRATION": "Süre Bitimi"
     },
     "priority": {
       "LOWEST": "En Düşük",
@@ -447,6 +451,36 @@
       "subTicketsMoveDesc": "Bu biletin alt biletleri olarak kalır ve kendi alt biletleriyle birlikte yeni {prefix} anahtarları alır.",
       "subTicketsDetach": "Onları üst bilet olmadan {board} panosunda bırak",
       "subTicketsDetachDesc": "Mevcut panoda bağımsız bilet olurlar; anahtarlarını, sprintlerini ve kendi alt biletlerini korurlar. Backlog'dakiler To Do olur."
+    },
+    "expiration": {
+      "section": "Süre bitimi",
+      "type": "Süre bitimi türü",
+      "typePlaceholder": "Neyin süresinin dolduğunu seçin",
+      "expiresOn": "Bitiş tarihi",
+      "expiresOnPlaceholder": "Bitiş tarihini seçin",
+      "firstReminder": "İlk hatırlatma (gün önce)",
+      "firstReminderHint": "Atananlar ve gözden geçirenler ilk e-postayı bitişten bu kadar gün önce, sonra 30, 7 ve 1 gün önce ve süre dolduğunda bir kez daha alır.",
+      "renewal": "Yenileme aralığı (ay)",
+      "renewalPlaceholder": "Tek seferlik",
+      "renewalHint": "Bu yenileme tamamlandığında, bitişi bu kadar ay sonra olan bir sonraki süre bitimi bileti açılır. Tek seferlik bir bitiş için boş bırakın.",
+      "asset": "Varlık",
+      "assetPlaceholder": "Varlık yok",
+      "deletedAsset": "Kaldırılmış varlık",
+      "typeRequired": "Bir süre bitimi türü seçin.",
+      "expiresOnRequired": "Bitiş tarihini seçin.",
+      "firstReminderRange": "1 ile 365 arasında tam bir gün sayısı girin.",
+      "renewalRange": "1 ile 120 arasında tam bir ay sayısı girin.",
+      "assetNotFound": "Bu varlık artık etkin değil. Başka bir varlık seçin.",
+      "types": {
+        "CERTIFICATE": "Sertifika",
+        "DOMAIN": "Alan adı",
+        "CREDENTIAL": "Kimlik bilgisi",
+        "SUBSCRIPTION": "Abonelik",
+        "LICENSE": "Lisans",
+        "CONTRACT": "Sözleşme",
+        "WARRANTY": "Garanti",
+        "OTHER": "Diğer"
+      }
     },
     "drill": {
       "section": "Tatbikat",
@@ -995,6 +1029,8 @@
         "createdImagesAndAttachmentsFailed": "Bilet oluşturuldu, ancak yapıştırılan görseller ve ekler yüklenemedi",
         "updated": "Bilet başarıyla güncellendi",
         "drillUpdated": "Tatbikat kaydedildi",
+        "expirationCreated": "Süre bitimi oluşturuldu",
+        "expirationUpdated": "Süre bitimi kaydedildi",
         "incidentUpdated": "Olay kaydedildi",
         "deleted": "Bilet başarıyla silindi",
         "moved": "Bilet başarıyla taşındı",
@@ -1017,6 +1053,9 @@
         "vulnerabilityNotFound": "Güvenlik açığı bu kuruluşa ait değil. Silinmiş olabilir; başka bir güvenlik açığı seçin.",
         "playbookNotFound": "Playbook bu organizasyonun etkin bir playbook'u değil. Silinmiş olabilir; başka bir playbook seçin.",
         "playbookNotAllowed": "Bir playbook'u bu şekilde yalnızca olay bileti adlandırır. Türü Olay yapın veya playbook'u kaldırın.",
+        "expirationRequired": "Bir süre bitimi biletinin türü, bitiş tarihi ve ilk hatırlatması olmalıdır.",
+        "expirationNotAllowed": "Süre bitimi ayrıntıları yalnızca bir süre bitimi biletine gönderilebilir.",
+        "expirationAssetNotFound": "Varlık bu organizasyonun etkin bir varlığı değil. Kaldırılmış olabilir; başka bir varlık seçin.",
         "movedToBoard": "Bilet {key} olarak taşındı"
       }
     },

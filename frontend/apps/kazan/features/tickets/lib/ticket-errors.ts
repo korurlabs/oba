@@ -35,3 +35,8 @@ export function isPlaybookNotAllowed(error: unknown): boolean {
 export function isVulnerabilityRejected(error: unknown): boolean {
   return isApiError(error, TICKET_ERROR_CODES.vulnerabilityNotFound);
 }
+
+/** True when the server refused the expiration's asset, one not active in this organization. */
+export function isExpirationAssetRejected(error: unknown): boolean {
+  return isApiError(error, TICKET_ERROR_CODES.expirationAssetNotFound);
+}

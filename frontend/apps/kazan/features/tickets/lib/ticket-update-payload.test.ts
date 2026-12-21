@@ -110,6 +110,7 @@ const EXPECTED_FROM_DETAIL: TicketUpdateRequest = {
     abortConditions: undefined,
     rollback: undefined,
   },
+  expiration: null,
   version: 7,
 };
 
@@ -219,6 +220,7 @@ describe("toTicketUpdateRequest", () => {
       reviewerIds: [],
       labelIds: [],
       drill: null,
+      expiration: null,
       version: 0,
     });
   });

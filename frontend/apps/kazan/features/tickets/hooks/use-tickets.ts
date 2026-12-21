@@ -29,6 +29,7 @@ import type {
   TicketOrderUpdateRequest,
   TicketBulkMoveRequest,
 } from "../schemas";
+import { TICKET_ERROR_CODES } from "../schemas";
 import type { TicketFilterParams } from "./use-ticket-filter-params";
 import { agentRefusalMessageKey } from "@/lib/agent-member";
 import { isMemberWithoutKazanAccessError } from "@/lib/kazan-member-access";
@@ -38,6 +39,7 @@ import {
   isMissionRankRejected,
   isPlaybookNotAllowed,
   isPlaybookRejected,
+  isExpirationAssetRejected,
   isVulnerabilityRejected,
 } from "../lib/ticket-errors";
 import { invalidateRelatedQueries } from "@/hooks/invalidate-related-queries";
@@ -145,7 +147,8 @@ export const TICKET_VERSION_OUTDATED_CODE = "KAZ_STA_043";
  * {@link TICKET_BACKLOG_STATUS_CODE} and {@link INCIDENT_CLOSE_REQUIRES_RCA_CODE},
  * the translated reason for a control, playbook or vulnerability of another
  * organization (or a deleted one),
- * for a playbook on a ticket that is not an incident, for an
+ * for a playbook on a ticket that is not an incident, for expiration
+ * details missing, sent on another type or naming an unknown asset, for an
  * assignee or reviewer without Kazan access and for an agent refusal (an
  * agent as reviewer, an agent closing or deleting a ticket), else the server
  * message.
@@ -171,6 +174,15 @@ export function ticketErrorMessage(error: Error, t: (key: string) => string): st
   }
   if (isPlaybookNotAllowed(error)) {
     return t("tickets.messages.playbookNotAllowed");
+  }
+  if (isApiError(error, TICKET_ERROR_CODES.expirationRequired)) {
+    return t("tickets.messages.expirationRequired");
+  }
+  if (isApiError(error, TICKET_ERROR_CODES.expirationNotAllowed)) {
+    return t("tickets.messages.expirationNotAllowed");
+  }
+  if (isExpirationAssetRejected(error)) {
+    return t("tickets.messages.expirationAssetNotFound");
   }
   if (isMemberWithoutKazanAccessError(error)) {
     return t("memberAccess.refused");

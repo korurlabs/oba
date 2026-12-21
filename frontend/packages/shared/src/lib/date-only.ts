@@ -135,6 +135,16 @@ export function addDaysToDateOnly(value: string, days: number): string {
 }
 
 /**
+ * The end of a calendar day (23:59:59.999 local) as a UTC instant with `Z`: a
+ * day picked for an instant field such as an expiry, which reads back as that
+ * day for the viewer. Returns an empty string for a value that is not a day.
+ */
+export function endOfLocalDayIso(value: string): string {
+  const fields: DayFields | null = parseDayFields(value);
+  return fields ? localMoment(fields, 23, 59, 59, 999).toISOString() : "";
+}
+
+/**
  * The calendar day `months` after (or before, when negative) a `YYYY-MM-DD`
  * value. A day the target month lacks becomes its last day (31 January plus
  * one month is 28 or 29 February), as the backend's calendar counts it, so a
