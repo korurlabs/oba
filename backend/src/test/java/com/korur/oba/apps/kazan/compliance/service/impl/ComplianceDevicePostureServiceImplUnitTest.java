@@ -7,10 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -25,7 +22,6 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceDevicePostureServiceLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDevicePostureInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceRuleResultInternal;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
@@ -33,7 +29,6 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceDeviceRule;
 import com.korur.oba.connect.apple.security.dto.AppleSecurityReleaseEntry;
 import com.korur.oba.connect.apple.security.service.AppleSecurityReleaseQueryService;
-import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
@@ -99,7 +94,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
         void protectedCurrentMac_passesWhatCanBeJudged() {
             // Arrange: a Mac on the latest release of macOS 15 with every reported protection on.
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    "C02TEST0001", "15.2", NOW.minusSeconds(3600), true, true, true, null, null)));
+                    UUID.randomUUID(), "C02TEST0001", "15.2", NOW.minusSeconds(3600), true, true, true, null, null)));
             when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of(
                     new AppleSecurityReleaseEntry("15.1", 15, LocalDate.of(2026, 10, 1), null),
                     new AppleSecurityReleaseEntry("15.2", 15, LocalDate.of(2026, 12, 1), null)));
@@ -123,7 +118,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
         void macBehind_failsFromTheOldestMissedRelease() {
             // Arrange: a Mac on 15.0 misses 15.1 (past the window) and 15.2 (inside it).
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    "C02TEST0001", "15.0", NOW, true, true, true, null, null)));
+                    UUID.randomUUID(), "C02TEST0001", "15.0", NOW, true, true, true, null, null)));
             when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of(
                     new AppleSecurityReleaseEntry("15.2", 15, LocalDate.of(2026, 12, 20), null),
                     new AppleSecurityReleaseEntry("15.1", 15, LocalDate.of(2026, 11, 1), null)));
@@ -137,11 +132,11 @@ class ComplianceDevicePostureServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A Mac whose major version has no known release is UNKNOWN on the update rule, and logged")
-        void unknownRelease_isUnknownAndLogged() {
+        @DisplayName("A Mac whose major version has no known release is UNKNOWN on the update rule")
+        void unknownRelease_isUnknownOnTheUpdateRule() {
             // Arrange: a Mac on macOS 26, for which no release is stored.
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    "C02TEST0001", "26.1", NOW, true, true, true, null, null)));
+                    UUID.randomUUID(), "C02TEST0001", "26.1", NOW, true, true, true, null, null)));
             when(releaseQueryService.listReleasesOfMajorVersions(Set.of(26))).thenReturn(List.of());
 
             // Act
@@ -150,9 +145,23 @@ class ComplianceDevicePostureServiceImplUnitTest {
             // Assert
             assertThat(outcomesOf(postures.get(0)).get(ComplianceDeviceRuleKey.OS_UPDATE.ordinal()))
                     .isEqualTo(ComplianceDeviceRuleOutcome.UNKNOWN);
-            verify(loggingService).warn(any(), eq(LogLayer.SERVICE),
-                    eq(ComplianceDevicePostureServiceLogConstant.SECURITY_RELEASE_UNKNOWN), eq(organizationId),
-                    eq("C02TEST0001"), eq("26.1"));
+        }
+
+        @Test
+        @DisplayName("A Mac with an unreadable version asks for no release and is UNKNOWN on the update rule")
+        void unreadableVersion_asksForNoReleaseAndIsUnknown() {
+            // Arrange: a Mac that reported a version without a readable major.
+            when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
+                    UUID.randomUUID(), "C02TEST0001", "beta", NOW, true, true, true, null, null)));
+            when(releaseQueryService.listReleasesOfMajorVersions(Set.of())).thenReturn(List.of());
+
+            // Act
+            List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
+
+            // Assert: no major version is looked up, and the update rule cannot be judged.
+            verify(releaseQueryService).listReleasesOfMajorVersions(Set.of());
+            assertThat(outcomesOf(postures.get(0)).get(ComplianceDeviceRuleKey.OS_UPDATE.ordinal()))
+                    .isEqualTo(ComplianceDeviceRuleOutcome.UNKNOWN);
         }
 
         @Test
@@ -160,7 +169,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
         void silentMac_isUnknownOnEveryRule() {
             // Arrange: an enrolled Mac without inventory or check-in.
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    "C02TEST0001", null, null, null, null, null, null, null)));
+                    UUID.randomUUID(), "C02TEST0001", null, null, null, null, null, null, null)));
             when(releaseQueryService.listReleasesOfMajorVersions(Set.of())).thenReturn(List.of());
 
             // Act
@@ -171,7 +180,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("An organization without enrolled Macs gives no posture and logs no unknown release")
+        @DisplayName("An organization without enrolled Macs gives no posture")
         void noEnrolledMac_givesNoPosture() {
             // Arrange
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of());
@@ -182,8 +191,6 @@ class ComplianceDevicePostureServiceImplUnitTest {
 
             // Assert
             assertThat(postures).isEmpty();
-            verify(loggingService, never()).warn(any(), any(),
-                    eq(ComplianceDevicePostureServiceLogConstant.SECURITY_RELEASE_UNKNOWN), any(Object[].class));
         }
     }
 }

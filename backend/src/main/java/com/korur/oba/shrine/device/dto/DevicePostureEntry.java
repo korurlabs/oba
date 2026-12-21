@@ -3,6 +3,7 @@ package com.korur.oba.shrine.device.dto;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Purpose:
@@ -17,6 +18,7 @@ import java.util.Set;
  * @author Merthan Tukus
  * @since 2026-12-21
  * @updated 2026-12-21
+ * @param deviceId                         the Mac's device ID, the name it carries in logs
  * @param serialNumber                     the Mac's serial number, stable for the life of the hardware
  * @param osVersion                        the macOS version such as 15.2.1; null before its first inventory
  * @param lastCheckInAt                    when the Mac last checked in; null when it never did
@@ -26,7 +28,7 @@ import java.util.Set;
  * @param gatekeeperEnabled                whether Gatekeeper is on; null when not reported
  * @param installedProfileIdentifiers      the identifiers of the installed profiles; null when not reported
  */
-public record DevicePostureEntry(String serialNumber, String osVersion, Instant lastCheckInAt,
+public record DevicePostureEntry(UUID deviceId, String serialNumber, String osVersion, Instant lastCheckInAt,
                                  Boolean fileVaultEnabled, Boolean firewallEnabled,
                                  Boolean systemIntegrityProtectionEnabled, Boolean gatekeeperEnabled,
                                  Set<String> installedProfileIdentifiers) {

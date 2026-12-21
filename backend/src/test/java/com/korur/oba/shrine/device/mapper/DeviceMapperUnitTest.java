@@ -707,8 +707,9 @@ class DeviceMapperUnitTest {
 
             // Assert: booleans are kept, the text value and every unreported value are null.
             assertThat(entries).containsExactly(
-                    new DevicePostureEntry("C02TEST0001", "15.2", lastCheckInAt, true, false, null, null, null),
-                    new DevicePostureEntry("C02TEST0002", null, null, null, null, null, null, null));
+                    new DevicePostureEntry(reporting.getId(), "C02TEST0001", "15.2", lastCheckInAt, true, false, null, null, null),
+                    new DevicePostureEntry(silent.getId(), "C02TEST0002", null, null, null, null, null, null,
+                            null));
         }
     }
 }
