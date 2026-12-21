@@ -59,7 +59,22 @@ class MentionProviderRegistryUnitTest {
             // Act and Assert
             assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining(MentionEntityType.USER.name());
+                    .hasMessageContaining(MentionEntityType.USER.name())
+                    .hasMessageContaining(MentionEntityType.COMPLIANCE_POLICY.name());
+        }
+
+        @Test
+        @DisplayName("The application refuses to start while the compliance policy type has no provider, and names it")
+        void compliancePolicyWithoutProvider_failsNamingIt() {
+            // Arrange: a provider for every type but the compliance policy.
+            List<MentionProvider> providers = new ArrayList<>();
+            providers.add(aProviderFor(MentionEntityType.USER));
+
+            // Act and Assert
+            assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(MentionEntityType.COMPLIANCE_POLICY.name())
+                    .hasMessageNotContaining(MentionEntityType.USER.name());
         }
 
         @Test
