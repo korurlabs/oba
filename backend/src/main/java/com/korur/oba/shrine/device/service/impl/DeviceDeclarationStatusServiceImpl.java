@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
@@ -54,6 +55,9 @@ public class DeviceDeclarationStatusServiceImpl implements DeviceDeclarationStat
     private static final List<String> DECLARATION_LISTS = List.of(DeviceDeclarationConstant.STATUS_KEY_ACTIVATIONS,
             DeviceDeclarationConstant.STATUS_KEY_ASSETS, DeviceDeclarationConstant.STATUS_KEY_CONFIGURATIONS,
             DeviceDeclarationConstant.STATUS_KEY_MANAGEMENT);
+    // The JSON escape of the NUL character, which PostgreSQL text and JSONB cannot hold. The run of backslash
+    // pairs before it must be even, or the backslash belongs to an escaped backslash and the text is kept.
+    private static final Pattern ESCAPED_NUL = Pattern.compile("(?<!\\\\)((?:\\\\\\\\)*)\\\\u0000");
     private static final TypeReference<List<Object>> REASONS_TYPE = new TypeReference<>() {
     };
 
@@ -87,21 +91,30 @@ public class DeviceDeclarationStatusServiceImpl implements DeviceDeclarationStat
                 DeviceDeclarationServiceLogConstant.STATUS_REPORT_SAVED, deviceId, replaced, statuses.size());
     }
 
-    // A report that is not JSON cannot be stored, so the Mac is told its request was wrong.
+    // A report that is not JSON cannot be stored, so the Mac is told its request was wrong. NUL characters
+    // are dropped instead, so that one odd reason does not cost the Mac the rest of its report.
     private JsonNode readStatusReport(String statusReport, UUID deviceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.STATUS_STEP_STARTING, "readStatusReport", deviceId);
+        JsonNode report;
         try {
-            return objectMapper.readTree(statusReport);
+            report = objectMapper.readTree(ESCAPED_NUL.matcher(statusReport).replaceAll("$1"));
         } catch (JacksonException e) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                     DeviceDeclarationServiceLogConstant.STATUS_REPORT_UNREADABLE, deviceId);
             throw new BadRequestException(ExceptionDomainDeviceError.API_STATUS_REPORT_UNREADABLE);
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.STATUS_STEP_FINISHED,
+                "readStatusReport", deviceId, statusReport.length());
+        return report;
     }
 
     // One status per declaration the organization has and the Mac lists with a token Ulak could have handed
     // out; a declaration listed twice keeps its last status, so the unique key of device and declaration holds.
     private List<DeviceDeclarationStatus> selectDeclarationStatuses(UUID organizationId, UUID deviceId,
             JsonNode reportedDeclarations, List<DeviceDeclaration> declarations, Instant reportedAt) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.STATUS_STEP_STARTING, "selectDeclarationStatuses", deviceId);
         Map<String, DeviceDeclaration> declarationsByIdentifier = new HashMap<>();
         // Find each declaration of the organization by its identifier.
         for (DeviceDeclaration declaration : declarations) {
@@ -138,18 +151,26 @@ public class DeviceDeclarationStatusServiceImpl implements DeviceDeclarationStat
                 }
             }
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.STATUS_STEP_FINISHED,
+                "selectDeclarationStatuses", deviceId, statusesByDeclaration.size());
         return new ArrayList<>(statusesByDeclaration.values());
     }
 
-    // A report without the declarations item says nothing about them, so the stored statuses stay.
+    // The reported list replaces the device's earlier one, and the answer says whether it did.
     private boolean replaceDeclarationStatuses(UUID organizationId, UUID deviceId, JsonNode reportedDeclarations,
             List<DeviceDeclarationStatus> statuses) {
-        if (!reportedDeclarations.isObject()) {
-            return false;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.STATUS_STEP_STARTING, "replaceDeclarationStatuses", deviceId);
+        boolean replaced = false;
+        // Without the declarations item the report says nothing about them, so the stored statuses stay.
+        if (reportedDeclarations.isObject()) {
+            // Remove the earlier list before the new rows meet it on the unique key.
+            deviceDeclarationStatusRepository.deleteByDeviceIdAndOrganizationId(deviceId, organizationId);
+            deviceDeclarationStatusRepository.saveAll(statuses);
+            replaced = true;
         }
-        // Remove the earlier list before the new rows meet it on the unique key.
-        deviceDeclarationStatusRepository.deleteByDeviceIdAndOrganizationId(deviceId, organizationId);
-        deviceDeclarationStatusRepository.saveAll(statuses);
-        return true;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.STATUS_STEP_FINISHED,
+                "replaceDeclarationStatuses", deviceId, replaced);
+        return replaced;
     }
 }

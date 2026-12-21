@@ -225,6 +225,26 @@ class DeviceDeclarationStatusServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A NUL character in a reason is dropped and the rest of the report is stored")
+        void nulCharacterInReason_isDropped() {
+            // Arrange
+            organizationHasDeclarations();
+            String statusReport = report("{\"configurations\":[{\"identifier\":\"com.korur.ulak.update\","
+                    + "\"server-token\":\"token-b\",\"valid\":\"invalid\","
+                    + "\"reasons\":[{\"code\":\"Error\\u0000Unknown\",\"path\":\"C:\\\\u0000\"}]},"
+                    + "{\"identifier\":\"com.korur.ulak.activation\",\"server-token\":\"token-a\"}]}");
+
+            // Act
+            service.saveStatusReport(organizationId, deviceId, statusReport);
+
+            // Assert
+            verify(deviceDeclarationStatusRepository).saveAll(savedStatuses.capture());
+            assertThat(savedStatuses.getValue()).hasSize(2);
+            assertEquals(List.of(Map.of("code", "ErrorUnknown", "path", "C:\\u0000")),
+                    savedStatuses.getValue().get(0).getReasons());
+        }
+
+        @Test
         @DisplayName("A report that is not JSON is refused with DEV_API_002 and stores nothing")
         void unreadableReport_isRefused() {
             // Act

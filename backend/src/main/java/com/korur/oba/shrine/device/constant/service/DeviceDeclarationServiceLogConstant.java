@@ -31,4 +31,6 @@ public final class DeviceDeclarationServiceLogConstant {
     public static final String STATUS_REPORT_SAVED =
             "Saved a declaration status report: deviceId={}, replaced={}, statuses={}";
     public static final String STATUS_REPORT_UNREADABLE = "Refused a status report that is not JSON: deviceId={}";
+    public static final String STATUS_STEP_STARTING = "Starting a status report step: step={}, deviceId={}";
+    public static final String STATUS_STEP_FINISHED = "Finished a status report step: step={}, deviceId={}, result={}";
 }

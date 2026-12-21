@@ -754,6 +754,10 @@ public class AppleMdmPlistHelper {
      * Purpose:
      * Reads an optional data value as UTF-8 text, refusing one of another type or too long.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
      * @param message  the message dictionary
      * @param key      the key
      * @param maxBytes the most bytes accepted
@@ -761,6 +765,7 @@ public class AppleMdmPlistHelper {
      */
     private String readText(NSDictionary message, String key, int maxBytes) {
         NSObject value = message.objectForKey(key);
+        // An absent value is not an error here; the validator refuses a status endpoint without its report.
         if (value == null) {
             return null;
         }
