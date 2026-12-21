@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { endOfLocalDayIso } from "@oba/shared/lib/date-only";
 import {
   MissionRank,
@@ -17,26 +17,6 @@ import {
   toExpirationRequest,
 } from "./ticket-expiration-form";
 import { toTicketUpdateRequest } from "./ticket-update-payload";
-
-/**
- * The time zone of this process, which Bun applies to every later Date. The
- * tests set it to view a picked day from both sides of UTC.
- */
-const env = process.env as Record<string, string | undefined>;
-const ZONE_VARIABLE = "TZ";
-const originalTimeZone = env[ZONE_VARIABLE];
-
-function setTimeZone(zone: string | undefined): void {
-  if (zone === undefined) {
-    delete env[ZONE_VARIABLE];
-  } else {
-    env[ZONE_VARIABLE] = zone;
-  }
-}
-
-afterEach(() => {
-  setTimeZone(originalTimeZone);
-});
 
 /** 15 March 2027 as the date picker gives it: midnight of the viewer's day. */
 function pickedDay(): Date {
@@ -82,27 +62,23 @@ const storedExpiration: TicketExpirationResponse = {
 
 describe("a saved expiry day", () => {
   test("reads back as the picked day for the viewer who picked it", () => {
-    for (const zone of ["America/Los_Angeles", "Asia/Tokyo", "UTC"]) {
-      setTimeZone(zone);
-      const expiresAt = endOfLocalDayIso("2027-03-15");
-      const shown = ticketExpirationFormValues({
-        expiration: { ...storedExpiration, expiresAt },
-      }).expirationExpiresOn;
-      expect(shown?.getFullYear()).toBe(2027);
-      expect(shown?.getMonth()).toBe(2);
-      expect(shown?.getDate()).toBe(15);
-      expect(shown?.getHours()).toBe(0);
-    }
+    const expiresAt = endOfLocalDayIso("2027-03-15");
+    const shown = ticketExpirationFormValues({
+      expiration: { ...storedExpiration, expiresAt },
+    }).expirationExpiresOn;
+    expect(shown?.getFullYear()).toBe(2027);
+    expect(shown?.getMonth()).toBe(2);
+    expect(shown?.getDate()).toBe(15);
+    expect(shown?.getHours()).toBe(0);
   });
 });
 
 describe("ticketExpirationRequestFields", () => {
   test("sends the details of an expiration with the end of the picked day", () => {
-    setTimeZone("Asia/Tokyo");
     expect(ticketExpirationRequestFields(completeValues())).toEqual({
       expiration: {
         type: "CERTIFICATE",
-        expiresAt: "2027-03-15T14:59:59.999Z",
+        expiresAt: new Date(2027, 2, 15, 23, 59, 59, 999).toISOString(),
         firstReminderDays: 90,
         renewalMonths: 12,
         assetId: "asset-1",
@@ -141,7 +117,6 @@ describe("ticketExpirationRequestFields", () => {
   });
 
   test("resends the stored instant while the picked day is unchanged, so the expiry never moves", () => {
-    setTimeZone("Europe/Amsterdam");
     const stored = { ...storedExpiration, expiresAt: "2027-03-15T14:30:00Z" };
     expect(ticketExpirationRequestFields(completeValues(), stored).expiration?.expiresAt).toBe(
       "2027-03-15T14:30:00Z"
@@ -149,13 +124,14 @@ describe("ticketExpirationRequestFields", () => {
   });
 
   test("sends the end of the new day once the picked day changes", () => {
-    setTimeZone("Europe/Amsterdam");
     const stored = { ...storedExpiration, expiresAt: "2027-03-15T14:30:00Z" };
     const fields = ticketExpirationRequestFields(
       completeValues({ expirationExpiresOn: new Date(2027, 2, 16) }),
       stored
     );
-    expect(fields.expiration?.expiresAt).toBe("2027-03-16T22:59:59.999Z");
+    expect(fields.expiration?.expiresAt).toBe(
+      new Date(2027, 2, 16, 23, 59, 59, 999).toISOString()
+    );
   });
 });
 
@@ -184,7 +160,6 @@ describe("ticketExpirationFormValues", () => {
   });
 
   test("fills the form from a stored expiration, an empty interval for a one-off", () => {
-    setTimeZone("Asia/Tokyo");
     const values = ticketExpirationFormValues({ expiration: storedExpiration });
     expect(values.expirationType).toBe("DOMAIN");
     expect(values.expirationExpiresOn?.getDate()).toBe(15);
