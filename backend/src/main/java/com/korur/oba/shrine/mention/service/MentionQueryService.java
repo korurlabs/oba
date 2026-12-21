@@ -29,14 +29,11 @@ public interface MentionQueryService {
 
     /**
      * Purpose:
-     * Lists readable sources mentioning one object, newest first by createdAt then id, filtered by app access
-     * then provider; an omitted (unreadable or soft-deleted) source is listed again once restored. Every
-     * query is filtered on the caller's organization; MentionConstant.MENTIONED_IN_MAX_ROWS bounds the rows
-     * read before filtering.
+     * Lists sources mentioning one object, newest first (createdAt, then id), that app access and then the provider
+     * let the caller read; MentionConstant.MENTIONED_IN_MAX_ROWS bounds the organization's rows read before filtering.
      *
      * Bigger picture:
-     * Membership is not checked here: organizationId must be the organization header verified by
-     * RequiredUserAccessInterceptor, the caller's membership already checked, because providers trust it.
+     * Membership is not checked here; providers trust organizationId as verified by RequiredUserAccessInterceptor.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -45,9 +42,8 @@ public interface MentionQueryService {
      * @param organizationId the interceptor-verified organization, the caller's membership already checked
      * @param user           the acting user, whose read rules apply
      * @param request        the type and id of the mentioned object
-     * @return the readable sources, newest first; empty when nothing readable mentions the object
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException MEN_NOT_001 when the target
-     *         is unknown, deleted, of another organization, in an app closed to the caller or refused
+     * @return the readable sources, newest first, or empty; an unreadable or soft-deleted source returns once restored
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException MEN_NOT_001 if the target is unreadable
      */
     List<MentionSourceResponse> listMentionedIn(UUID organizationId, User user, MentionedInQueryRequest request);
 }

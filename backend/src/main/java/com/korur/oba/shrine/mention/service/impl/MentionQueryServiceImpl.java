@@ -33,7 +33,6 @@ import com.korur.oba.shrine.mention.entity.EntityMention;
 import com.korur.oba.shrine.mention.enums.MentionEntityType;
 import com.korur.oba.shrine.mention.helper.MentionProviderRegistry;
 import com.korur.oba.shrine.mention.mapper.EntityMentionMapper;
-import com.korur.oba.shrine.mention.provider.MentionProvider;
 import com.korur.oba.shrine.mention.repository.EntityMentionRepository;
 import com.korur.oba.shrine.mention.service.MentionQueryService;
 import com.korur.oba.shrine.mention.validator.MentionValidator;
@@ -89,60 +88,65 @@ public class MentionQueryServiceImpl implements MentionQueryService {
         return sourceRows;
     }
 
-    // Groups the source ids by type, each id once, in row order.
     private Map<MentionEntityType, Set<UUID>> groupSourcesByType(List<EntityMention> mentions) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SOURCES_GROUPING,
+                mentions.size());
         Map<MentionEntityType, Set<UUID>> sourcesByType = new EnumMap<>(MentionEntityType.class);
+        // Group every row's source id under its type, each id once and in row order, so each provider is asked once.
         for (EntityMention mention : mentions) {
             Set<UUID> sourcesOfType = sourcesByType.get(mention.getSourceType());
+            // Open a type's set at its first row; the set keeps row order and drops a repeated source.
             if (sourcesOfType == null) {
                 sourcesOfType = new LinkedHashSet<>();
                 sourcesByType.put(mention.getSourceType(), sourcesOfType);
             }
             sourcesOfType.add(mention.getSourceId());
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SOURCES_GROUPED,
+                sourcesByType.keySet());
         return sourcesByType;
     }
 
-    // Finds readable sources with one provider call per type, skipping a type whose app is closed to the caller.
     private Map<MentionEntityType, Map<UUID, MentionTargetSummary>> resolveReadableSources(
             UUID organizationId, User user, Map<MentionEntityType, Set<UUID>> sourcesByType) {
-        Map<MentionEntityType, Map<UUID, MentionTargetSummary>> readableSources =
-                new EnumMap<>(MentionEntityType.class);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SOURCES_RESOLVING,
+                sourcesByType.keySet());
+        Map<MentionEntityType, Map<UUID, MentionTargetSummary>> readableByType = new EnumMap<>(MentionEntityType.class);
+        // Ask each type's provider once for its readable sources, so the cost grows with types, not sources.
         for (Map.Entry<MentionEntityType, Set<UUID>> entry : sourcesByType.entrySet()) {
             MentionEntityType type = entry.getKey();
-            Set<UUID> sourceIds = entry.getValue();
             App app = type.findApp().orElse(null);
+            // Leave out a type whose app is closed to the caller, without asking its provider.
             if (app != null && !appAccessQueryService.hasAppAccess(organizationId, user.getId(), app)) {
                 loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                        MentionQueryServiceLogConstant.SOURCE_TYPE_APP_CLOSED, type, app, sourceIds.size());
+                        MentionQueryServiceLogConstant.SOURCE_TYPE_APP_CLOSED, type, app, entry.getValue().size());
                 continue;
             }
-            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SOURCES_RESOLVING,
-                    type, sourceIds.size());
-            MentionProvider provider = mentionProviderRegistry.findProvider(type);
-            Map<UUID, MentionTargetSummary> readableOfType = provider.resolveReadable(user, organizationId, sourceIds);
-            readableSources.put(type, readableOfType);
-            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SOURCES_RESOLVED,
-                    type, readableOfType.size());
+            readableByType.put(type, mentionProviderRegistry.findProvider(type)
+                    .resolveReadable(user, organizationId, entry.getValue()));
         }
-        return readableSources;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SOURCES_RESOLVED,
+                readableByType.keySet());
+        return readableByType;
     }
 
-    // Builds one response per row whose source is readable, in row order, dated by the row creation time.
     private List<MentionSourceResponse> buildSourceResponses(List<EntityMention> mentions,
             Map<MentionEntityType, Map<UUID, MentionTargetSummary>> readableSources) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SOURCE_ROWS_BUILDING,
+                mentions.size());
         List<MentionSourceResponse> sourceRows = new ArrayList<>();
+        // Build one row per readable source, newest first and dated by its creation time, in recorded order.
         for (EntityMention mention : mentions) {
-            Map<UUID, MentionTargetSummary> readableOfType = readableSources.get(mention.getSourceType());
-            if (readableOfType == null) {
-                continue;
-            }
-            MentionTargetSummary source = readableOfType.get(mention.getSourceId());
+            MentionTargetSummary source = readableSources.getOrDefault(mention.getSourceType(), Map.of())
+                    .get(mention.getSourceId());
+            // Leave out a source that is unreadable, deleted or in a closed app; it shows again once readable.
             if (source == null) {
                 continue;
             }
             sourceRows.add(entityMentionMapper.toSourceResponse(source, mention.getCreatedAt()));
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SOURCE_ROWS_BUILT,
+                sourceRows.size());
         return sourceRows;
     }
 }

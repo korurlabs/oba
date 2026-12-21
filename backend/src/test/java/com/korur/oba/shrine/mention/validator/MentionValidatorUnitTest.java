@@ -26,6 +26,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
@@ -36,7 +37,7 @@ import com.korur.oba.shrine.mention.provider.MentionProvider;
 
 /**
  * Purpose:
- * Pins that a mention target is accepted only when its provider returns it as readable.
+ * Pins that a mention target is accepted only when its app is open to the caller and its provider returns it.
  *
  * Bigger picture:
  * Every refusal answers 404 so a caller learns nothing about an object it may not read.
@@ -163,6 +164,21 @@ class MentionValidatorUnitTest {
 
             // Assert
             verifyNoInteractions(appAccessQueryService);
+        }
+
+        @Test
+        @DisplayName("A target in an app closed to the caller is refused as not found before its provider is asked")
+        void targetInClosedApp_throwsNotFoundWithoutAskingProvider() {
+            // Arrange
+            when(appAccessQueryService.hasAppAccess(organizationId, user.getId(), App.KAZAN)).thenReturn(false);
+
+            // Act and assert
+            assertThatThrownBy(() -> validator.ensureTargetReadable(
+                    organizationId, user, MentionEntityType.COMPLIANCE_POLICY, targetId))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("MEN_NOT_001"));
+            verify(appAccessQueryService).hasAppAccess(organizationId, user.getId(), App.KAZAN);
+            verifyNoInteractions(mentionProviderRegistry, mentionProvider);
         }
     }
 }

@@ -73,8 +73,7 @@ public class EntityMentionMapper {
      * Maps an entity that mentions the requested object to a row of the mentioned-in list.
      *
      * Bigger picture:
-     * Takes two values where a mapper usually takes one: the source is built from its provider's summary,
-     * and passing the mention time beside it keeps the provider calls and their read rules in the service.
+     * Takes the mention time beside the provider summary, so it builds from summaries and keeps read rules out.
      *
      * @docType STANDARD
      * @author Kadir Kara

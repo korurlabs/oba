@@ -24,7 +24,6 @@ import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
 import com.korur.oba.shrine.mention.enums.MentionEntityType;
 import com.korur.oba.shrine.mention.exception.ExceptionDomainMentionError;
 import com.korur.oba.shrine.mention.helper.MentionProviderRegistry;
-import com.korur.oba.shrine.mention.provider.MentionProvider;
 
 /**
  * Purpose:
@@ -68,15 +67,13 @@ public class MentionValidator {
     public void ensureTargetReadable(UUID organizationId, User user, MentionEntityType type, UUID id) {
         App app = type.findApp().orElse(null);
         if (app != null && !appAccessQueryService.hasAppAccess(organizationId, user.getId(), app)) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MentionExceptionLogConstant.TARGET_APP_CLOSED,
-                    type, id, app);
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MentionExceptionLogConstant.APP_CLOSED, type, id, app);
             throw new NotFoundException(ExceptionDomainMentionError.NOT_MENTION_TARGET_FOUND);
         }
-        MentionProvider provider = mentionProviderRegistry.findProvider(type);
-        Map<UUID, MentionTargetSummary> readableTargets = provider.resolveReadable(user, organizationId, List.of(id));
+        Map<UUID, MentionTargetSummary> readableTargets = mentionProviderRegistry.findProvider(type)
+                .resolveReadable(user, organizationId, List.of(id));
         if (!readableTargets.containsKey(id)) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MentionExceptionLogConstant.TARGET_NOT_FOUND,
-                    type, id);
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MentionExceptionLogConstant.TARGET_NOT_FOUND, type, id);
             throw new NotFoundException(ExceptionDomainMentionError.NOT_MENTION_TARGET_FOUND);
         }
     }

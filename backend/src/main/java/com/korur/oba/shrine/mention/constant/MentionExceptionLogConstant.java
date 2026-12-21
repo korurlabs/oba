@@ -2,8 +2,7 @@ package com.korur.oba.shrine.mention.constant;
 
 /**
  * Purpose:
- * Log messages written just before a mention rule refuses a request, naming type, id and app, never a
- * label, so a probe for an unreadable object shows in the logs while the response names nothing.
+ * Logs written as a mention rule refuses: type, id and app, never a label, so a probe shows only in the logs.
  * Kept final with a private constructor to prevent instantiation or extension.
  *
  * @docType STANDARD
@@ -19,5 +18,5 @@ public final class MentionExceptionLogConstant {
 
     public static final String TARGET_NOT_FOUND = "Mention target not found: type={}, id={}";
 
-    public static final String TARGET_APP_CLOSED = "Mention target app is closed to the caller: type={}, id={}, app={}";
+    public static final String APP_CLOSED = "Mention target app is closed to the caller: type={}, id={}, app={}";
 }

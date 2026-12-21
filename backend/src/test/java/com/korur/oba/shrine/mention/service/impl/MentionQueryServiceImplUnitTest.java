@@ -32,6 +32,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.constant.MentionConstant;
@@ -86,7 +87,7 @@ class MentionQueryServiceImplUnitTest {
     // The user provider, whose readable set the tests change.
     private TestUserProvider provider;
 
-    // Serves the compliance policy type so the registry starts; every case here lists USER mentions only.
+    // Serves the compliance policy type, which belongs to an app; it must stay unasked for a closed app.
     private TestCompliancePolicyProvider compliancePolicyProvider;
 
     // The acting user.
@@ -283,6 +284,28 @@ class MentionQueryServiceImplUnitTest {
             assertThat(result).hasSize(1);
             assertThat(result.get(0).source().id()).isEqualTo(ownSource);
         }
+
+        @Test
+        @DisplayName("Sources in an app closed to the caller are left out and their provider is never asked")
+        void sourcesInClosedApp_omittedWithoutAskingTheirProvider() {
+            // Arrange
+            UUID policySource = UUID.randomUUID();
+            UUID userSource = UUID.randomUUID();
+            provider.makeReadable(organizationId, userSource);
+            when(appAccessQueryService.hasAppAccess(organizationId, user.getId(), App.KAZAN)).thenReturn(false);
+            givenRows(
+                    aMention(MentionEntityType.COMPLIANCE_POLICY, policySource, Instant.parse("2026-12-20T10:00:00Z")),
+                    aMention(userSource, Instant.parse("2026-12-19T10:00:00Z")));
+
+            // Act
+            List<MentionSourceResponse> result = service.listMentionedIn(organizationId, user, aRequest());
+
+            // Assert
+            assertThat(result).hasSize(1);
+            assertThat(result.get(0).source().id()).isEqualTo(userSource);
+            verify(appAccessQueryService).hasAppAccess(organizationId, user.getId(), App.KAZAN);
+            assertThat(compliancePolicyProvider.recordedIds).isEmpty();
+        }
     }
 
     private MentionedInQueryRequest aRequest() {
@@ -293,11 +316,15 @@ class MentionQueryServiceImplUnitTest {
     }
 
     private EntityMention aMention(UUID sourceId, Instant createdAt) {
+        return aMention(MentionEntityType.USER, sourceId, createdAt);
+    }
+
+    private EntityMention aMention(MentionEntityType sourceType, UUID sourceId, Instant createdAt) {
         return EntityMention.builder()
                 .id(UUID.randomUUID())
                 .createdAt(createdAt)
                 .organizationId(organizationId)
-                .sourceType(MentionEntityType.USER)
+                .sourceType(sourceType)
                 .sourceId(sourceId)
                 .targetType(MentionEntityType.USER)
                 .targetId(targetId)
