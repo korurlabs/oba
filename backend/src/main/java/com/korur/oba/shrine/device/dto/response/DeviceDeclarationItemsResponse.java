@@ -2,6 +2,7 @@ package com.korur.oba.shrine.device.dto.response;
 
 // 2. Third-party
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 
 // 3. Java SDK
@@ -20,38 +21,39 @@ import java.util.List;
  * @author Merthan Tukus
  * @since 2026-12-21
  * @updated 2026-12-21
- * @param declarations      the declarations, one list per class
- * @param declarationsToken the same token the tokens endpoint answers with
  */
 @Builder
-public record DeviceDeclarationItemsResponse(@JsonProperty("Declarations") Declarations declarations,
+public record DeviceDeclarationItemsResponse(
+        @Schema(description = "The declarations, one list per class")
+        @JsonProperty("Declarations") Declarations declarations,
+        @Schema(description = "The same token the tokens endpoint answers with")
         @JsonProperty("DeclarationsToken") String declarationsToken) {
 
     /**
      * Purpose:
      * Apple's ManifestDeclarationItems dictionary: one list per declaration class, each possibly empty.
-     *
-     * @param activations    declarations whose type is an activation
-     * @param assets         declarations whose type is an asset
-     * @param configurations declarations whose type is a configuration
-     * @param management     declarations whose type is a management declaration
      */
     @Builder
-    public record Declarations(@JsonProperty("Activations") List<Item> activations,
+    public record Declarations(
+            @Schema(description = "Declarations whose type is an activation")
+            @JsonProperty("Activations") List<Item> activations,
+            @Schema(description = "Declarations whose type is an asset")
             @JsonProperty("Assets") List<Item> assets,
+            @Schema(description = "Declarations whose type is a configuration")
             @JsonProperty("Configurations") List<Item> configurations,
+            @Schema(description = "Declarations whose type is a management declaration")
             @JsonProperty("Management") List<Item> management) {
     }
 
     /**
      * Purpose:
      * Apple's ManifestDeclaration dictionary: one declaration by identifier and server token.
-     *
-     * @param identifier  the declaration's Identifier
-     * @param serverToken the declaration's current server token
      */
     @Builder
-    public record Item(@JsonProperty("Identifier") String identifier,
+    public record Item(
+            @Schema(description = "The declaration's Identifier")
+            @JsonProperty("Identifier") String identifier,
+            @Schema(description = "The declaration's current server token")
             @JsonProperty("ServerToken") String serverToken) {
     }
 }
