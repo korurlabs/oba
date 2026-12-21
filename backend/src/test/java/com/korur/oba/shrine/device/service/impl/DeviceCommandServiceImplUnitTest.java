@@ -24,6 +24,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -379,6 +380,60 @@ class DeviceCommandServiceImplUnitTest {
             for (String loggedArgument : loggedArguments) {
                 assertThat(loggedArgument).doesNotContain("482913");
             }
+        }
+    }
+
+    /**
+     * Purpose:
+     * Queueing an OWNER's lock or erase for a device of the organization.
+     */
+    @Nested
+    @DisplayName("Queueing a lock or erase for a Mac")
+    class EnqueueDeviceAction {
+
+        @Test
+        @DisplayName("A lock is stored QUEUED with who asked, its deadline and the PIN encrypted")
+        void managedMac_lockIsQueuedWithRequesterDeadlineAndEncryptedPin() {
+            // Arrange: the Mac is managed under an ACTIVE enrollment.
+            DeviceEnrollment activeEnrollment = anActiveEnrollment();
+            aManagedMacWith(activeEnrollment);
+            UUID ownerId = UUID.randomUUID();
+            Instant deadlineAt = Instant.parse("2026-12-28T09:30:00Z");
+
+            // Act: an OWNER locks it.
+            DeviceCommand queuedCommand = service.enqueueDeviceAction(organizationId, deviceId,
+                    DeviceCommandRequestType.DEVICE_LOCK, PAYLOAD, "482913", ownerId, deadlineAt);
+
+            // Assert: the command waits for this enrollment and records the request.
+            assertThat(queuedCommand.getStatus()).isEqualTo(DeviceCommandStatus.QUEUED);
+            assertThat(queuedCommand.getEnrollmentId()).isEqualTo(activeEnrollment.getId());
+            assertThat(queuedCommand.getRequestedByUserId()).isEqualTo(ownerId);
+            assertThat(queuedCommand.getDeadlineAt()).isEqualTo(deadlineAt);
+            // The PIN is stored only encrypted, and opens to the PIN.
+            assertThat(queuedCommand.getLockPinEncrypted()).doesNotContain("482913");
+            assertThat(aesEncryptionService.decrypt(queuedCommand.getLockPinEncrypted())).isEqualTo("482913");
+            // The Mac is pushed after the commit, and nothing of the PIN is logged.
+            verify(outboxEventService).create(any(OutboxCreateDTO.class));
+            for (String loggedArgument : loggedArguments()) {
+                assertThat(loggedArgument).doesNotContain("482913");
+            }
+        }
+
+        @Test
+        @DisplayName("A Mac without an ACTIVE enrollment is refused with 409 and nothing is stored")
+        void macWithoutActiveEnrollment_isRefused() {
+            // Arrange: the device exists but is not managed.
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.of(aDevice()));
+            when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId,
+                    DeviceEnrollmentStatus.ACTIVE)).thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.enqueueDeviceAction(organizationId, deviceId,
+                    DeviceCommandRequestType.ERASE_DEVICE, PAYLOAD, "482913", UUID.randomUUID(), Instant.now()))
+                    .isInstanceOf(ConflictException.class);
+            verify(deviceCommandRepository, never()).save(any(DeviceCommand.class));
+            verify(outboxEventService, never()).create(any(OutboxCreateDTO.class));
         }
     }
 

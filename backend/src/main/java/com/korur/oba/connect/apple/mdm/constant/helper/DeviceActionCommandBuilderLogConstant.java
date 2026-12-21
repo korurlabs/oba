@@ -1,0 +1,20 @@
+package com.korur.oba.connect.apple.mdm.constant.helper;
+
+/**
+ * Log messages of the lock and erase command builder. They name the kind of command only, never the
+ * PIN or the message shown on the Mac.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class DeviceActionCommandBuilderLogConstant {
+
+    private DeviceActionCommandBuilderLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String GENERATING_PIN = "Generating a device PIN";
+    public static final String PIN_GENERATED = "Generated a device PIN of {} digits";
+    public static final String BUILDING_DEVICE_LOCK = "Building a DeviceLock command: message={}";
+    public static final String DEVICE_LOCK_BUILT = "Built a DeviceLock command";
+    public static final String BUILDING_ERASE_DEVICE = "Building an EraseDevice command";
+    public static final String ERASE_DEVICE_BUILT = "Built an EraseDevice command";
+}
