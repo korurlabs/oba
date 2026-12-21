@@ -691,13 +691,20 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     // The organization comes from the verified signer, so a Mac only ever reads its own organization's
     // declarations.
     private byte[] answerEndpoint(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
-        // Serve the one declaration the Mac asks for.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "answerEndpoint", principal.enrollmentId());
+        byte[] answer;
         if (message.endpoint().startsWith(DeviceDeclarationConstant.ENDPOINT_DECLARATION_PREFIX)) {
-            return deviceDeclarationQueryService.buildDeclarationAnswer(principal.organizationId(),
+            // Serve the one declaration the Mac asks for.
+            answer = deviceDeclarationQueryService.buildDeclarationAnswer(principal.organizationId(),
+                    message.endpoint());
+        } else {
+            // Answer the tokens or the declaration-items lists.
+            answer = deviceDeclarationQueryService.buildDeclarativeManagementAnswer(principal.organizationId(),
                     message.endpoint());
         }
-        // Answer the tokens or the declaration-items lists.
-        return deviceDeclarationQueryService.buildDeclarativeManagementAnswer(principal.organizationId(),
-                message.endpoint());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "answerEndpoint", principal.enrollmentId());
+        return answer;
     }
 }

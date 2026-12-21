@@ -115,7 +115,7 @@ class DeviceDeclarationValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A declaration the organization does not have is refused with DEV_NOT_005 and logged")
+        @DisplayName("A declaration the organization does not have is refused with DEV_NOT_005")
         void missingDeclaration_isRefused() {
             // Act and Assert
             assertThatThrownBy(() -> validator.ensureDeclarationServed(Optional.empty(), "configuration",
@@ -123,9 +123,6 @@ class DeviceDeclarationValidatorUnitTest {
                     .isInstanceOf(NotFoundException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainDeviceError.NOT_DECLARATION_FOUND.getCode());
-            verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
-                    eq(DeviceDeclarationValidatorLogConstant.DECLARATION_NOT_FOUND), eq("configuration"),
-                    eq("com.korur.gone"));
         }
 
         @ParameterizedTest

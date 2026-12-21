@@ -203,7 +203,10 @@ class AppleMdmPlistHelperUnitTest {
                 Arguments.of(UlakMdmPlistTestData.message("TokenUpdate", "Topic", "topic", "PushMagic", "magic",
                         "Token", "not-data"), AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE),
                 Arguments.of(UlakMdmPlistTestData.message("Authenticate", "Topic", "topic", "SerialNumber",
-                        "C".repeat(65), "UDID", "udid"), AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE));
+                        "C".repeat(65), "UDID", "udid"), AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE),
+                Arguments.of(UlakMdmPlistTestData.message("DeclarativeManagement", "UDID", "udid", "Endpoint",
+                        "declaration/configuration/" + "d".repeat(487)),
+                        AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE));
     }
 
     @Nested
@@ -259,6 +262,21 @@ class AppleMdmPlistHelperUnitTest {
             // Assert
             assertEquals(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, message.messageType());
             assertEquals("declaration-items", message.endpoint());
+        }
+
+        @Test
+        @DisplayName("A declaration endpoint is read in full when its identifier fills the 255 character column")
+        void declarationEndpointOfLongestIdentifier_returnsEndpoint() {
+            // Arrange
+            String endpoint = "declaration/configuration/" + "d".repeat(255);
+            byte[] body = UlakMdmPlistTestData.body(UlakMdmPlistTestData.message("DeclarativeManagement",
+                    "UDID", "udid", "Endpoint", endpoint));
+
+            // Act
+            DeviceCheckInMessage message = helper.readCheckIn(body);
+
+            // Assert
+            assertEquals(endpoint, message.endpoint());
         }
 
         @ParameterizedTest(name = "{1}")
