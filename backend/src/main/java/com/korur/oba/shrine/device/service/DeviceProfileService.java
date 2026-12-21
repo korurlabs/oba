@@ -94,4 +94,20 @@ public interface DeviceProfileService {
      *         device has no ACTIVE enrollment
      */
     DeviceCommand removeProfile(UUID organizationId, UUID deviceId, UUID profileId);
+
+    /**
+     * Purpose:
+     * Records the Mac's answer to an InstallProfile or RemoveProfile on the device's row for the profile.
+     *
+     * Bigger picture:
+     * Called in the check-in transaction after the answer is stored on the command, so the row never
+     * disagrees with its command. Other commands, open statuses and superseded answers change nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param command the command the Mac answered, with its new status
+     */
+    void recordCommandResult(DeviceCommand command);
 }

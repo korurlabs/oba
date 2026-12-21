@@ -26,4 +26,10 @@ public final class DeviceProfileServiceLogConstant {
     public static final String PROFILE_REMOVING = "Queueing RemoveProfile: deviceId={}, profileId={}";
     public static final String PROFILE_COMMAND_QUEUED =
             "Queued profile command: deviceId={}, profileId={}, commandId={}, status={}, targetVersion={}";
+    public static final String PROFILE_RESULT_RECORDING = "Recording command answer: commandId={}, type={}, status={}";
+    public static final String PROFILE_RESULT_HANDLED = "Handled a device command answer: commandId={}, rowMoved={}";
+    public static final String PROFILE_RESULT_SUPERSEDED =
+            "Profile command answer ignored, a newer command decides: commandId={}, commandStatus={}";
+    public static final String PROFILE_RESULT_RECORDED =
+            "Recorded profile command answer: commandId={}, profileId={}, status={}, installedVersion={}";
 }

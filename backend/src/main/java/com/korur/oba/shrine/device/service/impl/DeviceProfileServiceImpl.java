@@ -27,6 +27,7 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceProfile;
 import com.korur.oba.shrine.device.entity.DeviceProfileInstall;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceProfileInstallStatus;
 import com.korur.oba.shrine.device.repository.DeviceProfileInstallRepository;
 import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
@@ -129,6 +130,21 @@ public class DeviceProfileServiceImpl implements DeviceProfileService {
         return queuedCommand;
     }
 
+    @Override
+    @Transactional
+    public void recordCommandResult(DeviceCommand command) {
+        // Record which command's answer arrived, by its id, kind and status only.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.PROFILE_RESULT_RECORDING,
+                command.getId(), command.getRequestType(), command.getStatus());
+        // Only an ended profile command that is still the last one for its profile decides the device's row.
+        Optional<DeviceProfileInstall> decidedInstall = findInstallDecidedBy(command);
+        // Move that row by the Mac's answer; without one the answer only stays on the command.
+        applyAnswer(decidedInstall, command);
+        // Record whether the answer moved a row.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.PROFILE_RESULT_HANDLED,
+                command.getId(), decidedInstall.isPresent());
+    }
+
     private NSDictionary buildInstallProfileCommand(DeviceProfile profile) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.STEP_STARTING,
                 "buildInstallProfileCommand");
@@ -220,5 +236,62 @@ public class DeviceProfileServiceImpl implements DeviceProfileService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.STEP_FINISHED,
                 "storeNewVersionWhenChanged");
         return savedProfile;
+    }
+
+    /** The device's row this answer decides; empty for other commands, open statuses and superseded answers. */
+    private Optional<DeviceProfileInstall> findInstallDecidedBy(DeviceCommand command) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.STEP_STARTING,
+                "findInstallDecidedBy");
+        Optional<DeviceProfileInstall> decidedInstall = Optional.empty();
+        DeviceCommandStatus status = command.getStatus();
+        boolean profileCommand = command.getRequestType() == DeviceCommandRequestType.INSTALL_PROFILE
+                || command.getRequestType() == DeviceCommandRequestType.REMOVE_PROFILE;
+        boolean answered = status == DeviceCommandStatus.ACKNOWLEDGED || status == DeviceCommandStatus.ERROR
+                || status == DeviceCommandStatus.COMMAND_FORMAT_ERROR;
+        // Only an ended profile command has an answer that decides a profile's state.
+        if (profileCommand && answered) {
+            decidedInstall = deviceProfileInstallRepository
+                    .findByLastCommandIdAndOrganizationId(command.getId(), command.getOrganizationId());
+            // A newer command for the profile already decides its state; this late answer only stays on the command.
+            if (decidedInstall.isEmpty()) {
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                        DeviceProfileServiceLogConstant.PROFILE_RESULT_SUPERSEDED, command.getId(), status);
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.STEP_FINISHED,
+                "findInstallDecidedBy");
+        return decidedInstall;
+    }
+
+    /**
+     * Moves the row by the Mac's answer and stores it: an acknowledged install sets the installed version,
+     * an acknowledged removal clears it, and an error keeps what was installed and marks the row failed.
+     */
+    private void applyAnswer(Optional<DeviceProfileInstall> decidedInstall, DeviceCommand command) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.STEP_STARTING,
+                "applyAnswer");
+        // Without a row this answer decides, nothing moves.
+        if (decidedInstall.isPresent()) {
+            DeviceProfileInstall install = decidedInstall.get();
+            boolean installCommand = command.getRequestType() == DeviceCommandRequestType.INSTALL_PROFILE;
+            boolean acknowledged = command.getStatus() == DeviceCommandStatus.ACKNOWLEDGED;
+            // Each pair of command kind and answer has its own outcome for the row.
+            if (installCommand && acknowledged) {
+                install.setStatus(DeviceProfileInstallStatus.INSTALLED);
+                install.setInstalledVersion(install.getTargetVersion());
+            } else if (installCommand) {
+                install.setStatus(DeviceProfileInstallStatus.INSTALL_FAILED);
+            } else if (acknowledged) {
+                install.setStatus(DeviceProfileInstallStatus.REMOVED);
+                install.setInstalledVersion(null);
+            } else {
+                install.setStatus(DeviceProfileInstallStatus.REMOVE_FAILED);
+            }
+            deviceProfileInstallRepository.save(install);
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.PROFILE_RESULT_RECORDED,
+                    command.getId(), install.getProfileId(), install.getStatus(), install.getInstalledVersion());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.STEP_FINISHED,
+                "applyAnswer");
     }
 }

@@ -52,6 +52,7 @@ import com.korur.oba.shrine.device.service.DeviceCheckInService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
+import com.korur.oba.shrine.device.service.DeviceProfileService;
 import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 
 /**
@@ -109,6 +110,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     private final DeviceInventoryService deviceInventoryService;
     private final DeviceDeclarationQueryService deviceDeclarationQueryService;
     private final DeviceDeclarationStatusService deviceDeclarationStatusService;
+    private final DeviceProfileService deviceProfileService;
     private final LoggingService loggingService;
 
     @Override
@@ -365,6 +367,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         recordCommandStatus(reportedCommand, message, now);
         // An inventory answer is stored with the acknowledgement that carried it, or not at all.
         recordInventoryAnswer(reportedCommand, message, device);
+        // A profile command's answer also decides where that profile stands on the Mac.
+        recordProfileAnswer(reportedCommand, message);
         // Which commands the Mac may be handed depends on what it reported.
         List<DeviceCommandStatus> deliverableStatuses = selectDeliverableStatuses(message);
         // Hand out the oldest command the Mac may run next, now SENT, as the body the Mac receives.
@@ -575,6 +579,18 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
             List<DeviceInstalledAppReport> apps = appleMdmPlistHelper.readInstalledApplications(message.resultPlist());
             deviceInventoryService.recordInstalledApplications(device.getOrganizationId(), device.getId(), apps);
         }
+    }
+
+    /** Hands a reported command to the profile domain, which keeps only the answers to profile commands. */
+    private void recordProfileAnswer(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "recordProfileAnswer", message.commandUuid());
+        // A report that names no known command has no answer to record.
+        if (reportedCommand.isPresent()) {
+            deviceProfileService.recordCommandResult(reportedCommand.get());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "recordProfileAnswer", message.commandUuid());
     }
 
     /** The statuses of the commands the Mac may be handed now; declined ones only on Idle. */

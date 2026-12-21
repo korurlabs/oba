@@ -73,6 +73,7 @@ import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.device.service.DeviceProfileService;
 import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 
 /**
@@ -122,6 +123,8 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private DeviceDeclarationStatusService deviceDeclarationStatusService;
     @Mock
+    private DeviceProfileService deviceProfileService;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -135,7 +138,7 @@ class DeviceCheckInServiceImplUnitTest {
                 deviceEnrollmentRequestRepository, new DeviceEnrollmentMapper(),
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
                 aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, deviceDeclarationQueryService,
-                deviceDeclarationStatusService, loggingService);
+                deviceDeclarationStatusService, deviceProfileService, loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -829,6 +832,8 @@ class DeviceCheckInServiceImplUnitTest {
             assertEquals(DeviceCommandStatus.ACKNOWLEDGED, sent.getStatus());
             assertEquals("encrypted-result", sent.getResultPlistEncrypted());
             assertNotNull(sent.getCompletedAt());
+            // The answered command is handed on, so a profile command records where its profile stands.
+            verify(deviceProfileService).recordCommandResult(sent);
         }
 
         @Test
