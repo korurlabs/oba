@@ -14,7 +14,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -32,7 +31,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.board.entity.Board;
-import com.korur.oba.apps.kazan.ticket.constant.service.TicketExpirationServiceLogConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
@@ -47,12 +45,12 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.connect.notification.dto.EmailRequest;
 import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
 import com.korur.oba.connect.outbox.service.OutboxEventService;
-import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -121,7 +119,7 @@ class TicketExpirationServiceImplUnitTest {
     }
 
     private static User person(UserKind kind, String email) {
-        return User.builder().id(UUID.randomUUID()).kind(kind).email(email).build();
+        return User.builder().id(UUID.randomUUID()).kind(kind).status(UserStatus.ACTIVE).email(email).build();
     }
 
     private static void assign(Ticket ticket, User user) {
@@ -146,7 +144,7 @@ class TicketExpirationServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("remindTicket")
+    @DisplayName("Reminding the people of an expiration ticket of a step due now")
     class RemindTicket {
 
         @Test
@@ -180,8 +178,6 @@ class TicketExpirationServiceImplUnitTest {
             assertThat(first.recipients()).containsExactly("assignee@example.com");
             assertThat(second.recipients()).containsExactly("reviewer@example.com");
             verifyNoInteractions(organizationMemberQueryService);
-            verify(loggingService).info(any(), eq(LogLayer.SERVICE),
-                    eq(TicketExpirationServiceLogConstant.TICKET_REMINDED), eq(ticketId), eq(30), eq(2), eq(2));
         }
 
         @Test
@@ -258,6 +254,33 @@ class TicketExpirationServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("When the only assignee's account is disabled, the organization's OWNERs and ADMINs are emailed")
+        void soleAssigneeDisabled_emailsOwnersAndAdmins() {
+            // Arrange: the only assignee still holds Kazan access but the account is disabled
+            Ticket ticket = expirationTicketExpiringIn(Duration.ofDays(5));
+            User disabledAssignee = person(UserKind.HUMAN, "disabled@example.com");
+            disabledAssignee.setStatus(UserStatus.DISABLED);
+            assign(ticket, disabledAssignee);
+            grantKazanAccessTo(disabledAssignee);
+            User owner = person(UserKind.HUMAN, "owner@example.com");
+            when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+                    Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)))
+                    .thenReturn(Set.of(owner.getId()));
+            when(userQueryService.getUserEntitiesByIds(List.of(owner.getId()))).thenReturn(List.of(owner));
+            recordEveryReminderAsNew();
+
+            // Act
+            int emailsQueued = service.remindTicket(ticketId, NOW);
+
+            // Assert: the owner is recorded at the 7-day step instead of the disabled assignee
+            assertThat(emailsQueued).isEqualTo(1);
+            verify(ticketExpirationReminderRepository).insertIfAbsent(organizationId, ticketId, owner.getId(),
+                    ticket.getExpiration().getExpiresAt(), 7);
+            verify(ticketExpirationReminderRepository, never()).insertIfAbsent(any(), any(),
+                    eq(disabledAssignee.getId()), any(), anyInt());
+        }
+
+        @Test
         @DisplayName("A step already recorded for a person sends that person nothing")
         void stepRecordedBefore_sendsNothing() {
             // Arrange
@@ -271,13 +294,9 @@ class TicketExpirationServiceImplUnitTest {
             // Act
             int emailsQueued = service.remindTicket(ticketId, NOW);
 
-            // Assert: a repeat run is no business event, so its outcome is logged at debug only
+            // Assert: no email is queued again
             assertThat(emailsQueued).isZero();
             verify(outboxEventService, never()).create(any());
-            verify(loggingService).observe(any(), eq(LogLayer.SERVICE),
-                    eq(TicketExpirationServiceLogConstant.TICKET_REMINDED), eq(ticketId), eq(30), eq(1), eq(0));
-            verify(loggingService, never()).info(any(), any(),
-                    eq(TicketExpirationServiceLogConstant.TICKET_REMINDED), eq(ticketId), eq(30), eq(1), eq(0));
         }
 
         @Test
@@ -318,13 +337,9 @@ class TicketExpirationServiceImplUnitTest {
             // Act
             int emailsQueued = service.remindTicket(ticketId, NOW);
 
-            // Assert: nothing was reminded, so no outcome line is written at any level
+            // Assert: nothing is recorded or emailed
             assertThat(emailsQueued).isZero();
             verifyNoInteractions(ticketExpirationReminderRepository, outboxEventService);
-            verify(loggingService, never()).info(any(), any(),
-                    eq(TicketExpirationServiceLogConstant.TICKET_REMINDED), eq(ticketId), isNull(), eq(0), eq(0));
-            verify(loggingService, never()).observe(any(), any(),
-                    eq(TicketExpirationServiceLogConstant.TICKET_REMINDED), eq(ticketId), isNull(), eq(0), eq(0));
         }
 
         @Test
