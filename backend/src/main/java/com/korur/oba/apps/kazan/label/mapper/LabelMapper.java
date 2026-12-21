@@ -65,20 +65,4 @@ public interface LabelMapper {
     @Mapping(source = "label.board.id", target = "boardId")
     @Mapping(source = "label.board.name", target = "boardName")
     LabelResponse ticketLabelToLabelResponse(TicketLabel ticketLabel);
-
-    /**
-     * Purpose:
-     * Maps the labels on a ticket to label responses, in stored order.
-     *
-     * Bigger picture:
-     * Every ticket row shows its labels; each one is built by the single-label method above.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param ticketLabels the labels on the ticket
-     * @return one label response per label
-     */
-    List<LabelResponse> ticketLabelsToLabelResponses(List<TicketLabel> ticketLabels);
 }

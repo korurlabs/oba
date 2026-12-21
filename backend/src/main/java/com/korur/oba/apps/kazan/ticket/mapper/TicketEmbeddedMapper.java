@@ -8,7 +8,6 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
 // 3. Java SDK
-import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.comment.entity.Comment;
@@ -53,38 +52,6 @@ public interface TicketEmbeddedMapper {
     @Mapping(source = "user.profile.firstName", target = "firstName")
     @Mapping(source = "user.profile.lastName", target = "lastName")
     TicketReviewerResponse toReviewerResponse(TicketReviewer reviewer);
-
-    /**
-     * Purpose:
-     * Maps the assignees of a ticket to their responses, in stored order.
-     *
-     * Bigger picture:
-     * Every ticket row shows who works on it; each assignee is built by the single-assignee method above.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param assignees the assignees of the ticket
-     * @return one response per assignee
-     */
-    List<TicketAssigneeResponse> toAssigneeResponses(List<TicketAssignee> assignees);
-
-    /**
-     * Purpose:
-     * Maps the reviewers of a ticket to their responses, in stored order.
-     *
-     * Bigger picture:
-     * Every ticket row shows who reviews it; each reviewer is built by the single-reviewer method above.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param reviewers the reviewers of the ticket
-     * @return one response per reviewer
-     */
-    List<TicketReviewerResponse> toReviewerResponses(List<TicketReviewer> reviewers);
 
     /**
      * Maps a comment entity to a ticket comment response DTO with author profile data.

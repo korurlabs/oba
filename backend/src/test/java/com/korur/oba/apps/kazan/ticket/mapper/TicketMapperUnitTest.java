@@ -649,12 +649,9 @@ class TicketMapperUnitTest {
         lenient().when(ticketEmbeddedMapper.toCreatedByResponse(ticket.getCreatedBy())).thenReturn(parts.createdBy());
         lenient().when(ticketEmbeddedMapper.toCreatedBySystemActorResponse(ticket.getCreatedBySystemActor()))
                 .thenReturn(parts.createdBySystemActor());
-        lenient().when(ticketEmbeddedMapper.toAssigneeResponses(ticket.getAssignees()))
-                .thenReturn(List.of(parts.assignee()));
-        lenient().when(ticketEmbeddedMapper.toReviewerResponses(ticket.getReviewers()))
-                .thenReturn(List.of(parts.reviewer()));
-        lenient().when(labelMapper.ticketLabelsToLabelResponses(ticket.getTicketLabels()))
-                .thenReturn(List.of(parts.label()));
+        lenient().when(ticketEmbeddedMapper.toAssigneeResponse(ticket.getAssignees().get(0))).thenReturn(parts.assignee());
+        lenient().when(ticketEmbeddedMapper.toReviewerResponse(ticket.getReviewers().get(0))).thenReturn(parts.reviewer());
+        lenient().when(labelMapper.ticketLabelToLabelResponse(ticket.getTicketLabels().get(0))).thenReturn(parts.label());
         lenient().when(projectMapper.toListResponse(ticket.getProject())).thenReturn(parts.project());
         return parts;
     }

@@ -21,6 +21,7 @@ import com.korur.oba.apps.kazan.board.dto.response.BoardListResponse;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.board.mapper.BoardMapper;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.label.dto.response.LabelResponse;
 import com.korur.oba.apps.kazan.label.mapper.LabelMapper;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
@@ -33,6 +34,7 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketAssigneeResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketBacklogResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketBoardResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
@@ -40,9 +42,13 @@ import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketMilestoneResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketParentResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketReviewerResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketSprintResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketSubTicketPlacementResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
+import com.korur.oba.apps.kazan.ticket.entity.TicketLabel;
+import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
@@ -656,6 +662,21 @@ public abstract class TicketMapper {
             if (ticket.getParentTicket() != null) {
                 parentTicketId = ticket.getParentTicket().getId();
             }
+            List<TicketAssigneeResponse> assignees = new ArrayList<>();
+            // The row shows who works on the ticket, in stored order.
+            for (TicketAssignee assignee : ticket.getAssignees()) {
+                assignees.add(ticketEmbeddedMapper.toAssigneeResponse(assignee));
+            }
+            List<TicketReviewerResponse> reviewers = new ArrayList<>();
+            // The row shows who reviews the ticket, in stored order.
+            for (TicketReviewer reviewer : ticket.getReviewers()) {
+                reviewers.add(ticketEmbeddedMapper.toReviewerResponse(reviewer));
+            }
+            List<LabelResponse> labels = new ArrayList<>();
+            // The row shows the labels on the ticket, in stored order.
+            for (TicketLabel ticketLabel : ticket.getTicketLabels()) {
+                labels.add(labelMapper.ticketLabelToLabelResponse(ticketLabel));
+            }
             rows.add(TicketListResponse.builder()
                     .id(ticket.getId())
                     .createdAt(ticket.getCreatedAt())
@@ -672,8 +693,8 @@ public abstract class TicketMapper {
                     .createdBy(ticketEmbeddedMapper.toCreatedByResponse(ticket.getCreatedBy()))
                     .createdBySystemActor(ticketEmbeddedMapper.toCreatedBySystemActorResponse(
                             ticket.getCreatedBySystemActor()))
-                    .assignees(ticketEmbeddedMapper.toAssigneeResponses(ticket.getAssignees()))
-                    .reviewers(ticketEmbeddedMapper.toReviewerResponses(ticket.getReviewers()))
+                    .assignees(assignees)
+                    .reviewers(reviewers)
                     .project(projectMapper.toListResponse(ticket.getProject()))
                     .milestone(toMilestoneResponse(ticket.getMilestone()))
                     .control(toLinkedControl(ticket.getControlId(), complianceLinks))
@@ -681,7 +702,7 @@ public abstract class TicketMapper {
                     .board(toBoardResponse(ticket.getBoard()))
                     .parentTicketId(parentTicketId)
                     .subTickets(buildListRows(ticket.getSubTickets(), complianceLinks))
-                    .labels(labelMapper.ticketLabelsToLabelResponses(ticket.getTicketLabels()))
+                    .labels(labels)
                     .sprint(toSprintResponse(ticket.getSprint()))
                     .parentTicket(toParentResponse(ticket.getParentTicket()))
                     .build());
@@ -697,6 +718,21 @@ public abstract class TicketMapper {
             // A sub-ticket names its parent; a top-level ticket has none.
             if (ticket.getParentTicket() != null) {
                 parentTicketId = ticket.getParentTicket().getId();
+            }
+            List<TicketAssigneeResponse> assignees = new ArrayList<>();
+            // The row shows who works on the ticket, in stored order.
+            for (TicketAssignee assignee : ticket.getAssignees()) {
+                assignees.add(ticketEmbeddedMapper.toAssigneeResponse(assignee));
+            }
+            List<TicketReviewerResponse> reviewers = new ArrayList<>();
+            // The row shows who reviews the ticket, in stored order.
+            for (TicketReviewer reviewer : ticket.getReviewers()) {
+                reviewers.add(ticketEmbeddedMapper.toReviewerResponse(reviewer));
+            }
+            List<LabelResponse> labels = new ArrayList<>();
+            // The row shows the labels on the ticket, in stored order.
+            for (TicketLabel ticketLabel : ticket.getTicketLabels()) {
+                labels.add(labelMapper.ticketLabelToLabelResponse(ticketLabel));
             }
             // The drill register shows the drill type of a DRILL ticket; any other ticket has none.
             TicketDrill drill = ticket.getDrill();
@@ -716,14 +752,14 @@ public abstract class TicketMapper {
                     .createdBy(ticketEmbeddedMapper.toCreatedByResponse(ticket.getCreatedBy()))
                     .createdBySystemActor(ticketEmbeddedMapper.toCreatedBySystemActorResponse(
                             ticket.getCreatedBySystemActor()))
-                    .assignees(ticketEmbeddedMapper.toAssigneeResponses(ticket.getAssignees()))
-                    .reviewers(ticketEmbeddedMapper.toReviewerResponses(ticket.getReviewers()))
+                    .assignees(assignees)
+                    .reviewers(reviewers)
                     .project(projectMapper.toListResponse(ticket.getProject()))
                     .milestone(toMilestoneResponse(ticket.getMilestone()))
                     .board(toBoardResponse(ticket.getBoard()))
                     .parentTicketId(parentTicketId)
                     .subTickets(toListResponsesWithoutLinks(ticket.getSubTickets()))
-                    .labels(labelMapper.ticketLabelsToLabelResponses(ticket.getTicketLabels()))
+                    .labels(labels)
                     .sprint(toSprintResponse(ticket.getSprint()))
                     .backlog(toBacklogResponse(ticket.getBacklog()));
             // Only a DRILL ticket has a drill type to show.
