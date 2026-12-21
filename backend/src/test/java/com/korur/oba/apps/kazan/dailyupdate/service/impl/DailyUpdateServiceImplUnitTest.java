@@ -2023,6 +2023,32 @@ class DailyUpdateServiceImplUnitTest {
             verify(agentChatInputWriter).keep(user, organizationId, ticket.getId(), messageId, REQUEST);
         }
 
+        /** A chip in the reply names the ticket itself, so the quoted notice does not choose another one. */
+        @ParameterizedTest
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        @DisplayName("A reply naming a ticket by chip does not take the ticket of the agent's quoted notice")
+        void chipInTheReply_winsOverTheQuotedNotice(String tokenForm) {
+            // Arrange: the reply names a ticket by chip and quotes the agent's notice about another ticket.
+            UUID noticeId = UUID.randomUUID();
+            givenTheReply(user, mention(agent) + " " + String.format(tokenForm, ticket.getId()) + " " + REQUEST)
+                    .setReplyToMessageId(noticeId);
+            // Lenient, because the notice of a reply that names its own ticket is not read.
+            lenient().when(chatChannelQueryService.getMessageEntityById(noticeId))
+                    .thenReturn(aMessage(noticeId, agent, "KZN-8: Plan v2 waits", thread));
+            when(ticketQueryService.getAccessibleTickets(user.getId(), organizationId, List.of(ticket.getId())))
+                    .thenReturn(List.of(ticket));
+            when(ticketQueryService.getAccessibleTickets(agent.getId(), organizationId, List.of(ticket.getId())))
+                    .thenReturn(List.of(ticket));
+            // The agent works on the ticket.
+            when(agentTicketReader.isAgentAssigned(organizationId, ticket.getId(), agent.getId())).thenReturn(true);
+
+            // Act: the reply reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: the reply is kept for the ticket of its chip.
+            verify(agentChatInputWriter).keep(user, organizationId, ticket.getId(), messageId, REQUEST);
+        }
+
         /** The agent's own answer mentions the person, but an agent never gives input, so nothing loops. */
         @Test
         @DisplayName("A reply by an agent is skipped")
