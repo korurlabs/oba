@@ -1234,6 +1234,7 @@
     "defaultClearError": "Standaard kolomindeling verwijderen mislukt"
   },
   "incidentsPage": {
+    "searchPlaceholder": "Incidenten zoeken…",
     "emptyTitle": "Nog geen incidenten",
     "emptyDescription": "Maak een incident aan als er in productie iets misgaat, en het verschijnt hier.",
     "create": "Incident aanmaken"
@@ -1690,6 +1691,7 @@
     }
   },
   "drills": {
+    "searchPlaceholder": "Oefeningen zoeken…",
     "title": "Oefeningen",
     "description": "De oefentickets van je borden: proceduretests, responsoefeningen en chaosexperimenten, en de beheersmaatregelen die ze aantonen.",
     "emptyTitle": "Nog geen oefeningen",
@@ -2219,7 +2221,6 @@
       "title": "Beheersmaatregelen",
       "description": "De beheersmaatregelen waaruit je compliancescore bestaat, met hun gewicht en huidige uitkomst.",
       "subtitle": "Wat we eraan doen.",
-      "back": "Terug naar Compliancescore",
       "empty": "Nog geen beheersmaatregelen",
       "emptyFiltered": "Geen beheersmaatregelen voldoen aan deze filters",
       "emptyDescription": "Voeg een beheersmaatregel toe om je compliancescore op te bouwen.",
@@ -2301,7 +2302,6 @@
     "soa": {
       "title": "Eisen",
       "description": "Wat ISO vraagt en wat van toepassing is: de Verklaring van toepasselijkheid (Statement of Applicability, SoA) van ISO/IEC 27001:2022.",
-      "back": "Terug naar Compliancescore",
       "readOnly": "Alleen organisatiebeheerders kunnen de toepasselijkheid wijzigen.",
       "empty": "Nog geen eisen",
       "emptyDescription": "De eisen verschijnen hier zodra het framework op de server is ingericht.",
@@ -2386,7 +2386,6 @@
     "assets": {
       "title": "Assets",
       "subtitle": "Wat we beschermen.",
-      "back": "Terug naar Compliancescore",
       "empty": "Nog geen assets",
       "emptyDescription": "Voeg de informatie, software en diensten toe die de organisatie beschermt.",
       "emptyFiltered": "Geen assets voor deze filters",
@@ -2630,7 +2629,6 @@
     "risks": {
       "title": "Risico's",
       "subtitle": "Wat er mis kan gaan.",
-      "back": "Terug naar Compliancescore",
       "empty": "Nog geen risico's",
       "emptyDescription": "Voeg een risico toe als scenario op een of meer assets.",
       "emptyFiltered": "Geen risico's voor deze filters",
@@ -2868,7 +2866,6 @@
       },
       "title": "Beleid",
       "subtitle": "Waar we ons aan houden.",
-      "back": "Terug naar Compliancescore",
       "empty": "Nog geen beleid",
       "emptyDescription": "Voeg beleid toe met zijn eigenaar en tekst.",
       "emptyFiltered": "Geen beleid voor deze filters",
@@ -2932,7 +2929,6 @@
     "evidence": {
       "title": "Bewijs",
       "subtitle": "Bewijs dat het werkt.",
-      "back": "Terug naar Compliancescore",
       "empty": "Nog geen bewijs",
       "emptyDescription": "Voeg een pull request, ticket, back-uprun of bestand toe dat bewijst dat een maatregel werkt.",
       "emptyFiltered": "Geen bewijs voor deze filters",
