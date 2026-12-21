@@ -62,19 +62,30 @@ public class TicketExpirationReminderScheduler {
      */
     @Scheduled(cron = TicketExpirationConstant.RUN_CRON, zone = BusinessCalendar.SCHEDULER_ZONE_ID)
     public void remindDueTickets() {
+        // One moment for the whole run, so every ticket is measured against the same day.
         Instant now = clock.instant();
-        List<UUID> ticketIds;
+        // The open expiration tickets inside a reminder window; none when they cannot be read, which is logged.
+        List<UUID> ticketsDueForReminder = findTicketsDueForReminder(now);
+        // Remind each ticket on its own, so one failure holds back none of the others, and log how the run went.
+        remindEachDueTicket(ticketsDueForReminder, now);
+    }
+
+    private List<UUID> findTicketsDueForReminder(Instant now) {
         try {
-            ticketIds = ticketExpirationService.findTicketIdsDueForReminder(now);
+            return ticketExpirationService.findTicketIdsDueForReminder(now);
         } catch (RuntimeException e) {
             // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job has no
             // caller to rethrow to, and the next daily run reads again.
             loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER, TICKETS_NOT_READ, e, now);
-            return;
+            return List.of();
         }
+    }
+
+    private void remindEachDueTicket(List<UUID> ticketsDueForReminder, Instant now) {
         int emailsQueued = 0;
         int failed = 0;
-        for (UUID ticketId : ticketIds) {
+        // Each ticket is reminded in its own transaction; its emails count towards the run summary.
+        for (UUID ticketId : ticketsDueForReminder) {
             try {
                 emailsQueued += ticketExpirationService.remindTicket(ticketId, now);
             } catch (RuntimeException e) {
@@ -85,6 +96,7 @@ public class TicketExpirationReminderScheduler {
                 loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER, TICKET_FAILED, e, ticketId);
             }
         }
-        loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, RUN_COMPLETED, ticketIds.size(), emailsQueued, failed);
+        loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, RUN_COMPLETED, ticketsDueForReminder.size(),
+                emailsQueued, failed);
     }
 }
