@@ -1,8 +1,5 @@
 package com.korur.oba.connect.retry.enums;
 
-// 2. Third-party
-import lombok.Getter;
-
 // 4. Internal
 import com.korur.oba.dojo.exception.external.InternalProcessException;
 
@@ -12,7 +9,6 @@ import com.korur.oba.dojo.exception.external.InternalProcessException;
  * <p>Each policy defines max attempts, initial delay, backoff multiplier,
  * and exception classification for synchronous retry via {@code @ConnectRetry}.</p>
  */
-@Getter
 public enum ConnectRetryPolicy {
 
     /**
@@ -76,5 +72,29 @@ public enum ConnectRetryPolicy {
         this.maxAttempts = maxAttempts;
         this.delayMs = delayMs;
         this.multiplier = multiplier;
+    }
+
+    public ConnectRetrySystem getSystem() {
+        return system;
+    }
+
+    public int getMaxAttempts() {
+        return maxAttempts;
+    }
+
+    public long getDelayMs() {
+        return delayMs;
+    }
+
+    public double getMultiplier() {
+        return multiplier;
+    }
+
+    public Class<? extends Throwable>[] getRetryFor() {
+        return retryFor;
+    }
+
+    public Class<? extends Throwable>[] getNoRetryFor() {
+        return noRetryFor;
     }
 }

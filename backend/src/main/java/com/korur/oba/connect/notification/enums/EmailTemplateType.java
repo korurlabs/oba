@@ -1,12 +1,8 @@
 package com.korur.oba.connect.notification.enums;
 
-// 2. Third-party
-import lombok.Getter;
-
 /**
  * Email template types for Sensey notifications.
  */
-@Getter
 public enum EmailTemplateType {
 
     // Onboarding
@@ -40,5 +36,9 @@ public enum EmailTemplateType {
 
     EmailTemplateType(String templateName) {
         this.templateName = templateName;
+    }
+
+    public String getTemplateName() {
+        return templateName;
     }
 }

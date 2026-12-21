@@ -1,17 +1,11 @@
 package com.korur.oba.dojo.logging.enums;
 
-// 2. Third-party
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-
 /**
  * Architectural layer labels for structured logging.
  *
  * <p>Values are lowercase strings stored as the {@code layer} MDC field
  * in JSON log output.</p>
  */
-@Getter
-@AllArgsConstructor
 public enum LogLayer {
     CONTROLLER("controller"),
     SERVICE("service"),
@@ -24,4 +18,12 @@ public enum LogLayer {
     CONFIG("config");
 
     private final String layer;
+
+    LogLayer(String layer) {
+        this.layer = layer;
+    }
+
+    public String getLayer() {
+        return layer;
+    }
 }

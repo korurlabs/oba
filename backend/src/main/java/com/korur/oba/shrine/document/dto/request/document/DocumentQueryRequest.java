@@ -7,9 +7,6 @@ import org.springframework.data.domain.Sort;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Size;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -40,9 +37,6 @@ import com.korur.oba.shrine.document.enums.common.DocumentType;
  * @updated 2026-12-11
  */
 @Schema(description = "Paging and filters of the document list; sortBy and sortDirection are ignored")
-@Getter
-@Setter
-@NoArgsConstructor
 public class DocumentQueryRequest extends QueryRequest {
 
     /**
@@ -95,6 +89,62 @@ public class DocumentQueryRequest extends QueryRequest {
     @Schema(description = "True for only the documents outside every folder; not together with folderId",
             nullable = true, example = "true")
     private Boolean rootOnly;
+
+    public UUID getRelationId() {
+        return relationId;
+    }
+
+    public void setRelationId(UUID relationId) {
+        this.relationId = relationId;
+    }
+
+    public UUID getLegalEntityId() {
+        return legalEntityId;
+    }
+
+    public void setLegalEntityId(UUID legalEntityId) {
+        this.legalEntityId = legalEntityId;
+    }
+
+    public DocumentLanguage getLanguage() {
+        return language;
+    }
+
+    public void setLanguage(DocumentLanguage language) {
+        this.language = language;
+    }
+
+    public DocumentType getType() {
+        return type;
+    }
+
+    public void setType(DocumentType type) {
+        this.type = type;
+    }
+
+    public String getSearch() {
+        return search;
+    }
+
+    public void setSearch(String search) {
+        this.search = search;
+    }
+
+    public UUID getFolderId() {
+        return folderId;
+    }
+
+    public void setFolderId(UUID folderId) {
+        this.folderId = folderId;
+    }
+
+    public Boolean getRootOnly() {
+        return rootOnly;
+    }
+
+    public void setRootOnly(Boolean rootOnly) {
+        this.rootOnly = rootOnly;
+    }
 
     /**
      * Purpose:
