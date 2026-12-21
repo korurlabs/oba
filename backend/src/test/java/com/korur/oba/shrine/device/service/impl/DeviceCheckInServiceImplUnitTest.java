@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -51,11 +52,14 @@ import com.korur.oba.shrine.device.constant.service.DeviceCheckInServiceLogConst
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
+import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
@@ -109,6 +113,8 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private AppleMdmPlistHelper appleMdmPlistHelper;
     @Mock
+    private DeviceInventoryService deviceInventoryService;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -121,7 +127,7 @@ class DeviceCheckInServiceImplUnitTest {
         service = new DeviceCheckInServiceImpl(deviceRepository, deviceEnrollmentRepository, deviceCommandRepository,
                 deviceEnrollmentRequestRepository, new DeviceEnrollmentMapper(),
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
-                aesEncryptionService, appleMdmPlistHelper, loggingService);
+                aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -285,6 +291,33 @@ class DeviceCheckInServiceImplUnitTest {
             assertEquals(DeviceEnrollmentStatus.ACTIVE, authenticated.getStatus());
             verify(deviceEnrollmentRepository, never()).saveAndFlush(any());
             verifyNoInteractions(deviceCommandRepository);
+        }
+
+        @Test
+        @DisplayName("The TokenUpdate that makes an enrollment ACTIVE queues its first inventory")
+        void firstTokenUpdate_queuesInventory() {
+            // Arrange
+            DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+            activeEnrollmentIs(null);
+
+            // Act
+            service.updateToken(principal(authenticated), tokenUpdate(TOPIC, false));
+
+            // Assert
+            verify(deviceInventoryService).queueInventory(ORGANIZATION_ID, DEVICE_ID);
+        }
+
+        @Test
+        @DisplayName("A TokenUpdate on an ACTIVE enrollment leaves the inventory to the daily run")
+        void repeatedTokenUpdate_queuesNoInventory() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+
+            // Act
+            service.updateToken(principal(active), tokenUpdate(TOPIC, false));
+
+            // Assert
+            verifyNoInteractions(deviceInventoryService);
         }
 
         @Test
@@ -522,6 +555,61 @@ class DeviceCheckInServiceImplUnitTest {
     @Nested
     @DisplayName("connect")
     class Connect {
+
+        @Test
+        @DisplayName("An acknowledged DeviceInformation answer is stored as the device's inventory")
+        void acknowledgedDeviceInformation_recordsInventory() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            nextCommandIs(active, null);
+            DeviceInformationReport reported = new DeviceInformationReport(SERIAL, UDID, "Mac14,2", "15.2",
+                    "24C101", "Test Mac");
+            when(appleMdmPlistHelper.readDeviceInformation("<plist>result</plist>")).thenReturn(reported);
+
+            // Act
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, sent.getStatus());
+            verify(deviceInventoryService).recordDeviceInformation(ORGANIZATION_ID, DEVICE_ID, reported);
+            verify(deviceInventoryService, never()).recordSecurityInfo(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("An acknowledged SecurityInfo answer is stored as the device's inventory")
+        void acknowledgedSecurityInfo_recordsInventory() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.SECURITY_INFO);
+            nextCommandIs(active, null);
+            DeviceSecurityReport reported = new DeviceSecurityReport(Map.of("FDE_Enabled", true), null);
+            when(appleMdmPlistHelper.readSecurityInfo("<plist>result</plist>")).thenReturn(reported);
+
+            // Act
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert
+            verify(deviceInventoryService).recordSecurityInfo(ORGANIZATION_ID, DEVICE_ID, reported);
+            verify(deviceInventoryService, never()).recordDeviceInformation(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("An inventory command that ends in Error stores no inventory")
+        void failedDeviceInformation_recordsNoInventory() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            nextCommandIs(active, null);
+
+            // Act
+            service.connect(principal(active), report(DeviceConnectStatus.ERROR, sent));
+
+            // Assert
+            assertEquals(DeviceCommandStatus.ERROR, sent.getStatus());
+            verifyNoInteractions(deviceInventoryService);
+        }
 
         @Test
         @DisplayName("Idle hands out the oldest waiting command, decrypted, and marks it SENT")

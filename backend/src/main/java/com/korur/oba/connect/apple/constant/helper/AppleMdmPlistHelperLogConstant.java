@@ -20,5 +20,7 @@ public final class AppleMdmPlistHelperLogConstant {
     public static final String CONNECT_READ = "Read a device connect: status={}, commandUuid={}";
     public static final String COMMAND_WRITING = "Writing command {} of type {} for a device";
     public static final String COMMAND_WRITTEN = "Wrote command {} for a device in {} bytes";
+    public static final String ANSWER_READING = "Reading the {} of a device answer of {} characters";
+    public static final String ANSWER_READ = "Read the {} of a device answer with {} values";
     public static final String PARSER_UNAVAILABLE = "The XML parser for device messages could not be configured";
 }
