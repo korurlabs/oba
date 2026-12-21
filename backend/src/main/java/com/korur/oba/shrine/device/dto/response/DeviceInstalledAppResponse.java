@@ -14,6 +14,11 @@ import java.util.UUID;
 
 /**
  * One application a Mac listed in its latest InstalledApplicationList answer.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-22
  */
 @Builder
 @Schema(description = "An application installed on the Mac, as its latest app list reported it")

@@ -165,6 +165,11 @@ public class DeviceController {
 
     /**
      * Lists one page of the apps a Mac listed in its latest app list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-22
      */
     @GetMapping(DeviceConstant.INSTALLED_APPS_PATH)
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)

@@ -33,6 +33,8 @@ public final class DeviceConstant {
     public static final String FIELD_REQUEST_TYPE = "requestType";
     public static final String FIELD_SENT_AT = "sentAt";
     public static final String FIELD_COMPLETED_AT = "completedAt";
+
+    // ── Installed app fields the app list sorts by ─────────────────────────
     public static final String FIELD_BUNDLE_ID = "bundleId";
     public static final String FIELD_VERSION = "version";
 

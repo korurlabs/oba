@@ -53,19 +53,20 @@ public class DeviceInstalledAppQueryServiceImpl implements DeviceInstalledAppQue
     public Page<DeviceInstalledAppResponse> listInstalledApps(UUID organizationId, UUID deviceId,
             DeviceInstalledAppQueryRequest request) {
         // Record which page of which Mac's apps is asked for.
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INSTALLED_APPS_LISTING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INSTALLED_APPS_LISTING,
                 deviceId, request.getPage(), request.getAmount());
         // A device of another organization answers like a missing one, so its id reveals nothing.
         deviceValidator.ensureDeviceExists(organizationId, deviceId);
         // Read one page of the device's apps in the organization, in the requested order.
         Page<DeviceInstalledApp> pageOfApps = deviceInstalledAppRepository.findByDeviceIdAndOrganizationId(deviceId,
                 organizationId, sortResolver.toPageable(request));
+        // Put together what the list shows for each app.
         List<DeviceInstalledAppResponse> appRows = deviceMapper.toInstalledAppResponses(pageOfApps.getContent());
         // Keep the page position and the total, so the screen can offer the other pages.
         Page<DeviceInstalledAppResponse> appPage = new PageImpl<>(appRows, pageOfApps.getPageable(),
                 pageOfApps.getTotalElements());
         // Record how many apps the page holds and how many the device has.
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INSTALLED_APPS_LISTED,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INSTALLED_APPS_LISTED,
                 deviceId, appRows.size(), appPage.getTotalElements());
         return appPage;
     }

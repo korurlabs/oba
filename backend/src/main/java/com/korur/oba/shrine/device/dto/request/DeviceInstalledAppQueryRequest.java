@@ -20,6 +20,11 @@ import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 /**
  * Paging and sort of the apps a Mac listed: page starts at 1 and amount is 1 to 50, 25 when absent. sortBy
  * takes name, bundleId or version; any other value, or none, sorts by name.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-22
  */
 @Schema(description = "Paging and sort of a device's installed apps")
 @Getter

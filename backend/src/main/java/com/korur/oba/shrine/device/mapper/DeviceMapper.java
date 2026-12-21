@@ -257,7 +257,14 @@ public class DeviceMapper {
         return values;
     }
 
-    /** Maps a page of a Mac's installed apps to their rows, in the given order. */
+    /**
+     * Maps a page of a Mac's installed apps to their rows, in the given order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-22
+     */
     public List<DeviceInstalledAppResponse> toInstalledAppResponses(List<DeviceInstalledApp> apps) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.MAPPING_INSTALLED_APPS,
                 apps.size());
@@ -292,9 +299,17 @@ public class DeviceMapper {
         return requesterUserIds;
     }
 
-    /** Builds one row per installed app, in the order the apps come. */
+    /**
+     * Builds one row per installed app, in the order the apps come.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-22
+     */
     private List<DeviceInstalledAppResponse> buildInstalledAppRows(List<DeviceInstalledApp> apps) {
         List<DeviceInstalledAppResponse> rows = new ArrayList<>();
+        // Copy what the Mac reported for each app and when it was read into its row
         for (DeviceInstalledApp app : apps) {
             rows.add(DeviceInstalledAppResponse.builder()
                     .id(app.getId())
