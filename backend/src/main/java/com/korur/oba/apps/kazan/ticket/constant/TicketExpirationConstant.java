@@ -83,6 +83,12 @@ public final class TicketExpirationConstant {
      */
     public static final List<Integer> REMINDER_STEP_DAYS = List.of(0, 1, 7, 30);
 
+    /**
+     * When the daily reminder run starts, in the scheduler zone (UTC): early in the European working day, so a
+     * reminder is read the day it is sent.
+     */
+    public static final String RUN_CRON = "0 0 7 * * *";
+
     // ── Reminder email ──────────────────────────────────────────────────────
     public static final String EMAIL_VARIABLE_TICKET_KEY = "ticketKey";
     public static final String EMAIL_VARIABLE_TICKET_TITLE = "ticketTitle";

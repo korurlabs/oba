@@ -127,6 +127,24 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
     Optional<Ticket> findFirstByExpiration_PreviousTicketId(UUID previousTicketId);
 
     /**
+     * Finds the live, open expiration tickets whose expiry already falls within their first reminder at the given
+     * moment, soonest expiry first. Any of them may have a reminder step due; the ones further ahead have none.
+     * Served by the partial index tickets_expiration_expires_at_idx.
+     *
+     * @param now the moment of the daily run
+     * @return the ticket ids, soonest expiry first
+     */
+    @Query(value = """
+            SELECT t.id FROM kazan.tickets t
+            WHERE t.type = 'EXPIRATION'
+              AND t.deleted = FALSE
+              AND t.status <> 'DONE'
+              AND t.expires_at <= CAST(:now AS timestamptz) + make_interval(days => t.expiration_first_reminder_days)
+            ORDER BY t.expires_at ASC, t.id ASC
+            """, nativeQuery = true)
+    List<UUID> findIdsDueForExpirationReminder(@Param("now") Instant now);
+
+    /**
      * Finds the keys of the live tickets of an organization that rehearse the given runbook and are not in the
      * given status, oldest first. Called with DONE by the runbook delete check. Only a DRILL ticket carries a
      * runbook (checks tickets_drill_ck and tickets_drill_runbook_ck), so the query needs no type condition.

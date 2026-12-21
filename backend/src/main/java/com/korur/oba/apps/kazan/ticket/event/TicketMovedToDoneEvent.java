@@ -18,11 +18,13 @@ import java.util.UUID;
  * of the move: {@code updateTicket}, when a person moves the ticket, and {@code moveForAgentRun}, when the agent
  * flow moves it after its pull request was merged.
  *
- * Listeners today, both synchronous in that transaction:
+ * Listeners today, all synchronous in that transaction:
  * {@link com.korur.oba.apps.kazan.ticket.listener.TicketAgentRoutineListener#onTicketMovedToDone} tells agent
- * work the ticket is closed, so an agent's open run on it is cancelled, and
+ * work the ticket is closed, so an agent's open run on it is cancelled,
  * {@link com.korur.oba.apps.kazan.ticket.listener.TicketDrillListener#onTicketMovedToDone} completes a DRILL
- * ticket, which opens the next drill ticket of a recurring drill.
+ * ticket, which opens the next drill ticket of a recurring drill, and
+ * {@link com.korur.oba.apps.kazan.ticket.listener.TicketExpirationListener#onTicketMovedToDone} completes an
+ * EXPIRATION ticket, which opens the next expiration ticket of a recurring expiry.
  *
  * @param organizationId organization of the ticket's board
  * @param ticketId       the ticket
