@@ -923,6 +923,11 @@ public class TicketMapper {
      * The expiration details of an EXPIRATION ticket with its asset and its previous and next tickets named; null
      * for any other ticket. No asset, a deleted one, or a reader who may not see the asset inventory leaves the
      * asset key and name null; a neighbouring ticket deleted since is named by its id alone.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private TicketExpirationResponse buildExpirationResponse(Ticket ticket,
                                                              TicketComplianceLinksInternal complianceLinks) {
@@ -958,6 +963,11 @@ public class TicketMapper {
     /**
      * The summary of the asset an expiration ticket names among the summaries read for the answer. No asset, a
      * deleted one, or a reader who may not see the asset inventory gives null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private ComplianceAssetSummaryResponse findExpiringAsset(UUID assetId,
                                                              TicketComplianceLinksInternal complianceLinks) {

@@ -18,6 +18,10 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketExpirationType;
  * The expiration details of an EXPIRATION ticket in its detail, with the expiring asset and the neighbouring
  * tickets of its renewal series named, so the detail can link to them.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-21
  * @param type              what expires
  * @param expiresAt         the moment it expires, in UTC
  * @param firstReminderDays days before the expiry that the first reminder goes out

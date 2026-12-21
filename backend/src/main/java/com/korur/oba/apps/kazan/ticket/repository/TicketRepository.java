@@ -113,6 +113,10 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
      * the series. A ticket has at most one live successor, which the partial unique index
      * tickets_expiration_previous_ticket_id_uk guarantees.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      * @param previousTicketId the expiration ticket whose successor is asked for
      * @return the next expiration ticket, or empty when there is none
      */

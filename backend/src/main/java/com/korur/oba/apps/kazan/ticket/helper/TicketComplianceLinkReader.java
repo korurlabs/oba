@@ -228,6 +228,10 @@ public class TicketComplianceLinkReader {
     /**
      * Picks the IDs of the assets these tickets name as the thing that expires, each once.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      * @param tickets the tickets shown
      * @return the asset IDs
      */
@@ -246,6 +250,10 @@ public class TicketComplianceLinkReader {
      * Reads the summaries of these assets for a reader who may see the asset inventory, and none for any other
      * reader, without asking the compliance domain.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      * @param organizationId   the organization of the request
      * @param assetsExpiring   the assets the shown expiration tickets name
      * @param complianceReader whether the reader may see compliance data
