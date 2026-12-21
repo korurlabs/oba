@@ -569,6 +569,43 @@ class TicketExpirationServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A person who is assignee and reviewer is checked for Kazan access once and keeps both roles")
+        void assigneeAndReviewer_isCheckedOnceAndKeepsBothRoles() {
+            // Arrange
+            // A finished yearly ticket whose one person both works and reviews it.
+            Ticket ticket = finishedYearlyTicket();
+            User person = person(UserKind.HUMAN, "person@example.com");
+            assign(ticket, person);
+            addReviewer(ticket, person);
+            when(ticketRepository.findFirstByExpiration_PreviousTicketId(ticketId)).thenReturn(Optional.empty());
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                    List.of(person.getId()))).thenReturn(Set.of(person.getId()));
+            storeNextTicketWhenAsked(ticket.getBoard());
+
+            // Act: the ticket reaches DONE.
+            service.completeExpirationTicket(organizationId, ticketId, UUID.randomUUID());
+
+            // Assert: the person is asked about once, and is assignee and reviewer of the next ticket.
+            Ticket next = captureNextTicket();
+            assertThat(next.getAssignees()).extracting(TicketAssignee::getUser).containsExactly(person);
+            assertThat(next.getReviewers()).extracting(TicketReviewer::getUser).containsExactly(person);
+        }
+
+        @Test
+        @DisplayName("A ticket deleted before its completion is handled opens no next ticket")
+        void deletedTicket_opensNothing() {
+            // Arrange
+            // The ticket is no longer found.
+            when(ticketRepository.findById(ticketId)).thenReturn(Optional.empty());
+
+            // Act: the DONE event of the ticket is handled.
+            service.completeExpirationTicket(organizationId, ticketId, UUID.randomUUID());
+
+            // Assert: nothing is opened and no board is checked.
+            verifyNoInteractions(ticketCreationHelper, boardValidator);
+        }
+
+        @Test
         @DisplayName("A one-off expiry opens no next ticket")
         void oneOffExpiry_opensNothing() {
             // Arrange

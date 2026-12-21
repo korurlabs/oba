@@ -77,6 +77,23 @@ class TicketExpirationReminderMapperUnitTest {
         }
 
         @Test
+        @DisplayName("A web origin without a trailing slash gives the same ticket link")
+        void originWithoutTrailingSlash_givesTheSameLink() {
+            // Arrange
+            // An environment whose configured web origin ends without a slash.
+            TicketExpirationReminderMapper mapperWithPlainOrigin =
+                    new TicketExpirationReminderMapper(new KazanWebProperties("https://kazan.test.korur.com"));
+
+            // Act: the reminder email is built.
+            OutboxCreateDTO outboxEvent = mapperWithPlainOrigin.toReminderEmail("assignee@example.com", ticket(), 30,
+                    20L);
+
+            // Assert: the link has one slash between the origin and the board path.
+            Map<String, String> variables = ((EmailRequest) outboxEvent.payload()).variables();
+            assertThat(variables).containsEntry("link", "https://kazan.test.korur.com/board/platform/ticket/KZN-88");
+        }
+
+        @Test
         @DisplayName("An expired thing says it expired and to open an INCIDENT if production is affected")
         void expired_saysToOpenAnIncident() {
             // Act
