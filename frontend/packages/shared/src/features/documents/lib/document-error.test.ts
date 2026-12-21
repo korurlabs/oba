@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ApiError } from "@oba/shared/api/axios";
+import { ApiError } from "../../../api/axios";
 import { documentErrorText, documentFieldErrors } from "./document-error";
 
 const t = (key: string): string => `t:${key}`;
@@ -24,7 +24,7 @@ describe("documentErrorText", () => {
     ["OTK_NOT_001", "t:errors.relationNotFound"],
     ["AZR_UPS_001", "t:errors.uploadFailed"],
     ["GEN_API_008", "t:errors.fileTooLarge"],
-    ["APP_SEC_001", "t:errors.noOtakAccess"],
+    ["APP_SEC_001", "t:errors.noAruAccess"],
     ["APP_SEC_002", "t:errors.forbidden"],
     ["ORG_SEC_003", "t:errors.forbidden"],
     ["GEN_VAL_001", "t:errors.validation"],

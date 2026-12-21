@@ -5,7 +5,7 @@ export interface SessionOrganizationState {
 }
 
 /**
- * The organization Otak requests are sent for.
+ * The organization an app's requests are sent for.
  *
  * The client reads its session only after mount, but the server render and
  * the first client render must build the same query keys the pages

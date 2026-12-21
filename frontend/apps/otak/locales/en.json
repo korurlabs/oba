@@ -620,7 +620,7 @@
       "legalEntityNotFound": "This legal entity no longer exists.",
       "relationNotFound": "This relation no longer exists.",
       "uploadFailed": "The files could not be stored. Try again later.",
-      "noOtakAccess": "You do not have access to Otak.",
+      "noAruAccess": "You need access to Aru to work with documents. An owner or admin of the organization grants Aru in Ulak.",
       "forbidden": "You do not have permission to do this.",
       "validation": "Check the highlighted fields.",
       "loadHint": "Check your connection and try again.",

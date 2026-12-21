@@ -1,6 +1,6 @@
 import { api } from "@/lib/api/client";
-import { API_ROUTES } from "@/lib/api-routes";
 import type { ApiResponse } from "@oba/shared/schema";
+import { DOCUMENT_ROUTES } from "@oba/shared/features/documents/constants/api-routes";
 import type { AttachmentResponse } from "@oba/shared/features/attachments/schemas";
 import type { DocumentSnapshotRequest } from "../schemas";
 
@@ -12,7 +12,7 @@ import type { DocumentSnapshotRequest } from "../schemas";
  */
 export async function attachDocumentSnapshot(documentId: string, data: DocumentSnapshotRequest) {
   const res = await api.post<ApiResponse<AttachmentResponse>>(
-    API_ROUTES.documents.attachments(documentId),
+    DOCUMENT_ROUTES.documents.attachments(documentId),
     data
   );
   return res.data;

@@ -11,9 +11,9 @@ import {
   DialogTitle,
 } from "@oba/ui/sky/dialog";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { useDocumentTemplate } from "../hooks/use-document-templates";
-import { documentTemplateErrorText } from "../lib/document-template-error";
-import type { DocumentTemplateDetail } from "../schemas";
+import { useDocumentTemplate } from "@oba/shared/features/document-templates/hooks/use-document-templates";
+import { documentTemplateErrorText } from "@oba/shared/features/document-templates/lib/document-template-error";
+import type { DocumentTemplateDetail } from "@oba/shared/features/document-templates/schemas";
 
 export interface DocumentTemplatePreviewDialogProps {
   /** The template to show; null keeps the dialog closed. */

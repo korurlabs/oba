@@ -15,23 +15,23 @@ import {
 } from "@oba/ui/sky/dialog";
 import { Button } from "@oba/ui/sky/button";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { documentTemplateErrorText } from "@/features/document-templates/lib/document-template-error";
-import type { DocumentTemplateListItem } from "@/features/document-templates/schemas";
+import { documentTemplateErrorText } from "@oba/shared/features/document-templates/lib/document-template-error";
+import type { DocumentTemplateListItem } from "@oba/shared/features/document-templates/schemas";
 import { relationErrorText } from "@/features/relations/lib/relation-error";
-import { useCreateDocument } from "../hooks/use-documents";
-import { useLegalEntities } from "../hooks/use-legal-entities";
+import { useCreateDocument } from "@oba/shared/features/documents/hooks/use-documents";
+import { useLegalEntities } from "@oba/shared/features/documents/hooks/use-legal-entities";
 import { useRelationOptions } from "../hooks/use-relation-options";
-import { useTemplateOptions } from "../hooks/use-template-options";
-import { documentErrorText } from "../lib/document-error";
+import { useTemplateOptions } from "@oba/shared/features/documents/hooks/use-template-options";
+import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
 import {
   createDocumentCreateFormSchema,
   emptyDocumentCreateFormValues,
   toDocumentCreateRequest,
   type DocumentCreateFormValues,
   type LegalEntityListItem,
-} from "../schemas";
-import { applyDocumentFieldErrors } from "./apply-document-field-errors";
-import { DocumentDetailFields } from "./document-form-fields";
+} from "@oba/shared/features/documents/schemas";
+import { applyDocumentFieldErrors } from "@oba/shared/features/documents/components/apply-document-field-errors";
+import { DocumentDetailFields } from "@oba/shared/features/documents/components/document-form-fields";
 
 export interface DocumentCreateDialogProps {
   open: boolean;

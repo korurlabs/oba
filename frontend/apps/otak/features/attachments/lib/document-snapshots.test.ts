@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
-import type { DocumentTemplateListItem } from "@/features/document-templates/schemas";
-import type { DocumentListItem } from "@/features/documents/schemas";
+import type { DocumentTemplateListItem } from "@oba/shared/features/document-templates/schemas";
+import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 import { createDocumentFromTemplateFormSchema } from "../schemas";
 import {
   NEW_FROM_TEMPLATE,

@@ -15,8 +15,12 @@ import { documentFolderHref } from "@/features/document-folders/lib/folder-tree"
 import { FileTypeIcon } from "../components/file-type-icon";
 import { isEditableInOffice } from "../lib/document-file";
 import type { DocumentLibraryRow } from "../lib/document-library-rows";
-import { isFileDocument, type DocumentListItem, type DocumentUser } from "../schemas";
-import { useDownloadDocumentFile } from "./use-documents";
+import {
+  isFileDocument,
+  type DocumentListItem,
+  type DocumentUser,
+} from "@oba/shared/features/documents/schemas";
+import { useDownloadDocumentFile } from "@oba/shared/features/documents/hooks/use-documents";
 import { useModifiedText } from "./use-modified-text";
 
 type LibraryCell = CellContext<DocumentLibraryRow, unknown>;

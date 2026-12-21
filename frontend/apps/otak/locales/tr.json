@@ -620,7 +620,7 @@
       "legalEntityNotFound": "Bu tüzel kişi artık mevcut değil.",
       "relationNotFound": "Bu ilişki artık mevcut değil.",
       "uploadFailed": "Dosyalar saklanamadı. Daha sonra tekrar deneyin.",
-      "noOtakAccess": "Otak erişiminiz yok.",
+      "noAruAccess": "Belgelerle çalışmak için Aru erişiminiz olmalı. Aru erişimini kuruluşun sahibi veya yöneticisi Ulak'tan verir.",
       "forbidden": "Bunu yapma yetkiniz yok.",
       "validation": "İşaretli alanları kontrol edin.",
       "loadHint": "Bağlantınızı kontrol edip tekrar deneyin.",

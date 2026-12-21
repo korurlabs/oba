@@ -7,9 +7,9 @@ type Call = { url: string; config?: { params?: Record<string, unknown> } };
 const calls: Call[] = [];
 let reply: { data: unknown };
 
-const actualClient = { ...(await import("@/lib/api/client")) };
+const actualClient = { ...(await import("../../../api/client")) };
 
-mock.module("@/lib/api/client", () => ({
+mock.module("../../../api/client", () => ({
   ...actualClient,
   api: {
     get: async (url: string, config?: Call["config"]) => {
@@ -20,7 +20,7 @@ mock.module("@/lib/api/client", () => ({
 }));
 
 afterAll(() => {
-  mock.module("@/lib/api/client", () => actualClient);
+  mock.module("../../../api/client", () => actualClient);
 });
 
 const { getDocumentEditor } = await import("./index");

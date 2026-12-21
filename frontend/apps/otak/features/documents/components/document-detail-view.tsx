@@ -17,12 +17,12 @@ import { FolderBreadcrumb } from "@/features/document-folders/components/folder-
 import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
 import { DocumentTemplatePreviewContent } from "@/features/document-templates/components/document-template-preview-dialog";
-import { useDocumentTemplate } from "@/features/document-templates/hooks/use-document-templates";
-import { useDeleteDocument, useDocument } from "../hooks/use-documents";
+import { useDocumentTemplate } from "@oba/shared/features/document-templates/hooks/use-document-templates";
+import { useDeleteDocument, useDocument } from "@oba/shared/features/documents/hooks/use-documents";
 import { useEditedText } from "../hooks/use-edited-text";
-import { documentErrorText } from "../lib/document-error";
+import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
 import { formatFileSize, isEditableInOffice } from "../lib/document-file";
-import { isFileDocument, type DocumentDetail } from "../schemas";
+import { isFileDocument, type DocumentDetail } from "@oba/shared/features/documents/schemas";
 import { DocumentEditDialog } from "./document-edit-dialog";
 import { FileTypeIcon } from "./file-type-icon";
 import { DocumentFilesDialog } from "./document-files-dialog";

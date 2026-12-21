@@ -4,8 +4,8 @@ import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import type { DocumentTemplateFiles } from "@/features/document-templates/schemas";
-import { useOrganizationId } from "@/hooks/use-organization-id";
+import type { DocumentTemplateFiles } from "../../document-templates/schemas";
+import { useOrganizationId } from "../../organizations/hooks/use-organization-id";
 import {
   createDocument,
   deleteDocument,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useOrganizationId } from "@/hooks/use-organization-id";
+import { useOrganizationId } from "../../organizations/hooks/use-organization-id";
 import { listLegalEntities } from "../api";
 import { LEGAL_ENTITY_KEYS } from "./query-keys";
 

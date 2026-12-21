@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { DocumentTemplateListItem } from "@/features/document-templates/schemas";
+import type { DocumentTemplateListItem } from "@oba/shared/features/document-templates/schemas";
 import { signatureChoices, signatureOptions, signatureTemplateQuery } from "./signature";
 
 function template(overrides: Partial<DocumentTemplateListItem>): DocumentTemplateListItem {

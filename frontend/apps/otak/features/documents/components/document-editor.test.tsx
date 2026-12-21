@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@oba/shared/api/axios";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
-import type { DocumentEditor as DocumentEditorData } from "../schemas";
+import type { DocumentEditor as DocumentEditorData } from "@oba/shared/features/documents/schemas";
 
 // The editor page with the real messages. The queries, the link and the
 // editor server's script are stand-ins: the script either loads, defining
@@ -20,9 +20,9 @@ let destroyed: number;
 let reportError: ((event: unknown) => void) | undefined;
 
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
-const actualDocuments = { ...(await import("../hooks/use-documents")) };
+const actualDocuments = { ...(await import("@oba/shared/features/documents/hooks/use-documents")) };
 const actualEditorHook = { ...(await import("../hooks/use-document-editor")) };
-const actualOrganization = { ...(await import("@/hooks/use-organization-id")) };
+const actualOrganization = { ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")) };
 const actualScript = { ...(await import("next/script")) };
 
 class FakeDocEditor {
@@ -66,7 +66,7 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
     <a href={href}>{children}</a>
   ),
 }));
-mock.module("../hooks/use-documents", () => ({
+mock.module("@oba/shared/features/documents/hooks/use-documents", () => ({
   ...actualDocuments,
   useDocument: () => ({ data: { data: { title: "Offerte Fabrikam" } } }),
 }));
@@ -74,7 +74,7 @@ mock.module("../hooks/use-document-editor", () => ({
   ...actualEditorHook,
   useDocumentEditor: () => editorQuery,
 }));
-mock.module("@/hooks/use-organization-id", () => ({
+mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => ({
   ...actualOrganization,
   useOrganizationId: () => "org-1",
 }));
@@ -82,9 +82,9 @@ mock.module("@/hooks/use-organization-id", () => ({
 afterAll(() => {
   mock.module("next/script", () => actualScript);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
-  mock.module("../hooks/use-documents", () => actualDocuments);
+  mock.module("@oba/shared/features/documents/hooks/use-documents", () => actualDocuments);
   mock.module("../hooks/use-document-editor", () => actualEditorHook);
-  mock.module("@/hooks/use-organization-id", () => actualOrganization);
+  mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => actualOrganization);
 });
 
 const { DocumentEditor } = await import("./document-editor");
@@ -198,7 +198,7 @@ describe("DocumentEditor", () => {
     [422, "DOC_VAL_008", tr.notEditable],
     [409, "DOC_STA_005", tr.notConfigured],
     [404, "DOC_NOT_002", en.documents.errors.notFound],
-    [403, "APP_SEC_001", en.documents.errors.noOtakAccess],
+    [403, "APP_SEC_001", en.documents.errors.noAruAccess],
   ])("a %i %s from the config request shows its text", async (status, code, text) => {
     editorQuery = { isError: true, error: apiError(status, code) };
     const screen = await render();

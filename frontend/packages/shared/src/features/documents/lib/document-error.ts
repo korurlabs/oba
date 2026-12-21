@@ -1,5 +1,5 @@
-import { isApiError } from "@oba/shared/api/axios";
-import { apiErrorText, validationFieldErrors } from "@/lib/api-error-text";
+import { isApiError } from "../../../api/axios";
+import { apiErrorText, validationFieldErrors } from "../../../lib/api-error-text";
 
 /** Refusals of the document, folder and legal entity endpoints that have a text of their own. */
 const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
@@ -17,7 +17,7 @@ const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
   OTK_NOT_001: "errors.relationNotFound",
   AZR_UPS_001: "errors.uploadFailed",
   GEN_API_008: "errors.fileTooLarge",
-  APP_SEC_001: "errors.noOtakAccess",
+  APP_SEC_001: "errors.noAruAccess",
   APP_SEC_002: "errors.forbidden",
   ORG_SEC_003: "errors.forbidden",
   GEN_VAL_001: "errors.validation",

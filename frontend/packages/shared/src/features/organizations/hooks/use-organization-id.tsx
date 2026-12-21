@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 import { useSession } from "next-auth/react";
-import { resolveOrganizationId } from "@/lib/organization-id";
+import { resolveOrganizationId } from "../lib/organization-id";
 
 const ServerOrganizationIdContext = createContext<string | null>(null);
 
@@ -26,7 +26,7 @@ export function OrganizationIdProvider({
 }
 
 /**
- * The organization every Otak request is sent for: the session's default
+ * The organization every request of the app is sent for: the session's default
  * organization, the same value the shared API client puts in
  * `X-Organization-ID`, or the server's value until the session is read.
  * Null when the user has no organization, so queries keyed on it wait.

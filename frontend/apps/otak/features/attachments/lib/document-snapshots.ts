@@ -1,13 +1,16 @@
 import type { AttachmentResponse } from "@oba/shared/features/attachments/schemas";
 import type { SelectOption } from "@oba/shared/features/form";
-import type { DocumentTemplateListItem, DocumentType } from "@/features/document-templates/schemas";
+import type {
+  DocumentTemplateListItem,
+  DocumentType,
+} from "@oba/shared/features/document-templates/schemas";
 import {
   DOCUMENT_LIMITS,
   PICKER_SIZE,
   type DocumentListItem,
   type DocumentQueryRequest,
-} from "@/features/documents/schemas";
-import { apiErrorText } from "@/lib/api-error-text";
+} from "@oba/shared/features/documents/schemas";
+import { apiErrorText } from "@oba/shared/lib/api-error-text";
 
 /** Refusals of a document snapshot that have a text of their own. */
 const SNAPSHOT_ERROR_TEXT_KEYS: Partial<Record<string, string>> = {

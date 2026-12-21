@@ -14,18 +14,18 @@ import {
 } from "@oba/ui/sky/dialog";
 import { Button } from "@oba/ui/sky/button";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { useUpdateDocument } from "../hooks/use-documents";
-import { useLegalEntities } from "../hooks/use-legal-entities";
-import { documentErrorText } from "../lib/document-error";
+import { useUpdateDocument } from "@oba/shared/features/documents/hooks/use-documents";
+import { useLegalEntities } from "@oba/shared/features/documents/hooks/use-legal-entities";
+import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
 import {
   createDocumentEditFormSchema,
   documentToEditFormValues,
   toDocumentUpdateRequest,
   type DocumentDetail,
   type DocumentEditFormValues,
-} from "../schemas";
-import { applyDocumentFieldErrors } from "./apply-document-field-errors";
-import { DocumentDetailFields } from "./document-form-fields";
+} from "@oba/shared/features/documents/schemas";
+import { applyDocumentFieldErrors } from "@oba/shared/features/documents/components/apply-document-field-errors";
+import { DocumentDetailFields } from "@oba/shared/features/documents/components/document-form-fields";
 
 export interface DocumentEditDialogProps {
   document: DocumentDetail;

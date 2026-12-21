@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ApiError } from "@oba/shared/api/axios";
+import { ApiError } from "../../../api/axios";
 import { documentTemplateErrorText, documentTemplateFieldErrors } from "./document-template-error";
 
 const t = (key: string): string => `t:${key}`;
