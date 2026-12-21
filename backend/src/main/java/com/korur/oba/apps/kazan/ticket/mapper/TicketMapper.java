@@ -17,6 +17,7 @@ import com.korur.oba.apps.kazan.backlog.entity.Backlog;
 import com.korur.oba.apps.kazan.board.dto.response.BoardListResponse;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.board.mapper.BoardMapper;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.label.dto.response.LabelResponse;
 import com.korur.oba.apps.kazan.label.mapper.LabelMapper;
@@ -39,6 +40,7 @@ import com.korur.oba.apps.kazan.ticket.dto.response.TicketBacklogResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketBoardResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketExpirationResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketMilestoneResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketParentResponse;
@@ -65,10 +67,11 @@ import com.korur.oba.shrine.agent.service.AgentTicketRunReader;
  * Bigger picture:
  * A ticket response names things the ticket only refers to by id: the control it implements and the
  * vulnerability it fixes, the playbook an incident is worked by, the runbook, playbook and neighbouring
- * tickets of a drill, and whether agents ever ran on it. The mapper reads each of these itself, the
- * compliance and vulnerability summaries once per answer for the ticket and every sub-ticket it nests, so
- * a list costs no query per row and a guest sees no compliance data. Assignees, reviewers and the creator
- * keep their shared embedded mapper, which the chat and daily update responses use as well.
+ * tickets of a drill, the asset and neighbouring tickets of an expiration, and whether agents ever ran on it.
+ * The mapper reads each of these itself, the compliance, vulnerability and asset summaries once per answer for
+ * the ticket and every sub-ticket it nests, so a list costs no query per row and a guest sees no compliance
+ * data. Assignees, reviewers and the creator keep their shared embedded mapper, which the chat and daily update
+ * responses use as well.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -81,7 +84,7 @@ public class TicketMapper {
 
     // An answer that shows no control or vulnerability, such as the backlog detail and the cross-board list.
     private static final TicketComplianceLinksInternal NO_COMPLIANCE_LINKS = new TicketComplianceLinksInternal(
-            Map.of(), Map.of());
+            Map.of(), Map.of(), Map.of());
 
     private final LabelMapper labelMapper;
     private final TicketEmbeddedMapper ticketEmbeddedMapper;
@@ -91,7 +94,7 @@ public class TicketMapper {
     private final BlobUrlRewriterMapper blobUrlRewriterMapper;
     // Reads the control and vulnerability summaries a ticket response shows, once per answer.
     private final TicketComplianceLinkReader ticketComplianceLinkReader;
-    // Reads the ticket before and after a drill ticket in its series.
+    // Reads the ticket before and after a drill or expiration ticket in its series.
     private final TicketSeriesReader ticketSeriesReader;
     private final PlaybookQueryService playbookQueryService;
     private final RunbookQueryService runbookQueryService;
@@ -277,7 +280,8 @@ public class TicketMapper {
      * control and the vulnerability of the ticket and of its sub-tickets are read once for the reader; one
      * deleted since, or one the reader may not see, is null. An INCIDENT ticket names its live playbook and a
      * DRILL ticket its drill details; a playbook, runbook or neighbouring ticket deleted since is named by its id
-     * alone, so the detail still opens. Whether agents ever ran on the ticket links it to its runs in Kaya, also
+     * alone, so the detail still opens. An EXPIRATION ticket names its asset only for a reader who may see the
+     * asset inventory. Whether agents ever ran on the ticket links it to its runs in Kaya, also
      * after its agents were unassigned.
      *
      * @docType STANDARD
@@ -299,6 +303,8 @@ public class TicketMapper {
         Playbook incidentPlaybook = findLivePlaybook(organizationId, incident.getPlaybookId());
         // A DRILL ticket names its runbook or playbook and its previous and next drill tickets.
         TicketDrillResponse drill = buildDrillResponse(organizationId, ticket);
+        // An EXPIRATION ticket names its asset, as far as the reader may see it, and its previous and next tickets.
+        TicketExpirationResponse expiration = buildExpirationResponse(ticket, complianceLinks);
         // A ticket on which agents ran links to its runs in Kaya.
         boolean hasAgentRuns = agentTicketRunReader.hasRuns(ticket.getId());
         return TicketDetailResponse.builder()
@@ -337,6 +343,7 @@ public class TicketMapper {
                 .sprint(toSprintResponse(ticket.getSprint()))
                 .backlog(toBacklogResponse(ticket.getBacklog()))
                 .drill(drill)
+                .expiration(expiration)
                 .hasAgentRuns(hasAgentRuns)
                 .version(ticket.getVersion())
                 .build();
@@ -808,7 +815,7 @@ public class TicketMapper {
             for (TicketLabel ticketLabel : ticket.getTicketLabels()) {
                 labels.add(labelMapper.ticketLabelToLabelResponse(ticketLabel));
             }
-            rows.add(TicketListResponse.builder()
+            TicketListResponse.TicketListResponseBuilder row = TicketListResponse.builder()
                     .id(ticket.getId())
                     .createdAt(ticket.getCreatedAt())
                     .title(ticket.getTitle())
@@ -835,8 +842,13 @@ public class TicketMapper {
                     .subTickets(buildListRows(ticket.getSubTickets(), complianceLinks))
                     .labels(labels)
                     .sprint(toSprintResponse(ticket.getSprint()))
-                    .parentTicket(toParentResponse(ticket.getParentTicket()))
-                    .build());
+                    .parentTicket(toParentResponse(ticket.getParentTicket()));
+            // An EXPIRATION ticket shows what expires and when; any other ticket has neither.
+            TicketExpiration expiration = ticket.getExpiration();
+            if (expiration != null) {
+                row.expirationType(expiration.getType()).expiresAt(expiration.getExpiresAt());
+            }
+            rows.add(row.build());
         }
         return rows;
     }
@@ -897,8 +909,48 @@ public class TicketMapper {
             if (drill != null) {
                 row.drillType(drill.getType());
             }
+            // The expirations register shows what expires and when; any other ticket has neither.
+            TicketExpiration expiration = ticket.getExpiration();
+            if (expiration != null) {
+                row.expirationType(expiration.getType()).expiresAt(expiration.getExpiresAt());
+            }
             rows.add(row.build());
         }
         return rows;
+    }
+
+    private TicketExpirationResponse buildExpirationResponse(Ticket ticket,
+                                                             TicketComplianceLinksInternal complianceLinks) {
+        TicketExpiration expiration = ticket.getExpiration();
+        // Only an EXPIRATION ticket has expiration details.
+        if (expiration == null) {
+            return null;
+        }
+        TicketExpirationResponse.TicketExpirationResponseBuilder response = TicketExpirationResponse.builder()
+                .type(expiration.getType())
+                .expiresAt(expiration.getExpiresAt())
+                .firstReminderDays(expiration.getFirstReminderDays())
+                .renewalMonths(expiration.getRenewalMonths())
+                .assetId(expiration.getAssetId())
+                .previousTicketId(expiration.getPreviousTicketId());
+        // The asset's key and name come from its summary when the reader may see it; an expiration that names no
+        // asset shows none.
+        if (expiration.getAssetId() != null) {
+            ComplianceAssetSummaryResponse asset = complianceLinks.assets().get(expiration.getAssetId());
+            if (asset != null) {
+                response.assetKey(asset.key()).assetName(asset.name());
+            }
+        }
+        // The expiration ticket whose renewal opened this one, while it exists.
+        Ticket previousTicket = ticketSeriesReader.findPreviousTicket(expiration.getPreviousTicketId());
+        if (previousTicket != null) {
+            response.previousTicketKey(previousTicket.getKey());
+        }
+        // The expiration ticket this one's renewal opened, once it is done.
+        Ticket nextTicket = ticketSeriesReader.findNextExpirationTicket(ticket.getId());
+        if (nextTicket != null) {
+            response.nextTicketId(nextTicket.getId()).nextTicketKey(nextTicket.getKey());
+        }
+        return response.build();
     }
 }

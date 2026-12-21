@@ -137,4 +137,41 @@ class TicketSeriesReaderUnitTest {
             assertThat(result).isNull();
         }
     }
+
+    @Nested
+    @DisplayName("Finding the next expiration ticket")
+    class FindNextExpirationTicket {
+
+        @Test
+        @DisplayName("An expiration ticket opened after this one is returned")
+        void successorExists_returnsIt() {
+            // Arrange
+            // A renewed expiration whose completion opened a next ticket.
+            UUID ticketId = UUID.randomUUID();
+            Ticket nextTicket = aTicket();
+            when(ticketRepository.findFirstByExpiration_PreviousTicketId(ticketId))
+                    .thenReturn(Optional.of(nextTicket));
+
+            // Act: the detail of the ticket looks for its successor.
+            Ticket successor = reader.findNextExpirationTicket(ticketId);
+
+            // Assert: the next ticket is the one the repository found.
+            assertThat(successor).isSameAs(nextTicket);
+        }
+
+        @Test
+        @DisplayName("An open or one-off expiration with no successor gives null")
+        void noSuccessor_returnsNull() {
+            // Arrange
+            // An expiration that has not been completed, so nothing follows it.
+            UUID ticketId = UUID.randomUUID();
+            when(ticketRepository.findFirstByExpiration_PreviousTicketId(ticketId)).thenReturn(Optional.empty());
+
+            // Act: the detail of the ticket looks for its successor.
+            Ticket successor = reader.findNextExpirationTicket(ticketId);
+
+            // Assert: there is no successor to name.
+            assertThat(successor).isNull();
+        }
+    }
 }

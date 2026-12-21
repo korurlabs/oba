@@ -109,6 +109,24 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
     Optional<Ticket> findFirstByDrill_PreviousTicketId(UUID previousTicketId);
 
     /**
+     * Purpose:
+     * Finds the live expiration ticket that the renewal of the given expiration ticket opened, its next ticket in
+     * the series.
+     *
+     * Bigger picture:
+     * A ticket has at most one live successor, which the partial unique index
+     * tickets_expiration_previous_ticket_id_uk guarantees.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param previousTicketId the expiration ticket whose successor is asked for
+     * @return the next expiration ticket, or empty when there is none
+     */
+    Optional<Ticket> findFirstByExpiration_PreviousTicketId(UUID previousTicketId);
+
+    /**
      * Finds the keys of the live tickets of an organization that rehearse the given runbook and are not in the
      * given status, oldest first. Called with DONE by the runbook delete check. Only a DRILL ticket carries a
      * runbook (checks tickets_drill_ck and tickets_drill_runbook_ck), so the query needs no type condition.
