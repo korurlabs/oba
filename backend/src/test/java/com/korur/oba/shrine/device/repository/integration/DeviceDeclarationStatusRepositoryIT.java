@@ -92,7 +92,14 @@ class DeviceDeclarationStatusRepositoryIT extends ObaIntegrationTest {
                 .build());
     }
 
-    /** A saved Mac of the first organization. */
+    /**
+     * A saved Mac of the first organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
     private Device aDevice() {
         return deviceRepository.saveAndFlush(Device.builder()
                 .organizationId(organization.getId())
@@ -100,7 +107,14 @@ class DeviceDeclarationStatusRepositoryIT extends ObaIntegrationTest {
                 .build());
     }
 
-    /** A new status of the declaration on the Mac, filed under the given organization. */
+    /**
+     * A new status of the declaration on the Mac, filed under the given organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
     private DeviceDeclarationStatus aStatus(Device reportingDevice, Organization owningOrganization) {
         return DeviceDeclarationStatus.builder()
                 .organizationId(owningOrganization.getId())
