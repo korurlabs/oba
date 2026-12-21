@@ -34,5 +34,22 @@ public final class OrganizationServiceLogConstant {
     public static final String AUDIT_ACTION_ORG_DISABLED = "ORG_DISABLED";
     public static final String AUDIT_ACTION_ORG_ENABLED = "ORG_ENABLED";
     public static final String AUDIT_ACTION_ORG_DELETED = "ORG_DELETED";
+    public static final String AUDIT_ACTION_EMAIL_POLICY_UPDATED = "EMAIL_POLICY_UPDATED";
+
+    // Logged when the e-mail policy of an organization is read, and when the read completes.
+    public static final String EMAIL_POLICY_READING = "Reading the e-mail policy of organization {}";
+    public static final String EMAIL_POLICY_READ = "Read the e-mail policy of organization {}: {} domains, guest policy {}";
+
+    // Logged when a user starts and finishes a change of the e-mail policy of an organization.
+    public static final String EMAIL_POLICY_UPDATING = "User {} updating the e-mail policy of organization {}: {} domains, guest policy {}";
+    public static final String EMAIL_POLICY_UPDATED = "User {} updated the e-mail policy of organization {}: {} domains removed, {} added, guest policy {}";
+
+    // Logged when a policy change starts and finishes taking off the domains the new list leaves out.
+    public static final String EMAIL_POLICY_DOMAINS_REMOVING = "Removing the domains left out of the e-mail policy of organization {}: {} domains listed";
+    public static final String EMAIL_POLICY_DOMAINS_REMOVED = "Removed the domains left out of the e-mail policy of organization {}: {} removed";
+
+    // Logged when a policy change starts and finishes adding the listed domains not allowed yet.
+    public static final String EMAIL_POLICY_DOMAINS_ADDING = "Adding the missing domains to the e-mail policy of organization {}: {} domains listed";
+    public static final String EMAIL_POLICY_DOMAINS_ADDED = "Added the missing domains to the e-mail policy of organization {}: {} added";
 
 }
