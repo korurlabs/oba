@@ -7,6 +7,7 @@ package com.korur.oba.apps.kalkan.page.service;
 // 3. Java SDK
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -88,6 +89,18 @@ public interface KalkanPageQueryService {
      * @return the matching pages
      */
     List<KalkanPage> searchByTitle(UUID organizationId, String search, int amount);
+
+    /**
+     * Reads the first live title in {@link KalkanLocale} order of each given page, in one query.
+     *
+     * Performs no access check and no organization filter: the caller loads the pages through a read
+     * scoped to the organization and checks the caller's level on each page's root first. It takes
+     * loaded pages instead of ids, so a title cannot be read by a bare id.
+     *
+     * @param pages the pages; null or empty reads nothing
+     * @return the title by page id; a page without a live title is left out
+     */
+    Map<UUID, String> getFirstTitles(Collection<KalkanPage> pages);
 
     /**
      * Lists every live page under the roots the caller can see, flat, parents before children.
