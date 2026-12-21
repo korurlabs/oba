@@ -176,8 +176,12 @@ class DeviceCheckInServiceImplUnitTest {
     }
 
     private static DeviceCheckInMessage declarativeManagement(boolean userChannel) {
+        return declarativeManagement(userChannel, "tokens");
+    }
+
+    private static DeviceCheckInMessage declarativeManagement(boolean userChannel, String endpoint) {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, null, null, null, null,
-                null, null, null, null, null, false, userChannel, "tokens");
+                null, null, null, null, null, false, userChannel, endpoint);
     }
 
     private static DeviceCheckInMessage checkOut() {
@@ -567,6 +571,23 @@ class DeviceCheckInServiceImplUnitTest {
             assertEquals(PUSH_TOKEN, renewal.getPushToken());
             verify(deviceCommandRepository).moveRenewedCommands(eq(renewed.getId()), eq(renewal.getId()),
                     anyCollection(), eq(DeviceCommandStatus.EXPIRED), any());
+        }
+
+        @Test
+        @DisplayName("A request for one declaration is answered with that declaration of the signer's organization")
+        void declarationEndpoint_returnsDeclaration() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            String endpoint = "declaration/configuration/com.example.update";
+            when(deviceDeclarationQueryService.buildDeclarationAnswer(ORGANIZATION_ID, endpoint)).thenReturn(answer);
+
+            // Act
+            byte[] body = service.answerDeclarativeManagement(principal(active),
+                    declarativeManagement(false, endpoint));
+
+            // Assert
+            assertEquals(answer, body);
+            verify(deviceDeclarationQueryService, never()).buildDeclarativeManagementAnswer(any(), any());
         }
 
         @Test

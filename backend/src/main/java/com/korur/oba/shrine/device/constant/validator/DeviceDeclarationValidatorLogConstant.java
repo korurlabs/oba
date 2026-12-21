@@ -12,4 +12,6 @@ public final class DeviceDeclarationValidatorLogConstant {
 
     public static final String DECLARATION_CLASS_UNKNOWN =
             "Refused a declaration whose type starts with no known declaration class: type={}";
+    public static final String DECLARATION_NOT_FOUND =
+            "Refused a request for a declaration the organization does not serve: declarationClass={}, identifier={}";
 }

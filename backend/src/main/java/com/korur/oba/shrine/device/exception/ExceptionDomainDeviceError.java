@@ -22,7 +22,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-19
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 public enum ExceptionDomainDeviceError implements ExceptionDomainError {
 
@@ -35,6 +35,8 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     // The Mac has not escrowed a FileVault recovery key yet, so there is nothing to reveal.
     NOT_FILEVAULT_KEY_FOUND("DEV_NOT_003", "No FileVault recovery key is escrowed for the device.",
             ExceptionCategory.NOT),
+    // A Mac asked for a declaration its organization does not have, or under another class.
+    NOT_DECLARATION_FOUND("DEV_NOT_005", "Declaration not found.", ExceptionCategory.NOT),
 
     // ── Validation (DEV_VAL) ────────────────────────────────────────────────
     // A Mac lists declarations only under the four classes, so a type of another class is never stored.

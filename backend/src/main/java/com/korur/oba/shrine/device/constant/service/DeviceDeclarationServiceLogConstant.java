@@ -7,7 +7,7 @@ package com.korur.oba.shrine.device.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 public final class DeviceDeclarationServiceLogConstant {
 
@@ -25,4 +25,6 @@ public final class DeviceDeclarationServiceLogConstant {
             "Building the declarative management answer: endpoint={}";
     public static final String DECLARATIVE_MANAGEMENT_ANSWER_BUILT =
             "Built the declarative management answer: endpoint={}, declarations={}";
+    public static final String DECLARATION_ANSWER_BUILDING = "Building the declaration answer: endpoint={}";
+    public static final String DECLARATION_ANSWER_BUILT = "Built the declaration answer: endpoint={}, type={}";
 }

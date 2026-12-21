@@ -16,6 +16,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -28,10 +29,12 @@ import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceDeclarationServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceDeclarationSet;
 import com.korur.oba.shrine.device.dto.DeviceSyncTokens;
+import com.korur.oba.shrine.device.dto.response.DeviceDeclarationResponse;
 import com.korur.oba.shrine.device.entity.DeviceDeclaration;
 import com.korur.oba.shrine.device.mapper.DeviceDeclarationMapper;
 import com.korur.oba.shrine.device.repository.DeviceDeclarationRepository;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
+import com.korur.oba.shrine.device.validator.DeviceDeclarationValidator;
 
 /**
  * Purpose:
@@ -40,7 +43,7 @@ import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -51,6 +54,7 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
 
     private final DeviceDeclarationRepository deviceDeclarationRepository;
     private final DeviceDeclarationMapper deviceDeclarationMapper;
+    private final DeviceDeclarationValidator deviceDeclarationValidator;
     private final ObjectMapper objectMapper;
     private final LoggingService loggingService;
 
@@ -90,7 +94,31 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
         return body;
     }
 
-    // The plist reader admits only the two endpoints Ulak answers, so anything but tokens is declaration-items.
+    @Override
+    public byte[] buildDeclarationAnswer(UUID organizationId, String endpoint) {
+        // Record which declaration is asked for.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.DECLARATION_ANSWER_BUILDING, endpoint);
+        // The endpoint names the class and then the identifier, which may itself hold the separator.
+        String[] segments = endpoint.split(DeviceDeclarationConstant.ENDPOINT_SEPARATOR, 3);
+        // Read the organization's declaration with that identifier.
+        Optional<DeviceDeclaration> storedDeclaration =
+                deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId, segments[2]);
+        // Only a declaration of the class the Mac names is served; any other answers 404.
+        DeviceDeclaration declaration =
+                deviceDeclarationValidator.ensureDeclarationServed(storedDeclaration, segments[1], segments[2]);
+        // Put together the declaration in Apple's shape.
+        DeviceDeclarationResponse response = deviceDeclarationMapper.toDeclarationResponse(declaration);
+        // The Mac reads the answer as JSON.
+        byte[] body = writeJson(response);
+        // Record which declaration was served.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.DECLARATION_ANSWER_BUILT, endpoint, declaration.getType());
+        return body;
+    }
+
+    // The check-in service sends only tokens and declaration-items here, so anything but tokens is
+    // declaration-items.
     private Object buildResponse(String endpoint, DeviceDeclarationSet declarationSet) {
         if (DeviceDeclarationConstant.ENDPOINT_TOKENS.equals(endpoint)) {
             return deviceDeclarationMapper.toTokensResponse(declarationSet.syncTokens());
