@@ -34,5 +34,29 @@
     "title": "Aru bu kuruluşta size açık değil",
     "description": "Aru erişimini kuruluşun sahibi veya yöneticisi Ulak'tan verir.",
     "openAccount": "Hesabı aç"
+  },
+  "relations": {
+    "types": {
+      "LEAD": "Potansiyel müşteri",
+      "SUPPLIER": "Tedarikçi",
+      "CUSTOMER": "Müşteri"
+    },
+    "errors": {
+      "notFound": "Bu ilişki artık yok.",
+      "forbidden": "Bunu yapma yetkiniz yok.",
+      "loadHint": "Bağlantınızı kontrol edip tekrar deneyin.",
+      "noOtakAccess": "İlişkiler Otak'tan okunur ve Otak bu kuruluşta size açık değil."
+    }
+  },
+  "filterPopover": {
+    "trigger": "Filtrele",
+    "chooseCategory": "Başlamak için bir filtre alanı seçin",
+    "searchOptions": "Ara...",
+    "noOptions": "Seçenek yok",
+    "loading": "Yükleniyor",
+    "clear": "Tümünü temizle"
+  },
+  "searchInput": {
+    "clear": "Aramayı temizle"
   }
 }
