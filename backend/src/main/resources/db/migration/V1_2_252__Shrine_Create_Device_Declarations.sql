@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Create Device Declarations
--- V1_2_245__Shrine_Create_Device_Declarations.sql
+-- V1_2_252__Shrine_Create_Device_Declarations.sql
 --
 -- A device declaration is one declaration of Apple's declarative device management that every
 -- managed Mac of an organization receives. A Mac compares the server tokens it holds with the ones
