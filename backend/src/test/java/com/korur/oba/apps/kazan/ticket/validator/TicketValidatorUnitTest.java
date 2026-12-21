@@ -109,14 +109,15 @@ class TicketValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Keeping a drill or incident of its own kind on update")
+    @DisplayName("Keeping a drill, incident or expiration of its own kind on update")
     class EnsureTicketKindUnchanged {
 
         @ParameterizedTest
-        @CsvSource({"DRILL,FEATURE", "FEATURE,DRILL", "INCIDENT,BUG", "BUG,INCIDENT", "DRILL,INCIDENT"})
-        @DisplayName("A type change into or out of DRILL or INCIDENT is refused with KAZ_VAL_115")
-        void changeIntoOrOutOfDrillOrIncident_throwsValidationException(TicketType storedType,
-                                                                       TicketType requestedType) {
+        @CsvSource({"DRILL,FEATURE", "FEATURE,DRILL", "INCIDENT,BUG", "BUG,INCIDENT", "DRILL,INCIDENT",
+                "EXPIRATION,BUG", "FEATURE,EXPIRATION", "DRILL,EXPIRATION"})
+        @DisplayName("A type change into or out of DRILL, INCIDENT or EXPIRATION is refused with KAZ_VAL_115")
+        void changeIntoOrOutOfFixedKind_throwsValidationException(TicketType storedType,
+                                                                  TicketType requestedType) {
             // Act and Assert: the change is refused with its code.
             assertThatThrownBy(() -> ticketValidator.ensureTicketKindUnchanged(storedType, requestedType))
                     .isInstanceOfSatisfying(ValidationException.class, ex -> {
@@ -126,8 +127,8 @@ class TicketValidatorUnitTest {
         }
 
         @ParameterizedTest
-        @CsvSource({"FEATURE,BUG", "FEATURE,TASK", "DRILL,DRILL", "INCIDENT,INCIDENT"})
-        @DisplayName("The same type, or a change between two types that are neither a drill nor an incident, passes")
+        @CsvSource({"FEATURE,BUG", "FEATURE,TASK", "DRILL,DRILL", "INCIDENT,INCIDENT", "EXPIRATION,EXPIRATION"})
+        @DisplayName("The same type, or a change between two types of none of these kinds, passes")
         void sameTypeOrOtherKinds_passes(TicketType storedType, TicketType requestedType) {
             // Act and Assert
             assertThatCode(() -> ticketValidator.ensureTicketKindUnchanged(storedType, requestedType))
@@ -135,11 +136,36 @@ class TicketValidatorUnitTest {
         }
 
         @ParameterizedTest
-        @EnumSource(value = TicketType.class, names = {"DRILL", "INCIDENT", "FEATURE"})
+        @EnumSource(value = TicketType.class, names = {"DRILL", "INCIDENT", "EXPIRATION", "FEATURE"})
         @DisplayName("An update that sends no type keeps the stored one and passes")
         void noTypeSent_passes(TicketType storedType) {
             // Act and Assert
             assertThatCode(() -> ticketValidator.ensureTicketKindUnchanged(storedType, null))
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("Refusing an expiration ticket created without its expiration details")
+    class EnsureNoExpirationWithoutDetails {
+
+        @Test
+        @DisplayName("A create of an EXPIRATION ticket is refused with KAZ_VAL_116")
+        void expirationType_throwsValidationException() {
+            // Act and Assert: the create is refused with its code.
+            assertThatThrownBy(() -> ticketValidator.ensureNoExpirationWithoutDetails(TicketType.EXPIRATION))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
+                        assertThat(ex.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_EXPIRATION_REQUIRED.getCode());
+                    });
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = TicketType.class, names = {"EXPIRATION"}, mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("A create of any other type passes")
+        void otherType_passes(TicketType type) {
+            // Act and Assert
+            assertThatCode(() -> ticketValidator.ensureNoExpirationWithoutDetails(type))
                     .doesNotThrowAnyException();
         }
     }

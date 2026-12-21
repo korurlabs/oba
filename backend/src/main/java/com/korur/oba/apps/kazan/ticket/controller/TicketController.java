@@ -83,8 +83,9 @@ public class TicketController {
                     + "the caller is not a member of it, or ticket not found (KAZ_NOT_001, KAZ_NOT_002, "
                     + "KAZ_NOT_004)"),
             @ApiResponse(responseCode = "422", description = "The control is no control of this organization "
-                    + "(KAZ_VAL_090, errorValues.controlId), or the vulnerability is no live vulnerability of it "
-                    + "(KAZ_VAL_104, errorValues.vulnerabilityId)"),
+                    + "(KAZ_VAL_090, errorValues.controlId), the vulnerability is no live vulnerability of it "
+                    + "(KAZ_VAL_104, errorValues.vulnerabilityId), or an EXPIRATION ticket lacks its expiration "
+                    + "details (KAZ_VAL_116)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<TicketDetailResponse>> createTicket(
@@ -217,7 +218,7 @@ public class TicketController {
             @ApiResponse(responseCode = "422", description = "A required field is missing (GEN_VAL_001), a changed "
                     + "control is no control of this organization (KAZ_VAL_090, errorValues.controlId), a changed "
                     + "vulnerability is no live vulnerability of it (KAZ_VAL_104, errorValues.vulnerabilityId), or "
-                    + "the type changes into or out of DRILL or INCIDENT (KAZ_VAL_115)"),
+                    + "the type changes into or out of DRILL, INCIDENT or EXPIRATION (KAZ_VAL_115)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<TicketDetailResponse>> updateTicket(
