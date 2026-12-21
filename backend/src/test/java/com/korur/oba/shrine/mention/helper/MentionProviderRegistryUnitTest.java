@@ -69,11 +69,27 @@ class MentionProviderRegistryUnitTest {
             // Arrange: a provider for every type but the compliance policy.
             List<MentionProvider> providers = new ArrayList<>();
             providers.add(aProviderFor(MentionEntityType.USER));
+            providers.add(aProviderFor(MentionEntityType.TICKET));
 
             // Act and Assert
             assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining(MentionEntityType.COMPLIANCE_POLICY.name())
+                    .hasMessageNotContaining(MentionEntityType.USER.name())
+                    .hasMessageNotContaining(MentionEntityType.TICKET.name());
+        }
+
+        @Test
+        @DisplayName("The application refuses to start with only a user provider, and names the ticket type")
+        void onlyUserProvider_failsNamingTicket() {
+            // Arrange: the user provider alone, so the ticket type has no provider.
+            List<MentionProvider> providers = new ArrayList<>();
+            providers.add(aProviderFor(MentionEntityType.USER));
+
+            // Act and Assert
+            assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(MentionEntityType.TICKET.name())
                     .hasMessageNotContaining(MentionEntityType.USER.name());
         }
 
