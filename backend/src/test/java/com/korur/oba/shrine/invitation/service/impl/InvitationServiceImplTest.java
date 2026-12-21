@@ -58,6 +58,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.service.OrganizationMemberService;
 import com.korur.oba.shrine.organization.service.OrganizationQueryService;
+import com.korur.oba.shrine.organization.validator.OrganizationEmailPolicyValidator;
 
 @ExtendWith(MockitoExtension.class)
 class InvitationServiceImplTest {
@@ -91,6 +92,9 @@ class InvitationServiceImplTest {
 
     @Mock
     private LoggingService loggingService;
+
+    @Mock
+    private OrganizationEmailPolicyValidator organizationEmailPolicyValidator;
 
     // Real instance: which users an agent refusal applies to is behaviour under test. Its user lookup is
     // not a field, so it is never injected in place of the service's own.

@@ -79,6 +79,7 @@ import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.mapper.OrganizationMemberMapper;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
+import com.korur.oba.shrine.organization.validator.OrganizationEmailPolicyValidator;
 import com.korur.oba.shrine.organization.validator.OrganizationValidator;
 
 @ExtendWith(MockitoExtension.class)
@@ -95,6 +96,9 @@ class OrganizationMemberServiceImplUnitTest {
 
     @Mock
     private OrganizationValidator organizationValidator;
+
+    @Mock
+    private OrganizationEmailPolicyValidator organizationEmailPolicyValidator;
 
     @Mock
     private AppAccessService appAccessService;
