@@ -249,26 +249,18 @@ public class UserProfileServiceImpl implements UserProfileService {
     }
 
     /**
-     * Purpose:
-     * Extracts the JWT token from the current SecurityContext.
-     *
-     * Bigger picture:
-     * Shared utility to obtain the authenticated JWT without duplicating
-     * SecurityContext access logic across methods.
-     *
-     * @docType STANDARD
-     * @author Claude
-     * @since 2026-03-04
-     * @updated 2026-03-04
-     * @return the JWT token from the current authentication
-     * @throws UnauthorizedException if no JWT authentication is present
-     */
-    /**
      * Keeps the stored email in step with the identity provider, which copies a changed Entra
      * address into the token on every login. Invitations are accepted, and colleagues found, by
      * the stored address, so a stale one shuts a person out of an invitation sent to their current
      * address. An address that another account already holds is not taken over: the stored one
      * stays and the conflict is logged, so that the login itself still succeeds.
+     *
+     * @docType STANDARD
+     * @author Claude
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param user the user found by the keycloakId of the token
+     * @param email the email claim of the token
      */
     private void applyEmailFromToken(User user, String email) {
         if (email.equalsIgnoreCase(user.getEmail())) {
@@ -296,6 +288,21 @@ public class UserProfileServiceImpl implements UserProfileService {
                 user.getId());
     }
 
+    /**
+     * Purpose:
+     * Extracts the JWT token from the current SecurityContext.
+     *
+     * Bigger picture:
+     * Shared utility to obtain the authenticated JWT without duplicating
+     * SecurityContext access logic across methods.
+     *
+     * @docType STANDARD
+     * @author Claude
+     * @since 2026-03-04
+     * @updated 2026-03-04
+     * @return the JWT token from the current authentication
+     * @throws UnauthorizedException if no JWT authentication is present
+     */
     private Jwt extractJwt() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !(authentication instanceof JwtAuthenticationToken jwtToken)) {
