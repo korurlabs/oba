@@ -273,6 +273,7 @@ public class AppleAcmeController {
     @Operation(summary = "Download an ACME certificate", description = "POST-as-GET of an issued certificate chain")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The PEM chain, leaf first"),
+            @ApiResponse(responseCode = "400", description = "The payload is not empty"),
             @ApiResponse(responseCode = "401", description = "Unknown connection"),
             @ApiResponse(responseCode = "403", description = "Signature does not verify (unauthorized)"),
             @ApiResponse(responseCode = "404", description = "No such order of this account, or no certificate yet")

@@ -57,10 +57,12 @@ public class AppleAcmeOrderQueryServiceImpl implements AppleAcmeOrderQueryServic
 
     @Override
     public String getCertificateChain(UlakAcmePrincipal principal, UUID orderId) {
-        // Only an order of the kid account is found.
+        // Only an empty payload reads an order of the kid account.
         AppleAcmeOrder order = loadOrder(AppleAcmeConstant.RESOURCE_CERTIFICATE, principal, orderId);
-        // Its certificate exists only once it was issued.
-        return appleAcmeOrderValidator.ensureCertificateIssued(order);
+        // Its certificate exists only once it was issued, so a chain is only answered for a valid order.
+        String chain = appleAcmeOrderValidator.ensureCertificateIssued(order);
+        logRead(AppleAcmeConstant.RESOURCE_CERTIFICATE, principal, orderId, AppleAcmeConstant.STATUS_VALID);
+        return chain;
     }
 
     private AppleAcmeOrder loadOrder(String resource, UlakAcmePrincipal principal, UUID orderId) {

@@ -161,5 +161,20 @@ class AppleAcmeOrderQueryServiceImplUnitTest {
                     .isInstanceOf(NotFoundException.class);
             verify(appleAcmeOrderValidator, never()).ensureCertificateIssued(any());
         }
+
+        @Test
+        @DisplayName("A non-empty payload is refused before the certificate is looked up")
+        void payload_isRefused() {
+            // Arrange
+            doThrow(new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_POST_AS_GET_PAYLOAD))
+                    .when(appleAcmeOrderValidator)
+                    .ensurePostAsGet("cert", accountId, principalWithPayload.payload());
+
+            // Act & Assert
+            assertThatThrownBy(() -> service.getCertificateChain(principalWithPayload, orderId))
+                    .isInstanceOf(BadRequestException.class);
+            verify(appleAcmeOrderValidator, never()).ensureOrderOfAccount(any(), any());
+            verify(appleAcmeOrderValidator, never()).ensureCertificateIssued(any());
+        }
     }
 }

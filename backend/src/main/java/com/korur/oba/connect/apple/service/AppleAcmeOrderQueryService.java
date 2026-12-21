@@ -10,7 +10,7 @@ import com.korur.oba.connect.apple.dto.response.AppleAcmeOrderResponse;
 
 /**
  * Purpose:
- * Reads an order of the kid account and its authorization.
+ * Reads an order of the kid account, its authorization and its certificate chain.
  *
  * Bigger picture:
  * Each lookup takes the id and the kid account together, so another account's order answers 404

@@ -291,8 +291,8 @@ class AppleAcmeControllerUnitTest {
     }
 
     @Nested
-    @DisplayName("finalize and cert")
-    class Issuance {
+    @DisplayName("Finalizing an order")
+    class FinalizeOrder {
 
         private final UUID orderId = UUID.randomUUID();
 
@@ -341,6 +341,14 @@ class AppleAcmeControllerUnitTest {
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.type").value("urn:ietf:params:acme:error:orderNotReady"));
         }
+
+    }
+
+    @Nested
+    @DisplayName("Reading a certificate")
+    class GetCertificate {
+
+        private final UUID orderId = UUID.randomUUID();
 
         @Test
         @DisplayName("The certificate answers the PEM chain as application/pem-certificate-chain")
