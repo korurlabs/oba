@@ -25,12 +25,14 @@ import com.korur.oba.apps.kalkan.core.exception.enums.ExceptionDomainKalkanError
 import com.korur.oba.apps.kalkan.mock_data.KalkanMocks;
 import com.korur.oba.apps.kalkan.page.constant.service.KalkanPageServiceLogConstant;
 import com.korur.oba.apps.kalkan.page.entity.KalkanPage;
+import com.korur.oba.apps.kalkan.page.enums.KalkanLocale;
 import com.korur.oba.apps.kalkan.page.mapper.KalkanPageMapper;
 import com.korur.oba.apps.kalkan.page.mapper.KalkanPageMapperHelper;
 import com.korur.oba.apps.kalkan.page.repository.KalkanPageRepository;
 import com.korur.oba.apps.kalkan.page.repository.KalkanPageRevisionRepository;
 import com.korur.oba.apps.kalkan.page.repository.KalkanPageTranslationRepository;
 import com.korur.oba.apps.kalkan.page.service.impl.KalkanPageQueryServiceImpl;
+import com.korur.oba.apps.kalkan.page.dto.projection.KalkanPageTitleProjection;
 import com.korur.oba.apps.kalkan.page.dto.projection.KalkanPageTrashProjection;
 import com.korur.oba.apps.kalkan.page.dto.response.KalkanPageRecentResponse;
 import com.korur.oba.apps.kalkan.page.dto.response.KalkanPageTrashResponse;
@@ -524,6 +526,84 @@ class KalkanPageQueryServiceImplUnitTest {
                     eq(KalkanPageServiceLogConstant.TITLE_SEARCHED), eq(organizationId), eq(1));
             verify(loggingService, never()).debug(any(LogPrefix.class), any(LogLayer.class), anyString(),
                     any(Object[].class));
+        }
+    }
+
+    @Nested
+    @DisplayName("get the first title of loaded pages")
+    class GetFirstTitles {
+
+        private final UUID organizationId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("Null pages read nothing")
+        void nullPages_returnsEmptyWithoutReadingTitles() {
+            // Act: the titles are asked for without a list of pages.
+            Map<UUID, String> firstTitles = service.getFirstTitles(null);
+
+            // Assert: there are no titles, and the stored titles were never read.
+            assertTrue(firstTitles.isEmpty());
+            verifyNoInteractions(kalkanPageTranslationRepository);
+        }
+
+        @Test
+        @DisplayName("Empty pages read nothing")
+        void emptyPages_returnsEmptyWithoutReadingTitles() {
+            // Act: the titles of no pages are asked for.
+            Map<UUID, String> firstTitles = service.getFirstTitles(List.of());
+
+            // Assert: there are no titles, and the stored titles were never read.
+            assertTrue(firstTitles.isEmpty());
+            verifyNoInteractions(kalkanPageTranslationRepository);
+        }
+
+        @Test
+        @DisplayName("The titles of several pages are read in one query and taken without a requested language")
+        void severalPages_readTheirFirstTitlesInOneQuery() {
+            // Arrange
+            // A root page has a subpage.
+            KalkanPage root = KalkanMocks.root(organizationId, "isms");
+            KalkanPage child = KalkanMocks.child(root, "controls");
+            // The root page has a Turkish and an English title, the subpage only an English one.
+            List<KalkanPageTitleProjection> titleRows = List.of(mock(KalkanPageTitleProjection.class));
+            Map<KalkanLocale, String> rootTitles = Map.of(KalkanLocale.TR, "BGYS", KalkanLocale.EN, "ISMS");
+            Map<KalkanLocale, String> childTitles = Map.of(KalkanLocale.EN, "Controls");
+            when(kalkanPageTranslationRepository.findTitles(List.of(root.getId(), child.getId())))
+                    .thenReturn(titleRows);
+            when(kalkanPageMapperHelper.titlesByPage(titleRows))
+                    .thenReturn(Map.of(root.getId(), rootTitles, child.getId(), childTitles));
+            // Without a requested language, the root page gets its Turkish title and the subpage its English one.
+            when(kalkanPageMapperHelper.titleIn(rootTitles, null)).thenReturn("BGYS");
+            when(kalkanPageMapperHelper.titleIn(childTitles, null)).thenReturn("Controls");
+
+            // Act: the first titles of both pages are asked for.
+            Map<UUID, String> firstTitles = service.getFirstTitles(List.of(root, child));
+
+            // Assert: each page has its own first title, and the stored titles were read once for both pages.
+            assertEquals(Map.of(root.getId(), "BGYS", child.getId(), "Controls"), firstTitles);
+            verify(kalkanPageTranslationRepository).findTitles(any());
+        }
+
+        @Test
+        @DisplayName("A page without a live title is left out")
+        void pageWithoutTitle_isAbsent() {
+            // Arrange
+            // The organization has two root pages.
+            KalkanPage titledPage = KalkanMocks.root(organizationId, "isms");
+            KalkanPage untitledPage = KalkanMocks.root(organizationId, "policies");
+            // Only the first page has a live title, in English.
+            Map<KalkanLocale, String> titles = Map.of(KalkanLocale.EN, "ISMS");
+            when(kalkanPageTranslationRepository.findTitles(List.of(titledPage.getId(), untitledPage.getId())))
+                    .thenReturn(List.of());
+            when(kalkanPageMapperHelper.titlesByPage(List.of())).thenReturn(Map.of(titledPage.getId(), titles));
+            // Without a requested language, that page gets its English title.
+            when(kalkanPageMapperHelper.titleIn(titles, null)).thenReturn("ISMS");
+
+            // Act: the first titles of both pages are asked for.
+            Map<UUID, String> firstTitles = service.getFirstTitles(List.of(titledPage, untitledPage));
+
+            // Assert: only the page with a title is in the answer.
+            assertEquals(Map.of(titledPage.getId(), "ISMS"), firstTitles);
         }
     }
 }

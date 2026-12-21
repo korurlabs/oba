@@ -39,6 +39,12 @@ public final class KalkanPageServiceLogConstant {
     public static final String TITLE_PAGES_SELECTING = "Selecting pages of organization {} by title: at most {} asked";
     public static final String TITLE_PAGES_SELECTED = "Selected {} pages of organization {} by title";
     public static final String TITLE_SEARCHED = "Searched page titles of organization {}: {} pages found";
+    public static final String FIRST_TITLES_FINDING = "Finding the first titles of pages";
+    public static final String TITLES_SELECTING = "Selecting the titles of {} pages";
+    public static final String TITLES_SELECTED = "Selected the titles of {} pages";
+    public static final String FIRST_TITLES_BUILDING = "Building the first titles of {} pages";
+    public static final String FIRST_TITLES_BUILT = "Built the first titles of {} pages";
+    public static final String FIRST_TITLES_FOUND = "Found the first titles of {} pages";
 
     // --- Writes ---
     public static final String PAGE_CREATED = "Created page {} under parent {} in organization {} by user {}";
