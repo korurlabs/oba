@@ -24,6 +24,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
+import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
@@ -198,8 +199,12 @@ public class DeviceMapper {
         Set<UUID> requesterUserIds = selectRequesterUserIds(commands);
         Map<UUID, DeviceOwnerEmbeddedResponse> requestersById = buildPeopleById(requesterUserIds);
 
+        // The domain and code of each error the Mac reported, per command; its own descriptions stay stored
+        Map<UUID, List<DeviceCommandErrorEmbeddedResponse>> reportedErrorsPerCommand =
+                buildReportedErrorsPerCommand(commands);
+
         // One row per command with its requester and error codes, without payload, result, PIN or ErrorChain
-        List<DeviceCommandResponse> rows = buildCommandRows(commands, requestersById);
+        List<DeviceCommandResponse> rows = buildCommandRows(commands, requestersById, reportedErrorsPerCommand);
 
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.COMMANDS_MAPPED, rows.size(),
                 requestersById.size());
@@ -292,24 +297,26 @@ public class DeviceMapper {
         }
         DeviceInventory inventory = securityInventory.get();
         Map<String, Object> data = inventory.getData();
+        // The inventory also keeps numbers and short text for a field, so a value that is no boolean reads
+        // as unknown rather than as off.
+        Boolean fileVaultEnabled = null;
+        if (data.get(DeviceInventoryConstant.FIELD_FILEVAULT_ENABLED) instanceof Boolean flag) {
+            fileVaultEnabled = flag;
+        }
+        Boolean firewallEnabled = null;
+        if (data.get(DeviceInventoryConstant.FIELD_FIREWALL_ENABLED) instanceof Boolean flag) {
+            firewallEnabled = flag;
+        }
+        Boolean systemIntegrityProtectionEnabled = null;
+        if (data.get(DeviceInventoryConstant.FIELD_SYSTEM_INTEGRITY_PROTECTION_ENABLED) instanceof Boolean flag) {
+            systemIntegrityProtectionEnabled = flag;
+        }
         return DeviceSecurityEmbeddedResponse.builder()
-                .fileVaultEnabled(readFlag(data, DeviceConstant.SECURITY_FIELD_FILEVAULT))
-                .firewallEnabled(readFlag(data, DeviceConstant.SECURITY_FIELD_FIREWALL))
-                .systemIntegrityProtectionEnabled(readFlag(data, DeviceConstant.SECURITY_FIELD_SIP))
+                .fileVaultEnabled(fileVaultEnabled)
+                .firewallEnabled(firewallEnabled)
+                .systemIntegrityProtectionEnabled(systemIntegrityProtectionEnabled)
                 .collectedAt(inventory.getCollectedAt())
                 .build();
-    }
-
-    /**
-     * Reads a stored flag. The inventory also keeps numbers and short text for a field, so a value that is
-     * no boolean reads as unknown rather than as off.
-     */
-    private Boolean readFlag(Map<String, Object> data, String field) {
-        Object value = data.get(field);
-        if (value instanceof Boolean flag) {
-            return flag;
-        }
-        return null;
     }
 
     /**
@@ -325,21 +332,27 @@ public class DeviceMapper {
     }
 
     /**
-     * Builds the domain and code of each error the Mac reported for a command; empty when it reported none.
-     * The descriptions in the ErrorChain are the Mac's own text and stay stored.
+     * Builds, per command id, the domain and code of each error the Mac reported; an empty list for a command
+     * without errors. The descriptions in the ErrorChain are the Mac's own text and stay stored.
      */
-    private List<DeviceCommandErrorEmbeddedResponse> buildErrorCodes(DeviceCommand command) {
-        List<DeviceCommandErrorEmbeddedResponse> errorCodes = new ArrayList<>();
-        if (command.getErrorChain() == null) {
-            return errorCodes;
+    private Map<UUID, List<DeviceCommandErrorEmbeddedResponse>> buildReportedErrorsPerCommand(
+            List<DeviceCommand> commands) {
+        Map<UUID, List<DeviceCommandErrorEmbeddedResponse>> reportedErrorsPerCommand = new HashMap<>();
+        // Every command gets a list, so each history row carries one even when the Mac reported no error.
+        for (DeviceCommand command : commands) {
+            List<DeviceCommandErrorEmbeddedResponse> errorCodes = new ArrayList<>();
+            // Only a command the Mac answered with an error has an ErrorChain to read.
+            if (command.getErrorChain() != null) {
+                for (DeviceErrorChainEntry entry : appleMdmPlistHelper.readErrorChain(command.getErrorChain())) {
+                    errorCodes.add(DeviceCommandErrorEmbeddedResponse.builder()
+                            .errorDomain(entry.domain())
+                            .errorCode(entry.code())
+                            .build());
+                }
+            }
+            reportedErrorsPerCommand.put(command.getId(), errorCodes);
         }
-        for (DeviceErrorChainEntry entry : appleMdmPlistHelper.readErrorChain(command.getErrorChain())) {
-            errorCodes.add(DeviceCommandErrorEmbeddedResponse.builder()
-                    .errorDomain(entry.domain())
-                    .errorCode(entry.code())
-                    .build());
-        }
-        return errorCodes;
+        return reportedErrorsPerCommand;
     }
 
     /**
@@ -347,7 +360,9 @@ public class DeviceMapper {
      * Mac reported; the rest of the ErrorChain stays stored.
      */
     private List<DeviceCommandResponse> buildCommandRows(List<DeviceCommand> commands,
-                                                         Map<UUID, DeviceOwnerEmbeddedResponse> requestersById) {
+                                                         Map<UUID, DeviceOwnerEmbeddedResponse> requestersById,
+                                                         Map<UUID, List<DeviceCommandErrorEmbeddedResponse>>
+                                                                 reportedErrorsPerCommand) {
         List<DeviceCommandResponse> rows = new ArrayList<>();
         for (DeviceCommand command : commands) {
             rows.add(DeviceCommandResponse.builder()
@@ -359,7 +374,7 @@ public class DeviceMapper {
                     .sentAt(command.getSentAt())
                     .completedAt(command.getCompletedAt())
                     .errorReported(command.getErrorChain() != null)
-                    .errorCodes(buildErrorCodes(command))
+                    .errorCodes(reportedErrorsPerCommand.get(command.getId()))
                     .build());
         }
         return rows;

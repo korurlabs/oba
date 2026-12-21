@@ -450,21 +450,20 @@ public class AppleMdmPlistHelper {
      * @return the domain and code of each readable entry, in the Mac's order; empty when none is readable
      */
     public List<DeviceErrorChainEntry> readErrorChain(String errorChain) {
-        List<DeviceErrorChainEntry> entries = new ArrayList<>();
-        // Parse with the same locked-down parser and bounds as a Mac's body.
+        // Record what was asked, by length only: the descriptions are the Mac's own text.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ERROR_CHAIN_READING,
+                errorChain.length());
+        // Parse with the same locked-down parser as a Mac's body.
         Document document = parseDocument(errorChain.getBytes(StandardCharsets.UTF_8));
-        NSArray chain = convertToArray(document);
-        if (chain == null) {
-            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ERROR_CHAIN_UNREADABLE);
-            return entries;
-        }
+        // A document type may only reference Apple's DTD; one that declares anything could declare entities.
+        boolean documentTypeBare = isDocumentTypeBare(document);
+        // Keep a crafted value from building a deep tree.
+        boolean nestingBounded = isNestingBounded(document);
+        // A stored ErrorChain is an array at the top; a value that fails a check above is not read.
+        NSArray chain = convertToArray(document, documentTypeBare, nestingBounded);
         // Keep the domain and the code of each entry that carries both.
-        for (NSObject item : chain.getArray()) {
-            Optional<DeviceErrorChainEntry> entry = readErrorChainEntry(item);
-            if (entry.isPresent()) {
-                entries.add(entry.get());
-            }
-        }
+        List<DeviceErrorChainEntry> entries = selectErrorChainEntries(chain);
+        // Record the outcome by entry count only.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ERROR_CHAIN_READ,
                 entries.size());
         return entries;
@@ -472,38 +471,51 @@ public class AppleMdmPlistHelper {
 
     /**
      * Purpose:
-     * Reads the domain and code of one ErrorChain entry.
+     * Selects the domain and code of each ErrorChain entry that carries both.
      *
-     * @param item the entry
-     * @return the domain and code, or empty when the entry is no dictionary or lacks a short domain or an
-     *         integer code
+     * Bigger picture:
+     * An entry that is no dictionary, or lacks a short domain or an integer code, is skipped. A chain that
+     * could not be read gives no entries and is logged, so the history still shows that the Mac reported
+     * an error, only without codes.
+     *
+     * @param chain the ErrorChain array, or null when it could not be read
+     * @return the domain and code of each readable entry, in the Mac's order
      */
-    private static Optional<DeviceErrorChainEntry> readErrorChainEntry(NSObject item) {
-        if (!(item instanceof NSDictionary entry)) {
-            return Optional.empty();
+    private List<DeviceErrorChainEntry> selectErrorChainEntries(NSArray chain) {
+        List<DeviceErrorChainEntry> entries = new ArrayList<>();
+        // An unreadable chain gives no codes; the warning tells an operator a stored value is damaged.
+        if (chain == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ERROR_CHAIN_UNREADABLE);
+            return entries;
         }
-        NSObject domain = entry.objectForKey(KEY_ERROR_DOMAIN);
-        NSObject code = entry.objectForKey(KEY_ERROR_CODE);
-        boolean domainReadable = domain instanceof NSString text && !text.getContent().isBlank()
-                && text.getContent().length() <= MAX_NAME_LENGTH;
-        boolean codeReadable = code instanceof NSNumber number && number.type() == NSNumber.INTEGER;
-        if (!domainReadable || !codeReadable) {
-            return Optional.empty();
+        // Keep each entry whose domain is short text and whose code is an integer.
+        for (NSObject item : chain.getArray()) {
+            if (item instanceof NSDictionary entry
+                    && entry.objectForKey(KEY_ERROR_DOMAIN) instanceof NSString domain
+                    && !domain.getContent().isBlank()
+                    && domain.getContent().length() <= MAX_NAME_LENGTH
+                    && entry.objectForKey(KEY_ERROR_CODE) instanceof NSNumber code
+                    && code.type() == NSNumber.INTEGER) {
+                entries.add(new DeviceErrorChainEntry(domain.getContent(), code.longValue()));
+            }
         }
-        return Optional.of(new DeviceErrorChainEntry(((NSString) domain).getContent(), ((NSNumber) code).longValue()));
+        return entries;
     }
 
     /**
      * Purpose:
-     * Turns a stored document into the property list array at its top, after the same document type and
-     * nesting checks as a Mac's body.
+     * Turns a stored document into the property list array at its top, once it passed the document type
+     * and nesting checks.
      *
-     * @param document the parsed document, or null when it was not well-formed
-     * @return the array, or null when the document is missing, declares anything, nests too deep or is
-     *         not a property list array
+     * @param document         the parsed document, or null when it was not well-formed
+     * @param documentTypeBare whether the document type declares nothing of its own
+     * @param nestingBounded   whether no element lies deeper than the cap
+     * @return the array, or null when the document is missing, failed a check or is not a property list
+     *         array
      */
-    private NSArray convertToArray(Document document) {
-        if (document == null || !isDocumentTypeBare(document) || !isNestingBounded(document)) {
+    private NSArray convertToArray(Document document, boolean documentTypeBare, boolean nestingBounded) {
+        // A missing document or one that failed a check is never handed to the plist library.
+        if (document == null || !documentTypeBare || !nestingBounded) {
             return null;
         }
         try {
@@ -723,10 +735,14 @@ public class AppleMdmPlistHelper {
      * Purpose:
      * Tells whether the document has no document type, or one without declarations of its own.
      *
-     * @param document the parsed document
-     * @return false when the document type carries an internal subset
+     * @param document the parsed document, or null when it was not well-formed
+     * @return false when the document is missing or its document type carries an internal subset
      */
     private static boolean isDocumentTypeBare(Document document) {
+        // A document that was not well-formed has nothing to confirm as bare.
+        if (document == null) {
+            return false;
+        }
         DocumentType documentType = document.getDoctype();
         if (documentType == null) {
             return true;
@@ -739,10 +755,15 @@ public class AppleMdmPlistHelper {
      * Purpose:
      * Tells whether no element of the document lies deeper than the cap.
      *
-     * @param document the parsed document
-     * @return false when an element is nested deeper than {@link #MAX_NESTING_DEPTH}
+     * @param document the parsed document, or null when it was not well-formed
+     * @return false when the document is missing or an element is nested deeper than
+     *         {@link #MAX_NESTING_DEPTH}
      */
     private static boolean isNestingBounded(Document document) {
+        // A document that was not well-formed has no tree to bound.
+        if (document == null) {
+            return false;
+        }
         Deque<Node> pendingNodes = new ArrayDeque<>();
         Deque<Integer> pendingDepths = new ArrayDeque<>();
         pendingNodes.push(document.getDocumentElement());

@@ -26,6 +26,7 @@ import java.util.UUID;
 import com.korur.oba.connect.apple.helper.AppleMdmPlistHelper;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
+import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
@@ -431,9 +432,9 @@ class DeviceMapperUnitTest {
                     .thenReturn(Optional.of(enrollment));
             Instant collected = Instant.parse("2026-12-20T09:01:05Z");
             DeviceInventory security = DeviceInventory.builder().kind(DeviceInventoryKind.SECURITY_INFO)
-                    .data(Map.of(DeviceConstant.SECURITY_FIELD_FILEVAULT, true,
-                            DeviceConstant.SECURITY_FIELD_FIREWALL, false,
-                            DeviceConstant.SECURITY_FIELD_SIP, true))
+                    .data(Map.of(DeviceInventoryConstant.FIELD_FILEVAULT_ENABLED, true,
+                            DeviceInventoryConstant.FIELD_FIREWALL_ENABLED, false,
+                            DeviceInventoryConstant.FIELD_SYSTEM_INTEGRITY_PROTECTION_ENABLED, true))
                     .collectedAt(collected).build();
             when(deviceInventoryQueryService.findInventory(device.getOrganizationId(), device.getId(),
                     DeviceInventoryKind.SECURITY_INFO)).thenReturn(Optional.of(security));
@@ -536,7 +537,7 @@ class DeviceMapperUnitTest {
             Device device = Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID())
                     .serialNumber("C02TEST0003").osVersion("14.0.0").build();
             DeviceInventory security = DeviceInventory.builder().kind(DeviceInventoryKind.SECURITY_INFO)
-                    .data(Map.of(DeviceConstant.SECURITY_FIELD_FILEVAULT, "On"))
+                    .data(Map.of(DeviceInventoryConstant.FIELD_FILEVAULT_ENABLED, "On"))
                     .collectedAt(Instant.parse("2026-12-20T09:01:05Z")).build();
             when(deviceEnrollmentQueryService.findActiveEnrollment(device.getOrganizationId(), device.getId()))
                     .thenReturn(Optional.empty());
