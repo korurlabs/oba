@@ -60,7 +60,8 @@ class MentionProviderRegistryUnitTest {
             assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining(MentionEntityType.USER.name())
-                    .hasMessageContaining(MentionEntityType.COMPLIANCE_POLICY.name());
+                    .hasMessageContaining(MentionEntityType.COMPLIANCE_POLICY.name())
+                    .hasMessageContaining(MentionEntityType.RELATION.name());
         }
 
         @Test
@@ -70,13 +71,15 @@ class MentionProviderRegistryUnitTest {
             List<MentionProvider> providers = new ArrayList<>();
             providers.add(aProviderFor(MentionEntityType.USER));
             providers.add(aProviderFor(MentionEntityType.TICKET));
+            providers.add(aProviderFor(MentionEntityType.RELATION));
 
             // Act and Assert
             assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining(MentionEntityType.COMPLIANCE_POLICY.name())
                     .hasMessageNotContaining(MentionEntityType.USER.name())
-                    .hasMessageNotContaining(MentionEntityType.TICKET.name());
+                    .hasMessageNotContaining(MentionEntityType.TICKET.name())
+                    .hasMessageNotContaining(MentionEntityType.RELATION.name());
         }
 
         @Test
@@ -91,6 +94,24 @@ class MentionProviderRegistryUnitTest {
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining(MentionEntityType.TICKET.name())
                     .hasMessageNotContaining(MentionEntityType.USER.name());
+        }
+
+        @Test
+        @DisplayName("The application refuses to start while the relation type has no provider, and names it")
+        void relationWithoutProvider_failsNamingRelation() {
+            // Arrange: a provider for every type but the relation.
+            List<MentionProvider> providers = new ArrayList<>();
+            providers.add(aProviderFor(MentionEntityType.USER));
+            providers.add(aProviderFor(MentionEntityType.TICKET));
+            providers.add(aProviderFor(MentionEntityType.COMPLIANCE_POLICY));
+
+            // Act and Assert
+            assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(MentionEntityType.RELATION.name())
+                    .hasMessageNotContaining(MentionEntityType.USER.name())
+                    .hasMessageNotContaining(MentionEntityType.TICKET.name())
+                    .hasMessageNotContaining(MentionEntityType.COMPLIANCE_POLICY.name());
         }
 
         @Test

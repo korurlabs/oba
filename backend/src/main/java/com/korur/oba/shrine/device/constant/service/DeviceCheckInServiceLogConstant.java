@@ -26,7 +26,7 @@ public final class DeviceCheckInServiceLogConstant {
             "Recorded a command status: commandUuid={}, requestType={}, commandStatus={}";
     public static final String COMMAND_SENT = "Sent a command to a device: commandUuid={}, requestType={}";
     public static final String COMMAND_PAYLOAD_UNDECRYPTABLE =
-            "Could not decrypt the stored payload of a device command: commandUuid={}";
+            "Could not decrypt the stored payload or PIN of a device command: commandUuid={}";
     public static final String COMMAND_PAYLOAD_UNREADABLE = "Ended a device command whose stored payload is "
             + "unreadable: commandUuid={}, requestType={}, enrollmentId={}";
     public static final String STEP_STARTING = "Starting a device check-in step: step={}, enrollmentId={}";

@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Deque;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,7 @@ import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
@@ -117,12 +119,19 @@ public class AppleMdmPlistHelper {
     private static final String KEY_COMMAND_UUID = "CommandUUID";
     private static final String KEY_ERROR_CHAIN = "ErrorChain";
     private static final String KEY_COMMAND = "Command";
+    private static final String KEY_PIN = "PIN";
     // The dictionaries an inventory answer carries, and the recovery key that travels apart from the state.
     private static final String KEY_QUERY_RESPONSES = "QueryResponses";
     private static final String KEY_SECURITY_INFO = "SecurityInfo";
     private static final String KEY_RECOVERY_KEY_CMS = "FDE_PersonalRecoveryKeyCMS";
     private static final String KEY_ERROR_DOMAIN = "ErrorDomain";
     private static final String KEY_ERROR_CODE = "ErrorCode";
+    // The list an InstalledApplicationList answer carries, and the fields of each app the inventory keeps.
+    private static final String KEY_INSTALLED_APPLICATION_LIST = "InstalledApplicationList";
+    private static final String KEY_APP_IDENTIFIER = "Identifier";
+    private static final String KEY_APP_NAME = "Name";
+    private static final String KEY_APP_SHORT_VERSION = "ShortVersion";
+    private static final String KEY_APP_VERSION = "Version";
     // A real ErrorChain is a few entries of under 1 KiB each; 64 KiB keeps a crafted one out of the
     // unencrypted column.
     private static final int MAX_ERROR_CHAIN_LENGTH = 64 * 1024;
@@ -263,13 +272,14 @@ public class AppleMdmPlistHelper {
      *
      * Bigger picture:
      * The Command dictionary was stored at queueing, before its CommandUUID existed, so the two are put
-     * together here. It is read with the same locked-down parser as a Mac's body. A stored payload that is
-     * not a dictionary gives no body, so the caller can end that command; it is never quoted in the log.
+     * together here, with the PIN of a lock or erase, which is stored apart from the payload. It is read
+     * with the same locked-down parser as a Mac's body. A stored payload that is not a dictionary gives
+     * no body, so the caller can end that command; it is never quoted in the log.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-21
      * @param delivery the command to hand out
      * @return the response body, or empty when the stored Command dictionary cannot be read
      */
@@ -283,6 +293,8 @@ public class AppleMdmPlistHelper {
         if (command == null) {
             return Optional.empty();
         }
+        // A lock or erase PIN is stored apart from the payload and joins the command only here.
+        addCommandPin(command, delivery.pin());
         // The Mac answers with the CommandUUID, so it travels beside the Command dictionary.
         NSDictionary root = new NSDictionary();
         root.put(KEY_COMMAND_UUID, delivery.commandUuid().toString());
@@ -358,6 +370,77 @@ public class AppleMdmPlistHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READ,
                 KEY_SECURITY_INFO, fields.size());
         return new DeviceSecurityReport(fields, recoveryKeyCms);
+    }
+
+    /**
+     * Purpose:
+     * Reads the InstalledApplicationList of an acknowledged InstalledApplicationList answer as the apps
+     * the inventory stores.
+     *
+     * Bigger picture:
+     * Each app keeps its Identifier, its Name and its ShortVersion, or its Version when it has no
+     * ShortVersion. An entry that is not a dictionary or has no Name is left out rather than refusing the
+     * answer, and a value of another type is passed on as null. The answer was already read whole when the
+     * Mac sent it, so it is not refused here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param resultPlist the acknowledged connect message as XML
+     * @return the listed apps in the Mac's order; empty when the answer has no list
+     */
+    public List<DeviceInstalledAppReport> readInstalledApplications(String resultPlist) {
+        // Record what was asked, by size only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READING,
+                KEY_INSTALLED_APPLICATION_LIST, resultPlist.length());
+        NSDictionary message = readMessage(resultPlist.getBytes(StandardCharsets.UTF_8));
+        // Keep each listed app that has a Name, in the Mac's order.
+        List<DeviceInstalledAppReport> apps = selectInstalledApps(message);
+        // Record the outcome by app count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READ,
+                KEY_INSTALLED_APPLICATION_LIST, apps.size());
+        return apps;
+    }
+
+    /**
+     * Purpose:
+     * The apps of the answer's list that are dictionaries with a Name. Each keeps its Identifier, its Name
+     * and its ShortVersion, or its Version when the ShortVersion is missing or blank; a value of another
+     * type reads as null.
+     *
+     * @param message the acknowledged connect message
+     * @return the listed apps in the Mac's order; empty when the answer has no list
+     */
+    private static List<DeviceInstalledAppReport> selectInstalledApps(NSDictionary message) {
+        List<DeviceInstalledAppReport> apps = new ArrayList<>();
+        if (!(message.objectForKey(KEY_INSTALLED_APPLICATION_LIST) instanceof NSArray listedApps)) {
+            return apps;
+        }
+        for (NSObject listedApp : listedApps.getArray()) {
+            // An entry that is not a dictionary carries no app.
+            if (!(listedApp instanceof NSDictionary app)) {
+                continue;
+            }
+            // An app without a Name cannot be shown, so it is left out.
+            if (!(app.objectForKey(KEY_APP_NAME) instanceof NSString name) || name.getContent().isBlank()) {
+                continue;
+            }
+            // The build Version stands in when the Mac reports no ShortVersion or a blank one.
+            String version = null;
+            if (app.objectForKey(KEY_APP_SHORT_VERSION) instanceof NSString shortVersion
+                    && !shortVersion.getContent().isBlank()) {
+                version = shortVersion.getContent();
+            } else if (app.objectForKey(KEY_APP_VERSION) instanceof NSString buildVersion) {
+                version = buildVersion.getContent();
+            }
+            String bundleId = null;
+            if (app.objectForKey(KEY_APP_IDENTIFIER) instanceof NSString identifier) {
+                bundleId = identifier.getContent();
+            }
+            apps.add(new DeviceInstalledAppReport(bundleId, name.getContent(), version));
+        }
+        return apps;
     }
 
     /**
@@ -784,6 +867,19 @@ public class AppleMdmPlistHelper {
             }
         }
         return true;
+    }
+
+    /** Puts the PIN of a lock or erase into the Command dictionary; every other command has none. */
+    private void addCommandPin(NSDictionary command, String pin) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.COMMAND_PIN_ADDING,
+                pin != null);
+        boolean pinAdded = false;
+        if (pin != null) {
+            command.put(KEY_PIN, pin);
+            pinAdded = true;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.COMMAND_PIN_ADDED,
+                pinAdded);
     }
 
     /**

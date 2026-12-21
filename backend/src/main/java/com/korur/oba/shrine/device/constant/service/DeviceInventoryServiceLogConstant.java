@@ -24,4 +24,7 @@ public final class DeviceInventoryServiceLogConstant {
     public static final String INVENTORY_RECORDED = "Recorded device inventory: deviceId={}, kind={}, fields={}";
     public static final String SERIAL_NUMBER_MISMATCH =
             "Mac reported another serial number than it enrolled with; the stored one is kept: deviceId={}";
+    public static final String INSTALLED_APPS_RECORDING = "Recording installed apps: deviceId={}, listed={}";
+    public static final String INSTALLED_APPS_RECORDED =
+            "Recorded installed apps: deviceId={}, removed={}, stored={}, leftOut={}";
 }

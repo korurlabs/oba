@@ -140,6 +140,11 @@
       "role": "Role",
       "invitedBy": "Invited by",
       "expiresAt": "Expires"
+    },
+    "emailPolicyRefusals": {
+      "ORG_VAL_004": "This organization now only accepts members with an address on its allowed domains.",
+      "ORG_VAL_005": "This organization now only accepts guests with an address on its allowed domains.",
+      "ORG_VAL_006": "This organization no longer accepts guests."
     }
   },
   "onboarding": {

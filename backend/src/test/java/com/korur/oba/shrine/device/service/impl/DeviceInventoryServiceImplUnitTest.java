@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,15 +38,18 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceInventoryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceInstalledAppRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
@@ -111,6 +115,10 @@ class DeviceInventoryServiceImplUnitTest {
     @Mock
     private DeviceInventoryRepository deviceInventoryRepository;
 
+    // Holds the installed apps.
+    @Mock
+    private DeviceInstalledAppRepository deviceInstalledAppRepository;
+
     // Takes the recovery key.
     @Mock
     private DeviceFileVaultKeyService deviceFileVaultKeyService;
@@ -139,7 +147,8 @@ class DeviceInventoryServiceImplUnitTest {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
                 deviceEnrollmentRequestRepository, loggingService);
         service = new DeviceInventoryServiceImpl(deviceRepository, deviceEnrollmentRepository,
-                deviceCommandRepository, deviceCommandService, deviceInventoryRepository, deviceValidator,
+                deviceCommandRepository, deviceCommandService, deviceInventoryRepository, deviceInstalledAppRepository,
+                deviceValidator,
                 deviceFileVaultKeyService, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
         device = Device.builder().id(deviceId).organizationId(organizationId).serialNumber(ENROLLED_SERIAL)
                 .model("Mac13,1").osVersion("14.6").osBuild("23G80").name("Old name").build();
@@ -222,8 +231,9 @@ class DeviceInventoryServiceImplUnitTest {
          * @updated 2026-12-20
          */
         @Test
-        @DisplayName("A Mac with nothing waiting gets DeviceInformation then SecurityInfo, after the device lock")
-        void nothingWaiting_queuesBothCommandsAfterLock() {
+        @DisplayName("A Mac with nothing waiting gets DeviceInformation, SecurityInfo and InstalledApplicationList, "
+                + "after the device lock")
+        void nothingWaiting_queuesEveryCommandAfterLock() {
             // Arrange
             aManagedMac();
 
@@ -231,7 +241,7 @@ class DeviceInventoryServiceImplUnitTest {
             int queued = service.queueInventory(organizationId, deviceId);
 
             // Assert
-            assertThat(queued).isEqualTo(2);
+            assertThat(queued).isEqualTo(3);
             InOrder order = inOrder(deviceRepository, deviceCommandRepository, deviceCommandService);
             order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
             order.verify(deviceCommandRepository).existsByEnrollmentIdAndRequestTypeAndStatusIn(
@@ -240,6 +250,9 @@ class DeviceInventoryServiceImplUnitTest {
                     DeviceCommandRequestType.DEVICE_INFORMATION, DeviceInventoryConstant.DEVICE_INFORMATION_COMMAND);
             order.verify(deviceCommandService).enqueue(organizationId, deviceId,
                     DeviceCommandRequestType.SECURITY_INFO, DeviceInventoryConstant.SECURITY_INFO_COMMAND);
+            order.verify(deviceCommandService).enqueue(organizationId, deviceId,
+                    DeviceCommandRequestType.INSTALLED_APPLICATION_LIST,
+                    DeviceInventoryConstant.INSTALLED_APPLICATION_LIST_COMMAND);
         }
 
         /**
@@ -263,7 +276,7 @@ class DeviceInventoryServiceImplUnitTest {
             int queued = service.queueInventory(organizationId, deviceId);
 
             // Assert
-            assertThat(queued).isEqualTo(1);
+            assertThat(queued).isEqualTo(2);
             verify(deviceCommandService, never()).enqueue(any(), any(),
                     eq(DeviceCommandRequestType.DEVICE_INFORMATION), anyString());
             verify(deviceCommandService).enqueue(organizationId, deviceId, DeviceCommandRequestType.SECURITY_INFO,
@@ -618,6 +631,120 @@ class DeviceInventoryServiceImplUnitTest {
 
             // Assert
             assertThat(text).doesNotContain(REPORTED_CMS).contains("recoveryKeySent=true");
+        }
+    }
+
+    /**
+     * Purpose:
+     * Storing an InstalledApplicationList answer.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("recordInstalledApplications")
+    class RecordInstalledApplications {
+
+        /**
+         * Purpose:
+         * The rows the service saved.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-21
+         * @updated 2026-12-21
+         * @return the rows passed to saveAll
+         */
+        @SuppressWarnings("unchecked")
+        private List<DeviceInstalledApp> savedApps() {
+            ArgumentCaptor<List<DeviceInstalledApp>> saved = ArgumentCaptor.forClass(List.class);
+            verify(deviceInstalledAppRepository).saveAll(saved.capture());
+            return saved.getValue();
+        }
+
+        @Test
+        @DisplayName("The listed apps replace the stored ones after the device lock, with the read time")
+        void listedApps_replaceStoredAppsAfterLock() {
+            // Arrange
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.of(device));
+            List<DeviceInstalledAppReport> apps = List.of(
+                    new DeviceInstalledAppReport("com.apple.Safari", "Safari", "18.2"),
+                    new DeviceInstalledAppReport(null, "Legacy Tool", null));
+
+            // Act
+            service.recordInstalledApplications(organizationId, deviceId, apps);
+
+            // Assert
+            InOrder order = inOrder(deviceRepository, deviceInstalledAppRepository);
+            order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
+            order.verify(deviceInstalledAppRepository).deleteByDeviceIdAndOrganizationId(deviceId, organizationId);
+            List<DeviceInstalledApp> saved = savedApps();
+            assertThat(saved).extracting(DeviceInstalledApp::getName).containsExactly("Safari", "Legacy Tool");
+            assertThat(saved.get(0).getBundleId()).isEqualTo("com.apple.Safari");
+            assertThat(saved.get(0).getVersion()).isEqualTo("18.2");
+            assertThat(saved.get(1).getBundleId()).isNull();
+            assertThat(saved).allSatisfy(app -> {
+                assertThat(app.getOrganizationId()).isEqualTo(organizationId);
+                assertThat(app.getDeviceId()).isEqualTo(deviceId);
+                assertThat(app.getCollectedAt()).isEqualTo(NOW);
+            });
+        }
+
+        @Test
+        @DisplayName("An app with a value longer than its column is left out, the rest are stored")
+        void overlongValue_leavesAppOut() {
+            // Arrange
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.of(device));
+            String longName = "n".repeat(DeviceInventoryConstant.APP_NAME_MAX_LENGTH + 1);
+            String longBundleId = "b".repeat(DeviceInventoryConstant.APP_BUNDLE_ID_MAX_LENGTH + 1);
+            String longVersion = "1".repeat(DeviceInventoryConstant.APP_VERSION_MAX_LENGTH + 1);
+            List<DeviceInstalledAppReport> apps = List.of(
+                    new DeviceInstalledAppReport("com.example.name", longName, "1.0"),
+                    new DeviceInstalledAppReport(longBundleId, "Long Bundle", "1.0"),
+                    new DeviceInstalledAppReport("com.example.version", "Long Version", longVersion),
+                    new DeviceInstalledAppReport("com.example.fits", "Fits", "1.0"));
+
+            // Act
+            service.recordInstalledApplications(organizationId, deviceId, apps);
+
+            // Assert
+            assertThat(savedApps()).extracting(DeviceInstalledApp::getName).containsExactly("Fits");
+        }
+
+        @Test
+        @DisplayName("Only the first apps up to the cap are stored")
+        void moreAppsThanCap_storesUpToCap() {
+            // Arrange
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.of(device));
+            List<DeviceInstalledAppReport> apps = new ArrayList<>();
+            for (int index = 0; index <= DeviceInventoryConstant.INSTALLED_APPS_MAX_COUNT; index++) {
+                apps.add(new DeviceInstalledAppReport(null, "App " + index, null));
+            }
+
+            // Act
+            service.recordInstalledApplications(organizationId, deviceId, apps);
+
+            // Assert
+            assertThat(savedApps()).hasSize(DeviceInventoryConstant.INSTALLED_APPS_MAX_COUNT);
+        }
+
+        @Test
+        @DisplayName("A device of another organization is refused and nothing is removed")
+        void unknownDevice_throwsNotFound() {
+            // Arrange
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.empty());
+            List<DeviceInstalledAppReport> apps = List.of(new DeviceInstalledAppReport(null, "Safari", null));
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.recordInstalledApplications(organizationId, deviceId, apps))
+                    .isInstanceOf(NotFoundException.class);
+            verify(deviceInstalledAppRepository, never()).deleteByDeviceIdAndOrganizationId(any(), any());
         }
     }
 }

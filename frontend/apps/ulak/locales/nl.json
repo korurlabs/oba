@@ -753,6 +753,37 @@
       "searchMembersLabel": "Leden zoeken",
       "grantsFilteredTitle": "Geen toekenningen voor deze zoekopdracht",
       "membersFilteredTitle": "Geen leden voor deze zoekopdracht"
+    },
+    "emailPolicy": {
+      "title": "E-maildomeinen van leden",
+      "description": "Alleen adressen op deze domeinen kunnen lid worden. Bestaande leden behouden hun rol. Een openstaande uitnodiging voor een adres dat deze regel weigert, kan niet meer worden geaccepteerd.",
+      "domains": "Toegestane domeinen",
+      "domainsHint": "Bijvoorbeeld korur.com. Zonder domeinen kan elk adres lid worden.",
+      "domainPlaceholder": "korur.com",
+      "addDomain": "Toevoegen",
+      "removeDomain": "{domain} verwijderen",
+      "noDomains": "Geen domeinen: elk e-mailadres kan lid worden.",
+      "guestPolicy": "Gasten",
+      "guestPolicies": {
+        "ANY_DOMAIN": "Gasten van elk domein",
+        "ALLOWED_DOMAINS": "Gasten alleen van de toegestane domeinen",
+        "NO_GUESTS": "Geen gasten"
+      },
+      "needsDomains": "voeg eerst een domein toe",
+      "domainFormat": "Voer een domein in zoals korur.com, zonder @",
+      "domainDuplicate": "Dit domein staat al in de lijst",
+      "domainsMax": "Geef maximaal 20 domeinen op",
+      "guestPolicyNeedsDomains": "Voeg minstens één domein toe voordat je gasten beperkt",
+      "loading": "E-maildomeinen laden",
+      "loadError": "De e-maildomeinen konden niet worden geladen. Laad de pagina opnieuw.",
+      "updateSuccess": "E-maildomeinen opgeslagen",
+      "updateError": "Opslaan van de e-maildomeinen is mislukt. Probeer het opnieuw.",
+      "inviteHint": "Toegestane domeinen: {domains}",
+      "refusals": {
+        "memberDomain": "Leden hebben een adres op een van de toegestane domeinen nodig",
+        "guestDomain": "Gasten hebben een adres op een van de toegestane domeinen nodig",
+        "noGuests": "Deze organisatie accepteert geen gasten"
+      }
     }
   },
   "onboarding": {
