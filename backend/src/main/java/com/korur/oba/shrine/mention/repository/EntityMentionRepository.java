@@ -32,9 +32,8 @@ public interface EntityMentionRepository
         extends JpaRepository<EntityMention, UUID>, JpaSpecificationExecutor<EntityMention> {
 
     /**
-     * The mentions of one target within an organization, newest first with the id as tie-break, so
-     * the "Mentioned in" list is stable across calls. The limit bounds the rows read for a target
-     * that is mentioned very often. Served by the index entity_mentions_target_idx.
+     * The mentions of one target in an organization, newest first with id as a stable tie-break, bounded by
+     * the limit. Served by the index entity_mentions_target_idx.
      *
      * @docType STANDARD
      * @author Kadir Kara

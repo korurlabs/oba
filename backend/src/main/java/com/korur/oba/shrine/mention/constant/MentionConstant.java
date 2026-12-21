@@ -64,8 +64,7 @@ public final class MentionConstant {
     public static final int LEGACY_TICKET_ID_GROUP = 4;
 
     // --- Mentioned in ---
-    // The most mention rows read for one target, newest first, so a much-mentioned object cannot
-    // make one request load an unbounded number of rows and provider lookups.
+    // Most mention rows read for one target, so one request cannot load unbounded rows and provider lookups.
     public static final int MENTIONED_IN_MAX_ROWS = 500;
 
     // --- Validation messages ---

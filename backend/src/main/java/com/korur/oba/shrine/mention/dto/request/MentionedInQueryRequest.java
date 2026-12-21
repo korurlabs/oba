@@ -21,9 +21,7 @@ import com.korur.oba.shrine.mention.enums.MentionEntityType;
  * Names the mentioned object whose mentioning sources are listed: its type and its id.
  *
  * Bigger picture:
- * The list is not paged. It is bounded by
- * {@link com.korur.oba.shrine.mention.constant.MentionConstant#MENTIONED_IN_MAX_ROWS} and always ordered
- * newest first, so this request carries no paging or sort fields.
+ * Not paged: bounded by {@link MentionConstant#MENTIONED_IN_MAX_ROWS} and always newest first.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -36,8 +34,7 @@ import com.korur.oba.shrine.mention.enums.MentionEntityType;
 @NoArgsConstructor
 public class MentionedInQueryRequest {
 
-    @Schema(description = "Kind of the mentioned object", requiredMode = Schema.RequiredMode.REQUIRED,
-            example = "USER")
+    @Schema(description = "Kind of the mentioned object", requiredMode = Schema.RequiredMode.REQUIRED, example = "USER")
     @NotNull(message = MentionConstant.TYPE_REQUIRED_MESSAGE)
     private MentionEntityType type;
 

@@ -16,8 +16,7 @@ import java.time.Instant;
  * One entity that mentions the requested object, with the time the mention was recorded.
  *
  * Bigger picture:
- * The mentioned-in list holds only sources the caller can read; a source that is unreadable or deleted
- * is left out rather than shown without its label.
+ * Only readable sources are listed; an unreadable or deleted source is left out, not shown unlabelled.
  *
  * @docType STANDARD
  * @author Kadir Kara

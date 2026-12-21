@@ -23,9 +23,7 @@ import com.korur.oba.shrine.mention.dto.response.MentionTargetResponse;
  * Builds the responses of entity mentions from the summaries the mention providers return.
  *
  * Bigger picture:
- * A summary reaches this mapper only after its provider found it readable for the caller, so the
- * mapper decides nothing about access. The app of a target follows from its type. Log lines name
- * types and ids only, never a label, because a label can hold a person's name or email.
+ * Summaries arrive already found readable, so it decides nothing about access; logs never name a label.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -45,8 +43,7 @@ public class EntityMentionMapper {
      * Maps a mentionable entity, as its provider summarised it, to the shape the caller sees.
      *
      * Bigger picture:
-     * The summary has already passed its provider's read check, so this method only copies it and
-     * derives the app from the type, because a user belongs to no app.
+     * Only copies the summary and derives the app from the type, because a user belongs to no app.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -58,8 +55,6 @@ public class EntityMentionMapper {
     public MentionTargetResponse toTargetResponse(MentionTargetSummary summary) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MentionQueryServiceLogConstant.MAPPING_TARGET,
                 summary.type(), summary.id());
-
-        // The app is not stored on the summary: it follows from the type, and a user belongs to no app.
         MentionTargetResponse response = MentionTargetResponse.builder()
                 .type(summary.type())
                 .id(summary.id())
@@ -78,10 +73,8 @@ public class EntityMentionMapper {
      * Maps an entity that mentions the requested object to a row of the mentioned-in list.
      *
      * Bigger picture:
-     * This method takes two values where a mapper usually takes one. The source is built from the
-     * summary its provider returned, and the provider call that produces it holds the read rules of
-     * that kind of entity. Passing the time of the mention in beside the summary keeps those provider
-     * calls in the service, so the mapper only copies what it is given.
+     * Takes two values where a mapper usually takes one: the source is built from its provider's summary,
+     * and passing the mention time beside it keeps the provider calls and their read rules in the service.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -94,8 +87,6 @@ public class EntityMentionMapper {
     public MentionSourceResponse toSourceResponse(MentionTargetSummary source, Instant mentionedAt) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MentionQueryServiceLogConstant.MAPPING_SOURCE,
                 source.type(), source.id());
-
-        // The source is shown the same way as any mention target.
         MentionSourceResponse response = MentionSourceResponse.builder()
                 .source(toTargetResponse(source))
                 .mentionedAt(mentionedAt)

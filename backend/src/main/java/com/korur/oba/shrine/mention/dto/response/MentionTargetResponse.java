@@ -18,9 +18,7 @@ import com.korur.oba.shrine.mention.enums.MentionEntityType;
  * An entity that can be mentioned, as the caller may see it: enough to show it and to link to it.
  *
  * Bigger picture:
- * Built only from a summary a mention provider returned for the caller, so a target the caller cannot
- * read never reaches this shape. The app follows from the type through
- * {@link MentionEntityType#findApp()}.
+ * Built only from a provider summary, so an unreadable target never reaches this shape.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -31,8 +29,7 @@ import com.korur.oba.shrine.mention.enums.MentionEntityType;
 @Schema(description = "A mentionable entity with its display text and in-app link")
 public record MentionTargetResponse(
 
-        @Schema(description = "Kind of the entity", requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "USER")
+        @Schema(description = "Kind of the entity", requiredMode = Schema.RequiredMode.REQUIRED, example = "USER")
         MentionEntityType type,
 
         @Schema(description = "Entity id", requiredMode = Schema.RequiredMode.REQUIRED,
@@ -43,12 +40,10 @@ public record MentionTargetResponse(
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "Ada Lovelace")
         String label,
 
-        @Schema(description = "App the entity belongs to; null for a type that belongs to no app, such as USER",
-                nullable = true, example = "KAZAN")
+        @Schema(description = "App of the entity; null when it has none, as USER", nullable = true, example = "KAZAN")
         App app,
 
-        @Schema(description = "In-app path of the entity; empty for a user, which has no page of its own",
-                requiredMode = Schema.RequiredMode.REQUIRED, example = "")
+        @Schema(description = "In-app path; empty for users", requiredMode = Schema.RequiredMode.REQUIRED, example = "")
         String path
 ) {
 }

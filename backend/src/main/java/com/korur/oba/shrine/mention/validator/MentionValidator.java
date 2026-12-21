@@ -28,13 +28,10 @@ import com.korur.oba.shrine.mention.provider.MentionProvider;
 
 /**
  * Purpose:
- * The mention rules that need another domain: the caller may open the app that owns the target's
- * type, and the target's provider returns it as readable. Each refusal is a client error, logged at
- * info before the throw.
+ * The mention rules that need another domain: app access to the target's type and its provider's read check.
  *
  * Bigger picture:
- * A target in an app closed to the caller answers 404, exactly like a missing or hidden one, because
- * a 403 would confirm that the object exists. The response never tells the caller which rule refused.
+ * Every refusal answers 404, like a missing object, because a 403 would confirm that the object exists.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -53,12 +50,10 @@ public class MentionValidator {
 
     /**
      * Purpose:
-     * Accepts a mention target only when the caller may open its app and its provider returns it as
-     * readable in the organization, or refuses with 404.
+     * Accepts a target only when the caller may open its app and its provider returns it as readable.
      *
      * Bigger picture:
-     * Every read of the mentions of one target passes through here first, so a caller learns nothing
-     * about an object it may not read.
+     * Every read of a target's mentions passes here first, so a caller learns nothing about an unreadable one.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -68,8 +63,7 @@ public class MentionValidator {
      * @param user           the acting user
      * @param type           the mention entity type of the target
      * @param id             the target entity ID
-     * @throws NotFoundException MEN_NOT_001 when the app is closed to the caller or the target is not
-     *                           readable
+     * @throws NotFoundException MEN_NOT_001 when the app is closed to the caller or the target is unreadable
      */
     public void ensureTargetReadable(UUID organizationId, User user, MentionEntityType type, UUID id) {
         App app = type.findApp().orElse(null);
@@ -79,8 +73,7 @@ public class MentionValidator {
             throw new NotFoundException(ExceptionDomainMentionError.NOT_MENTION_TARGET_FOUND);
         }
         MentionProvider provider = mentionProviderRegistry.findProvider(type);
-        Map<UUID, MentionTargetSummary> readableTargets = provider.resolveReadable(user, organizationId,
-                List.of(id));
+        Map<UUID, MentionTargetSummary> readableTargets = provider.resolveReadable(user, organizationId, List.of(id));
         if (!readableTargets.containsKey(id)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MentionExceptionLogConstant.TARGET_NOT_FOUND,
                     type, id);
