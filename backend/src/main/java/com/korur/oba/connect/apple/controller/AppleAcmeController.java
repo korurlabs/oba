@@ -5,6 +5,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.net.URI;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.AppleAcmeConstant;
@@ -27,10 +29,13 @@ import com.korur.oba.connect.apple.dto.AppleAcmeAccountRegistration;
 import com.korur.oba.connect.apple.dto.AppleAcmeCreatedOrder;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeAccountResponse;
+import com.korur.oba.connect.apple.dto.response.AppleAcmeAuthorizationResponse;
+import com.korur.oba.connect.apple.dto.response.AppleAcmeChallengeResponse;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeOrderResponse;
 import com.korur.oba.connect.apple.helper.AppleAcmeUrlHelper;
 import com.korur.oba.connect.apple.service.AppleAcmeAccountService;
 import com.korur.oba.connect.apple.service.AppleAcmeNonceService;
+import com.korur.oba.connect.apple.service.AppleAcmeOrderQueryService;
 import com.korur.oba.connect.apple.service.AppleAcmeOrderService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -62,6 +67,7 @@ public class AppleAcmeController {
     private final AppleAcmeAccountService appleAcmeAccountService;
     private final AppleAcmeNonceService appleAcmeNonceService;
     private final AppleAcmeOrderService appleAcmeOrderService;
+    private final AppleAcmeOrderQueryService appleAcmeOrderQueryService;
     private final AppleAcmeUrlHelper appleAcmeUrlHelper;
     private final LoggingService loggingService;
 
@@ -126,6 +132,92 @@ public class AppleAcmeController {
         URI location = URI.create(appleAcmeUrlHelper.buildUrl(principal.connectionId(),
                 AppleAcmeConstant.RESOURCE_ORDER, created.orderId()));
         return answer(principal, HttpStatus.CREATED, location, created.order());
+    }
+
+    /**
+     * Purpose:
+     * Answers an order of the kid account (POST-as-GET).
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param principal the verified request of a kid account
+     * @param orderId   the order
+     * @return the order
+     */
+    @PostMapping("/order/{orderId}")
+    @Operation(summary = "Read an ACME order", description = "POST-as-GET of an order of the kid account")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "The payload is not empty"),
+            @ApiResponse(responseCode = "401", description = "JWS, nonce, account or connection refused"),
+            @ApiResponse(responseCode = "404", description = "No such order of this account")
+    })
+    public ResponseEntity<AppleAcmeOrderResponse> getOrder(
+            @Parameter(hidden = true) @AuthenticationPrincipal UlakAcmePrincipal principal,
+            @PathVariable UUID orderId) {
+        logResource(AppleAcmeConstant.RESOURCE_ORDER, orderId, principal);
+        return answer(principal, HttpStatus.OK, null, appleAcmeOrderQueryService.getOrder(principal, orderId));
+    }
+
+    /**
+     * Purpose:
+     * Answers the authorization of an order of the kid account (POST-as-GET).
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param principal the verified request of a kid account
+     * @param orderId   the order, which is also the authorization id
+     * @return the authorization
+     */
+    @PostMapping("/authz/{orderId}")
+    @Operation(summary = "Read an ACME authorization", description = "POST-as-GET of the authorization of an order")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "The payload is not empty"),
+            @ApiResponse(responseCode = "401", description = "JWS, nonce, account or connection refused"),
+            @ApiResponse(responseCode = "404", description = "No such order of this account")
+    })
+    public ResponseEntity<AppleAcmeAuthorizationResponse> getAuthorization(
+            @Parameter(hidden = true) @AuthenticationPrincipal UlakAcmePrincipal principal,
+            @PathVariable UUID orderId) {
+        logResource(AppleAcmeConstant.RESOURCE_AUTHORIZATION, orderId, principal);
+        return answer(principal, HttpStatus.OK, null, appleAcmeOrderQueryService.getAuthorization(principal, orderId));
+    }
+
+    /**
+     * Purpose:
+     * Answers the device-attest-01 challenge of an order of the kid account (POST-as-GET).
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param principal the verified request of a kid account
+     * @param orderId   the order, which is also the challenge id
+     * @return the challenge
+     */
+    @PostMapping("/chall/{orderId}")
+    @Operation(summary = "Read an ACME challenge", description = "The device-attest-01 challenge of an order")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "The payload is not empty"),
+            @ApiResponse(responseCode = "401", description = "JWS, nonce, account or connection refused"),
+            @ApiResponse(responseCode = "404", description = "No such order of this account")
+    })
+    public ResponseEntity<AppleAcmeChallengeResponse> getChallenge(
+            @Parameter(hidden = true) @AuthenticationPrincipal UlakAcmePrincipal principal,
+            @PathVariable UUID orderId) {
+        logResource(AppleAcmeConstant.RESOURCE_CHALLENGE, orderId, principal);
+        return answer(principal, HttpStatus.OK, null, appleAcmeOrderQueryService.getChallenge(principal, orderId));
+    }
+
+    private void logResource(String resource, UUID orderId, UlakAcmePrincipal principal) {
+        loggingService.debug(LOG_PREFIX, LogLayer.CONTROLLER, AppleAcmeControllerLogConstant.RESOURCE_REQUEST,
+                resource, orderId, principal.accountId());
     }
 
     private <T> ResponseEntity<T> answer(UlakAcmePrincipal principal, HttpStatus status, URI location, T body) {

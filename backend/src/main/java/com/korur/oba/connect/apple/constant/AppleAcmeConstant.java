@@ -40,11 +40,14 @@ public final class AppleAcmeConstant {
     public static final List<String> SIGNATURE_ALGORITHMS = List.of("ES256", "ES384");
 
     // ── Statuses ────────────────────────────────────────────────────────────
+    public static final String STATUS_PENDING = "pending";
     public static final String STATUS_VALID = "valid";
+    public static final String STATUS_INVALID = "invalid";
 
     // ── Orders ──────────────────────────────────────────────────────────────
     // Apple's ACME client sends the profile's ClientIdentifier as the value of this identifier type.
     public static final String IDENTIFIER_PERMANENT = "permanent-identifier";
+    public static final String CHALLENGE_DEVICE_ATTEST = "device-attest-01";
     // A Mac completes its order within seconds of placing it; an hour covers a slow network and retries.
     public static final Duration ORDER_LIFETIME = Duration.ofHours(1);
     // 256 random bits, base64url without padding: 43 characters, within the token column.

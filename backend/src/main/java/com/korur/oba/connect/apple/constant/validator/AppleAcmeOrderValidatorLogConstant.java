@@ -12,4 +12,7 @@ public final class AppleAcmeOrderValidatorLogConstant {
 
     public static final String IDENTIFIERS_REFUSED = "Refused ACME order identifiers of account {}: count={}";
     public static final String REQUEST_NOT_LIVE = "Refused an ACME order of account {}: no live enrollment request";
+    public static final String ORDER_NOT_FOUND = "ACME order {} not found for account {}";
+    public static final String POST_AS_GET_PAYLOAD_REFUSED =
+            "Refused a POST-as-GET of ACME {} for account {}: the payload is not empty";
 }
