@@ -27,6 +27,7 @@ import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceRuleResu
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceDeviceRule;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceDeviceFindingService;
 import com.korur.oba.connect.apple.security.dto.AppleSecurityReleaseEntry;
 import com.korur.oba.connect.apple.security.service.AppleSecurityReleaseQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -57,10 +58,13 @@ class ComplianceDevicePostureServiceImplUnitTest {
 
     private final AppleSecurityReleaseQueryService releaseQueryService = mock(AppleSecurityReleaseQueryService.class);
 
+    private final ComplianceDeviceFindingService deviceFindingService = mock(ComplianceDeviceFindingService.class);
+
     private final LoggingService loggingService = mock(LoggingService.class);
 
     private final ComplianceDevicePostureServiceImpl service = new ComplianceDevicePostureServiceImpl(
             deviceQueryService, deviceBaselineQueryService, releaseQueryService, new ComplianceDeviceRule(),
+            deviceFindingService,
             new BusinessCalendar(Clock.fixed(NOW, ZoneOffset.UTC)), Clock.fixed(NOW, ZoneOffset.UTC),
             loggingService);
 
@@ -191,6 +195,23 @@ class ComplianceDevicePostureServiceImplUnitTest {
 
             // Assert
             assertThat(postures).isEmpty();
+        }
+
+        @Test
+        @DisplayName("The postures of the check are handed on, so every rule a Mac fails is reported")
+        void failingMac_isHandedOnForItsFindings() {
+            // Arrange: a Mac with FileVault off.
+            UUID deviceId = UUID.randomUUID();
+            when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
+                    deviceId, "C02TEST0001", "15.2", NOW, false, true, true, null, null)));
+            when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of());
+
+            // Act
+            List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
+
+            // Assert: the very postures the check returns, with the Mac's device ID, go to the findings.
+            verify(deviceFindingService).reportFailedRules(organizationId, postures);
+            assertThat(postures.getFirst().deviceId()).isEqualTo(deviceId);
         }
     }
 }
