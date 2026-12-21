@@ -45,13 +45,44 @@ public final class AgentReviewConstant {
     // ── Auto-merge ──────────────────────────────────────────────────────────
 
     /**
-     * Most added plus deleted lines an approved agent pull request may have to be handed to GitHub's auto-merge.
+     * Most added plus deleted lines, as GitHub counts them, an approved agent pull request may have to be handed to
+     * GitHub's auto-merge in a repository without its own size check, see {@link #AUTO_MERGE_SIZE_CHECK_NAME}.
      *
      * The team keeps a pull request reviewable at 600 changed lines. A person's pull request may be larger, but an
-     * agent's pull request merges without a person only when it is that small. GitHub's count includes whitespace
-     * and every file, so it is stricter than a count that leaves those out.
+     * agent's pull request merges without a person only when it is that small. A repository's own size check
+     * decides when it has one, because it counts what the team counts: tests and generated files do not make a
+     * change harder to review the way the code it ships does. Without that check only GitHub's count is known, and
+     * it includes whitespace, tests and every other file, so it is stricter than the team's count.
      */
     public static final int AUTO_MERGE_MAX_CHANGED_LINES = 600;
+
+    /**
+     * Name of the check run of the repository's own size check: the job name of the workflow that fails a pull
+     * request larger than the team keeps one reviewable, counting added plus deleted lines without tests, generated,
+     * vendored and other excluded files.
+     *
+     * When the approved head carries runs of this check, they decide whether an agent's pull request is small
+     * enough to merge without a person, instead of {@link #AUTO_MERGE_MAX_CHANGED_LINES}, unless the pull request
+     * carries {@link #AUTO_MERGE_SIZE_OVERRIDE_LABEL}; GitHub's total stays bounded by
+     * {@link #AUTO_MERGE_MAX_CHANGED_LINES_WITH_SIZE_CHECK}. Only runs GitHub Actions posted count.
+     */
+    public static final String AUTO_MERGE_SIZE_CHECK_NAME = "pr-size-limit";
+
+    /**
+     * Most added plus deleted lines, as GitHub counts them, an approved agent pull request may have to be handed to
+     * GitHub's auto-merge when the repository's own size check passed it, see {@link #AUTO_MERGE_SIZE_CHECK_NAME}.
+     *
+     * The check counts what the team reviews, but the paths it leaves out match by folder name, so code in a folder
+     * named like tests or fixtures counts nothing. A hard ceiling on GitHub's total keeps a large change with a
+     * person whatever its folders are called.
+     */
+    public static final int AUTO_MERGE_MAX_CHANGED_LINES_WITH_SIZE_CHECK = 1500;
+
+    /**
+     * Label that lets the size check pass a larger pull request; an override is a person's call that a large change
+     * may merge, so a person merges it.
+     */
+    public static final String AUTO_MERGE_SIZE_OVERRIDE_LABEL = "size/override";
 
     // ── Configuration ───────────────────────────────────────────────────────
 

@@ -36,6 +36,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,6 +47,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewPostRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
@@ -118,7 +120,7 @@ class AgentReviewServiceImplUnitTest {
     private final GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(NUMBER, "Build",
             GithubPullRequestState.OPEN, "octo-dev", "MEMBER", Instant.parse("2026-12-10T08:00:00Z"),
             "https://github.com/korurlabs/oba/pull/42", "feat/x", "main", HEAD_SHA, LISTED_REPOSITORY, null, "main",
-            NODE_ID, 120, 30);
+            NODE_ID, 120, 30, List.of());
 
     private final UUID openingRunId = UUID.randomUUID();
     private final UUID openingAgentId = UUID.randomUUID();
@@ -159,6 +161,19 @@ class AgentReviewServiceImplUnitTest {
                 .build();
     }
 
+    /** The approved head carries no run of the size check, as in a repository without that check. */
+    private void theRepositoryHasNoSizeCheck() {
+        when(agentReviewValidator.findSizeCheckState(LISTED_REPOSITORY, NUMBER, HEAD_SHA))
+                .thenReturn(AgentPullRequestSizeCheckState.ABSENT);
+    }
+
+    /** A run of another agent than the reviewer opened the pull request, whose row Kaya keeps. */
+    private void anAgentPullRequestOfAnotherAgentsRun() {
+        when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                .thenReturn(Optional.of(agentPullRequest));
+        when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.of(openingRun));
+    }
+
     /**
      * A run of another agent than the reviewer opened the pull request, and Kaya cleared its approved head for
      * auto-merge.
@@ -167,8 +182,9 @@ class AgentReviewServiceImplUnitTest {
         when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
                 .thenReturn(Optional.of(agentPullRequest));
         when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.of(openingRun));
+        theRepositoryHasNoSizeCheck();
         when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA, LISTED_REPOSITORY,
-                openingAgentId)).thenReturn(true);
+                openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).thenReturn(true);
     }
 
     @Nested
@@ -305,11 +321,12 @@ class AgentReviewServiceImplUnitTest {
         void approvalOfAgentPullRequestNotCleared_doesNotAskForAutoMerge() {
             // Arrange: GitHub stores the approval of an agent's pull request, but Kaya has not cleared it.
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            theRepositoryHasNoSizeCheck();
             when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
                     .thenReturn(Optional.of(agentPullRequest));
             when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.of(openingRun));
             when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
-                    LISTED_REPOSITORY, openingAgentId)).thenReturn(false);
+                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).thenReturn(false);
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
@@ -330,6 +347,7 @@ class AgentReviewServiceImplUnitTest {
         void approvalOfPullRequestWhoseRunIsGone_isJudgedWithoutAnAgent() {
             // Arrange: GitHub stores the approval of an agent's pull request, but its run is gone.
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            theRepositoryHasNoSizeCheck();
             when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
                     .thenReturn(Optional.of(agentPullRequest));
             when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.empty());
@@ -339,7 +357,7 @@ class AgentReviewServiceImplUnitTest {
 
             // Assert: the clearance was asked without an agent, and auto-merge was not asked for.
             verify(agentReviewValidator).isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
-                    LISTED_REPOSITORY, null);
+                    LISTED_REPOSITORY, null, AgentPullRequestSizeCheckState.ABSENT);
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
             verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
         }
@@ -351,6 +369,7 @@ class AgentReviewServiceImplUnitTest {
         void approvalOfPullRequestNamingNoRun_isJudgedWithoutALookup() {
             // Arrange: GitHub stores the approval of an agent's pull request whose row names no run.
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            theRepositoryHasNoSizeCheck();
             AgentPullRequest namingNoRun = AgentPullRequest.builder().organizationId(organizationId)
                     .repositoryFullName(LISTED_REPOSITORY).number(NUMBER).headSha(HEAD_SHA).build();
             when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
@@ -362,7 +381,7 @@ class AgentReviewServiceImplUnitTest {
             // Assert: no run was read, the clearance was asked without an agent, and auto-merge was not asked for.
             verifyNoInteractions(agentRunRepository);
             verify(agentReviewValidator).isClearedForAutoMerge(namingNoRun, pullRequest, HEAD_SHA, LISTED_REPOSITORY,
-                    null);
+                    null, AgentPullRequestSizeCheckState.ABSENT);
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
         }
 
@@ -376,12 +395,13 @@ class AgentReviewServiceImplUnitTest {
         void approvalBeforeTheSweep_readsTheHeadAndEnablesAutoMerge() {
             // Arrange: the row still waits for its head to be checked; the read clears it.
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            theRepositoryHasNoSizeCheck();
             AgentPullRequest notCheckedYet = anAgentPullRequestNotCheckedYet();
             when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
                     .thenReturn(Optional.of(notCheckedYet), Optional.of(agentPullRequest));
             when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.of(openingRun));
             when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
-                    LISTED_REPOSITORY, openingAgentId)).thenReturn(true);
+                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).thenReturn(true);
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
@@ -398,13 +418,14 @@ class AgentReviewServiceImplUnitTest {
         void approvalWithTheHeadStillNotChecked_doesNotAskForAutoMerge() {
             // Arrange: the row waits for its head to be checked, and GitHub could not be read again.
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            theRepositoryHasNoSizeCheck();
             AgentPullRequest notCheckedYet = anAgentPullRequestNotCheckedYet();
             AgentPullRequest stillNotChecked = anAgentPullRequestNotCheckedYet();
             when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
                     .thenReturn(Optional.of(notCheckedYet), Optional.of(stillNotChecked));
             when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.of(openingRun));
             when(agentReviewValidator.isClearedForAutoMerge(stillNotChecked, pullRequest, HEAD_SHA,
-                    LISTED_REPOSITORY, openingAgentId)).thenReturn(false);
+                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).thenReturn(false);
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
@@ -424,12 +445,13 @@ class AgentReviewServiceImplUnitTest {
         void approvalBeforeTheSweep_readsTheRowAgainInATransactionOfItsOwn() {
             // Arrange: the row still waits for its head to be checked; the read clears it.
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            theRepositoryHasNoSizeCheck();
             AgentPullRequest notCheckedYet = anAgentPullRequestNotCheckedYet();
             when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
                     .thenReturn(Optional.of(notCheckedYet), Optional.of(agentPullRequest));
             when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.of(openingRun));
             when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
-                    LISTED_REPOSITORY, openingAgentId)).thenReturn(true);
+                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).thenReturn(true);
 
             // Act: the agent posts its approval.
             service.post(agent, request);
@@ -441,6 +463,28 @@ class AgentReviewServiceImplUnitTest {
             order.verify(agentPullRequestRepository).findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY,
                     NUMBER);
             order.verify(transactionManager).commit(any());
+        }
+
+        /**
+         * The repository's own size check counts what the team counts, so what it says about the approved head is
+         * read before the clearance and decides the size the clearance is judged on.
+         */
+        @Test
+        @DisplayName("An approval reads the size check on the approved head and judges the clearance with it")
+        void approvalOfAgentPullRequest_judgesTheClearanceWithTheSizeCheckOfTheApprovedHead() {
+            // Arrange: GitHub stores the approval of another agent's pull request, and the size check passed on the
+            // approved head.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestOfAnotherAgentsRun();
+            when(agentReviewValidator.findSizeCheckState(LISTED_REPOSITORY, NUMBER, HEAD_SHA))
+                    .thenReturn(AgentPullRequestSizeCheckState.PASSED);
+
+            // Act: the agent posts its approval.
+            service.post(agent, request);
+
+            // Assert: the clearance was judged with the size check of the approved head.
+            verify(agentReviewValidator).isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
+                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.PASSED);
         }
 
         /**

@@ -91,7 +91,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         pullRequestOnGithub = new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, memberLogin,
                 "MEMBER", Instant.parse("2026-12-10T08:00:00Z"),
                 "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, "claude/review", "main", HEAD_SHA,
-                APPROVAL_REPOSITORY, null, "main", null, null, null);
+                APPROVAL_REPOSITORY, null, "main", null, null, null, List.of());
         doReturn(Optional.of(pullRequestOnGithub)).when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
 
         // Only the fires of the sweep are counted.

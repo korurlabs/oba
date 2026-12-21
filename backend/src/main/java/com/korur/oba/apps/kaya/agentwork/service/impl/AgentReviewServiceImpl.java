@@ -24,6 +24,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewPostRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
@@ -371,7 +372,8 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      * Kaya's agent configuration and push guards only post check runs that the branch rules do not require, so the
      * merge queue would merge past them. An approval therefore hands the merge queue only a head that Kaya has read
      * and none of its guards flagged, only a pull request into the default branch, the only merge that ships, and
-     * only a pull request small enough to merge without a person. The reviewer agent's approval stands in for a
+     * only a pull request small enough to merge without a person, judged by the repository's own size check where
+     * it has one, see {@link AgentReviewValidator#findSizeCheckState}. The reviewer agent's approval stands in for a
      * second person, so it never hands over the work of the reviewer agent's own run, nor of a run Kaya cannot find;
      * {@link AgentReviewValidator#isClearedForAutoMerge} decides all of that. Any other pull request waits for a
      * person.
@@ -417,11 +419,17 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                     openingRunAgentUserId = openingRun.getAgentUserId();
                 }
             }
+            // The repository's own size check on the approved head counts what the team counts, so it is read before
+            // the clearance and decides the size where the repository has one.
+            AgentPullRequestSizeCheckState sizeCheck = agentReviewValidator.findSizeCheckState(repository,
+                    request.number(), request.headSha());
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.SIZE_CHECK_READ,
+                    repository, request.number(), request.headSha(), sizeCheck);
             // A pull request of the reviewer agent's own run or of a run Kaya cannot find, a head Kaya flagged or has
             // not read yet, a pull request into another branch, or a pull request too large to merge without a
             // person, waits for a person.
             if (!agentReviewValidator.isClearedForAutoMerge(agentPullRequest.get(), pullRequest, request.headSha(),
-                    repository, openingRunAgentUserId)) {
+                    repository, openingRunAgentUserId, sizeCheck)) {
                 return AgentReviewAutoMerge.NOT_REQUESTED;
             }
             githubReviewerClient.enableAutoMerge(repository, request.number(), pullRequest.nodeId(),

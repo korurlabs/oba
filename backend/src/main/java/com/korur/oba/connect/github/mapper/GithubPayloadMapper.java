@@ -17,6 +17,7 @@ import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubCommitPayload;
 import com.korur.oba.connect.github.dto.GithubContributorPayload;
 import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
+import com.korur.oba.connect.github.dto.GithubLabelPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPagePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
@@ -30,6 +31,7 @@ import com.korur.oba.connect.github.dto.api.GithubApiCommit;
 import com.korur.oba.connect.github.dto.api.GithubApiIssue;
 import com.korur.oba.connect.github.dto.api.GithubApiIssueComment;
 import com.korur.oba.connect.github.dto.api.GithubApiIssuePullRequest;
+import com.korur.oba.connect.github.dto.api.GithubApiLabel;
 import com.korur.oba.connect.github.dto.api.GithubApiPullRequest;
 import com.korur.oba.connect.github.dto.api.GithubApiPullRequestFile;
 import com.korur.oba.connect.github.dto.api.GithubApiRepository;
@@ -121,7 +123,19 @@ public interface GithubPayloadMapper {
     @Mapping(target = "nodeId", source = "pullRequest.nodeId")
     @Mapping(target = "additions", source = "pullRequest.additions")
     @Mapping(target = "deletions", source = "pullRequest.deletions")
+    @Mapping(target = "labels", source = "pullRequest.labels")
     GithubPullRequestPayload toPullRequestPayload(GithubApiPullRequest pullRequest, @Context String fullName);
+
+    /**
+     * Maps one label on a pull request.
+     */
+    @Mapping(target = "name", source = "name")
+    GithubLabelPayload toLabelPayload(GithubApiLabel label);
+
+    /**
+     * Maps the labels on a pull request.
+     */
+    List<GithubLabelPayload> toLabelPayloads(List<GithubApiLabel> labels);
 
     /**
      * Turns a full pull request into its picker row, for a search by number.

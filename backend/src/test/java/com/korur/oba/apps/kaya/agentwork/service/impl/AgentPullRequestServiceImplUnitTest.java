@@ -1764,7 +1764,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
             when(githubClient.getPullRequest(REPOSITORY, 7)).thenReturn(Optional.of(new GithubPullRequestPayload(7,
                     "Build", GithubPullRequestState.OPEN, "agent-bot", "MEMBER", Instant.EPOCH, pullRequest.getUrl(),
-                    HEAD_BRANCH, BASE, headOnGithub, REPOSITORY, mergeable, BASE, null, null, null)));
+                    HEAD_BRANCH, BASE, headOnGithub, REPOSITORY, mergeable, BASE, null, null, null, List.of())));
         }
 
         /**
@@ -1776,7 +1776,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
             when(githubClient.getPullRequest(REPOSITORY, 7)).thenReturn(Optional.of(new GithubPullRequestPayload(7,
                     "Build", GithubPullRequestState.MERGED, "agent-bot", "MEMBER", Instant.EPOCH, pullRequest.getUrl(),
-                    HEAD_BRANCH, BASE, HEAD_SHA, REPOSITORY, null, defaultBranch, null, null, null)));
+                    HEAD_BRANCH, BASE, HEAD_SHA, REPOSITORY, null, defaultBranch, null, null, null, List.of())));
             when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
         }
