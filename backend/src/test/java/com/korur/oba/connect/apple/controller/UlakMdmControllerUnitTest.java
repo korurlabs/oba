@@ -128,12 +128,13 @@ class UlakMdmControllerUnitTest {
 
         @Test
         @DisplayName("An unreadable message is refused before the device domain runs")
-        void unreadableMessage_isRefused() {
+        void unreadableMessage_throwsBadRequest() {
+            // Arrange: the body cannot be read as a check-in message
             when(appleMdmPlistHelper.readCheckIn(BODY))
                     .thenThrow(new BadRequestException(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE));
 
+            // Act and Assert: the refusal reaches the caller and the device domain never runs
             assertThrows(BadRequestException.class, () -> controller.checkIn(PRINCIPAL, BODY));
-
             verifyNoInteractions(deviceCheckInService);
         }
     }

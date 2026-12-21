@@ -226,11 +226,15 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
 
         @Test
         @DisplayName("Authenticate, TokenUpdate and CheckOut move the enrollment and the device and are audited")
-        void authenticatesActivatesAndChecksOut() throws Exception {
+        void authenticateTokenUpdateCheckOut_moveEnrollmentAndAudit() throws Exception {
+            // Arrange: a PENDING first enrollment of a known Mac, set up in setUp
+
+            // Act and Assert: Authenticate records the Mac's facts and authenticates the enrollment
             sendSigned(identity, authenticateBody(device.getSerialNumber())).andExpect(status().isOk());
             assertEquals(DeviceEnrollmentStatus.AUTHENTICATED, reloadEnrollment().getStatus());
             assertEquals("15.2", deviceRepository.findById(device.getId()).orElseThrow().getOsVersion());
 
+            // Act and Assert: TokenUpdate stores the push values and activates the enrollment
             sendSigned(identity, tokenUpdateBody()).andExpect(status().isOk());
             DeviceEnrollment active = reloadEnrollment();
             assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
@@ -238,13 +242,16 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
             assertEquals(TOPIC, active.getPushTopic());
             assertEquals(DeviceStatus.ENROLLED, deviceRepository.findById(device.getId()).orElseThrow().getStatus());
 
-            sendSigned(identity, checkOutBody()).andExpect(status().isOk());
+            // Act
+            ResultActions checkOut = sendSigned(identity, checkOutBody());
+
+            // Assert: CheckOut ends the enrollment and each of the three transitions is audited
+            checkOut.andExpect(status().isOk());
             DeviceEnrollment checkedOut = reloadEnrollment();
             assertEquals(DeviceEnrollmentStatus.INACTIVE, checkedOut.getStatus());
             assertEquals(DeviceDeactivationReason.CHECKED_OUT, checkedOut.getDeactivationReason());
             assertEquals(DeviceStatus.UNENROLLED,
                     deviceRepository.findById(device.getId()).orElseThrow().getStatus());
-
             Integer auditRows = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM dojo.audit_logs WHERE entity_id = ? AND user_id IS NULL", Integer.class,
                     enrollment.getId());
@@ -253,18 +260,29 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
 
         @Test
         @DisplayName("A TokenUpdate on a PENDING first enrollment answers 401 and stores nothing")
-        void tokenUpdateBeforeAuthenticateIsRefused() throws Exception {
-            sendSigned(identity, tokenUpdateBody()).andExpect(status().isUnauthorized());
+        void tokenUpdateBeforeAuthenticate_answers401() throws Exception {
+            // Arrange: the first enrollment is still PENDING, the Mac has not presented itself
 
+            // Act
+            ResultActions response = sendSigned(identity, tokenUpdateBody());
+
+            // Assert: refused, and no push value is stored
+            response.andExpect(status().isUnauthorized());
             assertEquals(DeviceEnrollmentStatus.PENDING, reloadEnrollment().getStatus());
             assertNull(reloadEnrollment().getPushToken());
         }
 
         @Test
         @DisplayName("Authenticate with another serial number answers 401")
-        void otherSerialIsRefused() throws Exception {
-            sendSigned(identity, authenticateBody("C02OTHERMAC")).andExpect(status().isUnauthorized());
+        void authenticateWithOtherSerial_answers401() throws Exception {
+            // Arrange: a serial number that is not the enrolled Mac's
+            byte[] body = authenticateBody("C02OTHERMAC");
 
+            // Act
+            ResultActions response = sendSigned(identity, body);
+
+            // Assert: refused, and the enrollment stays PENDING
+            response.andExpect(status().isUnauthorized());
             assertEquals(DeviceEnrollmentStatus.PENDING, reloadEnrollment().getStatus());
         }
     }
@@ -275,54 +293,75 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
 
         @Test
         @DisplayName("An unsigned message answers 401")
-        void unsignedIsRefused() throws Exception {
-            mockMvc.perform(checkIn(authenticateBody(device.getSerialNumber()))).andExpect(status().isUnauthorized());
+        void unsignedMessage_answers401() throws Exception {
+            // Arrange: a valid Authenticate without the signature header
+            byte[] body = authenticateBody(device.getSerialNumber());
 
+            // Act
+            ResultActions response = mockMvc.perform(checkIn(body));
+
+            // Assert: refused, and the enrollment stays PENDING
+            response.andExpect(status().isUnauthorized());
             assertEquals(DeviceEnrollmentStatus.PENDING, reloadEnrollment().getStatus());
         }
 
         @Test
         @DisplayName("A message signed by an identity of another CA answers 401")
-        void foreignSignerIsRefused() throws Exception {
+        void foreignSigner_answers401() throws Exception {
+            // Arrange: an identity issued by a CA that is not the connection's device CA
             AppleCredentialTestData.Credential foreignIdentity =
                     UlakMdmSignatureTestData.identity(UlakMdmSignatureTestData.deviceCa());
 
-            sendSigned(foreignIdentity, authenticateBody(device.getSerialNumber()))
-                    .andExpect(status().isUnauthorized());
+            // Act
+            ResultActions response = sendSigned(foreignIdentity, authenticateBody(device.getSerialNumber()));
 
+            // Assert: refused, and the enrollment stays PENDING
+            response.andExpect(status().isUnauthorized());
             assertEquals(DeviceEnrollmentStatus.PENDING, reloadEnrollment().getStatus());
         }
 
         @Test
         @DisplayName("A signed body that is not well-formed answers 400 APL_API_017")
-        void malformedBodyIsRefused() throws Exception {
+        void malformedBody_answers400() throws Exception {
+            // Arrange: a property list cut off mid-dictionary
             byte[] body = "<plist><dict><key>MessageType</key>".getBytes(StandardCharsets.UTF_8);
 
-            sendSigned(identity, body).andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error.code").value("APL_API_017"));
+            // Act
+            ResultActions response = sendSigned(identity, body);
+
+            // Assert: refused as unreadable
+            response.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("APL_API_017"));
         }
 
         @Test
         @DisplayName("A signed body declaring an external entity answers 400 and resolves nothing")
-        void externalEntityIsRefused() throws Exception {
+        void externalEntity_answers400() throws Exception {
+            // Arrange: a property list whose DOCTYPE declares an entity that reads a local file
             byte[] body = ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                     + "<!DOCTYPE plist [<!ENTITY leak SYSTEM \"file:///etc/hostname\">]>\n"
                     + "<plist version=\"1.0\"><dict><key>MessageType</key><string>&leak;</string></dict></plist>")
                     .getBytes(StandardCharsets.UTF_8);
 
-            sendSigned(identity, body).andExpect(status().isBadRequest());
+            // Act
+            ResultActions response = sendSigned(identity, body);
 
+            // Assert: refused, and the enrollment stays PENDING
+            response.andExpect(status().isBadRequest());
             assertEquals(DeviceEnrollmentStatus.PENDING, reloadEnrollment().getStatus());
         }
 
         @Test
         @DisplayName("UserAuthenticate answers 410 DEV_STA_003")
-        void userAuthenticateIsGone() throws Exception {
+        void userAuthenticate_answers410() throws Exception {
+            // Arrange: a UserAuthenticate of the user channel, which Ulak never serves
             byte[] body = UlakMdmPlistTestData.body(UlakMdmPlistTestData.message("UserAuthenticate",
                     "UserID", UUID.randomUUID().toString()));
 
-            sendSigned(identity, body).andExpect(status().isGone())
-                    .andExpect(jsonPath("$.error.code").value("DEV_STA_003"));
+            // Act
+            ResultActions response = sendSigned(identity, body);
+
+            // Assert: answered as gone for good
+            response.andExpect(status().isGone()).andExpect(jsonPath("$.error.code").value("DEV_STA_003"));
         }
     }
 
