@@ -1254,7 +1254,7 @@
   },
   "expirationsPage": {
     "emptyTitle": "Nog geen verloopdata",
-    "emptyDescription": "Leg een certificaat, domein, abonnement of contract vast dat afloopt, en het verschijnt hier met de eerstvolgende vervaldatum bovenaan.",
+    "emptyDescription": "Leg een certificaat, domein, abonnement of contract vast dat afloopt, en het verschijnt hier met de eerstvolgende verloopdatum bovenaan.",
     "create": "Verloopdatum aanmaken"
   },
   "incidentsPage": {
