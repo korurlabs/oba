@@ -62,9 +62,16 @@ public final class AgentReviewConstant {
      * vendored and other excluded files.
      *
      * When the approved head carries runs of this check, they decide whether an agent's pull request is small
-     * enough to merge without a person, instead of {@link #AUTO_MERGE_MAX_CHANGED_LINES}.
+     * enough to merge without a person, instead of {@link #AUTO_MERGE_MAX_CHANGED_LINES}, unless the pull request
+     * carries {@link #AUTO_MERGE_SIZE_OVERRIDE_LABEL}.
      */
     public static final String AUTO_MERGE_SIZE_CHECK_NAME = "pr-size-limit";
+
+    /**
+     * Label that lets the size check pass a larger pull request; an override is a person's call that a large change
+     * may merge, so a person merges it.
+     */
+    public static final String AUTO_MERGE_SIZE_OVERRIDE_LABEL = "size/override";
 
     // ── Configuration ───────────────────────────────────────────────────────
 

@@ -7,7 +7,8 @@ package com.korur.oba.apps.kaya.agentwork.enums;
  */
 public enum AgentPullRequestSizeCheckState {
 
-    // The size check judged the approved head and passed, so the pull request is as small as the team keeps one.
+    // The size check judged the approved head and passed, so the pull request is as small as the team keeps one,
+    // unless a person let a larger one pass with the override label.
     PASSED,
 
     // A run of the size check on the approved head is still queued or running, concluded anything but success, or

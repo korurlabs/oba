@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 
 // 4. Internal
 
@@ -40,6 +41,7 @@ import java.time.Instant;
  *                  request's ID
  * @param additions the lines the pull request adds, over every file and whitespace included; null in a list
  * @param deletions the lines the pull request deletes, counted the same way; null in a list
+ * @param labels    the labels on the pull request, empty when it has none
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GithubApiPullRequest(
@@ -56,6 +58,7 @@ public record GithubApiPullRequest(
         @JsonProperty("mergeable") Boolean mergeable,
         @JsonProperty("node_id") String nodeId,
         @JsonProperty("additions") Integer additions,
-        @JsonProperty("deletions") Integer deletions
+        @JsonProperty("deletions") Integer deletions,
+        @JsonProperty("labels") List<GithubApiLabel> labels
 ) {
 }

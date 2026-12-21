@@ -108,7 +108,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
     private void stubPullRequest(GithubPullRequestState state, String authorLogin) {
         doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", state, authorLogin, "MEMBER",
                 Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number,
-                "feat/x", "main", HEAD_SHA, APPROVAL_REPOSITORY, null, "main", null, null, null)))
+                "feat/x", "main", HEAD_SHA, APPROVAL_REPOSITORY, null, "main", null, null, null, List.of())))
                 .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
     }
 
@@ -274,7 +274,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         // application file and no agent configuration, and no workflow ran on it yet.
         doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, memberLogin,
                 "MEMBER", Instant.parse("2026-12-10T08:00:00Z"), url, "claude/review", "main", HEAD_SHA,
-                APPROVAL_REPOSITORY, null, "main", NODE_ID, 40, 10)))
+                APPROVAL_REPOSITORY, null, "main", NODE_ID, 40, 10, List.of())))
                 .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
         doReturn(Optional.of(new GithubComparisonPayload("ahead",
                 List.of(new GithubPullRequestFilePayload("src/main/java/App.java", null, "modified")), true)))
@@ -323,7 +323,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         // cancelled an older one.
         doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, memberLogin,
                 "MEMBER", Instant.parse("2026-12-10T08:00:00Z"), url, "claude/review", "main", HEAD_SHA,
-                APPROVAL_REPOSITORY, null, "main", NODE_ID, 811, 0)))
+                APPROVAL_REPOSITORY, null, "main", NODE_ID, 811, 0, List.of())))
                 .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
         doReturn(new GithubCheckRunListPayload(List.of(new GithubCheckRunPayload("success"),
                 new GithubCheckRunPayload("cancelled")), true))

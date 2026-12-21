@@ -35,6 +35,7 @@ import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.dto.GithubLabelPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
 import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
@@ -99,14 +100,14 @@ class AgentReviewValidatorUnitTest {
     private static GithubPullRequestPayload pullRequest(GithubPullRequestState state, String authorLogin) {
         return new GithubPullRequestPayload(NUMBER, "Build", state, authorLogin, "MEMBER",
                 Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42", "feat/x", "main",
-                HEAD_SHA, REPOSITORY, null, "main", null, null, null);
+                HEAD_SHA, REPOSITORY, null, "main", null, null, null, List.of());
     }
 
     /** An open pull request as GitHub reports it, opened by the given login with the given association. */
     private static GithubPullRequestPayload pullRequestOpenedBy(String authorLogin, String authorAssociation) {
         return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, authorLogin,
                 authorAssociation, Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42",
-                "feat/x", "main", HEAD_SHA, REPOSITORY, null, "main", null, null, null);
+                "feat/x", "main", HEAD_SHA, REPOSITORY, null, "main", null, null, null, List.of());
     }
 
     /**
@@ -115,14 +116,23 @@ class AgentReviewValidatorUnitTest {
     private static GithubPullRequestPayload pullRequestInto(String baseRef, String defaultBranch) {
         return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, AUTHOR_LOGIN, "MEMBER",
                 Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42", "feat/x", baseRef,
-                HEAD_SHA, REPOSITORY, null, defaultBranch, null, 120, 30);
+                HEAD_SHA, REPOSITORY, null, defaultBranch, null, 120, 30, List.of());
     }
 
     /** An open pull request at the head into main, the default branch, with the lines GitHub counted for it. */
     private static GithubPullRequestPayload pullRequestIntoMainChanging(Integer additions, Integer deletions) {
+        return pullRequestIntoMainChanging(additions, deletions, List.of());
+    }
+
+    /**
+     * An open pull request at the head into main, the default branch, with the lines GitHub counted for it and the
+     * labels it carries, null when GitHub did not give them.
+     */
+    private static GithubPullRequestPayload pullRequestIntoMainChanging(Integer additions, Integer deletions,
+                                                                        List<GithubLabelPayload> labels) {
         return new GithubPullRequestPayload(NUMBER, "Build", GithubPullRequestState.OPEN, AUTHOR_LOGIN, "MEMBER",
                 Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/korurlabs/oba/pull/42", "feat/x", "main",
-                HEAD_SHA, REPOSITORY, null, "main", null, additions, deletions);
+                HEAD_SHA, REPOSITORY, null, "main", null, additions, deletions, labels);
     }
 
     /** The row Kaya keeps for an agent run's pull request, with the head it last read and no guard finding. */
@@ -870,6 +880,67 @@ class AgentReviewValidatorUnitTest {
             // Act and Assert: 811 added lines in GitHub's count, without a size check, are not cleared.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestIntoMainChanging(811, 0),
                     HEAD_SHA, REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).isFalse();
+        }
+
+        /**
+         * The size check also passes a larger pull request that carries the override label, which is a person's call,
+         * so its pass says nothing about the size and GitHub's count holds the limit.
+         */
+        @Test
+        @DisplayName("A passed size check on a pull request with the override label and 811 lines in GitHub's count "
+                + "is not cleared")
+        void sizeCheckPassedWithOverrideLabelAboveTheLineLimit_isNotCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing; the pull request carries the override label.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+            GithubPullRequestPayload pullRequest = pullRequestIntoMainChanging(811, 0,
+                    List.of(new GithubLabelPayload("size/override")));
+
+            // Act and Assert: 811 added lines in GitHub's count are not cleared, though the size check passed.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA, REPOSITORY,
+                    openingAgentId, AgentPullRequestSizeCheckState.PASSED)).isFalse();
+        }
+
+        /** With the override label, a pull request GitHub counts as small enough to review still merges alone. */
+        @Test
+        @DisplayName("A passed size check on a pull request with the override label and 400 lines in GitHub's count "
+                + "is cleared")
+        void sizeCheckPassedWithOverrideLabelWithinTheLineLimit_isCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing; the pull request carries the override label.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+            GithubPullRequestPayload pullRequest = pullRequestIntoMainChanging(400, 0,
+                    List.of(new GithubLabelPayload("size/override")));
+
+            // Act and Assert: 400 added lines in GitHub's count are cleared.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA, REPOSITORY,
+                    openingAgentId, AgentPullRequestSizeCheckState.PASSED)).isTrue();
+        }
+
+        /** Labels GitHub did not give may hold the override, so GitHub's count holds the limit. */
+        @Test
+        @DisplayName("A passed size check on a pull request whose labels GitHub did not give, with 811 lines in "
+                + "GitHub's count, is not cleared")
+        void sizeCheckPassedWithLabelsUnknownAboveTheLineLimit_isNotCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing; GitHub gave no labels for the pull request.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+            GithubPullRequestPayload pullRequest = pullRequestIntoMainChanging(811, 0, null);
+
+            // Act and Assert: 811 added lines in GitHub's count are not cleared, though the size check passed.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA, REPOSITORY,
+                    openingAgentId, AgentPullRequestSizeCheckState.PASSED)).isFalse();
+        }
+
+        /** Only the override label makes a pass say nothing about the size; other labels leave the pass deciding. */
+        @Test
+        @DisplayName("A passed size check on a pull request with other labels clears 811 lines in GitHub's count")
+        void sizeCheckPassedWithOtherLabelsAboveTheLineLimit_isCleared() {
+            // Arrange: Kaya read the approved head and flagged nothing; the pull request carries other labels only.
+            AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
+            GithubPullRequestPayload pullRequest = pullRequestIntoMainChanging(811, 0,
+                    List.of(new GithubLabelPayload("kaya"), new GithubLabelPayload("size/large")));
+
+            // Act and Assert: 811 added lines in GitHub's count are cleared by the size check.
+            assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA, REPOSITORY,
+                    openingAgentId, AgentPullRequestSizeCheckState.PASSED)).isTrue();
         }
 
         /** In a repository without its own size check, a pull request GitHub counts as small still merges alone. */
