@@ -353,6 +353,59 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     }
 
     @Override
+    public List<Ticket> searchAccessibleTickets(UUID userId, UUID organizationId, String search, int amount) {
+        // A page of no tickets is asked for nothing, so there is nothing to read.
+        if (amount < 1) {
+            return Collections.emptyList();
+        }
+        // Blank text would match every ticket on the user's boards, so it matches nothing instead.
+        if (search == null || search.isBlank()) {
+            return Collections.emptyList();
+        }
+
+        // Record who searches and how many tickets were asked for; the search text stays out of the log.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.ACCESSIBLE_TICKETS_SEARCHING,
+                userId, organizationId, amount);
+        // Membership of any role is enough to read a ticket, as on the ticket detail endpoint.
+        List<UUID> memberBoardIds = boardMemberQueryService.getMemberBoardIds(userId, organizationId);
+        if (memberBoardIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // Ordering by key keeps the first page stable between two searches with the same text.
+        final Specification<Ticket> spec = TicketSpecification.searchByBoards(memberBoardIds, search);
+        Pageable firstPage = PageRequest.of(0, amount, Sort.by(Sort.Direction.ASC, TicketConstant.FIELD_TICKET_KEY));
+        List<Ticket> tickets = ticketRepository.findAll(spec, firstPage).getContent();
+        // Record how many accessible tickets matched.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.ACCESSIBLE_TICKETS_SEARCHED,
+                userId, organizationId, tickets.size());
+        return tickets;
+    }
+
+    @Override
+    public List<Ticket> findEntityInOrganization(UUID organizationId, Collection<UUID> ticketIds) {
+        // An empty IN list is not valid SQL everywhere, and there is nothing to read.
+        if (ticketIds == null || ticketIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        // A missing organization must match nothing and never widen the lookup to every organization.
+        if (organizationId == null) {
+            return new ArrayList<>();
+        }
+
+        // Record which organization the lookup is scoped to and how many tickets were asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKETS_IN_ORGANIZATION_FINDING,
+                organizationId, ticketIds.size());
+        // The organization filter drops deleted, unknown and other-organization ids without throwing.
+        List<Ticket> tickets = ticketRepository.findAll(
+                TicketSpecification.filterByOrganizationAndIds(organizationId, ticketIds));
+        // Record how many tickets of the organization were found.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKETS_IN_ORGANIZATION_FOUND,
+                organizationId, tickets.size());
+        return tickets;
+    }
+
+    @Override
     public HomeSummaryResponse getHomeSummary(UUID userId, UUID organizationId) {
         List<UUID> memberBoardIds = boardMemberQueryService.getMemberBoardIds(userId, organizationId);
         if (memberBoardIds.isEmpty()) {
