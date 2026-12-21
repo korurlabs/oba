@@ -3,11 +3,15 @@ package com.korur.oba.shrine.device.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -47,4 +51,28 @@ public interface DeviceEnrollmentRequestRepository
      * @return the request, empty when no request has that hash
      */
     Optional<DeviceEnrollmentRequest> findByClientIdentifierSha256(String clientIdentifierSha256);
+
+    /**
+     * Purpose:
+     * Ends every open enrollment request of a serial number in the organization.
+     *
+     * Bigger picture:
+     * Runs when the Mac's management ends, so an ACME order started before cannot issue a new identity
+     * afterwards. Setting the expiry to now ends the request without marking it used.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param organizationId the organization of the Mac
+     * @param serialNumber   the serial number of the Mac
+     * @param now            the time of the change
+     * @return the number of requests ended
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE DeviceEnrollmentRequest r SET r.expiresAt = :now, r.updatedAt = :now"
+            + " WHERE r.organizationId = :organizationId AND r.serialNumber = :serialNumber"
+            + " AND r.usedAt IS NULL AND r.expiresAt > :now")
+    int expireOpenRequests(@Param("organizationId") UUID organizationId, @Param("serialNumber") String serialNumber,
+            @Param("now") Instant now);
 }

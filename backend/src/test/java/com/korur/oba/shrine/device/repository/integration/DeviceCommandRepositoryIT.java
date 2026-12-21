@@ -4,6 +4,7 @@ package com.korur.oba.shrine.device.repository.integration;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +57,9 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
 
     private static final String COMMAND_UUID_UNIQUE = "device_commands_command_uuid_uk";
     private static final String ENROLLMENT_FOREIGN_KEY = "device_commands_enrollment_id_device_id_organization_id_fk";
+    private static final List<DeviceCommandStatus> OPEN_STATUSES =
+            List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
+    private static final Instant CHECKED_IN_AT = Instant.parse("2026-12-20T09:00:00Z");
 
     @Autowired
     private DeviceRepository deviceRepository;
@@ -65,6 +69,9 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private DeviceCommandRepository deviceCommandRepository;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     private Organization organization;
     private Organization otherOrganization;
@@ -578,6 +585,182 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
 
             // Assert
             assertTrue(dueIds.contains(enrollment.getId()));
+        }
+    }
+
+    /**
+     * Purpose:
+     * A new saved enrollment of the device in the given open status, beside the ACTIVE one of the setup.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-21
+     * @param status             PENDING or AUTHENTICATED
+     * @param renewsEnrollmentId the enrollment it renews, or null
+     * @return the saved enrollment
+     */
+    private DeviceEnrollment saveOpenEnrollment(DeviceEnrollmentStatus status, UUID renewsEnrollmentId) {
+        return deviceEnrollmentRepository.saveAndFlush(DeviceEnrollment.builder()
+                .organizationId(organization.getId())
+                .deviceId(device.getId())
+                .status(status)
+                .identityCertificateSha256(UUID.randomUUID().toString().replace("-", "")
+                        + UUID.randomUUID().toString().replace("-", ""))
+                .identityCertificateNotAfter(Instant.parse("2027-12-20T00:00:00Z"))
+                .attestedSerialNumber(device.getSerialNumber())
+                .attestedUdid(UUID.randomUUID().toString().toUpperCase())
+                .renewsEnrollmentId(renewsEnrollmentId)
+                .build());
+    }
+
+    /**
+     * Purpose:
+     * A new saved command of the enrollment in the given type and status.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-21
+     * @param commandEnrollment the enrollment the command names
+     * @param requestType       the command type
+     * @param status            the command status
+     * @param sentAt            when it was sent, or null when never sent
+     * @return the saved command
+     */
+    private DeviceCommand saveCommand(DeviceEnrollment commandEnrollment, DeviceCommandRequestType requestType,
+            DeviceCommandStatus status, Instant sentAt) {
+        DeviceCommand command = aCommand(organization, device, commandEnrollment);
+        command.setRequestType(requestType);
+        command.setStatus(status);
+        command.setSentAt(sentAt);
+        return deviceCommandRepository.saveAndFlush(command);
+    }
+
+    private DeviceCommand reload(DeviceCommand command) {
+        return deviceCommandRepository.findById(command.getId()).orElseThrow();
+    }
+
+    /**
+     * Purpose:
+     * Canceling the open commands of an enrollment that ends at a check-out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("Canceling the open commands of an enrollment")
+    class CancelOpenCommands {
+
+        @Test
+        @DisplayName("Cancels the open commands of the enrollment only, leaving answered ones and other enrollments")
+        void openCommandsOfEnrollment_cancelsOnlyThose() {
+            // Arrange
+            // The enrollment has a queued, a deferred and an answered command; another enrollment has a queued one.
+            DeviceEnrollment otherEnrollment = saveOpenEnrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+            DeviceCommand queued = saveCommand(enrollment, DeviceCommandRequestType.SECURITY_INFO,
+                    DeviceCommandStatus.QUEUED, null);
+            DeviceCommand notNow = saveCommand(enrollment, DeviceCommandRequestType.SECURITY_INFO,
+                    DeviceCommandStatus.NOT_NOW, CHECKED_IN_AT);
+            DeviceCommand acknowledged = saveCommand(enrollment, DeviceCommandRequestType.SECURITY_INFO,
+                    DeviceCommandStatus.ACKNOWLEDGED, CHECKED_IN_AT);
+            DeviceCommand foreign = saveCommand(otherEnrollment, DeviceCommandRequestType.SECURITY_INFO,
+                    DeviceCommandStatus.QUEUED, null);
+
+            // Act: the open commands of the enrollment are canceled.
+            Integer canceled = transactionTemplate.execute(status -> deviceCommandRepository.cancelOpenCommands(
+                    enrollment.getId(), OPEN_STATUSES, DeviceCommandStatus.CANCELED, CHECKED_IN_AT));
+
+            // Assert: only the two open commands of the enrollment are canceled, with the time they ended.
+            assertEquals(2, canceled);
+            assertEquals(DeviceCommandStatus.CANCELED, reload(queued).getStatus());
+            assertEquals(CHECKED_IN_AT, reload(queued).getCompletedAt());
+            assertEquals(DeviceCommandStatus.CANCELED, reload(notNow).getStatus());
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, reload(acknowledged).getStatus());
+            assertEquals(DeviceCommandStatus.QUEUED, reload(foreign).getStatus());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Moving the open commands of chosen types to the enrollment that replaces the current one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("Moving open commands of chosen types to a new enrollment")
+    class MoveOpenCommands {
+
+        @Test
+        @DisplayName("Moves only the open commands of the given types to the new enrollment")
+        void openCommandsOfTypes_moveToNewEnrollment() {
+            // Arrange
+            // The enrollment has an open lock, an open inventory command and an answered erase.
+            DeviceEnrollment newEnrollment = saveOpenEnrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+            DeviceCommand lock = saveCommand(enrollment, DeviceCommandRequestType.DEVICE_LOCK,
+                    DeviceCommandStatus.SENT, CHECKED_IN_AT);
+            DeviceCommand info = saveCommand(enrollment, DeviceCommandRequestType.SECURITY_INFO,
+                    DeviceCommandStatus.QUEUED, null);
+            DeviceCommand answeredErase = saveCommand(enrollment, DeviceCommandRequestType.ERASE_DEVICE,
+                    DeviceCommandStatus.ERROR, CHECKED_IN_AT);
+
+            // Act: open lock and erase commands are moved to the new enrollment.
+            Integer moved = transactionTemplate.execute(status -> deviceCommandRepository.moveOpenCommands(
+                    enrollment.getId(), newEnrollment.getId(), OPEN_STATUSES,
+                    List.of(DeviceCommandRequestType.DEVICE_LOCK, DeviceCommandRequestType.ERASE_DEVICE),
+                    CHECKED_IN_AT));
+
+            // Assert: only the open lock moved.
+            assertEquals(1, moved);
+            assertEquals(newEnrollment.getId(), reload(lock).getEnrollmentId());
+            assertEquals(enrollment.getId(), reload(info).getEnrollmentId());
+            assertEquals(enrollment.getId(), reload(answeredErase).getEnrollmentId());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Moving the commands of a renewed enrollment to its renewal, expired sent ones included.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("Moving the commands of a renewed enrollment")
+    class MoveRenewedCommands {
+
+        @Test
+        @DisplayName("Moves open commands and expired commands that were sent, never answered or unsent expired ones")
+        void openAndSentExpiredCommands_moveToRenewal() {
+            // Arrange
+            // A pending renewal of the enrollment, and commands in every relevant state.
+            DeviceEnrollment renewal = saveOpenEnrollment(DeviceEnrollmentStatus.PENDING, enrollment.getId());
+            DeviceCommand queued = saveCommand(enrollment, DeviceCommandRequestType.SECURITY_INFO,
+                    DeviceCommandStatus.QUEUED, null);
+            DeviceCommand sentExpired = saveCommand(enrollment, DeviceCommandRequestType.REMOVE_PROFILE,
+                    DeviceCommandStatus.EXPIRED, CHECKED_IN_AT);
+            DeviceCommand unsentExpired = saveCommand(enrollment, DeviceCommandRequestType.REMOVE_PROFILE,
+                    DeviceCommandStatus.EXPIRED, null);
+            DeviceCommand acknowledged = saveCommand(enrollment, DeviceCommandRequestType.SECURITY_INFO,
+                    DeviceCommandStatus.ACKNOWLEDGED, CHECKED_IN_AT);
+
+            // Act: the commands of the renewed enrollment are moved to the renewal.
+            Integer moved = transactionTemplate.execute(status -> deviceCommandRepository.moveRenewedCommands(
+                    enrollment.getId(), renewal.getId(), OPEN_STATUSES, DeviceCommandStatus.EXPIRED, CHECKED_IN_AT));
+
+            // Assert: the open and the sent expired command moved, the others stayed.
+            assertEquals(2, moved);
+            assertEquals(renewal.getId(), reload(queued).getEnrollmentId());
+            assertEquals(renewal.getId(), reload(sentExpired).getEnrollmentId());
+            assertEquals(enrollment.getId(), reload(unsentExpired).getEnrollmentId());
+            assertEquals(enrollment.getId(), reload(acknowledged).getEnrollmentId());
         }
     }
 }

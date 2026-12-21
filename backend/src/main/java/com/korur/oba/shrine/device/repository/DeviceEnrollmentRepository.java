@@ -173,4 +173,24 @@ public interface DeviceEnrollmentRepository
     List<DeviceEnrollment> findDueForInventory(@Param("active") DeviceEnrollmentStatus active,
             @Param("requestType") DeviceCommandRequestType requestType, @Param("askedBefore") Instant askedBefore,
             @Param("openStatuses") Collection<DeviceCommandStatus> openStatuses, Limit limit);
+
+    /**
+     * Purpose:
+     * Lists the enrollments of a device of the organization that have one of the statuses.
+     *
+     * Bigger picture:
+     * Called with PENDING and AUTHENTICATED when the Mac's management ends, so every enrollment that
+     * never became ACTIVE is voided and nothing promotes afterwards.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param deviceId       the device ID
+     * @param organizationId the organization of the device
+     * @param statuses       the statuses to find
+     * @return the enrollments, empty when there are none
+     */
+    List<DeviceEnrollment> findByDeviceIdAndOrganizationIdAndStatusIn(UUID deviceId, UUID organizationId,
+            Collection<DeviceEnrollmentStatus> statuses);
 }
