@@ -48,7 +48,7 @@ export function editorScriptUrl(documentServerUrl: string): string {
  * editor in the frame it draws. Any failure (the config refused, the script
  * not loaded, the editor reporting an error) replaces the editor with an
  * error and "Reload page": a full page load passes through the Access login
- * of the Otak host when that session expired, which also covers the editor.
+ * of the Aru host when that session expired, which also covers the editor.
  */
 export function DocumentEditor({
   documentId,

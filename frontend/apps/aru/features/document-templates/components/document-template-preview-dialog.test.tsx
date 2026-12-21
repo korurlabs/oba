@@ -21,9 +21,13 @@ const DialogState = createContext<{ open: boolean; set: (open: boolean) => void 
 });
 
 const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
-const actualTemplates = { ...(await import("@oba/shared/features/document-templates/hooks/use-document-templates")) };
+const actualTemplates = {
+  ...(await import("@oba/shared/features/document-templates/hooks/use-document-templates")),
+};
 const actualFilterParams = { ...(await import("../hooks/use-document-template-filter-params")) };
-const actualLegalEntities = { ...(await import("@oba/shared/features/documents/hooks/use-legal-entities")) };
+const actualLegalEntities = {
+  ...(await import("@oba/shared/features/documents/hooks/use-legal-entities")),
+};
 const actualAdmin = { ...(await import("@/hooks/use-is-organization-admin")) };
 const actualDataTable = { ...(await import("@/components/data-table")) };
 const actualFileField = { ...(await import("./document-template-file-field")) };
@@ -137,7 +141,10 @@ mock.module("./document-template-file-field", () => ({
 
 afterAll(() => {
   mock.module("@oba/ui/sky/dialog", () => actualDialog);
-  mock.module("@oba/shared/features/document-templates/hooks/use-document-templates", () => actualTemplates);
+  mock.module(
+    "@oba/shared/features/document-templates/hooks/use-document-templates",
+    () => actualTemplates
+  );
   mock.module("../hooks/use-document-template-filter-params", () => actualFilterParams);
   mock.module("@oba/shared/features/documents/hooks/use-legal-entities", () => actualLegalEntities);
   mock.module("@/hooks/use-is-organization-admin", () => actualAdmin);

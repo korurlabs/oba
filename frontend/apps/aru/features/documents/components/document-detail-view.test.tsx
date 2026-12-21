@@ -10,6 +10,8 @@ import type { DocumentDetail } from "@oba/shared/features/documents/schemas";
 // router and the edit and files dialogs are stand-ins.
 let stored: DocumentDetail;
 let folders: DocumentFolder[] | undefined;
+/** Whether the user holds Otak, where the relation's page lives. */
+let canReadRelations = true;
 
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualDocuments = { ...(await import("@oba/shared/features/documents/hooks/use-documents")) };
@@ -21,6 +23,10 @@ const actualTemplates = {
 };
 const actualEditDialog = { ...(await import("./document-edit-dialog")) };
 const actualFilesDialog = { ...(await import("./document-files-dialog")) };
+const actualRelationAccess = {
+  ...(await import("@/features/relations/hooks/use-can-read-relations")),
+};
+const actualOtakLinks = { ...(await import("@/lib/otak-links")) };
 
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
@@ -50,14 +56,28 @@ mock.module("./document-files-dialog", () => ({
   ...actualFilesDialog,
   DocumentFilesDialog: () => null,
 }));
+mock.module("@/features/relations/hooks/use-can-read-relations", () => ({
+  ...actualRelationAccess,
+  useCanReadRelations: () => canReadRelations,
+}));
+// The Otak origin comes from the run-time config, which the page reads from its root layout.
+mock.module("@/lib/otak-links", () => ({
+  ...actualOtakLinks,
+  otakRelationUrl: (relationId: string) => `otak:/relations/${relationId}`,
+}));
 
 afterAll(() => {
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("@oba/shared/features/documents/hooks/use-documents", () => actualDocuments);
   mock.module("@/features/document-folders/hooks/use-document-folders", () => actualFolders);
-  mock.module("@oba/shared/features/document-templates/hooks/use-document-templates", () => actualTemplates);
+  mock.module(
+    "@oba/shared/features/document-templates/hooks/use-document-templates",
+    () => actualTemplates
+  );
   mock.module("./document-edit-dialog", () => actualEditDialog);
   mock.module("./document-files-dialog", () => actualFilesDialog);
+  mock.module("@/features/relations/hooks/use-can-read-relations", () => actualRelationAccess);
+  mock.module("@/lib/otak-links", () => actualOtakLinks);
 });
 
 const { DocumentDetailView } = await import("./document-detail-view");
@@ -106,6 +126,7 @@ beforeEach(() => {
     snapshots: [],
   };
   folders = [folder("f-sales", "Sales", null), folder("f-offers", "Offers", "f-sales")];
+  canReadRelations = true;
 });
 
 afterEach(async () => {
@@ -157,6 +178,22 @@ describe("DocumentDetailView breadcrumb", () => {
     const screen = await render();
 
     expect(trail(screen)).toEqual({ links: [["Documents", "/documents"]], page: "Offer 2026" });
+  });
+});
+
+describe("DocumentDetailView relation", () => {
+  test("links to the relation's page in Otak for a member with Otak access", async () => {
+    const screen = await render();
+
+    expect(screen.byText("Acme BV")?.attribute("href")).toBe("otak:/relations/rel-1");
+  });
+
+  test("is plain text without Otak access", async () => {
+    canReadRelations = false;
+    const screen = await render();
+
+    expect(screen.text()).toContain("Acme BV");
+    expect(screen.byTag("a").some((link) => link.text === "Acme BV")).toBe(false);
   });
 });
 

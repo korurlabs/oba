@@ -11,7 +11,7 @@ import type {
   DocumentFolderRenameRequest,
 } from "../schemas";
 
-/** Every folder of the organization, flat and by name; unpaged. Needs Otak access. */
+/** Every folder of the organization, flat and by name; unpaged. Needs Aru access. */
 export async function listDocumentFolders() {
   const res = await api.get<ApiResponse<DocumentFolder[]>>(API_ROUTES.documentFolders.list);
   return res.data;

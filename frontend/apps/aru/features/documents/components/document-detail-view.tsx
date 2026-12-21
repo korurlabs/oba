@@ -25,6 +25,8 @@ import { formatFileSize, isEditableInOffice } from "../lib/document-file";
 import { isFileDocument, type DocumentDetail } from "@oba/shared/features/documents/schemas";
 import { DocumentEditDialog } from "./document-edit-dialog";
 import { FileTypeIcon } from "./file-type-icon";
+import { useCanReadRelations } from "@/features/relations/hooks/use-can-read-relations";
+import { otakRelationUrl } from "@/lib/otak-links";
 import { DocumentFilesDialog } from "./document-files-dialog";
 
 /** The CLI command that saves a document's HTML locally, to edit and upload it again. */
@@ -36,7 +38,7 @@ export function documentDownloadCommand(documentId: string): string {
  * One document, below the way to it through the folders: its PDF large, and beside it the relation, the legal entity,
  * the type, the language, the source template and the last change; the CLI
  * command to edit its content; and the mails a PDF copy of it went out with.
- * Every member with Otak access edits, replaces the files of and deletes a
+ * Every member with Aru access edits, replaces the files of and deletes a
  * document. A stored file shows its file to download in place of the PDF,
  * and offers no edit or replacement, which the server refuses for it.
  */
@@ -206,9 +208,14 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
   );
 }
 
-/** The relation, legal entity, type, language, source template and timestamps of a document. */
+/**
+ * The relation, legal entity, type, language, source template and timestamps
+ * of a document. The relation links to its page in Otak for a member who can
+ * open Otak, and is plain text for anyone else.
+ */
 function DocumentDetailsCard({ document }: { document: DocumentDetail }) {
   const t = useTranslations("documents");
+  const canOpenRelation = useCanReadRelations();
   const tTemplates = useTranslations("documentTemplates");
   const { formatDateTime } = useDateFormat();
   const editedText = useEditedText();
@@ -228,10 +235,12 @@ function DocumentDetailsCard({ document }: { document: DocumentDetail }) {
           <div className="flex min-w-0 flex-col gap-1">
             <dt className="text-muted-foreground">{t("detail.relation")}</dt>
             <dd className="truncate">
-              {isFileDocument(document) ? null : document.relationId ? (
-                <Link href={`/relations/${document.relationId}`} className="hover:underline">
+              {isFileDocument(document) ? null : document.relationId && canOpenRelation ? (
+                <a href={otakRelationUrl(document.relationId)} className="hover:underline">
                   {document.relationName ?? t("noRelation")}
-                </Link>
+                </a>
+              ) : document.relationId ? (
+                (document.relationName ?? t("noRelation"))
               ) : (
                 <span className="text-muted-foreground">{t("noRelation")}</span>
               )}
