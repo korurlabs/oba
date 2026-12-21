@@ -32,7 +32,8 @@ class AppleSecurityReleaseQueryServiceImplUnitTest {
     private final AppleSecurityReleaseRepository releaseRepository = mock(AppleSecurityReleaseRepository.class);
 
     private final AppleSecurityReleaseQueryServiceImpl service = new AppleSecurityReleaseQueryServiceImpl(
-            releaseRepository, new AppleSecurityReleaseMapper(), mock(LoggingService.class));
+            releaseRepository, new AppleSecurityReleaseMapper(mock(LoggingService.class)),
+            mock(LoggingService.class));
 
     @Nested
     @DisplayName("listReleasesOfMajorVersions")

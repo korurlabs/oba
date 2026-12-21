@@ -121,18 +121,13 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
         // Only an enrolled Mac is under management; pending, unenrolled and deleted ones are left out.
         List<Device> enrolledDevices = deviceRepository.findByOrganizationIdAndStatusOrderBySerialNumberAsc(
                 organizationId, DeviceStatus.ENROLLED);
-        // Read every SecurityInfo answer of the organization in one query, keyed by its device.
-        List<DeviceInventory> securityInfos = deviceInventoryRepository.findByOrganizationIdAndKind(organizationId,
-                DeviceInventoryKind.SECURITY_INFO);
-        Map<UUID, DeviceInventory> securityInfoByDeviceId = new HashMap<>();
-        for (DeviceInventory securityInfo : securityInfos) {
-            securityInfoByDeviceId.put(securityInfo.getDeviceId(), securityInfo);
-        }
+        // Read the protection state each Mac of the organization last reported, in one query for all of them.
+        Map<UUID, DeviceInventory> securityInfoForEachMac = findSecurityInfoForEachMac(organizationId);
         // Keep only what the device rules read about each Mac.
-        List<DevicePostureEntry> entries = deviceMapper.toPostureEntries(enrolledDevices, securityInfoByDeviceId);
+        List<DevicePostureEntry> entries = deviceMapper.toPostureEntries(enrolledDevices, securityInfoForEachMac);
         // Record how many Macs are checked and how many have reported their protection state.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.POSTURE_DEVICES_LISTED,
-                organizationId, entries.size(), securityInfoByDeviceId.size());
+                organizationId, entries.size(), securityInfoForEachMac.size());
         return entries;
     }
 
@@ -160,5 +155,20 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICE_ORGANIZATIONS_LISTED,
                 organizationIds.size());
         return organizationIds;
+    }
+
+    /**
+     * Finds the SecurityInfo answer of every Mac of the organization, by device ID. The device rules check all
+     * Macs at once, so the answers are read in one query rather than one per Mac.
+     */
+    private Map<UUID, DeviceInventory> findSecurityInfoForEachMac(UUID organizationId) {
+        List<DeviceInventory> securityInfos = deviceInventoryRepository.findByOrganizationIdAndKind(organizationId,
+                DeviceInventoryKind.SECURITY_INFO);
+        Map<UUID, DeviceInventory> securityInfoForEachMac = new HashMap<>();
+        // A Mac holds at most one SecurityInfo answer, so each answer is filed under its own device.
+        for (DeviceInventory securityInfo : securityInfos) {
+            securityInfoForEachMac.put(securityInfo.getDeviceId(), securityInfo);
+        }
+        return securityInfoForEachMac;
     }
 }

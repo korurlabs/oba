@@ -123,46 +123,29 @@ public class DeviceMapper {
      * Bigger picture:
      * Only a protection value the Mac reported as a boolean is kept; a missing or malformed one stays null, so the
      * rule that reads it answers UNKNOWN. Gatekeeper and the installed profiles are not recorded yet and stay null.
+     * The SecurityInfo answers come in as an argument because the inventory query service reads one Mac at a
+     * time: the caller reads them for the whole organization in one query, so checking every Mac costs one read
+     * however many Macs there are.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
      * @updated 2026-12-21
      * @param devices                the Macs, in the order to keep
-     * @param securityInfoByDeviceId the SecurityInfo answer of each Mac that has one, by device ID
+     * @param securityInfoForEachMac the SecurityInfo answer of each Mac that has one, by device ID
      * @return one entry per Mac, in the same order
      */
     public List<DevicePostureEntry> toPostureEntries(List<Device> devices,
-                                                     Map<UUID, DeviceInventory> securityInfoByDeviceId) {
+                                                     Map<UUID, DeviceInventory> securityInfoForEachMac) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.MAPPING_POSTURE_ENTRIES,
                 devices.size());
-        List<DevicePostureEntry> entries = new ArrayList<>();
-        // One entry per Mac, field by field; a Mac without a SecurityInfo answer reports no protection.
-        for (Device device : devices) {
-            Map<String, Object> securityFields = Map.of();
-            DeviceInventory securityInfo = securityInfoByDeviceId.get(device.getId());
-            if (securityInfo != null) {
-                securityFields = securityInfo.getData();
-            }
-            entries.add(new DevicePostureEntry(device.getSerialNumber(), device.getOsVersion(),
-                    device.getLastCheckInAt(),
-                    readReportedSwitch(securityFields, DeviceInventoryConstant.FIELD_FILEVAULT_ENABLED),
-                    readReportedSwitch(securityFields, DeviceInventoryConstant.FIELD_FIREWALL_ENABLED),
-                    readReportedSwitch(securityFields,
-                            DeviceInventoryConstant.FIELD_SYSTEM_INTEGRITY_PROTECTION_ENABLED),
-                    null, null));
-        }
+
+        // One entry per Mac with the protection switches it reported; a Mac that reported none keeps them null
+        List<DevicePostureEntry> entries = buildPostureEntries(devices, securityInfoForEachMac);
+
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.POSTURE_ENTRIES_MAPPED,
                 entries.size());
         return entries;
-    }
-
-    /** A reported protection switch, or null when the Mac did not report it as a boolean. */
-    private static Boolean readReportedSwitch(Map<String, Object> securityFields, String field) {
-        if (securityFields.get(field) instanceof Boolean switchedOn) {
-            return switchedOn;
-        }
-        return null;
     }
 
     /**
@@ -450,5 +433,39 @@ public class DeviceMapper {
                     .build());
         }
         return rows;
+    }
+
+    /**
+     * Builds one posture entry per device, in the given order. A protection switch is kept only when the Mac
+     * reported it as a boolean; a Mac without a SecurityInfo answer, and a malformed value, leave it null.
+     */
+    private List<DevicePostureEntry> buildPostureEntries(List<Device> devices,
+                                                         Map<UUID, DeviceInventory> securityInfoForEachMac) {
+        List<DevicePostureEntry> entries = new ArrayList<>();
+        for (Device device : devices) {
+            Boolean fileVaultEnabled = null;
+            Boolean firewallEnabled = null;
+            Boolean systemIntegrityProtectionEnabled = null;
+            DeviceInventory securityInfo = securityInfoForEachMac.get(device.getId());
+            // Only a Mac that answered SecurityInfo has reported its protection switches
+            if (securityInfo != null) {
+                Map<String, Object> securityFields = securityInfo.getData();
+                // Each switch counts only when the Mac reported it as a boolean
+                if (securityFields.get(DeviceInventoryConstant.FIELD_FILEVAULT_ENABLED) instanceof Boolean on) {
+                    fileVaultEnabled = on;
+                }
+                if (securityFields.get(DeviceInventoryConstant.FIELD_FIREWALL_ENABLED) instanceof Boolean on) {
+                    firewallEnabled = on;
+                }
+                if (securityFields.get(DeviceInventoryConstant.FIELD_SYSTEM_INTEGRITY_PROTECTION_ENABLED)
+                        instanceof Boolean on) {
+                    systemIntegrityProtectionEnabled = on;
+                }
+            }
+            entries.add(new DevicePostureEntry(device.getSerialNumber(), device.getOsVersion(),
+                    device.getLastCheckInAt(), fileVaultEnabled, firewallEnabled, systemIntegrityProtectionEnabled,
+                    null, null));
+        }
+        return entries;
     }
 }
