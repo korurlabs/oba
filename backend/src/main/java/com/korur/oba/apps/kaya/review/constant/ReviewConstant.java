@@ -32,6 +32,7 @@ public final class ReviewConstant {
     public static final String COMMENT_SIZE_MESSAGE = "The comment must be 1 to 2000 characters";
     public static final String COMMENT_REQUIRED_MESSAGE = "A rejection or a comment needs a comment";
     public static final String VERSION_ID_REQUIRED_MESSAGE = "A version id is required";
+    public static final String SUBMITTED_AT_REQUIRED_MESSAGE = "The submit time of the version that was read is required";
     public static final String PATH_REQUIRED_MESSAGE = "A path is required";
     public static final String AGENT_DECISION_NOT_ALLOWED_MESSAGE = "The reviewer agent may only APPROVE or REJECT";
 

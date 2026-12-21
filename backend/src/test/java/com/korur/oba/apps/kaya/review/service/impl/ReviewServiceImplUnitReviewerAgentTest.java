@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -15,6 +16,7 @@ import org.mockito.quality.Strictness;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -58,6 +60,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -67,6 +70,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ReviewServiceImplUnitReviewerAgentTest {
+
+    private static final Instant SUBMITTED_AT = Instant.parse("2026-12-21T09:15:00.123456Z");
 
     @Mock
     private VersionService versionService;
@@ -104,8 +109,8 @@ class ReviewServiceImplUnitReviewerAgentTest {
                 agentReviewValidator);
         version = Version.builder().id(versionId).organizationId(organizationId).packId(UUID.randomUUID()).number(4)
                 .proposedBy(UUID.randomUUID()).status(VersionStatus.IN_REVIEW).source(VersionSource.MANUAL)
-                .executableChange(false).build();
-        when(versionQueryService.getEntityById(organizationId, versionId)).thenReturn(version);
+                .executableChange(false).submittedAt(SUBMITTED_AT).build();
+        when(versionService.lockForDecision(organizationId, versionId)).thenReturn(version);
         when(reviewQueryService.findAgentRefusal(organizationId, version, reviewer.getId())).thenReturn(Optional.empty());
         when(reviewRepository.save(any(Review.class))).thenAnswer(invocation -> {
             Review saved = invocation.getArgument(0);
@@ -127,9 +132,9 @@ class ReviewServiceImplUnitReviewerAgentTest {
             when(versionService.approve(organizationId, versionId)).thenReturn(approved);
             when(releaseService.releaseVersion(organizationId, approved)).thenReturn(List.of(new Release()));
 
-            // Act
+            // Act: the reviewer agent approves the change it read, with an empty comment.
             AgentChangeReviewDecisionResponse response = service.decideAsReviewerAgent(reviewer,
-                    new AgentChangeReviewDecisionRequest(versionId, ReviewDecision.APPROVE, ""));
+                    new AgentChangeReviewDecisionRequest(versionId, SUBMITTED_AT, ReviewDecision.APPROVE, ""));
 
             // Assert: the response names the decision, the new status and the stored review.
             assertEquals(new AgentChangeReviewDecisionResponse(versionId, "APPROVE", "APPROVED", reviewId), response);
@@ -144,14 +149,14 @@ class ReviewServiceImplUnitReviewerAgentTest {
         @Test
         @DisplayName("A rejection with a reason sends the change back to its proposer as a draft without a release")
         void rejectWithComment_sendsBackAsDraftWithoutRelease() {
-            // Arrange
+            // Arrange: the version domain turns the version back into a draft.
             when(versionService.reject(organizationId, versionId)).thenReturn(copyWithStatus(VersionStatus.DRAFT));
 
-            // Act
+            // Act: the reviewer agent rejects the change with a reason.
             AgentChangeReviewDecisionResponse response = service.decideAsReviewerAgent(reviewer,
-                    new AgentChangeReviewDecisionRequest(versionId, ReviewDecision.REJECT, "Keep LoggingService"));
+                    new AgentChangeReviewDecisionRequest(versionId, SUBMITTED_AT, ReviewDecision.REJECT, "Keep LoggingService"));
 
-            // Assert
+            // Assert: the version is a draft again, the reason is stored, and nothing was approved or released.
             assertEquals("DRAFT", response.status());
             assertEquals("Keep LoggingService", storedReview().getComment());
             verify(versionService, never()).approve(any(), any());
@@ -161,29 +166,30 @@ class ReviewServiceImplUnitReviewerAgentTest {
         @Test
         @DisplayName("A rejection without a reason is refused before anything is written")
         void rejectWithBlankComment_refusedBeforeAnyWrite() {
-            // Act
+            // Act: the reviewer agent rejects the change with a blank comment.
             ValidationException exception = assertThrows(ValidationException.class, () -> service.decideAsReviewerAgent(
-                    reviewer, new AgentChangeReviewDecisionRequest(versionId, ReviewDecision.REJECT, "  ")));
+                    reviewer, new AgentChangeReviewDecisionRequest(versionId, SUBMITTED_AT, ReviewDecision.REJECT, "  ")));
 
-            // Assert
+            // Assert: the comment is named as missing, and the version is neither decided nor reviewed.
             assertEquals("GEN_VAL_001", exception.getErrorCode());
             assertEquals(ReviewConstant.COMMENT_REQUIRED_MESSAGE,
                     exception.getErrorValues().get(ReviewConstant.FIELD_COMMENT));
-            verifyNoInteractions(versionService, reviewRepository);
+            verify(versionService, never()).reject(any(), any());
+            verifyNoInteractions(reviewRepository);
         }
 
         @Test
         @DisplayName("A comment is refused, since the agent decides and does not keep a change in review")
         void comment_refusedBeforeAnyWrite() {
-            // Act
+            // Act: the reviewer agent sends a comment instead of a decision.
             ValidationException exception = assertThrows(ValidationException.class, () -> service.decideAsReviewerAgent(
-                    reviewer, new AgentChangeReviewDecisionRequest(versionId, ReviewDecision.COMMENT, "Looks fine")));
+                    reviewer, new AgentChangeReviewDecisionRequest(versionId, SUBMITTED_AT, ReviewDecision.COMMENT, "Looks fine")));
 
-            // Assert
+            // Assert: the decision is named as not allowed, and no review row is written.
             assertEquals("GEN_VAL_001", exception.getErrorCode());
             assertEquals(ReviewConstant.AGENT_DECISION_NOT_ALLOWED_MESSAGE,
                     exception.getErrorValues().get(ReviewConstant.FIELD_DECISION));
-            verifyNoInteractions(versionService, reviewRepository);
+            verifyNoInteractions(reviewRepository);
         }
 
         @Test
@@ -193,29 +199,71 @@ class ReviewServiceImplUnitReviewerAgentTest {
             when(reviewQueryService.findAgentRefusal(organizationId, version, reviewer.getId()))
                     .thenReturn(Optional.of(ReviewConstant.REASON_EXECUTABLE));
 
-            // Act
+            // Act: the reviewer agent approves it.
             ForbiddenException exception = assertThrows(ForbiddenException.class, () -> service.decideAsReviewerAgent(
-                    reviewer, new AgentChangeReviewDecisionRequest(versionId, ReviewDecision.APPROVE, null)));
+                    reviewer, new AgentChangeReviewDecisionRequest(versionId, SUBMITTED_AT, ReviewDecision.APPROVE, null)));
 
-            // Assert
+            // Assert: the refusal names the reason, and the version is neither approved nor reviewed.
             assertEquals("KAY_CFG_004", exception.getErrorCode());
             assertEquals(ReviewConstant.REASON_EXECUTABLE, exception.getErrorValues().get(ReviewConstant.FIELD_REASON));
-            verifyNoInteractions(versionService, reviewRepository);
+            verify(versionService, never()).approve(any(), any());
+            verifyNoInteractions(releaseService, reviewRepository);
         }
 
         @Test
         @DisplayName("A version that no longer waits for a review is a conflict")
         void versionNotInReview_conflict() {
-            // Arrange
+            // Arrange: someone approved the version before the agent's decision.
             version.setStatus(VersionStatus.APPROVED);
 
-            // Act
+            // Act: the reviewer agent approves it.
             ConflictException exception = assertThrows(ConflictException.class, () -> service.decideAsReviewerAgent(
-                    reviewer, new AgentChangeReviewDecisionRequest(versionId, ReviewDecision.APPROVE, null)));
+                    reviewer, new AgentChangeReviewDecisionRequest(versionId, SUBMITTED_AT, ReviewDecision.APPROVE, null)));
 
-            // Assert
+            // Assert: the conflict says the version is not in review, and no review row is written.
             assertEquals("KAY_CFG_017", exception.getErrorCode());
-            verifyNoInteractions(versionService, reviewRepository);
+            verify(versionService, never()).approve(any(), any());
+            verifyNoInteractions(reviewRepository);
+        }
+
+        @Test
+        @DisplayName("A decision on an earlier submit of the version is a conflict, since a rejected version keeps its "
+                + "id when it is submitted again with other content")
+        void earlierSubmit_conflictWithoutAReview() {
+            // Arrange: the version was rejected and submitted again a minute after the submit the agent read.
+            version.setSubmittedAt(SUBMITTED_AT.plusSeconds(60));
+
+            // Act: the reviewer agent approves the submit it read.
+            ConflictException exception = assertThrows(ConflictException.class, () -> service.decideAsReviewerAgent(
+                    reviewer, new AgentChangeReviewDecisionRequest(versionId, SUBMITTED_AT, ReviewDecision.APPROVE, null)));
+
+            // Assert: the conflict names the version, which stays in review, and nothing is approved, released or reviewed.
+            assertEquals("KAY_CFG_017", exception.getErrorCode());
+            assertEquals(versionId.toString(), exception.getErrorValues().get(ReviewConstant.FIELD_VERSION_ID));
+            assertEquals("IN_REVIEW", exception.getErrorValues().get(ReviewConstant.FIELD_STATUS));
+            verify(versionService, never()).approve(any(), any());
+            verifyNoInteractions(releaseService, reviewRepository);
+        }
+
+        @Test
+        @DisplayName("A submit time that matches to the microsecond the database keeps decides the version, which is "
+                + "locked before it is checked")
+        void submitReadToTheMicrosecond_lockedThenDecided() {
+            // Arrange: the agent sends the submit time with nanoseconds the database does not keep.
+            Instant submittedAtWithNanoseconds = Instant.parse("2026-12-21T09:15:00.123456789Z");
+            when(versionService.reject(organizationId, versionId)).thenReturn(copyWithStatus(VersionStatus.DRAFT));
+
+            // Act: the reviewer agent rejects the submit it read.
+            AgentChangeReviewDecisionResponse response = service.decideAsReviewerAgent(reviewer,
+                    new AgentChangeReviewDecisionRequest(versionId, submittedAtWithNanoseconds, ReviewDecision.REJECT,
+                            "Keep LoggingService"));
+
+            // Assert: the version was locked first and then rejected, and the review is stored.
+            assertEquals("DRAFT", response.status());
+            InOrder lockThenDecide = inOrder(versionService);
+            lockThenDecide.verify(versionService).lockForDecision(organizationId, versionId);
+            lockThenDecide.verify(versionService).reject(organizationId, versionId);
+            assertEquals(reviewId, storedReview().getId());
         }
 
         @Test
@@ -224,11 +272,11 @@ class ReviewServiceImplUnitReviewerAgentTest {
             // Arrange: another agent of the same organization.
             User otherAgent = agent(UUID.randomUUID());
 
-            // Act
+            // Act: that agent approves the change.
             ForbiddenException exception = assertThrows(ForbiddenException.class, () -> service.decideAsReviewerAgent(
-                    otherAgent, new AgentChangeReviewDecisionRequest(versionId, ReviewDecision.APPROVE, null)));
+                    otherAgent, new AgentChangeReviewDecisionRequest(versionId, SUBMITTED_AT, ReviewDecision.APPROVE, null)));
 
-            // Assert
+            // Assert: it is refused as not the reviewer agent, and the version is never read.
             assertEquals("KAY_AGW_045", exception.getErrorCode());
             verifyNoInteractions(versionQueryService, versionService, reviewRepository);
         }

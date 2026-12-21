@@ -80,8 +80,10 @@ const changeShowHelp = "Prints the proposed pack version --version as indented J
 	"2 not found; 3 refused; 1 any other error.\n\n" +
 	"  oba kaya agent-review change show --version <uuid>"
 
-const changeDecideHelp = "Decides the proposed pack version --version. --event is APPROVE or REJECT: every decision is a " +
-	"verdict, so COMMENT is refused. --body-file, or stdin with --body-file -, holds the comment: REJECT needs one, " +
+const changeDecideHelp = "Decides the proposed pack version --version. --submitted-at is the version's submittedAt " +
+	"exactly as 'change show' printed it: a rejected version keeps its id when its proposer submits it again with " +
+	"other content, so Kaya takes the decision only for the submit that was read and refuses it with KAY_CFG_017 " +
+	"after a new submit. --event is APPROVE or REJECT: every decision is a verdict, so COMMENT is refused. --body-file, or stdin with --body-file -, holds the comment: REJECT needs one, " +
 	"and APPROVE takes an empty or missing file as no comment. Kaya records the decision as a review of the version: " +
 	"an approval releases it, a rejection sends it back to its proposer as a draft. It refuses the decision unless " +
 	"the caller is the reviewer agent, the version is in review in the agent's organization, the change is not " +
@@ -89,9 +91,10 @@ const changeDecideHelp = "Decides the proposed pack version --version. --event i
 	"checked before anything is sent, and the decision is never retried. It prints the recorded decision and the " +
 	"version's status after it; with --json the decision as Kaya sent it.\n\n" +
 	machineHelp +
-	"Exit codes: 0 decided; 4 the version is no longer in review or the pack moved on (KAY_CFG_...), so stop; " +
-	"2 not found; 3 refused, such as a change the agent may not decide; 1 any other error.\n\n" +
-	"  oba kaya agent-review change decide --version <uuid> --event REJECT --body-file comment.md"
+	"Exit codes: 0 decided; 4 the version is no longer in review, was submitted again after the submit that was " +
+	"read, or the pack moved on (KAY_CFG_...), so stop; 2 not found; 3 refused, such as a change the agent may not " +
+	"decide; 1 any other error.\n\n" +
+	"  oba kaya agent-review change decide --version <uuid> --submitted-at 2026-12-21T09:15:00.123456Z --event REJECT --body-file comment.md"
 
 // NewCmd builds the oba kaya agent-review command with its subcommands.
 func NewCmd() *cobra.Command {
@@ -197,6 +200,7 @@ func newChangeCmd() *cobra.Command {
 		},
 	}
 	decideCmd.Flags().StringVar(&decision.VersionID, "version", "", "the proposed pack version's id (required)")
+	decideCmd.Flags().StringVar(&decision.SubmittedAt, "submitted-at", "", "the version's submittedAt as 'change show' printed it, so the decision lands only on the content that was read (required)")
 	decideCmd.Flags().StringVar(&decision.Decision, "event", "", "APPROVE or REJECT (required)")
 	decideCmd.Flags().StringVar(&bodyFile, "body-file", "", "the file that holds the comment, or - for stdin (required for REJECT)")
 
@@ -331,6 +335,7 @@ func runChangeShow(cmd *cobra.Command, versionID string) error {
 
 func runChangeDecide(cmd *cobra.Command, decision agentrun.ChangeDecisionRequest, bodyFile string) error {
 	decision.VersionID = strings.TrimSpace(decision.VersionID)
+	decision.SubmittedAt = strings.TrimSpace(decision.SubmittedAt)
 	decision.Decision = strings.TrimSpace(decision.Decision)
 	comment, err := readChangeComment(cmd, bodyFile)
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 
 const (
 	changeVersionID   = "bbbbbbbb-cccc-dddd-eeee-ffffffffffff"
+	changeSubmittedAt = "2026-12-21T09:15:00.123456Z"
 	changeShowRoute   = "GET /kaya/delivery/agent-change-reviews/" + changeVersionID
 	changeDecideRoute = "POST /kaya/delivery/agent-change-reviews"
 	changeDecidedJSON = `{"success":true,"data":{"versionId":"` + changeVersionID +
@@ -84,7 +85,7 @@ func TestChangeDecideSendsTheDecisionAndPrintsIt(t *testing.T) {
 	flush := captureJSON(t)
 
 	out, _, err := runAgentReview(t, "", "change", "decide", "--version", changeVersionID,
-		"--event", "REJECT", "--body-file", body)
+		"--submitted-at", " "+changeSubmittedAt+" ", "--event", "REJECT", "--body-file", body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,8 @@ func TestChangeDecideSendsTheDecisionAndPrintsIt(t *testing.T) {
 		t.Errorf("output = %q, want %q", out, want)
 	}
 	req := api.Request(changeDecideRoute)
-	want := `{"versionId":"` + changeVersionID + `","decision":"REJECT","comment":"The new allow rule is too broad.\n"}`
+	want := `{"versionId":"` + changeVersionID + `","submittedAt":"` + changeSubmittedAt +
+		`","decision":"REJECT","comment":"The new allow rule is too broad.\n"}`
 	if req.Body != want {
 		t.Errorf("body = %s\nwant   %s", req.Body, want)
 	}
@@ -117,7 +119,7 @@ func TestChangeDecideApprovesWithoutAComment(t *testing.T) {
 			api.Respond(changeDecideRoute, http.StatusCreated, changeDecidedJSON)
 
 			if _, _, err := runAgentReview(t, " \n", append([]string{"change", "decide", "--version", changeVersionID,
-				"--event", "APPROVE"}, args...)...); err != nil {
+				"--submitted-at", changeSubmittedAt, "--event", "APPROVE"}, args...)...); err != nil {
 				t.Fatal(err)
 			}
 			if body := api.Request(changeDecideRoute).Body; !strings.HasSuffix(body, `"decision":"APPROVE","comment":""}`) {
@@ -134,7 +136,8 @@ func TestChangeDecideStopsWhenTheVersionLeftReview(t *testing.T) {
 	api := newAPI(t)
 	api.Respond(changeDecideRoute, http.StatusConflict, notInReviewJSON)
 
-	_, errOut, err := runAgentReview(t, "", "change", "decide", "--version", changeVersionID, "--event", "APPROVE")
+	_, errOut, err := runAgentReview(t, "", "change", "decide", "--version", changeVersionID,
+		"--submitted-at", changeSubmittedAt, "--event", "APPROVE")
 	if code := exitCode(err); code != exitReviewStale {
 		t.Fatalf("exit %d (%v), want %d", code, err, exitReviewStale)
 	}
@@ -153,7 +156,8 @@ func TestChangeDecideTreatsOtherConflictsAsErrors(t *testing.T) {
 	api.Respond(changeDecideRoute, http.StatusConflict, `{"success":false,"error":{"code":"KAY_PLN_005",`+
 		`"message":"This agent plan is already approved or sent back."}}`)
 
-	_, _, err := runAgentReview(t, "", "change", "decide", "--version", changeVersionID, "--event", "APPROVE")
+	_, _, err := runAgentReview(t, "", "change", "decide", "--version", changeVersionID,
+		"--submitted-at", changeSubmittedAt, "--event", "APPROVE")
 	if code := exitCode(err); code != 1 {
 		t.Fatalf("exit %d (%v), want 1", code, err)
 	}
@@ -166,35 +170,38 @@ func TestChangeDecideTreatsARefusedCallerAsRefused(t *testing.T) {
 	api.Respond(changeDecideRoute, http.StatusForbidden, `{"success":false,"error":{"code":"KAY_CFG_004",`+
 		`"message":"This user may not review this version."}}`)
 
-	_, _, err := runAgentReview(t, "", "change", "decide", "--version", changeVersionID, "--event", "APPROVE")
+	_, _, err := runAgentReview(t, "", "change", "decide", "--version", changeVersionID,
+		"--submitted-at", changeSubmittedAt, "--event", "APPROVE")
 	if code := exitCode(err); code != 3 {
 		t.Fatalf("exit %d (%v), want 3", code, err)
 	}
 }
 
-// TestChangeDecideRefusesBadFlagsBeforeAnyCall checks that a wrong id or event, COMMENT and the
-// plan's REQUEST_CHANGES included, a rejection without words and an oversize comment are refused
-// before Kaya is called.
+// TestChangeDecideRefusesBadFlagsBeforeAnyCall checks that a wrong id, a missing or malformed
+// submit time, a wrong event, COMMENT and the plan's REQUEST_CHANGES included, a rejection without
+// words and an oversize comment are refused before Kaya is called.
 func TestChangeDecideRefusesBadFlagsBeforeAnyCall(t *testing.T) {
 	cases := map[string]struct {
-		version, event, stdin string
-		args                  []string
-		want                  string
+		version, submittedAt, event, stdin string
+		args                               []string
+		want                               string
 	}{
-		"version":         {"v7", "APPROVE", "", nil, "--version must be"},
-		"no version":      {"", "REJECT", "", nil, "--version must be"},
-		"event":           {changeVersionID, "approve", "", nil, "--event must be one of APPROVE, REJECT"},
-		"comment":         {changeVersionID, "COMMENT", "", nil, "--event must be one of APPROVE, REJECT"},
-		"request changes": {changeVersionID, "REQUEST_CHANGES", "", nil, "--event must be one of APPROVE, REJECT"},
-		"no body file":    {changeVersionID, "REJECT", "", nil, "--body-file must hold a comment for REJECT"},
-		"blank body file": {changeVersionID, "REJECT", " \n", []string{"--body-file", "-"}, "--body-file must hold a comment for REJECT"},
-		"long comment":    {changeVersionID, "APPROVE", strings.Repeat("a", 2001), []string{"--body-file", "-"}, "the API takes at most 2000"},
+		"version":         {"v7", changeSubmittedAt, "APPROVE", "", nil, "--version must be"},
+		"no version":      {"", changeSubmittedAt, "REJECT", "", nil, "--version must be"},
+		"no submit time":  {changeVersionID, "", "APPROVE", "", nil, "--submitted-at must be"},
+		"date only":       {changeVersionID, "2026-12-21", "APPROVE", "", nil, "--submitted-at must be"},
+		"event":           {changeVersionID, changeSubmittedAt, "approve", "", nil, "--event must be one of APPROVE, REJECT"},
+		"comment":         {changeVersionID, changeSubmittedAt, "COMMENT", "", nil, "--event must be one of APPROVE, REJECT"},
+		"request changes": {changeVersionID, changeSubmittedAt, "REQUEST_CHANGES", "", nil, "--event must be one of APPROVE, REJECT"},
+		"no body file":    {changeVersionID, changeSubmittedAt, "REJECT", "", nil, "--body-file must hold a comment for REJECT"},
+		"blank body file": {changeVersionID, changeSubmittedAt, "REJECT", " \n", []string{"--body-file", "-"}, "--body-file must hold a comment for REJECT"},
+		"long comment":    {changeVersionID, changeSubmittedAt, "APPROVE", strings.Repeat("a", 2001), []string{"--body-file", "-"}, "the API takes at most 2000"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			api := newAPI(t)
 			_, _, err := runAgentReview(t, tc.stdin, append([]string{"change", "decide", "--version", tc.version,
-				"--event", tc.event}, tc.args...)...)
+				"--submitted-at", tc.submittedAt, "--event", tc.event}, tc.args...)...)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %v, want %q", err, tc.want)
 			}

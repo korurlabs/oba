@@ -580,6 +580,20 @@ public class VersionServiceImpl implements VersionService {
 
     @Override
     @Transactional
+    public Version lockForDecision(UUID organizationId, UUID versionId) {
+        // Record which version a decision is about to lock.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.LOCKING_FOR_DECISION,
+                versionId, organizationId);
+        // Lock the row and read it again, as an approval or a rejection does, so the caller checks committed state.
+        Version version = lockedVersion(organizationId, versionId);
+        // Record the status the decision will be checked against.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.LOCKED_FOR_DECISION,
+                versionId, version.getStatus());
+        return version;
+    }
+
+    @Override
+    @Transactional
     public Version approve(UUID organizationId, UUID versionId) {
         Version version = lockedVersion(organizationId, versionId);
         requireInReview(version);

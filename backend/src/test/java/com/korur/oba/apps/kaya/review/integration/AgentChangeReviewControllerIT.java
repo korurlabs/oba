@@ -15,6 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -123,9 +124,16 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         return inReview(jwtOf(tenant.admin().getUser()), "AGENTS.md", "# Agents v2\n");
     }
 
-    private ResultActions decide(String token, UUID versionId, String decision, String comment) throws Exception {
+    private ResultActions decide(String token, UUID versionId, String submittedAt, String decision, String comment)
+            throws Exception {
         return mockMvc.perform(asAgent(token, post(AGENT_CHANGE_REVIEWS),
-                body("versionId", versionId, "decision", decision, "comment", comment)));
+                body("versionId", versionId, "submittedAt", submittedAt, "decision", decision, "comment", comment)));
+    }
+
+    /** The version's submit time as stored, which the agent's read of the change returns. */
+    private String submittedAtOf(UUID versionId) {
+        return jdbcTemplate.queryForObject("SELECT submitted_at FROM kaya.versions WHERE id = ?", Timestamp.class,
+                versionId).toInstant().toString();
     }
 
     private String statusOf(UUID versionId) {
@@ -227,7 +235,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         UUID versionId = adminChange();
 
         // Act and Assert
-        decide(machineToken, versionId, "APPROVE", "")
+        decide(machineToken, versionId, submittedAtOf(versionId), "APPROVE", "")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.versionId").value(versionId.toString()))
                 .andExpect(jsonPath("$.data.decision").value("APPROVE"))
@@ -247,11 +255,40 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         UUID versionId = adminChange();
 
         // Act and Assert
-        decide(machineToken, versionId, "REJECT", "Keep the logging rule")
+        decide(machineToken, versionId, submittedAtOf(versionId), "REJECT", "Keep the logging rule")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.decision").value("REJECT"))
                 .andExpect(jsonPath("$.data.status").value("DRAFT"));
         assertEquals("DRAFT", statusOf(versionId));
+    }
+
+    @Test
+    @DisplayName("A decision on the submit the agent read answers 409 KAY_CFG_017 once the change was rejected, edited "
+            + "and submitted again under the same id, and the new submit stays in review")
+    void post_submitReadBeforeRejectAndResubmit_answers409() throws Exception {
+        // Arrange: the reviewer agent reads an ADMIN's change and keeps the submit time the read returns.
+        RequestPostProcessor adminJwt = jwtOf(tenant.admin().getUser());
+        UUID versionId = inReview(adminJwt, "AGENTS.md", "# Agents v2\n");
+        String submittedAtRead = read(mockMvc.perform(asAgent(machineToken, get(AGENT_CHANGE_REVIEWS + "/" + versionId),
+                null)).andExpect(status().isOk()).andReturn(), "$.data.version.submittedAt");
+        // Arrange: meanwhile the OWNER rejects the change, and the ADMIN edits it and submits it again.
+        mockMvc.perform(in(tenant, post("/kaya/changes/" + versionId + "/reviews"), ownerJwt(tenant),
+                        body("decision", "REJECT", "comment", "Not yet")))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, put("/kaya/drafts/" + versionId + "/files"), adminJwt,
+                        body("path", "AGENTS.md", "content", "# Agents v3\n")))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, post("/kaya/changes/" + versionId + "/submit"), adminJwt, body("reason", REASON)))
+                .andExpect(status().isOk());
+
+        // Act: the reviewer agent approves the submit it read.
+        ResultActions decision = decide(machineToken, versionId, submittedAtRead, "APPROVE", null);
+
+        // Assert: the decision is refused, the new content waits in review, and only the OWNER's rejection is recorded.
+        decision.andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAY_CFG_017"));
+        assertEquals("IN_REVIEW", statusOf(versionId));
+        assertEquals(1, reviewsOf(versionId));
     }
 
     @Test
@@ -261,7 +298,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         UUID versionId = inReview(ownerJwt(tenant), ".agents/hooks/check.sh", "#!/bin/sh\nexit 0\n");
 
         // Act and Assert
-        decide(machineToken, versionId, "APPROVE", null)
+        decide(machineToken, versionId, submittedAtOf(versionId), "APPROVE", null)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("KAY_CFG_004"))
                 .andExpect(jsonPath("$.error.errorValues.reason").value("EXECUTABLE"));
@@ -276,7 +313,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         jdbcTemplate.update("UPDATE kaya.versions SET proposed_by = ?::uuid WHERE id = ?", reviewerAgentId, versionId);
 
         // Act and Assert
-        decide(machineToken, versionId, "APPROVE", null)
+        decide(machineToken, versionId, submittedAtOf(versionId), "APPROVE", null)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("KAY_CFG_004"))
                 .andExpect(jsonPath("$.error.errorValues.reason").value("AGENT_PROPOSER"));
@@ -290,7 +327,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         UUID versionId = adminChange();
 
         // Act and Assert
-        decide(machineToken, versionId, "COMMENT", "Looks fine")
+        decide(machineToken, versionId, submittedAtOf(versionId), "COMMENT", "Looks fine")
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         assertStillInReview(versionId);
@@ -303,7 +340,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         UUID versionId = adminChange();
 
         // Act and Assert
-        decide(machineToken, versionId, "REJECT", "")
+        decide(machineToken, versionId, submittedAtOf(versionId), "REJECT", "")
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         assertStillInReview(versionId);
@@ -317,7 +354,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         String otherToken = issueMachineToken(fireableAgent());
 
         // Act and Assert
-        decide(otherToken, versionId, "APPROVE", null)
+        decide(otherToken, versionId, submittedAtOf(versionId), "APPROVE", null)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_045"));
         assertStillInReview(versionId);

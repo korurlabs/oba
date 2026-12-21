@@ -10,25 +10,34 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
-const changeVersionID = "bbbbbbbb-cccc-dddd-eeee-ffffffffffff"
+const (
+	changeVersionID   = "bbbbbbbb-cccc-dddd-eeee-ffffffffffff"
+	changeSubmittedAt = "2026-12-21T09:15:00.123456Z"
+)
 
 // TestChangeDecisionCheck checks that Check takes what the API takes and refuses, in the order
-// version, event, comment, what it would refuse; the comment limit counts UTF-16 code units, so
-// an emoji counts twice.
+// version, submit time, event, comment, what it would refuse; the submit time is an RFC 3339 time
+// with or without fractions of a second, and the comment limit counts UTF-16 code units, so an
+// emoji counts twice.
 func TestChangeDecisionCheck(t *testing.T) {
 	cases := map[string]struct {
 		request ChangeDecisionRequest
 		want    string
 	}{
-		"approve without comment":  {ChangeDecisionRequest{changeVersionID, "APPROVE", ""}, ""},
-		"reject with comment":      {ChangeDecisionRequest{changeVersionID, "REJECT", "Too broad."}, ""},
-		"comment at the limit":     {ChangeDecisionRequest{changeVersionID, "REJECT", strings.Repeat("😀", 1_000)}, ""},
-		"version":                  {ChangeDecisionRequest{"v7", "APPROVE", ""}, "--version must be"},
-		"bad version before event": {ChangeDecisionRequest{"", "COMMENT", ""}, "--version must be"},
-		"comment event":            {ChangeDecisionRequest{changeVersionID, "COMMENT", "Hm."}, "--event must be one of APPROVE, REJECT"},
-		"reject without comment":   {ChangeDecisionRequest{changeVersionID, "REJECT", ""}, "--body-file must hold a comment for REJECT"},
-		"reject blank comment":     {ChangeDecisionRequest{changeVersionID, "REJECT", " \n"}, "--body-file must hold a comment for REJECT"},
-		"comment over the limit": {ChangeDecisionRequest{changeVersionID, "APPROVE", strings.Repeat("😀", 1_000) + "a"},
+		"approve without comment":  {ChangeDecisionRequest{changeVersionID, changeSubmittedAt, "APPROVE", ""}, ""},
+		"reject with comment":      {ChangeDecisionRequest{changeVersionID, changeSubmittedAt, "REJECT", "Too broad."}, ""},
+		"comment at the limit":     {ChangeDecisionRequest{changeVersionID, changeSubmittedAt, "REJECT", strings.Repeat("😀", 1_000)}, ""},
+		"version":                  {ChangeDecisionRequest{"v7", changeSubmittedAt, "APPROVE", ""}, "--version must be"},
+		"bad version before event": {ChangeDecisionRequest{"", "", "COMMENT", ""}, "--version must be"},
+		"whole seconds":            {ChangeDecisionRequest{changeVersionID, "2026-12-21T09:15:00Z", "APPROVE", ""}, ""},
+		"offset time":              {ChangeDecisionRequest{changeVersionID, "2026-12-21T10:15:00.5+01:00", "APPROVE", ""}, ""},
+		"no submit time":           {ChangeDecisionRequest{changeVersionID, "", "APPROVE", ""}, "--submitted-at must be"},
+		"submit time without zone": {ChangeDecisionRequest{changeVersionID, "2026-12-21T09:15:00", "APPROVE", ""}, "--submitted-at must be"},
+		"submit time before event": {ChangeDecisionRequest{changeVersionID, "yesterday", "COMMENT", ""}, "--submitted-at must be"},
+		"comment event":            {ChangeDecisionRequest{changeVersionID, changeSubmittedAt, "COMMENT", "Hm."}, "--event must be one of APPROVE, REJECT"},
+		"reject without comment":   {ChangeDecisionRequest{changeVersionID, changeSubmittedAt, "REJECT", ""}, "--body-file must hold a comment for REJECT"},
+		"reject blank comment":     {ChangeDecisionRequest{changeVersionID, changeSubmittedAt, "REJECT", " \n"}, "--body-file must hold a comment for REJECT"},
+		"comment over the limit": {ChangeDecisionRequest{changeVersionID, changeSubmittedAt, "APPROVE", strings.Repeat("😀", 1_000) + "a"},
 			"the comment has 2001 UTF-16 code units; the API takes at most 2000"},
 	}
 	for name, tc := range cases {

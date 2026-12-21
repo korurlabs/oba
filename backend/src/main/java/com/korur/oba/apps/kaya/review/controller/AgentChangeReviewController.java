@@ -114,7 +114,8 @@ public class AgentChangeReviewController {
             description = "Bearer machine token of the reviewer agent. Records an APPROVE or REJECT on a version in "
                     + "review as the review an admin leaves. An APPROVE sets the version APPROVED and releases it; a "
                     + "REJECT sets it back to DRAFT and needs a comment that is not blank; an APPROVE may come with an "
-                    + "empty comment. COMMENT is refused")
+                    + "empty comment. COMMENT is refused. submittedAt is the version's submittedAt as the read "
+                    + "returned it, so the decision lands only on the content the agent read")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "The decision as stored, with the version's status "
                     + "after it"),
@@ -128,10 +129,10 @@ public class AgentChangeReviewController {
                     + "not decide the change, errorValues.reason EXECUTABLE, AGENT_PROPOSER or PROPOSER_ROLE"),
             @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the token's "
                     + "organization"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_017: the version is not in review; "
-                    + "KAY_CFG_002: the pack moved on since the submit; KAY_CFG_003: a composition gives a path from "
-                    + "two owners"),
-            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: versionId or decision missing, a "
+            @ApiResponse(responseCode = "409", description = "KAY_CFG_017: the version is not in review, or was "
+                    + "submitted again after the submittedAt the agent read; KAY_CFG_002: the pack moved on since the "
+                    + "submit; KAY_CFG_003: a composition gives a path from two owners"),
+            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: versionId, submittedAt or decision missing, a "
                     + "comment longer than 2000 characters, a COMMENT decision, or a REJECT without a comment; "
                     + "KAY_CFG_001: the approval breaks a rule"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

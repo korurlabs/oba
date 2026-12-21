@@ -3,9 +3,12 @@ package com.korur.oba.apps.kaya.version.service.impl;
 // 1. Framework-level
 import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -28,6 +31,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -71,6 +75,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -300,6 +305,46 @@ class VersionServiceImplUnitTest {
         verify(versionRepository, atLeastOnce()).saveAndFlush(saved.capture());
         assertEquals(VersionStatus.IN_REVIEW, saved.getValue().getStatus());
         verify(applicationEventPublisher).publishEvent(new VersionSubmittedEvent(organizationId, draftId));
+    }
+
+    @Nested
+    @DisplayName("lockForDecision: a decision locks the version before it checks it")
+    class LockForDecision {
+
+        @Test
+        @DisplayName("The version of the organization is locked and read again, so its checks see the committed state")
+        void versionOfTheOrganization_isLockedAndReadAgain() {
+            // Arrange: the organization has the version in review.
+            Version inReview = version(draftId, 4, VersionStatus.IN_REVIEW, current);
+            when(versionRepository.findWithLockById(draftId)).thenReturn(Optional.of(inReview));
+
+            // Act: a decision locks the version.
+            Version locked = service.lockForDecision(organizationId, draftId);
+
+            // Assert: the locked row is read again before it comes back, and nothing is written.
+            assertSame(inReview, locked);
+            InOrder lockThenRead = inOrder(versionRepository, entityManager);
+            lockThenRead.verify(versionRepository).findWithLockById(draftId);
+            lockThenRead.verify(entityManager).refresh(inReview);
+            verify(versionRepository, never()).saveAndFlush(any(Version.class));
+        }
+
+        @Test
+        @DisplayName("A version of another organization answers as not found, like an unknown id")
+        void versionOfAnotherOrganization_isNotFound() {
+            // Arrange: the id names a version of another organization.
+            Version elsewhere = version(draftId, 4, VersionStatus.IN_REVIEW, current);
+            elsewhere.setOrganizationId(UUID.randomUUID());
+            when(versionRepository.findWithLockById(draftId)).thenReturn(Optional.of(elsewhere));
+
+            // Act: a decision in this organization locks the version.
+            NotFoundException exception = assertThrows(NotFoundException.class,
+                    () -> service.lockForDecision(organizationId, draftId));
+
+            // Assert: the refusal is the not-found code, and the other organization's row is not read again.
+            assertEquals("KAY_NF_001", exception.getErrorCode());
+            verify(entityManager, never()).refresh(elsewhere);
+        }
     }
 
     private void givenPack(UUID currentVersionId) {

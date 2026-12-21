@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	kayaclient "github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
@@ -28,16 +29,19 @@ const ChangeApprove = "APPROVE"
 var ChangeDecisions = []string{ChangeApprove, "REJECT"}
 
 // changeCodePrefix starts every code of Kaya's config. A 409 with one of them says the version no
-// longer takes the decision: it left review, or the pack moved on from the version it was
-// proposed on.
+// longer takes the decision: it left review, it was submitted again after the submit the agent
+// read, or the pack moved on from the version it was proposed on.
 const changeCodePrefix = "KAY_CFG_"
 
-// ChangeDecisionRequest is the body of a change decision. Comment is required for REJECT, since it
-// tells the proposer what to change, and may be empty for APPROVE.
+// ChangeDecisionRequest is the body of a change decision. SubmittedAt is the version's submittedAt
+// as 'change show' printed it: a rejected version keeps its id when its proposer submits it again
+// with other content, so Kaya takes the decision only for the submit the agent read. Comment is
+// required for REJECT, since it tells the proposer what to change, and may be empty for APPROVE.
 type ChangeDecisionRequest struct {
-	VersionID string `json:"versionId"`
-	Decision  string `json:"decision"`
-	Comment   string `json:"comment"`
+	VersionID   string `json:"versionId"`
+	SubmittedAt string `json:"submittedAt"`
+	Decision    string `json:"decision"`
+	Comment     string `json:"comment"`
 }
 
 // ChangeDecision is the decision Kaya recorded, as it answers a decide
@@ -58,11 +62,14 @@ func CheckChangeVersion(versionID string) error {
 }
 
 // Check refuses a decision the API would refuse, so a mistake costs no call: a version id that is
-// not a UUID, a decision other than APPROVE or REJECT, a REJECT without a comment, or a comment
-// over MaxChangeCommentLength.
+// not a UUID, a submit time that is missing or not an RFC 3339 time, a decision other than APPROVE
+// or REJECT, a REJECT without a comment, or a comment over MaxChangeCommentLength.
 func (r ChangeDecisionRequest) Check() error {
 	if err := CheckChangeVersion(r.VersionID); err != nil {
 		return err
+	}
+	if _, err := time.Parse(time.RFC3339, r.SubmittedAt); err != nil {
+		return errors.New("--submitted-at must be the version's submittedAt that 'change show' printed, an RFC 3339 time")
 	}
 	if !slices.Contains(ChangeDecisions, r.Decision) {
 		return errors.New("--event must be one of " + strings.Join(ChangeDecisions, ", "))

@@ -133,10 +133,14 @@ public class ReviewServiceImpl implements ReviewService {
         agentReviewValidator.ensureReviewerAgent(reviewer);
         // The reviewer agent acts in its own organization, the one its machine token belongs to.
         UUID organizationId = reviewer.getAgentDetail().getOrganizationId();
-        // The version, which another organization's id does not find.
-        Version version = versionQueryService.getEntityById(organizationId, request.versionId());
+        // The version, locked as an approval locks it, so a rejection and a new submit cannot land between the checks
+        // below and the decision; another organization's id does not find it.
+        Version version = versionService.lockForDecision(organizationId, request.versionId());
         // Only a version that waits for a review takes a decision.
         reviewValidator.ensureInReview(reviewer.getId(), version);
+        // A rejected version keeps its id when it is submitted again, so the decision lands only on the submit the
+        // agent read and never releases content it did not see.
+        reviewValidator.ensureSubmissionRead(reviewer.getId(), version, request.submittedAt());
         // The agent never approves code that runs on a developer's machine, never decides an agent's change and never
         // stands in for the admin a MEMBER's change still needs.
         Optional<String> refusal = reviewQueryService.findAgentRefusal(organizationId, version, reviewer.getId());

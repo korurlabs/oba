@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,8 +31,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Refuses the reviewer agent's reads and decisions on a config change that its rules do not allow: a version that no
- * longer waits for a review, a change the agent may not decide, and a decision other than an approval or a rejection
- * with its reason. Each refusal is logged before it is thrown.
+ * longer waits for a review, a decision on a submit the agent did not read, a change the agent may not decide, and a
+ * decision other than an approval or a rejection with its reason. A person's review shares the in-review check. Each
+ * refusal is logged before it is thrown.
  */
 @Component
 @RequiredArgsConstructor
@@ -57,6 +60,36 @@ public class ReviewValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ReviewExceptionLogConstant.NOT_IN_REVIEW,
                 version.getId(), version.getStatus(), reviewerId);
+        throw new ConflictException(ExceptionDomainKayaError.REVIEW_VERSION_NOT_IN_REVIEW,
+                Map.of(ReviewConstant.FIELD_VERSION_ID, version.getId().toString(),
+                        ReviewConstant.FIELD_STATUS, version.getStatus().name()));
+    }
+
+    /**
+     * Ensures the version in review is still the submit the reviewer agent read. A rejection sends a version back to its
+     * proposer as a draft under the same id, and the proposer may change its files and submit it again, so a decision
+     * that names only the id could release content the agent never read. The submit time tells the submits apart; it
+     * is compared at microseconds, the precision PostgreSQL stores, so a time read back from the database matches the
+     * stored one.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param reviewerAgentId the reviewer agent
+     * @param version         the version, locked and in review
+     * @param submittedAt     when the version was submitted, as the agent's read of the change returned it
+     * @throws ConflictException KAY_CFG_017 naming the version and its status, the code a version that left review gets
+     */
+    public void ensureSubmissionRead(UUID reviewerAgentId, Version version, Instant submittedAt) {
+        Instant storedSubmittedAt = version.getSubmittedAt();
+        // The same submit as the one the agent read takes the decision.
+        if (storedSubmittedAt != null
+                && storedSubmittedAt.truncatedTo(ChronoUnit.MICROS).equals(submittedAt.truncatedTo(ChronoUnit.MICROS))) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ReviewExceptionLogConstant.SUBMISSION_NOT_READ,
+                reviewerAgentId, submittedAt, version.getId(), storedSubmittedAt);
         throw new ConflictException(ExceptionDomainKayaError.REVIEW_VERSION_NOT_IN_REVIEW,
                 Map.of(ReviewConstant.FIELD_VERSION_ID, version.getId().toString(),
                         ReviewConstant.FIELD_STATUS, version.getStatus().name()));
