@@ -106,32 +106,29 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
     @Override
     public List<ComplianceDevicePostureInternal> checkDevices(UUID organizationId) {
         // Record which organization's Macs are checked.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, POSTURE_CHECKING, organizationId);
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, POSTURE_CHECKING, organizationId);
         // The Macs under management, with what each last reported.
         List<DevicePostureEntry> enrolledMacs = deviceQueryService.listPostureDevices(organizationId);
         // The baseline the organization set, or the defaults when it set none.
         DeviceBaselineEntry baseline = deviceBaselineQueryService.getEffectiveBaseline(organizationId);
         // Every release of the major versions the Macs run, so the oldest one a Mac misses can be found.
-        List<ComplianceDeviceSecurityReleaseInternal> securityReleases = readSecurityReleases(enrolledMacs);
+        List<ComplianceDeviceSecurityReleaseInternal> securityReleases = findSecurityReleasesForTheMacs(enrolledMacs);
+        // The major versions with a known release; a Mac on any other version cannot have its update state judged.
+        Set<Integer> majorVersionsWithKnownReleases = selectMajorVersionsWithKnownReleases(securityReleases);
         // One moment and its business day for the whole check.
         Instant now = clock.instant();
         LocalDate today = businessCalendar.dayOf(now);
-        List<ComplianceDevicePostureInternal> postures = new ArrayList<>();
-        // Judge each Mac with the same inputs.
-        for (DevicePostureEntry mac : enrolledMacs) {
-            List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(toObservation(mac), baseline,
-                    NO_BASELINE_PROFILES, securityReleases, today, now);
-            logDeviceOutcome(organizationId, mac, results, securityReleases);
-            postures.add(new ComplianceDevicePostureInternal(mac.serialNumber(), results));
-        }
+        // Judge each Mac with the same inputs and record how it did.
+        List<ComplianceDevicePostureInternal> postures = buildPostureForEachMac(organizationId, enrolledMacs, baseline,
+                securityReleases, majorVersionsWithKnownReleases, today, now);
         // Record how many Macs were checked.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, POSTURE_CHECKED, organizationId, postures.size());
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, POSTURE_CHECKED, organizationId, postures.size());
         return postures;
     }
 
     /**
      * Purpose:
-     * Reads every stored security release of the major versions the Macs run.
+     * Finds every stored security release of the major versions the Macs run.
      *
      * Bigger picture:
      * One read for the whole organization; a Mac without a readable version adds no major version and its update
@@ -144,8 +141,10 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
      * @param enrolledMacs the Macs under management
      * @return the releases as the device rule reads them
      */
-    private List<ComplianceDeviceSecurityReleaseInternal> readSecurityReleases(List<DevicePostureEntry> enrolledMacs) {
+    private List<ComplianceDeviceSecurityReleaseInternal> findSecurityReleasesForTheMacs(
+            List<DevicePostureEntry> enrolledMacs) {
         Set<Integer> majorVersions = new HashSet<>();
+        // Each Mac that reported a readable version adds its major version once.
         for (DevicePostureEntry mac : enrolledMacs) {
             Integer majorVersion = ComplianceDeviceVersionUtil.findMajorVersion(mac.osVersion());
             if (majorVersion != null) {
@@ -155,6 +154,7 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
         List<AppleSecurityReleaseEntry> releases =
                 appleSecurityReleaseQueryService.listReleasesOfMajorVersions(majorVersions);
         List<ComplianceDeviceSecurityReleaseInternal> securityReleases = new ArrayList<>();
+        // Keep only the version and the release day, which is all the update rule reads.
         for (AppleSecurityReleaseEntry release : releases) {
             securityReleases.add(new ComplianceDeviceSecurityReleaseInternal(release.productVersion(),
                     release.releaseDate()));
@@ -164,87 +164,86 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
 
     /**
      * Purpose:
-     * Describes what the Mac reported in the shape the device rule reads.
+     * Selects the major versions that have at least one known security release.
      *
      * Bigger picture:
-     * A value the Mac did not report stays null, so its rule answers UNKNOWN.
+     * Only a release of the Mac's own major version can judge its update state, so a Mac on a major version outside
+     * this set is warned about.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
      * @updated 2026-12-21
-     * @param mac the Mac
-     * @return its observation
-     */
-    private static ComplianceDeviceObservationInternal toObservation(DevicePostureEntry mac) {
-        return new ComplianceDeviceObservationInternal(mac.fileVaultEnabled(), mac.firewallEnabled(),
-                mac.osVersion(), mac.installedProfileIdentifiers(), mac.systemIntegrityProtectionEnabled(),
-                mac.gatekeeperEnabled(), mac.lastCheckInAt());
-    }
-
-    /**
-     * Purpose:
-     * Logs how the Mac did, and warns when no security release of its major version is known.
-     *
-     * Bigger picture:
-     * An unknown release leaves the update rule UNKNOWN for the Mac, which an admin should be able to explain from
-     * the log, for example a release import that has not run yet.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param organizationId   the organization
-     * @param mac              the Mac
-     * @param results          its results
      * @param securityReleases the releases read for the organization
+     * @return the major versions with a known release
      */
-    private void logDeviceOutcome(UUID organizationId, DevicePostureEntry mac,
-                                  List<ComplianceDeviceRuleResultInternal> results,
-                                  List<ComplianceDeviceSecurityReleaseInternal> securityReleases) {
-        if (!hasReleaseOfMajorVersion(mac.osVersion(), securityReleases)) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SECURITY_RELEASE_UNKNOWN, organizationId,
-                    mac.serialNumber(), mac.osVersion());
-        }
-        int failed = 0;
-        int unknown = 0;
-        for (ComplianceDeviceRuleResultInternal result : results) {
-            if (result.outcome() == ComplianceDeviceRuleOutcome.FAIL) {
-                failed++;
-            } else if (result.outcome() == ComplianceDeviceRuleOutcome.UNKNOWN) {
-                unknown++;
-            }
-        }
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DEVICE_CHECKED, organizationId, mac.serialNumber(), failed,
-                unknown);
-    }
-
-    /**
-     * Purpose:
-     * Tells whether a release of the Mac's major version is known.
-     *
-     * Bigger picture:
-     * Only a release of the Mac's own major version can judge its update state.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param osVersion        the Mac's macOS version, or null when not reported
-     * @param securityReleases the releases read for the organization
-     * @return true when at least one release of that major version is known
-     */
-    private static boolean hasReleaseOfMajorVersion(String osVersion,
-                                                    List<ComplianceDeviceSecurityReleaseInternal> securityReleases) {
-        Integer majorVersion = ComplianceDeviceVersionUtil.findMajorVersion(osVersion);
-        if (majorVersion == null) {
-            return false;
-        }
+    private static Set<Integer> selectMajorVersionsWithKnownReleases(
+            List<ComplianceDeviceSecurityReleaseInternal> securityReleases) {
+        Set<Integer> majorVersions = new HashSet<>();
+        // A release whose version cannot be read names no major version.
         for (ComplianceDeviceSecurityReleaseInternal release : securityReleases) {
-            if (majorVersion.equals(ComplianceDeviceVersionUtil.findMajorVersion(release.productVersion()))) {
-                return true;
+            Integer majorVersion = ComplianceDeviceVersionUtil.findMajorVersion(release.productVersion());
+            if (majorVersion != null) {
+                majorVersions.add(majorVersion);
             }
         }
-        return false;
+        return majorVersions;
+    }
+
+    /**
+     * Purpose:
+     * Checks each Mac against every device rule and logs how it did.
+     *
+     * Bigger picture:
+     * A value the Mac did not report stays null, so its rule answers UNKNOWN. A Mac whose major version has no known
+     * release is warned about, so an admin can explain its UNKNOWN update rule from the log, for example a release
+     * import that has not run yet.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId                 the organization
+     * @param enrolledMacs                   the Macs under management
+     * @param baseline                       the effective baseline
+     * @param securityReleases               the releases read for the organization
+     * @param majorVersionsWithKnownReleases the major versions with at least one known release
+     * @param today                          the business day of the check
+     * @param now                            the instant of the check
+     * @return one posture per Mac, in the order of the Macs
+     */
+    private List<ComplianceDevicePostureInternal> buildPostureForEachMac(
+            UUID organizationId, List<DevicePostureEntry> enrolledMacs, DeviceBaselineEntry baseline,
+            List<ComplianceDeviceSecurityReleaseInternal> securityReleases, Set<Integer> majorVersionsWithKnownReleases,
+            LocalDate today, Instant now) {
+        List<ComplianceDevicePostureInternal> postures = new ArrayList<>();
+        // Every Mac is judged with the same inputs.
+        for (DevicePostureEntry mac : enrolledMacs) {
+            Integer majorVersion = ComplianceDeviceVersionUtil.findMajorVersion(mac.osVersion());
+            // Without a known release of its major version the Mac's update rule cannot be judged.
+            if (majorVersion == null || !majorVersionsWithKnownReleases.contains(majorVersion)) {
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SECURITY_RELEASE_UNKNOWN, organizationId,
+                        mac.serialNumber(), mac.osVersion());
+            }
+            ComplianceDeviceObservationInternal observation = new ComplianceDeviceObservationInternal(
+                    mac.fileVaultEnabled(), mac.firewallEnabled(), mac.osVersion(), mac.installedProfileIdentifiers(),
+                    mac.systemIntegrityProtectionEnabled(), mac.gatekeeperEnabled(), mac.lastCheckInAt());
+            List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, baseline,
+                    NO_BASELINE_PROFILES, securityReleases, today, now);
+            int failed = 0;
+            int unknown = 0;
+            // Count the rules the Mac failed and the ones that could not be judged.
+            for (ComplianceDeviceRuleResultInternal result : results) {
+                if (result.outcome() == ComplianceDeviceRuleOutcome.FAIL) {
+                    failed++;
+                } else if (result.outcome() == ComplianceDeviceRuleOutcome.UNKNOWN) {
+                    unknown++;
+                }
+            }
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DEVICE_CHECKED, organizationId, mac.serialNumber(),
+                    failed, unknown);
+            postures.add(new ComplianceDevicePostureInternal(mac.serialNumber(), results));
+        }
+        return postures;
     }
 }
