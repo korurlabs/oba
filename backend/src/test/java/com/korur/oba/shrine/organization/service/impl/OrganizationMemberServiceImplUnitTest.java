@@ -1576,4 +1576,85 @@ class OrganizationMemberServiceImplUnitTest {
             verifyNoInteractions(organizationValidator, organizationMemberRepository, applicationEventPublisher);
         }
     }
+
+    @Nested
+    class EmailPolicy {
+
+        private final UUID organizationId = UUID.randomUUID();
+        private final UUID targetUserId = UUID.randomUUID();
+        private final User actor = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+        private final OrganizationMember actorMember = OrganizationMember.builder()
+                .role(OrganizationMemberRole.OWNER).status(OrganizationMemberStatus.ACTIVE).build();
+
+        private OrganizationMember targetHolding(OrganizationMemberRole role) {
+            OrganizationMember member = OrganizationMember.builder()
+                    .user(User.builder().id(targetUserId).email("t@gmail.com").kind(UserKind.HUMAN).build())
+                    .role(role)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .build();
+            member.setId(UUID.randomUUID());
+            return member;
+        }
+
+        @Test
+        void raiseRefusedByPolicy_throwsOrgVal004AndSavesNothing() {
+            // Arrange
+            OrganizationMember target = targetHolding(OrganizationMemberRole.GUEST);
+            when(organizationValidator.ensureMemberExists(organizationId, targetUserId)).thenReturn(target);
+            when(organizationValidator.ensureMemberExists(organizationId, actor.getId())).thenReturn(actorMember);
+            doThrow(new ValidationException(ExceptionDomainOrganizationError.VAL_MEMBER_EMAIL_DOMAIN_NOT_ALLOWED))
+                    .when(organizationEmailPolicyValidator)
+                    .ensureRoleRaiseAllowed(organizationId, target, OrganizationMemberRole.MEMBER);
+
+            // Act
+            ValidationException exception = assertThrows(ValidationException.class,
+                    () -> organizationMemberServiceImpl.changeMemberRole(actor, organizationId, targetUserId,
+                            new OrganizationMemberRoleUpdateRequest(OrganizationMemberRole.MEMBER)));
+
+            // Assert
+            assertEquals("ORG_VAL_004", exception.getErrorCode());
+            assertEquals(OrganizationMemberRole.GUEST, target.getRole());
+            verify(organizationMemberRepository, never()).save(any());
+        }
+
+        @Test
+        void loweringAllowed_passesTheMemberToThePolicyAndSavesTheLowerRole() {
+            // Arrange
+            OrganizationMember target = targetHolding(OrganizationMemberRole.ADMIN);
+            when(organizationValidator.ensureMemberExists(organizationId, targetUserId)).thenReturn(target);
+            when(organizationValidator.ensureMemberExists(organizationId, actor.getId())).thenReturn(actorMember);
+            when(organizationMemberRepository.save(target)).thenReturn(target);
+
+            // Act
+            organizationMemberServiceImpl.changeMemberRole(actor, organizationId, targetUserId,
+                    new OrganizationMemberRoleUpdateRequest(OrganizationMemberRole.GUEST));
+
+            // Assert
+            verify(organizationEmailPolicyValidator).ensureRoleRaiseAllowed(organizationId, target,
+                    OrganizationMemberRole.GUEST);
+            assertEquals(OrganizationMemberRole.GUEST, target.getRole());
+            verify(organizationMemberRepository).save(target);
+        }
+
+        @Test
+        void restoreRefusedByPolicy_throwsAndRestoresNothing() {
+            // Arrange
+            OrganizationMember removed = targetHolding(OrganizationMemberRole.MEMBER);
+            when(organizationMemberRepository.findDeletedByOrgIdAndUserId(organizationId, targetUserId))
+                    .thenReturn(Optional.of(removed));
+            when(organizationValidator.ensureMemberExists(organizationId, actor.getId())).thenReturn(actorMember);
+            doThrow(new ValidationException(ExceptionDomainOrganizationError.VAL_MEMBER_EMAIL_DOMAIN_NOT_ALLOWED))
+                    .when(organizationEmailPolicyValidator)
+                    .ensureEmailAllowedForRole(organizationId, "t@gmail.com", OrganizationMemberRole.MEMBER);
+
+            // Act
+            ValidationException exception = assertThrows(ValidationException.class,
+                    () -> organizationMemberServiceImpl.restoreMember(actor, organizationId, targetUserId));
+
+            // Assert
+            assertEquals("ORG_VAL_004", exception.getErrorCode());
+            verify(organizationMemberRepository, never()).restoreByIdWithoutGithubLogin(any());
+            verify(auditService, never()).log(any(AuditLogRequest.class));
+        }
+    }
 }
