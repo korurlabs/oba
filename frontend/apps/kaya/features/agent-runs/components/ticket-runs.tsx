@@ -34,7 +34,13 @@ import { AgentFlowStatus } from "./agent-flow-status";
 import { AgentPlanVersions } from "./agent-plan-versions";
 import { AgentRunError } from "./agent-run-error";
 import { AgentRunHistory } from "./agent-run-history";
-import { CI_VARIANTS, kazanTicketUrl, repositoryUrlOf } from "./agent-run-data";
+import {
+  CI_VARIANTS,
+  commitUrlOf,
+  kazanTicketUrl,
+  pullRequestConflict,
+  repositoryUrlOf,
+} from "./agent-run-data";
 
 /**
  * The refusals of a read that a reload does not change: Kaya does not know the
@@ -124,6 +130,51 @@ function StartSection({
 }
 
 /**
+ * The merge conflict Kaya last reported to the agent, by the commit's short
+ * SHA, linked to the commit on GitHub when the repository is known; nothing
+ * before the first report.
+ */
+function ConflictNotice({
+  pullRequest,
+  pullRequestUrl,
+}: {
+  pullRequest: AgentPullRequestResponse;
+  /** The pull request's URL when it is https, else null. */
+  pullRequestUrl: string | null;
+}) {
+  const t = useTranslations("agentRuns");
+  const sha = pullRequest.conflictHeadSha;
+  if (!sha) return null;
+  const atHead = pullRequestConflict(pullRequest) === "head";
+  const commitUrl = commitUrlOf(pullRequestUrl, sha);
+  // Only a conflict on the head of an open pull request still blocks its merge.
+  const urgent = atHead && pullRequest.state === "OPEN";
+  return (
+    <p className={urgent ? "text-warning-text text-xs" : "text-muted-foreground text-xs"}>
+      {t.rich(atHead ? "pullRequest.conflictAtHead" : "pullRequest.conflictEarlier", {
+        sha: sha.slice(0, 7),
+        commit: (chunks) =>
+          commitUrl !== null ? (
+            <a
+              href={commitUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={sha}
+              className="font-mono hover:underline"
+            >
+              {chunks}
+            </a>
+          ) : (
+            <code className="font-mono" title={sha}>
+              {chunks}
+            </code>
+          ),
+      })}
+    </p>
+  );
+}
+
+/**
  * The pull request the agent opened, its state and its CI. A review is given
  * on GitHub: the agent's session watches the open pull request itself.
  */
@@ -176,6 +227,7 @@ function PullRequestSection({ pullRequest }: { pullRequest: AgentPullRequestResp
       <p className="text-muted-foreground text-xs">
         {t("fixPushes", { used: pullRequest.fixRunsUsed, max: pullRequest.maxFixRuns })}
       </p>
+      <ConflictNotice pullRequest={pullRequest} pullRequestUrl={url} />
     </section>
   );
 }
@@ -193,7 +245,10 @@ function TicketRunsView({
   readAt: number;
 }) {
   const t = useTranslations("agentRuns");
-  const title = plansNewestFirst(work.plans).find((plan) => plan.servedTitle)?.servedTitle;
+  // The ticket's title as it is now; an older answer without it falls back to
+  // the title the newest plan read.
+  const title =
+    work.ticketTitle ?? plansNewestFirst(work.plans).find((plan) => plan.servedTitle)?.servedTitle;
   const kazanUrl = useRuntimeConfig().appUrls.kazan;
   const retryFits = canRetry(work);
   const now = useNow(60_000);
@@ -204,22 +259,29 @@ function TicketRunsView({
         title={title ?? t("ticket.title")}
         back={{ href: "/runs", label: t("ticket.back") }}
         description={
-          <p className="text-muted-foreground mt-1 text-sm">
-            {t.rich("ticketInKazan", {
-              ticket: work.ticketKey,
-              link: (chunks) => (
-                <a
-                  href={kazanTicketUrl(kazanUrl, work.ticketKey)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary inline-flex items-center gap-1 font-mono text-xs font-medium hover:underline"
-                >
-                  {chunks}
-                  <ExternalLink className="size-3" aria-hidden />
-                </a>
-              ),
-            })}
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <p className="text-muted-foreground text-sm">
+              {t.rich("ticketInKazan", {
+                ticket: work.ticketKey,
+                link: (chunks) => (
+                  <a
+                    href={kazanTicketUrl(kazanUrl, work.ticketKey)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary inline-flex items-center gap-1 font-mono text-xs font-medium hover:underline"
+                  >
+                    {chunks}
+                    <ExternalLink className="size-3" aria-hidden />
+                  </a>
+                ),
+              })}
+            </p>
+            {work.ticketStatus && (
+              <Badge variant="outline" title={t("ticketStatusTitle")}>
+                {t(`ticketStatus.${work.ticketStatus}`)}
+              </Badge>
+            )}
+          </div>
         }
       />
       <AgentFlowStatus work={work} readAt={readAt} now={now} />

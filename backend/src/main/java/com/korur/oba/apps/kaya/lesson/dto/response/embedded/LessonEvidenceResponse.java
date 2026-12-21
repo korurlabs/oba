@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.lesson.dto.response.embedded;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -20,6 +21,7 @@ import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceSource;
  * excerpt is the sender's own plain text, so the web app shows it as text; the machine show leaves the
  * evidence out, because sessions never read it.
  */
+@Builder
 @Schema(description = "An event behind a lesson: the one that led to it, or a later one it would have prevented")
 public record LessonEvidenceResponse(
         @Schema(description = "Evidence id", example = "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d")

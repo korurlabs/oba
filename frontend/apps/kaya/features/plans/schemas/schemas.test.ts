@@ -112,6 +112,25 @@ describe("responses as built", () => {
     expect(row.pack).toBeNull();
   });
 
+  /**
+   * A user or reviewer names whether it is a person or an agent; a repository
+   * or pack reference leaves the kind out, and an unknown kind is refused.
+   */
+  test("a user reference names its kind; a repository reference has none", () => {
+    const row = planListResponseSchema.parse({
+      ...LIST_ROW,
+      repository: { id: "r-1", name: "village", userKind: null },
+      user: { id: "a-1", name: "Builder", userKind: "AGENT" },
+    });
+    expect(row.user.userKind).toBe("AGENT");
+    expect(row.repository.userKind).toBeNull();
+    expect(planListResponseSchema.parse(LIST_ROW).user.userKind).toBeUndefined();
+    expect(
+      planListResponseSchema.safeParse({ ...LIST_ROW, user: { id: "a-1", userKind: "ROBOT" } })
+        .success
+    ).toBe(false);
+  });
+
   test("a reference whose name is no longer known", () => {
     expect(
       planListResponseSchema.parse({ ...LIST_ROW, user: { id: "a-1", name: null } }).user.name
@@ -173,6 +192,23 @@ describe("responses as built", () => {
     expect(planQueryRequestSchema.parse({ reviewState: "CLOSED" })).toEqual({
       reviewState: "CLOSED",
     });
+  });
+
+  /** An agent plan's row names its ticket by key and board; the other kinds leave both out. */
+  test("an agent plan names its ticket's key and board, the other kinds neither", () => {
+    const row = planListResponseSchema.parse({
+      ...LIST_ROW,
+      kind: "AGENT",
+      path: null,
+      ticketId: "t-1",
+      ticketKey: "KZN-311",
+      ticketBoardId: "b-1",
+    });
+    expect(row.ticketKey).toBe("KZN-311");
+    expect(row.ticketBoardId).toBe("b-1");
+    const spec = planListResponseSchema.parse(LIST_ROW);
+    expect(spec.ticketKey).toBeUndefined();
+    expect(spec.ticketBoardId).toBeUndefined();
   });
 
   test("an unknown review state is refused", () => {

@@ -48,6 +48,24 @@ export function needsAgentList(machines: readonly Pick<MachineResponse, "userKin
   );
 }
 
+/** How the owner's membership of the organization stands, when it is not an active one. */
+export type OwnerMembership = "disabled" | "formerMember";
+
+/**
+ * What a machine's owner is beside their name: nothing while they are an
+ * active member, disabled once an admin disabled them, and no longer a member
+ * once the answer sends null because they left the organization. The web app
+ * deploys apart from the API, so an answer without the field says nothing
+ * about the owner and gets no marker.
+ */
+export function ownerMembership(
+  machine: Pick<MachineResponse, "memberStatus">
+): OwnerMembership | null {
+  if (machine.memberStatus === "DISABLED") return "disabled";
+  if (machine.memberStatus === null) return "formerMember";
+  return null;
+}
+
 /** The agents a cloud key may be registered for: the active ones. */
 export function cloudKeyAgentOptions(agents: readonly MachineAgent[]): MachineAgent[] {
   return agents.filter((agent: MachineAgent) => agent.status === "ACTIVE");

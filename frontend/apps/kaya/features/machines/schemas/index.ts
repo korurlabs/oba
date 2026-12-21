@@ -3,6 +3,7 @@ import { z } from "zod";
 import { userKindSchema, userStatusSchema } from "@oba/shared/features/users/schema";
 
 import { AccountProviderSchema } from "@/features/accounts/schemas/provider";
+import { MemberStatusSchema } from "@/features/members/schemas";
 
 // ── Enum Schemas ───────────────────────────────────────────────────
 export const MachineStatusSchema = z.enum(["ACTIVE", "RETIRED"]);
@@ -94,6 +95,11 @@ export const machineResponseSchema = z.object({
    * told apart through the organization's agent list.
    */
   userKind: userKindSchema.optional(),
+  /**
+   * The user's membership of this organization: ACTIVE or DISABLED, and null
+   * once the user is no longer a member. Absent from an API that predates it.
+   */
+  memberStatus: MemberStatusSchema.nullish(),
   machineName: z.string(),
   claudeCodeVersion: z.string().nullish(),
   account: machineAccountSchema.nullish(),

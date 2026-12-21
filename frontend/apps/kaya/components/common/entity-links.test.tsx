@@ -8,6 +8,7 @@ import appMessages from "@/locales/en.json";
 
 import {
   AccountLink,
+  accountSessionsHref,
   agentRunsHref,
   MachineLink,
   PackLink,
@@ -42,6 +43,7 @@ describe("entity hrefs", () => {
     expect(agentRunsHref("agent-1")).toBe("/runs?agentUserId=agent-1");
     expect(packsPageHref("pack-1")).toBe("/packs?pack=pack-1");
     expect(sessionHref("a/b c")).toBe("/sessions/a%2Fb%20c");
+    expect(accountSessionsHref("acc 1")).toBe("/?accountId=acc%201");
   });
 });
 

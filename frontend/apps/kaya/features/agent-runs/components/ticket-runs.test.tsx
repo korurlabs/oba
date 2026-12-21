@@ -765,4 +765,83 @@ describe("TicketRuns", () => {
     expect(section(html, "agent-runs-title")).toContain('href="#plan-version-2"');
     expect(html).toContain('id="plan-version-2"');
   });
+
+  /**
+   * The heading names the ticket by its current title, over the title the newest plan read, and
+   * shows its status in Kazan; an answer without them keeps the plan's title and shows no status.
+   */
+  test("heads the page with the ticket's title and status", () => {
+    const html = render({
+      ticketTitle: "Show why an agent run failed",
+      ticketStatus: "IN_PROGRESS",
+      plans: [plan(1, "OPEN", { servedTitle: "An older title" })],
+    });
+    expect(html).toContain(">Show why an agent run failed</h1>");
+    expect(html).not.toContain(">An older title</h1>");
+    expect(html).toContain('title="The ticket&#x27;s status in Kazan"');
+    expect(html).toContain(">In progress<");
+
+    const older = render({ plans: [plan(1, "OPEN", { servedTitle: "An older title" })] });
+    expect(older).toContain(">An older title</h1>");
+    expect(older).not.toContain("status in Kazan");
+    expect(render({})).toContain(">Agent runs of a ticket</h1>");
+  });
+
+  /**
+   * A failed run shows the detail its session gave under the reason, as text: markup stays
+   * escaped and its line breaks are kept.
+   */
+  test("shows a failed run's detail as text, with its line breaks", () => {
+    const detail = "mvn verify failed:\n  <b>AgentRunIT</b>";
+    const html = section(
+      render({
+        runs: [
+          run({
+            kind: "BUILD",
+            state: "FAILED",
+            failureReason: "VERIFICATION_FAILED",
+            failureDetail: detail,
+          }),
+        ],
+      }),
+      "agent-runs-title"
+    );
+    expect(html).toContain("Details from the agent:");
+    expect(html).toContain(escaped(detail));
+    expect(html).not.toContain("<b>");
+    expect(html).toContain("whitespace-pre-wrap");
+    expect(html.indexOf("Verification failed.")).toBeLessThan(html.indexOf("mvn verify failed"));
+
+    const none = section(render({ runs: [run({ state: "FAILED" })] }), "agent-runs-title");
+    expect(none).not.toContain("Details from the agent:");
+  });
+
+  /**
+   * A merge conflict Kaya reported on the head of an open pull request is flagged with the
+   * commit's short SHA, linked to the commit; one on an earlier head says the head moved on; none
+   * reported shows nothing.
+   */
+  test("shows the merge conflict Kaya reported, by short SHA", () => {
+    const atHead = section(
+      render({ pullRequest: pullRequest({ conflictHeadSha: HEAD_SHA }) }),
+      "agent-pull-request-title"
+    );
+    expect(atHead).toContain("Merge conflict at commit");
+    expect(atHead).toContain(`href="https://github.com/acme/api/commit/${HEAD_SHA}"`);
+    expect(atHead).toContain(">0123456<");
+    expect(atHead).toContain("text-warning-text");
+
+    const earlier = section(
+      render({ pullRequest: pullRequest({ conflictHeadSha: "f".repeat(40) }) }),
+      "agent-pull-request-title"
+    );
+    expect(earlier).toContain("Kaya reported a merge conflict to the agent at commit");
+    expect(earlier).toContain(">fffffff<");
+    expect(earlier).toContain("has changed since");
+    expect(earlier).not.toContain("text-warning-text");
+
+    const none = section(render({ pullRequest: pullRequest() }), "agent-pull-request-title");
+    expect(none).not.toContain("merge conflict");
+    expect(none).not.toContain("Merge conflict");
+  });
 });

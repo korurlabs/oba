@@ -48,6 +48,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.lesson.mapper.LessonMapper;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -59,6 +60,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryProjection;
@@ -69,7 +71,6 @@ import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
 import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryBulkhead;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryRateLimiter;
-import com.korur.oba.apps.kaya.lesson.mapper.LessonMapperImpl;
 import com.korur.oba.apps.kaya.lesson.repository.LessonEvidenceRepository;
 import com.korur.oba.apps.kaya.lesson.repository.LessonRepository;
 import com.korur.oba.apps.kaya.lesson.service.LessonService;
@@ -148,7 +149,9 @@ class LessonDeliveryControllerUnitTest {
         bulkhead = new LessonDeliveryBulkhead(loggingService);
         LessonQueryServiceImpl lessonQueryService = new LessonQueryServiceImpl(lessonRepository, lessonEvidenceRepository,
                 sessionQueryService, kayaUserQueryService, repositoryQueryService,
-                userAccessHelper, rateLimiter, new LessonMapperImpl(), loggingService, new SortResolver(new LoggingService()));
+                userAccessHelper, rateLimiter, new LessonMapper(repositoryQueryService, kayaUserQueryService,
+                        new DeliveryProposalProperties("https://app.example.com")),
+                loggingService, new SortResolver(new LoggingService()));
         controller = new LessonDeliveryController(lessonQueryService, lessonService, bulkhead, loggingService);
     }
 

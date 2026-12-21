@@ -4,12 +4,14 @@ package com.korur.oba.apps.kaya.session.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
 
 // 4. Internal
 
+@Builder
 @Schema(description = "A handoff file of a session without its content")
 public record SessionHandoffSummaryResponse(
         @Schema(description = "Path below handoffs/", example = "kaya/backend/session.md")

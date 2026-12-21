@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.plan.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -12,6 +13,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.plan.enums.PlanKind;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 
+@Builder
 @Schema(description = "A plan a session wrote, with the page where it is reviewed and where its verdict stands")
 public record PlanVerdictResponse(
         @Schema(description = "The plan", example = "2b7e1c4d-5f6a-4b7c-8d9e-0f1a2b3c4d5e")

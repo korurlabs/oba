@@ -6,7 +6,13 @@ import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, GitPullRequest, Plus, Ticket, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { MachineLink, RelativeTime, RepositoryLink, UserLink } from "@/components/common";
+import {
+  AccountLink,
+  MachineLink,
+  RelativeTime,
+  RepositoryLink,
+  UserLink,
+} from "@/components/common";
 import { Markdown } from "@/components/common/markdown";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
@@ -158,7 +164,13 @@ function facts(
   return [
     {
       label: t("view.facts.user"),
-      value: <UserLink userId={detail.userId} name={detail.userDisplayName} />,
+      value: (
+        <UserLink
+          userId={detail.userId}
+          name={detail.userDisplayName}
+          agent={detail.userKind === "AGENT"}
+        />
+      ),
     },
     {
       label: t("view.facts.machine"),
@@ -170,7 +182,11 @@ function facts(
     },
     {
       label: t("view.facts.account"),
-      value: detail.accountEmail ?? unknown,
+      value: detail.accountEmail ? (
+        <AccountLink accountId={detail.accountId} label={detail.accountEmail} />
+      ) : (
+        unknown
+      ),
       title: detail.accountEmail ?? undefined,
     },
     { label: t("view.facts.subscription"), value: plan, title: plan },
@@ -193,6 +209,7 @@ function IdentityWarning({ detail }: { detail: SessionDetailResponse }) {
     <UserLink
       userId={detail.identityConflictUserId}
       name={detail.identityConflictUserDisplayName}
+      agent={detail.identityConflictUserKind === "AGENT"}
       className="font-medium"
     />
   );

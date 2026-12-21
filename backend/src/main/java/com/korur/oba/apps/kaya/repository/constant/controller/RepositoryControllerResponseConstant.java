@@ -19,6 +19,7 @@ public final class RepositoryControllerResponseConstant {
     }
 
     public static final String RESPONSE_REPOSITORIES_RETRIEVED = "Repositories retrieved successfully";
+    public static final String RESPONSE_REPOSITORY_RETRIEVED = "Repository retrieved successfully";
     public static final String RESPONSE_REPOSITORY_UPDATED = "Repository updated successfully";
     public static final String RESPONSE_REPOSITORY_CREATED = "Repository connected successfully";
 }

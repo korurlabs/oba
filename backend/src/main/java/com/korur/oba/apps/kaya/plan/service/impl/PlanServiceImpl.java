@@ -22,7 +22,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
-import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -127,8 +126,7 @@ public class PlanServiceImpl implements PlanService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_RECORDED,
                 user.getId(), request.decision(), planId, version.getNumber(), plan.getReviewState());
         // Show the reviewer the feedback as stored, with the reviewer's name as its author.
-        return planMapper.toFeedbackResponse(feedback, version.getNumber(),
-                planMapper.toReferenceResponse(user.getId(), UserDisplayNameHelper.displayNameOf(user)));
+        return planMapper.toFeedbackResponse(feedback, version);
     }
 
     @Override
@@ -155,7 +153,7 @@ public class PlanServiceImpl implements PlanService {
         // The version the reviewer read, which must be a version of this plan.
         PlanVersion version = planValidator.ensureVersionOfThePlan(reviewer.getId(), plan, request.versionId());
         // The verdict is given as the feedback an admin gives, so the same checks and storage apply to it.
-        PlanFeedbackRequest feedbackRequest = planMapper.toFeedbackRequest(request, version.getNumber());
+        PlanFeedbackRequest feedbackRequest = planMapper.toFeedbackRequest(request, version);
         // A request for changes says what to change, so only an approval may come without words.
         planValidator.ensureCommentUnlessApproval(reviewer.getId(), plan, feedbackRequest);
         // A verdict speaks about the latest version, never about content the agent has already replaced.
@@ -366,7 +364,7 @@ public class PlanServiceImpl implements PlanService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.SESSION_APPROVAL_RECORDED,
                 planId, approvedVersion.getNumber(), plan.getReviewState(), principal.userId(), request.sessionId());
         // The session shows the plan's page and its verdict.
-        return planMapper.toVerdictResponse(plan, planQueryService.getPlanPageUrl(plan.getId()));
+        return planMapper.toVerdictResponse(plan);
     }
 
     /**

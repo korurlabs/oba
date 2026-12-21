@@ -4,12 +4,14 @@ package com.korur.oba.apps.kaya.machine.dto.response.embedded;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
 
 // 4. Internal
 
+@Builder
 @Schema(description = "Another active machine on the same account")
 public record MachineUsageSharedResponse(
         @Schema(description = "Machine id")

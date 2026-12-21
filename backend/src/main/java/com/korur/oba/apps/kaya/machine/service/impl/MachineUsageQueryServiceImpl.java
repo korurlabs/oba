@@ -8,7 +8,6 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -25,12 +24,9 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.machine.constant.service.MachineServiceLogConstant;
 import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineUsageResponse;
-import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineUsageSharedResponse;
-import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineUsageWindowResponse;
 import com.korur.oba.apps.kaya.machine.entity.Machine;
 import com.korur.oba.apps.kaya.machine.entity.MachineUsageSnapshot;
 import com.korur.oba.apps.kaya.machine.enums.MachineStatus;
-import com.korur.oba.apps.kaya.machine.enums.MachineUsageState;
 import com.korur.oba.apps.kaya.machine.mapper.MachineMapper;
 import com.korur.oba.apps.kaya.machine.repository.MachineRepository;
 import com.korur.oba.apps.kaya.machine.repository.MachineUsageSnapshotRepository;
@@ -91,16 +87,11 @@ public class MachineUsageQueryServiceImpl implements MachineUsageQueryService {
         Map<UUID, MachineUsageResponse> result = new HashMap<>();
         for (Machine machine : machines) {
             UUID accountId = accountIdOf(machine);
-            List<MachineUsageSharedResponse> sharedWith = new ArrayList<>();
-            if (accountId != null) {
-                for (Machine other : activeByAccount.getOrDefault(accountId, List.of())) {
-                    if (!other.getId().equals(machine.getId())) {
-                        sharedWith.add(machineMapper.toUsageSharedResponse(other));
-                    }
-                }
-            }
             MachineUsageSnapshot snapshot = accountId != null ? newestByAccount.get(accountId) : ownByMachine.get(machine.getId());
-            result.put(machine.getId(), toResponse(accountId, snapshot, sharedWith, now));
+            // The active machines on the machine's subscription; a machine without a subscription shares with none
+            List<Machine> machinesOnTheSubscription = activeByAccount.getOrDefault(accountId, List.of());
+            // The mapper works out the state, the machines that share the subscription and both windows
+            result.put(machine.getId(), machineMapper.toUsageResponse(machine, snapshot, machinesOnTheSubscription, now));
         }
         return result;
     }
@@ -121,7 +112,8 @@ public class MachineUsageQueryServiceImpl implements MachineUsageQueryService {
 
         Map<UUID, MachineUsageResponse> result = new HashMap<>();
         for (UUID accountId : accountIds) {
-            result.put(accountId, toResponse(accountId, newestByAccount.get(accountId), List.of(), now));
+            // The mapper works out the state and both windows of the account's newest snapshot
+            result.put(accountId, machineMapper.toAccountUsageResponse(newestByAccount.get(accountId), now));
         }
         return result;
     }
@@ -139,29 +131,6 @@ public class MachineUsageQueryServiceImpl implements MachineUsageQueryService {
         if (newest == null || snapshot.getCapturedAt().isAfter(newest.getCapturedAt())) {
             newestByAccount.put(accountId, snapshot);
         }
-    }
-
-    private MachineUsageResponse toResponse(UUID accountId, MachineUsageSnapshot snapshot,
-            List<MachineUsageSharedResponse> sharedWith, Instant now) {
-        if (snapshot == null) {
-            MachineUsageState state = accountId == null ? MachineUsageState.NO_ACCOUNT : MachineUsageState.NO_SNAPSHOT;
-            return machineMapper.toUsageResponse(state, null, sharedWith, null, null);
-        }
-        return machineMapper.toUsageResponse(MachineUsageState.KNOWN, snapshot, sharedWith,
-                window(snapshot.getFiveHourUsedPercentage(), snapshot.getFiveHourResetsAt(), now),
-                window(snapshot.getSevenDayUsedPercentage(), snapshot.getSevenDayResetsAt(), now));
-    }
-
-    /**
-     * A window whose reset time has passed no longer holds its stored percentage, so it is shown
-     * reset without a value rather than with an old one.
-     */
-    private MachineUsageWindowResponse window(BigDecimal usedPercentage, Instant resetsAt, Instant now) {
-        if (resetsAt == null) {
-            return null;
-        }
-        boolean reset = !resetsAt.isAfter(now);
-        return machineMapper.toUsageWindowResponse(reset ? null : usedPercentage, resetsAt, reset);
     }
 
     private static UUID accountIdOf(Machine machine) {

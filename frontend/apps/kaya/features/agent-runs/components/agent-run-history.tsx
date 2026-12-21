@@ -46,8 +46,8 @@ export type AgentRunHistoryProps = {
 /**
  * Every agent run of the ticket, newest first, with Cancel on an open run and
  * Retry on the newest ended one. The server decides who may; its refusal
- * shows below the list. A failure reason is the agent's or the server's text
- * and renders as text.
+ * shows below the list. A failure reason and its detail are the agent's or
+ * the server's text and render as text.
  */
 export function AgentRunHistory({
   boardId,
@@ -242,6 +242,13 @@ function AgentRunRow({
           <span className="text-muted-foreground font-medium">{t("reason")} </span>
           {failureReasonText(tRuns, run.failureReason)}
         </p>
+      )}
+      {/* The agent's session wrote it, so it stays text: never HTML or markdown. */}
+      {run.failureDetail && (
+        <div className="flex flex-col gap-0.5 text-xs">
+          <span className="text-muted-foreground font-medium">{t("detail")}</span>
+          <p className="break-words whitespace-pre-wrap">{run.failureDetail}</p>
+        </div>
       )}
       {queue && <p className="text-muted-foreground text-xs">{queueReasonText(tQueue, queue)}</p>}
     </li>

@@ -201,6 +201,80 @@ describe("RunRows", () => {
   });
 });
 
+describe("RunRows with the run's outcome", () => {
+  /**
+   * A row names its ticket by title next to the key, says under the state why the run failed (the
+   * raw code on hover), and shows the pull request it opened by number with its state and CI
+   * verdict, linked to GitHub.
+   */
+  test("names the ticket, says why the run failed and where its pull request stands", () => {
+    const html = markup(
+      <RunRows
+        now={NOW}
+        runs={[
+          row({
+            state: "FAILED",
+            ticketTitle: "Show why an agent run failed",
+            failureReason: "DEADLINE_PASSED",
+            pullRequestUrl: "https://github.com/acme/api/pull/12",
+            pullRequestNumber: 12,
+            pullRequestState: "OPEN",
+            pullRequestCiState: "RED",
+          }),
+        ]}
+      />
+    );
+    expect(html).toContain('title="Show why an agent run failed"');
+    expect(html).toContain(">Show why an agent run failed<");
+    expect(html).toContain('title="DEADLINE_PASSED"');
+    expect(html).toContain("The run did not finish before its deadline.");
+    expect(html).toContain('href="https://github.com/acme/api/pull/12"');
+    expect(html).toContain("api #12");
+    expect(html).toContain(">Open<");
+    expect(html).toContain(">CI failed<");
+  });
+
+  /** An agent's own reason code reads as words, as on the ticket's page. */
+  test("reads an agent's own reason code as words", () => {
+    const html = markup(
+      <RunRows now={NOW} runs={[row({ state: "FAILED", failureReason: "VERIFICATION_FAILED" })]} />
+    );
+    expect(html).toContain("Verification failed.");
+  });
+
+  /**
+   * A pull request URL that is not https gets no link, so the row shows only the number with the
+   * state and CI verdict.
+   */
+  test("shows the pull request's number without a link when its URL is not https", () => {
+    const html = markup(
+      <RunRows
+        now={NOW}
+        runs={[
+          row({
+            pullRequestUrl: "http://github.com/acme/api/pull/12",
+            pullRequestNumber: 12,
+            pullRequestState: "MERGED",
+            pullRequestCiState: "GREEN",
+          }),
+        ]}
+      />
+    );
+    expect(html).not.toContain("http://github.com");
+    expect(html).toContain(">#12<");
+    expect(html).toContain(">Merged<");
+    expect(html).toContain(">CI passed<");
+  });
+
+  /** A row the server sent without these fields shows nothing for them, never "null". */
+  test("shows nothing for a title, reason or pull request the server left out", () => {
+    const html = markup(<RunRows now={NOW} runs={[row({ state: "SUCCEEDED" })]} />);
+    expect(html).not.toMatch(/null|undefined/);
+    expect(html).not.toContain("CI ");
+    expect(html).not.toContain(">#");
+  });
+});
+
 describe("RunsPage", () => {
   /**
    * The page shows its loading state until the first answer, then the rows and the filter.

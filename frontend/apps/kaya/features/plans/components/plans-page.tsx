@@ -11,13 +11,14 @@ import { SearchInput } from "@oba/ui/sky/search-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 import { RelativeTime, RepositoryLink, UserLink } from "@/components/common";
 import { filterLabels, ListPagination } from "@/components/common/list-parts";
+import { TicketCell } from "@/features/agent-runs/components/runs-page";
 import { describeError } from "@/lib/api/error-text";
 import { useNow } from "@/lib/use-now";
 
 import { usePlanFilterParams, type PlanFilterParams } from "../hooks/use-plan-filter-params";
 import { usePlanFilters, usePlans } from "../hooks/use-plans";
 import { PLAN_LIMITS, type PlanListResponse } from "../schemas";
-import { emptyPlansText, hasActiveFilter, toPlanQuery } from "./plan-data";
+import { emptyPlansText, hasActiveFilter, planUserIsAgent, toPlanQuery } from "./plan-data";
 import { NO_PLAN_FILTERS, planFilterCategories } from "./plan-filters";
 import { PlanPack } from "./plan-pack";
 import { PlanReviewBadge } from "./plan-review-badge";
@@ -60,6 +61,18 @@ export function PlanRows({ plans, now }: PlanRowsProps) {
                     {plan.path}
                   </div>
                 )}
+                {/* An agent plan's ticket opens that ticket's agent runs. */}
+                {plan.ticketKey && plan.ticketBoardId && plan.ticketId && (
+                  <div>
+                    <TicketCell
+                      run={{
+                        ticketKey: plan.ticketKey,
+                        ticketId: plan.ticketId,
+                        boardId: plan.ticketBoardId,
+                      }}
+                    />
+                  </div>
+                )}
               </TableCell>
               <TableCell className="whitespace-nowrap" title={t(`kindHint.${plan.kind}`)}>
                 {t(`kind.${plan.kind}`)}
@@ -74,7 +87,7 @@ export function PlanRows({ plans, now }: PlanRowsProps) {
                 <UserLink
                   userId={plan.user.id}
                   name={plan.user.name}
-                  agent={plan.kind === "AGENT"}
+                  agent={planUserIsAgent(plan)}
                 />
               </TableCell>
               <TableCell>

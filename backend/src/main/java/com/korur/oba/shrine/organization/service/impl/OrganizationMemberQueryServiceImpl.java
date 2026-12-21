@@ -26,6 +26,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSummaryProjection;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberPositionProjection;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberStatusProjection;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
@@ -118,6 +119,26 @@ public class OrganizationMemberQueryServiceImpl implements OrganizationMemberQue
         List<OrganizationMemberPositionProjection> rows = findPositionRows(organizationId, distinctUserIds);
         // List each user's positions in the order the position list declares them.
         return buildPositionsInOrder(rows);
+    }
+
+    @Override
+    public Map<UUID, OrganizationMemberStatus> findStatusesByUserIds(UUID organizationId, Collection<UUID> userIds) {
+        // Read the membership status of every given user in one statement and note it per user.
+        return findStatusPerUser(organizationId, new HashSet<>(userIds));
+    }
+
+    /** The membership status of each user in one statement; no users means no query, since nobody can match. */
+    private Map<UUID, OrganizationMemberStatus> findStatusPerUser(UUID organizationId, Set<UUID> userIds) {
+        Map<UUID, OrganizationMemberStatus> statusPerUser = new HashMap<>();
+        // An empty IN list would be invalid SQL and could match nobody anyway.
+        if (userIds.isEmpty()) {
+            return statusPerUser;
+        }
+        // Note the status of every live membership; a removed member stays out.
+        for (OrganizationMemberStatusProjection row : organizationMemberRepository.findStatusesByUserIds(organizationId, userIds)) {
+            statusPerUser.put(row.getUserId(), row.getStatus());
+        }
+        return statusPerUser;
     }
 
     /**

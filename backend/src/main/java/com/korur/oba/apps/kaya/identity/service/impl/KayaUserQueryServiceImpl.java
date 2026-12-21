@@ -33,6 +33,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 @Service
@@ -86,15 +87,6 @@ public class KayaUserQueryServiceImpl implements KayaUserQueryService {
     }
 
     @Override
-    public Map<UUID, String> getDisplayNames(UUID organizationId, Collection<UUID> userIds) {
-        if (userIds.isEmpty()) {
-            return Map.of();
-        }
-        return userQueryService.getUserEntitiesByIds(new ArrayList<>(userIds)).stream()
-                .collect(Collectors.toMap(User::getId, UserDisplayNameHelper::displayNameOf));
-    }
-
-    @Override
     public Map<UUID, String> getDisplayNamesIncludingDeleted(UUID organizationId, Collection<UUID> userIds) {
         // Only the organization's members, removed ones included, and its agents are read, past the soft
         // delete, so a person who left is still found and another organization's people are not.
@@ -112,6 +104,37 @@ public class KayaUserQueryServiceImpl implements KayaUserQueryService {
         return userQueryService.getUserEntitiesByIds(new ArrayList<>(userIds)).stream()
                 .filter(user -> user.getKind() == UserKind.HUMAN)
                 .collect(Collectors.toMap(User::getId, Function.identity()));
+    }
+
+    @Override
+    public Map<UUID, UserKind> getKinds(UUID organizationId, Collection<UUID> userIds) {
+        // Read the organization's members and agents once for the whole page, deleted ones included, and note per user
+        // whether it is a person or an agent; a user outside the organization is not described.
+        return findKindPerUser(organizationId, userIds);
+    }
+
+    @Override
+    public Map<UUID, OrganizationMemberStatus> getMemberStatuses(UUID organizationId, Collection<UUID> userIds) {
+        // Only this organization's memberships are read, so no other organization of the user shows through.
+        return organizationMemberQueryService.findStatusesByUserIds(organizationId, userIds);
+    }
+
+    /**
+     * The kind of each member or agent of the organization among the ids, deleted users included, read in one query;
+     * an empty list asks nothing.
+     */
+    private Map<UUID, UserKind> findKindPerUser(UUID organizationId, Collection<UUID> userIds) {
+        Map<UUID, UserKind> kindPerUser = new HashMap<>();
+        // Without users there is nothing to look up, so the database is not asked.
+        if (userIds.isEmpty()) {
+            return kindPerUser;
+        }
+        // Note the kind of every member or agent of the organization found, a deleted one too, so history keeps
+        // marking a person or an agent that left; an unknown id, or a user of another organization, has no entry.
+        for (User user : userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, userIds)) {
+            kindPerUser.put(user.getId(), user.getKind());
+        }
+        return kindPerUser;
     }
 
     private Map<UUID, String> buildDisplayNames(List<User> users) {

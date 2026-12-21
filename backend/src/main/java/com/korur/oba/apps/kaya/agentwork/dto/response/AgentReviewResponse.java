@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 
@@ -14,6 +15,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
  * The review GitHub stored for the reviewer agent, as {@link com.korur.oba.connect.github.dto.GithubReviewPayload}
  * reports it, and whether GitHub's auto-merge was turned on after it.
  */
+@Builder
 @Schema(description = "A pull request review posted for the reviewer agent")
 public record AgentReviewResponse(
         @Schema(description = "GitHub's ID of the review", example = "80")

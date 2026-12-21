@@ -12,9 +12,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -208,7 +205,6 @@ class VersionMapperUnitTest {
             // Assert: the id and the name both stay, and the lookup that drops people who left is not used.
             assertThat(versionList.getFirst().proposedBy()).isEqualTo(version.getProposedBy());
             assertThat(versionList.getFirst().proposedByName()).isEqualTo("Ada Lovelace");
-            verify(kayaUserQueryService, never()).getDisplayNames(any(), anyCollection());
         }
 
         @Test

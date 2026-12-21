@@ -4,11 +4,13 @@ package com.korur.oba.apps.kaya.plan.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 
 // 4. Internal
 
+@Builder
 @Schema(description = "The outcome of an acknowledgement of plan feedback")
 public record PlanFeedbackAckResponse(
         @Schema(description = "Claude Code session id the feedback was delivered to",

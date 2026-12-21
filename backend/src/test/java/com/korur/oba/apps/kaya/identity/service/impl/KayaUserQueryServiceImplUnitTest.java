@@ -22,6 +22,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,8 +35,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * The lookup of the reviewers whose plan feedback a session may receive: only people count, and an id
- * with no live user is left out rather than failing the whole delivery. The names on history keep a
- * person who left.
+ * with no live user is left out rather than failing the whole delivery. The names and kinds on history
+ * keep a person who left.
  */
 @ExtendWith(MockitoExtension.class)
 class KayaUserQueryServiceImplUnitTest {
@@ -56,8 +57,8 @@ class KayaUserQueryServiceImplUnitTest {
 
     @Test
     void getHumanEntitiesByIds_personAgentAndUnknownId_returnsOnlyThePerson() {
-        User person = user(UserKind.HUMAN);
-        User agent = user(UserKind.AGENT);
+        User person = aUser(UserKind.HUMAN);
+        User agent = aUser(UserKind.AGENT);
         UUID unknownId = UUID.randomUUID();
         List<UUID> ids = List.of(person.getId(), agent.getId(), unknownId);
         when(userQueryService.getUserEntitiesByIds(ids)).thenReturn(List.of(person, agent));
@@ -73,6 +74,75 @@ class KayaUserQueryServiceImplUnitTest {
         assertTrue(service.getHumanEntitiesByIds(List.of()).isEmpty());
 
         verifyNoInteractions(userQueryService);
+    }
+
+    @Nested
+    @DisplayName("Telling the people from the agents among the users a list names")
+    class GetKinds {
+
+        @Test
+        @DisplayName("Each user is named a person or an agent, one that was deleted too, and an unknown id is left out")
+        void personDeletedAgentAndUnknownId_returnsTheKindOfEachUser() {
+            // Arrange: a page of one organization names a person, an agent that was deleted since, and an id with
+            // no user.
+            UUID organizationId = UUID.randomUUID();
+            User person = aUser(UserKind.HUMAN);
+            User deletedAgent = aUser(UserKind.AGENT);
+            deletedAgent.setDeleted(true);
+            List<UUID> ids = List.of(person.getId(), deletedAgent.getId(), UUID.randomUUID());
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, ids))
+                    .thenReturn(List.of(person, deletedAgent));
+
+            // Act: the kinds of the page's users are read.
+            Map<UUID, UserKind> kinds = service.getKinds(organizationId, ids);
+
+            // Assert: the person and the deleted agent have their kind, read through the lookup of the organization
+            // that includes deleted rows; the unknown id has no entry.
+            assertEquals(Map.of(person.getId(), UserKind.HUMAN, deletedAgent.getId(), UserKind.AGENT), kinds);
+            verify(userQueryService).getUserEntitiesByIdsIncludingDeleted(organizationId, ids);
+            verifyNoMoreInteractions(userQueryService);
+        }
+
+        @Test
+        @DisplayName("A page without users asks nothing")
+        void noIds_returnsEmptyWithoutQuerying() {
+            // Arrange: a page that names no user.
+            List<UUID> ids = List.of();
+
+            // Act: the kinds of nobody are read.
+            Map<UUID, UserKind> kinds = service.getKinds(UUID.randomUUID(), ids);
+
+            // Assert: no kinds, and no user was read.
+            assertTrue(kinds.isEmpty());
+            verifyNoInteractions(userQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Showing whether the person behind a row is still a member of the organization")
+    class GetMemberStatuses {
+
+        @Test
+        @DisplayName("The statuses are read from the memberships of the request's organization only")
+        void users_readTheirStatusInTheRequestsOrganization() {
+            // Arrange: an active and a disabled member; a removed member has no live membership and no entry.
+            UUID organizationId = UUID.randomUUID();
+            UUID activeMember = UUID.randomUUID();
+            UUID disabledMember = UUID.randomUUID();
+            UUID removedMember = UUID.randomUUID();
+            List<UUID> userIds = List.of(activeMember, disabledMember, removedMember);
+            when(organizationMemberQueryService.findStatusesByUserIds(organizationId, userIds)).thenReturn(Map.of(
+                    activeMember, OrganizationMemberStatus.ACTIVE, disabledMember, OrganizationMemberStatus.DISABLED));
+
+            // Act: the machine list asks whether its users are still members.
+            Map<UUID, OrganizationMemberStatus> memberStatuses = service.getMemberStatuses(organizationId, userIds);
+
+            // Assert: the statuses come from the request's organization, and the removed member has none.
+            assertEquals(Map.of(activeMember, OrganizationMemberStatus.ACTIVE,
+                    disabledMember, OrganizationMemberStatus.DISABLED), memberStatuses);
+            verify(organizationMemberQueryService).findStatusesByUserIds(organizationId, userIds);
+        }
+
     }
 
     @Nested
@@ -124,7 +194,7 @@ class KayaUserQueryServiceImplUnitTest {
         return User.builder().id(UUID.randomUUID()).email(email).profile(profile).build();
     }
 
-    private static User user(UserKind kind) {
+    private static User aUser(UserKind kind) {
         return User.builder().id(UUID.randomUUID()).kind(kind).build();
     }
 }

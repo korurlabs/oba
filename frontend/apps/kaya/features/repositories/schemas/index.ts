@@ -63,7 +63,7 @@ export const createRepositoryUpdateRequestSchema = (t: (key: string) => string) 
   });
 
 // ── Response Schemas ────────────────────────────────────────────────
-/** A repository of `GET /repositories`, archived ones included. */
+/** A repository of `GET /repositories`, archived ones included, and of `GET /repositories/{id}`. */
 export const repositoryListResponseSchema = z.object({
   id: z.string(),
   name: z.string(),

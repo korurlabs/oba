@@ -15,6 +15,8 @@ import org.springframework.data.jpa.domain.Specification;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -29,10 +31,11 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.machine.dto.request.MachineQueryRequest;
 import com.korur.oba.apps.kaya.machine.dto.response.MachineResponse;
 import com.korur.oba.apps.kaya.machine.entity.Machine;
-import com.korur.oba.apps.kaya.machine.mapper.MachineMapperImpl;
+import com.korur.oba.apps.kaya.machine.mapper.MachineMapper;
 import com.korur.oba.apps.kaya.machine.repository.MachineRepository;
 import com.korur.oba.apps.kaya.machine.service.MachineUsageQueryService;
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
@@ -43,6 +46,7 @@ import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
@@ -63,6 +67,8 @@ class MachineQueryServiceImplUnitTest {
     private SessionCountQueryService sessionCountQueryService;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock
+    private KayaUserQueryService kayaUserQueryService;
 
     private MachineQueryServiceImpl machineQueryService;
 
@@ -70,18 +76,20 @@ class MachineQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        machineQueryService = new MachineQueryServiceImpl(machineRepository, apiTokenQueryService,
-                machineUsageQueryService, sessionCountQueryService, organizationMemberQueryService,
-                new MachineMapperImpl(), Clock.systemUTC(), new LoggingService());
+        machineQueryService = new MachineQueryServiceImpl(machineRepository, machineUsageQueryService,
+                sessionCountQueryService, organizationMemberQueryService,
+                new MachineMapper(apiTokenQueryService, kayaUserQueryService), Clock.systemUTC(), new LoggingService());
     }
 
     @Test
     void getMachines_personAndAgentMachines_namesTheKindOfEachUser() {
-        // Arrange
+        // Arrange: the agent is no longer a member, so the membership query returns only the person.
         Machine personsMachine = machineOf(user(UserKind.HUMAN, "Ada"), "ada-macbook");
         Machine agentsMachine = machineOf(user(UserKind.AGENT, "Scout"), "cloud");
         when(machineRepository.findAll(ArgumentMatchers.<Specification<Machine>>any(), any(Sort.class)))
                 .thenReturn(List.of(personsMachine, agentsMachine));
+        when(kayaUserQueryService.getMemberStatuses(eq(organizationId), anyCollection()))
+                .thenReturn(Map.of(personsMachine.getUser().getId(), OrganizationMemberStatus.ACTIVE));
 
         // Act
         List<MachineResponse> machines = machineQueryService.getMachines(new SessionReaderInternal(true, Set.of(UUID.randomUUID())),
@@ -95,8 +103,12 @@ class MachineQueryServiceImplUnitTest {
         assertEquals(agentsMachine.getId(), machines.get(1).id());
         assertEquals(UserKind.AGENT, machines.get(1).userKind());
         assertEquals("Scout", machines.get(1).userDisplayName());
+        assertEquals(OrganizationMemberStatus.ACTIVE, machines.get(0).memberStatus());
+        assertNull(machines.get(1).memberStatus());
         verify(machineRepository).findAll(ArgumentMatchers.<Specification<Machine>>any(), any(Sort.class));
-        verifyNoMoreInteractions(machineRepository, organizationMemberQueryService);
+        // Assert: the mapper reads the memberships of the whole list once; the service reads none itself.
+        verify(kayaUserQueryService).getMemberStatuses(eq(organizationId), anyCollection());
+        verifyNoMoreInteractions(machineRepository, organizationMemberQueryService, kayaUserQueryService);
     }
 
     private SessionCountSummaryResponse sessions(Machine machine, long count) {

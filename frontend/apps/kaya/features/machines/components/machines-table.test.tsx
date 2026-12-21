@@ -28,6 +28,7 @@ const MACHINE = {
   lastSeenAt: null,
   status: "ACTIVE",
   sessionCount: 3,
+  memberStatus: "ACTIVE",
 } as unknown as MachineResponse;
 
 function render(machine: MachineResponse): string {
@@ -59,6 +60,42 @@ describe("the machines table session count", () => {
 
   test("a zero count is a number, not a dash", () => {
     expect(render({ ...MACHINE, sessionCount: 0 })).toContain(">0</a>");
+  });
+});
+
+describe("the machines table owner", () => {
+  test("an active member shows no membership marker", () => {
+    const html = render(MACHINE);
+    expect(html).toContain('href="/?userId=user-ada"');
+    expect(html).not.toContain(appMessages.machines.owner.disabled);
+    expect(html).not.toContain(appMessages.machines.owner.formerMember);
+  });
+
+  test("a disabled member is marked disabled, with the reason on hover", () => {
+    const html = render({ ...MACHINE, memberStatus: "DISABLED" });
+    expect(html).toContain(`>${appMessages.machines.owner.disabled}<`);
+    expect(html).toContain(
+      `title="${appMessages.machines.owner.disabledHint.replaceAll("'", "&#x27;")}"`
+    );
+  });
+
+  test("an owner without a membership is marked as no longer a member", () => {
+    const html = render({ ...MACHINE, memberStatus: null });
+    expect(html).toContain(`>${appMessages.machines.owner.formerMember}<`);
+    expect(html).toContain('href="/?userId=user-ada"');
+  });
+
+  test("an answer without the membership status shows no marker", () => {
+    const { memberStatus: _memberStatus, ...withoutStatus } = MACHINE;
+    void _memberStatus;
+    const html = render(withoutStatus as MachineResponse);
+    expect(html).not.toContain(appMessages.machines.owner.disabled);
+    expect(html).not.toContain(appMessages.machines.owner.formerMember);
+  });
+
+  test("an agent's key links its owner to the agent's runs", () => {
+    const html = render({ ...MACHINE, userKind: "AGENT" });
+    expect(html).toContain('href="/runs?agentUserId=user-ada"');
   });
 });
 

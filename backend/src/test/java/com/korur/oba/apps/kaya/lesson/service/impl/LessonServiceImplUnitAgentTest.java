@@ -25,6 +25,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDecisionRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonRequest;
@@ -32,7 +33,7 @@ import com.korur.oba.apps.kaya.lesson.entity.Lesson;
 import com.korur.oba.apps.kaya.lesson.enums.LessonDecision;
 import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryRateLimiter;
-import com.korur.oba.apps.kaya.lesson.mapper.LessonMapperImpl;
+import com.korur.oba.apps.kaya.lesson.mapper.LessonMapper;
 import com.korur.oba.apps.kaya.lesson.repository.LessonEvidenceRepository;
 import com.korur.oba.apps.kaya.lesson.repository.LessonRepository;
 import com.korur.oba.apps.kaya.lesson.service.LessonQueryService;
@@ -81,8 +82,9 @@ class LessonServiceImplUnitAgentTest {
         LoggingService loggingService = new LoggingService();
         lessonService = new LessonServiceImpl(lessonRepository, lessonEvidenceRepository, lessonQueryService,
                 mock(RepositoryQueryService.class), organizationAccessQueryService, userAccessHelper,
-                new AgentValidator(userQueryService, loggingService), lessonValidator, new LessonMapperImpl(),
-                new DeliveryProposalProperties("https://app.example.com"), mock(LessonDeliveryRateLimiter.class),
+                new AgentValidator(userQueryService, loggingService), lessonValidator,
+                new LessonMapper(mock(RepositoryQueryService.class), mock(KayaUserQueryService.class),
+                        new DeliveryProposalProperties("https://app.example.com")), mock(LessonDeliveryRateLimiter.class),
                 loggingService, Clock.systemUTC());
     }
 

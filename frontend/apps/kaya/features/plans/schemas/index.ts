@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { userKindSchema } from "@oba/shared/features/users/schema";
+
 // ── Enum Schemas ───────────────────────────────────────────────────
 /** AGENT is the plan the agent runs of one Kazan ticket propose; an admin or owner decides it. */
 export const PlanKindSchema = z.enum(["SPEC", "SESSION", "AGENT"]);
@@ -108,10 +110,18 @@ export const createPlanFeedbackRequestSchema = (
 };
 
 // ── Response Schemas ────────────────────────────────────────────────
-/** A repository, pack, user or reviewer; `name` is null once it is no longer known. */
+/**
+ * A repository, pack, user or reviewer; a user who left keeps `name`, which is
+ * null only for a gone repository or pack or an unknown id.
+ */
 export const planReferenceResponseSchema = z.object({
   id: z.string(),
   name: z.string().nullish(),
+  /**
+   * For a user or reviewer: a person or an agent, also for one who left; null
+   * for a repository, a pack or an unknown id.
+   */
+  userKind: userKindSchema.nullish(),
 });
 
 export const planListResponseSchema = z.object({
@@ -122,6 +132,13 @@ export const planListResponseSchema = z.object({
   path: z.string().nullish(),
   /** The Kazan ticket of an agent plan; null for the other kinds. */
   ticketId: z.string().nullish(),
+  /**
+   * The key of an agent plan's ticket, also of a deleted ticket; null for the
+   * other kinds and when the row is gone.
+   */
+  ticketKey: z.string().nullish(),
+  /** The board of an agent plan's ticket; null for the other kinds and when the row is gone. */
+  ticketBoardId: z.string().nullish(),
   repository: planReferenceResponseSchema,
   /** The pack the spec is about; null when no pack of the repository matches. */
   pack: planReferenceResponseSchema.nullish(),
@@ -210,10 +227,6 @@ export const planDetailResponseSchema = planListResponseSchema.extend({
    * its latest version is undecided.
    */
   canApprove: z.boolean(),
-  /** The key of an agent plan's ticket, also of a deleted ticket; null when the row is gone. */
-  ticketKey: z.string().nullish(),
-  /** The board of an agent plan's ticket; null when the row is gone. */
-  ticketBoardId: z.string().nullish(),
   /**
    * The chat input of an agent plan's ticket that its next plan run reads:
    * the newest 20 of people who are still members, oldest first. Empty for

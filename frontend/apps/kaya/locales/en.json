@@ -2,6 +2,14 @@
   "agentRuns": {
     "ticketRemoved": "Ticket removed",
     "ticketInKazan": "Ticket <link>{ticket}</link> in Kazan",
+    "ticketStatusTitle": "The ticket's status in Kazan",
+    "ticketStatus": {
+      "TODO": "To do",
+      "IN_PROGRESS": "In progress",
+      "WAITING_FOR_THIRD_PARTY": "Waiting for a third party",
+      "IN_REVIEW": "In review",
+      "DONE": "Done"
+    },
     "fixPushes": "Pushes: {used} of {max} allowed. At {max}, the ticket goes back to TODO for a person.",
     "planApproved": "The plan is approved, so no new plan run starts.",
     "planApprovedRetry": "The plan is approved, so no new plan run starts. Use Retry when the build failed.",
@@ -118,6 +126,7 @@
       "release": "Release {number}",
       "releaseNotReported": "Release not reported",
       "reason": "Why:",
+      "detail": "Details from the agent:",
       "cancelFailed": "The run was not cancelled.",
       "retryFailed": "The run was not started again.",
       "queued": "Queued",
@@ -151,7 +160,9 @@
       "openOnGitHub": "Open on GitHub",
       "branch": "Branch <code>{branch}</code>.",
       "reviewOnGitHub": "Review it on GitHub: the agent's session watches the pull request and acts on new review comments and failed checks.",
-      "openRepository": "Open the repository on GitHub"
+      "openRepository": "Open the repository on GitHub",
+      "conflictAtHead": "Merge conflict at commit <commit>{sha}</commit>, the head of the pull request. Kaya reported it to the agent.",
+      "conflictEarlier": "Kaya reported a merge conflict to the agent at commit <commit>{sha}</commit>. The pull request's head has changed since."
     },
     "succeeded": {
       "PLAN": "Plan submitted",
@@ -365,6 +376,12 @@
       "version": "Claude Code {version}",
       "agent": "Agent"
     },
+    "owner": {
+      "disabled": "Disabled",
+      "disabledHint": "An admin disabled this user's membership, so they no longer have access to the organization.",
+      "formerMember": "No longer a member",
+      "formerMemberHint": "This user is no longer a member of the organization."
+    },
     "usage": {
       "fiveHour": "5-hour",
       "fiveHourShort": "5h",
@@ -570,6 +587,7 @@
       "currentUsage": "Claude limits used",
       "reportedBy": "Reported by <machine>{name}</machine>",
       "organizationSessions": "Sessions of this Claude organization",
+      "sessions": "Sessions on this account",
       "machinesLoadFailed": "Could not load the machines",
       "machinesLoading": "Loading machines",
       "machinesTitle": "Machines on this account",
@@ -1066,7 +1084,7 @@
   "sessions": {
     "untitled": "Untitled session",
     "identity": {
-      "belongsTo": "Git email belongs to {user}",
+      "belongsTo": "Git email belongs to <user></user>",
       "hint": "This session reported a git email that belongs to another member. Check who ran it.",
       "detail": "This session reported the git email {email}, which belongs to <user></user>. Check who ran it.",
       "detailNoEmail": "This session reported a git email that belongs to <user></user>. Check who ran it."
@@ -1096,6 +1114,7 @@
       "searchPlaceholder": "Title, branch or ticket key",
       "optionsFailed": "The user, machine, model and subscription lists could not be loaded: {reason}",
       "repositoriesFailed": "The repository list could not be loaded: {reason}",
+      "accountsFailed": "The Claude account list could not be loaded: {reason}",
       "loadFailed": "Could not load the sessions",
       "emptyTitle": "No sessions yet",
       "emptyDescription": "Sessions appear here once a machine of your organization records one.",
@@ -1113,6 +1132,7 @@
       "machine": "Machine",
       "model": "Model",
       "subscription": "Subscription",
+      "account": "Claude account",
       "status": "Status",
       "notEnded": "Not ended",
       "ended": "Ended",

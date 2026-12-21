@@ -372,16 +372,21 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
     }
 
     /**
-     * An ADMIN, who does not own the agent, finds the plan in the AGENT plan list, reads the plan and the diff of its
-     * version 1, and finds the agent in the filters.
+     * An ADMIN, who does not own the agent, finds the plan in the AGENT plan list with its ticket's key and board,
+     * reads the plan and the diff of its version 1, and finds the agent in the filters.
      */
     @Test
     void readPlans_adminOfTheOrganization_listsAndReadsIt() throws Exception {
         RequestPostProcessor admin = jwtOf(tenant.admin().getUser());
 
+        String ticketKey = jdbcTemplate.queryForObject("SELECT key FROM kazan.tickets WHERE id = ?::uuid",
+                String.class, ticketId);
+
         mockMvc.perform(in(tenant, get(PLANS).param("kind", "AGENT"), admin, null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[*].id").value(hasItem(planId)));
+                .andExpect(jsonPath("$.data[*].id").value(hasItem(planId)))
+                .andExpect(jsonPath("$.data[?(@.id=='" + planId + "')].ticketKey").value(hasItem(ticketKey)))
+                .andExpect(jsonPath("$.data[?(@.id=='" + planId + "')].ticketBoardId").value(hasItem(boardId)));
         mockMvc.perform(in(tenant, get(PLANS + "/" + planId), admin, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(planId));

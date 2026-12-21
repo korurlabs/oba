@@ -1,10 +1,16 @@
 package com.korur.oba.apps.kaya.agentwork.controller.integration;
 
 // 1. Framework-level
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
@@ -14,6 +20,7 @@ import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -39,6 +46,9 @@ class AgentRunListIT extends AbstractAgentRunIT {
     private String memberTicketId;
     private String ownerTicketId;
     private String memberTicketKey;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     @BeforeEach
     void setUpTwoAgentsWithARunEach() throws Exception {
@@ -102,7 +112,41 @@ class AgentRunListIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data[0].finishedAt").doesNotExist())
                 .andExpect(jsonPath("$.data[0].kayaSessionId").doesNotExist())
                 .andExpect(jsonPath("$.data[0].waiting").value(false))
-                .andExpect(jsonPath("$.data[0].pullRequestUrl").doesNotExist());
+                .andExpect(jsonPath("$.data[0].pullRequestUrl").doesNotExist())
+                .andExpect(jsonPath("$.data[0].ticketTitle").value(ticketTitle(memberTicketId)))
+                .andExpect(jsonPath("$.data[0].failureReason").doesNotExist())
+                .andExpect(jsonPath("$.data[0].pullRequestNumber").doesNotExist())
+                .andExpect(jsonPath("$.data[0].pullRequestState").doesNotExist())
+                .andExpect(jsonPath("$.data[0].pullRequestCiState").doesNotExist());
+    }
+
+    private String ticketTitle(String ticketId) {
+        return jdbcTemplate.queryForObject("SELECT title FROM kazan.tickets WHERE id = ?::uuid", String.class,
+                ticketId);
+    }
+
+    /**
+     * A run that failed shows its reason code in the list, but never the free text detail its session gave, which
+     * only the ticket's runs show to a reader of that session.
+     */
+    @Test
+    @DisplayName("A failed run in the list shows its reason code but not the detail its session gave")
+    void getRuns_failedRun_showsTheReasonButNotTheDetail() throws Exception {
+        // Arrange: the member's agent run failed with a reason code and a free text detail.
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'FAILED'::kaya_agent_run_state_enum, "
+                + "failure_reason = 'VERIFICATION_FAILED', failure_detail = 'mvn clean verify failed', "
+                + "finished_at = now() WHERE id = ?::uuid", memberRunId);
+
+        // Act: the OWNER lists the runs of that agent.
+        ResultActions list = mockMvc.perform(in(tenant, get(RUNS).param("agentUserId", memberAgentId),
+                ownerJwt(tenant), null));
+
+        // Assert: the row has the reason code and no detail.
+        list.andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(memberRunId))
+                .andExpect(jsonPath("$.data[0].state").value("FAILED"))
+                .andExpect(jsonPath("$.data[0].failureReason").value("VERIFICATION_FAILED"))
+                .andExpect(jsonPath("$.data[0].failureDetail").doesNotExist());
     }
 
     /**
@@ -225,5 +269,63 @@ class AgentRunListIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].id").value(memberRunId))
                 .andExpect(jsonPath("$.pagination.last").value(true));
+    }
+
+    /**
+     * Stores a finished build run of the agent on the ticket, newer than the runs stored before it.
+     */
+    private void insertFinishedBuild(String ticketId, String agentId) {
+        jdbcTemplate.update("""
+                INSERT INTO kaya.agent_runs (kind, state, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                                             finished_at)
+                VALUES ('BUILD'::kaya_agent_run_kind_enum, 'SUCCEEDED'::kaya_agent_run_state_enum, ?::uuid, ?::uuid,
+                        ?::uuid, ?::uuid, now())
+                """, tenant.organization().getId().toString(), ticketId, agentId, personId());
+    }
+
+    /**
+     * Lists the first page of the given size as the OWNER and counts the SQL statements the listing ran.
+     */
+    private long countStatementsOfListing(int amount) throws Exception {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
+        try {
+            // Statistics are on for the listing only, so the setup statements are not counted.
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+            mockMvc.perform(in(tenant, get(RUNS).param("amount", String.valueOf(amount)).param("page", "1"),
+                            ownerJwt(tenant), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(amount));
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(statisticsWereEnabled);
+        }
+    }
+
+    /**
+     * A row names its agent, its ticket, its Kaya session and the pull request it opened, so these are read for the
+     * whole page at once, never one run at a time.
+     */
+    @Test
+    @DisplayName("A page of 2 and a page of 5 runs of two agents run the same number of statements")
+    void getRuns_pageOfTwoAndPageOfFive_runTheSameNumberOfStatements() throws Exception {
+        // Arrange: five finished builds alternating between the two agents and their tickets.
+        for (int index = 0; index < 5; index++) {
+            if (index % 2 == 0) {
+                insertFinishedBuild(memberTicketId, memberAgentId);
+            } else {
+                insertFinishedBuild(ownerTicketId, ownerAgentId);
+            }
+        }
+        // The first call warms the plan caches and the connection pool, as a running server has.
+        countStatementsOfListing(2);
+
+        // Act: the OWNER lists a page of 2 and a page of 5 runs.
+        long statementsForTwo = countStatementsOfListing(2);
+        long statementsForFive = countStatementsOfListing(5);
+
+        // Assert: the larger page runs no more statements.
+        assertEquals(statementsForTwo, statementsForFive, "statements for 5 vs 2 runs");
     }
 }

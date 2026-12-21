@@ -15,6 +15,7 @@ const none = { data: { data: [], pagination: null }, error: null, dataUpdatedAt:
 const actualIdentity = { ...(await import("@/lib/identity/identity-context")) };
 const actualSessions = { ...(await import("../hooks/use-sessions")) };
 const actualParams = { ...(await import("../hooks/use-session-filter-params")) };
+const actualAccounts = { ...(await import("@/features/accounts/hooks/use-accounts")) };
 
 mock.module("@/lib/identity/identity-context", () => ({
   ...actualIdentity,
@@ -31,6 +32,10 @@ mock.module("../hooks/use-sessions", () => ({
   useSessionFilters: () => ({ data: { data: null }, error: null }),
   useRepositories: () => ({ data: { data: [] }, error: null }),
 }));
+mock.module("@/features/accounts/hooks/use-accounts", () => ({
+  ...actualAccounts,
+  useAccountOptions: () => ({ data: { data: [] }, error: null }),
+}));
 mock.module("../hooks/use-session-filter-params", () => ({
   ...actualParams,
   useSessionFilterParams: () => [
@@ -41,6 +46,7 @@ mock.module("../hooks/use-session-filter-params", () => ({
       machineId: null,
       model: null,
       accountOrganizationUuid: null,
+      accountId: null,
       ended: null,
       page: 1,
     },
@@ -51,6 +57,7 @@ afterAll(() => {
   mock.module("@/lib/identity/identity-context", () => actualIdentity);
   mock.module("../hooks/use-sessions", () => actualSessions);
   mock.module("../hooks/use-session-filter-params", () => actualParams);
+  mock.module("@/features/accounts/hooks/use-accounts", () => actualAccounts);
 });
 
 const { SessionWall } = await import("./session-wall");

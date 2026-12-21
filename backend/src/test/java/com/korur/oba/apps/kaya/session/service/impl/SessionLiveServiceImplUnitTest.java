@@ -140,7 +140,7 @@ class SessionLiveServiceImplUnitTest {
             SessionLiveServiceImpl service = newService();
             User member = userOf(memberId);
             when(sessionQueryService.getReader(member, organizationId)).thenReturn(memberReader());
-            when(sessionMapper.toUpdatedStreamResponse(any(), any()))
+            when(sessionMapper.toUpdatedStreamResponse(any()))
                     .thenReturn(new SessionUpdatedStreamResponse(SESSION_ID, NOW));
             SseEmitter emitter = service.subscribe(member, organizationId);
 
@@ -157,7 +157,7 @@ class SessionLiveServiceImplUnitTest {
             SessionLiveServiceImpl service = newService();
             User member = userOf(memberId);
             when(sessionQueryService.getReader(member, organizationId)).thenReturn(memberReader());
-            when(sessionMapper.toUpdatedStreamResponse(any(), any()))
+            when(sessionMapper.toUpdatedStreamResponse(any()))
                     .thenReturn(new SessionUpdatedStreamResponse(SESSION_ID, NOW));
             SseEmitter emitter = service.subscribe(member, organizationId);
 
@@ -174,7 +174,7 @@ class SessionLiveServiceImplUnitTest {
             User member = userOf(memberId);
             when(sessionQueryService.getReader(admin, organizationId)).thenReturn(adminReader());
             when(sessionQueryService.getReader(member, organizationId)).thenReturn(memberReader());
-            when(sessionMapper.toUpdatedStreamResponse(any(), any()))
+            when(sessionMapper.toUpdatedStreamResponse(any()))
                     .thenReturn(new SessionUpdatedStreamResponse(SESSION_ID, NOW));
             SseEmitter adminEmitter = service.subscribe(admin, organizationId);
             SseEmitter memberEmitter = service.subscribe(member, organizationId);

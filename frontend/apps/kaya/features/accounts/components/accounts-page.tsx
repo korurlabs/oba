@@ -38,8 +38,8 @@ import {
 import { AccountUsage } from "./account-usage";
 
 /**
- * The users of one account, each linked to their sessions, or "No user". The
- * account names no user kind, so an agent links to the wall like a person.
+ * The users of one account, each linked to their sessions, or an agent to its
+ * runs; "No user" without any.
  */
 export function AccountUsers({ users }: { users: readonly AccountUser[] }) {
   const t = useTranslations("accounts");
@@ -48,7 +48,11 @@ export function AccountUsers({ users }: { users: readonly AccountUser[] }) {
     <ul className="flex flex-col gap-0.5">
       {users.map((user: AccountUser) => (
         <li key={user.userId}>
-          <UserLink userId={user.userId} name={user.displayName} />
+          <UserLink
+            userId={user.userId}
+            name={user.displayName}
+            agent={user.userKind === "AGENT"}
+          />
         </li>
       ))}
     </ul>

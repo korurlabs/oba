@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.List;
@@ -16,6 +17,7 @@ import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
  * One plan version as a brief serves it: the approved plan of a build or fix run, or each earlier
  * version for a plan run that plans again, with all feedback people gave on it.
  */
+@Builder
 @Schema(description = "Plan version served to a run")
 public record AgentPlanVersionRef(
         @Schema(description = "Version number within the ticket, from 1", example = "2")

@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.plan.dto.response.embedded;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -11,6 +12,7 @@ import java.time.Instant;
 // 4. Internal
 import com.korur.oba.apps.kaya.plan.enums.PlanVersionSource;
 
+@Builder
 @Schema(description = "One version of a plan, without its content")
 public record PlanVersionSummaryResponse(
         @Schema(description = "Version number, 1 for the first capture", example = "2")

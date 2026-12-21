@@ -17,13 +17,18 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.entity.AgentChatInput;
-import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
+import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
+import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentChatInputRepository;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -47,7 +52,10 @@ class KayaAgentChatInputWriterUnitTest {
 
     @BeforeEach
     void setUp() {
-        writer = new KayaAgentChatInputWriter(agentChatInputRepository, new AgentRunMapperImpl(), loggingService);
+        AgentRunMapper agentRunMapper = new AgentRunMapper(mock(KayaUserQueryService.class),
+                mock(UserQueryService.class), mock(AgentTicketReader.class), mock(AgentRunSessionLinker.class),
+                new AgentPullRequestProperties());
+        writer = new KayaAgentChatInputWriter(agentChatInputRepository, agentRunMapper, loggingService);
     }
 
     /** A person with a first and a last name, as their profile holds them. */

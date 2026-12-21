@@ -93,6 +93,8 @@ public final class PlanConstant {
     // --- Diff ---
     // The header path of a SESSION plan's diff, which has no file path of its own.
     public static final String SESSION_PLAN_DIFF_PATH = "session-plan.md";
+    // The diff of a plan's first version, which has no version before it to differ from.
+    public static final String FIRST_VERSION_DIFF = "";
 
     // --- Machine delivery of feedback ---
     public static final int DELIVERY_SESSION_IDS_MAX = 20;

@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.session.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.List;
@@ -13,6 +14,7 @@ import com.korur.oba.apps.kaya.session.dto.response.embedded.SessionFilterMachin
 import com.korur.oba.apps.kaya.session.dto.response.embedded.SessionFilterSubscriptionResponse;
 import com.korur.oba.apps.kaya.session.dto.response.embedded.SessionFilterUserResponse;
 
+@Builder
 @Schema(description = "The options of the wall's user, machine, model and subscription filters: the values the "
         + "organization's sessions hold")
 public record SessionFiltersResponse(

@@ -3,6 +3,7 @@ import { AlertTriangle, Cpu, GitPullRequest, Ticket, User } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
+  AccountLink,
   MachineLink,
   RelativeTime,
   RepositoryLink,
@@ -13,6 +14,7 @@ import { Badge } from "@oba/ui/sky/badge";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@oba/ui/sky/card";
 import { safeHttpsUrl } from "@/features/agent-runs/lib/agent-run-state";
 import { accountPlanText } from "@/lib/claude-plan";
+import { useIdentity } from "@/lib/identity/identity-context";
 
 import type { SessionLinkResponse, SessionListResponse } from "../schemas";
 import { SessionStateBadge } from "./session-state-badge";
@@ -55,8 +57,14 @@ function LinkBadge({ link }: { link: SessionLinkResponse }) {
 export function SessionTile({ session, now }: SessionTileProps) {
   const t = useTranslations("sessions");
   const tPlan = useTranslations("claudePlan");
+  const identity = useIdentity();
   const plan = accountPlanText(tPlan, session);
   const lastEventAt = session.lastEventAt ?? session.createdAt;
+  const ownSession = session.userId != null && session.userId === identity.me.id;
+  // The plan links to the account it belongs to, so the hover names that account too.
+  const accountTitle = [session.accountEmail, plan]
+    .filter((part): part is string => typeof part === "string" && part.trim() !== "")
+    .join(" · ");
 
   return (
     <Card className="hover:border-primary/60 has-[a:focus-visible]:ring-ring/50 relative h-full gap-4 py-5 transition-colors hover:shadow-md has-[a:focus-visible]:ring-[3px]">
@@ -95,12 +103,23 @@ export function SessionTile({ session, now }: SessionTileProps) {
           >
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             <span>
-              {t("identity.belongsTo", { user: session.identityConflictUserDisplayName })}
+              {t.rich("identity.belongsTo", {
+                user: () => (
+                  <UserLink
+                    userId={session.identityConflictUserId}
+                    name={session.identityConflictUserDisplayName}
+                    agent={session.identityConflictUserKind === "AGENT"}
+                  />
+                ),
+              })}
             </span>
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <SessionStateBadge state={sessionState(session, now)} />
+          <SessionStateBadge
+            state={sessionState(session, now, session.waiting ?? false)}
+            ownSession={ownSession}
+          />
         </div>
         <dl className="text-muted-foreground grid gap-1 text-xs">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -110,6 +129,7 @@ export function SessionTile({ session, now }: SessionTileProps) {
               <UserLink
                 userId={session.userId}
                 name={session.userDisplayName}
+                agent={session.userKind === "AGENT"}
                 className={ABOVE_CARD_LINK}
               />
             </dd>
@@ -130,8 +150,8 @@ export function SessionTile({ session, now }: SessionTileProps) {
       </CardContent>
 
       <CardFooter className="text-muted-foreground justify-between gap-2 border-t px-5 pt-4 text-xs [.border-t]:pt-4">
-        <span className={`truncate ${ABOVE_CARD_LINK}`} title={plan ?? undefined}>
-          {plan ?? t("tile.planUnknown")}
+        <span className={`truncate ${ABOVE_CARD_LINK}`} title={accountTitle || undefined}>
+          <AccountLink accountId={session.accountId} label={plan ?? t("tile.planUnknown")} />
         </span>
         <RelativeTime value={lastEventAt} now={now} className={`shrink-0 ${ABOVE_CARD_LINK}`} />
       </CardFooter>

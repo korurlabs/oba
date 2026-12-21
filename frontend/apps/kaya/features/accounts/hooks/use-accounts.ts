@@ -28,6 +28,20 @@ export function useAccounts(params: AccountQueryRequest = {}) {
   });
 }
 
+/**
+ * Every account of the organization for another page's account choice, such
+ * as the wall's filter. It shares the list's cache entry but skips the minute
+ * reload, because only the emails are read.
+ */
+export function useAccountOptions() {
+  const { organization } = useIdentity();
+  const params: AccountQueryRequest = {};
+  return useQuery({
+    queryKey: KEYS.list(organization.organizationId, params),
+    queryFn: () => listAccounts(params),
+  });
+}
+
 export function useAccount(id: string) {
   const { organization } = useIdentity();
   return useQuery({

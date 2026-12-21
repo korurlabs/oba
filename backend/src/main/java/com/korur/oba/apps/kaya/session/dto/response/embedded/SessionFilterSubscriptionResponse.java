@@ -4,11 +4,13 @@ package com.korur.oba.apps.kaya.session.dto.response.embedded;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 
 // 4. Internal
 
+@Builder
 @Schema(description = "A Claude subscription (Claude organization) sessions ran on, as a wall filter option")
 public record SessionFilterSubscriptionResponse(
         @Schema(description = "Claude organization UUID; the value of the accountOrganizationUuid filter")
