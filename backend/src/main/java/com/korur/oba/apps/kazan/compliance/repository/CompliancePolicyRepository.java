@@ -66,7 +66,7 @@ public interface CompliancePolicyRepository
      * request: a foreign, deleted or unknown ID is simply absent from the answer.
      *
      * @docType STANDARD
-     * @author Merthan Tukus
+     * @author Kadir Kara
      * @since 2026-12-21
      * @updated 2026-12-21
      * @param organizationId ID of the organization of the request

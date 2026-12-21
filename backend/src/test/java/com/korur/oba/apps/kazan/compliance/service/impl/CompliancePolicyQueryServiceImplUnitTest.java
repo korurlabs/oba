@@ -453,7 +453,7 @@ class CompliancePolicyQueryServiceImplUnitTest {
      * and never put what is typed into a log line.
      *
      * @docType STANDARD
-     * @author Merthan Tukus
+     * @author Kadir Kara
      * @since 2026-12-21
      * @updated 2026-12-21
      */
@@ -545,7 +545,7 @@ class CompliancePolicyQueryServiceImplUnitTest {
      * A mention resolves only to policies of the organization of the request.
      *
      * @docType STANDARD
-     * @author Merthan Tukus
+     * @author Kadir Kara
      * @since 2026-12-21
      * @updated 2026-12-21
      */

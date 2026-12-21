@@ -100,7 +100,7 @@ public interface CompliancePolicyQueryService {
      * or blank search matches every policy. Performs no access check.
      *
      * @docType STANDARD
-     * @author Merthan Tukus
+     * @author Kadir Kara
      * @since 2026-12-21
      * @updated 2026-12-21
      * @param organizationId the organization of the request
@@ -120,7 +120,7 @@ public interface CompliancePolicyQueryService {
      * from the answer is no live policy of the organization. Performs no access check.
      *
      * @docType STANDARD
-     * @author Merthan Tukus
+     * @author Kadir Kara
      * @since 2026-12-21
      * @updated 2026-12-21
      * @param organizationId the organization of the request

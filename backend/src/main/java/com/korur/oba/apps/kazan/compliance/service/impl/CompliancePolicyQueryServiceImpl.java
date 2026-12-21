@@ -205,7 +205,7 @@ public class CompliancePolicyQueryServiceImpl implements CompliancePolicyQuerySe
      * underscore finds only itself. The search text is never logged.
      *
      * @docType STANDARD
-     * @author Merthan Tukus
+     * @author Kadir Kara
      * @since 2026-12-21
      * @updated 2026-12-21
      * @param organizationId the organization of the request
@@ -234,7 +234,7 @@ public class CompliancePolicyQueryServiceImpl implements CompliancePolicyQuerySe
      * organization, a deleted one and an unknown ID are left out by the query.
      *
      * @docType STANDARD
-     * @author Merthan Tukus
+     * @author Kadir Kara
      * @since 2026-12-21
      * @updated 2026-12-21
      * @param organizationId the organization of the request
@@ -411,7 +411,7 @@ public class CompliancePolicyQueryServiceImpl implements CompliancePolicyQuerySe
      * never goes into a log line.
      *
      * @docType STANDARD
-     * @author Merthan Tukus
+     * @author Kadir Kara
      * @since 2026-12-21
      * @updated 2026-12-21
      * @param organizationId the organization of the request
@@ -445,7 +445,7 @@ public class CompliancePolicyQueryServiceImpl implements CompliancePolicyQuerySe
      * least one value.
      *
      * @docType STANDARD
-     * @author Merthan Tukus
+     * @author Kadir Kara
      * @since 2026-12-21
      * @updated 2026-12-21
      * @param organizationId the organization of the request
