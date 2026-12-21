@@ -12,6 +12,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -80,7 +81,7 @@ import com.korur.oba.dojo.dto.SortResolver;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-11
- * @updated 2026-12-16
+ * @updated 2026-12-21
  */
 @ExtendWith(MockitoExtension.class)
 class DocumentQueryServiceImplUnitTest {
@@ -739,6 +740,99 @@ class DocumentQueryServiceImplUnitTest {
             assertThatThrownBy(() -> service.readFileForEditor(organizationId, document.getId()))
                     .isInstanceOf(ValidationException.class);
             verifyNoInteractions(documentFileStorage);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of searching documents by title.
+     *
+     * Bigger picture:
+     * The search serves mentions, so it must stay bounded and in a stable order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("Search documents by title")
+    class Search {
+
+        @Test
+        @DisplayName("Asking for no documents reads nothing")
+        void amountZero_returnsEmptyWithoutQuery() {
+            // Act
+            List<Document> documents = service.search(organizationId, "contract", 0);
+
+            // Assert
+            assertThat(documents).isEmpty();
+            verifyNoInteractions(documentRepository);
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        @DisplayName("The search reads one page of the asked size, by title and then id")
+        void positiveAmount_readsOnePageSortedByTitleThenId() {
+            // Arrange
+            Document document = Document.builder().title("Contract").build();
+            when(documentRepository.findAll(any(Specification.class), any(Pageable.class)))
+                    .thenReturn(new PageImpl<Document>(List.of(document)));
+            ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+
+            // Act
+            List<Document> documents = service.search(organizationId, "contract", 5);
+
+            // Assert
+            verify(documentRepository).findAll(any(Specification.class), pageableCaptor.capture());
+            Sort byTitleThenId = Sort.by(Sort.Direction.ASC, "title").and(Sort.by(Sort.Direction.ASC, "id"));
+            assertThat(pageableCaptor.getValue()).isEqualTo(PageRequest.of(0, 5, byTitleThenId));
+            assertThat(documents).containsExactly(document);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of reading documents by their ids.
+     *
+     * Bigger picture:
+     * A mention resolves to its document through this read, without an access check.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("Read documents by ids")
+    class GetEntities {
+
+        @Test
+        @DisplayName("No ids read nothing")
+        void emptyIds_returnsEmptyWithoutQuery() {
+            // Act
+            List<Document> documents = service.getEntities(organizationId, List.of());
+
+            // Assert
+            assertThat(documents).isEmpty();
+            verifyNoInteractions(documentRepository);
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        @DisplayName("The documents the organization holds among the ids are returned as read")
+        void ids_returnsWhatTheRepositoryReturns() {
+            // Arrange
+            Document document = Document.builder().title("Offer").build();
+            document.setId(UUID.randomUUID());
+            when(documentRepository.findAll(any(Specification.class))).thenReturn(List.of(document));
+
+            // Act
+            List<Document> documents = service.getEntities(organizationId,
+                    List.of(document.getId(), UUID.randomUUID()));
+
+            // Assert
+            assertThat(documents).containsExactly(document);
         }
     }
 }

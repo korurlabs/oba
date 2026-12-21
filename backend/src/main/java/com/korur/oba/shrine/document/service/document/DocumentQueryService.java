@@ -6,6 +6,8 @@ import org.springframework.data.domain.Page;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -128,6 +130,47 @@ public interface DocumentQueryService {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_002
      */
     Document getEntity(UUID organizationId, UUID documentId);
+
+    /**
+     * Purpose:
+     * Finds at most the given number of the organization's documents whose title contains the
+     * search text, ignoring case, by title and then id, without an access check, for other domains.
+     *
+     * Bigger picture:
+     * Lets a document be found by its title when a text mentions it. The search text is matched
+     * literally, so a percent sign or an underscore finds only itself, and a null or blank search
+     * matches every document of the organization. The caller checks access.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization
+     * @param search         the text to find in the title; null or blank matches every document
+     * @param amount         the most documents to return; below 1 answers without a query
+     * @return the matching documents, by title and then id; empty when the amount is below 1
+     */
+    List<Document> search(UUID organizationId, String search, int amount);
+
+    /**
+     * Purpose:
+     * Reads the documents of the organization among the given ids, without an access check, for
+     * other domains.
+     *
+     * Bigger picture:
+     * Lets a mention of a document resolve to the document it names: an id missing from the answer
+     * is no document of the organization. Never throws for an unknown or foreign id. The caller
+     * checks access.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization
+     * @param documentIds    the document ids; empty answers without a query
+     * @return the documents of the organization found, in no fixed order
+     */
+    List<Document> getEntities(UUID organizationId, Collection<UUID> documentIds);
 
     /**
      * Tells whether a document of the organization names the legal entity.

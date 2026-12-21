@@ -3,7 +3,9 @@ package com.korur.oba.shrine.document.service.document.impl;
 // 1. Framework-level
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
@@ -16,6 +18,8 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.io.InputStream;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -29,6 +33,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
+import com.korur.oba.shrine.document.constant.document.DocumentConstant;
 import com.korur.oba.shrine.document.dto.internal.DocumentEditorFileInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
@@ -60,7 +65,7 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-11-22
- * @updated 2026-12-19
+ * @updated 2026-12-21
  * @see com.korur.oba.shrine.document.service.document.DocumentService
  */
 @Service
@@ -194,6 +199,66 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     }
 
     /**
+     * Purpose:
+     * Finds at most the given number of the organization's documents whose title contains the
+     * search text, by title and then id.
+     *
+     * Bigger picture:
+     * Serves the mention search of documents. The search goes through the organization scoped,
+     * escaped title predicate, so a percent sign or an underscore finds only itself. The search
+     * text is never logged.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization
+     * @param search         the text to find in the title; null or blank matches every document
+     * @param amount         the most documents to return
+     * @return the matching documents, by title and then id
+     */
+    @Override
+    public List<Document> search(UUID organizationId, String search, int amount) {
+        // Record where documents are searched and how many are wanted, never what is typed
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, SEARCHING_DOCUMENTS, organizationId, amount);
+        // Read the first page of the organization's documents whose title holds the text
+        List<Document> matchingDocuments = findDocumentsMatchingTheSearch(organizationId, search, amount);
+        // Record how many documents matched
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DOCUMENTS_SEARCHED, organizationId,
+                matchingDocuments.size());
+        return matchingDocuments;
+    }
+
+    /**
+     * Purpose:
+     * Reads the documents of the organization among the given ids.
+     *
+     * Bigger picture:
+     * Lets a mention of a document resolve to the document it names. A document of another
+     * organization and an unknown id are left out by the query, never answered with a 404.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization
+     * @param documentIds    the document ids
+     * @return the documents of the organization found
+     */
+    @Override
+    public List<Document> getEntities(UUID organizationId, Collection<UUID> documentIds) {
+        // Record for how many documents the caller asks
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, READING_DOCUMENTS_BY_IDS, organizationId,
+                documentIds.size());
+        // Read the documents of this organization among the ids
+        List<Document> documentsOfTheOrganization = findDocumentsOfTheOrganization(organizationId, documentIds);
+        // Record how many of them are documents of the organization
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DOCUMENTS_BY_IDS_READ, organizationId,
+                documentsOfTheOrganization.size());
+        return documentsOfTheOrganization;
+    }
+
+    /**
      * {@inheritDoc}
      */
     @Override
@@ -276,5 +341,57 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
         String fileType = documentEditorConfigHelper.findFileType(document);
         documentValidator.ensureEditableInOffice(document, fileType, euroOfficeProperties.getMaxFileBytes());
         return document;
+    }
+
+    /**
+     * Purpose:
+     * Reads the first page of the organization's documents whose title contains the search text,
+     * by title and then id.
+     *
+     * Bigger picture:
+     * Feeds {@link #search}. An amount below 1 wants nothing, so it answers without a query. The id
+     * breaks ties between equal titles, so the same search always gives the same page.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization
+     * @param search         the text to find in the title; null or blank matches every document
+     * @param amount         the most documents to return
+     * @return the matching documents, by title and then id; empty when nothing is wanted
+     */
+    private List<Document> findDocumentsMatchingTheSearch(UUID organizationId, String search, int amount) {
+        // Asking for no documents reads nothing
+        if (amount < 1) {
+            return List.of();
+        }
+        Sort byTitle = Sort.by(Sort.Direction.ASC, DocumentConstant.FIELD_TITLE)
+                .and(Sort.by(Sort.Direction.ASC, DocumentConstant.FIELD_ID));
+        return documentRepository.findAll(DocumentSpecification.searchByTitle(organizationId, search),
+                PageRequest.of(0, amount, byTitle)).getContent();
+    }
+
+    /**
+     * Purpose:
+     * Reads the documents of the organization among the ids.
+     *
+     * Bigger picture:
+     * Feeds {@link #getEntities}; no ids means no query, since nothing can match.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization
+     * @param documentIds    the document ids
+     * @return the documents of the organization found
+     */
+    private List<Document> findDocumentsOfTheOrganization(UUID organizationId, Collection<UUID> documentIds) {
+        // No ids means no documents to read
+        if (documentIds.isEmpty()) {
+            return List.of();
+        }
+        return documentRepository.findAll(DocumentSpecification.hasIdIn(organizationId, documentIds));
     }
 }
