@@ -106,7 +106,7 @@ class ChatTextHelperUnitTest {
 
         @Test
         @DisplayName("A key typed in lower case becomes upper case")
-        void normalizeTicketKey_upperCases() {
+        void lowerCaseKey_becomesUpperCase() {
             // Act: a key typed in lower case is normalized.
             String storedKey = helper.normalizeTicketKey("acme-218");
             // Assert: it has the form that tickets are stored under.
@@ -223,7 +223,7 @@ class ChatTextHelperUnitTest {
 
         @Test
         @DisplayName("Users and everyone read as names, while ticket tokens and code stay as written")
-        void renderUsersPlain_writesUsersAsNamesAndKeepsTicketTokens() {
+        void usersEveryoneTicketAndCode_onlyUsersAndEveryoneAreWrittenOut() {
             // Arrange: a text that names a member, everyone and a ticket, and shows the member's token as code.
             UUID member = UUID.randomUUID();
             String ticketToken = MentionMocks.legacyTicketToken(UUID.randomUUID());
