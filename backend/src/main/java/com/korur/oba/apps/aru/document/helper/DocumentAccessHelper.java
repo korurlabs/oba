@@ -13,12 +13,14 @@ import java.util.UUID;
 import static com.korur.oba.apps.aru.document.constant.service.DocumentServiceLogConstant.*;
 
 import com.korur.oba.apps.aru.document.entity.Document;
+import com.korur.oba.apps.aru.document.enums.DocumentEntityType;
 import com.korur.oba.apps.aru.document.enums.DocumentKind;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
@@ -50,6 +52,7 @@ public class DocumentAccessHelper {
 
     private final ResourceAccessQueryService resourceAccessQueryService;
     private final OrganizationAccessService organizationAccessService;
+    private final AppAccessQueryService appAccessQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -87,12 +90,17 @@ public class DocumentAccessHelper {
      * Bigger picture:
      * A FILE document has no owner, so its rule is Aru with its minimum role in the organization
      * (ForbiddenException otherwise), for reading and writing alike: every member who may open the
-     * documents app reads and files the library. Used by an upload and by {@link #verifyAccess}.
+     * documents app reads and files the library. The one place of this rule: used by an upload, the
+     * document list, every folder read and write, and by {@link #verifyAccess}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-16
      * @updated 2026-12-21
+     * @param user           the caller
+     * @param organizationId the organization from the checked request header
+     * @param action         what the caller wants to do with the library
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException when the caller may not open Aru
      */
     public void verifyLibraryAccess(User user, UUID organizationId, ResourceAccessAction action) {
         loggingService.debug(LOG_PREFIX, LogLayer.HELPER, VERIFYING_LIBRARY_ACCESS, organizationId, action);
@@ -102,6 +110,35 @@ public class DocumentAccessHelper {
                 App.ARU);
 
         loggingService.debug(LOG_PREFIX, LogLayer.HELPER, LIBRARY_ACCESS_VERIFIED, organizationId, action);
+    }
+
+    /**
+     * Purpose:
+     * Tells whether the caller may read the documents that belong to relations.
+     *
+     * Bigger picture:
+     * A relation document is relation data, so reading one needs the relation's app (Otak) with its read
+     * role, the same rule {@link #verifyAccess} applies to one such document. The document list asks this
+     * to leave relation documents out of the page of a member who opens Aru but not Otak.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param user           the caller
+     * @param organizationId the organization from the checked request header
+     * @return true when the caller may read relation documents
+     */
+    public boolean isRelationDocumentReader(User user, UUID organizationId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.HELPER, CHECKING_RELATION_DOCUMENT_READER, organizationId);
+
+        // Relations have no per-user visibility, so the app of a relation with its read role is the whole rule
+        boolean relationDocumentReader = appAccessQueryService.hasAppAccess(organizationId, user.getId(),
+                DocumentEntityType.RELATION.getResourceAccessType().getApp());
+
+        loggingService.debug(LOG_PREFIX, LogLayer.HELPER, RELATION_DOCUMENT_READER_CHECKED, organizationId,
+                relationDocumentReader);
+        return relationDocumentReader;
     }
 
     /**

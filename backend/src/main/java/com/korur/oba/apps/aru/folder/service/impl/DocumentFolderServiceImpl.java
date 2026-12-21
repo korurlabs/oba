@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.document.helper.DocumentAccessHelper;
 import com.korur.oba.apps.aru.document.service.DocumentQueryService;
 import com.korur.oba.apps.aru.folder.constant.service.DocumentFolderServiceLogConstant;
 import com.korur.oba.apps.aru.folder.dto.request.DocumentFolderCreateRequest;
@@ -27,9 +28,8 @@ import com.korur.oba.apps.aru.folder.validator.DocumentFolderValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
  * Purpose:
@@ -54,7 +54,7 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
     private final DocumentFolderValidator documentFolderValidator;
     private final DocumentFolderMapper documentFolderMapper;
     private final DocumentQueryService documentQueryService;
-    private final OrganizationAccessService organizationAccessService;
+    private final DocumentAccessHelper documentAccessHelper;
     private final LoggingService loggingService;
 
     /**
@@ -79,8 +79,8 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.CREATING_FOLDER,
                 request.parentId());
 
-        // Folders follow Aru access: every member who may open the documents app files them
-        verifyWriteAccess(organizationId, user);
+        // Folders follow the library's rule: every member who may open the documents app files them
+        documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.WRITE);
 
         // The parent, when given, is a folder of the organization
         ensureParentExists(organizationId, request.parentId());
@@ -130,8 +130,8 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.RENAMING_FOLDER,
                 folderId);
 
-        // Folders follow Aru access: every member who may open the documents app files them
-        verifyWriteAccess(organizationId, user);
+        // Folders follow the library's rule: every member who may open the documents app files them
+        documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.WRITE);
 
         // The folder, only when it belongs to the organization
         DocumentFolder folder = documentFolderValidator.ensureFolderExists(organizationId, folderId);
@@ -178,8 +178,8 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.MOVING_FOLDER,
                 folderId, request.parentId());
 
-        // Folders follow Aru access: every member who may open the documents app files them
-        verifyWriteAccess(organizationId, user);
+        // Folders follow the library's rule: every member who may open the documents app files them
+        documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.WRITE);
 
         // The whole folder tree of the organization, locked so no other move or delete changes it meanwhile
         List<DocumentFolder> folders = documentFolderRepository.findAllOfOrganizationForUpdate(organizationId);
@@ -226,8 +226,8 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.DELETING_FOLDER,
                 folderId);
 
-        // Folders follow Aru access: every member who may open the documents app files them
-        verifyWriteAccess(organizationId, user);
+        // Folders follow the library's rule: every member who may open the documents app files them
+        documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.WRITE);
 
         // The whole folder tree of the organization, locked so no move puts a folder into this one meanwhile
         documentFolderRepository.findAllOfOrganizationForUpdate(organizationId);
@@ -244,26 +244,6 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.FOLDER_DELETED,
                 folderId);
-    }
-
-    /**
-     * Purpose:
-     * Checks that the caller may open Aru, the documents app, in the organization.
-     *
-     * Bigger picture:
-     * Folders have no grants of their own, so they follow the rule of the library they file: every
-     * member who may open Aru reads and writes it.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-11
-     * @updated 2026-12-11
-     * @param organizationId the organization from the checked request header
-     * @param user           the caller
-     */
-    private void verifyWriteAccess(UUID organizationId, User user) {
-        organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(), App.ARU.getMinimumRole(),
-                App.ARU);
     }
 
     /**

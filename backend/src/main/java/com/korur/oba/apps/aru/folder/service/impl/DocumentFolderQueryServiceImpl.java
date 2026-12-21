@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.document.helper.DocumentAccessHelper;
 import com.korur.oba.apps.aru.folder.constant.service.DocumentFolderServiceLogConstant;
 import com.korur.oba.apps.aru.folder.dto.projection.DocumentFolderCountProjection;
 import com.korur.oba.apps.aru.folder.dto.response.DocumentFolderResponse;
@@ -25,9 +26,8 @@ import com.korur.oba.apps.aru.folder.validator.DocumentFolderValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
  * Purpose:
@@ -53,7 +53,7 @@ public class DocumentFolderQueryServiceImpl implements DocumentFolderQueryServic
     private final DocumentFolderRepository documentFolderRepository;
     private final DocumentFolderValidator documentFolderValidator;
     private final DocumentFolderMapper documentFolderMapper;
-    private final OrganizationAccessService organizationAccessService;
+    private final DocumentAccessHelper documentAccessHelper;
     private final LoggingService loggingService;
 
     /**
@@ -79,9 +79,8 @@ public class DocumentFolderQueryServiceImpl implements DocumentFolderQueryServic
     public List<DocumentFolderResponse> list(User user, UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.LISTING_FOLDERS);
 
-        // Folders follow Aru access: every member who may open the documents app reads them
-        organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(), App.ARU.getMinimumRole(),
-                App.ARU);
+        // Folders follow the library's rule: every member who may open the documents app reads them
+        documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.READ);
 
         // Every folder of the organization, by name
         List<DocumentFolder> folders = documentFolderRepository.findAllOfOrganization(organizationId);

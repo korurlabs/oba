@@ -24,4 +24,15 @@ public final class AgentRunListenerLogConstant {
     public static final String PLAN_REVIEW_SKIPPED_REPOSITORY_NOT_LISTED =
             "No plan review asked: the plan's repository is not on the review list. planId={}, versionId={}, "
                     + "repository={}";
+    public static final String CHANGE_REVIEW_FIRING =
+            "Asking the reviewer agent for a verdict on a config change: organizationId={}, versionId={}";
+    public static final String CHANGE_REVIEW_FIRE_HANDLED =
+            "Config change review fire handled: versionId={}, reviewerAgentUserId={}, fired={}";
+    public static final String CHANGE_REVIEW_SKIPPED_NO_REVIEWER =
+            "No config change review asked: no reviewer agent is configured. versionId={}";
+    public static final String CHANGE_REVIEW_SKIPPED_OTHER_ORGANIZATION =
+            "No config change review asked: the reviewer agent is no agent of the version's organization. "
+                    + "organizationId={}, versionId={}, reviewerAgentUserId={}";
+    public static final String CHANGE_REVIEW_SKIPPED_REFUSED =
+            "No config change review asked: the change waits for a person. versionId={}, reason={}";
 }

@@ -53,4 +53,8 @@ public final class TicketServiceLogConstant {
     public static final String OPEN_PLAYBOOK_TICKETS_FOUND = "Open tickets of a playbook found: organizationId={}, playbookId={}, count={}";
     public static final String DRILL_SUCCESSOR_CHECKING = "Checking for a live next drill ticket: previousTicketId={}";
     public static final String DRILL_SUCCESSOR_CHECKED = "Live next drill ticket checked: previousTicketId={}, exists={}";
+    public static final String ACCESSIBLE_TICKETS_SEARCHING = "Searching accessible tickets: userId={}, organizationId={}, amount={}";
+    public static final String ACCESSIBLE_TICKETS_SEARCHED = "Accessible tickets searched: userId={}, organizationId={}, count={}";
+    public static final String TICKETS_IN_ORGANIZATION_FINDING = "Finding tickets in an organization: organizationId={}, requested={}";
+    public static final String TICKETS_IN_ORGANIZATION_FOUND = "Tickets in an organization found: organizationId={}, count={}";
 }

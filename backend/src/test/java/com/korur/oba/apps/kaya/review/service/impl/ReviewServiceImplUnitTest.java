@@ -37,7 +37,10 @@ import com.korur.oba.apps.kaya.review.dto.request.ReviewRequest;
 import com.korur.oba.apps.kaya.review.dto.response.ReviewResponse;
 import com.korur.oba.apps.kaya.review.entity.Review;
 import com.korur.oba.apps.kaya.review.enums.ReviewDecision;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.review.helper.ReviewAccessHelper;
+import com.korur.oba.apps.kaya.review.service.ReviewQueryService;
+import com.korur.oba.apps.kaya.review.validator.ReviewValidator;
 import com.korur.oba.apps.kaya.review.mapper.ReviewMapper;
 import com.korur.oba.apps.kaya.review.repository.ReviewRepository;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
@@ -58,6 +61,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -97,7 +101,8 @@ class ReviewServiceImplUnitTest {
     void setUp() {
         service = new ReviewServiceImpl(organizationAccessQueryService, versionService, versionQueryService,
                 releaseService, releaseQueryService, validationQueryService, reviewRepository, new ReviewAccessHelper(),
-                reviewMapper, loggingService);
+                reviewMapper, loggingService, mock(ReviewQueryService.class), new ReviewValidator(loggingService),
+                mock(AgentReviewValidator.class));
         reviewer = User.builder().id(UUID.randomUUID()).email("grace@example.com").build();
         version = Version.builder().id(versionId).organizationId(organizationId).packId(UUID.randomUUID())
                 .proposedBy(proposerId).status(VersionStatus.IN_REVIEW).source(VersionSource.MANUAL)
