@@ -1,7 +1,11 @@
 package com.korur.oba.apps.kaya.version.helper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // 2. Third-party
 import tools.jackson.databind.ObjectMapper;
@@ -139,5 +143,180 @@ class ExecutableChangeDetectorUnitTest {
                 List.of(file(".agents/skills/y/run.sh", "b")), null, null));
         assertFalse(detector.isExecutableChange(List.of(mirror, file(".agents/skills/xy/run.sh", "a")),
                 List.of(mirror, file(".agents/skills/xy/run.sh", "b")), null, null));
+    }
+
+    @Nested
+    @DisplayName("isExecutableChange: frontmatter that widens what a session may run")
+    class IsExecutableChange {
+
+        private static final String SUBAGENT = ".claude/agents/reviewer.md";
+        private static final String SKILL = ".agents/skills/kazan/SKILL.md";
+        private static final String PLUGIN_SKILL = ".claude/skills/kazan/SKILL.md";
+
+        @ParameterizedTest
+        @ValueSource(strings = {"tools", "permissionMode", "hooks", "mcpServers"})
+        @DisplayName("A subagent that gains a key granting tools, a permission mode, hooks or MCP servers is executable")
+        void subagentGrantKeyAdded_isExecutable(String key) {
+            // Arrange
+            List<RenderedFile> before = List.of(markdown(SUBAGENT, withFrontmatter("", "Review the change.")));
+            List<RenderedFile> after = List.of(markdown(SUBAGENT, withFrontmatter(key + ": first\n", "Review the change.")));
+
+            // Act
+            boolean executable = detector.isExecutableChange(before, after, null, null);
+
+            // Assert
+            assertTrue(executable);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"tools", "permissionMode", "hooks", "mcpServers"})
+        @DisplayName("A subagent whose grant key changes its value is executable")
+        void subagentGrantKeyChanged_isExecutable(String key) {
+            // Arrange
+            List<RenderedFile> before = List.of(markdown(SUBAGENT, withFrontmatter(key + ": first\n", "Review the change.")));
+            List<RenderedFile> after = List.of(markdown(SUBAGENT, withFrontmatter(key + ": second\n", "Review the change.")));
+
+            // Act
+            boolean executable = detector.isExecutableChange(before, after, null, null);
+
+            // Assert
+            assertTrue(executable);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"tools", "permissionMode", "hooks", "mcpServers"})
+        @DisplayName("A subagent that loses a grant key is executable, since an absent tools list grants every tool")
+        void subagentGrantKeyRemoved_isExecutable(String key) {
+            // Arrange
+            List<RenderedFile> before = List.of(markdown(SUBAGENT, withFrontmatter(key + ": first\n", "Review the change.")));
+            List<RenderedFile> after = List.of(markdown(SUBAGENT, withFrontmatter("", "Review the change.")));
+
+            // Act
+            boolean executable = detector.isExecutableChange(before, after, null, null);
+
+            // Assert
+            assertTrue(executable);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {SKILL, PLUGIN_SKILL})
+        @DisplayName("A skill that gains, changes or loses its hooks is executable, in .agents and in .claude")
+        void skillHooksAddedChangedOrRemoved_isExecutable(String path) {
+            // Arrange
+            RenderedFile none = markdown(path, withFrontmatter("", "Use the board."));
+            RenderedFile first = markdown(path, withFrontmatter("hooks: first\n", "Use the board."));
+            RenderedFile second = markdown(path, withFrontmatter("hooks: second\n", "Use the board."));
+
+            // Act
+            boolean added = detector.isExecutableChange(List.of(none), List.of(first), null, null);
+            boolean changed = detector.isExecutableChange(List.of(first), List.of(second), null, null);
+            boolean removed = detector.isExecutableChange(List.of(first), List.of(none), null, null);
+
+            // Assert
+            assertTrue(added);
+            assertTrue(changed);
+            assertTrue(removed);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {SKILL, PLUGIN_SKILL})
+        @DisplayName("A skill that gains, changes or loses its allowed tools is executable, in .agents and in .claude")
+        void skillAllowedToolsAddedChangedOrRemoved_isExecutable(String path) {
+            // Arrange
+            RenderedFile none = markdown(path, withFrontmatter("", "Use the board."));
+            RenderedFile first = markdown(path, withFrontmatter("allowed-tools: Bash(kazan:*)\n", "Use the board."));
+            RenderedFile second = markdown(path, withFrontmatter("allowed-tools: Bash(*)\n", "Use the board."));
+
+            // Act
+            boolean added = detector.isExecutableChange(List.of(none), List.of(first), null, null);
+            boolean changed = detector.isExecutableChange(List.of(first), List.of(second), null, null);
+            boolean removed = detector.isExecutableChange(List.of(first), List.of(none), null, null);
+
+            // Assert
+            assertTrue(added);
+            assertTrue(changed);
+            assertTrue(removed);
+        }
+
+        @Test
+        @DisplayName("A subagent whose body or description changes while its grant keys stay is not executable")
+        void subagentBodyOnlyEdit_isNotExecutable() {
+            // Arrange
+            String keys = "tools: Read, Grep\npermissionMode: plan\n";
+            List<RenderedFile> before = List.of(markdown(SUBAGENT, withFrontmatter(keys, "Review the change.")));
+            List<RenderedFile> after = List.of(markdown(SUBAGENT,
+                    withFrontmatter(keys, "Review the change and name the convention it breaks.")));
+
+            // Act
+            boolean executable = detector.isExecutableChange(before, after, null, null);
+
+            // Assert
+            assertFalse(executable);
+        }
+
+        @Test
+        @DisplayName("A skill whose body changes while its hooks and allowed tools stay is not executable")
+        void skillBodyOnlyEdit_isNotExecutable() {
+            // Arrange
+            String keys = "allowed-tools: Bash(kazan:*)\n";
+            List<RenderedFile> before = List.of(markdown(SKILL, withFrontmatter(keys, "Use the board.")));
+            List<RenderedFile> after = List.of(markdown(SKILL, withFrontmatter(keys, "Use the board, then post.")));
+
+            // Act
+            boolean executable = detector.isExecutableChange(before, after, null, null);
+
+            // Assert
+            assertFalse(executable);
+        }
+
+        @Test
+        @DisplayName("A subagent added without any grant key is not executable")
+        void subagentAddedWithoutGrantKeys_isNotExecutable() {
+            // Arrange
+            List<RenderedFile> after = List.of(markdown(SUBAGENT, withFrontmatter("model: sonnet\n", "Review the change.")));
+
+            // Act
+            boolean executable = detector.isExecutableChange(List.of(), after, null, null);
+
+            // Assert
+            assertFalse(executable);
+        }
+
+        @Test
+        @DisplayName("A grant key in a rule file is text, not a grant, so it is not executable")
+        void grantKeyOutsideSubagentsAndSkills_isNotExecutable() {
+            // Arrange
+            String rule = ".agents/rules/core.md";
+            List<RenderedFile> before = List.of(markdown(rule, withFrontmatter("", "Be brief.")));
+            List<RenderedFile> after = List.of(markdown(rule, withFrontmatter("tools: Bash\n", "Be brief.")));
+
+            // Act
+            boolean executable = detector.isExecutableChange(before, after, null, null);
+
+            // Assert
+            assertFalse(executable);
+        }
+
+        @Test
+        @DisplayName("A subagent whose frontmatter cannot be read is executable, so it is never approved as harmless")
+        void subagentFrontmatterUnreadable_isExecutable() {
+            // Arrange
+            List<RenderedFile> before = List.of(markdown(SUBAGENT, withFrontmatter("", "Review the change.")));
+            List<RenderedFile> after = List.of(markdown(SUBAGENT, "---\nname: reviewer\ntools: [Read\n---\nReview the change.\n"));
+
+            // Act
+            boolean executable = detector.isExecutableChange(before, after, null, null);
+
+            // Assert
+            assertTrue(executable);
+        }
+
+        private static RenderedFile markdown(String path, String text) {
+            return new RenderedFile(path, FileMode.FILE, null, bytes(text), Integer.toHexString(text.hashCode()), null, null);
+        }
+
+        private static String withFrontmatter(String grantLines, String body) {
+            return "---\nname: reviewer\ndescription: Reviews a change\n" + grantLines + "---\n" + body + "\n";
+        }
     }
 }

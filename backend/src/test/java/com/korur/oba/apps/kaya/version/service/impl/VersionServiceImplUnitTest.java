@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.version.service.impl;
 
 // 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,6 +27,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -49,6 +51,7 @@ import com.korur.oba.apps.kaya.version.dto.request.DraftFileSaveRequest;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.enums.VersionSource;
 import com.korur.oba.apps.kaya.version.enums.VersionStatus;
+import com.korur.oba.apps.kaya.version.event.VersionSubmittedEvent;
 import com.korur.oba.apps.kaya.version.helper.ExecutableChangeDetector;
 import com.korur.oba.apps.kaya.version.mapper.ItemOverrideMapper;
 import com.korur.oba.apps.kaya.version.mapper.VersionMapper;
@@ -106,6 +109,8 @@ class VersionServiceImplUnitTest {
     private LoggingService loggingService;
     @Mock
     private EntityManager entityManager;
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
 
     private VersionServiceImpl service;
 
@@ -121,7 +126,7 @@ class VersionServiceImplUnitTest {
                 renderService, validationQueryService, releaseQueryService, executableChangeDetector,
                 versionMapper, itemOverrideRepository, itemOverrideQueryService, itemOverrideMapper,
                 new AgentValidator(mock(UserQueryService.class), loggingService), Clock.fixed(NOW, ZoneOffset.UTC),
-                loggingService, entityManager);
+                loggingService, entityManager, applicationEventPublisher);
         user = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
         current = version(UUID.randomUUID(), 3, VersionStatus.APPROVED, null);
         when(versionRepository.saveAndFlush(any(Version.class))).thenAnswer(invocation -> {
@@ -242,6 +247,38 @@ class VersionServiceImplUnitTest {
         assertEquals(NOW, approved.getDecidedAt());
         assertEquals(VersionStatus.SUPERSEDED, current.getStatus());
         verify(packService).setCurrentVersion(organizationId, packId, draftId);
+    }
+
+    @Test
+    void submit_changedOwnDraft_putsItInReviewAndPublishesTheSubmittedEvent() {
+        // Arrange
+        Version draft = givenOwnDraft();
+        when(versionQueryService.render(organizationId, current)).thenReturn(List.of(rendered(RULE, "# Core\n")));
+        when(versionQueryService.render(organizationId, draft))
+                .thenReturn(List.of(new RenderedFile(RULE, FileMode.FILE, null, "# Edited\n".getBytes(StandardCharsets.UTF_8),
+                        "1".repeat(64), UUID.randomUUID(), null)));
+
+        // Act
+        Version submitted = service.submit(user, organizationId, draftId, "Tighten the core rule");
+
+        // Assert
+        assertEquals(VersionStatus.IN_REVIEW, submitted.getStatus());
+        verify(applicationEventPublisher).publishEvent(new VersionSubmittedEvent(organizationId, draftId));
+    }
+
+    @Test
+    void submit_unchangedOwnDraft_publishesNoEvent() {
+        // Arrange
+        Version draft = givenOwnDraft();
+        List<RenderedFile> sameFiles = List.of(rendered(RULE, "# Core\n"));
+        when(versionQueryService.render(organizationId, current)).thenReturn(sameFiles);
+        when(versionQueryService.render(organizationId, draft)).thenReturn(sameFiles);
+
+        // Act
+        assertThrows(ConflictException.class, () -> service.submit(user, organizationId, draftId, "Tighten the core rule"));
+
+        // Assert
+        verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
     }
 
     private void givenPack(UUID currentVersionId) {

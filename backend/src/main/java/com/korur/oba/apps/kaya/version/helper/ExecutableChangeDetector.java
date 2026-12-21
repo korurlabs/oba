@@ -8,6 +8,7 @@ import tools.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -20,24 +21,30 @@ import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
+import com.korur.oba.apps.kaya.render.dto.internal.FrontmatterInternal;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
+import com.korur.oba.apps.kaya.render.helper.FrontmatterParser;
 import com.korur.oba.apps.kaya.settings.dto.internal.SettingsDocumentInternal;
 import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.dto.internal.SymlinkResolutionInternal;
 import com.korur.oba.apps.kaya.validation.helper.PathRules;
+import com.korur.oba.apps.kaya.version.constant.VersionConstant;
 
 /**
  * Decides whether a version changes something that runs on a developer's machine, which only an
  * OWNER may approve: a hook script, a file with the executable bit, the hooks or permissions of the settings, a plugin file under .claude/skills that is not Markdown (also when it lies
  * elsewhere and a link under .claude/skills exposes it there), any link under .claude/skills, or
  * a link that ends at a hook script or under .claude/skills, or any guardrail, whose text limits
- * every session and whose deny rules become permissions. A change is any path
+ * every session and whose deny rules become permissions, or the frontmatter keys of a subagent or a
+ * SKILL.md that widen what a session may run. A change is any path
  * added, removed, or changed in content, mode or target against the base version.
  */
 @Component
 @RequiredArgsConstructor
 public class ExecutableChangeDetector {
+
+    private static final FrontmatterInternal NO_FRONTMATTER = new FrontmatterInternal(false, Map.of(), null);
 
     private final SettingsParser settingsParser;
 
@@ -82,7 +89,8 @@ public class ExecutableChangeDetector {
                     || isPluginCode(path, oldFile) || isPluginCode(path, newFile)
                     || isPluginCode(exposedAs(path, oldExposures), oldFile)
                     || isPluginCode(exposedAs(path, newExposures), newFile)
-                    || isLinkToCode(path, oldFile, oldLinks) || isLinkToCode(path, newFile, newLinks)) {
+                    || isLinkToCode(path, oldFile, oldLinks) || isLinkToCode(path, newFile, newLinks)
+                    || isGrantChange(path, oldFile, newFile)) {
                 return true;
             }
         }
@@ -140,6 +148,49 @@ public class ExecutableChangeDetector {
         }
         String target = resolution.path() + ValidationConstant.PATH_SEPARATOR;
         return target.startsWith(ValidationConstant.HOOKS_PREFIX) || target.startsWith(ValidationConstant.CLAUDE_SKILLS_PREFIX);
+    }
+
+    /**
+     * A subagent under .claude/agents or a SKILL.md whose frontmatter adds, removes or changes a key that widens
+     * what a session may run: a subagent's tools, permission mode, hooks or MCP servers, or a skill's hooks or
+     * allowed tools. Those keys let a session run commands on a developer's machine, so a change to them is
+     * executable although the file is Markdown; an edit of the body alone is not. A frontmatter that cannot be
+     * read counts too, so that it is never approved as harmless.
+     */
+    private static boolean isGrantChange(String path, RenderedFile oldFile, RenderedFile newFile) {
+        List<String> keys = grantKeys(path);
+        if (keys.isEmpty()) {
+            return false;
+        }
+        FrontmatterInternal before = frontmatterOf(oldFile);
+        FrontmatterInternal after = frontmatterOf(newFile);
+        if (before.error() != null || after.error() != null) {
+            return true;
+        }
+        for (String key : keys) {
+            if (before.has(key) != after.has(key) || !Objects.equals(before.values().get(key), after.values().get(key))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<String> grantKeys(String path) {
+        if (path.startsWith(ValidationConstant.CLAUDE_AGENTS_PREFIX)) {
+            return VersionConstant.SUBAGENT_GRANT_FRONTMATTER_KEYS;
+        }
+        if (PathRules.isSkillFile(path)) {
+            return VersionConstant.SKILL_GRANT_FRONTMATTER_KEYS;
+        }
+        return List.of();
+    }
+
+    /** The frontmatter of a regular file; none for a path the version does not have, a link or a file without content. */
+    private static FrontmatterInternal frontmatterOf(RenderedFile file) {
+        if (file == null || file.mode() == FileMode.SYMLINK || file.content() == null) {
+            return NO_FRONTMATTER;
+        }
+        return FrontmatterParser.parse(new String(file.content(), StandardCharsets.UTF_8));
     }
 
     /**

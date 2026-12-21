@@ -5,6 +5,7 @@ package com.korur.oba.apps.kaya.version.constant;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 
 // 4. Internal
 
@@ -85,4 +86,11 @@ public final class VersionConstant {
     public static final char DIFF_REMOVED = '-';
     public static final char DIFF_ADDED = '+';
     public static final String LINE_BREAK = "\n";
+
+    // --- Frontmatter keys that grant a session more than text ---
+    // A subagent's tools, permission mode, hooks and MCP servers decide what its session may run.
+    public static final List<String> SUBAGENT_GRANT_FRONTMATTER_KEYS =
+            List.of("tools", "permissionMode", "hooks", "mcpServers");
+    // A skill's hooks run commands, and its allowed tools run without asking the developer.
+    public static final List<String> SKILL_GRANT_FRONTMATTER_KEYS = List.of("hooks", "allowed-tools");
 }

@@ -33,8 +33,15 @@ public final class ReviewConstant {
     public static final String COMMENT_REQUIRED_MESSAGE = "A rejection or a comment needs a comment";
     public static final String VERSION_ID_REQUIRED_MESSAGE = "A version id is required";
     public static final String PATH_REQUIRED_MESSAGE = "A path is required";
+    public static final String AGENT_DECISION_NOT_ALLOWED_MESSAGE = "The reviewer agent may only APPROVE or REJECT";
 
     // --- Refusal reasons (errorValues.reason of KAY_CFG_004) ---
     public static final String REASON_PROPOSER = "PROPOSER";
     public static final String REASON_ROLE = "ROLE";
+    // The reviewer agent never decides a change that runs on a developer's machine.
+    public static final String REASON_EXECUTABLE = "EXECUTABLE";
+    // The reviewer agent never decides a change an agent proposed, its own included.
+    public static final String REASON_AGENT_PROPOSER = "AGENT_PROPOSER";
+    // The reviewer agent decides only an ADMIN's or OWNER's change; a MEMBER's change still needs an admin.
+    public static final String REASON_PROPOSER_ROLE = "PROPOSER_ROLE";
 }
