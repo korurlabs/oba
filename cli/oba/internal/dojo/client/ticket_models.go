@@ -208,6 +208,41 @@ type TicketExpirationRequest struct {
 	AssetID           *string `json:"assetId"`
 }
 
+// TicketExpirationReminders is who was reminded of an EXPIRATION ticket's expiry, newest first,
+// and the reminder steps still ahead, soonest first (TicketExpirationRemindersResponse).
+type TicketExpirationReminders struct {
+	Sent    []TicketSentReminder    `json:"sent"`
+	Planned []TicketPlannedReminder `json:"planned"`
+}
+
+// TicketSentReminder is one reminder email. LeadDays is the step, days before the expiry and 0
+// once expired; ExpiresAt is the expiry it was about, which an earlier expiry date makes differ
+// from the ticket's; SentAt is when it was queued. Both are RFC 3339 instants in UTC.
+// RecipientName is nil when the API knows no name.
+type TicketSentReminder struct {
+	RecipientID   string  `json:"recipientId"`
+	RecipientName *string `json:"recipientName"`
+	LeadDays      int     `json:"leadDays"`
+	ExpiresAt     string  `json:"expiresAt"`
+	SentAt        string  `json:"sentAt"`
+}
+
+// TicketPlannedReminder is a reminder step still ahead with the people it would go to now. DueAt
+// is an RFC 3339 instant in UTC; one in the past means the next daily run sends it.
+type TicketPlannedReminder struct {
+	LeadDays   int                       `json:"leadDays"`
+	DueAt      string                    `json:"dueAt"`
+	Recipients []TicketReminderRecipient `json:"recipients"`
+}
+
+// TicketReminderRecipient is a person a planned reminder would go to. It carries no email. A
+// name the profile lacks is nil.
+type TicketReminderRecipient struct {
+	UserID    string  `json:"userId"`
+	FirstName *string `json:"firstName"`
+	LastName  *string `json:"lastName"`
+}
+
 // TicketMoveRequest is the body of a move of one ticket within its own board: exactly one of
 // SprintID and BacklogID is set. A move to another board is a bulk move.
 type TicketMoveRequest struct {
