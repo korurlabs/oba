@@ -61,8 +61,8 @@ public interface DeviceCommandService {
      *
      * Bigger picture:
      * Same lock, transaction and push as {@link #enqueue(UUID, UUID, DeviceCommandRequestType, String)}.
-     * The command also records who asked, the PIN in its own encrypted column, so it can be revealed
-     * later without opening the payload, and the deadline after which a Mac that never ran it is
+     * The command also records who asked, the PIN in its own encrypted column and never in the payload,
+     * so it can be revealed later and is joined to the command only at delivery, and the deadline after which a Mac that never ran it is
      * reported. The caller has taken the destructive-action lock before this call takes the device-row
      * lock.
      *
@@ -73,8 +73,8 @@ public interface DeviceCommandService {
      * @param organizationId    the organization that manages the Mac
      * @param deviceId          the device ID
      * @param requestType       DEVICE_LOCK or ERASE_DEVICE
-     * @param payloadPlist      the Command dictionary as an XML property list, in clear
-     * @param lockPin           the PIN the command carries, in clear; never logged
+     * @param payloadPlist      the Command dictionary as an XML property list, in clear, without the PIN
+     * @param lockPin           the PIN the Mac receives with the command, in clear; never logged
      * @param requestedByUserId the OWNER who asked
      * @param deadlineAt        when the command is reported as overdue if the Mac has not run it
      * @return the stored QUEUED command

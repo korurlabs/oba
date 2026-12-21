@@ -381,7 +381,7 @@ class AppleMdmPlistHelperUnitTest {
             NSDictionary command = new NSDictionary();
             command.put("RequestType", "DeviceInformation");
             DeviceCommandDelivery delivery = new DeviceCommandDelivery(commandUuid,
-                    DeviceCommandRequestType.DEVICE_INFORMATION, command.toXMLPropertyList());
+                    DeviceCommandRequestType.DEVICE_INFORMATION, command.toXMLPropertyList(), null);
 
             // Act
             byte[] body = helper.writeCommand(delivery).orElseThrow();
@@ -394,11 +394,34 @@ class AppleMdmPlistHelperUnitTest {
         }
 
         @Test
+        @DisplayName("A lock's PIN joins the Command dictionary in the body and never reaches a log line")
+        void lockWithPin_addsPinToCommand() throws Exception {
+            // Arrange
+            NSDictionary command = new NSDictionary();
+            command.put("RequestType", "DeviceLock");
+            DeviceCommandDelivery delivery = new DeviceCommandDelivery(UUID.randomUUID(),
+                    DeviceCommandRequestType.DEVICE_LOCK, command.toXMLPropertyList(), "482913");
+
+            // Act
+            byte[] body = helper.writeCommand(delivery).orElseThrow();
+
+            // Assert
+            NSDictionary written = (NSDictionary) PropertyListParser.parse(body);
+            NSDictionary writtenCommand = (NSDictionary) written.objectForKey("Command");
+            assertEquals("DeviceLock", writtenCommand.objectForKey("RequestType").toJavaObject());
+            assertEquals("482913", writtenCommand.objectForKey("PIN").toJavaObject());
+            ArgumentCaptor<Object> logArguments = ArgumentCaptor.forClass(Object.class);
+            verify(loggingService, atLeastOnce()).observe(any(LogPrefix.class), any(LogLayer.class), anyString(),
+                    logArguments.capture());
+            assertThat(logArguments.getAllValues().toString()).doesNotContain("482913");
+        }
+
+        @Test
         @DisplayName("A stored payload that is no dictionary gives no body and is never logged")
         void unreadablePayload_returnsEmpty() {
             // Arrange
             DeviceCommandDelivery delivery = new DeviceCommandDelivery(UUID.randomUUID(),
-                    DeviceCommandRequestType.DEVICE_LOCK, "not a plist " + SECRET_MARKER);
+                    DeviceCommandRequestType.DEVICE_LOCK, "not a plist " + SECRET_MARKER, null);
 
             // Act
             Optional<byte[]> body = helper.writeCommand(delivery);

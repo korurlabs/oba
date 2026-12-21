@@ -540,7 +540,7 @@ class DeviceCheckInServiceImplUnitTest {
 
     private void commandBodyIs(DeviceCommand command, String commandPlist, byte[] body) {
         when(appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(command.getCommandUuid(),
-                command.getRequestType(), commandPlist))).thenReturn(Optional.ofNullable(body));
+                command.getRequestType(), commandPlist, null))).thenReturn(Optional.ofNullable(body));
     }
 
     private static DeviceConnectMessage report(DeviceConnectStatus status, DeviceCommand command) {
@@ -685,6 +685,30 @@ class DeviceCheckInServiceImplUnitTest {
             verify(deviceCommandRepository, times(2))
                     .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(active.getId(),
                             ORGANIZATION_ID, List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT));
+        }
+
+        @Test
+        @DisplayName("A lock's PIN, stored apart from its payload, is decrypted and handed to the command body")
+        void lockWithStoredPin_deliversPinBesidePayload() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand lock = command(active, DeviceCommandStatus.QUEUED, null);
+            lock.setRequestType(DeviceCommandRequestType.DEVICE_LOCK);
+            lock.setLockPinEncrypted("encrypted-pin");
+            nextCommandIs(active, lock);
+            when(aesEncryptionService.decrypt("encrypted-command")).thenReturn("<plist>lock</plist>");
+            when(aesEncryptionService.decrypt("encrypted-pin")).thenReturn("482913");
+            byte[] body = {4, 2};
+            when(appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(lock.getCommandUuid(),
+                    DeviceCommandRequestType.DEVICE_LOCK, "<plist>lock</plist>", "482913")))
+                    .thenReturn(Optional.of(body));
+
+            // Act
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
+
+            // Assert
+            assertEquals(body, delivery.orElseThrow());
+            assertEquals(DeviceCommandStatus.SENT, lock.getStatus());
         }
 
         @Test

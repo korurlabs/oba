@@ -26,7 +26,7 @@ import java.util.Set;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * The DeviceLock and EraseDevice Command dictionaries and the PIN they carry.
+ * The DeviceLock and EraseDevice Command dictionaries, stored without a PIN, and the PIN drawn for them.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Lock and erase command builder")
@@ -68,21 +68,21 @@ class DeviceActionCommandBuilderUnitTest {
     class BuildDeviceLock {
 
         @Test
-        @DisplayName("The DeviceLock carries the PIN and the message, escaped, and neither is logged")
-        void lock_carriesPinAndEscapedMessage() throws Exception {
+        @DisplayName("The DeviceLock carries the message, escaped, never a PIN, and the message is not logged")
+        void lock_carriesEscapedMessageWithoutPin() throws Exception {
             // Act: build a lock whose message holds markup and a CDATA end marker.
-            String plist = builder.buildDeviceLock("482913", "Return to <Korur> ]]><b/> & call");
+            String plist = builder.buildDeviceLock("Return to <Korur> ]]><b/> & call");
 
             // Assert: the plist reads back with the same values.
             NSDictionary command = (NSDictionary) PropertyListParser.parse(plist.getBytes(StandardCharsets.UTF_8));
             assertThat(command.objectForKey("RequestType").toString()).isEqualTo("DeviceLock");
-            assertThat(command.objectForKey("PIN").toString()).isEqualTo("482913");
+            assertThat(command.containsKey("PIN")).isFalse();
             assertThat(command.objectForKey("Message").toString()).isEqualTo("Return to <Korur> ]]><b/> & call");
-            assertThat(command.count()).isEqualTo(3);
-            // The PIN and the message never reach a log line.
+            assertThat(command.count()).isEqualTo(2);
+            // The message never reaches a log line.
             for (Invocation invocation : Mockito.mockingDetails(loggingService).getInvocations()) {
                 for (Object argument : invocation.getArguments()) {
-                    assertThat(String.valueOf(argument)).doesNotContain("482913").doesNotContain("Korur");
+                    assertThat(String.valueOf(argument)).doesNotContain("Korur");
                 }
             }
         }
@@ -91,7 +91,7 @@ class DeviceActionCommandBuilderUnitTest {
         @DisplayName("A lock without a message leaves the Message key out")
         void noMessage_leavesMessageOut() throws Exception {
             // Act
-            String plist = builder.buildDeviceLock("482913", null);
+            String plist = builder.buildDeviceLock(null);
 
             // Assert
             NSDictionary command = (NSDictionary) PropertyListParser.parse(plist.getBytes(StandardCharsets.UTF_8));
@@ -104,15 +104,15 @@ class DeviceActionCommandBuilderUnitTest {
     class BuildEraseDevice {
 
         @Test
-        @DisplayName("The EraseDevice carries the PIN")
-        void erase_carriesPin() throws Exception {
+        @DisplayName("The EraseDevice is stored without a PIN")
+        void erase_carriesNoPin() throws Exception {
             // Act
-            String plist = builder.buildEraseDevice("104857");
+            String plist = builder.buildEraseDevice();
 
             // Assert
             NSDictionary command = (NSDictionary) PropertyListParser.parse(plist.getBytes(StandardCharsets.UTF_8));
             assertThat(command.objectForKey("RequestType").toString()).isEqualTo("EraseDevice");
-            assertThat(command.objectForKey("PIN").toString()).isEqualTo("104857");
+            assertThat(command.containsKey("PIN")).isFalse();
         }
     }
 }

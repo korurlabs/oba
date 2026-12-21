@@ -117,6 +117,7 @@ public class AppleMdmPlistHelper {
     private static final String KEY_COMMAND_UUID = "CommandUUID";
     private static final String KEY_ERROR_CHAIN = "ErrorChain";
     private static final String KEY_COMMAND = "Command";
+    private static final String KEY_PIN = "PIN";
     // The dictionaries an inventory answer carries, and the recovery key that travels apart from the state.
     private static final String KEY_QUERY_RESPONSES = "QueryResponses";
     private static final String KEY_SECURITY_INFO = "SecurityInfo";
@@ -263,13 +264,14 @@ public class AppleMdmPlistHelper {
      *
      * Bigger picture:
      * The Command dictionary was stored at queueing, before its CommandUUID existed, so the two are put
-     * together here. It is read with the same locked-down parser as a Mac's body. A stored payload that is
-     * not a dictionary gives no body, so the caller can end that command; it is never quoted in the log.
+     * together here, with the PIN of a lock or erase, which is stored apart from the payload. It is read
+     * with the same locked-down parser as a Mac's body. A stored payload that is not a dictionary gives
+     * no body, so the caller can end that command; it is never quoted in the log.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-21
      * @param delivery the command to hand out
      * @return the response body, or empty when the stored Command dictionary cannot be read
      */
@@ -283,6 +285,8 @@ public class AppleMdmPlistHelper {
         if (command == null) {
             return Optional.empty();
         }
+        // A lock or erase PIN is stored apart from the payload and joins the command only here.
+        addCommandPin(command, delivery.pin());
         // The Mac answers with the CommandUUID, so it travels beside the Command dictionary.
         NSDictionary root = new NSDictionary();
         root.put(KEY_COMMAND_UUID, delivery.commandUuid().toString());
@@ -784,6 +788,19 @@ public class AppleMdmPlistHelper {
             }
         }
         return true;
+    }
+
+    /** Puts the PIN of a lock or erase into the Command dictionary; every other command has none. */
+    private void addCommandPin(NSDictionary command, String pin) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.COMMAND_PIN_ADDING,
+                pin != null);
+        boolean pinAdded = false;
+        if (pin != null) {
+            command.put(KEY_PIN, pin);
+            pinAdded = true;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.COMMAND_PIN_ADDED,
+                pinAdded);
     }
 
     /**

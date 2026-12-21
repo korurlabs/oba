@@ -553,8 +553,13 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         while (delivery.isEmpty() && nextCommand.isPresent()) {
             DeviceCommand command = nextCommand.get();
             String commandPlist = null;
+            String commandPin = null;
             try {
                 commandPlist = aesEncryptionService.decrypt(command.getPayloadPlistEncrypted());
+                // A lock or erase keeps its PIN apart from the payload; it joins the command only now.
+                if (command.getLockPinEncrypted() != null) {
+                    commandPin = aesEncryptionService.decrypt(command.getLockPinEncrypted());
+                }
             } catch (RuntimeException e) {
                 // The command is ended below; the failure names the command only, never its payload.
                 loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
@@ -563,7 +568,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
             // An empty or undecryptable payload holds no Command dictionary to write.
             if (commandPlist != null && !commandPlist.isBlank()) {
                 delivery = appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(command.getCommandUuid(),
-                        command.getRequestType(), commandPlist));
+                        command.getRequestType(), commandPlist, commandPin));
             }
             if (delivery.isPresent()) {
                 // The Mac's answer is accepted only for a command marked SENT to it.
