@@ -103,7 +103,7 @@ class MentionQueryServiceImplUnitTest {
         provider.makeReadable(organizationId, targetId);
         compliancePolicyProvider = new TestCompliancePolicyProvider();
         MentionProviderRegistry registry = new MentionProviderRegistry(
-                List.of(provider, compliancePolicyProvider), loggingService);
+                withSilentProvidersForOtherTypes(provider, compliancePolicyProvider), loggingService);
         MentionValidator validator = new MentionValidator(registry, appAccessQueryService, loggingService);
         EntityMentionMapper mapper = new EntityMentionMapper(loggingService);
         service = new MentionQueryServiceImpl(entityMentionRepository, validator, registry,
@@ -341,6 +341,23 @@ class MentionQueryServiceImplUnitTest {
      * Serves the USER type from a readable set per organization that a test can change, and records the
      * organization and ids of every call.
      */
+    /**
+     * The given providers plus one that reads nothing for every other mention type. The registry refuses to start
+     * while a type has no provider, so the cases keep working when a later change adds a type they do not use.
+     */
+    private static List<MentionProvider> withSilentProvidersForOtherTypes(MentionProvider userProvider,
+            MentionProvider compliancePolicyProvider) {
+        List<MentionProvider> providers = new ArrayList<>();
+        providers.add(userProvider);
+        providers.add(compliancePolicyProvider);
+        for (MentionEntityType type : MentionEntityType.values()) {
+            if (type != MentionEntityType.USER && type != MentionEntityType.COMPLIANCE_POLICY) {
+                providers.add(new TestSilentProvider(type));
+            }
+        }
+        return providers;
+    }
+
     private static final class TestUserProvider implements MentionProvider {
 
         private final Map<UUID, Set<UUID>> readableByOrganization = new HashMap<>();
@@ -417,6 +434,38 @@ class MentionQueryServiceImplUnitTest {
         @Override
         public Map<UUID, MentionTargetSummary> resolveReadable(User user, UUID orgId, Collection<UUID> ids) {
             recordedIds.add(new ArrayList<>(ids));
+            return new HashMap<>();
+        }
+
+        @Override
+        public Set<UUID> filterReaders(UUID orgId, UUID entityId, Collection<UUID> userIds) {
+            return Set.of();
+        }
+    }
+
+    /**
+     * Serves one mention type the cases do not use, with nothing readable.
+     */
+    private static final class TestSilentProvider implements MentionProvider {
+
+        private final MentionEntityType servedType;
+
+        private TestSilentProvider(MentionEntityType servedType) {
+            this.servedType = servedType;
+        }
+
+        @Override
+        public MentionEntityType type() {
+            return servedType;
+        }
+
+        @Override
+        public List<MentionTargetSummary> search(User user, UUID orgId, String search, int amount) {
+            return List.of();
+        }
+
+        @Override
+        public Map<UUID, MentionTargetSummary> resolveReadable(User user, UUID orgId, Collection<UUID> ids) {
             return new HashMap<>();
         }
 
