@@ -107,7 +107,7 @@ void OrganizationEmailPolicyValidator.ensureEmailAllowedForRole(UUID organizatio
 ```
 
 - `updatePolicy` (`@Transactional`): refuse duplicates and restricted-without-domains; delete the rows not in the list, insert the new ones, set `guestEmailPolicy`; audit `EMAIL_POLICY_UPDATED` with old and new values; log start and end. Mapper method `toEmailPolicyResponse` in `OrganizationMapper`.
-- `ensureEmailAllowedForRole` reads the organization and its domains, applies 4.1 and throws `ValidationException` with `ORG_VAL_004/005/006`; warns without the full address (domain only).
+- `ensureEmailAllowedForRole` reads the organization and its domains, applies 4.1 and throws `ValidationException` with `ORG_VAL_004/005/006`; logs at info without the full address (domain only).
 - `InvitationServiceImpl.createInvitation`: call after `ensureRoleNotOwner` with `request.email()`, `request.role()`.
 - `acceptInvitation` path: call in `processDecision` before `acceptInvitation`, only for `ACCEPT`, with `invitation.getEmail()` and `invitation.getRole()`, so the refusal leaves the invitation PENDING.
 - `changeMemberRole`: when the new role is higher (`!member.getRole().isAtLeast(request.role())`), call with `member.getUser().getEmail()` and `request.role()`.
