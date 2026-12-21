@@ -32,7 +32,7 @@ import {
   ticketDrillRequestFields,
 } from "../lib/ticket-drill-form";
 import { TICKET_KIND_TYPE, ticketKindOf, type TicketKind } from "../lib/ticket-kind";
-import { useForm } from "react-hook-form";
+import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   useTicket,
@@ -45,7 +45,9 @@ import {
   useUpdateTicketOrder,
   useUpdateTicketStatus,
   resyncTicketAction,
+  TICKET_VERSION_OUTDATED_CODE,
 } from "./use-tickets";
+import { isApiError } from "@oba/shared/api/axios";
 import { TICKET_KEYS } from "./query-keys";
 import { getTicketById } from "../api";
 import { toTicketUpdateRequest } from "../lib/ticket-update-payload";
@@ -135,6 +137,91 @@ export function toPlacementValue(
 ): string | undefined {
   if (placed?.sprint?.id) return placed.sprint.id;
   return placed?.backlog?.id ? TICKET_BACKLOG_SPRINT_VALUE : undefined;
+}
+
+/**
+ * The edit form's values for a ticket, every field of `ticketFormSchema`
+ * read from its detail. A reset that omits a field keeps the previous value,
+ * so this covers them all.
+ */
+export function ticketEditFormValues(ticket: TicketDetailResponse): TicketFormValues {
+  return {
+    title: ticket.title ?? "",
+    description: ticket.description ?? "",
+    type: ticket.type,
+    priority: ticket.priority,
+    status: ticket.status,
+    assigneeIds: ticket.assignees?.map((a) => a.userId) ?? [],
+    reviewerIds: ticket.reviewers?.map((r) => r.userId) ?? [],
+    labelIds: ticket.labels?.map((l) => l.id) ?? [],
+    // Clamped because the field is still validated (0-100) when it is
+    // hidden on a ticket with sub-tickets, and the backend does not bound
+    // the stored value -- an out-of-range one would block every save with
+    // no visible message.
+    percentage: Math.min(100, Math.max(0, ticket.percentage ?? 0)),
+    weight: ticket.weight ?? 1,
+    // A ticket from a cache older than the required rank may have none.
+    missionRank: ticket.missionRank ?? MissionRank.M,
+    dueDate: ticket.dueDate ? parseISO(ticket.dueDate) : null,
+    projectId: ticket.project?.id ?? undefined,
+    milestoneId: ticket.milestone?.id ?? TICKET_NO_MILESTONE_VALUE,
+    controlId: ticket.control?.id ?? TICKET_NO_CONTROL_VALUE,
+    vulnerabilityId: ticket.vulnerability?.id ?? TICKET_NO_VULNERABILITY_VALUE,
+    playbookId: ticket.playbookId ?? TICKET_NO_PLAYBOOK_VALUE,
+    parentId: ticket.parentTicketId ?? "none",
+    sprintId: toPlacementValue(ticket),
+    ...ticketDrillFormValues(ticket),
+  };
+}
+
+/** Runs a write of one ticket after the earlier writes of that ticket settle. */
+export type TicketWriteQueue = <T>(ticketId: string, write: () => Promise<T>) => Promise<T>;
+
+/**
+ * Queues writes per ticket. A write reads the ticket's version and sends it,
+ * so two writes of one ticket started together would both send the version
+ * read first, and the second would be refused as outdated. Run in turn, the
+ * second reads the version the first raised. Writes of different tickets
+ * still run side by side.
+ */
+export function createTicketWriteQueue(): TicketWriteQueue {
+  const tails = new Map<string, Promise<void>>();
+  return <T,>(ticketId: string, write: () => Promise<T>): Promise<T> => {
+    const run = (tails.get(ticketId) ?? Promise.resolve()).then(write);
+    // The tail only orders the next write, so it settles either way; the
+    // write's own outcome, a failure included, reaches its caller via `run`.
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    tails.set(ticketId, tail);
+    void tail.then(() => {
+      if (tails.get(ticketId) === tail) tails.delete(ticketId);
+    });
+    return run;
+  };
+}
+
+/**
+ * Resets the form to a fresh detail after the server refused a save because
+ * someone else changed the ticket since it loaded. The user's edits are
+ * dropped, not kept: a kept edit of a field the other user also changed would
+ * overwrite that change unseen on the next save, which is what the version
+ * check exists to stop. The user sees the current ticket and applies the
+ * change again.
+ *
+ * The description baseline, which the save diffs against to delete orphaned
+ * attachments, moves to the fresh description too. Left on the description
+ * loaded before, or set to fresh while the form kept the user's text, the
+ * diff would count the other user's attachments as removed and delete them.
+ */
+export function reloadTicketFormAfterConflict(
+  form: UseFormReturn<TicketFormValues>,
+  fresh: TicketDetailResponse,
+  descriptionBaseline: { current: string },
+): void {
+  form.reset(ticketEditFormValues(fresh));
+  descriptionBaseline.current = fresh.description ?? "";
 }
 
 /**
@@ -714,6 +801,7 @@ export function useTicketForm({
   });
   const updateTicketMutation = useUpdateTicket();
   const updateTicketStatusMutation = useUpdateTicketStatus();
+  const [subTicketWrites] = useState(createTicketWriteQueue);
 
   /**
    * Reads a ticket's detail from the server, past the cache, as the base of a
@@ -753,33 +841,7 @@ export function useTicketForm({
   // create-after-create stale-data bug.
   const formValues = useMemo<TicketFormValues>(() => {
     if (ticket && mode === "edit") {
-      return {
-        title: ticket.title ?? "",
-        description: ticket.description ?? "",
-        type: ticket.type,
-        priority: ticket.priority,
-        status: ticket.status,
-        assigneeIds: ticket.assignees?.map((a) => a.userId) ?? [],
-        reviewerIds: ticket.reviewers?.map((r) => r.userId) ?? [],
-        labelIds: ticket.labels?.map((l) => l.id) ?? [],
-        // Clamped because the field is still validated (0-100) when it is
-        // hidden on a ticket with sub-tickets, and the backend does not bound
-        // the stored value -- an out-of-range one would block every save with
-        // no visible message.
-        percentage: Math.min(100, Math.max(0, ticket.percentage ?? 0)),
-        weight: ticket.weight ?? 1,
-        // A ticket from a cache older than the required rank may have none.
-        missionRank: ticket.missionRank ?? MissionRank.M,
-        dueDate: ticket.dueDate ? parseISO(ticket.dueDate) : null,
-        projectId: ticket.project?.id ?? undefined,
-        milestoneId: ticket.milestone?.id ?? TICKET_NO_MILESTONE_VALUE,
-        controlId: ticket.control?.id ?? TICKET_NO_CONTROL_VALUE,
-        vulnerabilityId: ticket.vulnerability?.id ?? TICKET_NO_VULNERABILITY_VALUE,
-        playbookId: ticket.playbookId ?? TICKET_NO_PLAYBOOK_VALUE,
-        parentId: ticket.parentTicketId ?? "none",
-        sprintId: currentPlacement,
-        ...ticketDrillFormValues(ticket),
-      };
+      return ticketEditFormValues(ticket);
     }
     return {
       title: "",
@@ -808,7 +870,7 @@ export function useTicketForm({
       sprintId: sprintId ?? TICKET_BACKLOG_SPRINT_VALUE,
       ...EMPTY_TICKET_DRILL_FORM_VALUES,
     };
-  }, [ticket, mode, kind, initialStatus, activeParentId, currentPlacement, sprintId]);
+  }, [ticket, mode, kind, initialStatus, activeParentId, sprintId]);
 
   // Note: we intentionally do NOT pass `values: formValues` to useForm.
   // RHF's `values` prop is gated by an internal deep-equality check
@@ -1269,6 +1331,9 @@ export function useTicketForm({
     // resyncs. The save shows one result toast itself, and resyncs once in
     // the `finally` below if it sent any ticket request.
     let sentTicketRequest = false;
+    // The board the full update went to, so a refusal for an outdated
+    // version can read the ticket back from there.
+    let updatedOnBoardId: string | null = null;
     try {
       if (mode === "create") {
         // ── Attachment pre-flight ──────────────────────────────────
@@ -1763,6 +1828,7 @@ export function useTicketForm({
           baseDetail = ticket;
         }
         sentTicketRequest = true;
+        updatedOnBoardId = savedBoardId;
         const updateResponse = await updateTicketMutation.mutateAsync({
           boardId: savedBoardId,
           ticketId: activeTicketId,
@@ -1906,6 +1972,18 @@ export function useTicketForm({
       // playbook, also marks the field here, so the user sees what to fix. A
       // drill names its playbook in the drill section, an incident in its own field.
       devError("Failed to save ticket:", error);
+      // Someone else saved the ticket after it loaded. `useUpdateTicket` has
+      // toasted that it is reloaded; the form resets to the fresh detail so
+      // the user applies the change again on current data.
+      if (updatedOnBoardId && activeTicketId && isApiError(error, TICKET_VERSION_OUTDATED_CODE)) {
+        try {
+          const fresh = await fetchTicketDetail(updatedOnBoardId, activeTicketId);
+          reloadTicketFormAfterConflict(form, fresh, prevDescriptionRef);
+        } catch (reloadError) {
+          devError("Reloading the ticket after a version conflict failed:", reloadError);
+          toast.error(t("kazan.tickets.messages.ticketLoadFailed"));
+        }
+      }
       if (mode === "create" && isMissionRankRejected(error)) {
         form.setError("missionRank", { message: "ticket.fields.missionRankRequired" }, { shouldFocus: true });
       }
@@ -1970,22 +2048,24 @@ export function useTicketForm({
 
   // Only the sub-ticket's list row is cached, so the full update is built
   // from its detail, read just before. A failed read is toasted here, since
-  // no mutation runs to report it.
-  const handleUpdateSubTicketTitle = async (subTicketId: string, title: string) => {
-    let subTicketDetail: TicketDetailResponse;
-    try {
-      subTicketDetail = await fetchTicketDetail(effectiveBoardId, subTicketId);
-    } catch (loadError) {
-      devError("Sub-ticket detail load before a title update failed:", loadError);
-      toast.error(t("kazan.tickets.messages.ticketLoadFailed"));
-      return;
-    }
-    await updateTicketMutation.mutateAsync({
-      boardId: effectiveBoardId,
-      ticketId: subTicketId,
-      data: toTicketUpdateRequest(subTicketDetail, { title }),
+  // no mutation runs to report it. Renames of one sub-ticket run in turn, so a
+  // quick second rename reads the version the first one raised.
+  const handleUpdateSubTicketTitle = (subTicketId: string, title: string): Promise<void> =>
+    subTicketWrites(subTicketId, async () => {
+      let subTicketDetail: TicketDetailResponse;
+      try {
+        subTicketDetail = await fetchTicketDetail(effectiveBoardId, subTicketId);
+      } catch (loadError) {
+        devError("Sub-ticket detail load before a title update failed:", loadError);
+        toast.error(t("kazan.tickets.messages.ticketLoadFailed"));
+        return;
+      }
+      await updateTicketMutation.mutateAsync({
+        boardId: effectiveBoardId,
+        ticketId: subTicketId,
+        data: toTicketUpdateRequest(subTicketDetail, { title }),
+      });
     });
-  };
 
   const handleToggleSubTicketComplete = async (subTicketId: string, completed: boolean) => {
     const subTicket = subTickets.find((candidate) => candidate.id === subTicketId);

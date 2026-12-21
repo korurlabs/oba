@@ -266,7 +266,11 @@ export function useUpdateTicket() {
       await cancelTicketCaches(queryClient);
       return { snapshot: applyOptimisticTicketUpdate(queryClient, ticketId, data) };
     },
-    onSuccess: (_response, { batched }) => {
+    onSuccess: (response, { boardId, ticketId, batched }) => {
+      // The optimistic patch keeps the version the request sent; the answer
+      // carries the raised one, so a save before the resync refetch lands
+      // does not send a version the server already moved past.
+      if (response.data) queryClient.setQueryData(KEYS.detail(boardId, ticketId), response);
       if (!batched) toast.success(t("tickets.messages.updated"));
     },
     onError: (error: Error, { boardId, ticketId, silentError }, context) => {
