@@ -57,4 +57,10 @@ public final class DeviceConstant {
     // ── Limits ──────────────────────────────────────────────────────────────
     // The longest address RFC 5321 allows, and the width of devices.suggested_owner_email.
     public static final int SUGGESTED_OWNER_EMAIL_MAX_LENGTH = 254;
+
+    // ── Device page ─────────────────────────────────────────────────────────
+    // The SecurityInfo fields the device page shows, by the names the inventory stores them under.
+    public static final String SECURITY_FIELD_FILEVAULT = "FDE_Enabled";
+    public static final String SECURITY_FIELD_FIREWALL = "FirewallSettings.FirewallEnabled";
+    public static final String SECURITY_FIELD_SIP = "SystemIntegrityProtectionEnabled";
 }

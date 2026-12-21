@@ -22,5 +22,7 @@ public final class AppleMdmPlistHelperLogConstant {
     public static final String COMMAND_WRITTEN = "Wrote command {} for a device in {} bytes";
     public static final String ANSWER_READING = "Reading the {} of a device answer of {} characters";
     public static final String ANSWER_READ = "Read the {} of a device answer with {} values";
+    public static final String ERROR_CHAIN_READ = "Read a stored ErrorChain: entries={}";
+    public static final String ERROR_CHAIN_UNREADABLE = "A stored ErrorChain could not be read as an array";
     public static final String PARSER_UNAVAILABLE = "The XML parser for device messages could not be configured";
 }

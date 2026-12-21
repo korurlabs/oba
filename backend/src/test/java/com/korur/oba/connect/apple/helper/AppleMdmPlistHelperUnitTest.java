@@ -55,6 +55,7 @@ import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
+import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
@@ -543,6 +544,48 @@ class AppleMdmPlistHelperUnitTest {
             // Assert
             assertTrue(report.fields().isEmpty());
             assertNull(report.recoveryKeyCms());
+        }
+    }
+
+    @Nested
+    @DisplayName("readErrorChain")
+    class ReadErrorChain {
+
+        @Test
+        @DisplayName("A stored ErrorChain gives the domain and code of each entry, never its descriptions")
+        void storedChain_returnsDomainAndCode() {
+            // Arrange: a second entry without a code and a third that is no dictionary are skipped.
+            NSDictionary withoutCode = new NSDictionary();
+            withoutCode.put("ErrorDomain", "MDMClientError");
+            NSDictionary second = new NSDictionary();
+            second.put("ErrorCode", 4);
+            second.put("ErrorDomain", "MDMClientError");
+            second.put("USEnglishDescription", SECRET_MARKER);
+            NSArray chain = new NSArray(errorChain().objectAtIndex(0), withoutCode, new NSString("loose"), second);
+            String stored = chain.toXMLPropertyList();
+
+            // Act
+            List<DeviceErrorChainEntry> entries = helper.readErrorChain(stored);
+
+            // Assert
+            assertEquals(List.of(new DeviceErrorChainEntry("MCMDMErrorDomain", 12021L),
+                    new DeviceErrorChainEntry("MDMClientError", 4L)), entries);
+            assertThat(entries.toString()).doesNotContain(SECRET_MARKER);
+        }
+
+        @Test
+        @DisplayName("A stored value that is no array or declares entities gives no entries")
+        void unreadableChain_returnsEmpty() {
+            // Arrange
+            String dictionary = new NSDictionary().toXMLPropertyList();
+            String entity = PLIST_START + "<!DOCTYPE plist [<!ENTITY a \"MCMDMErrorDomain\">]>\n"
+                    + "<plist version=\"1.0\"><array><dict><key>ErrorDomain</key><string>&a;</string>"
+                    + "<key>ErrorCode</key><integer>1</integer></dict></array></plist>";
+
+            // Act and assert
+            assertThat(helper.readErrorChain(dictionary)).isEmpty();
+            assertThat(helper.readErrorChain(entity)).isEmpty();
+            assertThat(helper.readErrorChain("not a property list")).isEmpty();
         }
     }
 }

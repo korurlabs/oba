@@ -27,10 +27,12 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -54,6 +56,7 @@ import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
+import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 
@@ -118,6 +121,8 @@ public class AppleMdmPlistHelper {
     private static final String KEY_QUERY_RESPONSES = "QueryResponses";
     private static final String KEY_SECURITY_INFO = "SecurityInfo";
     private static final String KEY_RECOVERY_KEY_CMS = "FDE_PersonalRecoveryKeyCMS";
+    private static final String KEY_ERROR_DOMAIN = "ErrorDomain";
+    private static final String KEY_ERROR_CODE = "ErrorCode";
     // A real ErrorChain is a few entries of under 1 KiB each; 64 KiB keeps a crafted one out of the
     // unencrypted column.
     private static final int MAX_ERROR_CHAIN_LENGTH = 64 * 1024;
@@ -424,6 +429,95 @@ public class AppleMdmPlistHelper {
             return number.longValue();
         }
         return number.doubleValue();
+    }
+
+    /**
+     * Purpose:
+     * Reads the error domain and code of each entry of a stored ErrorChain, for the command history.
+     *
+     * Bigger picture:
+     * The ErrorChain was stored as an XML property list array when the Mac reported the error. It is
+     * read again with the same locked-down parser, and only the domain and code of each entry are
+     * taken; the descriptions are the Mac's own text. An entry without both is skipped. A stored value
+     * that is no readable array gives no entries and is logged, so the history still shows that the Mac
+     * reported an error, only without codes.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param errorChain the stored ErrorChain as an XML property list
+     * @return the domain and code of each readable entry, in the Mac's order; empty when none is readable
+     */
+    public List<DeviceErrorChainEntry> readErrorChain(String errorChain) {
+        List<DeviceErrorChainEntry> entries = new ArrayList<>();
+        // Parse with the same locked-down parser and bounds as a Mac's body.
+        Document document = parseDocument(errorChain.getBytes(StandardCharsets.UTF_8));
+        NSArray chain = convertToArray(document);
+        if (chain == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ERROR_CHAIN_UNREADABLE);
+            return entries;
+        }
+        // Keep the domain and the code of each entry that carries both.
+        for (NSObject item : chain.getArray()) {
+            Optional<DeviceErrorChainEntry> entry = readErrorChainEntry(item);
+            if (entry.isPresent()) {
+                entries.add(entry.get());
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ERROR_CHAIN_READ,
+                entries.size());
+        return entries;
+    }
+
+    /**
+     * Purpose:
+     * Reads the domain and code of one ErrorChain entry.
+     *
+     * @param item the entry
+     * @return the domain and code, or empty when the entry is no dictionary or lacks a short domain or an
+     *         integer code
+     */
+    private static Optional<DeviceErrorChainEntry> readErrorChainEntry(NSObject item) {
+        if (!(item instanceof NSDictionary entry)) {
+            return Optional.empty();
+        }
+        NSObject domain = entry.objectForKey(KEY_ERROR_DOMAIN);
+        NSObject code = entry.objectForKey(KEY_ERROR_CODE);
+        boolean domainReadable = domain instanceof NSString text && !text.getContent().isBlank()
+                && text.getContent().length() <= MAX_NAME_LENGTH;
+        boolean codeReadable = code instanceof NSNumber number && number.type() == NSNumber.INTEGER;
+        if (!domainReadable || !codeReadable) {
+            return Optional.empty();
+        }
+        return Optional.of(new DeviceErrorChainEntry(((NSString) domain).getContent(), ((NSNumber) code).longValue()));
+    }
+
+    /**
+     * Purpose:
+     * Turns a stored document into the property list array at its top, after the same document type and
+     * nesting checks as a Mac's body.
+     *
+     * @param document the parsed document, or null when it was not well-formed
+     * @return the array, or null when the document is missing, declares anything, nests too deep or is
+     *         not a property list array
+     */
+    private NSArray convertToArray(Document document) {
+        if (document == null || !isDocumentTypeBare(document) || !isNestingBounded(document)) {
+            return null;
+        }
+        try {
+            NSObject root = XMLPropertyListParser.parse(document);
+            if (root instanceof NSArray array) {
+                return array;
+            }
+            return null;
+        } catch (PropertyListFormatException | IOException | RuntimeException e) {
+            // The library's message can quote a stored value, so only the class is logged.
+            loggingService.info(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.MESSAGE_UNPARSABLE,
+                    e.getClass().getSimpleName());
+            return null;
+        }
     }
 
     /**
