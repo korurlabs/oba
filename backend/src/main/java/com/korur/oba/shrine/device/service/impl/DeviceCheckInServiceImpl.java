@@ -537,9 +537,10 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
 
     /**
      * Marks the oldest deliverable command SENT and returns the body the Mac receives; nothing when there is
-     * none. A command whose stored payload cannot be decrypted or read is ended as COMMAND_FORMAT_ERROR
-     * without an ErrorChain, which tells it apart from one the Mac refused to read, and the next one is
-     * taken, so one broken payload never blocks the commands behind it, a lock or an erase included.
+     * none. A command whose stored payload or PIN cannot be decrypted, or whose payload cannot be read, is
+     * ended as COMMAND_FORMAT_ERROR without an ErrorChain, which tells it apart from one the Mac refused to
+     * read, and the next one is taken, so one broken command never blocks the commands behind it. A lock or
+     * an erase is destructive, so it is delivered only when every stored secret of it was decrypted.
      */
     private Optional<byte[]> deliverCommand(DeviceEnrollment enrollment, List<DeviceCommandStatus> deliverableStatuses,
             Instant now) {
@@ -553,17 +554,23 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         while (delivery.isEmpty() && nextCommand.isPresent()) {
             DeviceCommand command = nextCommand.get();
             String commandPlist = null;
+            String commandPin = null;
             try {
+                // A lock or erase keeps its PIN apart from the payload; it joins the command only now. It is
+                // decrypted first, so a PIN that fails leaves no payload and the command is never sent without it.
+                if (command.getLockPinEncrypted() != null) {
+                    commandPin = aesEncryptionService.decrypt(command.getLockPinEncrypted());
+                }
                 commandPlist = aesEncryptionService.decrypt(command.getPayloadPlistEncrypted());
             } catch (RuntimeException e) {
-                // The command is ended below; the failure names the command only, never its payload.
+                // The command is ended below; the failure names the command only, never its payload or PIN.
                 loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
                         DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNDECRYPTABLE, e, command.getCommandUuid());
             }
-            // An empty or undecryptable payload holds no Command dictionary to write.
+            // An empty payload, or a command with any stored secret that did not decrypt, has nothing to write.
             if (commandPlist != null && !commandPlist.isBlank()) {
                 delivery = appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(command.getCommandUuid(),
-                        command.getRequestType(), commandPlist));
+                        command.getRequestType(), commandPlist, commandPin));
             }
             if (delivery.isPresent()) {
                 // The Mac's answer is accepted only for a command marked SENT to it.

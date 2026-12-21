@@ -540,7 +540,7 @@ class DeviceCheckInServiceImplUnitTest {
 
     private void commandBodyIs(DeviceCommand command, String commandPlist, byte[] body) {
         when(appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(command.getCommandUuid(),
-                command.getRequestType(), commandPlist))).thenReturn(Optional.ofNullable(body));
+                command.getRequestType(), commandPlist, null))).thenReturn(Optional.ofNullable(body));
     }
 
     private static DeviceConnectMessage report(DeviceConnectStatus status, DeviceCommand command) {
@@ -688,6 +688,30 @@ class DeviceCheckInServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A lock's PIN, stored apart from its payload, is decrypted and handed to the command body")
+        void lockWithStoredPin_deliversPinBesidePayload() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand lock = command(active, DeviceCommandStatus.QUEUED, null);
+            lock.setRequestType(DeviceCommandRequestType.DEVICE_LOCK);
+            lock.setLockPinEncrypted("encrypted-pin");
+            nextCommandIs(active, lock);
+            when(aesEncryptionService.decrypt("encrypted-command")).thenReturn("<plist>lock</plist>");
+            when(aesEncryptionService.decrypt("encrypted-pin")).thenReturn("482913");
+            byte[] body = {4, 2};
+            when(appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(lock.getCommandUuid(),
+                    DeviceCommandRequestType.DEVICE_LOCK, "<plist>lock</plist>", "482913")))
+                    .thenReturn(Optional.of(body));
+
+            // Act
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
+
+            // Assert
+            assertEquals(body, delivery.orElseThrow());
+            assertEquals(DeviceCommandStatus.SENT, lock.getStatus());
+        }
+
+        @Test
         @DisplayName("A payload that cannot be decrypted ends its command, the next one is sent and the report is kept")
         void undecryptablePayload_endsCommandAndSendsNext() {
             // Arrange
@@ -723,6 +747,41 @@ class DeviceCheckInServiceImplUnitTest {
             verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
                     eq(DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNREADABLE), eq(broken.getCommandUuid()),
                     eq(broken.getRequestType()), eq(active.getId()));
+        }
+
+        @Test
+        @DisplayName("A lock whose payload decrypts and whose PIN does not is ended and never sent, and the next "
+                + "command is sent")
+        void undecryptableLockPin_endsCommandAndSendsNext() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand lock = command(active, DeviceCommandStatus.QUEUED, null);
+            lock.setRequestType(DeviceCommandRequestType.DEVICE_LOCK);
+            lock.setLockPinEncrypted("encrypted-pin-with-a-lost-key");
+            DeviceCommand next = command(active, DeviceCommandStatus.QUEUED, null);
+            nextCommandsAre(active, lock, next);
+            RuntimeException failure = new RuntimeException("Failed to decrypt data");
+            when(aesEncryptionService.decrypt("encrypted-pin-with-a-lost-key")).thenThrow(failure);
+            when(aesEncryptionService.decrypt("encrypted-command")).thenReturn("<plist>command</plist>");
+            byte[] body = {5, 6};
+            commandBodyIs(next, "<plist>command</plist>", body);
+
+            // Act
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
+
+            // Assert
+            assertEquals(body, delivery.orElseThrow());
+            assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, lock.getStatus());
+            assertNotNull(lock.getCompletedAt());
+            assertNull(lock.getSentAt());
+            assertEquals(DeviceCommandStatus.SENT, next.getStatus());
+            // Only the next command's body is written, so the lock never reached the Mac without its PIN.
+            verify(appleMdmPlistHelper, times(1)).writeCommand(any(DeviceCommandDelivery.class));
+            verify(appleMdmPlistHelper).writeCommand(new DeviceCommandDelivery(next.getCommandUuid(),
+                    next.getRequestType(), "<plist>command</plist>", null));
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNDECRYPTABLE), eq(failure),
+                    eq(lock.getCommandUuid()));
         }
 
         @Test

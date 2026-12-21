@@ -41,6 +41,12 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     VAL_DECLARATION_CLASS_UNKNOWN("DEV_VAL_001",
             "The declaration type does not start with a known declaration class.", ExceptionCategory.VAL),
 
+    // ── Bad request (DEV_API) ───────────────────────────────────────────────
+    // A lock or erase names the Mac twice, by id and by the serial typed back, so a wrong row in a list
+    // never locks or wipes another Mac.
+    API_SERIAL_NUMBER_MISMATCH("DEV_API_001", "The serial number does not match the device.",
+            ExceptionCategory.API),
+
     // ── State (DEV_STA) ─────────────────────────────────────────────────────
     // A command is always sent to the Mac's current enrollment; without one there is nobody to send it to.
     STA_DEVICE_NOT_ENROLLED("DEV_STA_001", "The device has no active enrollment.", ExceptionCategory.STA),
