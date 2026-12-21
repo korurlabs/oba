@@ -5,6 +5,7 @@ import {
   type TicketDrillResponse,
   type TicketUpdateRequest,
 } from "../schemas";
+import { toExpirationRequest } from "./ticket-expiration-form";
 
 /**
  * The full update request for a ticket: every field as the detail holds it,
@@ -47,6 +48,7 @@ export function toTicketUpdateRequest(
     reviewerIds: (detail.reviewers ?? []).map((reviewer) => reviewer.userId),
     labelIds: (detail.labels ?? []).map((label) => label.id),
     drill: toDrillRequest(detail.drill),
+    expiration: toExpirationRequest(detail.expiration),
     version: detail.version,
   };
 

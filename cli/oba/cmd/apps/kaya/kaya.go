@@ -36,7 +36,8 @@ func NewCmd() *cobra.Command {
 			"sets a machine up, 'oba kaya launch' and the hooks put the release in place for every session, " +
 			"and 'oba kaya propose' sends a change of it for review. 'oba kaya agent-run' is what an agent's " +
 			"session works a run with, and 'oba kaya agent-review' what the reviewer agent's session posts its " +
-			"review of a pull request with.\n\n" +
+			"review of a pull request, decides a version of an agent's plan and decides a proposed config " +
+			"change with.\n\n" +
 			"seed, pack, repository and signing-keys act as you, in the current organization, with the sign-in of " +
 			"'oba login'. " +
 			"The commands that run in sessions and in the background (sync, refresh, launch, watch, hook, " +

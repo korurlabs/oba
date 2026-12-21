@@ -21,4 +21,8 @@ public final class OrganizationControllerResponseConstant {
     public static final String RESPONSE_ORGANIZATION_DELETED = "Organization deleted successfully";
     // Response message for list organizations endpoint.
     public static final String RESPONSE_ORGANIZATIONS_RETRIEVED = "Organizations retrieved successfully";
+    // Response message for get e-mail policy endpoint.
+    public static final String RESPONSE_EMAIL_POLICY_RETRIEVED = "E-mail policy retrieved successfully";
+    // Response message for update e-mail policy endpoint.
+    public static final String RESPONSE_EMAIL_POLICY_UPDATED = "E-mail policy updated successfully";
 }

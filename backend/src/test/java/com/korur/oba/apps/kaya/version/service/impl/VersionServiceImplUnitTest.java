@@ -1,10 +1,14 @@
 package com.korur.oba.apps.kaya.version.service.impl;
 
 // 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -26,6 +30,8 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -46,9 +52,11 @@ import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
 import com.korur.oba.apps.kaya.version.dto.request.DraftCreateRequest;
 import com.korur.oba.apps.kaya.version.dto.request.DraftFileSaveRequest;
+import com.korur.oba.apps.kaya.version.dto.request.ProposalFileRequest;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.enums.VersionSource;
 import com.korur.oba.apps.kaya.version.enums.VersionStatus;
+import com.korur.oba.apps.kaya.version.event.VersionSubmittedEvent;
 import com.korur.oba.apps.kaya.version.helper.ExecutableChangeDetector;
 import com.korur.oba.apps.kaya.version.mapper.ItemOverrideMapper;
 import com.korur.oba.apps.kaya.version.mapper.VersionMapper;
@@ -65,7 +73,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -106,6 +116,8 @@ class VersionServiceImplUnitTest {
     private LoggingService loggingService;
     @Mock
     private EntityManager entityManager;
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
 
     private VersionServiceImpl service;
 
@@ -121,7 +133,7 @@ class VersionServiceImplUnitTest {
                 renderService, validationQueryService, releaseQueryService, executableChangeDetector,
                 versionMapper, itemOverrideRepository, itemOverrideQueryService, itemOverrideMapper,
                 new AgentValidator(mock(UserQueryService.class), loggingService), Clock.fixed(NOW, ZoneOffset.UTC),
-                loggingService, entityManager);
+                loggingService, entityManager, applicationEventPublisher);
         user = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
         current = version(UUID.randomUUID(), 3, VersionStatus.APPROVED, null);
         when(versionRepository.saveAndFlush(any(Version.class))).thenAnswer(invocation -> {
@@ -242,6 +254,110 @@ class VersionServiceImplUnitTest {
         assertEquals(NOW, approved.getDecidedAt());
         assertEquals(VersionStatus.SUPERSEDED, current.getStatus());
         verify(packService).setCurrentVersion(organizationId, packId, draftId);
+    }
+
+    @Nested
+    @DisplayName("submit: a person sends their draft to review")
+    class Submit {
+
+        @Test
+        @DisplayName("A changed own draft goes into review and the reviewer agent is told")
+        void changedOwnDraft_putsItInReviewAndPublishesTheSubmittedEvent() {
+            // Arrange: an own draft whose rule file differs from the current version.
+            Version draft = givenOwnDraft();
+            when(versionQueryService.render(organizationId, current)).thenReturn(List.of(rendered(RULE, "# Core\n")));
+            when(versionQueryService.render(organizationId, draft))
+                    .thenReturn(List.of(new RenderedFile(RULE, FileMode.FILE, null, "# Edited\n".getBytes(StandardCharsets.UTF_8),
+                            "1".repeat(64), UUID.randomUUID(), null)));
+
+            // Act: the owner submits the draft.
+            Version submitted = service.submit(user, organizationId, draftId, "Tighten the core rule");
+
+            // Assert: the version is in review and the submitted event is published.
+            assertEquals(VersionStatus.IN_REVIEW, submitted.getStatus());
+            verify(applicationEventPublisher).publishEvent(new VersionSubmittedEvent(organizationId, draftId));
+        }
+
+        @Test
+        @DisplayName("An unchanged own draft is refused and no event is published")
+        void unchangedOwnDraft_publishesNoEvent() {
+            // Arrange: an own draft that renders the same files as the current version.
+            Version draft = givenOwnDraft();
+            List<RenderedFile> sameFiles = List.of(rendered(RULE, "# Core\n"));
+            when(versionQueryService.render(organizationId, current)).thenReturn(sameFiles);
+            when(versionQueryService.render(organizationId, draft)).thenReturn(sameFiles);
+
+            // Act: the owner submits the draft and the submit is refused.
+            assertThrows(ConflictException.class, () -> service.submit(user, organizationId, draftId, "Tighten the core rule"));
+
+            // Assert: no event reaches the reviewer agent.
+            verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("propose: an agent or a person proposes files for a pack")
+    class Propose {
+
+        @Test
+        @DisplayName("A proposal that changes a file is stored in review and the reviewer agent is told")
+        void changedFile_putsItInReviewAndPublishesTheSubmittedEvent() {
+            // Arrange: a pack whose current version holds the rule, and a proposal that edits it.
+            givenPack(current.getId());
+            when(versionQueryService.getEntityById(organizationId, current.getId())).thenReturn(current);
+            when(versionQueryService.render(organizationId, current)).thenReturn(List.of(rendered(RULE, "# Core\n")));
+            List<ProposalFileRequest> files = List.of(
+                    new ProposalFileRequest(RULE, FileMode.FILE, FileEncoding.UTF_8, "# Edited\n", null, null));
+
+            // Act: the proposal is made.
+            service.propose(user.getId(), organizationId, packId, Map.of(), files, "Tighten the core rule");
+
+            // Assert: the proposal is stored in review, and the reviewer agent is told after the commit.
+            ArgumentCaptor<Version> saved = ArgumentCaptor.forClass(Version.class);
+            verify(versionRepository, atLeastOnce()).saveAndFlush(saved.capture());
+            assertEquals(VersionStatus.IN_REVIEW, saved.getValue().getStatus());
+            verify(applicationEventPublisher).publishEvent(new VersionSubmittedEvent(organizationId, draftId));
+        }
+    }
+
+    @Nested
+    @DisplayName("lockForDecision: a decision locks the version before it checks it")
+    class LockForDecision {
+
+        @Test
+        @DisplayName("The version of the organization is locked and read again, so its checks see the committed state")
+        void versionOfTheOrganization_isLockedAndReadAgain() {
+            // Arrange: the organization has the version in review.
+            Version inReview = version(draftId, 4, VersionStatus.IN_REVIEW, current);
+            when(versionRepository.findWithLockById(draftId)).thenReturn(Optional.of(inReview));
+
+            // Act: a decision locks the version.
+            Version locked = service.lockForDecision(organizationId, draftId);
+
+            // Assert: the locked row is read again before it comes back, and nothing is written.
+            assertSame(inReview, locked);
+            InOrder lockThenRead = inOrder(versionRepository, entityManager);
+            lockThenRead.verify(versionRepository).findWithLockById(draftId);
+            lockThenRead.verify(entityManager).refresh(inReview);
+            verify(versionRepository, never()).saveAndFlush(any(Version.class));
+        }
+
+        @Test
+        @DisplayName("A version of another organization answers as not found, like an unknown id")
+        void versionOfAnotherOrganization_isNotFound() {
+            // Arrange: the id names a version of another organization.
+            Version elsewhere = version(draftId, 4, VersionStatus.IN_REVIEW, current);
+            elsewhere.setOrganizationId(UUID.randomUUID());
+            when(versionRepository.findWithLockById(draftId)).thenReturn(Optional.of(elsewhere));
+
+            // Act: a decision in this organization locks the version.
+            NotFoundException exception = assertThrows(NotFoundException.class,
+                    () -> service.lockForDecision(organizationId, draftId));
+
+            // Assert: the refusal is the not-found code, and the other organization's row is not read again.
+            assertEquals("KAY_NF_001", exception.getErrorCode());
+            verify(entityManager, never()).refresh(elsewhere);
+        }
     }
 
     private void givenPack(UUID currentVersionId) {

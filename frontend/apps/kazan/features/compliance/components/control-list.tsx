@@ -10,10 +10,9 @@ import {
   type SetStateAction,
 } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, Info, ListChecks, Plus, X } from "lucide-react";
+import { Info, ListChecks, Plus, X } from "lucide-react";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { Link } from "@oba/shared/libs/i18n/navigation";
 import { ViewToggle } from "@/components/layout/view-toggle";
 import { Button } from "@oba/ui/sky/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
@@ -40,7 +39,6 @@ import { ControlDialog } from "./control-dialog";
 import { ControlFilterPanel } from "./control-filter-panel";
 import { ControlKanban } from "./control-kanban";
 import { ControlTable } from "./control-table";
-import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
 import { ComplianceLoadError } from "./compliance-load-error";
 
 /**
@@ -364,13 +362,6 @@ export function ControlList() {
   // the board needs its columns side by side and the rows need room for their fields.
   return (
     <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-      <Button variant="ghost" size="sm" className="-ml-2 gap-1.5 self-start" asChild>
-        <Link href={COMPLIANCE_ROUTES.score}>
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          {t("controls.back")}
-        </Link>
-      </Button>
-
       <PageHeading title={t("controls.title")} description={t("controls.subtitle")} />
       <div className="flex w-full flex-wrap items-center gap-2">
         <SenseySearchInput

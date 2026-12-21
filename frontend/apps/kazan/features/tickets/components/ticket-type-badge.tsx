@@ -38,6 +38,7 @@ const typeConfig: Record<TicketType, { label: string; className?: string }> = {
   PROBLEM: { label: 'PROBLEM', className: PROBLEM_CLASS },
   REFACTOR: { label: 'REFACTOR' },
   DRILL: { label: 'DRILL', className: DRILL_CLASS },
+  EXPIRATION: { label: 'EXPIRATION' },
 };
 
 export function TicketTypeBadge({

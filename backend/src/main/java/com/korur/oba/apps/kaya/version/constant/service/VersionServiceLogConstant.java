@@ -46,6 +46,8 @@ public final class VersionServiceLogConstant {
     public static final String SUBMIT_UNCHANGED = "Draft {} does not change its base {}";
     public static final String SUBMIT_IN_REVIEW = "Owner {} already has version {} in review; draft {} refused";
     public static final String SUBMITTED = "Submitted draft {} of owner {} for review, executable change {}";
+    public static final String LOCKING_FOR_DECISION = "Locking version {} of organization {} for a decision";
+    public static final String LOCKED_FOR_DECISION = "Locked version {} for a decision, status {}";
     public static final String NOT_IN_REVIEW = "Version {} is {}, not in review; decision refused";
     public static final String APPROVE_BASE_NOT_CURRENT = "Version {} rests on {} but its owner is at version {}; approval refused";
     public static final String APPROVED = "Approved version {} of owner {}, superseding {}";

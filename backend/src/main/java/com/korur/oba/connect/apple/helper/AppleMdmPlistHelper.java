@@ -28,7 +28,10 @@ import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.HexFormat;
@@ -49,6 +52,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
+import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 
@@ -109,6 +114,10 @@ public class AppleMdmPlistHelper {
     private static final String KEY_COMMAND_UUID = "CommandUUID";
     private static final String KEY_ERROR_CHAIN = "ErrorChain";
     private static final String KEY_COMMAND = "Command";
+    // The dictionaries an inventory answer carries, and the recovery key that travels apart from the state.
+    private static final String KEY_QUERY_RESPONSES = "QueryResponses";
+    private static final String KEY_SECURITY_INFO = "SecurityInfo";
+    private static final String KEY_RECOVERY_KEY_CMS = "FDE_PersonalRecoveryKeyCMS";
     // A real ErrorChain is a few entries of under 1 KiB each; 64 KiB keeps a crafted one out of the
     // unencrypted column.
     private static final int MAX_ERROR_CHAIN_LENGTH = 64 * 1024;
@@ -277,6 +286,144 @@ public class AppleMdmPlistHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.COMMAND_WRITTEN,
                 delivery.commandUuid(), responseBody.length);
         return Optional.of(responseBody);
+    }
+
+    /**
+     * Purpose:
+     * Reads the QueryResponses of an acknowledged DeviceInformation answer as the report the inventory
+     * stores.
+     *
+     * Bigger picture:
+     * The answer was already read whole when the Mac sent it, so it is not refused here. The Mac controls
+     * every value, so one it left out or sent as another type is passed on as null, and the inventory
+     * keeps the stored value rather than failing the acknowledgement that carried it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param resultPlist the acknowledged connect message as XML
+     * @return the reported details; every value null when the answer has no QueryResponses
+     */
+    public DeviceInformationReport readDeviceInformation(String resultPlist) {
+        // Record what was asked, by size only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READING,
+                KEY_QUERY_RESPONSES, resultPlist.length());
+        NSDictionary responses = readAnswerDictionary(resultPlist, KEY_QUERY_RESPONSES);
+        DeviceInformationReport report = new DeviceInformationReport(
+                findText(responses, KEY_SERIAL_NUMBER), findText(responses, KEY_UDID),
+                findText(responses, KEY_MODEL), findText(responses, KEY_OS_VERSION),
+                findText(responses, KEY_BUILD_VERSION), findText(responses, KEY_DEVICE_NAME));
+        // Record the outcome by key count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READ,
+                KEY_QUERY_RESPONSES, responses.count());
+        return report;
+    }
+
+    /**
+     * Purpose:
+     * Reads the SecurityInfo dictionary of an acknowledged SecurityInfo answer as the report the inventory
+     * stores.
+     *
+     * Bigger picture:
+     * Every flag, number and text is passed on by its path, a nested one parent first and joined by a
+     * dot, such as FirewallSettings.FirewallEnabled; arrays and data are left out. The escrowed recovery
+     * key travels apart as base64, so the inventory's allowlist never sees it. The answer was already
+     * read whole when the Mac sent it, so it is not refused here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param resultPlist the acknowledged connect message as XML
+     * @return the reported state; no fields when the answer has no SecurityInfo
+     */
+    public DeviceSecurityReport readSecurityInfo(String resultPlist) {
+        // Record what was asked, by size only: the answer carries the recovery key.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READING,
+                KEY_SECURITY_INFO, resultPlist.length());
+        NSDictionary securityInfo = readAnswerDictionary(resultPlist, KEY_SECURITY_INFO);
+        Map<String, Object> fields = new HashMap<>();
+        collectScalarFields(securityInfo, "", fields);
+        String recoveryKeyCms = null;
+        if (securityInfo.objectForKey(KEY_RECOVERY_KEY_CMS) instanceof NSData recoveryKey) {
+            recoveryKeyCms = Base64.getEncoder().encodeToString(recoveryKey.bytes());
+        }
+        // Record the outcome by field count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READ,
+                KEY_SECURITY_INFO, fields.size());
+        return new DeviceSecurityReport(fields, recoveryKeyCms);
+    }
+
+    /**
+     * Purpose:
+     * The dictionary an answer carries under the key; empty when the key is absent or holds another type.
+     *
+     * @param resultPlist the acknowledged connect message as XML
+     * @param key         the key of the answer's dictionary
+     * @return the dictionary, never null
+     */
+    private NSDictionary readAnswerDictionary(String resultPlist, String key) {
+        NSDictionary message = readMessage(resultPlist.getBytes(StandardCharsets.UTF_8));
+        if (message.objectForKey(key) instanceof NSDictionary answer) {
+            return answer;
+        }
+        return new NSDictionary();
+    }
+
+    /**
+     * Purpose:
+     * A text value of the answer; null when absent or of another type.
+     *
+     * @param answer the answer's dictionary
+     * @param key    the key
+     * @return the text, or null
+     */
+    private static String findText(NSDictionary answer, String key) {
+        if (answer.objectForKey(key) instanceof NSString text) {
+            return text.getContent();
+        }
+        return null;
+    }
+
+    /**
+     * Purpose:
+     * Adds every flag, number and text of the dictionary to the fields by its dotted path, descending into
+     * nested dictionaries; the parser already bounded the nesting.
+     *
+     * @param dictionary the dictionary to read
+     * @param prefix     the path of the dictionary followed by a dot, empty at the top
+     * @param fields     the fields collected so far
+     */
+    private static void collectScalarFields(NSDictionary dictionary, String prefix, Map<String, Object> fields) {
+        for (String key : dictionary.allKeys()) {
+            NSObject value = dictionary.objectForKey(key);
+            String path = prefix + key;
+            if (value instanceof NSDictionary nested) {
+                collectScalarFields(nested, path + ".", fields);
+            } else if (value instanceof NSString text) {
+                fields.put(path, text.getContent());
+            } else if (value instanceof NSNumber number) {
+                fields.put(path, convertNumber(number));
+            }
+        }
+    }
+
+    /**
+     * Purpose:
+     * A plist number as the Java value the inventory stores: a flag, a whole number or a real.
+     *
+     * @param number the plist number
+     * @return Boolean, Long or Double
+     */
+    private static Object convertNumber(NSNumber number) {
+        if (number.type() == NSNumber.BOOLEAN) {
+            return number.boolValue();
+        }
+        if (number.type() == NSNumber.INTEGER) {
+            return number.longValue();
+        }
+        return number.doubleValue();
     }
 
     /**

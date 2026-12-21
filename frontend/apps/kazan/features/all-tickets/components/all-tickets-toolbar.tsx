@@ -24,6 +24,13 @@ const CREATE_LABEL_KEY = {
   incidents: "incidentsPage.create",
 } as const satisfies Record<AllTicketsVariant, string | null>;
 
+/** The search placeholder per page, naming what the page lists. */
+const SEARCH_PLACEHOLDER_KEY = {
+  tickets: "ticket.searchPlaceholder",
+  drills: "drills.searchPlaceholder",
+  incidents: "incidentsPage.searchPlaceholder",
+} as const satisfies Record<AllTicketsVariant, string>;
+
 interface AllTicketsToolbarProps {
   page: AllTicketsPageState;
   boardPrefs: ReturnType<typeof useBoardPreferences>;
@@ -63,12 +70,12 @@ export function AllTicketsToolbar({
   const createLabelKey = CREATE_LABEL_KEY[variant];
 
   return (
-    <div className="border-border bg-card border-b px-4 py-2 lg:px-6">
+    <div className="px-4 py-2 lg:px-6">
       <div className="flex flex-wrap items-center gap-2 lg:gap-3">
         {/* Search */}
         <SenseySearchInput
           value={filters.search}
-          placeholder={t("ticket.searchPlaceholder")}
+          placeholder={t(SEARCH_PLACEHOLDER_KEY[variant])}
           onSearchChange={onSearchChange}
           className="w-40 sm:w-56"
         />

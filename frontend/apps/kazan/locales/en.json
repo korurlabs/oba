@@ -186,6 +186,9 @@
       },
       "incident": {
         "create": "Create Incident"
+      },
+      "expiration": {
+        "create": "Create Expiration"
       }
     },
     "noTickets": "No tickets",
@@ -233,7 +236,8 @@
       "INCIDENT": "Incident",
       "PROBLEM": "Problem",
       "REFACTOR": "Refactor",
-      "DRILL": "Drill"
+      "DRILL": "Drill",
+      "EXPIRATION": "Expiration"
     },
     "priority": {
       "LOWEST": "Lowest",
@@ -447,6 +451,36 @@
       "subTicketsMoveDesc": "They stay sub-tickets of this ticket and get new {prefix} keys, with their own sub-tickets.",
       "subTicketsDetach": "Leave them on {board} without a parent",
       "subTicketsDetachDesc": "They become standalone tickets on the current board and keep their keys, sprint and own sub-tickets. One in the backlog becomes To Do."
+    },
+    "expiration": {
+      "section": "Expiration",
+      "type": "Expiration type",
+      "typePlaceholder": "Choose what expires",
+      "expiresOn": "Expires on",
+      "expiresOnPlaceholder": "Choose the expiry date",
+      "firstReminder": "First reminder (days before)",
+      "firstReminderHint": "The assignees and reviewers get the first email this many days before the expiry, then 30, 7 and 1 days before, and once it has expired.",
+      "renewal": "Renews every (months)",
+      "renewalPlaceholder": "One-off",
+      "renewalHint": "When this renewal is done, the next expiration ticket opens with an expiry this many months later. Leave it empty for a one-off expiry.",
+      "asset": "Asset",
+      "assetPlaceholder": "No asset",
+      "deletedAsset": "Removed asset",
+      "typeRequired": "Choose an expiration type.",
+      "expiresOnRequired": "Choose the expiry date.",
+      "firstReminderRange": "Enter a whole number of days from 1 to 365.",
+      "renewalRange": "Enter a whole number of months from 1 to 120.",
+      "assetNotFound": "This asset is no longer an active asset. Choose another asset.",
+      "types": {
+        "CERTIFICATE": "Certificate",
+        "DOMAIN": "Domain",
+        "CREDENTIAL": "Credential",
+        "SUBSCRIPTION": "Subscription",
+        "LICENSE": "License",
+        "CONTRACT": "Contract",
+        "WARRANTY": "Warranty",
+        "OTHER": "Other"
+      }
     },
     "drill": {
       "section": "Drill",
@@ -995,6 +1029,8 @@
         "createdImagesAndAttachmentsFailed": "Ticket created, but the pasted images and the attachments could not be uploaded",
         "updated": "Ticket updated successfully",
         "drillUpdated": "Drill saved",
+        "expirationCreated": "Expiration created",
+        "expirationUpdated": "Expiration saved",
         "incidentUpdated": "Incident saved",
         "deleted": "Ticket deleted successfully",
         "moved": "Ticket moved successfully",
@@ -1017,6 +1053,9 @@
         "vulnerabilityNotFound": "The vulnerability is not a vulnerability of this organization. It may have been deleted; choose another vulnerability.",
         "playbookNotFound": "The playbook is not a live playbook of this organization. It may have been deleted; choose another playbook.",
         "playbookNotAllowed": "Only an incident ticket names a playbook this way. Change the type to Incident, or remove the playbook.",
+        "expirationRequired": "An expiration ticket needs its expiration type, expiry date and first reminder.",
+        "expirationNotAllowed": "Expiration details can only be sent on an expiration ticket.",
+        "expirationAssetNotFound": "The asset is not an active asset of this organization. It may have been removed; choose another asset.",
         "movedToBoard": "Ticket moved to {key}"
       }
     },
@@ -1195,6 +1234,7 @@
     "defaultClearError": "Failed to remove the default column layout"
   },
   "incidentsPage": {
+    "searchPlaceholder": "Search incidents…",
     "emptyTitle": "No incidents yet",
     "emptyDescription": "Create an incident when something breaks in production, and it appears here.",
     "create": "Create Incident"
@@ -1651,6 +1691,7 @@
     }
   },
   "drills": {
+    "searchPlaceholder": "Search drills…",
     "title": "Drills",
     "description": "The drill tickets of your boards: procedure tests, response exercises and chaos experiments, and the controls they prove.",
     "emptyTitle": "No drills yet",
@@ -2180,7 +2221,6 @@
       "title": "Controls",
       "description": "The controls your compliance score is built from, with their weight and current outcome.",
       "subtitle": "What we do about it.",
-      "back": "Back to Compliance Score",
       "empty": "No controls yet",
       "emptyFiltered": "No controls match these filters",
       "emptyDescription": "Add a control to start building your compliance score.",
@@ -2262,7 +2302,6 @@
     "soa": {
       "title": "Requirements",
       "description": "What ISO asks for and which apply: the Statement of Applicability (SoA) of ISO/IEC 27001:2022.",
-      "back": "Back to Compliance Score",
       "readOnly": "Only organization admins can change applicability.",
       "empty": "No requirements yet",
       "emptyDescription": "The requirements appear here once the framework is set up on the server.",
@@ -2347,7 +2386,6 @@
     "assets": {
       "title": "Assets",
       "subtitle": "What we protect.",
-      "back": "Back to Compliance Score",
       "empty": "No assets yet",
       "emptyDescription": "Add the information, software and services the organization protects.",
       "emptyFiltered": "No assets match these filters",
@@ -2591,7 +2629,6 @@
     "risks": {
       "title": "Risks",
       "subtitle": "What can go wrong with it.",
-      "back": "Back to Compliance Score",
       "empty": "No risks yet",
       "emptyDescription": "Add a risk as a scenario on one or more assets.",
       "emptyFiltered": "No risks match these filters",
@@ -2829,7 +2866,6 @@
       },
       "title": "Policies",
       "subtitle": "What we commit to.",
-      "back": "Back to Compliance Score",
       "empty": "No policies yet",
       "emptyDescription": "Add a policy with its owner and text.",
       "emptyFiltered": "No policies match these filters",
@@ -2893,7 +2929,6 @@
     "evidence": {
       "title": "Evidence",
       "subtitle": "Proof that it works.",
-      "back": "Back to Compliance Score",
       "empty": "No evidence yet",
       "emptyDescription": "Add a pull request, ticket, backup run or file that proves a control works.",
       "emptyFiltered": "No evidence matches these filters",
