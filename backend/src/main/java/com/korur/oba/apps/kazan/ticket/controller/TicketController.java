@@ -208,6 +208,11 @@ public class TicketController {
      * @author Merthan Tukus
      * @since 2026-12-21
      * @updated 2026-12-21
+     * @param user the signed-in caller, who must be able to view the board
+     * @param organizationId the organization the board belongs to, from the X-Organization-ID header
+     * @param boardId the board that holds the ticket
+     * @param ticketId the expiration ticket whose reminders are read
+     * @return 200 with the reminders already sent, newest first, and the steps still ahead with their recipients
      */
     @GetMapping("/{ticketId}/expiration-reminders")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
