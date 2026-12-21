@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // 3. Java SDK
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -240,6 +241,195 @@ class MentionParserUnitTest {
             ParsedMentions mentions = parser.parse(text.toString());
             // Assert: every ticket is listed, still in ID order.
             assertThat(mentions.entities()).hasSize(100_000).isSorted();
+        }
+    }
+
+    @Nested
+    @DisplayName("Masking the code and the mentions of a text")
+    class MaskCodeAndMentions {
+
+        @Test
+        @DisplayName("Code and every form of mention are blanked, and the words around them remain")
+        void codeAndEveryTokenForm_areBlanked() {
+            // Arrange: a text with inline code, a fenced block and each form of mention between plain words.
+            UUID ticket = UUID.randomUUID();
+            String inlineCode = "`<@here>`";
+            String fencedCode = "```java\nrun();\n```";
+            String unclosedFence = "```\nrest <@here>";
+            String text = "run " + inlineCode + " then " + fencedCode
+                    + " ask " + MentionMocks.userToken(UUID.randomUUID())
+                    + " or <@everyone> or <@here> about " + MentionMocks.legacyTicketToken(ticket)
+                    + " and " + MentionMocks.entityToken(MentionEntityType.TICKET, ticket) + " today\n"
+                    + unclosedFence;
+            // Act: the text is masked.
+            String masked = parser.maskCodeAndMentions(text);
+            // Assert: each code character and each whole mention is one space, and every other character is kept.
+            assertThat(masked).isEqualTo("run " + " ".repeat(inlineCode.length())
+                    + " then " + " ".repeat(fencedCode.length())
+                    + " ask   or   or   about   and   today\n" + " ".repeat(unclosedFence.length()));
+        }
+
+        @Test
+        @DisplayName("Each mention side by side or at an end becomes one space, and a malformed token is kept")
+        void adjacentAndMalformedTokens_blankOnlyTheMentions() {
+            // Arrange: two mentions side by side at the start, a broken token and a mention at the end.
+            String text = MentionMocks.userToken(UUID.randomUUID()) + "<@here> <#123> "
+                    + MentionMocks.legacyTicketToken(UUID.randomUUID());
+            // Act: the text is masked.
+            String masked = parser.maskCodeAndMentions(text);
+            // Assert: each of the three mentions is one space and the broken token is unchanged.
+            assertThat(masked).isEqualTo("   <#123>  ");
+        }
+
+        @Test
+        @DisplayName("A token of an unknown type is blanked as well")
+        void tokenOfUnknownType_isBlanked() {
+            // Arrange: a text with a well-formed token whose type name does not exist.
+            String text = "see <#nosuch:" + UUID.randomUUID() + "> now";
+            // Act: the text is masked.
+            String masked = parser.maskCodeAndMentions(text);
+            // Assert: one space stands in place of the token.
+            assertThat(masked).isEqualTo("see   now");
+        }
+
+        @Test
+        @DisplayName("A missing or empty text reads as empty")
+        void nullText_isEmpty() {
+            // Act: a missing and an empty text are masked.
+            String maskedMissing = parser.maskCodeAndMentions(null);
+            String maskedEmpty = parser.maskCodeAndMentions("");
+            // Assert: both outcomes are an empty text.
+            assertThat(maskedMissing).isEmpty();
+            assertThat(maskedEmpty).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Replacing the mentions of a text with readable text")
+    class ReplaceMentions {
+
+        private static final String BROADCAST_PREFIX = "@";
+
+        @Test
+        @DisplayName("A ticket takes the same text in both forms, also at the start, at the end and side by side")
+        void bothTicketForms_takeTheSameText() {
+            // Arrange: a text that starts and ends with a ticket and holds two tokens with nothing between them.
+            UUID ticket = UUID.randomUUID();
+            String legacyToken = MentionMocks.legacyTicketToken(ticket);
+            String typedToken = MentionMocks.entityToken(MentionEntityType.TICKET, ticket);
+            String text = legacyToken + typedToken + " blocks " + legacyToken + " and " + typedToken;
+            Map<MentionToken, String> mentionTexts = Map.of(
+                    new MentionToken(MentionEntityType.TICKET, ticket), "KAZ-1 Login");
+            // Act: the mentions are replaced.
+            String displayText = parser.replaceMentions(text, mentionTexts, BROADCAST_PREFIX);
+            // Assert: all four tokens read as the ticket's text, and nothing around them is lost or added.
+            assertThat(displayText).isEqualTo("KAZ-1 LoginKAZ-1 Login blocks KAZ-1 Login and KAZ-1 Login");
+        }
+
+        @Test
+        @DisplayName("A mention whose ID is written in uppercase is replaced")
+        void uppercaseIds_areReplaced() {
+            // Arrange: a text that names a user and a ticket in both forms by uppercase IDs; both IDs hold letters.
+            UUID user = UUID.fromString("3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b");
+            UUID ticket = UUID.fromString("a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d");
+            String uppercaseTicket = ticket.toString().toUpperCase(Locale.ROOT);
+            String text = "<@" + user.toString().toUpperCase(Locale.ROOT) + "> took <#" + uppercaseTicket
+                    + "> or <#ticket:" + uppercaseTicket + "> over";
+            Map<MentionToken, String> mentionTexts = Map.of(
+                    new MentionToken(MentionEntityType.USER, user), "@Ada",
+                    new MentionToken(MentionEntityType.TICKET, ticket), "KAZ-1");
+            // Act: the mentions are replaced.
+            String displayText = parser.replaceMentions(text, mentionTexts, BROADCAST_PREFIX);
+            // Assert: every mention reads as the text given for its usual ID.
+            assertThat(displayText).isEqualTo("@Ada took KAZ-1 or KAZ-1 over");
+        }
+
+        @Test
+        @DisplayName("A mention without a text stays as written, and so does a malformed token")
+        void mentionWithoutText_staysAsWritten() {
+            // Arrange: a text that names a user and a ticket, with a text for the ticket only.
+            UUID ticket = UUID.randomUUID();
+            String userToken = MentionMocks.userToken(UUID.randomUUID());
+            String text = "ask " + userToken + " about " + MentionMocks.legacyTicketToken(ticket) + " <#123>";
+            Map<MentionToken, String> mentionTexts = Map.of(
+                    new MentionToken(MentionEntityType.TICKET, ticket), "KAZ-1");
+            // Act: the mentions are replaced.
+            String displayText = parser.replaceMentions(text, mentionTexts, BROADCAST_PREFIX);
+            // Assert: the user token is unchanged and the ticket reads as its text.
+            assertThat(displayText).isEqualTo("ask " + userToken + " about KAZ-1 <#123>");
+        }
+
+        @Test
+        @DisplayName("A token inside code stays as written, and one outside it is replaced")
+        void tokensInCode_stayAsWritten() {
+            // Arrange: one ticket outside code, in inline code, in a fenced block and after a fence that never closes.
+            UUID ticket = UUID.randomUUID();
+            String token = MentionMocks.entityToken(MentionEntityType.TICKET, ticket);
+            String inlineCode = "`" + token + " <@here>`";
+            String fencedCode = "```java\n" + token + "\n```";
+            String unclosedFence = "```\n" + token + " <@everyone>";
+            Map<MentionToken, String> mentionTexts = Map.of(
+                    new MentionToken(MentionEntityType.TICKET, ticket), "KAZ-1");
+            String text = inlineCode + " " + token + "\n" + fencedCode + "\n" + token + "\n" + unclosedFence;
+            // Act: the mentions are replaced.
+            String displayText = parser.replaceMentions(text, mentionTexts, BROADCAST_PREFIX);
+            // Assert: all code is unchanged and both tokens outside it read as the ticket's text.
+            assertThat(displayText)
+                    .isEqualTo(inlineCode + " KAZ-1\n" + fencedCode + "\nKAZ-1\n" + unclosedFence);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"nosuch", "user"})
+        @DisplayName("A token whose type cannot be mentioned stays as written, also when its ID has a text")
+        void unknownType_staysAsWritten(String typeName) {
+            // Arrange: a token whose type name cannot be mentioned, with a text for a user of the same ID.
+            UUID id = UUID.randomUUID();
+            String text = "see <#" + typeName + ":" + id + "> now";
+            Map<MentionToken, String> mentionTexts = Map.of(new MentionToken(MentionEntityType.USER, id), "@Ada");
+            // Act: the mentions are replaced.
+            String displayText = parser.replaceMentions(text, mentionTexts, BROADCAST_PREFIX);
+            // Assert: the text is unchanged.
+            assertThat(displayText).isEqualTo(text);
+        }
+
+        @Test
+        @DisplayName("Everyone and here become the prefix followed by their word")
+        void everyoneAndHere_takeThePrefix() {
+            // Arrange: a text that mentions everyone and those online.
+            String text = "Hi <@everyone> and <@here>!";
+            // Act: the mentions are replaced without any mention text, with a prefix of its own.
+            String displayText = parser.replaceMentions(text, Map.of(), "all:");
+            // Assert: both read as the prefix and their word.
+            assertThat(displayText).isEqualTo("Hi all:everyone and all:here!");
+        }
+
+        @Test
+        @DisplayName("An inserted text is written as given and changes no other mention")
+        void insertedTokenText_isNotReadAgain() {
+            // Arrange: a user text that holds the ticket's token, a group reference, a backslash and a
+            // backtick. That backtick would hide the ticket with the one at the end if the text were read again.
+            UUID user = UUID.randomUUID();
+            UUID ticket = UUID.randomUUID();
+            String userText = MentionMocks.legacyTicketToken(ticket) + " $1 \\ `";
+            String text = MentionMocks.userToken(user) + " has " + MentionMocks.legacyTicketToken(ticket) + " `";
+            Map<MentionToken, String> mentionTexts = Map.of(
+                    new MentionToken(MentionEntityType.USER, user), userText,
+                    new MentionToken(MentionEntityType.TICKET, ticket), "KAZ-1");
+            // Act: the mentions are replaced.
+            String displayText = parser.replaceMentions(text, mentionTexts, BROADCAST_PREFIX);
+            // Assert: the user text is unchanged, and only the ticket of the original text reads as its own text.
+            assertThat(displayText).isEqualTo(userText + " has KAZ-1 `");
+        }
+
+        @Test
+        @DisplayName("A missing or empty text reads as empty")
+        void nullText_isEmpty() {
+            // Act: the mentions of a missing and of an empty text are replaced.
+            String displayMissing = parser.replaceMentions(null, Map.of(), BROADCAST_PREFIX);
+            String displayEmpty = parser.replaceMentions("", Map.of(), BROADCAST_PREFIX);
+            // Assert: both outcomes are an empty text.
+            assertThat(displayMissing).isEmpty();
+            assertThat(displayEmpty).isEmpty();
         }
     }
 }
