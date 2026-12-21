@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.version.service.impl;
 
 // 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -79,7 +80,7 @@ class VersionServiceImplUnitAgentTest {
                 mock(ExecutableChangeDetector.class), mock(VersionMapper.class), itemOverrideRepository,
                 itemOverrideQueryService, mock(ItemOverrideMapper.class),
                 new AgentValidator(mock(UserQueryService.class), loggingService), Clock.systemUTC(), loggingService,
-                entityManager);
+                entityManager, mock(ApplicationEventPublisher.class));
     }
 
     @Test

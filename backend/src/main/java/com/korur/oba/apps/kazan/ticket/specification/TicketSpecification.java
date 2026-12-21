@@ -453,11 +453,20 @@ public class TicketSpecification {
     }
 
     /**
+     * Filters tickets whose board is owned by the given organization. Unlike the optional
+     * filters it has no no-op for null: the organization separates tenants, so a missing id
+     * must match nothing rather than every organization's tickets.
+     */
+    private static Specification<Ticket> byOrganization(UUID organizationId) {
+        return (root, query, cb) -> cb.equal(root.get("board").get("organizationId"), organizationId);
+    }
+
+    /**
      * Filters by ticket IDs.
      * Returns a disjunction (SQL FALSE / match-nothing) if ticketIds is null or empty,
      * so a lookup of no tickets never widens to every ticket on the boards.
      */
-    private static Specification<Ticket> byIds(List<UUID> ticketIds) {
+    private static Specification<Ticket> byIds(Collection<UUID> ticketIds) {
         if (ticketIds == null || ticketIds.isEmpty()) {
             return (root, query, cb) -> cb.disjunction();
         }
@@ -574,6 +583,34 @@ public class TicketSpecification {
      */
     public static Specification<Ticket> filterByBoardsAndIds(List<UUID> boardIds, List<UUID> ticketIds) {
         return byBoardIds(boardIds).and(byIds(ticketIds));
+    }
+
+    /**
+     * Builds a specification that matches the given tickets, restricted to the boards of
+     * one organization. Sub-tickets are included.
+     *
+     * A ticket of another organization does not match, and a null organization matches
+     * nothing, so a lookup by ID never reaches across tenants.
+     *
+     * @param organizationId the organization whose boards the tickets must belong to
+     * @param ticketIds      the ticket IDs to match; null or empty matches nothing
+     * @return specification matching the requested tickets in the organization
+     */
+    public static Specification<Ticket> filterByOrganizationAndIds(UUID organizationId, Collection<UUID> ticketIds) {
+        return byOrganization(organizationId).and(byIds(ticketIds));
+    }
+
+    /**
+     * Builds a specification for a keyword search over the supplied boards. Every ticket,
+     * sub-tickets included, is matched by the title and key of its own row; a parent is
+     * not matched through the text of its sub-tickets.
+     *
+     * @param boardIds the board IDs the tickets must belong to (the user's member boards)
+     * @param search   the search text; null or blank matches every ticket on the boards
+     * @return specification matching the tickets on the given boards whose own text matches
+     */
+    public static Specification<Ticket> searchByBoards(List<UUID> boardIds, String search) {
+        return byBoardIds(boardIds).and(searchSpecification(search, boardIds, true, null, null));
     }
 
     /**

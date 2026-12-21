@@ -23,6 +23,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -33,6 +34,7 @@ import org.springframework.data.domain.Sort;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.mockito.invocation.Invocation;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -42,6 +44,7 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Root;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -1007,6 +1010,192 @@ class TicketQueryServiceImplUnitTest {
 
             // Assert
             assertThat(successorExists).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("search accessible tickets")
+    class SearchAccessibleTickets {
+
+        @Test
+        @DisplayName("An amount of zero asks for no tickets, so nothing is read")
+        void zeroAmount_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.searchAccessibleTickets(
+                    UUID.randomUUID(), organizationId, "oba", 0);
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(boardMemberQueryService, ticketRepository);
+        }
+
+        @Test
+        @DisplayName("A negative amount asks for no tickets, so nothing is read")
+        void negativeAmount_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.searchAccessibleTickets(
+                    UUID.randomUUID(), organizationId, "oba", -5);
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(boardMemberQueryService, ticketRepository);
+        }
+
+        @Test
+        @DisplayName("A missing search text matches nothing instead of every ticket")
+        void nullSearch_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.searchAccessibleTickets(
+                    UUID.randomUUID(), organizationId, null, 10);
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(boardMemberQueryService, ticketRepository);
+        }
+
+        @Test
+        @DisplayName("A blank search text matches nothing instead of every ticket")
+        void blankSearch_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.searchAccessibleTickets(
+                    UUID.randomUUID(), organizationId, "   ", 10);
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(boardMemberQueryService, ticketRepository);
+        }
+
+        @Test
+        @DisplayName("A user who is a member of no board finds no ticket")
+        void noMemberBoards_returnsEmptyWithoutQuerying() {
+            // Arrange
+            UUID userId = UUID.randomUUID();
+            when(boardMemberQueryService.getMemberBoardIds(userId, organizationId)).thenReturn(List.of());
+
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.searchAccessibleTickets(userId, organizationId, "oba", 10);
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(ticketRepository);
+        }
+
+        @Test
+        @DisplayName("Tickets on the member boards are searched on the first page, ordered by key")
+        void memberBoards_searchesFirstPageSortedByKey() {
+            // Arrange
+            UUID userId = UUID.randomUUID();
+            UUID boardId = UUID.randomUUID();
+            Ticket ticket = Ticket.builder().title("Oba").key("B-2").type(TicketType.FEATURE).build();
+            when(boardMemberQueryService.getMemberBoardIds(userId, organizationId)).thenReturn(List.of(boardId));
+            try (MockedStatic<TicketSpecification> specification = mockStatic(TicketSpecification.class)) {
+                Specification<Ticket> built = mock(Specification.class);
+                specification.when(() -> TicketSpecification.searchByBoards(List.of(boardId), "oba"))
+                        .thenReturn(built);
+                when(ticketRepository.findAll(eq(built), any(Pageable.class)))
+                        .thenReturn(new PageImpl<>(List.of(ticket)));
+
+                // Act
+                List<Ticket> result = ticketQueryServiceImpl.searchAccessibleTickets(userId, organizationId, "oba", 7);
+
+                // Assert
+                assertThat(result).containsExactly(ticket);
+                ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+                verify(ticketRepository).findAll(eq(built), pageable.capture());
+                assertThat(pageable.getValue().getPageNumber()).isZero();
+                assertThat(pageable.getValue().getPageSize()).isEqualTo(7);
+                assertThat(pageable.getValue().getSort().getOrderFor("key").getDirection())
+                        .isEqualTo(Sort.Direction.ASC);
+            }
+        }
+
+        @Test
+        @DisplayName("The search text never reaches the log")
+        void search_neverLogsTheSearchText() {
+            // Arrange
+            UUID userId = UUID.randomUUID();
+            UUID boardId = UUID.randomUUID();
+            when(boardMemberQueryService.getMemberBoardIds(userId, organizationId)).thenReturn(List.of(boardId));
+            try (MockedStatic<TicketSpecification> specification = mockStatic(TicketSpecification.class)) {
+                Specification<Ticket> built = mock(Specification.class);
+                specification.when(() -> TicketSpecification.searchByBoards(List.of(boardId), "secretneedle"))
+                        .thenReturn(built);
+                when(ticketRepository.findAll(eq(built), any(Pageable.class)))
+                        .thenReturn(new PageImpl<>(List.of()));
+
+                // Act
+                ticketQueryServiceImpl.searchAccessibleTickets(userId, organizationId, "secretneedle", 5);
+            }
+
+            // Assert: every value passed to the logger is collected, lowercased.
+            List<String> loggedValues = new ArrayList<>();
+            for (Invocation invocation : mockingDetails(loggingService).getInvocations()) {
+                for (Object argument : invocation.getArguments()) {
+                    loggedValues.add(String.valueOf(argument).toLowerCase());
+                }
+            }
+            assertThat(loggedValues).isNotEmpty();
+            for (String loggedValue : loggedValues) {
+                assertThat(loggedValue).doesNotContain("secretneedle");
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("find entities in an organization")
+    class FindEntityInOrganization {
+
+        @Test
+        @DisplayName("A missing list of ids finds nothing")
+        void nullIds_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.findEntityInOrganization(organizationId, null);
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(ticketRepository);
+        }
+
+        @Test
+        @DisplayName("An empty list of ids finds nothing")
+        void emptyIds_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.findEntityInOrganization(organizationId, Set.of());
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(ticketRepository);
+        }
+
+        @Test
+        @DisplayName("A missing organization finds nothing instead of widening the lookup")
+        void nullOrganizationId_returnsEmptyWithoutReading() {
+            // Act
+            List<Ticket> result = ticketQueryServiceImpl.findEntityInOrganization(null, Set.of(UUID.randomUUID()));
+
+            // Assert
+            assertThat(result).isEmpty();
+            verifyNoInteractions(ticketRepository);
+        }
+
+        @Test
+        @DisplayName("The tickets are loaded through the organization and ids specification")
+        void idsAndOrganization_returnsTheTicketsTheRepositoryFinds() {
+            // Arrange
+            List<UUID> ticketIds = List.of(UUID.randomUUID(), UUID.randomUUID());
+            Ticket ticket = Ticket.builder().title("Oba").key("B-3").type(TicketType.FEATURE).build();
+            try (MockedStatic<TicketSpecification> specification = mockStatic(TicketSpecification.class)) {
+                Specification<Ticket> built = mock(Specification.class);
+                specification.when(() -> TicketSpecification.filterByOrganizationAndIds(organizationId, ticketIds))
+                        .thenReturn(built);
+                when(ticketRepository.findAll(built)).thenReturn(List.of(ticket));
+
+                // Act
+                List<Ticket> result = ticketQueryServiceImpl.findEntityInOrganization(organizationId, ticketIds);
+
+                // Assert
+                assertThat(result).containsExactly(ticket);
+            }
         }
     }
 }

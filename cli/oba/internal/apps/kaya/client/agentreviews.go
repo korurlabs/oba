@@ -15,6 +15,10 @@ const agentReviewsPath = "/kaya/delivery/agent-reviews"
 // and decides it; the machine token alone opens it, and only for the configured reviewer agent.
 const agentPlanReviewsPath = "/kaya/delivery/agent-plan-reviews"
 
+// agentChangeReviewsPath is where the reviewer agent's machine reads a proposed version of a Kaya
+// pack and decides it; the machine token alone opens it, and only for the configured reviewer agent.
+const agentChangeReviewsPath = "/kaya/delivery/agent-change-reviews"
+
 // PostAgentReview sends payload as the review to post and returns the data of the answer as Kaya
 // sent it (see NextAgentRun). It is sent once: a second try could post the review twice.
 func (c *Client) PostAgentReview(ctx context.Context, payload any) (json.RawMessage, error) {
@@ -35,4 +39,18 @@ func (c *Client) AgentPlanReview(ctx context.Context, planID, versionID string) 
 func (c *Client) PostAgentPlanReview(ctx context.Context, payload any) (json.RawMessage, error) {
 	var data json.RawMessage
 	return data, c.doJSON(ctx, http.MethodPost, agentPlanReviewsPath, payload, &data)
+}
+
+// AgentChangeReview returns the proposed pack version versionID, with its pack, its reason, its rule
+// violations and its file diffs, as Kaya sent it (see NextAgentRun).
+func (c *Client) AgentChangeReview(ctx context.Context, versionID string) (json.RawMessage, error) {
+	var data json.RawMessage
+	return data, c.doJSON(ctx, http.MethodGet, agentChangeReviewsPath+"/"+url.PathEscape(versionID), nil, &data)
+}
+
+// PostAgentChangeReview sends payload as the decision on a proposed pack version and returns the
+// data of the answer as Kaya sent it (see NextAgentRun).
+func (c *Client) PostAgentChangeReview(ctx context.Context, payload any) (json.RawMessage, error) {
+	var data json.RawMessage
+	return data, c.doJSON(ctx, http.MethodPost, agentChangeReviewsPath, payload, &data)
 }

@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -22,11 +23,20 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
+import com.korur.oba.apps.kaya.pack.entity.Pack;
+import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.review.constant.service.ReviewServiceLogConstant;
 import com.korur.oba.apps.kaya.review.dto.request.ChangeQueryRequest;
+import com.korur.oba.apps.kaya.review.dto.response.AgentChangeReviewResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeDetailResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeResponse;
 import com.korur.oba.apps.kaya.review.dto.response.FileHistoryResponse;
@@ -37,9 +47,11 @@ import com.korur.oba.apps.kaya.review.helper.ReviewAccessHelper;
 import com.korur.oba.apps.kaya.review.mapper.ReviewMapper;
 import com.korur.oba.apps.kaya.review.repository.ReviewRepository;
 import com.korur.oba.apps.kaya.review.service.ReviewQueryService;
+import com.korur.oba.apps.kaya.review.validator.ReviewValidator;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.version.dto.embedded.FileHistoryEntry;
 import com.korur.oba.apps.kaya.version.dto.request.VersionQueryRequest;
+import com.korur.oba.apps.kaya.version.dto.response.FileDiffResponse;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.enums.VersionStatus;
@@ -63,6 +75,11 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
     private final ReviewAccessHelper reviewAccessHelper;
     private final ReviewMapper reviewMapper;
     private final LoggingService loggingService;
+    private final KayaUserQueryService kayaUserQueryService;
+    private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final PackQueryService packQueryService;
+    private final AgentReviewValidator agentReviewValidator;
+    private final ReviewValidator reviewValidator;
 
     @Override
     public Page<ChangeResponse> getChanges(UUID organizationId, ChangeQueryRequest request) {
@@ -146,6 +163,108 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
         // Each history entry with its reviews.
         List<FileHistoryResponse> history = buildHistory(entries.getContent(), reviewResponses);
         return new PageImpl<>(history, entries.getPageable(), entries.getTotalElements());
+    }
+
+    @Override
+    public AgentChangeReviewResponse getAgentChangeReview(User reviewer, UUID versionId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.AGENT_READING_CHANGE,
+                reviewer.getId(), versionId);
+        // Only the configured reviewer agent reads a change for its decision; any other caller is refused before the
+        // version is read, so it learns nothing of the change.
+        agentReviewValidator.ensureReviewerAgent(reviewer);
+        // The reviewer agent acts in its own organization, the one its machine token belongs to.
+        UUID organizationId = reviewer.getAgentDetail().getOrganizationId();
+        // The version, which another organization's id does not find.
+        Version version = versionQueryService.getEntityById(organizationId, versionId);
+        // Only a version that waits for a review takes a decision.
+        reviewValidator.ensureInReview(reviewer.getId(), version);
+        // The agent never approves code that runs on a developer's machine, never decides an agent's change and never
+        // stands in for the admin a MEMBER's change needs, so such a change is not served to it.
+        Optional<String> refusal = findAgentRefusal(organizationId, version, reviewer.getId());
+        reviewValidator.ensureAgentAllowed(reviewer.getId(), version, refusal);
+        // The rules an approval would refuse the version for now, as a person's review screen shows them.
+        List<Violation> violations = releaseQueryService.validateVersion(organizationId, version);
+        // Every file the version changes against its base, with a unified diff.
+        List<FileDiffResponse> files = versionQueryService.getDiff(organizationId, versionId, null, null);
+        // The version with its proposer's name.
+        VersionResponse versionResponse = versionQueryService.getVersionResponse(organizationId, version);
+        // The pack the version changes, named for the agent's session.
+        Pack pack = packQueryService.getEntityById(organizationId, version.getPackId());
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.AGENT_CHANGE_READ,
+                reviewer.getId(), versionId, organizationId, violations.size(), files.size());
+        return reviewMapper.toAgentChangeReviewResponse(versionResponse, pack.getName(), violations, files);
+    }
+
+    @Override
+    public Optional<String> findAgentRefusal(UUID organizationId, Version version, UUID reviewerAgentId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.FINDING_AGENT_REFUSAL,
+                reviewerAgentId, version.getId(), organizationId);
+        // Whether an agent account proposed the version; an agent's change always waits for a person.
+        boolean proposerIsAgent = isAgentProposer(organizationId, version);
+        // The proposer's role as an active member here; only an ADMIN's or OWNER's change may be decided by the agent.
+        OrganizationMemberRole proposerRole = findProposerRole(organizationId, version);
+        // Apply the rule that says which changes the agent may decide.
+        Optional<String> refusal = reviewAccessHelper.agentRefusal(reviewerAgentId, version, proposerIsAgent, proposerRole);
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.AGENT_REFUSAL_FOUND,
+                reviewerAgentId, version.getId(), proposerIsAgent, proposerRole, refusal);
+        return refusal;
+    }
+
+    /**
+     * Purpose:
+     * Tells whether an agent account proposed the version, deleted agents included.
+     *
+     * Bigger picture:
+     * A step of {@link #findAgentRefusal}: the reviewer agent never decides an agent's change, so an agent's work
+     * never passes without a person. A version with no proposer, or one whose proposer the organization does not
+     * know, is not an agent's change here; its proposer has no role either, so it is refused for the role.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization of the version
+     * @param version        the version
+     * @return true when the proposer is an agent
+     */
+    private boolean isAgentProposer(UUID organizationId, Version version) {
+        UUID proposerId = version.getProposedBy();
+        // A version with no recorded proposer names no agent.
+        if (proposerId == null) {
+            return false;
+        }
+        Map<UUID, UserKind> kinds = kayaUserQueryService.getKinds(organizationId, List.of(proposerId));
+        return kinds.get(proposerId) == UserKind.AGENT;
+    }
+
+    /**
+     * Purpose:
+     * Finds the proposer's role as an active member of the version's organization.
+     *
+     * Bigger picture:
+     * A step of {@link #findAgentRefusal}: the reviewer agent decides only a change that a person who could approve
+     * it proposed. A removed member is not found, and a disabled member's change waits for a person like a MEMBER's.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization of the version
+     * @param version        the version
+     * @return the proposer's role; null when the proposer is no active member
+     */
+    private OrganizationMemberRole findProposerRole(UUID organizationId, Version version) {
+        UUID proposerId = version.getProposedBy();
+        // A version with no recorded proposer has no proposer role.
+        if (proposerId == null) {
+            return null;
+        }
+        Optional<OrganizationMember> member = organizationMemberQueryService.findMember(organizationId, proposerId);
+        // A removed or disabled member acts with no role here.
+        if (member.isEmpty() || member.get().getStatus() != OrganizationMemberStatus.ACTIVE) {
+            return null;
+        }
+        return member.get().getRole();
     }
 
     /**

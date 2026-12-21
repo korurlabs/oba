@@ -6,17 +6,20 @@ import org.springframework.data.domain.Page;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.review.dto.request.ChangeQueryRequest;
+import com.korur.oba.apps.kaya.review.dto.response.AgentChangeReviewResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeDetailResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeResponse;
 import com.korur.oba.apps.kaya.review.dto.response.FileHistoryResponse;
 import com.korur.oba.apps.kaya.version.dto.request.VersionQueryRequest;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
+import com.korur.oba.apps.kaya.version.entity.Version;
 
 /**
  * The changes of an organization: every version with its status, source, proposer and
@@ -25,7 +28,9 @@ import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
  * and the rules an approval would check through
  * {@link com.korur.oba.apps.kaya.release.service.ReleaseQueryService}.
  *
- * Called by {@link com.korur.oba.apps.kaya.review.controller.ReviewController}.
+ * Called by {@link com.korur.oba.apps.kaya.review.controller.ReviewController}, and for the reviewer agent by
+ * {@link com.korur.oba.apps.kaya.review.controller.AgentChangeReviewController} and
+ * {@link com.korur.oba.apps.kaya.agentwork.listener.AgentChangeSubmittedListener}.
  */
 public interface ReviewQueryService {
 
@@ -91,4 +96,56 @@ public interface ReviewQueryService {
      *         unknown version or one of another organization
      */
     Page<FileHistoryResponse> getFileHistory(User user, UUID organizationId, UUID versionId, String path, QueryRequest page);
+
+    /**
+     * Purpose:
+     * Reads a config change in review for the reviewer agent's decision: the version with its proposer, the name of
+     * its pack, the rules an approval would refuse it for now, and every file it changes against its base.
+     *
+     * Bigger picture:
+     * The reviewer agent's session calls it after the review fire, through
+     * {@link com.korur.oba.apps.kaya.review.controller.AgentChangeReviewController}. It serves only the configured
+     * reviewer agent, only a version of the agent's own organization that waits for a review, and only a change the
+     * agent may decide, so the agent never reads a change it would have to leave to a person.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param reviewer  the caller, which must be the reviewer agent
+     * @param versionId the version
+     * @return the change for the reviewer agent
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_045 when the caller is not the
+     *         reviewer agent; KAY_CFG_004 with reason EXECUTABLE, AGENT_PROPOSER or PROPOSER_ROLE when the agent may
+     *         not decide the change
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 for an unknown version or
+     *         one of another organization
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_017 when the version is not
+     *         in review
+     */
+    AgentChangeReviewResponse getAgentChangeReview(User reviewer, UUID versionId);
+
+    /**
+     * Purpose:
+     * Tells why the reviewer agent may not decide a version, if it may not: the change runs something on a
+     * developer's machine, an agent proposed it, or its proposer is no ADMIN or OWNER of the version's organization.
+     *
+     * Bigger picture:
+     * The one place that reads the proposer's kind and role for
+     * {@link com.korur.oba.apps.kaya.review.helper.ReviewAccessHelper#agentRefusal}, so the review fire, the agent's
+     * read and the agent's decision apply the same rule. The kind is read through
+     * {@link com.korur.oba.apps.kaya.identity.service.KayaUserQueryService#getKinds} and the role through
+     * {@link com.korur.oba.shrine.organization.service.OrganizationMemberQueryService#findMember}; a disabled or
+     * removed member has no role here.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId  the organization of the version
+     * @param version         the version
+     * @param reviewerAgentId the reviewer agent's user id
+     * @return EXECUTABLE, AGENT_PROPOSER or PROPOSER_ROLE; empty when the agent may decide the version
+     */
+    Optional<String> findAgentRefusal(UUID organizationId, Version version, UUID reviewerAgentId);
 }

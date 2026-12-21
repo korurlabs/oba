@@ -18,6 +18,12 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 
+// 2. Third-party
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Root;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -25,6 +31,8 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -52,6 +60,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.dto.internal.DocumentEditorFileInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
@@ -63,6 +72,7 @@ import com.korur.oba.shrine.document.enums.document.DocumentKind;
 import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.helper.document.DocumentEditorConfigHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
+import com.korur.oba.shrine.document.constant.document.DocumentConstant;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.identity.entity.User;
@@ -80,7 +90,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-11
- * @updated 2026-12-16
+ * @updated 2026-12-21
  */
 @ExtendWith(MockitoExtension.class)
 class DocumentQueryServiceImplUnitTest {
@@ -98,6 +108,9 @@ class DocumentQueryServiceImplUnitTest {
 
     @Mock
     private OrganizationAccessService organizationAccessService;
+
+    @Mock
+    private AppAccessQueryService appAccessQueryService;
 
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
@@ -118,6 +131,9 @@ class DocumentQueryServiceImplUnitTest {
     private PlatformTransactionManager transactionManager;
 
     private final EuroOfficeProperties euroOfficeProperties = new EuroOfficeProperties();
+
+    @Mock
+    private Path<Object> ownerKind;
 
     private DocumentQueryServiceImpl service;
     private User user;
@@ -140,7 +156,8 @@ class DocumentQueryServiceImplUnitTest {
                 new DocumentValidator(documentRepository, organizationMemberQueryService, loggingService), documentMapperHelper,
                 resourceAccessQueryService, loggingService, new SortResolver(new LoggingService()),
                 documentFolderQueryService,
-                new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService),
+                new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService,
+                        appAccessQueryService, loggingService),
                 documentEditorConfigHelper, euroOfficeProperties, documentFileStorage, transactionManager);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
@@ -151,6 +168,32 @@ class DocumentQueryServiceImplUnitTest {
         when(documentRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenAnswer(invocation -> new PageImpl<Document>(List.of(), invocation.getArgument(1), 0));
         when(documentMapperHelper.toListResponses(eq(organizationId), anyList())).thenReturn(List.of());
+    }
+
+    /**
+     * Purpose:
+     * Runs the query of the listed page against a criteria builder whose owner kind path is
+     * {@link #ownerKind}, so a test can see which conditions the query holds.
+     *
+     * Bigger picture:
+     * The narrowing must happen in the query, not on the loaded page, so the test inspects the
+     * specification the repository received.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @return the criteria builder the query was built with
+     */
+    @SuppressWarnings("unchecked")
+    private CriteriaBuilder buildListedQuery() {
+        ArgumentCaptor<Specification<Document>> query = ArgumentCaptor.forClass(Specification.class);
+        verify(documentRepository).findAll(query.capture(), any(Pageable.class));
+        Root<Document> root = mock(Root.class);
+        CriteriaBuilder criteriaBuilder = mock(CriteriaBuilder.class);
+        lenient().when(root.get(DocumentConstant.FIELD_ENTITY_TYPE)).thenReturn(ownerKind);
+        query.getValue().toPredicate(root, mock(CriteriaQuery.class), criteriaBuilder);
+        return criteriaBuilder;
     }
 
     /**
@@ -202,6 +245,92 @@ class DocumentQueryServiceImplUnitTest {
             assertThat(first).isNotNull();
             assertThat(first.getDirection()).isEqualTo(Sort.Direction.DESC);
             assertThat(page.getPageable().getPageNumber()).isZero();
+        }
+
+        /**
+         * Purpose:
+         * Proves that a caller with Aru but without Otak gets only the documents without an owner.
+         *
+         * Bigger picture:
+         * The detail of a relation document refuses that caller, so the list must not show its title,
+         * relation or legal entity either; the query narrows, so the page and its total agree.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-21
+         * @updated 2026-12-21
+         */
+        @Test
+        @DisplayName("Without Otak the unfiltered list holds only documents without an owner")
+        void callerWithoutOtak_listsOnlyDocumentsWithoutAnOwner() {
+            // Arrange
+            DocumentQueryRequest request = new DocumentQueryRequest();
+            when(appAccessQueryService.hasAppAccess(organizationId, user.getId(), App.OTAK)).thenReturn(false);
+            listsAnEmptyPage();
+
+            // Act
+            service.list(user, organizationId, request);
+
+            // Assert
+            CriteriaBuilder criteriaBuilder = buildListedQuery();
+            verify(criteriaBuilder).isNull(ownerKind);
+        }
+
+        /**
+         * Purpose:
+         * Proves that a caller with Otak gets every document of the organization.
+         *
+         * Bigger picture:
+         * That caller opens relation documents one by one, so the list leaves none out.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-21
+         * @updated 2026-12-21
+         */
+        @Test
+        @DisplayName("With Otak the unfiltered list holds relation documents too")
+        void callerWithOtak_listsEveryDocument() {
+            // Arrange
+            DocumentQueryRequest request = new DocumentQueryRequest();
+            when(appAccessQueryService.hasAppAccess(organizationId, user.getId(), App.OTAK)).thenReturn(true);
+            listsAnEmptyPage();
+
+            // Act
+            service.list(user, organizationId, request);
+
+            // Assert
+            CriteriaBuilder criteriaBuilder = buildListedQuery();
+            verify(criteriaBuilder, never()).isNull(any());
+        }
+
+        /**
+         * Purpose:
+         * Proves that a relation filter asks no app question beyond READ on the relation.
+         *
+         * Bigger picture:
+         * READ on the relation already proved the caller opens its documents.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-21
+         * @updated 2026-12-21
+         */
+        @Test
+        @DisplayName("A relation filter lists that relation's documents without narrowing")
+        void withRelationFilter_doesNotNarrowToDocumentsWithoutAnOwner() {
+            // Arrange
+            DocumentQueryRequest request = new DocumentQueryRequest();
+            request.setRelationId(UUID.randomUUID());
+            listsAnEmptyPage();
+
+            // Act
+            service.list(user, organizationId, request);
+
+            // Assert
+            verifyNoInteractions(appAccessQueryService);
+            CriteriaBuilder criteriaBuilder = buildListedQuery();
+            verify(criteriaBuilder, never()).isNull(any());
         }
 
         /**
