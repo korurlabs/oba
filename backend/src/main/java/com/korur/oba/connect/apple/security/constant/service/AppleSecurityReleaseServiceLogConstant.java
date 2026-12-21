@@ -20,4 +20,6 @@ public final class AppleSecurityReleaseServiceLogConstant {
     public static final String BUILDS_SKIPPED = "Current macOS builds skipped this run: {}";
     public static final String CVES_SKIPPED = "CVEs of release {} skipped this run: {}";
     public static final String CVES_IMPORT_FAILED = "Importing the CVEs of release {} failed";
+    public static final String MAPPING_ENTRIES = "Mapping macOS security release entries: count={}";
+    public static final String ENTRIES_MAPPED = "Mapped macOS security release entries: count={}";
 }
