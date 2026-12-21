@@ -69,6 +69,11 @@ import com.korur.oba.shrine.identity.mapper.UserMapper;
  * The requests, the home summary and the list rows are mapped by hand, field by field, so a full
  * update visibly writes every field it is meant to clear and a list reads its compliance links once.
  * MapStruct still generates the detail, which shares the list rows for its sub-tickets.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-21
  */
 @Mapper(componentModel = "spring", uses = {
         LabelMapper.class,
@@ -405,8 +410,16 @@ public abstract class TicketMapper {
                                                         Ticket previousTicket, Ticket nextTicket);
 
     /**
+     * Purpose:
      * Maps the ticket's milestone to its embedded response.
+     *
+     * Bigger picture:
      * MapStruct applies it to the milestone property of the generated detail.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-21
      */
     public TicketMilestoneResponse toMilestoneResponse(Milestone milestone) {
         return buildMilestone(milestone);
@@ -435,8 +448,18 @@ public abstract class TicketMapper {
     }
 
     /**
+     * Purpose:
      * Maps the sub-tickets of a detail to list rows, each with the control and vulnerability found among the
      * summaries read for the answer.
+     *
+     * Bigger picture:
+     * The generated detail nests its sub-tickets as the same rows the board list shows, so both share one
+     * hand-written row builder.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     @Named("toSubTicketRows")
     protected List<TicketListResponse> toSubTicketRows(List<Ticket> subTickets,
@@ -462,6 +485,11 @@ public abstract class TicketMapper {
     /**
      * One list row per ticket, in order, each with the control and vulnerability found among the summaries read
      * for the answer. A ticket's sub-tickets are rows of the same kind, nested under it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private List<TicketListResponse> buildListRows(List<Ticket> tickets,
                                                    TicketComplianceLinksInternal complianceLinks) {
@@ -502,6 +530,11 @@ public abstract class TicketMapper {
 
     /**
      * One cross-board row per ticket, in order, with its sub-tickets as list rows without compliance links.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private List<AllTicketListResponse> buildAllTicketRows(List<Ticket> tickets) {
         List<AllTicketListResponse> rows = new ArrayList<>();
@@ -544,6 +577,11 @@ public abstract class TicketMapper {
 
     /**
      * The assignees of a ticket, each a person or an agent, in stored order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private List<TicketAssigneeResponse> buildAssignees(List<TicketAssignee> assignees) {
         List<TicketAssigneeResponse> responses = new ArrayList<>();
@@ -555,6 +593,11 @@ public abstract class TicketMapper {
 
     /**
      * The reviewers of a ticket, in stored order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private List<TicketReviewerResponse> buildReviewers(List<TicketReviewer> reviewers) {
         List<TicketReviewerResponse> responses = new ArrayList<>();
@@ -566,6 +609,11 @@ public abstract class TicketMapper {
 
     /**
      * The labels of a ticket, in stored order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private List<LabelResponse> buildLabels(List<TicketLabel> ticketLabels) {
         List<LabelResponse> responses = new ArrayList<>();
@@ -577,6 +625,11 @@ public abstract class TicketMapper {
 
     /**
      * The milestone a ticket counts towards; null without one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private TicketMilestoneResponse buildMilestone(Milestone milestone) {
         if (milestone == null) {
@@ -597,6 +650,11 @@ public abstract class TicketMapper {
 
     /**
      * The board a ticket belongs to.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private TicketBoardResponse buildBoard(Board board) {
         if (board == null) {
@@ -614,6 +672,11 @@ public abstract class TicketMapper {
 
     /**
      * The sprint a ticket is placed in; null when it is in the backlog.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private TicketSprintResponse buildSprint(Sprint sprint) {
         if (sprint == null) {
@@ -628,6 +691,11 @@ public abstract class TicketMapper {
 
     /**
      * The backlog a ticket is placed in; null when it is in a sprint.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private TicketBacklogResponse buildBacklog(Backlog backlog) {
         if (backlog == null) {
@@ -641,6 +709,11 @@ public abstract class TicketMapper {
     /**
      * The parent of a sub-ticket with the status and placement of each of its direct sub-tickets, wherever they
      * are placed; null for a top-level ticket.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private TicketParentResponse buildParent(Ticket parentTicket) {
         if (parentTicket == null) {
@@ -666,6 +739,11 @@ public abstract class TicketMapper {
 
     /**
      * The id of a sub-ticket's parent; null for a top-level ticket.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private UUID findParentTicketId(Ticket ticket) {
         if (ticket.getParentTicket() == null) {
@@ -677,6 +755,11 @@ public abstract class TicketMapper {
     /**
      * The summary of the control a ticket implements among the summaries read for the answer. No link, a control
      * deleted since, or a reader who may not see compliance data gives null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private ComplianceRequirementControlResponse findControl(UUID controlId,
                                                              TicketComplianceLinksInternal complianceLinks) {
@@ -689,6 +772,11 @@ public abstract class TicketMapper {
     /**
      * The summary of the vulnerability a ticket fixes among the summaries read for the answer. No link, a
      * vulnerability deleted since, or a reader who may not see vulnerabilities gives null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private VulnerabilitySummaryResponse findVulnerability(UUID vulnerabilityId,
                                                            TicketComplianceLinksInternal complianceLinks) {

@@ -25,6 +25,11 @@ public interface BacklogMapper {
      * Maps a backlog entity to a detail response DTO. The tickets go through
      * TicketMapper#toListResponsesWithoutLinks, its only list method that takes the tickets
      * alone, so they leave out the control they implement, which the backlog detail does not show.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-21
      */
     @Mapping(source = "board.id", target = "boardId")
     BacklogDetailResponse toDetailResponse(Backlog backlog);
