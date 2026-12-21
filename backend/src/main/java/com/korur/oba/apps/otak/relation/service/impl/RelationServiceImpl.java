@@ -15,6 +15,8 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.otak.relation.constant.service.RelationServiceLogConstant.*;
 
+import com.korur.oba.apps.aru.document.enums.DocumentEntityType;
+import com.korur.oba.apps.aru.document.service.DocumentService;
 import com.korur.oba.apps.otak.campaign.service.CampaignQueryService;
 import com.korur.oba.apps.otak.event.service.EventQueryService;
 import com.korur.oba.apps.otak.icp.service.IcpQueryService;
@@ -33,8 +35,6 @@ import com.korur.oba.apps.otak.relation.validator.RelationValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
-import com.korur.oba.shrine.document.service.document.DocumentService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentService;

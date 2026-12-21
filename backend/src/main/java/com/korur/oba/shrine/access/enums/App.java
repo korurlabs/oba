@@ -9,7 +9,6 @@ import java.util.Locale;
 import java.util.Optional;
 
 // 4. Internal
-import com.korur.oba.shrine.access.constant.AccessConstant;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
@@ -19,10 +18,6 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * the upper-cased package segment of the app under com.korur.oba.apps, so a request handler maps to its
  * app by its package. An app package without a constant has no app, and the access check refuses it, so a
  * new app stays closed until it has a constant and grants.
- *
- * An app whose code lives in a shared package outside com.korur.oba.apps, as {@link #ARU} does in
- * com.korur.oba.shrine.document, is found by {@link #fromSharedPackage(String)}, so its handlers are closed
- * to a member without the app all the same.
  *
  * The minimum role keeps an app out of reach of a member below it even when a grant names the member,
  * for example {@link #KAYA} for a {@link OrganizationMemberRole#GUEST}.
@@ -75,24 +70,6 @@ public enum App {
             if (app.name().equals(name)) {
                 return Optional.of(app);
             }
-        }
-        return Optional.empty();
-    }
-
-    /**
-     * Finds the app that a handler package outside com.korur.oba.apps belongs to, such as {@link #ARU} for
-     * com.korur.oba.shrine.document.controller.document.
-     *
-     * @param handlerPackage the package name of a request handler
-     * @return the app the shared package belongs to, or empty when the package is null or belongs to no app
-     */
-    public static Optional<App> fromSharedPackage(String handlerPackage) {
-        if (handlerPackage == null) {
-            return Optional.empty();
-        }
-        if (handlerPackage.equals(AccessConstant.ARU_PACKAGE)
-                || handlerPackage.startsWith(AccessConstant.ARU_PACKAGE + ".")) {
-            return Optional.of(ARU);
         }
         return Optional.empty();
     }

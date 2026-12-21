@@ -151,7 +151,7 @@ public class DocumentFileStorage {
      * The blob gets a fresh UUID name and only a safe extension of the cleaned file name, so nothing
      * the client sent shapes the blob path. The extension, never the declared type, decides the
      * content type of the download. Called by
-     * {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl#upload}.
+     * {@link com.korur.oba.apps.aru.document.service.impl.DocumentServiceImpl#upload}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -169,7 +169,7 @@ public class DocumentFileStorage {
      *
      * Bigger picture:
      * Same naming as an upload: a fresh UUID and only a safe extension. Also called by
-     * {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl#saveEditedFile} for a
+     * {@link com.korur.oba.apps.aru.document.service.impl.DocumentServiceImpl#saveEditedFile} for a
      * file the editor saved, so the stored file gets a new name and with it a new document key.
      *
      * @docType STANDARD
@@ -332,7 +332,7 @@ public class DocumentFileStorage {
      * upload fails, so a failed call leaves no blob behind.
      *
      * Called by
-     * {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl#create}.
+     * {@link com.korur.oba.apps.aru.document.service.impl.DocumentServiceImpl#create}.
      *
      * @param htmlUrl the unsigned URL of the HTML blob to copy
      * @param pdfUrl  the unsigned URL of the PDF blob to copy
@@ -382,7 +382,7 @@ public class DocumentFileStorage {
      * The Euro Office editor server downloads the file it opens through Oba, inside the cluster, because
      * the container is private and the editor never gets a signed blob URL. The file is streamed, so an
      * editor file up to its size limit never sits whole in memory. Called by
-     * {@link com.korur.oba.shrine.document.service.document.impl.DocumentQueryServiceImpl#readFileForEditor}
+     * {@link com.korur.oba.apps.aru.document.service.impl.DocumentQueryServiceImpl#readFileForEditor}
      * after the document was found within the organization of the signed request.
      *
      * @docType STANDARD
@@ -422,7 +422,7 @@ public class DocumentFileStorage {
      * Bigger picture:
      * The blob is named after a UUID, so the name the user knows travels in the signed response
      * headers. Called by
-     * {@link com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper#toDetailResponse} for a
+     * {@link com.korur.oba.apps.aru.document.mapper.DocumentMapperHelper#toDetailResponse} for a
      * FILE document, after the caller's access to it was checked.
      *
      * @docType STANDARD
