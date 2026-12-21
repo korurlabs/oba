@@ -267,20 +267,19 @@ class OrganizationEmailEnforcementIT extends AbstractTenantIT {
     void organizationWithoutDomains_invitesRaisesAndRestoresAsBefore() throws Exception {
         // Arrange
         Tenant tenant = newTenant();
-        User member = tenant.member().getUser();
-        User leaver = tenant.admin().getUser();
+        User leaver = tenant.member().getUser();
         removeMember(tenant, leaver);
 
         // Act
         ResultActions invited = invite(tenant, "anyone@gmail.com", OrganizationMemberRole.MEMBER);
-        ResultActions raised = changeRole(tenant, member, OrganizationMemberRole.ADMIN);
         ResultActions restored = restore(tenant, leaver);
+        ResultActions raised = changeRole(tenant, leaver, OrganizationMemberRole.ADMIN);
 
         // Assert
         invited.andExpect(status().is2xxSuccessful());
         raised.andExpect(status().isOk());
         restored.andExpect(status().isOk());
-        assertEquals("ADMIN", storedRole(tenant, member));
+        assertEquals("ADMIN", storedRole(tenant, leaver));
         assertEquals(1L, liveMemberships(tenant, leaver));
     }
 }
