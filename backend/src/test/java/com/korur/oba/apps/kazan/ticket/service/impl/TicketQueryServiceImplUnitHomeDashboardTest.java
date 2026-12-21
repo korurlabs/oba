@@ -42,8 +42,6 @@ import com.korur.oba.apps.kazan.board.entity.BoardSprint;
 import com.korur.oba.apps.kazan.board.helper.BoardHelper;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
-import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
-import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
 import com.korur.oba.apps.kazan.ticket.dto.projection.LeaderboardTicketProjection;
@@ -61,14 +59,12 @@ import com.korur.oba.apps.kazan.ticket.enums.HomeLeaderboardPeriod;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
-import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketMapper;
 import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
-import com.korur.oba.shrine.agent.service.AgentTicketRunReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -124,10 +120,9 @@ class TicketQueryServiceImplUnitHomeDashboardTest {
     private TicketQueryServiceImpl newService(Instant now) {
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
         return new TicketQueryServiceImpl(ticketRepository, ticketAssigneeRepository, ticketValidator, ticketMapper,
-                mock(RunbookQueryService.class), mock(PlaybookQueryService.class), boardHelper, boardAccessService, boardMemberQueryService,
+                boardHelper, boardAccessService, boardMemberQueryService,
                 sprintQueryService, userQueryService,
-                new LoggingService(), clock, new BusinessCalendar(clock), new SortResolver(new LoggingService()),
-                mock(TicketComplianceLinkReader.class), mock(AgentTicketRunReader.class));
+                new LoggingService(), clock, new BusinessCalendar(clock), new SortResolver(new LoggingService()));
     }
 
     private static Board board(String name, Board parent) {

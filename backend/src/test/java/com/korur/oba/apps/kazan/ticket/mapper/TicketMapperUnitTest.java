@@ -12,8 +12,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,9 +37,13 @@ import com.korur.oba.apps.kazan.label.dto.response.LabelResponse;
 import com.korur.oba.apps.kazan.label.mapper.LabelMapper;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
 import com.korur.oba.apps.kazan.milestone.enums.MilestoneStatus;
+import com.korur.oba.apps.kazan.playbook.entity.Playbook;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.project.dto.response.ProjectListResponse;
 import com.korur.oba.apps.kazan.project.entity.Project;
 import com.korur.oba.apps.kazan.project.mapper.ProjectMapper;
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
+import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.enums.SprintStatus;
 import com.korur.oba.apps.kazan.systemactor.entity.SystemActor;
@@ -52,6 +58,8 @@ import com.korur.oba.apps.kazan.ticket.dto.response.TicketBacklogResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketBoardResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketCreatedByResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketCreatedBySystemActorResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketMilestoneResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketParentResponse;
@@ -69,12 +77,18 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
+import com.korur.oba.apps.kazan.ticket.helper.TicketSeriesReader;
 import com.korur.oba.apps.kazan.ticket.support.TicketUpdateRequestBuilder;
 import com.korur.oba.apps.kazan.vulnerability.dto.response.VulnerabilitySummaryResponse;
+import com.korur.oba.connect.azure.service.BlobUrlRewriterMapper;
+import com.korur.oba.shrine.agent.service.AgentTicketRunReader;
 import com.korur.oba.shrine.identity.entity.User;
 
 @ExtendWith(MockitoExtension.class)
 class TicketMapperUnitTest {
+
+    private static final TicketComplianceLinksInternal NO_LINKS = new TicketComplianceLinksInternal(Map.of(),
+            Map.of());
 
     @Mock
     private LabelMapper labelMapper;
@@ -89,11 +103,25 @@ class TicketMapperUnitTest {
     private BoardMapper boardMapper;
 
     @Mock
+    private BlobUrlRewriterMapper blobUrlRewriterMapper;
+
+    @Mock
     private TicketComplianceLinkReader ticketComplianceLinkReader;
 
-    // The generated subclass, with the mocks injected into its fields and the hand-built rows' fields.
+    @Mock
+    private TicketSeriesReader ticketSeriesReader;
+
+    @Mock
+    private PlaybookQueryService playbookQueryService;
+
+    @Mock
+    private RunbookQueryService runbookQueryService;
+
+    @Mock
+    private AgentTicketRunReader agentTicketRunReader;
+
     @InjectMocks
-    private TicketMapperImpl ticketMapper;
+    private TicketMapper ticketMapper;
 
     private final UUID organizationId = UUID.randomUUID();
 
@@ -246,6 +274,253 @@ class TicketMapperUnitTest {
             assertThat(drill.getAbortConditions()).isEqualTo("Abort");
             assertThat(drill.getRollback()).isEqualTo("Rollback");
             assertThat(drill.getPreviousTicketId()).isEqualTo(previousTicketId);
+        }
+    }
+
+    @Nested
+    @DisplayName("Building a ticket's detail")
+    class ToDetailResponse {
+
+        @Test
+        @DisplayName("Every field of the detail is filled from the ticket and what it names")
+        void fullTicket_fillsEveryField() {
+            // Arrange: a ticket with every field set, a live playbook, agent runs and readable links.
+            Ticket ticket = fullTicket();
+            UUID playbookId = UUID.randomUUID();
+            ticket.setIncident(TicketIncident.builder().rca("Cause").lessonsLearned("Lessons").playbookId(playbookId)
+                    .build());
+            Playbook playbook = Playbook.builder().key("KPBK-01").title("Ransomware").build();
+            ComplianceRequirementControlResponse control = mock(ComplianceRequirementControlResponse.class);
+            VulnerabilitySummaryResponse vulnerability = mock(VulnerabilitySummaryResponse.class);
+            TicketComplianceLinksInternal links = new TicketComplianceLinksInternal(
+                    Map.of(ticket.getControlId(), control), Map.of(ticket.getVulnerabilityId(), vulnerability));
+            when(ticketComplianceLinkReader.readLinks(organizationId, readerId, List.of(ticket))).thenReturn(links);
+            when(playbookQueryService.getEntitiesByIds(organizationId, List.of(playbookId)))
+                    .thenReturn(Map.of(playbookId, playbook));
+            when(agentTicketRunReader.hasRuns(ticket.getId())).thenReturn(true);
+            when(blobUrlRewriterMapper.rewriteHtmlBlobUrls("<p>Description</p>")).thenReturn("<p>Signed</p>");
+            Parts parts = stubParts(ticket);
+
+            // Act
+            TicketDetailResponse response = ticketMapper.toDetailResponse(ticket, readerId);
+
+            // Assert
+            assertThat(response.id()).isEqualTo(ticket.getId());
+            assertThat(response.createdAt()).isEqualTo(ticket.getCreatedAt());
+            assertThat(response.updatedAt()).isEqualTo(ticket.getUpdatedAt());
+            assertThat(response.title()).isEqualTo("Title");
+            assertThat(response.description()).isEqualTo("<p>Signed</p>");
+            assertThat(response.key()).isEqualTo("B-7");
+            assertThat(response.displayOrder()).isEqualTo(4);
+            assertThat(response.type()).isEqualTo(TicketType.INCIDENT);
+            assertThat(response.status()).isEqualTo(TicketStatus.IN_PROGRESS);
+            assertThat(response.priority()).isEqualTo(TicketPriority.HIGH);
+            assertThat(response.missionRank()).isEqualTo(MissionRank.M);
+            assertThat(response.percentage()).isEqualTo(40);
+            assertThat(response.weight()).isEqualTo(3);
+            assertThat(response.dueDate()).isEqualTo(ticket.getDueDate());
+            assertThat(response.rca()).isEqualTo("Cause");
+            assertThat(response.lessonsLearned()).isEqualTo("Lessons");
+            assertThat(response.playbookId()).isEqualTo(playbookId);
+            assertThat(response.playbookKey()).isEqualTo("KPBK-01");
+            assertThat(response.playbookTitle()).isEqualTo("Ransomware");
+            assertThat(response.createdBy()).isSameAs(parts.createdBy());
+            assertThat(response.createdBySystemActor()).isSameAs(parts.createdBySystemActor());
+            assertThat(response.assignees()).containsExactly(parts.assignee());
+            assertThat(response.reviewers()).containsExactly(parts.reviewer());
+            assertThat(response.project()).isSameAs(parts.project());
+            assertThat(response.milestone().id()).isEqualTo(ticket.getMilestone().getId());
+            assertThat(response.milestone().name()).isEqualTo("Milestone");
+            assertThat(response.milestone().status()).isEqualTo(MilestoneStatus.OPEN);
+            assertThat(response.milestone().targetDate()).isEqualTo(LocalDate.of(2027, 1, 31));
+            assertThat(response.milestone().boardId()).isEqualTo(ticket.getBoard().getId());
+            assertThat(response.control()).isSameAs(control);
+            assertThat(response.vulnerability()).isSameAs(vulnerability);
+            assertThat(response.board().id()).isEqualTo(ticket.getBoard().getId());
+            assertThat(response.board().name()).isEqualTo("Board");
+            assertThat(response.board().prefix()).isEqualTo("B");
+            assertThat(response.board().slug()).isEqualTo("board");
+            assertThat(response.board().icon()).isEqualTo("icon");
+            assertThat(response.board().color()).isEqualTo("#112233");
+            assertThat(response.parentTicketId()).isEqualTo(ticket.getParentTicket().getId());
+            assertThat(response.subTickets()).hasSize(1);
+            assertThat(response.subTickets().get(0).id()).isEqualTo(ticket.getSubTickets().get(0).getId());
+            assertThat(response.labels()).containsExactly(parts.label());
+            assertThat(response.sprint().id()).isEqualTo(ticket.getSprint().getId());
+            assertThat(response.sprint().name()).isEqualTo("Sprint 1");
+            assertThat(response.sprint().status()).isEqualTo(SprintStatus.ACTIVE);
+            assertThat(response.backlog().id()).isEqualTo(ticket.getBacklog().getId());
+            assertThat(response.drill()).isNull();
+            assertThat(response.hasAgentRuns()).isTrue();
+            assertThat(response.version()).isEqualTo(9L);
+        }
+
+        @Test
+        @DisplayName("A guest's detail shows no control or vulnerability, while the ticket keeps its links")
+        void guestReader_showsNoComplianceLinks() {
+            // Arrange: the link reader returns no summaries for a guest.
+            Ticket ticket = minimalTicket();
+            ticket.setControlId(UUID.randomUUID());
+            ticket.setVulnerabilityId(UUID.randomUUID());
+            when(ticketComplianceLinkReader.readLinks(organizationId, readerId, List.of(ticket))).thenReturn(NO_LINKS);
+
+            // Act
+            TicketDetailResponse response = ticketMapper.toDetailResponse(ticket, readerId);
+
+            // Assert
+            assertThat(response.control()).isNull();
+            assertThat(response.vulnerability()).isNull();
+            assertThat(ticket.getControlId()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("A ticket without incident details has no review and no playbook, and reads none")
+        void ticketWithoutIncident_hasNoPlaybook() {
+            // Arrange
+            Ticket ticket = minimalTicket();
+            when(ticketComplianceLinkReader.readLinks(organizationId, readerId, List.of(ticket))).thenReturn(NO_LINKS);
+
+            // Act
+            TicketDetailResponse response = ticketMapper.toDetailResponse(ticket, readerId);
+
+            // Assert
+            assertThat(response.rca()).isNull();
+            assertThat(response.lessonsLearned()).isNull();
+            assertThat(response.playbookId()).isNull();
+            assertThat(response.playbookKey()).isNull();
+            assertThat(response.playbookTitle()).isNull();
+            assertThat(response.drill()).isNull();
+            assertThat(response.hasAgentRuns()).isFalse();
+            verifyNoInteractions(playbookQueryService, runbookQueryService, ticketSeriesReader);
+        }
+
+        @Test
+        @DisplayName("An incident whose playbook was deleted still opens, its playbook named by ID alone")
+        void incidentWithDeletedPlaybook_namesThePlaybookByIdAlone() {
+            // Arrange
+            Ticket ticket = minimalTicket();
+            UUID playbookId = UUID.randomUUID();
+            ticket.setIncident(TicketIncident.builder().playbookId(playbookId).build());
+            when(ticketComplianceLinkReader.readLinks(organizationId, readerId, List.of(ticket))).thenReturn(NO_LINKS);
+            when(playbookQueryService.getEntitiesByIds(organizationId, List.of(playbookId))).thenReturn(Map.of());
+
+            // Act
+            TicketDetailResponse response = ticketMapper.toDetailResponse(ticket, readerId);
+
+            // Assert
+            assertThat(response.playbookId()).isEqualTo(playbookId);
+            assertThat(response.playbookKey()).isNull();
+            assertThat(response.playbookTitle()).isNull();
+            verify(playbookQueryService, never()).getEntityById(any(), any());
+        }
+
+        @Test
+        @DisplayName("A procedure test's detail names its runbook and its previous and next drill tickets")
+        void procedureTest_namesRunbookAndNeighbours() {
+            // Arrange: a procedure test with a live runbook and both neighbours.
+            Ticket ticket = minimalTicket();
+            UUID runbookId = UUID.randomUUID();
+            UUID previousId = UUID.randomUUID();
+            ticket.setDrill(TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(runbookId)
+                    .intervalMonths(6).previousTicketId(previousId).build());
+            Runbook runbook = Runbook.builder().key("KRBK-01").title("Restore").build();
+            Ticket previous = Ticket.builder().key("B-3").build();
+            Ticket next = Ticket.builder().key("B-12").build();
+            next.setId(UUID.randomUUID());
+            when(ticketComplianceLinkReader.readLinks(organizationId, readerId, List.of(ticket))).thenReturn(NO_LINKS);
+            when(runbookQueryService.getEntitiesByIds(organizationId, List.of(runbookId)))
+                    .thenReturn(Map.of(runbookId, runbook));
+            when(ticketSeriesReader.findPreviousTicket(previousId)).thenReturn(previous);
+            when(ticketSeriesReader.findNextDrillTicket(ticket.getId())).thenReturn(next);
+
+            // Act
+            TicketDrillResponse drill = ticketMapper.toDetailResponse(ticket, readerId).drill();
+
+            // Assert
+            assertThat(drill.type()).isEqualTo(TicketDrillType.PROCEDURE_TEST);
+            assertThat(drill.runbookId()).isEqualTo(runbookId);
+            assertThat(drill.runbookKey()).isEqualTo("KRBK-01");
+            assertThat(drill.runbookTitle()).isEqualTo("Restore");
+            assertThat(drill.playbookId()).isNull();
+            assertThat(drill.playbookKey()).isNull();
+            assertThat(drill.playbookTitle()).isNull();
+            assertThat(drill.intervalMonths()).isEqualTo(6);
+            assertThat(drill.previousTicketId()).isEqualTo(previousId);
+            assertThat(drill.previousTicketKey()).isEqualTo("B-3");
+            assertThat(drill.nextTicketId()).isEqualTo(next.getId());
+            assertThat(drill.nextTicketKey()).isEqualTo("B-12");
+            verifyNoInteractions(playbookQueryService);
+        }
+
+        @Test
+        @DisplayName("A drill whose runbook and previous ticket were deleted still opens, both named by ID alone")
+        void drillWithDeletedRunbookAndPreviousTicket_namesThemByIdAlone() {
+            // Arrange
+            Ticket ticket = minimalTicket();
+            UUID runbookId = UUID.randomUUID();
+            UUID previousId = UUID.randomUUID();
+            ticket.setDrill(TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(runbookId)
+                    .previousTicketId(previousId).build());
+            when(ticketComplianceLinkReader.readLinks(organizationId, readerId, List.of(ticket))).thenReturn(NO_LINKS);
+            when(runbookQueryService.getEntitiesByIds(organizationId, List.of(runbookId))).thenReturn(Map.of());
+
+            // Act
+            TicketDrillResponse drill = ticketMapper.toDetailResponse(ticket, readerId).drill();
+
+            // Assert
+            assertThat(drill.runbookId()).isEqualTo(runbookId);
+            assertThat(drill.runbookKey()).isNull();
+            assertThat(drill.runbookTitle()).isNull();
+            assertThat(drill.previousTicketId()).isEqualTo(previousId);
+            assertThat(drill.previousTicketKey()).isNull();
+            assertThat(drill.nextTicketId()).isNull();
+            assertThat(drill.nextTicketKey()).isNull();
+        }
+
+        @Test
+        @DisplayName("A chaos experiment's detail carries its five experiment fields and reads no runbook")
+        void chaosExperiment_readsNoRunbook() {
+            // Arrange
+            Ticket ticket = minimalTicket();
+            ticket.setDrill(TicketDrill.builder().type(TicketDrillType.CHAOS_EXPERIMENT).hypothesis("Holds")
+                    .scope("Staging").allowedFaults("Kill a pod").abortConditions("Errors").rollback("Restart")
+                    .build());
+            when(ticketComplianceLinkReader.readLinks(organizationId, readerId, List.of(ticket))).thenReturn(NO_LINKS);
+
+            // Act
+            TicketDrillResponse drill = ticketMapper.toDetailResponse(ticket, readerId).drill();
+
+            // Assert
+            assertThat(drill.hypothesis()).isEqualTo("Holds");
+            assertThat(drill.scope()).isEqualTo("Staging");
+            assertThat(drill.allowedFaults()).isEqualTo("Kill a pod");
+            assertThat(drill.abortConditions()).isEqualTo("Errors");
+            assertThat(drill.rollback()).isEqualTo("Restart");
+            assertThat(drill.runbookKey()).isNull();
+            verifyNoInteractions(runbookQueryService, playbookQueryService);
+        }
+
+        @Test
+        @DisplayName("A response exercise's detail names the playbook it rehearses")
+        void responseExercise_namesItsPlaybook() {
+            // Arrange
+            Ticket ticket = minimalTicket();
+            UUID playbookId = UUID.randomUUID();
+            ticket.setDrill(TicketDrill.builder().type(TicketDrillType.RESPONSE_EXERCISE).playbookId(playbookId)
+                    .build());
+            Playbook playbook = Playbook.builder().key("KPBK-02").title("Phishing").build();
+            when(ticketComplianceLinkReader.readLinks(organizationId, readerId, List.of(ticket))).thenReturn(NO_LINKS);
+            when(playbookQueryService.getEntitiesByIds(organizationId, List.of(playbookId)))
+                    .thenReturn(Map.of(playbookId, playbook));
+
+            // Act
+            TicketDrillResponse drill = ticketMapper.toDetailResponse(ticket, readerId).drill();
+
+            // Assert
+            assertThat(drill.playbookId()).isEqualTo(playbookId);
+            assertThat(drill.playbookKey()).isEqualTo("KPBK-02");
+            assertThat(drill.playbookTitle()).isEqualTo("Phishing");
+            verifyNoInteractions(runbookQueryService);
         }
     }
 

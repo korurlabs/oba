@@ -26,7 +26,6 @@ import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
-import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.validator.TicketDrillValidator;
@@ -62,9 +61,6 @@ class TicketServiceImplUnitSyncTest {
 
     @Mock
     private TicketLinkValidator ticketLinkValidator;
-
-    @Mock
-    private TicketComplianceLinkReader ticketComplianceLinkReader;
 
     @InjectMocks
     private TicketServiceImpl ticketServiceImpl;

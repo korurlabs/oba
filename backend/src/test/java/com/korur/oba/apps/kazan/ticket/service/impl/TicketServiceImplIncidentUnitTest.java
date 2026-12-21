@@ -49,7 +49,6 @@ import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
-import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
@@ -125,9 +124,6 @@ class TicketServiceImplIncidentUnitTest {
     @Mock
     private TicketLinkValidator ticketLinkValidator;
 
-    @Mock
-    private TicketComplianceLinkReader ticketComplianceLinkReader;
-
     private TicketServiceImpl ticketServiceImpl;
 
     private UUID boardId;
@@ -163,7 +159,6 @@ class TicketServiceImplIncidentUnitTest {
                 mock(LabelValidator.class),
                 mock(MilestoneValidator.class),
                 ticketLinkValidator,
-                ticketComplianceLinkReader,
                 mock(TicketMapper.class),
                 ticketQueryService,
                 ticketDrillValidator,

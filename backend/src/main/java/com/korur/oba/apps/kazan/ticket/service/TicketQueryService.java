@@ -12,7 +12,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.AllTicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
@@ -42,19 +41,23 @@ public interface TicketQueryService {
     TicketDetailResponse getTicket(User user, UUID organizationId, UUID boardId, UUID ticketId);
 
     /**
-     * Builds the detail response of a ticket the caller already loaded and checked. For a DRILL ticket it adds
-     * the drill details with the runbook's key and title, the previous and next drill tickets and the experiment
-     * fields of a chaos experiment; the control the drill exercises is the ticket's control. It also says whether
-     * agents ever ran on the ticket, read from Kaya through
-     * {@link com.korur.oba.shrine.agent.service.AgentTicketRunReader#hasRuns}. Every read and write of a ticket
-     * answers through it, so they all return the same fields.
+     * Purpose:
+     * Builds the detail response of a ticket the caller already loaded and checked, for one reader.
      *
-     * @param ticket          the ticket
-     * @param complianceLinks the control summaries of the ticket and its sub-tickets, read for the user the answer
-     *                        is for
+     * Bigger picture:
+     * The mapper reads what the detail names: the control and vulnerability summaries the reader may see, the
+     * drill details of a DRILL ticket, the playbook of an INCIDENT ticket and whether agents ever ran on it.
+     * Every read and write of a ticket answers through it, so they all return the same fields.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-21
+     * @param ticket   the ticket
+     * @param readerId the user the answer is for, which decides whether compliance data is shown
      * @return the ticket's detail
      */
-    TicketDetailResponse toDetailResponse(Ticket ticket, TicketComplianceLinksInternal complianceLinks);
+    TicketDetailResponse toDetailResponse(Ticket ticket, UUID readerId);
 
     /**
      * Loads a live ticket by id, from any board of any organization, sub-tickets included.
