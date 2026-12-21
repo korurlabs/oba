@@ -150,7 +150,8 @@ describe("AccessTab grants", () => {
     expect(html).toContain("kaya.name");
     expect(html).toContain("kalkan.name");
     expect(html).toContain("otak.name");
-    expect(html.match(/access\.noGrants/g)).toHaveLength(4);
+    expect(html).toContain("aru.name");
+    expect(html.match(/access\.noGrants/g)).toHaveLength(5);
   });
 
   test("lists a user grant and a group grant under their app with the target type badge", () => {
@@ -174,8 +175,8 @@ describe("AccessTab grants", () => {
     expect(html).toContain("Developers");
     expect(html).toContain("access.targetUser");
     expect(html).toContain("access.targetGroup");
-    // Only the Kalkan and Otak cards stay empty.
-    expect(html.match(/access\.noGrants/g)).toHaveLength(2);
+    // Only the Kalkan, Otak and Aru cards stay empty.
+    expect(html.match(/access\.noGrants/g)).toHaveLength(3);
   });
 
   test("the Everyone group is bold, a custom group is not", () => {
