@@ -7,6 +7,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -220,6 +223,55 @@ class AppleAcmeOrderValidatorUnitTest {
                     new AppleAcmeAttestation("C02TESTSERIAL", "", freshness, "key-hash")))
                     .isInstanceOf(BadRequestException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "APL_API_012");
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureCertificateRequestPresent")
+    class EnsureCertificateRequestPresent {
+
+        private final AppleAcmeOrder order = AppleAcmeOrder.builder().id(UUID.randomUUID()).build();
+
+        @Test
+        @DisplayName("A request passes")
+        void present_passes() {
+            // Act & Assert
+            assertThatCode(() -> validator.ensureCertificateRequestPresent(order, "MIIB"))
+                    .doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {" "})
+        @DisplayName("A missing or blank request is refused as a bad certificate request")
+        void missing_refused(String csr) {
+            // Act & Assert
+            assertThatThrownBy(() -> validator.ensureCertificateRequestPresent(order, csr))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_API_014");
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureCertificateRequestSigned")
+    class EnsureCertificateRequestSigned {
+
+        private final AppleAcmeOrder order = AppleAcmeOrder.builder().id(UUID.randomUUID()).build();
+
+        @Test
+        @DisplayName("A verified signature passes")
+        void signed_passes() {
+            // Act & Assert
+            assertThatCode(() -> validator.ensureCertificateRequestSigned(order, true)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A signature that does not verify is refused as a bad certificate request")
+        void badSignature_refused() {
+            // Act & Assert
+            assertThatThrownBy(() -> validator.ensureCertificateRequestSigned(order, false))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_API_014");
         }
     }
 

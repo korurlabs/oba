@@ -80,7 +80,6 @@ public final class AppleAcmeConstant {
     public static final Duration CERTIFICATE_VALIDITY = Duration.ofDays(365);
     // id-on-permanentIdentifier (RFC 4043), the SAN form the ACME device attestation draft names.
     public static final String OID_PERMANENT_IDENTIFIER = "1.3.6.1.5.5.7.8.3";
-    public static final String CONTENT_TYPE_PEM_CHAIN = "application/pem-certificate-chain";
     public static final String DEVICE_CA_CERTIFICATE_LABEL = "device CA certificate";
     public static final String DEVICE_CA_KEY_LABEL = "device CA private key";
 

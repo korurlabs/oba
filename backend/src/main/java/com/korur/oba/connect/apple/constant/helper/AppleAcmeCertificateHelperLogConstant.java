@@ -13,7 +13,6 @@ public final class AppleAcmeCertificateHelperLogConstant {
 
     public static final String CSR_READING = "Reading the certificate request of ACME order {}";
     public static final String CSR_UNREADABLE = "Certificate request of ACME order {} refused: unreadable ({})";
-    public static final String CSR_SIGNATURE_INVALID = "Certificate request of ACME order {} refused: bad signature";
     public static final String CSR_READ = "Read the certificate request of ACME order {}";
     public static final String CERTIFICATE_ISSUING = "Issuing the Mac identity of ACME order {}";
     public static final String CERTIFICATE_SIGNING = "Signing the Mac identity of ACME order {}";

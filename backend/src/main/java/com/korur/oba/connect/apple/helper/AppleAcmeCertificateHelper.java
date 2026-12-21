@@ -85,7 +85,7 @@ import com.korur.oba.dojo.security.service.AESEncryptionService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @Component
 @RequiredArgsConstructor
@@ -117,8 +117,13 @@ public class AppleAcmeCertificateHelper {
     public PKCS10CertificationRequest readCertificateRequest(AppleAcmeOrder order, String csr) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleAcmeCertificateHelperLogConstant.CSR_READING,
                 order.getId());
-        // Read the request and check that its own key signed it.
-        PKCS10CertificationRequest request = parseSignedRequest(order.getId(), csr);
+        // A finalize without a request has nothing to sign.
+        appleAcmeOrderValidator.ensureCertificateRequestPresent(order, csr);
+        // Read the request as DER in base64url.
+        PKCS10CertificationRequest request = parseRequest(order.getId(), csr);
+        // The request must be signed by the key it carries, proving the Mac holds that key.
+        boolean signatureValid = verifySignature(order.getId(), request);
+        appleAcmeOrderValidator.ensureCertificateRequestSigned(order, signatureValid);
         // Hash its key as the attested key was hashed, over the DER SubjectPublicKeyInfo.
         String keySha256 = hashPublicKey(order.getId(), request);
         // The key must be the one the attestation proved.
@@ -167,40 +172,37 @@ public class AppleAcmeCertificateHelper {
         return issued;
     }
 
-    private PKCS10CertificationRequest parseSignedRequest(UUID orderId, String csr) {
-        if (csr == null || csr.isBlank()) {
-            throw refuseUnreadable(orderId, "missing");
-        }
-        PKCS10CertificationRequest request;
-        boolean signatureValid;
+    private PKCS10CertificationRequest parseRequest(UUID orderId, String csr) {
         try {
-            request = new PKCS10CertificationRequest(Base64.getUrlDecoder().decode(csr));
-            ContentVerifierProvider verifier = new JcaContentVerifierProviderBuilder().setProvider(BOUNCY_CASTLE)
-                    .build(request.getSubjectPublicKeyInfo());
-            signatureValid = request.isSignatureValid(verifier);
-        } catch (IllegalArgumentException | IOException | OperatorCreationException | PKCSException exception) {
+            return new PKCS10CertificationRequest(Base64.getUrlDecoder().decode(csr));
+        } catch (IllegalArgumentException | IOException exception) {
             // Only the exception class is logged: the message may quote bytes of the request.
-            throw refuseUnreadable(orderId, exception.getClass().getSimpleName());
-        }
-        if (!signatureValid) {
-            loggingService.info(LOG_PREFIX, LogLayer.HELPER,
-                    AppleAcmeCertificateHelperLogConstant.CSR_SIGNATURE_INVALID, orderId);
+            loggingService.info(LOG_PREFIX, LogLayer.HELPER, AppleAcmeCertificateHelperLogConstant.CSR_UNREADABLE,
+                    orderId, exception.getClass().getSimpleName());
             throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_CSR_REFUSED);
         }
-        return request;
     }
 
-    private BadRequestException refuseUnreadable(UUID orderId, String reason) {
-        loggingService.info(LOG_PREFIX, LogLayer.HELPER, AppleAcmeCertificateHelperLogConstant.CSR_UNREADABLE,
-                orderId, reason);
-        return new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_CSR_REFUSED);
+    private boolean verifySignature(UUID orderId, PKCS10CertificationRequest request) {
+        try {
+            ContentVerifierProvider verifier = new JcaContentVerifierProviderBuilder().setProvider(BOUNCY_CASTLE)
+                    .build(request.getSubjectPublicKeyInfo());
+            return request.isSignatureValid(verifier);
+        } catch (OperatorCreationException | PKCSException exception) {
+            // A key or signature algorithm the provider cannot read makes the request unreadable.
+            loggingService.info(LOG_PREFIX, LogLayer.HELPER, AppleAcmeCertificateHelperLogConstant.CSR_UNREADABLE,
+                    orderId, exception.getClass().getSimpleName());
+            throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_CSR_REFUSED);
+        }
     }
 
     private String hashPublicKey(UUID orderId, PKCS10CertificationRequest request) {
         try {
             return DigestUtils.sha256Hex(request.getSubjectPublicKeyInfo().getEncoded());
         } catch (IOException exception) {
-            throw refuseUnreadable(orderId, exception.getClass().getSimpleName());
+            loggingService.info(LOG_PREFIX, LogLayer.HELPER, AppleAcmeCertificateHelperLogConstant.CSR_UNREADABLE,
+                    orderId, exception.getClass().getSimpleName());
+            throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_CSR_REFUSED);
         }
     }
 

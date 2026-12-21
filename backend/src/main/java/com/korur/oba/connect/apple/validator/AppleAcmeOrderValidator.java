@@ -232,6 +232,48 @@ public class AppleAcmeOrderValidator {
 
     /**
      * Purpose:
+     * Ensures a finalize carries a certificate request at all.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param order the READY order
+     * @param csr   the PKCS#10 request, DER in base64url
+     * @throws BadRequestException API_APPLE_ACME_CSR_REFUSED when it is missing or blank
+     */
+    public void ensureCertificateRequestPresent(AppleAcmeOrder order, String csr) {
+        if (csr != null && !csr.isBlank()) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeOrderValidatorLogConstant.CSR_MISSING,
+                order.getId());
+        throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_CSR_REFUSED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures a certificate request is signed by the key it carries, so the Mac proved it holds that key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param order          the READY order
+     * @param signatureValid whether the request's signature verified with its own key
+     * @throws BadRequestException API_APPLE_ACME_CSR_REFUSED when it did not
+     */
+    public void ensureCertificateRequestSigned(AppleAcmeOrder order, boolean signatureValid) {
+        if (signatureValid) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeOrderValidatorLogConstant.CSR_SIGNATURE_INVALID,
+                order.getId());
+        throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_CSR_REFUSED);
+    }
+
+    /**
+     * Purpose:
      * Ensures a certificate request carries the key the attestation proved to live in the Mac's Secure
      * Enclave, so a certificate can only ever name a hardware-bound key.
      *
