@@ -18,10 +18,13 @@ import com.korur.oba.shrine.organization.constant.OrganizationConstant;
 import com.korur.oba.shrine.organization.enums.OrganizationGuestEmailPolicy;
 
 /**
- * The new e-mail rule of an organization, a full replacement: the stored domains become exactly the listed
- * ones. A domain may be listed once, and a guest policy other than ANY_DOMAIN needs at least one domain; the
- * service refuses both with their own error codes.
+ * The new e-mail rule of an organization: the allowed domains and the guest policy. Validation requires both
+ * fields, at most 20 domains, and each domain in lower case as a DNS name without the "@".
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-21
  * @param allowedDomains the allowed domains in lower case, at most 20; empty allows every domain
  * @param guestPolicy    what a guest's address must meet once domains are listed
  */

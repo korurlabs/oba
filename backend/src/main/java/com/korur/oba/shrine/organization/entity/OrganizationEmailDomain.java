@@ -22,12 +22,16 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * One e-mail domain an organization allows for the people it invites, a row of
  * shrine.organization_email_domains, such as "korur.com". An organization without rows allows every domain.
  *
- * A domain is listed once per organization and stored in lower case, which the table's unique key and check
- * constraint enforce, so an address's domain is compared exactly. Deleting the organization deletes its
- * domains; a single row is deleted outright when an administrator takes the domain off the list.
+ * The table's unique key lists a domain once per organization and its check constraint keeps it in lower case.
+ * The rows are children of the organization: {@link Organization#getEmailDomains()} inserts a domain added to the
+ * list and deletes one taken off it, and deleting the organization row deletes its domains.
  *
  * The id and the created and updated times come from {@link BaseEntity}.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-21
  * @see com.korur.oba.shrine.organization.repository.OrganizationEmailDomainRepository
  */
 @Entity
@@ -41,16 +45,11 @@ public class OrganizationEmailDomain extends BaseEntity {
 
     // -------------Atts-----------//
 
-    /**
-     * Organization that allows the domain, set once on create from the checked path organization and never
-     * from a body.
-     */
+    // Organization that allows the domain; never changes once the row exists.
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
-    /**
-     * The domain in lower case, without the "@"; at most 253 characters, the longest a DNS name can be.
-     */
+    // The domain in lower case, without the "@"; at most 253 characters, the longest a DNS name can be.
     @Column(name = "domain", length = 253, nullable = false)
     private String domain;
 }

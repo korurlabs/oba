@@ -14,9 +14,14 @@ import java.util.List;
 import com.korur.oba.shrine.organization.enums.OrganizationGuestEmailPolicy;
 
 /**
- * The e-mail rule of an organization: the domains its members need and what its guests need. Answered by the
- * read and the update of the rule, so the client always shows what is stored.
+ * The e-mail rule of an organization: the domains its members need and what its guests need, as
+ * {@link com.korur.oba.shrine.organization.mapper.OrganizationMapper#toEmailPolicyResponse} reads it from the
+ * organization.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-21
  * @param allowedDomains the allowed domains in alphabetical order; empty when every domain is allowed
  * @param guestPolicy    what a guest's address must meet once domains are listed
  */
