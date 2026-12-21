@@ -7,6 +7,8 @@ import { AuthError } from "./types";
 let getMeCalls: (string | undefined)[];
 let syncMeCalls: (string | undefined)[];
 let syncAnswer: () => Promise<UserMeResponse>;
+let getMeAnswer: () => Promise<UserMeResponse>;
+let calls: string[];
 
 const actualUsersApi = { ...(await import("../../features/users/api")) };
 
@@ -16,10 +18,12 @@ mock.module("../../features/users/api", () => ({
     ...actualUsersApi.usersApi,
     getMe: async (token?: string): Promise<UserMeResponse> => {
       getMeCalls.push(token);
-      return { success: false, message: "not expected" } as UserMeResponse;
+      calls.push("getMe");
+      return getMeAnswer();
     },
     syncMe: async (token?: string): Promise<UserMeResponse> => {
       syncMeCalls.push(token);
+      calls.push("syncMe");
       return syncAnswer();
     },
   },
@@ -54,7 +58,23 @@ function signIn(): Promise<Record<string, unknown>> {
   });
 }
 
+// POST /users/me answers with the user only: the backend leaves the pending
+// invitations out of the sync response.
 function syncedUser(overrides: Record<string, unknown> = {}): UserMeResponse {
+  return {
+    success: true,
+    message: "ok",
+    data: {
+      email: "new@korur.com",
+      userStatus: "ACTIVE",
+      defaultOrganizationId: "org-1",
+      ...overrides,
+    },
+  } as unknown as UserMeResponse;
+}
+
+// GET /users/me answers with the user and the invitations sent to their address.
+function currentUser(overrides: Record<string, unknown> = {}): UserMeResponse {
   return {
     success: true,
     message: "ok",
@@ -71,27 +91,50 @@ function syncedUser(overrides: Record<string, unknown> = {}): UserMeResponse {
   } as unknown as UserMeResponse;
 }
 
+const refused = {
+  success: false,
+  message: "Network error",
+  error: { code: "FETCH_ERROR", message: "Network error", errorValues: {} },
+} as UserMeResponse;
+
 describe("jwt callback on sign-in", () => {
   beforeEach(() => {
     getMeCalls = [];
     syncMeCalls = [];
+    calls = [];
     syncAnswer = async () => syncedUser();
+    getMeAnswer = async () => currentUser();
   });
 
-  test("syncs an existing user with POST /users/me and never reads with GET", async () => {
+  test("syncs the user with POST /users/me, then reads the session with GET", async () => {
     const token = await signIn();
 
+    expect(calls).toEqual(["syncMe", "getMe"]);
     expect(syncMeCalls).toEqual(["access-1"]);
-    expect(getMeCalls).toEqual([]);
+    expect(getMeCalls).toEqual(["access-1"]);
     expect(token.email).toBe("new@korur.com");
     expect(token.defaultOrganizationId).toBe("org-1");
     expect(token.userStatus).toBe("ACTIVE");
-    expect(token.pendingInvitationIds).toEqual(["inv-1"]);
     expect(token.error).toBeUndefined();
   });
 
+  test("takes the pending invitation ids from GET /users/me after the sync", async () => {
+    getMeAnswer = async () =>
+      currentUser({
+        pendingInvitations: [
+          { id: "inv-to-new-address", status: "PENDING" },
+          { id: "inv-declined", status: "DECLINED" },
+        ],
+      });
+
+    const token = await signIn();
+
+    expect(calls).toEqual(["syncMe", "getMe"]);
+    expect(token.pendingInvitationIds).toEqual(["inv-to-new-address"]);
+  });
+
   test("routes a user still to onboard to onboarding", async () => {
-    syncAnswer = async () => syncedUser({ userStatus: "PENDING_ONBOARDING" });
+    getMeAnswer = async () => currentUser({ userStatus: "PENDING_ONBOARDING" });
 
     const token = await signIn();
 
@@ -99,18 +142,34 @@ describe("jwt callback on sign-in", () => {
   });
 
   test("marks the session as failed and keeps the sign-in e-mail when the sync is refused", async () => {
-    syncAnswer = async () =>
-      ({
-        success: false,
-        message: "Network error",
-        error: { code: "FETCH_ERROR", message: "Network error", errorValues: {} },
-      }) as UserMeResponse;
+    syncAnswer = async () => refused;
+
+    const token = await signIn();
+
+    expect(getMeCalls).toEqual([]);
+    expect(token.error).toBe(AuthError.UNEXPECTED_ERROR);
+    expect(token.email).toBe("old@sensey.io");
+    expect(token.accessToken).toBe("access-1");
+  });
+
+  test("marks the session as failed when the read after the sync is refused", async () => {
+    getMeAnswer = async () => refused;
+
+    const token = await signIn();
+
+    expect(calls).toEqual(["syncMe", "getMe"]);
+    expect(token.error).toBe(AuthError.UNEXPECTED_ERROR);
+    expect(token.email).toBe("old@sensey.io");
+  });
+
+  test("marks the session as failed when the read after the sync throws", async () => {
+    getMeAnswer = async () => {
+      throw new Error("boom");
+    };
 
     const token = await signIn();
 
     expect(token.error).toBe(AuthError.UNEXPECTED_ERROR);
-    expect(token.email).toBe("old@sensey.io");
-    expect(token.accessToken).toBe("access-1");
   });
 
   test("marks the session as failed when the sync throws", async () => {

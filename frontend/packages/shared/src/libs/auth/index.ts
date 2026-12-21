@@ -265,20 +265,33 @@ const result = NextAuth({
           // POST /users/me on every sign-in, not only for a user Oba has never
           // seen: it creates a new user and also takes over an e-mail address
           // that changed in the identity provider since the last sign-in.
-          // A read-only GET would keep serving the old address.
+          // A read-only GET alone would keep serving the old address.
           const syncResult = await usersApi.syncMe(accountAccessToken);
 
           devLog("[JWT Callback - syncResult]", syncResult);
 
-          if (syncResult.success && syncResult.data) {
-            token.defaultOrganizationId = syncResult.data.defaultOrganizationId ?? null;
-            token.userStatus = syncResult.data.userStatus;
-            token.email = syncResult.data.email || token.email;
+          if (!syncResult.success || !syncResult.data) {
+            token.error = AuthError.UNEXPECTED_ERROR;
+            return token;
+          }
+
+          // The sync answers with the user only. The pending invitations, which
+          // send the user to the invitations page right after sign-in, come
+          // from GET /users/me, read after the sync so that invitations sent to
+          // the address just taken over are found too.
+          const getMeResult = await usersApi.getMe(accountAccessToken);
+
+          devLog("[JWT Callback - getMeResult]", getMeResult);
+
+          if (getMeResult.success && getMeResult.data) {
+            token.defaultOrganizationId = getMeResult.data.defaultOrganizationId ?? null;
+            token.userStatus = getMeResult.data.userStatus;
+            token.email = getMeResult.data.email || token.email;
             token.pendingInvitationIds =
-              syncResult.data.pendingInvitations
+              getMeResult.data.pendingInvitations
                 ?.filter((inv) => inv.status === "PENDING")
                 .map((inv) => inv.id) ?? [];
-            token.error = handleUserStatus(syncResult.data.userStatus);
+            token.error = handleUserStatus(getMeResult.data.userStatus);
           } else {
             token.error = AuthError.UNEXPECTED_ERROR;
           }
