@@ -552,6 +552,23 @@ class ExecutableChangeDetectorUnitTest {
         }
 
         @Test
+        @DisplayName("A SKILL.md nested below a skill's folder that gains allowed-tools is executable, since every check "
+                + "takes any SKILL.md as a skill")
+        void nestedSkillGainsAllowedTools_isExecutable() {
+            // Arrange: a SKILL.md one folder below a skill's own folder gains allowed tools.
+            String nestedSkill = ".agents/skills/kazan/docs/SKILL.md";
+            String before = withFrontmatter("", "Use the board.");
+            String after = withFrontmatter("allowed-tools: Bash\n", "Use the board.");
+
+            // Act: the edit is checked.
+            boolean executable = detector.isExecutableChange(List.of(markdown(nestedSkill, before)),
+                    List.of(markdown(nestedSkill, after)), null, null);
+
+            // Assert: it needs an OWNER, since the tools would run without asking the developer.
+            assertTrue(executable);
+        }
+
+        @Test
         @DisplayName("A skill body edit next to a closed code block followed by an image line is not executable, since "
                 + "a line break ends a fence and the ! then starts the image")
         void skillWithImageAfterClosingFenceEdited_isNotExecutable() {

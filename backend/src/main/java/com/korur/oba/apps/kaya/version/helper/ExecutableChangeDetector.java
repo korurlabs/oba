@@ -19,7 +19,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.dto.internal.FrontmatterInternal;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
@@ -148,7 +147,7 @@ public class ExecutableChangeDetector {
     /** A subagent or SKILL.md link takes its grants from the file it points at, which a review of the link cannot see. */
     private static boolean isGrantLink(String path, RenderedFile oldFile, RenderedFile newFile) {
         boolean grantFile = path.startsWith(ValidationConstant.CLAUDE_AGENTS_PREFIX)
-                || path.equals(RenderConstant.SKILL_FILE) || path.endsWith(ValidationConstant.SKILL_FILE_SUFFIX);
+                || PathRules.isAnySkillFile(path);
         boolean link = (oldFile != null && oldFile.mode() == FileMode.SYMLINK)
                 || (newFile != null && newFile.mode() == FileMode.SYMLINK);
         return grantFile && link;
@@ -196,8 +195,8 @@ public class ExecutableChangeDetector {
      * counts too, so that it is never approved as harmless.
      */
     private static boolean isSkillGrantChange(String path, RenderedFile oldFile, RenderedFile newFile) {
-        // Only a skill's own SKILL.md carries these keys.
-        if (!PathRules.isSkillFile(path)) {
+        // Any SKILL.md may carry these keys, one nested below a skill's folder included.
+        if (!PathRules.isAnySkillFile(path)) {
             return false;
         }
         FrontmatterInternal before = FrontmatterParser.parseRefusingDuplicateKeys(oldFile);
@@ -227,7 +226,7 @@ public class ExecutableChangeDetector {
      */
     private static boolean isSkillCommandChange(String path, RenderedFile oldFile, RenderedFile newFile) {
         // Only a SKILL.md runs commands while it renders.
-        if (!path.equals(RenderConstant.SKILL_FILE) && !path.endsWith(ValidationConstant.SKILL_FILE_SUFFIX)) {
+        if (!PathRules.isAnySkillFile(path)) {
             return false;
         }
         // Either side that holds command text makes the change code.
