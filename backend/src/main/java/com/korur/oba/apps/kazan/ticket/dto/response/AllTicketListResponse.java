@@ -14,6 +14,7 @@ import com.korur.oba.apps.kazan.label.dto.response.LabelResponse;
 import com.korur.oba.apps.kazan.project.dto.response.ProjectListResponse;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
+import com.korur.oba.apps.kazan.ticket.enums.TicketExpirationType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
@@ -123,6 +124,16 @@ public record AllTicketListResponse(
 
         // Drill type of a DRILL ticket, for the drill register's column; null on every other type.
         @Schema(description = "Drill type; null unless the type is DRILL", nullable = true, example = "PROCEDURE_TEST")
-        TicketDrillType drillType
+        TicketDrillType drillType,
+
+        // What expires on an EXPIRATION ticket, for the expirations list; null on every other type.
+        @Schema(description = "Expiration type; null unless the type is EXPIRATION", nullable = true,
+                example = "CERTIFICATE")
+        TicketExpirationType expirationType,
+
+        // When an EXPIRATION ticket's thing expires, the list's default order; null on every other type.
+        @Schema(description = "Expiry moment in UTC; null unless the type is EXPIRATION", nullable = true,
+                example = "2027-03-31T21:59:59Z")
+        Instant expiresAt
 ) {
 }

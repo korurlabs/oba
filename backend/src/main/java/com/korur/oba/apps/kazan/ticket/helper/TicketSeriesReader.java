@@ -18,8 +18,8 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
  * Reads the neighbours of a ticket in a recurring series: the ticket it follows and the ticket that follows it.
  *
  * Bigger picture:
- * A recurring drill opens its next ticket when one is done, and the detail of each ticket links to the one before
- * and the one after. The ticket mapper names those neighbours but may not read the ticket table itself, and the
+ * A recurring drill or a renewing expiration opens its next ticket when one is done, and the detail of each
+ * ticket links to the one before and the one after. The ticket mapper names those neighbours but may not read the ticket table itself, and the
  * ticket query service depends on the mapper, so this small reader of the ticket's own domain does the reads.
  *
  * @docType STANDARD
@@ -72,5 +72,23 @@ public class TicketSeriesReader {
      */
     public Ticket findNextDrillTicket(UUID ticketId) {
         return ticketRepository.findFirstByDrill_PreviousTicketId(ticketId).orElse(null);
+    }
+
+    /**
+     * Purpose:
+     * Finds the expiration ticket opened after this one.
+     *
+     * Bigger picture:
+     * A renewing expiration opens its next ticket when this one is done, so an open or one-off expiration has none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param ticketId the expiration ticket
+     * @return the next expiration ticket, or null when none was opened
+     */
+    public Ticket findNextExpirationTicket(UUID ticketId) {
+        return ticketRepository.findFirstByExpiration_PreviousTicketId(ticketId).orElse(null);
     }
 }

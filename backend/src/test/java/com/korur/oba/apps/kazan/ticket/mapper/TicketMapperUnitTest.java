@@ -88,7 +88,7 @@ import com.korur.oba.shrine.identity.entity.User;
 class TicketMapperUnitTest {
 
     private static final TicketComplianceLinksInternal NO_LINKS = new TicketComplianceLinksInternal(Map.of(),
-            Map.of());
+            Map.of(), Map.of());
 
     @Mock
     private LabelMapper labelMapper;
@@ -294,7 +294,8 @@ class TicketMapperUnitTest {
             ComplianceRequirementControlResponse control = mock(ComplianceRequirementControlResponse.class);
             VulnerabilitySummaryResponse vulnerability = mock(VulnerabilitySummaryResponse.class);
             TicketComplianceLinksInternal links = new TicketComplianceLinksInternal(
-                    Map.of(ticket.getControlId(), control), Map.of(ticket.getVulnerabilityId(), vulnerability));
+                    Map.of(ticket.getControlId(), control), Map.of(ticket.getVulnerabilityId(), vulnerability),
+                    Map.of());
             when(ticketComplianceLinkReader.readLinks(organizationId, readerId, List.of(ticket))).thenReturn(links);
             when(playbookQueryService.getEntitiesByIds(organizationId, List.of(playbookId)))
                     .thenReturn(Map.of(playbookId, playbook));
@@ -537,7 +538,8 @@ class TicketMapperUnitTest {
             ComplianceRequirementControlResponse control = mock(ComplianceRequirementControlResponse.class);
             VulnerabilitySummaryResponse vulnerability = mock(VulnerabilitySummaryResponse.class);
             TicketComplianceLinksInternal links = new TicketComplianceLinksInternal(
-                    Map.of(ticket.getControlId(), control), Map.of(ticket.getVulnerabilityId(), vulnerability));
+                    Map.of(ticket.getControlId(), control), Map.of(ticket.getVulnerabilityId(), vulnerability),
+                    Map.of());
             when(ticketComplianceLinkReader.readLinks(organizationId, readerId, List.of(ticket))).thenReturn(links);
             Parts parts = stubParts(ticket);
 
@@ -595,7 +597,7 @@ class TicketMapperUnitTest {
             parent.getSubTickets().add(subTicket);
             ComplianceRequirementControlResponse control = mock(ComplianceRequirementControlResponse.class);
             TicketComplianceLinksInternal links = new TicketComplianceLinksInternal(
-                    Map.of(subTicket.getControlId(), control), Map.of());
+                    Map.of(subTicket.getControlId(), control), Map.of(), Map.of());
             when(ticketComplianceLinkReader.readLinks(organizationId, readerId, List.of(parent))).thenReturn(links);
 
             // Act

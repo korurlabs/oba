@@ -16,6 +16,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementCon
 import com.korur.oba.apps.kazan.label.dto.response.LabelResponse;
 import com.korur.oba.apps.kazan.project.dto.response.ProjectListResponse;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
+import com.korur.oba.apps.kazan.ticket.enums.TicketExpirationType;
 import com.korur.oba.apps.kazan.vulnerability.dto.response.VulnerabilitySummaryResponse;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -135,6 +136,16 @@ public record TicketListResponse(
         // Parent of a sub-ticket with the placement of its sub-tickets; null for a top-level ticket.
         @Schema(description = "Parent ticket with the status and placement of its sub-tickets; "
                 + "null for a top-level ticket", nullable = true)
-        TicketParentResponse parentTicket
+        TicketParentResponse parentTicket,
+
+        // What expires on an EXPIRATION ticket; null on every other type.
+        @Schema(description = "Expiration type; null unless the type is EXPIRATION", nullable = true,
+                example = "CERTIFICATE")
+        TicketExpirationType expirationType,
+
+        // When an EXPIRATION ticket's thing expires; null on every other type.
+        @Schema(description = "Expiry moment in UTC; null unless the type is EXPIRATION", nullable = true,
+                example = "2027-03-31T21:59:59Z")
+        Instant expiresAt
     ) {
 }

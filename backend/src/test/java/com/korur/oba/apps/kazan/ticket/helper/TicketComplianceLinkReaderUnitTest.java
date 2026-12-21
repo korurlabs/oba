@@ -26,11 +26,15 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.vulnerability.dto.response.VulnerabilitySummaryResponse;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilityStatus;
@@ -72,6 +76,10 @@ class TicketComplianceLinkReaderUnitTest {
     @Mock
     private VulnerabilityQueryService vulnerabilityQueryService;
 
+    // Answers the summaries of the organization's assets.
+    @Mock
+    private ComplianceAssetQueryService assetQueryService;
+
     // Answers the role of the reader in the organization.
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
@@ -81,7 +89,7 @@ class TicketComplianceLinkReaderUnitTest {
 
     @BeforeEach
     void setUp() {
-        reader = new TicketComplianceLinkReader(controlQueryService, vulnerabilityQueryService,
+        reader = new TicketComplianceLinkReader(controlQueryService, vulnerabilityQueryService, assetQueryService,
                 organizationMemberQueryService);
     }
 
@@ -120,6 +128,19 @@ class TicketComplianceLinkReaderUnitTest {
     private static VulnerabilitySummaryResponse aVulnerabilitySummary(UUID vulnerabilityId) {
         return new VulnerabilitySummaryResponse(vulnerabilityId, "KVE-01", "Outdated OpenSSL",
                 VulnerabilitySeverity.HIGH, VulnerabilityStatus.OPEN);
+    }
+
+    private static Ticket aTicketExpiring(UUID assetId) {
+        Ticket ticket = aTicket(null);
+        ticket.setExpiration(TicketExpiration.builder().assetId(assetId).build());
+        return ticket;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Collection<UUID> assetIdsAsked() {
+        ArgumentCaptor<Collection<UUID>> captor = ArgumentCaptor.forClass(Collection.class);
+        verify(assetQueryService, times(1)).getAssetSummariesByIds(eq(organizationId), captor.capture());
+        return captor.getValue();
     }
 
     private static ComplianceRequirementControlResponse aSummary(UUID controlId) {
@@ -234,7 +255,8 @@ class TicketComplianceLinkReaderUnitTest {
             // Assert
             assertThat(links.controls()).isEmpty();
             assertThat(links.vulnerabilities()).isEmpty();
-            verifyNoInteractions(controlQueryService, vulnerabilityQueryService);
+            assertThat(links.assets()).isEmpty();
+            verifyNoInteractions(controlQueryService, vulnerabilityQueryService, assetQueryService);
         }
 
         @Test
@@ -304,6 +326,30 @@ class TicketComplianceLinkReaderUnitTest {
             // Assert: the ID was asked for, and the answer holds no summary for it.
             assertThat(vulnerabilityIdsAsked()).containsExactly(goneVulnerability);
             assertThat(links.vulnerabilities()).doesNotContainKey(goneVulnerability);
+        }
+    
+
+        @Test
+        @DisplayName("The assets expiration tickets and their sub-tickets name are read in one call, each ID once")
+        void ticketsExpiringAssets_readsOnceWithEveryNamedAsset() {
+            // Arrange: a root expiration ticket and its sub-ticket name one asset, a ticket without expiration none.
+            UUID sharedAsset = UUID.randomUUID();
+            Ticket root = aTicketExpiring(sharedAsset);
+            root.getSubTickets().add(aTicketExpiring(sharedAsset));
+            root.getSubTickets().add(aTicketExpiring(null));
+            root.getSubTickets().add(aTicket(null));
+            givenReaderHasRole(OrganizationMemberRole.MEMBER);
+            ComplianceAssetSummaryResponse summary = new ComplianceAssetSummaryResponse(sharedAsset, "KAST-03",
+                    "Wildcard certificate", ComplianceAssetLevel.HIGH);
+            when(assetQueryService.getAssetSummariesByIds(eq(organizationId), any()))
+                    .thenReturn(Map.of(sharedAsset, summary));
+
+            // Act
+            TicketComplianceLinksInternal links = reader.readLinks(organizationId, readerId, List.of(root));
+
+            // Assert: one call asked for the asset once, and the answer carries what came back.
+            assertThat(assetIdsAsked()).containsExactly(sharedAsset);
+            assertThat(links.assets()).containsEntry(sharedAsset, summary);
         }
     }
 }
