@@ -42,6 +42,7 @@ import com.korur.oba.apps.kazan.project.entity.Project;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.systemactor.entity.SystemActor;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
@@ -170,6 +171,10 @@ public class Ticket extends SoftDeleteBaseEntity {
     // Null on every type but DRILL; set exactly when the type is DRILL.
     @Embedded
     private TicketDrill drill;
+
+    // Null on every type but EXPIRATION; set exactly when the type is EXPIRATION.
+    @Embedded
+    private TicketExpiration expiration;
 
     // -------------Relations-----------//
 

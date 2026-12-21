@@ -211,8 +211,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_CHAT_CHANNEL_NOT_TEXT("KAZ_VAL_113", "This is available only in a text channel.", ExceptionCategory.VAL),
     // Only a voice channel has a room to talk in, so joining any other channel is refused.
     VAL_CHAT_CHANNEL_NOT_VOICE("KAZ_VAL_114", "This is available only in a voice channel.", ExceptionCategory.VAL),
-    // A drill carries its drill details and an incident its response, so neither turns into another type and no other ticket becomes one.
-    VAL_TICKET_KIND_FIXED("KAZ_VAL_115", "A Drill or Incident ticket keeps its type, and no other ticket becomes one. Create a new drill or incident instead.", ExceptionCategory.VAL),
+    // A drill carries its drill details, an incident its response and an expiration its reminders, so none turns into another type and no other ticket becomes one.
+    VAL_TICKET_KIND_FIXED("KAZ_VAL_115", "A Drill, Incident or Expiration ticket keeps its type, and no other ticket becomes one. Create a new ticket of that type instead.", ExceptionCategory.VAL),
+    // An expiration ticket is worked and reminded by its expiry, so it cannot exist without its expiration type, expiry date and first reminder.
+    VAL_TICKET_EXPIRATION_REQUIRED("KAZ_VAL_116", "An Expiration ticket needs its expiration details: type, expiry date and first reminder.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

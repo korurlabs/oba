@@ -1,0 +1,55 @@
+package com.korur.oba.apps.kazan.ticket.constant;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.List;
+
+// 4. Internal
+
+/**
+ * Constants for EXPIRATION tickets: the limits of their reminder and renewal fields and the fixed reminder steps
+ * before an expiry. The limits equal the checks on the tickets table.
+ *
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class TicketExpirationConstant {
+
+    private TicketExpirationConstant() {
+        // Private constructor to prevent instantiation
+    }
+
+    // ── Limits ──────────────────────────────────────────────────────────────
+
+    /**
+     * Fewest days before the expiry that the first reminder goes out.
+     */
+    public static final int FIRST_REMINDER_DAYS_MIN = 1;
+
+    /**
+     * Most days before the expiry that the first reminder goes out, so a yearly renewal can be prepared a full
+     * year ahead.
+     */
+    public static final int FIRST_REMINDER_DAYS_MAX = 365;
+
+    /**
+     * Fewest months from one expiry to the next after a renewal.
+     */
+    public static final int RENEWAL_MONTHS_MIN = 1;
+
+    /**
+     * Most months from one expiry to the next after a renewal, so a ten-year certificate or contract fits.
+     */
+    public static final int RENEWAL_MONTHS_MAX = 120;
+
+    // ── Reminder steps ──────────────────────────────────────────────────────
+
+    /**
+     * Days before the expiry at which a reminder goes out after the ticket's own first reminder: a month, a week,
+     * the day before and the expiry day itself. Only the steps closer to the expiry than the first reminder
+     * apply, so a ticket whose first reminder is 20 days ahead skips the 30-day step.
+     */
+    public static final List<Integer> REMINDER_STEP_DAYS = List.of(0, 1, 7, 30);
+}

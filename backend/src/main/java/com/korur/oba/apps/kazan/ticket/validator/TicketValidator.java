@@ -223,33 +223,61 @@ public class TicketValidator {
 
     /**
      * Purpose:
-     * Refuses an update that turns a DRILL or INCIDENT ticket into another type, or another ticket into one. An
-     * update without a type, with the stored type, or between two other types passes.
+     * Refuses an update that turns a DRILL, INCIDENT or EXPIRATION ticket into another type, or another ticket into
+     * one. An update without a type, with the stored type, or between two other types passes.
      *
      * Bigger picture:
-     * A drill carries its drill details and an incident its response (playbook, P1 to P3 priority, alerts), and
-     * both have their own create form. A type change would silently drop that data or open a drill or incident
-     * that never had it, so a ticket of the wrong kind is replaced by a new drill or incident instead. The
-     * deprecated TASK alias is neither kind, so it passes like FEATURE.
+     * A drill carries its drill details, an incident its response (playbook, P1 to P3 priority, alerts) and an
+     * expiration the expiry its reminders run from, and each has its own create form. A type change would silently
+     * drop that data, open such a ticket without it, or start or stop reminders, so a ticket of the wrong kind is
+     * replaced by a new ticket of the right type instead. The deprecated TASK alias is none of these kinds, so it
+     * passes like FEATURE.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-21
      * @param storedType    the ticket's type before the update
      * @param requestedType the type the update sends, or null for none
      * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_TICKET_KIND_FIXED} if the type changes
-     *         into or out of DRILL or INCIDENT
+     *         into or out of DRILL, INCIDENT or EXPIRATION
      */
     public void ensureTicketKindUnchanged(TicketType storedType, TicketType requestedType) {
-        // A type that stays, or a change between two types that are neither a drill nor an incident, lets the
-        // update go ahead.
+        // A type that stays, or a change between two types that are neither a drill, an incident nor an
+        // expiration, lets the update go ahead.
         if (!isKindChange(storedType, requestedType)) {
             return;
         }
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_KIND_FIXED,
                 storedType, requestedType);
         throw new ValidationException(ExceptionDomainKazanError.VAL_TICKET_KIND_FIXED);
+    }
+
+    /**
+     * Purpose:
+     * Refuses a create of an EXPIRATION ticket on a write path that carries no expiration details. Every other type
+     * passes.
+     *
+     * Bigger picture:
+     * An expiration ticket is reminded from its expiration type, expiry date and first reminder, and the database
+     * refuses one without them. A create request and an AI suggestion send none of these, so an EXPIRATION ticket
+     * is refused here with a 422 instead of failing at the database with a 500.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param type the type the create sends
+     * @throws ValidationException with {@link ExceptionDomainKazanError#VAL_TICKET_EXPIRATION_REQUIRED} if the type
+     *         is EXPIRATION
+     */
+    public void ensureNoExpirationWithoutDetails(TicketType type) {
+        // Every other type is created without expiration details.
+        if (type != TicketType.EXPIRATION) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_EXPIRATION_REQUIRED);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_TICKET_EXPIRATION_REQUIRED);
     }
 
     /**
@@ -326,14 +354,17 @@ public class TicketValidator {
     }
 
     /**
-     * Whether the update sends a type other than the stored one, and either of the two is DRILL or INCIDENT.
+     * Whether the update sends a type other than the stored one, and either of the two is DRILL, INCIDENT or
+     * EXPIRATION.
      */
     private static boolean isKindChange(TicketType storedType, TicketType requestedType) {
         if (requestedType == null || requestedType == storedType) {
             return false;
         }
-        boolean storedIsFixedKind = storedType == TicketType.DRILL || storedType == TicketType.INCIDENT;
-        boolean requestedIsFixedKind = requestedType == TicketType.DRILL || requestedType == TicketType.INCIDENT;
+        boolean storedIsFixedKind = storedType == TicketType.DRILL || storedType == TicketType.INCIDENT
+                || storedType == TicketType.EXPIRATION;
+        boolean requestedIsFixedKind = requestedType == TicketType.DRILL || requestedType == TicketType.INCIDENT
+                || requestedType == TicketType.EXPIRATION;
         return storedIsFixedKind || requestedIsFixedKind;
     }
 

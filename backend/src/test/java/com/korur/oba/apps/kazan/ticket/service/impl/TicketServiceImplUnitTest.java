@@ -721,6 +721,29 @@ class TicketServiceImplUnitTest {
             assertThat(mapped.getDrill()).isNull();
             assertThat(mapped.getDescription()).isEqualTo("Broken.");
         }
+
+        @Test
+        @DisplayName("An EXPIRATION create, which carries no expiration details, is refused before a key is drawn")
+        void expirationType_throwsBeforeAnythingIsSaved() {
+            // Arrange: an EXPIRATION create, which the validator refuses.
+            TicketCreateRequest request = new TicketCreateRequest(
+                    "Renew certificate", null, TicketType.EXPIRATION, TicketPriority.MEDIUM, TicketStatus.TODO,
+                    null, null, null, null, null,
+                    null, backlogId, null, null, null,
+                    null, null, null,
+                    null, null, null, null);
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_TICKET_EXPIRATION_REQUIRED))
+                    .when(ticketValidator).ensureNoExpirationWithoutDetails(TicketType.EXPIRATION);
+
+            // Act and Assert: the create is refused with its code.
+            assertThatThrownBy(() -> ticketServiceImpl.createTicket(user, organizationId, boardId, request))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_EXPIRATION_REQUIRED.getCode()));
+
+            // Assert: no ticket key is drawn and nothing is saved.
+            verify(boardRepository, never()).incrementAndGetTicketCounter(boardId);
+            verify(ticketRepository, never()).save(any(Ticket.class));
+        }
     }
 
     @Nested

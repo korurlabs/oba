@@ -181,6 +181,8 @@ public class TicketServiceImpl implements TicketService {
         ticketDrillValidator.ensureRunbookUsable(organizationId, request.drill());
         // A response exercise, or a chaos experiment's response under test, works a live playbook of it.
         ticketDrillValidator.ensurePlaybookUsable(organizationId, request.drill());
+        // The request carries no expiration details, so it cannot create an EXPIRATION ticket.
+        ticketValidator.ensureNoExpirationWithoutDetails(request.type());
         // Only an incident is worked by a playbook named on the ticket, and it must be a live playbook of it.
         ticketLinkValidator.ensureIncidentPlaybookAllowed(request.type(), request.playbookId());
         ticketLinkValidator.ensurePlaybookLinkable(organizationId, request.playbookId());
@@ -779,6 +781,8 @@ public class TicketServiceImpl implements TicketService {
 
         // A suggestion carries no drill details, so it cannot become a DRILL ticket.
         ticketDrillValidator.ensureDrillDetailsMatchType(type, null, null);
+        // Nor does it carry expiration details, so it cannot become an EXPIRATION ticket.
+        ticketValidator.ensureNoExpirationWithoutDetails(type);
 
         Ticket ticket = ticketCreationHelper.saveTodoBacklogTicket(board, backlog, title, description, key, type,
                 priority, created -> created.setCreatedBy(user));

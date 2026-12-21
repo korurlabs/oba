@@ -127,4 +127,9 @@ public final class TicketExceptionLogConstant {
      */
     public static final String TICKET_VERSION_OUTDATED =
             "Ticket {} changed meanwhile: sent version={}, stored version={}";
+
+    /**
+     * Log message for an EXPIRATION ticket sent without its expiration details.
+     */
+    public static final String TICKET_EXPIRATION_REQUIRED = "EXPIRATION ticket without expiration details";
 }
