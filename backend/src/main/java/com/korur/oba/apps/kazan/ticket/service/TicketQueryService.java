@@ -46,6 +46,10 @@ public interface TicketQueryService {
      * of a DRILL ticket, the playbook of an INCIDENT ticket and whether agents ever ran on it. Every read and
      * write of a ticket answers through it, so they all return the same fields.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-21
      * @param ticket   the ticket
      * @param readerId the user the answer is for, which decides whether compliance data is shown
      * @return the ticket's detail

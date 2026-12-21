@@ -413,6 +413,11 @@ public class TicketMapper {
 
     /**
      * The incident details of a ticket; empty details, not attached to the ticket, for one without them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private TicketIncident findIncident(Ticket ticket) {
         if (ticket.getIncident() == null) {
@@ -424,6 +429,11 @@ public class TicketMapper {
     /**
      * The playbook an incident names while it is a live playbook of the organization; null when none is named
      * and for a playbook deleted since.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-08
+     * @updated 2026-12-21
      */
     private Playbook findLivePlaybook(UUID organizationId, UUID playbookId) {
         // A ticket that names no playbook needs no read.
@@ -437,6 +447,11 @@ public class TicketMapper {
 
     /**
      * The key of a playbook; null when there is none or it was deleted.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-21
      */
     private String selectPlaybookKey(Playbook playbook) {
         if (playbook == null) {
@@ -447,6 +462,11 @@ public class TicketMapper {
 
     /**
      * The title of a playbook; null when there is none or it was deleted.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-21
      */
     private String selectPlaybookTitle(Playbook playbook) {
         if (playbook == null) {
@@ -459,6 +479,11 @@ public class TicketMapper {
      * The drill details of a DRILL ticket with its runbook or playbook, its previous and next drill tickets, and
      * the five experiment fields of a chaos experiment; null for any other ticket. A runbook, playbook or ticket
      * that is gone, or one the drill type never names, is null, and so are its key and title.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-21
      */
     private TicketDrillResponse buildDrillResponse(UUID organizationId, Ticket ticket) {
         TicketDrill drill = ticket.getDrill();
