@@ -45,7 +45,7 @@ import com.korur.oba.support.ScratchDatabases;
  * one, its checks refuse a path a browser would turn into another host and an empty subject, and its foreign keys
  * remove or keep rows as the delete rules say. The entity group works on the application database, whose start under
  * ddl-auto=validate already proves the mapping: it saves and reloads a notification, and it compares the enum types
- * with the Java enums there, because a later migration (such as V1_2_251) may add a value the Java enum already has.
+ * with the Java enums there, because a later migration (such as V1_2_258) may add a value the Java enum already has.
  *
  * The schema at 1.2.242 is built once for the class and every migration, constraint and delete rule test migrates
  * its own copy of it (see ScratchDatabases), so the database the application runs on is touched only by the entity
