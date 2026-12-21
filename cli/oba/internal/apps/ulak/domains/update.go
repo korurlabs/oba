@@ -18,8 +18,8 @@ const (
 var updateFields = []apidocs.Field{{Name: keyAllowedDomains}, {Name: keyGuestPolicy}}
 
 // Update lays the given keys over the client's organization's current rule and sends the whole
-// rule, since the API replaces it. An unknown key, or a value of the wrong JSON type, is refused
-// before anything is read or sent. The domains and the guest policy reach the API as given, so the
+// rule, since the API replaces it. An unknown key is refused before the rule is read, and a value
+// of the wrong JSON type before anything is sent. The domains and the guest policy reach the API as given, so the
 // API alone decides whether they are valid and whether the caller's role may change them. The bool
 // reports whether a call was sent: when the merged rule equals the current one, nothing is, and
 // the rule as read is returned.
