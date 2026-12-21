@@ -183,6 +183,8 @@ oba ulak member role ayse@example.com GUEST
 oba ulak member remove ayse@example.com --yes
 oba ulak settings get
 echo '{"VULNERABILITY":"KSE"}' | oba ulak settings update
+oba ulak domains get
+echo '{"allowedDomains":["fepatex.nl","korur.com"],"guestPolicy":"ALLOWED_DOMAINS"}' | oba ulak domains update   # ANY_DOMAIN, ALLOWED_DOMAINS or NO_GUESTS
 ```
 
 `org create` and `org list` work without a current organization; `org update`, `invite`, `member` and `settings` act in the current one (`oba org use`). Every rule on who may do what is the API's, checked against your role in that organization; the CLI only refuses OWNER for an invitation before any call, since an owner is made by promotion only.
