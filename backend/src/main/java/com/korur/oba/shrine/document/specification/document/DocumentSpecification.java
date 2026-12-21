@@ -6,6 +6,8 @@ import org.springframework.data.jpa.domain.Specification;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
+import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
@@ -122,13 +124,61 @@ public final class DocumentSpecification {
         return (root, query, cb) -> cb.isNull(root.get(DocumentConstant.FIELD_FOLDER_ID));
     }
 
+    /**
+     * Purpose:
+     * Matches the title, case ignored. Returns no-op if keyword is null or blank.
+     *
+     * Bigger picture:
+     * The wildcards of LIKE are escaped, so a search for "100%" matches only that text
+     * and a user cannot widen the search by accident.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-22
+     * @updated 2026-12-21
+     * @param keyword the partial title
+     * @return the search filter, or a no-op
+     */
     private static Specification<Document> searchSpecification(String keyword) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (keyword == null || keyword.isBlank()) {
             return noOp();
         }
         // Both sides are lower-cased, so the match ignores case on every database collation.
-        String pattern = "%" + keyword.trim().toLowerCase() + "%";
-        return (root, query, cb) -> cb.like(cb.lower(root.get(DocumentConstant.FIELD_TITLE)), pattern);
+        String escaped = keyword.trim().toLowerCase(Locale.ROOT)
+                .replaceAll(DocumentConstant.LIKE_SPECIAL_CHARACTERS_PATTERN,
+                        DocumentConstant.LIKE_ESCAPED_REPLACEMENT);
+        String pattern = DocumentConstant.LIKE_WILDCARD + escaped + DocumentConstant.LIKE_WILDCARD;
+        return (root, query, cb) -> cb.like(cb.lower(root.get(DocumentConstant.FIELD_TITLE)), pattern,
+                DocumentConstant.LIKE_ESCAPE);
+    }
+
+    private static Specification<Document> idSpecification(Collection<UUID> documentIds) {
+        // No ids means no document, never every document, and keeps an empty IN out of the SQL.
+        if (documentIds == null || documentIds.isEmpty()) {
+            return (root, query, cb) -> cb.disjunction();
+        }
+        return (root, query, cb) -> root.get(DocumentConstant.FIELD_ID).in(documentIds);
+    }
+
+    /**
+     * Purpose:
+     * Matches the documents of the organization with one of the given ids.
+     *
+     * Bigger picture:
+     * An id of another organization's document never matches, so a lookup by id cannot
+     * read across tenants. An empty collection matches no document.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization of the request
+     * @param documentIds    the ids to look up
+     * @return the organization filter and the id filter, joined with and
+     */
+    public static Specification<Document> hasIdIn(UUID organizationId, Collection<UUID> documentIds) {
+        return belongsToOrganization(organizationId).and(idSpecification(documentIds));
     }
 
     /**

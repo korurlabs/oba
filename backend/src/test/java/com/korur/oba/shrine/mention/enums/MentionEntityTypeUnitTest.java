@@ -56,16 +56,17 @@ class MentionEntityTypeUnitTest {
          * @updated 2026-12-20
          */
         @Test
-        @DisplayName("A user, a ticket, a compliance policy and a relation are the kinds of entity that can take part in a mention")
-        void allTypes_areUserTicketCompliancePolicyThenRelation() {
-            // Arrange: the expected list holds the user type, the ticket type, the compliance policy type, then the relation type.
+        @DisplayName("A user, a ticket, a compliance policy, a relation and a document are the kinds of entity that can take part in a mention")
+        void allTypes_areUserTicketCompliancePolicyRelationThenDocument() {
+            // Arrange: the expected list holds the user type, the ticket type, the compliance policy type, the relation type, then the document type.
             MentionEntityType[] expectedTypes = new MentionEntityType[] {MentionEntityType.USER,
-                    MentionEntityType.TICKET, MentionEntityType.COMPLIANCE_POLICY, MentionEntityType.RELATION};
+                    MentionEntityType.TICKET, MentionEntityType.COMPLIANCE_POLICY, MentionEntityType.RELATION,
+                    MentionEntityType.DOCUMENT};
 
             // Act: the mentionable types are listed in declaration order.
             MentionEntityType[] mentionableTypes = MentionEntityType.values();
 
-            // Assert: the list is exactly these four types, in this order.
+            // Assert: the list is exactly these five types, in this order.
             assertArrayEquals(expectedTypes, mentionableTypes);
         }
     }
@@ -146,6 +147,19 @@ class MentionEntityTypeUnitTest {
             // Assert: the app is Otak.
             assertEquals(Optional.of(App.OTAK), relationApp);
         }
+
+        @Test
+        @DisplayName("A document belongs to Otak, so a document mention needs Otak access")
+        void document_belongsToOtak() {
+            // Arrange: the entity type is a document.
+            MentionEntityType documentType = MentionEntityType.DOCUMENT;
+
+            // Act: the app of the document type is looked up.
+            Optional<App> documentApp = documentType.findApp();
+
+            // Assert: the app is Otak.
+            assertEquals(Optional.of(App.OTAK), documentApp);
+        }
     }
 
     /**
@@ -222,6 +236,19 @@ class MentionEntityTypeUnitTest {
             boolean tokenTarget = relationType.isTokenTarget();
 
             // Assert: a typed token can point at a relation.
+            assertTrue(tokenTarget);
+        }
+
+        @Test
+        @DisplayName("A document is mentioned through a typed token")
+        void document_isATokenTarget() {
+            // Arrange: the entity type is a document.
+            MentionEntityType documentType = MentionEntityType.DOCUMENT;
+
+            // Act: the type is asked whether a typed token can point at it.
+            boolean tokenTarget = documentType.isTokenTarget();
+
+            // Assert: a typed token can point at a document.
             assertTrue(tokenTarget);
         }
     }
