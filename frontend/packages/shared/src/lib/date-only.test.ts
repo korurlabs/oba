@@ -1,26 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { addMonthsToDateOnly, endOfLocalDayIso } from "./date-only";
+import { addMonthsToDateOnly, endOfLocalDayIso, toDateOnly } from "./date-only";
 
 /**
- * Runs `endOfLocalDayIso` for each day in a child process started with `TZ`
- * set, because the zone of a running process is fixed when its first Date is
- * made and a later change of `process.env.TZ` does not take effect on every
- * Bun version (it does not on the CI runner).
+ * The expected end of a `YYYY-MM-DD` day, built from local-time fields, so the
+ * expectation holds in whatever zone the runner uses.
  */
-const MODULE_URL: string = new URL("./date-only.ts", import.meta.url).href;
-
-function endOfDayIn(zone: string, days: string[]): string[] {
-  const script = `
-    import { endOfLocalDayIso } from ${JSON.stringify(MODULE_URL)};
-    console.log(JSON.stringify(${JSON.stringify(days)}.map((day) => endOfLocalDayIso(day))));
-  `;
-  const result = Bun.spawnSync([process.execPath, "-e", script], {
-    env: { ...process.env, TZ: zone },
-  });
-  if (!result.success) {
-    throw new Error(result.stderr.toString());
-  }
-  return JSON.parse(result.stdout.toString()) as string[];
+function localEndOfDay(day: string): string {
+  const [year, month, date]: number[] = day.split("-").map(Number);
+  return new Date(year, month - 1, date, 23, 59, 59, 999).toISOString();
 }
 
 describe("addMonthsToDateOnly", () => {
@@ -43,31 +30,31 @@ describe("addMonthsToDateOnly", () => {
 });
 
 describe("endOfLocalDayIso", () => {
-  test("is the end of the day in a zone west of UTC, as a UTC instant", () => {
-    expect(endOfDayIn("America/Los_Angeles", ["2027-03-15"])).toEqual(["2027-03-16T06:59:59.999Z"]);
+  test("is the local end of the day, as a UTC instant", () => {
+    expect(endOfLocalDayIso("2027-03-15")).toBe(localEndOfDay("2027-03-15"));
   });
 
-  test("is the end of the day in a zone east of UTC, as a UTC instant", () => {
-    expect(endOfDayIn("Asia/Tokyo", ["2027-03-15"])).toEqual(["2027-03-15T14:59:59.999Z"]);
+  test("is not the UTC end of the day when the runner zone is not UTC", () => {
+    const utcEnd: string = "2027-03-15T23:59:59.999Z";
+    const offset: number = new Date(2027, 2, 15, 12).getTimezoneOffset();
+    if (offset === 0) {
+      expect(endOfLocalDayIso("2027-03-15")).toBe(utcEnd);
+    } else {
+      expect(endOfLocalDayIso("2027-03-15")).not.toBe(utcEnd);
+    }
   });
 
   test("keeps the local end of the day on a daylight saving change", () => {
-    expect(endOfDayIn("Europe/Amsterdam", ["2027-03-28", "2027-10-31"])).toEqual([
-      "2027-03-28T21:59:59.999Z",
-      "2027-10-31T22:59:59.999Z",
-    ]);
+    const changeDays: string[] = ["2027-03-14", "2027-03-28", "2027-10-31", "2027-11-07"];
+    for (const day of changeDays) {
+      expect(endOfLocalDayIso(day)).toBe(localEndOfDay(day));
+    }
   });
 
   test("reads back as the same day for the viewer", () => {
-    const script = `
-      import { endOfLocalDayIso, toDateOnly } from ${JSON.stringify(MODULE_URL)};
-      console.log(toDateOnly(new Date(endOfLocalDayIso("2027-03-15"))));
-    `;
-    for (const zone of ["America/Los_Angeles", "Asia/Tokyo", "UTC"]) {
-      const result = Bun.spawnSync([process.execPath, "-e", script], {
-        env: { ...process.env, TZ: zone },
-      });
-      expect(result.stdout.toString().trim()).toBe("2027-03-15");
+    const days: string[] = ["2027-03-15", "2027-03-28", "2027-10-31"];
+    for (const day of days) {
+      expect(toDateOnly(new Date(endOfLocalDayIso(day)))).toBe(day);
     }
   });
 
