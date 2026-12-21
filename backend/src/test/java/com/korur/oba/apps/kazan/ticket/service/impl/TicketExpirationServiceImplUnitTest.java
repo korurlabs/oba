@@ -13,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -28,17 +29,24 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.backlog.entity.Backlog;
+import com.korur.oba.apps.kazan.backlog.validator.BacklogValidator;
 import com.korur.oba.apps.kazan.board.entity.Board;
+import com.korur.oba.apps.kazan.board.service.BoardQueryService;
+import com.korur.oba.apps.kazan.board.validator.BoardValidator;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExpirationConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.enums.TicketExpirationType;
+import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketExpirationReminderPlanner;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketExpirationReminderMapper;
 import com.korur.oba.apps.kazan.ticket.properties.KazanWebProperties;
@@ -86,7 +94,19 @@ class TicketExpirationServiceImplUnitTest {
     private OutboxEventService outboxEventService;
 
     @Mock
+    private BoardValidator boardValidator;
+
+    @Mock
+    private BacklogValidator backlogValidator;
+
+    @Mock
+    private BoardQueryService boardQueryService;
+
+    @Mock
     private AppAccessQueryService appAccessQueryService;
+
+    @Mock
+    private TicketCreationHelper ticketCreationHelper;
 
     @Mock
     private LoggingService loggingService;
@@ -98,12 +118,13 @@ class TicketExpirationServiceImplUnitTest {
         service = new TicketExpirationServiceImpl(ticketRepository, ticketExpirationReminderRepository,
                 new TicketExpirationReminderPlanner(),
                 new TicketExpirationReminderMapper(new KazanWebProperties(TicketExpirationConstant.WEB_URL_DEFAULT)),
-                organizationMemberQueryService, userQueryService, outboxEventService, appAccessQueryService,
-                loggingService);
+                organizationMemberQueryService, userQueryService, outboxEventService, boardValidator,
+                backlogValidator, boardQueryService, appAccessQueryService, ticketCreationHelper, loggingService);
     }
 
     private Ticket expirationTicketExpiringIn(Duration remaining) {
-        Board board = Board.builder().name("Board").slug("board").prefix("KZN").organizationId(organizationId).build();
+        Board board = Board.builder().id(UUID.randomUUID()).name("Board").slug("board").prefix("KZN")
+                .organizationId(organizationId).build();
         Ticket ticket = Ticket.builder()
                 .key("KZN-88")
                 .title("Renew the wildcard certificate")
@@ -424,6 +445,159 @@ class TicketExpirationServiceImplUnitTest {
             // Assert
             assertThat(emailsQueued).isZero();
             verifyNoInteractions(ticketExpirationReminderRepository, outboxEventService);
+        }
+    }
+
+    @Nested
+    @DisplayName("findTicketIdsDueForReminder")
+    class FindTicketIdsDueForReminder {
+
+        @Test
+        @DisplayName("The run looks at the tickets the repository finds within their first reminder")
+        void dueTickets_returnsTheRepositoryIds() {
+            // Arrange
+            List<UUID> dueTicketIds = List.of(UUID.randomUUID(), UUID.randomUUID());
+            when(ticketRepository.findIdsDueForExpirationReminder(NOW)).thenReturn(dueTicketIds);
+
+            // Act
+            List<UUID> ticketIds = service.findTicketIdsDueForReminder(NOW);
+
+            // Assert
+            assertThat(ticketIds).isEqualTo(dueTicketIds);
+        }
+    }
+
+    @Nested
+    @DisplayName("completeExpirationTicket")
+    class CompleteExpirationTicket {
+
+        private Ticket finishedYearlyTicket() {
+            Ticket ticket = expirationTicketExpiringIn(Duration.ofDays(10));
+            ticket.setStatus(TicketStatus.DONE);
+            ticket.setDescription("Order the certificate at the registrar.");
+            ticket.setPriority(TicketPriority.HIGH);
+            ticket.getExpiration().setRenewalMonths(12);
+            ticket.getExpiration().setAssetId(UUID.randomUUID());
+            return ticket;
+        }
+
+        private void storeNextTicketWhenAsked(Board board) {
+            when(boardQueryService.lockForUpdate(board.getId())).thenReturn(board);
+            when(backlogValidator.ensureBacklogExistsByBoardId(board.getId())).thenReturn(new Backlog());
+            when(ticketCreationHelper.claimNextTicketKey(board)).thenReturn("KZN-120");
+            when(ticketCreationHelper.saveTodoBacklogTicket(eq(board), any(), anyString(), anyString(),
+                    eq("KZN-120"), eq(TicketType.EXPIRATION), any(), any()))
+                    .thenReturn(Ticket.builder().key("KZN-120").build());
+        }
+
+        @SuppressWarnings("unchecked")
+        private Ticket captureNextTicket() {
+            ArgumentCaptor<Consumer<Ticket>> filler = ArgumentCaptor.forClass(Consumer.class);
+            verify(ticketCreationHelper).saveTodoBacklogTicket(any(), any(), anyString(), anyString(), anyString(),
+                    any(), any(), filler.capture());
+            Ticket next = Ticket.builder().key("KZN-120").build();
+            filler.getValue().accept(next);
+            return next;
+        }
+
+        @Test
+        @DisplayName("A yearly expiry opens the next ticket a year later with the same details, people and asset")
+        void recurringExpiry_opensNextTicketOneIntervalLater() {
+            // Arrange
+            Ticket ticket = finishedYearlyTicket();
+            User assignee = person(UserKind.HUMAN, "assignee@example.com");
+            User reviewer = person(UserKind.HUMAN, "reviewer@example.com");
+            assign(ticket, assignee);
+            addReviewer(ticket, reviewer);
+            when(ticketRepository.findFirstByExpiration_PreviousTicketId(ticketId)).thenReturn(Optional.empty());
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                    List.of(assignee.getId(), reviewer.getId())))
+                    .thenReturn(Set.of(assignee.getId(), reviewer.getId()));
+            storeNextTicketWhenAsked(ticket.getBoard());
+
+            // Act
+            service.completeExpirationTicket(organizationId, ticketId, UUID.randomUUID());
+
+            // Assert: same text and priority, next expiry one year on, same details, people and previous ticket
+            verify(boardValidator).ensureBoardInOrganization(organizationId, ticket.getBoard().getId());
+            verify(ticketCreationHelper).saveTodoBacklogTicket(eq(ticket.getBoard()), any(),
+                    eq("Renew the wildcard certificate"), eq("Order the certificate at the registrar."),
+                    eq("KZN-120"), eq(TicketType.EXPIRATION), eq(TicketPriority.HIGH), any());
+            Ticket next = captureNextTicket();
+            TicketExpiration expiration = next.getExpiration();
+            assertThat(expiration.getExpiresAt()).isEqualTo(Instant.parse("2027-12-30T07:00:00Z"));
+            assertThat(expiration.getType()).isEqualTo(TicketExpirationType.CERTIFICATE);
+            assertThat(expiration.getFirstReminderDays()).isEqualTo(90);
+            assertThat(expiration.getRenewalMonths()).isEqualTo(12);
+            assertThat(expiration.getAssetId()).isEqualTo(ticket.getExpiration().getAssetId());
+            assertThat(expiration.getPreviousTicketId()).isEqualTo(ticketId);
+            assertThat(next.getAssignees()).extracting(TicketAssignee::getUser).containsExactly(assignee);
+            assertThat(next.getReviewers()).extracting(TicketReviewer::getUser).containsExactly(reviewer);
+        }
+
+        @Test
+        @DisplayName("A person who lost Kazan access is left off the next ticket")
+        void personWithoutKazanAccess_isLeftOut() {
+            // Arrange
+            Ticket ticket = finishedYearlyTicket();
+            User staying = person(UserKind.HUMAN, "staying@example.com");
+            User leaving = person(UserKind.HUMAN, "leaving@example.com");
+            assign(ticket, staying);
+            assign(ticket, leaving);
+            when(ticketRepository.findFirstByExpiration_PreviousTicketId(ticketId)).thenReturn(Optional.empty());
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                    List.of(staying.getId(), leaving.getId()))).thenReturn(Set.of(staying.getId()));
+            storeNextTicketWhenAsked(ticket.getBoard());
+
+            // Act
+            service.completeExpirationTicket(organizationId, ticketId, UUID.randomUUID());
+
+            // Assert
+            Ticket next = captureNextTicket();
+            assertThat(next.getAssignees()).extracting(TicketAssignee::getUser).containsExactly(staying);
+        }
+
+        @Test
+        @DisplayName("A one-off expiry opens no next ticket")
+        void oneOffExpiry_opensNothing() {
+            // Arrange
+            Ticket ticket = finishedYearlyTicket();
+            ticket.getExpiration().setRenewalMonths(null);
+
+            // Act
+            service.completeExpirationTicket(organizationId, ticketId, UUID.randomUUID());
+
+            // Assert
+            verifyNoInteractions(ticketCreationHelper, boardValidator);
+        }
+
+        @Test
+        @DisplayName("A ticket of another type opens no next ticket")
+        void otherType_opensNothing() {
+            // Arrange
+            Ticket ticket = finishedYearlyTicket();
+            ticket.setType(TicketType.FEATURE);
+
+            // Act
+            service.completeExpirationTicket(organizationId, ticketId, UUID.randomUUID());
+
+            // Assert
+            verifyNoInteractions(ticketCreationHelper, boardValidator);
+        }
+
+        @Test
+        @DisplayName("A ticket that already has a live next ticket opens no second one")
+        void liveSuccessorExists_opensNothing() {
+            // Arrange
+            finishedYearlyTicket();
+            when(ticketRepository.findFirstByExpiration_PreviousTicketId(ticketId))
+                    .thenReturn(Optional.of(Ticket.builder().key("KZN-99").build()));
+
+            // Act
+            service.completeExpirationTicket(organizationId, ticketId, UUID.randomUUID());
+
+            // Assert
+            verifyNoInteractions(ticketCreationHelper, boardValidator);
         }
     }
 }
