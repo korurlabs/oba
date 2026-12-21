@@ -75,7 +75,7 @@ class UlakMdmControllerUnitTest {
 
         private DeviceCheckInMessage readsAs(DeviceCheckInMessageType messageType) {
             DeviceCheckInMessage message = new DeviceCheckInMessage(messageType, null, null, null, null, null, null,
-                    null, null, null, false, false, null);
+                    null, null, null, false, false, null, null);
             when(appleMdmPlistHelper.readCheckIn(BODY)).thenReturn(message);
             return message;
         }
@@ -101,7 +101,8 @@ class UlakMdmControllerUnitTest {
             // Arrange
             DeviceCheckInMessage message = readsAs(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT);
             byte[] answer = "{}".getBytes(StandardCharsets.UTF_8);
-            when(deviceCheckInService.answerDeclarativeManagement(PRINCIPAL, message)).thenReturn(answer);
+            when(deviceCheckInService.answerDeclarativeManagement(PRINCIPAL, message))
+                    .thenReturn(Optional.of(answer));
 
             // Act
             ResponseEntity<byte[]> response = controller.checkIn(PRINCIPAL, BODY);
@@ -112,6 +113,22 @@ class UlakMdmControllerUnitTest {
             assertEquals(answer, response.getBody());
             verify(deviceCheckInService, never()).authenticate(any(), any());
             verify(deviceCheckInService, never()).checkOut(any(), any());
+        }
+
+        @Test
+        @DisplayName("A DeclarativeManagement with no answer, a status report, is answered 200 with an empty body")
+        void declarativeManagementWithoutAnswer_returnsEmptyOk() {
+            // Arrange
+            DeviceCheckInMessage message = readsAs(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT);
+            when(deviceCheckInService.answerDeclarativeManagement(PRINCIPAL, message)).thenReturn(Optional.empty());
+
+            // Act
+            ResponseEntity<byte[]> response = controller.checkIn(PRINCIPAL, BODY);
+
+            // Assert
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertNull(response.getBody());
+            assertNull(response.getHeaders().getContentType());
         }
 
         @Test

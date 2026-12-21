@@ -69,13 +69,13 @@ public class UlakMdmController {
     @Operation(summary = "Receive Mac check-in",
             description = "Handles Authenticate, TokenUpdate and CheckOut of an enrolled Mac and answers 200 with "
                     + "an empty body; answers DeclarativeManagement for the tokens, declaration-items and "
-                    + "declaration/{class}/{identifier} endpoints with Apple's JSON body. Authorized by the "
-                    + "Mdm-Signature header, a detached CMS signature "
+                    + "declaration/{class}/{identifier} endpoints with Apple's JSON body, and stores a status report "
+                    + "with an empty answer. Authorized by the Mdm-Signature header, a detached CMS signature "
                     + "over the body by the Mac's identity certificate, not a JWT")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Message handled; a JSON body for DeclarativeManagement"),
             @ApiResponse(responseCode = "400", description = "The body is not a readable check-in message Ulak "
-                    + "handles (APL_API_017)"),
+                    + "handles (APL_API_017), or a status report is not JSON (DEV_API_002)"),
             @ApiResponse(responseCode = "401", description = "Missing or wrong signature, an unknown connection, or "
                     + "a message the enrollment's state, identity or push topic does not allow"),
             @ApiResponse(responseCode = "404", description = "A declaration the organization does not have "
@@ -139,7 +139,7 @@ public class UlakMdmController {
     // Hands the message to the transition of its type. Each transition is a transactional method of the
     // service proxy; a dispatching method inside the service would call it on itself, past the proxy, and
     // the message would run without its transaction and device-row lock. So the choice is made here.
-    // Only DeclarativeManagement answers with a body.
+    // Only DeclarativeManagement answers with a body, and not for a status report.
     private Optional<byte[]> applyCheckIn(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
         switch (message.messageType()) {
             // UserAuthenticate is the Authenticate of a user channel, which the first step refuses with 410.
@@ -147,7 +147,7 @@ public class UlakMdmController {
             case TOKEN_UPDATE -> deviceCheckInService.updateToken(principal, message);
             case CHECK_OUT -> deviceCheckInService.checkOut(principal, message);
             case DECLARATIVE_MANAGEMENT -> {
-                return Optional.of(deviceCheckInService.answerDeclarativeManagement(principal, message));
+                return deviceCheckInService.answerDeclarativeManagement(principal, message);
             }
         }
         return Optional.empty();

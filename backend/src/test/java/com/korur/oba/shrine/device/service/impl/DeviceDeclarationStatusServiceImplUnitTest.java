@@ -1,0 +1,240 @@
+package com.korur.oba.shrine.device.service.impl;
+
+// 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.ObjectMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.dojo.exception.internal.business.BadRequestException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.entity.DeviceDeclaration;
+import com.korur.oba.shrine.device.entity.DeviceDeclarationStatus;
+import com.korur.oba.shrine.device.enums.DeviceDeclarationValidity;
+import com.korur.oba.shrine.device.repository.DeviceDeclarationRepository;
+import com.korur.oba.shrine.device.repository.DeviceDeclarationStatusRepository;
+
+/**
+ * Purpose:
+ * Unit tests of storing the declaration statuses a Mac reports: one row per device and declaration, a
+ * reported list replacing the earlier one, and every status of a declaration Ulak never sent left out.
+ *
+ * @docType TEST
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-22
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Storing declaration status reports")
+class DeviceDeclarationStatusServiceImplUnitTest {
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final UUID deviceId = UUID.randomUUID();
+
+    @Mock
+    private DeviceDeclarationRepository deviceDeclarationRepository;
+    @Mock
+    private DeviceDeclarationStatusRepository deviceDeclarationStatusRepository;
+    @Mock
+    private LoggingService loggingService;
+    @Captor
+    private ArgumentCaptor<List<DeviceDeclarationStatus>> savedStatuses;
+
+    private DeviceDeclarationStatusServiceImpl service;
+    private DeviceDeclaration activation;
+    private DeviceDeclaration update;
+
+    @BeforeEach
+    void setUp() {
+        service = new DeviceDeclarationStatusServiceImpl(deviceDeclarationRepository,
+                deviceDeclarationStatusRepository, new ObjectMapper(), loggingService);
+        activation = declaration("com.korur.ulak.activation", "com.apple.activation.simple");
+        update = declaration("com.korur.ulak.update", "com.apple.configuration.softwareupdate.enforcement.specific");
+    }
+
+    private DeviceDeclaration declaration(String identifier, String type) {
+        DeviceDeclaration declaration = DeviceDeclaration.builder()
+                .organizationId(organizationId)
+                .identifier(identifier)
+                .type(type)
+                .payload(Map.of())
+                .serverToken("token-" + identifier)
+                .build();
+        declaration.setId(UUID.randomUUID());
+        return declaration;
+    }
+
+    private void organizationHasDeclarations() {
+        when(deviceDeclarationRepository.findByOrganizationIdOrderByIdentifierAsc(organizationId))
+                .thenReturn(List.of(activation, update));
+    }
+
+    private static String report(String declarations) {
+        return "{\"StatusItems\":{\"management\":{\"declarations\":" + declarations + "}},\"FullReport\":true}";
+    }
+
+    @Nested
+    @DisplayName("saveStatusReport")
+    class SaveStatusReport {
+
+        @Test
+        @DisplayName("Each reported declaration is stored for the device with its token, state and reasons")
+        void reportedDeclarations_areStored() {
+            // Arrange
+            organizationHasDeclarations();
+            String statusReport = report("{\"activations\":[{\"identifier\":\"com.korur.ulak.activation\","
+                    + "\"active\":true,\"valid\":\"valid\",\"server-token\":\"token-a\"}],"
+                    + "\"configurations\":[{\"identifier\":\"com.korur.ulak.update\",\"active\":false,"
+                    + "\"valid\":\"invalid\",\"server-token\":\"token-b\","
+                    + "\"reasons\":[{\"code\":\"Error.ConfigurationCannotBeApplied\"}]}],"
+                    + "\"assets\":[],\"management\":[]}");
+
+            // Act
+            service.saveStatusReport(organizationId, deviceId, statusReport);
+
+            // Assert
+            verify(deviceDeclarationStatusRepository).saveAll(savedStatuses.capture());
+            List<DeviceDeclarationStatus> statuses = savedStatuses.getValue();
+            assertThat(statuses).hasSize(2);
+            DeviceDeclarationStatus activationStatus = statuses.get(0);
+            assertEquals(organizationId, activationStatus.getOrganizationId());
+            assertEquals(deviceId, activationStatus.getDeviceId());
+            assertEquals(activation.getId(), activationStatus.getDeclarationId());
+            assertEquals("token-a", activationStatus.getServerToken());
+            assertEquals(true, activationStatus.isActive());
+            assertEquals(DeviceDeclarationValidity.VALID, activationStatus.getValidity());
+            assertEquals(null, activationStatus.getReasons());
+            assertThat(activationStatus.getReportedAt()).isNotNull();
+            DeviceDeclarationStatus updateStatus = statuses.get(1);
+            assertEquals(update.getId(), updateStatus.getDeclarationId());
+            assertEquals(false, updateStatus.isActive());
+            assertEquals(DeviceDeclarationValidity.INVALID, updateStatus.getValidity());
+            assertEquals(List.of(Map.of("code", "Error.ConfigurationCannotBeApplied")), updateStatus.getReasons());
+        }
+
+        @Test
+        @DisplayName("A reported list replaces the device's earlier statuses, removed before the new ones are stored")
+        void reportedList_replacesEarlierStatuses() {
+            // Arrange
+            organizationHasDeclarations();
+
+            // Act
+            service.saveStatusReport(organizationId, deviceId, report("{\"activations\":[],\"configurations\":[],"
+                    + "\"assets\":[],\"management\":[]}"));
+
+            // Assert
+            InOrder order = inOrder(deviceDeclarationStatusRepository);
+            order.verify(deviceDeclarationStatusRepository).deleteByDeviceIdAndOrganizationId(deviceId,
+                    organizationId);
+            order.verify(deviceDeclarationStatusRepository).saveAll(savedStatuses.capture());
+            assertThat(savedStatuses.getValue()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A report without the declarations item leaves the stored statuses as they are")
+        void reportWithoutDeclarations_changesNothing() {
+            // Arrange
+            organizationHasDeclarations();
+
+            // Act
+            service.saveStatusReport(organizationId, deviceId,
+                    "{\"StatusItems\":{\"device\":{\"operating-system\":{\"version\":\"15.2\"}}}}");
+
+            // Assert
+            verify(deviceDeclarationStatusRepository, never()).deleteByDeviceIdAndOrganizationId(any(), any());
+            verify(deviceDeclarationStatusRepository, never()).saveAll(anyList());
+        }
+
+        @Test
+        @DisplayName("A declaration the organization does not have, or a missing or too long token, is left out")
+        void unsentDeclarations_areLeftOut() {
+            // Arrange
+            organizationHasDeclarations();
+            String statusReport = report("{\"configurations\":["
+                    + "{\"identifier\":\"com.other.declaration\",\"server-token\":\"token-x\"},"
+                    + "{\"identifier\":\"com.korur.ulak.update\"},"
+                    + "{\"identifier\":\"com.korur.ulak.activation\",\"server-token\":\"" + "t".repeat(65) + "\"}]}");
+
+            // Act
+            service.saveStatusReport(organizationId, deviceId, statusReport);
+
+            // Assert
+            verify(deviceDeclarationStatusRepository).saveAll(savedStatuses.capture());
+            assertThat(savedStatuses.getValue()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A declaration listed twice keeps one status, the last one listed")
+        void declarationListedTwice_keepsOneStatus() {
+            // Arrange
+            organizationHasDeclarations();
+            String statusReport = report("{\"activations\":[{\"identifier\":\"com.korur.ulak.update\","
+                    + "\"server-token\":\"token-old\"}],\"configurations\":[{\"identifier\":\"com.korur.ulak.update\","
+                    + "\"server-token\":\"token-new\"}]}");
+
+            // Act
+            service.saveStatusReport(organizationId, deviceId, statusReport);
+
+            // Assert
+            verify(deviceDeclarationStatusRepository).saveAll(savedStatuses.capture());
+            assertThat(savedStatuses.getValue()).hasSize(1);
+            assertEquals("token-new", savedStatuses.getValue().get(0).getServerToken());
+        }
+
+        @Test
+        @DisplayName("A validity Ulak does not know, or none, is stored as UNKNOWN and inactive")
+        void unknownValidity_isStoredAsUnknown() {
+            // Arrange
+            organizationHasDeclarations();
+            String statusReport = report("{\"configurations\":[{\"identifier\":\"com.korur.ulak.update\","
+                    + "\"server-token\":\"token-b\",\"valid\":\"pending\"},"
+                    + "{\"identifier\":\"com.korur.ulak.activation\","
+                    + "\"server-token\":\"token-a\"}]}");
+
+            // Act
+            service.saveStatusReport(organizationId, deviceId, statusReport);
+
+            // Assert
+            verify(deviceDeclarationStatusRepository).saveAll(savedStatuses.capture());
+            assertEquals(DeviceDeclarationValidity.UNKNOWN, savedStatuses.getValue().get(0).getValidity());
+            assertEquals(DeviceDeclarationValidity.UNKNOWN, savedStatuses.getValue().get(1).getValidity());
+            assertEquals(false, savedStatuses.getValue().get(1).isActive());
+        }
+
+        @Test
+        @DisplayName("A report that is not JSON is refused with DEV_API_002 and stores nothing")
+        void unreadableReport_isRefused() {
+            // Act
+            BadRequestException refusal = assertThrows(BadRequestException.class,
+                    () -> service.saveStatusReport(organizationId, deviceId, "{not json"));
+
+            // Assert
+            assertEquals("DEV_API_002", refusal.getErrorCode());
+            verify(deviceDeclarationStatusRepository, never()).deleteByDeviceIdAndOrganizationId(any(), any());
+            verify(deviceDeclarationStatusRepository, never()).saveAll(anyList());
+        }
+    }
+}

@@ -27,4 +27,8 @@ public final class DeviceDeclarationServiceLogConstant {
             "Built the declarative management answer: endpoint={}, declarations={}";
     public static final String DECLARATION_ANSWER_BUILDING = "Building the declaration answer: endpoint={}";
     public static final String DECLARATION_ANSWER_BUILT = "Built the declaration answer: endpoint={}, type={}";
+    public static final String STATUS_REPORT_SAVING = "Saving a declaration status report: deviceId={}";
+    public static final String STATUS_REPORT_SAVED =
+            "Saved a declaration status report: deviceId={}, replaced={}, statuses={}";
+    public static final String STATUS_REPORT_UNREADABLE = "Refused a status report that is not JSON: deviceId={}";
 }

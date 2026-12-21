@@ -22,6 +22,7 @@ public final class DeviceDeclarationConstant {
     // The endpoints of a DeclarativeManagement check-in that Ulak answers.
     public static final String ENDPOINT_TOKENS = "tokens";
     public static final String ENDPOINT_DECLARATION_ITEMS = "declaration-items";
+    public static final String ENDPOINT_STATUS = "status";
     // A declaration is asked for as declaration/{class}/{identifier}, such as declaration/configuration/x.
     public static final String ENDPOINT_DECLARATION_PREFIX = "declaration/";
     public static final String ENDPOINT_SEPARATOR = "/";
@@ -35,6 +36,24 @@ public final class DeviceDeclarationConstant {
     public static final String TYPE_PREFIX_ASSET = "com.apple.asset.";
     public static final String TYPE_PREFIX_CONFIGURATION = "com.apple.configuration.";
     public static final String TYPE_PREFIX_MANAGEMENT = "com.apple.management.";
+
+    // The keys of a status report that lead to the declarations item and its four lists.
+    public static final String STATUS_KEY_STATUS_ITEMS = "StatusItems";
+    public static final String STATUS_KEY_MANAGEMENT = "management";
+    public static final String STATUS_KEY_DECLARATIONS = "declarations";
+    public static final String STATUS_KEY_ACTIVATIONS = "activations";
+    public static final String STATUS_KEY_ASSETS = "assets";
+    public static final String STATUS_KEY_CONFIGURATIONS = "configurations";
+
+    // The keys of one declaration in a status report.
+    public static final String STATUS_KEY_IDENTIFIER = "identifier";
+    public static final String STATUS_KEY_SERVER_TOKEN = "server-token";
+    public static final String STATUS_KEY_ACTIVE = "active";
+    public static final String STATUS_KEY_VALID = "valid";
+    public static final String STATUS_KEY_REASONS = "reasons";
+
+    // The longest server token Ulak hands out, the width of its column.
+    public static final int MAX_SERVER_TOKEN_LENGTH = 64;
 
     // The digest the declarations token is derived with.
     public static final String TOKEN_DIGEST_ALGORITHM = "SHA-256";

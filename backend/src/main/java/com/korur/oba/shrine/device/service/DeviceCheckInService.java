@@ -99,11 +99,13 @@ public interface DeviceCheckInService {
     /**
      * Purpose:
      * Answers a DeclarativeManagement check-in with the JSON body Apple specifies for the tokens,
-     * declaration-items and declaration/{class}/{identifier} endpoints.
+     * declaration-items and declaration/{class}/{identifier} endpoints, and stores the report sent to the
+     * status endpoint, which is answered with an empty body.
      *
      * Bigger picture:
-     * Only a managed Mac is answered, and only with its own organization's declarations, taken from the
-     * verified signer and never from the message. A renewal not promoted yet is promoted first, like on
+     * Only a managed Mac is answered, and only with its own organization's declarations; the organization
+     * and device come from the verified signer and never from the message, so a report is filed under the
+     * Mac that signed it. A renewal not promoted yet is promoted first, like on
      * any other signed message but Authenticate, so the Mac's first sync on its new certificate is answered.
      *
      * @docType STANDARD
@@ -112,7 +114,8 @@ public interface DeviceCheckInService {
      * @updated 2026-12-22
      * @param principal the verified signer
      * @param message   the DeclarativeManagement message, with an endpoint Ulak answers
-     * @return the JSON body of the TokensResponse, DeclarationItemsResponse or declaration
+     * @return the JSON body of the TokensResponse, DeclarationItemsResponse or declaration; empty for a
+     *         status report
      * @throws com.korur.oba.dojo.exception.internal.auth.UnauthorizedException when the device or
      *         enrollment is missing, the enrollment is neither ACTIVE nor a renewal, or the renewed
      *         enrollment does not allow the promotion
@@ -120,8 +123,10 @@ public interface DeviceCheckInService {
      *         user channel
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_005 for a
      *         declaration the organization does not have
+     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException DEV_API_002 for a status
+     *         report that is not JSON
      */
-    byte[] answerDeclarativeManagement(UlakDevicePrincipal principal, DeviceCheckInMessage message);
+    Optional<byte[]> answerDeclarativeManagement(UlakDevicePrincipal principal, DeviceCheckInMessage message);
 
     /**
      * Purpose:
