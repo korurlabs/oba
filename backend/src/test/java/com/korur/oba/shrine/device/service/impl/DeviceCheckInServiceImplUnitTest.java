@@ -750,6 +750,41 @@ class DeviceCheckInServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A lock whose payload decrypts and whose PIN does not is ended and never sent, and the next "
+                + "command is sent")
+        void undecryptableLockPin_endsCommandAndSendsNext() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand lock = command(active, DeviceCommandStatus.QUEUED, null);
+            lock.setRequestType(DeviceCommandRequestType.DEVICE_LOCK);
+            lock.setLockPinEncrypted("encrypted-pin-with-a-lost-key");
+            DeviceCommand next = command(active, DeviceCommandStatus.QUEUED, null);
+            nextCommandsAre(active, lock, next);
+            RuntimeException failure = new RuntimeException("Failed to decrypt data");
+            when(aesEncryptionService.decrypt("encrypted-pin-with-a-lost-key")).thenThrow(failure);
+            when(aesEncryptionService.decrypt("encrypted-command")).thenReturn("<plist>command</plist>");
+            byte[] body = {5, 6};
+            commandBodyIs(next, "<plist>command</plist>", body);
+
+            // Act
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
+
+            // Assert
+            assertEquals(body, delivery.orElseThrow());
+            assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, lock.getStatus());
+            assertNotNull(lock.getCompletedAt());
+            assertNull(lock.getSentAt());
+            assertEquals(DeviceCommandStatus.SENT, next.getStatus());
+            // Only the next command's body is written, so the lock never reached the Mac without its PIN.
+            verify(appleMdmPlistHelper, times(1)).writeCommand(any(DeviceCommandDelivery.class));
+            verify(appleMdmPlistHelper).writeCommand(new DeviceCommandDelivery(next.getCommandUuid(),
+                    next.getRequestType(), "<plist>command</plist>", null));
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNDECRYPTABLE), eq(failure),
+                    eq(lock.getCommandUuid()));
+        }
+
+        @Test
         @DisplayName("A payload that is no Command dictionary ends its command and the next one is sent")
         void unreadablePayload_endsCommandAndSendsNext() {
             // Arrange
