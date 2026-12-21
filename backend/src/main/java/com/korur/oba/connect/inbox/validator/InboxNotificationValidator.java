@@ -112,21 +112,24 @@ public class InboxNotificationValidator {
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
                 InboxNotificationValidatorLogConstant.CHECKING_SUBJECT);
         String subject = command.subject();
-        String refusal = null;
 
-        // A subject without text tells nothing, and one that is too long cannot be stored.
+        // A subject without text tells nothing. Each refusal throws at once, so the length below is
+        // read only from a subject that exists, and its reason never quotes the subject.
         if (subject == null || subject.isBlank()) {
-            refusal = InboxNotificationValidatorLogConstant.MESSAGE_BLANK.formatted(
+            String refusal = InboxNotificationValidatorLogConstant.MESSAGE_BLANK.formatted(
                     InboxNotificationValidatorLogConstant.FIELD_SUBJECT);
-        } else if (subject.length() > InboxConstant.SUBJECT_MAX_LENGTH) {
-            refusal = InboxNotificationValidatorLogConstant.MESSAGE_TOO_LONG.formatted(
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    InboxNotificationValidatorLogConstant.NOTIFICATION_REFUSED,
+                    command.organizationId(), command.app(), command.kind(), refusal);
+            throw new IllegalArgumentException(refusal);
+        }
+
+        // A subject that is too long cannot be stored.
+        if (subject.length() > InboxConstant.SUBJECT_MAX_LENGTH) {
+            String refusal = InboxNotificationValidatorLogConstant.MESSAGE_TOO_LONG.formatted(
                     InboxNotificationValidatorLogConstant.FIELD_SUBJECT,
                     subject.length(),
                     InboxConstant.SUBJECT_MAX_LENGTH);
-        }
-
-        // Refuse the notification with the reason found, which never quotes the subject.
-        if (refusal != null) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                     InboxNotificationValidatorLogConstant.NOTIFICATION_REFUSED,
                     command.organizationId(), command.app(), command.kind(), refusal);
@@ -141,24 +144,34 @@ public class InboxNotificationValidator {
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
                 InboxNotificationValidatorLogConstant.CHECKING_PATH);
         String path = command.path();
-        String refusal = null;
 
-        // A path must exist, fit in the inbox and have a form no browser reads as another host.
+        // A path must exist. Each refusal throws at once, so the checks below read only a path that
+        // exists, and its reason never quotes the path.
         if (path == null) {
-            refusal = InboxNotificationValidatorLogConstant.MESSAGE_MISSING.formatted(
+            String refusal = InboxNotificationValidatorLogConstant.MESSAGE_MISSING.formatted(
                     InboxNotificationValidatorLogConstant.FIELD_PATH);
-        } else if (path.length() > InboxConstant.PATH_MAX_LENGTH) {
-            refusal = InboxNotificationValidatorLogConstant.MESSAGE_TOO_LONG.formatted(
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    InboxNotificationValidatorLogConstant.NOTIFICATION_REFUSED,
+                    command.organizationId(), command.app(), command.kind(), refusal);
+            throw new IllegalArgumentException(refusal);
+        }
+
+        // A path that is too long cannot be stored.
+        if (path.length() > InboxConstant.PATH_MAX_LENGTH) {
+            String refusal = InboxNotificationValidatorLogConstant.MESSAGE_TOO_LONG.formatted(
                     InboxNotificationValidatorLogConstant.FIELD_PATH,
                     path.length(),
                     InboxConstant.PATH_MAX_LENGTH);
-        } else if (!path.matches(InboxConstant.PATH_REGEX)) {
-            refusal = InboxNotificationValidatorLogConstant.MESSAGE_PATH_MALFORMED.formatted(
-                    InboxNotificationValidatorLogConstant.FIELD_PATH);
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    InboxNotificationValidatorLogConstant.NOTIFICATION_REFUSED,
+                    command.organizationId(), command.app(), command.kind(), refusal);
+            throw new IllegalArgumentException(refusal);
         }
 
-        // Refuse the notification with the reason found, which never quotes the path.
-        if (refusal != null) {
+        // A path of another form could be read by a browser as another host.
+        if (!path.matches(InboxConstant.PATH_REGEX)) {
+            String refusal = InboxNotificationValidatorLogConstant.MESSAGE_PATH_MALFORMED.formatted(
+                    InboxNotificationValidatorLogConstant.FIELD_PATH);
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                     InboxNotificationValidatorLogConstant.NOTIFICATION_REFUSED,
                     command.organizationId(), command.app(), command.kind(), refusal);
