@@ -48,11 +48,13 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketAssigneeResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketBacklogResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketBoardResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketCreatedByResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketCreatedBySystemActorResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketMilestoneResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketParentResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketReviewerResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketSprintResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
@@ -455,6 +457,181 @@ class TicketMapperUnitTest {
         }
     }
 
+    @Nested
+    @DisplayName("Building the milestone a ticket shows")
+    class ToMilestoneResponse {
+
+        @Test
+        @DisplayName("Every field of a board's milestone is filled")
+        void boardMilestone_fillsEveryField() {
+            // Arrange
+            Milestone milestone = fullTicket().getMilestone();
+
+            // Act
+            TicketMilestoneResponse response = ticketMapper.toMilestoneResponse(milestone);
+
+            // Assert
+            assertMilestone(response, milestone);
+        }
+
+        @Test
+        @DisplayName("A milestone of no board names no board")
+        void milestoneWithoutBoard_hasNoBoardId() {
+            // Arrange
+            Milestone milestone = Milestone.builder().name("Milestone").status(MilestoneStatus.OPEN)
+                    .targetDate(LocalDate.of(2027, 1, 31)).build();
+            milestone.setId(UUID.randomUUID());
+
+            // Act
+            TicketMilestoneResponse response = ticketMapper.toMilestoneResponse(milestone);
+
+            // Assert
+            assertThat(response.id()).isEqualTo(milestone.getId());
+            assertThat(response.name()).isEqualTo("Milestone");
+            assertThat(response.status()).isEqualTo(MilestoneStatus.OPEN);
+            assertThat(response.targetDate()).isEqualTo(LocalDate.of(2027, 1, 31));
+            assertThat(response.boardId()).isNull();
+        }
+
+        @Test
+        @DisplayName("A ticket that counts towards no milestone shows none")
+        void noMilestone_showsNone() {
+            // Act and Assert
+            assertThat(ticketMapper.toMilestoneResponse(null)).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the board a ticket shows")
+    class ToBoardResponse {
+
+        @Test
+        @DisplayName("Every field of the board is filled, and a ticket without a board shows none")
+        void board_fillsEveryField() {
+            // Arrange
+            Board board = board();
+
+            // Act
+            TicketBoardResponse response = ticketMapper.toBoardResponse(board);
+
+            // Assert
+            assertBoard(response, board);
+            assertThat(ticketMapper.toBoardResponse(null)).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the sprint a ticket shows")
+    class ToSprintResponse {
+
+        @Test
+        @DisplayName("Every field of the sprint is filled, and a ticket in the backlog shows none")
+        void sprint_fillsEveryField() {
+            // Arrange
+            Sprint sprint = fullTicket().getSprint();
+
+            // Act
+            TicketSprintResponse response = ticketMapper.toSprintResponse(sprint);
+
+            // Assert
+            assertSprint(response, sprint);
+            assertThat(ticketMapper.toSprintResponse(null)).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the backlog a ticket shows")
+    class ToBacklogResponse {
+
+        @Test
+        @DisplayName("The backlog is named by its id, and a ticket in a sprint shows none")
+        void backlog_isNamedByItsId() {
+            // Arrange
+            Backlog backlog = fullTicket().getBacklog();
+
+            // Act
+            TicketBacklogResponse response = ticketMapper.toBacklogResponse(backlog);
+
+            // Assert
+            assertThat(response.id()).isEqualTo(backlog.getId());
+            assertThat(ticketMapper.toBacklogResponse(null)).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the parent a sub-ticket shows")
+    class ToParentResponse {
+
+        @Test
+        @DisplayName("Every field of the parent is filled, with the status and sprint of each sub-ticket")
+        void parent_fillsEveryFieldWithPlacements() {
+            // Arrange
+            Ticket ticket = fullTicket();
+            Ticket parent = ticket.getParentTicket();
+
+            // Act
+            TicketParentResponse response = ticketMapper.toParentResponse(parent);
+
+            // Assert
+            assertThat(response.id()).isEqualTo(parent.getId());
+            assertThat(response.key()).isEqualTo("B-1");
+            assertThat(response.title()).isEqualTo("Parent");
+            assertThat(response.status()).isEqualTo(TicketStatus.TODO);
+            assertThat(response.type()).isEqualTo(TicketType.FEATURE);
+            assertThat(response.subTickets()).hasSize(1);
+            assertThat(response.subTickets().get(0).id()).isEqualTo(ticket.getId());
+            assertThat(response.subTickets().get(0).status()).isEqualTo(TicketStatus.IN_PROGRESS);
+            assertSprint(response.subTickets().get(0).sprint(), ticket.getSprint());
+            assertThat(ticketMapper.toParentResponse(null)).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the control a ticket implements")
+    class ToLinkedControl {
+
+        @Test
+        @DisplayName("The control comes from the summaries read; no link or a control not read gives null")
+        void control_comesFromTheSummariesRead() {
+            // Arrange
+            UUID controlId = UUID.randomUUID();
+            ComplianceRequirementControlResponse control = mock(ComplianceRequirementControlResponse.class);
+            TicketComplianceLinksInternal links = new TicketComplianceLinksInternal(Map.of(controlId, control),
+                    Map.of());
+
+            // Act
+            ComplianceRequirementControlResponse response = ticketMapper.toLinkedControl(controlId, links);
+
+            // Assert
+            assertThat(response).isSameAs(control);
+            assertThat(ticketMapper.toLinkedControl(null, links)).isNull();
+            assertThat(ticketMapper.toLinkedControl(UUID.randomUUID(), links)).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the vulnerability a ticket fixes")
+    class ToLinkedVulnerability {
+
+        @Test
+        @DisplayName("The vulnerability comes from the summaries read; no link or one not read gives null")
+        void vulnerability_comesFromTheSummariesRead() {
+            // Arrange
+            UUID vulnerabilityId = UUID.randomUUID();
+            VulnerabilitySummaryResponse vulnerability = mock(VulnerabilitySummaryResponse.class);
+            TicketComplianceLinksInternal links = new TicketComplianceLinksInternal(Map.of(),
+                    Map.of(vulnerabilityId, vulnerability));
+
+            // Act
+            VulnerabilitySummaryResponse response = ticketMapper.toLinkedVulnerability(vulnerabilityId, links);
+
+            // Assert
+            assertThat(response).isSameAs(vulnerability);
+            assertThat(ticketMapper.toLinkedVulnerability(null, links)).isNull();
+            assertThat(ticketMapper.toLinkedVulnerability(UUID.randomUUID(), links)).isNull();
+        }
+    }
+
     /**
      * The parts the shared embedded, label and project mappers build, so a test asserts they reach the response.
      * The stubs are lenient because the nested sub-ticket and parent rows ask the same mappers for their own,
@@ -472,9 +649,12 @@ class TicketMapperUnitTest {
         lenient().when(ticketEmbeddedMapper.toCreatedByResponse(ticket.getCreatedBy())).thenReturn(parts.createdBy());
         lenient().when(ticketEmbeddedMapper.toCreatedBySystemActorResponse(ticket.getCreatedBySystemActor()))
                 .thenReturn(parts.createdBySystemActor());
-        lenient().when(ticketEmbeddedMapper.toAssigneeResponse(ticket.getAssignees().get(0))).thenReturn(parts.assignee());
-        lenient().when(ticketEmbeddedMapper.toReviewerResponse(ticket.getReviewers().get(0))).thenReturn(parts.reviewer());
-        lenient().when(labelMapper.ticketLabelToLabelResponse(ticket.getTicketLabels().get(0))).thenReturn(parts.label());
+        lenient().when(ticketEmbeddedMapper.toAssigneeResponses(ticket.getAssignees()))
+                .thenReturn(List.of(parts.assignee()));
+        lenient().when(ticketEmbeddedMapper.toReviewerResponses(ticket.getReviewers()))
+                .thenReturn(List.of(parts.reviewer()));
+        lenient().when(labelMapper.ticketLabelsToLabelResponses(ticket.getTicketLabels()))
+                .thenReturn(List.of(parts.label()));
         lenient().when(projectMapper.toListResponse(ticket.getProject())).thenReturn(parts.project());
         return parts;
     }
