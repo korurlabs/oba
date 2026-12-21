@@ -41,17 +41,12 @@ import com.korur.oba.apps.kazan.board.helper.BoardHelper;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.runbook.entity.Runbook;
-import com.korur.oba.apps.kazan.playbook.entity.Playbook;
-import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
-import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.service.SprintQueryService;
 import com.korur.oba.apps.kazan.ticket.constant.HomeDashboardConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.constant.service.TicketServiceLogConstant;
-import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.projection.LeaderboardTicketProjection;
 import com.korur.oba.apps.kazan.ticket.dto.projection.SprintListRootProjection;
 import com.korur.oba.apps.kazan.ticket.dto.projection.StaleBacklogTicketProjection;
@@ -66,17 +61,14 @@ import com.korur.oba.apps.kazan.ticket.dto.response.HomeStaleBacklogResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeStaleTicketResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
-import com.korur.oba.apps.kazan.ticket.dto.response.TicketDrillResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
-import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.enums.HomeLeaderboardPeriod;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
-import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketMapper;
 import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
@@ -89,7 +81,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
-import com.korur.oba.shrine.agent.service.AgentTicketRunReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
@@ -126,9 +117,6 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     private final TicketAssigneeRepository ticketAssigneeRepository;
     private final TicketValidator ticketValidator;
     private final TicketMapper ticketMapper;
-    private final RunbookQueryService runbookQueryService;
-    // Names the playbook an incident or a drill is worked by.
-    private final PlaybookQueryService playbookQueryService;
     private final BoardHelper boardHelper;
     private final BoardAccessService boardAccessService;
     private final BoardMemberQueryService boardMemberQueryService;
@@ -138,10 +126,6 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     private final Clock clock;
     private final BusinessCalendar businessCalendar;
     private final SortResolver sortResolver;
-    // Reads the control and vulnerability summaries a ticket response shows, once per answer.
-    private final TicketComplianceLinkReader ticketComplianceLinkReader;
-    // Asks Kaya whether agents ever ran on a ticket, so the detail links to the ticket's runs there.
-    private final AgentTicketRunReader agentTicketRunReader;
 
     @Override
     public TicketDetailResponse getTicket(User user, UUID organizationId, UUID boardId, UUID ticketId) {
@@ -149,94 +133,20 @@ public class TicketQueryServiceImpl implements TicketQueryService {
 
         // Validate ticket exists and map to detail response.
         Ticket ticket = ticketValidator.ensureTicketExists(boardId, ticketId);
-        // Read the controls and vulnerabilities of the ticket and its sub-tickets, as far as the user may see them.
-        TicketComplianceLinksInternal complianceLinks = ticketComplianceLinkReader.readLinks(organizationId,
-                user.getId(), List.of(ticket));
-        return toDetailResponse(ticket, complianceLinks);
+        return toDetailResponse(ticket, user.getId());
     }
 
     @Override
-    public TicketDetailResponse toDetailResponse(Ticket ticket, TicketComplianceLinksInternal complianceLinks) {
+    public TicketDetailResponse toDetailResponse(Ticket ticket, UUID readerId) {
         // Record which ticket's detail is built.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_DETAIL_BUILDING,
                 ticket.getId());
-        // A DRILL ticket names its runbook and its previous and next drill tickets; any other ticket has none.
-        TicketDrillResponse drill = buildDrillResponse(ticket);
-        // An INCIDENT ticket names the playbook it is worked by, while that playbook is live.
-        Playbook incidentPlaybook = findLiveIncidentPlaybook(ticket);
-        // A ticket on which agents ran links to its runs in Kaya, also after its agents were unassigned.
-        boolean hasAgentRuns = agentTicketRunReader.hasRuns(ticket.getId());
-        TicketDetailResponse detail = ticketMapper.toDetailResponse(ticket, drill, incidentPlaybook, hasAgentRuns,
-                complianceLinks);
+        // Map the ticket with everything its detail names, as far as the reader may see it.
+        TicketDetailResponse detail = ticketMapper.toDetailResponse(ticket, readerId);
         // Record that the detail was built.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_DETAIL_BUILT,
                 ticket.getId());
         return detail;
-    }
-
-    /**
-     * The drill details of a DRILL ticket with the runbook or playbook and the neighbouring tickets named; null for
-     * any other ticket. A finished drill may outlive its runbook, its playbook or its previous ticket, so one that
-     * is gone is named by its id alone and the detail still opens.
-     */
-    private TicketDrillResponse buildDrillResponse(Ticket ticket) {
-        TicketDrill drill = ticket.getDrill();
-        if (drill == null) {
-            return null;
-        }
-        UUID organizationId = ticket.getBoard().getOrganizationId();
-        Runbook runbook = findLiveRunbook(organizationId, drill.getRunbookId());
-        Playbook playbook = findLivePlaybook(organizationId, drill.getPlaybookId());
-        Ticket previousTicket = null;
-        if (drill.getPreviousTicketId() != null) {
-            previousTicket = ticketRepository.findById(drill.getPreviousTicketId()).orElse(null);
-        }
-        Ticket nextTicket = ticketRepository.findFirstByDrill_PreviousTicketId(ticket.getId()).orElse(null);
-        return ticketMapper.toDrillResponse(drill, runbook, playbook, previousTicket, nextTicket);
-    }
-
-    /**
-     * The playbook an incident ticket is worked by while it is live; null when the ticket holds no incident
-     * details, names no playbook, or names one deleted since.
-     */
-    private Playbook findLiveIncidentPlaybook(Ticket ticket) {
-        // A ticket without incident details, or an incident without a playbook, needs no read.
-        if (ticket.getIncident() == null || ticket.getIncident().getPlaybookId() == null) {
-            return null;
-        }
-        return findLivePlaybook(ticket.getBoard().getOrganizationId(), ticket.getIncident().getPlaybookId());
-    }
-
-    /**
-     * The playbook an incident or a drill names while it is a live playbook of the organization; null when none is
-     * named and for a playbook deleted since.
-     */
-    private Playbook findLivePlaybook(UUID organizationId, UUID playbookId) {
-        // A ticket that names no playbook needs no read.
-        if (playbookId == null) {
-            return null;
-        }
-        Map<UUID, Playbook> livePlaybooks = playbookQueryService.getEntitiesByIds(organizationId,
-                List.of(playbookId));
-        // A deleted playbook is missing from the answer, so the ticket names it by its id alone.
-        return livePlaybooks.get(playbookId);
-    }
-
-    /**
-     * The runbook a procedure test follows while it is a live runbook of the organization; null for a chaos
-     * experiment, which names none, and for a runbook deleted since.
-     */
-    private Runbook findLiveRunbook(UUID organizationId, UUID runbookId) {
-        // A chaos experiment names no runbook, so nothing is read.
-        if (runbookId == null) {
-            return null;
-        }
-        Map<UUID, String> liveRunbooks = runbookQueryService.getKeysByIds(organizationId, List.of(runbookId));
-        // A deleted runbook is named by its id alone.
-        if (!liveRunbooks.containsKey(runbookId)) {
-            return null;
-        }
-        return runbookQueryService.getEntityById(organizationId, runbookId);
     }
 
     @Override

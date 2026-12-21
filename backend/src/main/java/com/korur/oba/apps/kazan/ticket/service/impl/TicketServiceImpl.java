@@ -47,7 +47,6 @@ import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.constant.service.TicketServiceLogConstant;
 import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
-import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketBulkMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
@@ -74,7 +73,6 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketStageMapper;
-import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
@@ -143,8 +141,6 @@ public class TicketServiceImpl implements TicketService {
     private final MilestoneValidator milestoneValidator;
     // Checks that the control a ticket links to is a control of its organization.
     private final TicketLinkValidator ticketLinkValidator;
-    // Reads the control and vulnerability summaries a ticket response shows, once per answer.
-    private final TicketComplianceLinkReader ticketComplianceLinkReader;
 
     private final TicketMapper ticketMapper;
     private final TicketQueryService ticketQueryService;
@@ -341,7 +337,7 @@ public class TicketServiceImpl implements TicketService {
             publishIncidentOpened(ticket, organizationId, user.getId());
         }
 
-        return buildDetailResponse(organizationId, user, ticket);
+        return ticketQueryService.toDetailResponse(ticket, user.getId());
     }
 
     @Override
@@ -481,7 +477,7 @@ public class TicketServiceImpl implements TicketService {
             publishIncidentOpened(ticket, organizationId, user.getId());
         }
 
-        return buildDetailResponse(organizationId, user, ticket);
+        return ticketQueryService.toDetailResponse(ticket, user.getId());
     }
 
     @Override
@@ -525,7 +521,7 @@ public class TicketServiceImpl implements TicketService {
                 ticket.getPriority());
         publishIncidentOpenedWhenReopened(ticket, organizationId, user, wasUrgentOpenIncident, isUrgentOpenIncident);
 
-        return buildDetailResponse(organizationId, user, ticket);
+        return ticketQueryService.toDetailResponse(ticket, user.getId());
     }
 
     @Override
@@ -738,7 +734,7 @@ public class TicketServiceImpl implements TicketService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_MOVED, ticketId, ticket.getId());
 
-        return buildDetailResponse(organizationId, user, ticket);
+        return ticketQueryService.toDetailResponse(ticket, user.getId());
     }
 
     @Override
@@ -764,7 +760,7 @@ public class TicketServiceImpl implements TicketService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_UPDATED, ticket.getId());
 
-        return buildDetailResponse(organizationId, user, ticket);
+        return ticketQueryService.toDetailResponse(ticket, user.getId());
     }
 
     @Override
@@ -794,7 +790,7 @@ public class TicketServiceImpl implements TicketService {
             publishIncidentOpened(ticket, board.getOrganizationId(), user.getId());
         }
 
-        return buildDetailResponse(board.getOrganizationId(), user, ticket);
+        return ticketQueryService.toDetailResponse(ticket, user.getId());
     }
 
     @Override
@@ -1462,18 +1458,6 @@ public class TicketServiceImpl implements TicketService {
         // passes.
         ticketLinkValidator.ensureVulnerabilityLinkable(organizationId, vulnerabilityId);
         ticket.setVulnerabilityId(vulnerabilityId);
-    }
-
-    /**
-     * Maps a ticket to its detail response, with the control summaries of the ticket and
-     * its sub-tickets read in one call for the user the answer is for. The drill details of a DRILL ticket
-     * come from the query service, which every read and write of a ticket answers through.
-     */
-    private TicketDetailResponse buildDetailResponse(UUID organizationId, User user, Ticket ticket) {
-        // Read the controls and vulnerabilities of the ticket and its sub-tickets, as far as the user may see them.
-        TicketComplianceLinksInternal complianceLinks = ticketComplianceLinkReader.readLinks(organizationId,
-                user.getId(), List.of(ticket));
-        return ticketQueryService.toDetailResponse(ticket, complianceLinks);
     }
 
     /**

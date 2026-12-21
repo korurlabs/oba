@@ -83,7 +83,6 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
-import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
@@ -203,9 +202,6 @@ class TicketServiceImplUnitTest {
 
     @Mock
     private TicketLinkValidator ticketLinkValidator;
-
-    @Mock
-    private TicketComplianceLinkReader ticketComplianceLinkReader;
 
     @Mock
     private BlobUrlRewriter blobUrlRewriter;

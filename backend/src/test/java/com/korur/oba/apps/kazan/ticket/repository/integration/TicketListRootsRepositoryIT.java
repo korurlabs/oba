@@ -55,7 +55,6 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
-import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
 import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
@@ -697,7 +696,6 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
                     mock(LabelValidator.class),
                     mock(MilestoneValidator.class),
                     mock(TicketLinkValidator.class),
-                    mock(TicketComplianceLinkReader.class),
                     mock(TicketMapper.class),
                     ticketQueryService,
                     mock(TicketDrillValidator.class),

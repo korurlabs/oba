@@ -1,13 +1,10 @@
 package com.korur.oba.apps.kazan.ticket.mapper;
 
 // 1. Framework-level
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
 // 2. Third-party
-import org.mapstruct.Context;
-import org.mapstruct.Mapper;
-import org.mapstruct.Mapping;
-import org.mapstruct.Named;
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
@@ -25,8 +22,10 @@ import com.korur.oba.apps.kazan.label.dto.response.LabelResponse;
 import com.korur.oba.apps.kazan.label.mapper.LabelMapper;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
 import com.korur.oba.apps.kazan.playbook.entity.Playbook;
-import com.korur.oba.apps.kazan.runbook.entity.Runbook;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.project.mapper.ProjectMapper;
+import com.korur.oba.apps.kazan.runbook.entity.Runbook;
+import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.ticket.dto.internal.TicketComplianceLinksInternal;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
@@ -52,59 +51,50 @@ import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.helper.TicketComplianceLinkReader;
+import com.korur.oba.apps.kazan.ticket.helper.TicketSeriesReader;
 import com.korur.oba.apps.kazan.vulnerability.dto.response.VulnerabilitySummaryResponse;
 import com.korur.oba.connect.azure.service.BlobUrlRewriterMapper;
-import com.korur.oba.shrine.identity.mapper.UserMapper;
+import com.korur.oba.shrine.agent.service.AgentTicketRunReader;
 
 /**
  * Purpose:
- * Maps ticket entities to DTOs and applies update requests to entities.
+ * Maps tickets to their detail and list responses and requests to tickets, field by field.
  *
  * Bigger picture:
- * Uses {@link LabelMapper} for label collection mapping, {@link TicketEmbeddedMapper} for
- * nested user relation mappings (assignees, reviewers, comments, createdBy,
- * createdBySystemActor), and {@link BlobUrlRewriterMapper} to rewrite blob URLs
- * embedded inside the rich-text description field on the detail response.
- *
- * The requests, the home summary and the list rows are mapped by hand, field by field, so a full
- * update visibly writes every field it is meant to clear and a list reads its compliance links once.
- * MapStruct still generates the detail, which shares the list rows for its sub-tickets.
+ * A ticket response names things the ticket only refers to by id: the control it implements and the
+ * vulnerability it fixes, the playbook an incident is worked by, the runbook, playbook and neighbouring
+ * tickets of a drill, and whether agents ever ran on it. The mapper reads each of these itself, the
+ * compliance and vulnerability summaries once per answer for the ticket and every sub-ticket it nests, so
+ * a list costs no query per row and a guest sees no compliance data. Assignees, reviewers and the creator
+ * keep their shared embedded mapper, which the chat and daily update responses use as well.
  *
  * @docType STANDARD
  * @author Merthan Tukus
- * @since 2026-11-18
+ * @since 2026-12-21
  * @updated 2026-12-21
  */
-@Mapper(componentModel = "spring", uses = {
-        LabelMapper.class,
-        TicketEmbeddedMapper.class,
-        UserMapper.class,
-        ProjectMapper.class,
-        BlobUrlRewriterMapper.class
-})
-public abstract class TicketMapper {
+@Component
+@RequiredArgsConstructor
+public class TicketMapper {
 
     // An answer that shows no control or vulnerability, such as the backlog detail and the cross-board list.
     private static final TicketComplianceLinksInternal NO_COMPLIANCE_LINKS = new TicketComplianceLinksInternal(
             Map.of(), Map.of());
 
-    // The parts the hand-built responses are made of. MapStruct generates the subclass Spring creates, so they are
-    // injected into fields rather than through a constructor.
-    @Autowired
-    private LabelMapper labelMapper;
-
-    @Autowired
-    private TicketEmbeddedMapper ticketEmbeddedMapper;
-
-    @Autowired
-    private ProjectMapper projectMapper;
-
-    @Autowired
-    private BoardMapper boardMapper;
-
+    private final LabelMapper labelMapper;
+    private final TicketEmbeddedMapper ticketEmbeddedMapper;
+    private final ProjectMapper projectMapper;
+    private final BoardMapper boardMapper;
+    // Rewrites the blob URLs embedded in a rich-text description into signed URLs.
+    private final BlobUrlRewriterMapper blobUrlRewriterMapper;
     // Reads the control and vulnerability summaries a ticket response shows, once per answer.
-    @Autowired
-    private TicketComplianceLinkReader ticketComplianceLinkReader;
+    private final TicketComplianceLinkReader ticketComplianceLinkReader;
+    // Reads the ticket before and after a drill ticket in its series.
+    private final TicketSeriesReader ticketSeriesReader;
+    private final PlaybookQueryService playbookQueryService;
+    private final RunbookQueryService runbookQueryService;
+    // Asks Kaya whether agents ever ran on a ticket, because the runs live there.
+    private final AgentTicketRunReader agentTicketRunReader;
 
     /**
      * Purpose:
@@ -231,6 +221,80 @@ public abstract class TicketMapper {
 
     /**
      * Purpose:
+     * Maps a ticket to its detail response for one reader.
+     *
+     * Bigger picture:
+     * The description is rich-text HTML whose embedded blob URLs are signed before they leave the backend. The
+     * control and the vulnerability of the ticket and of its sub-tickets are read once for the reader; one
+     * deleted since, or one the reader may not see, is null. An INCIDENT ticket names its live playbook and a
+     * DRILL ticket its drill details; a playbook, runbook or neighbouring ticket deleted since is named by its id
+     * alone, so the detail still opens. Whether agents ever ran on the ticket links it to its runs in Kaya, also
+     * after its agents were unassigned.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param ticket   the ticket, read in the reader's organization
+     * @param readerId the user the answer is for, which decides whether compliance data is shown
+     * @return the ticket's detail response
+     */
+    public TicketDetailResponse toDetailResponse(Ticket ticket, UUID readerId) {
+        UUID organizationId = ticket.getBoard().getOrganizationId();
+        // The controls and vulnerabilities of the ticket and its sub-tickets, as far as the reader may see them.
+        TicketComplianceLinksInternal complianceLinks = ticketComplianceLinkReader.readLinks(organizationId,
+                readerId, List.of(ticket));
+        // The incident review of the ticket; empty for a ticket without incident details.
+        TicketIncident incident = findIncident(ticket);
+        // The playbook an INCIDENT ticket is worked by, while that playbook is live.
+        Playbook incidentPlaybook = findLivePlaybook(organizationId, incident.getPlaybookId());
+        // A DRILL ticket names its runbook or playbook and its previous and next drill tickets.
+        TicketDrillResponse drill = buildDrillResponse(organizationId, ticket);
+        // A ticket on which agents ran links to its runs in Kaya.
+        boolean hasAgentRuns = agentTicketRunReader.hasRuns(ticket.getId());
+        return TicketDetailResponse.builder()
+                .id(ticket.getId())
+                .createdAt(ticket.getCreatedAt())
+                .updatedAt(ticket.getUpdatedAt())
+                .title(ticket.getTitle())
+                .description(blobUrlRewriterMapper.rewriteHtmlBlobUrls(ticket.getDescription()))
+                .key(ticket.getKey())
+                .displayOrder(ticket.getDisplayOrder())
+                .type(ticket.getType())
+                .status(ticket.getStatus())
+                .priority(ticket.getPriority())
+                .missionRank(ticket.getMissionRank())
+                .percentage(ticket.getPercentage())
+                .weight(ticket.getWeight())
+                .dueDate(ticket.getDueDate())
+                .rca(incident.getRca())
+                .lessonsLearned(incident.getLessonsLearned())
+                .playbookId(incident.getPlaybookId())
+                .playbookKey(selectPlaybookKey(incidentPlaybook))
+                .playbookTitle(selectPlaybookTitle(incidentPlaybook))
+                .createdBy(ticketEmbeddedMapper.toCreatedByResponse(ticket.getCreatedBy()))
+                .createdBySystemActor(ticketEmbeddedMapper.toCreatedBySystemActorResponse(
+                        ticket.getCreatedBySystemActor()))
+                .assignees(buildAssignees(ticket.getAssignees()))
+                .reviewers(buildReviewers(ticket.getReviewers()))
+                .project(projectMapper.toListResponse(ticket.getProject()))
+                .milestone(buildMilestone(ticket.getMilestone()))
+                .control(findControl(ticket.getControlId(), complianceLinks))
+                .vulnerability(findVulnerability(ticket.getVulnerabilityId(), complianceLinks))
+                .board(buildBoard(ticket.getBoard()))
+                .parentTicketId(findParentTicketId(ticket))
+                .subTickets(buildListRows(ticket.getSubTickets(), complianceLinks))
+                .labels(buildLabels(ticket.getTicketLabels()))
+                .sprint(buildSprint(ticket.getSprint()))
+                .backlog(buildBacklog(ticket.getBacklog()))
+                .drill(drill)
+                .hasAgentRuns(hasAgentRuns)
+                .version(ticket.getVersion())
+                .build();
+    }
+
+    /**
+     * Purpose:
      * Maps the tickets of a board list to their list responses, in list order.
      *
      * Bigger picture:
@@ -333,309 +397,6 @@ public abstract class TicketMapper {
     }
 
     /**
-     * Maps a ticket entity to a detail response DTO.
-     * <p>
-     * Assignees, reviewers, comments, createdBy and createdBySystemActor are
-     * mapped via dedicated mapping methods that resolve the nested entities.
-     * The description field is rich-text HTML that may embed blob URLs;
-     * BlobUrlRewriterMapper rewrites each embedded blob URL into a SAS-signed
-     * URL before the response leaves the backend.
-     * <p>
-     * Sprint and backlog are mapped by name onto TicketSprintResponse and
-     * TicketBacklogResponse, exactly as toAllTicketListResponse does, so the
-     * detail response carries the ticket's placement for sub-tickets too --
-     * those never appear in the cross-board list.
-     * <p>
-     * The drill details of a DRILL ticket come in already built, because they name the runbook and the
-     * neighbouring drill tickets, which the ticket does not hold.
-     * <p>
-     * The control and the vulnerability of the ticket and of its sub-tickets come from the
-     * summaries read once for the answer; one deleted since, or one the reader may not see,
-     * maps to null.
-     * <p>
-     * The playbook an INCIDENT ticket is worked by comes in already read, as the live playbook
-     * of the organization; one deleted since is null and named by its id alone. Its fields
-     * share names with the ticket's, so the ticket's are mapped by name here.
-     *
-     * Whether agents ever ran on the ticket comes in already read from Kaya through
-     * {@link com.korur.oba.shrine.agent.service.AgentTicketRunReader#hasRuns}, because the runs live there.
-     */
-    @Mapping(source = "ticket.id", target = "id")
-    @Mapping(source = "ticket.key", target = "key")
-    @Mapping(source = "ticket.title", target = "title")
-    @Mapping(source = "ticket.createdAt", target = "createdAt")
-    @Mapping(source = "ticket.updatedAt", target = "updatedAt")
-    @Mapping(source = "ticket.type", target = "type")
-    @Mapping(source = "ticket.parentTicket.id", target = "parentTicketId")
-    @Mapping(source = "ticket.ticketLabels", target = "labels")
-    @Mapping(source = "ticket.description", target = "description", qualifiedByName = "rewriteHtmlBlobUrls")
-    @Mapping(source = "ticket.incident.rca", target = "rca")
-    @Mapping(source = "ticket.incident.lessonsLearned", target = "lessonsLearned")
-    @Mapping(source = "ticket.incident.playbookId", target = "playbookId")
-    @Mapping(source = "incidentPlaybook.key", target = "playbookKey")
-    @Mapping(source = "incidentPlaybook.title", target = "playbookTitle")
-    @Mapping(source = "ticket.controlId", target = "control", qualifiedByName = "toLinkedControl")
-    @Mapping(source = "ticket.vulnerabilityId", target = "vulnerability", qualifiedByName = "toLinkedVulnerability")
-    @Mapping(source = "drill", target = "drill")
-    @Mapping(source = "hasAgentRuns", target = "hasAgentRuns")
-    @Mapping(source = "ticket.subTickets", target = "subTickets", qualifiedByName = "toSubTicketRows")
-    @Mapping(source = "ticket.version", target = "version")
-    public abstract TicketDetailResponse toDetailResponse(Ticket ticket, TicketDrillResponse drill,
-                                                          Playbook incidentPlaybook, boolean hasAgentRuns,
-                                                          @Context TicketComplianceLinksInternal complianceLinks);
-
-    /**
-     * Maps the drill details of a DRILL ticket with its runbook or playbook and its previous and next drill
-     * tickets, and the five experiment fields of a chaos experiment. A runbook, playbook or ticket that is gone,
-     * or one the drill type never names, is null, and so are its key and title.
-     */
-    @Mapping(source = "drill.type", target = "type")
-    @Mapping(source = "drill.runbookId", target = "runbookId")
-    @Mapping(source = "runbook.key", target = "runbookKey")
-    @Mapping(source = "runbook.title", target = "runbookTitle")
-    @Mapping(source = "drill.playbookId", target = "playbookId")
-    @Mapping(source = "playbook.key", target = "playbookKey")
-    @Mapping(source = "playbook.title", target = "playbookTitle")
-    @Mapping(source = "drill.intervalMonths", target = "intervalMonths")
-    @Mapping(source = "drill.previousTicketId", target = "previousTicketId")
-    @Mapping(source = "previousTicket.key", target = "previousTicketKey")
-    @Mapping(source = "nextTicket.id", target = "nextTicketId")
-    @Mapping(source = "nextTicket.key", target = "nextTicketKey")
-    @Mapping(source = "drill.hypothesis", target = "hypothesis")
-    @Mapping(source = "drill.scope", target = "scope")
-    @Mapping(source = "drill.allowedFaults", target = "allowedFaults")
-    @Mapping(source = "drill.abortConditions", target = "abortConditions")
-    @Mapping(source = "drill.rollback", target = "rollback")
-    public abstract TicketDrillResponse toDrillResponse(TicketDrill drill, Runbook runbook, Playbook playbook,
-                                                        Ticket previousTicket, Ticket nextTicket);
-
-    /**
-     * Purpose:
-     * Maps the ticket's milestone to its embedded response.
-     *
-     * Bigger picture:
-     * The list rows show it and MapStruct applies it to the milestone property of the generated detail. A ticket
-     * that counts towards no milestone shows none, and a milestone of no board names no board.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-11-18
-     * @updated 2026-12-21
-     * @param milestone the milestone the ticket counts towards, or null
-     * @return the milestone as the ticket shows it, or null
-     */
-    public TicketMilestoneResponse toMilestoneResponse(Milestone milestone) {
-        // A ticket that counts towards no milestone shows none.
-        if (milestone == null) {
-            return null;
-        }
-        UUID boardId = null;
-        // The milestone names its board only when it belongs to one.
-        if (milestone.getBoard() != null) {
-            boardId = milestone.getBoard().getId();
-        }
-        return TicketMilestoneResponse.builder()
-                .id(milestone.getId())
-                .name(milestone.getName())
-                .status(milestone.getStatus())
-                .targetDate(milestone.getTargetDate())
-                .boardId(boardId)
-                .build();
-    }
-
-    /**
-     * Purpose:
-     * Maps the board a ticket is on to the short board a ticket response shows.
-     *
-     * Bigger picture:
-     * The list rows show it so a reader sees which board a ticket belongs to. A ticket read without its board
-     * shows none.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param board the ticket's board, or null
-     * @return the board as the ticket shows it, or null
-     */
-    public TicketBoardResponse toBoardResponse(Board board) {
-        // A ticket read without its board shows none.
-        if (board == null) {
-            return null;
-        }
-        return TicketBoardResponse.builder()
-                .id(board.getId())
-                .name(board.getName())
-                .prefix(board.getPrefix())
-                .slug(board.getSlug())
-                .icon(board.getIcon())
-                .color(board.getColor())
-                .build();
-    }
-
-    /**
-     * Purpose:
-     * Maps the sprint a ticket is planned in to the short sprint a ticket response shows.
-     *
-     * Bigger picture:
-     * The list rows and the placement of a parent's sub-tickets show it. A ticket in the backlog has none.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param sprint the ticket's sprint, or null
-     * @return the sprint as the ticket shows it, or null
-     */
-    public TicketSprintResponse toSprintResponse(Sprint sprint) {
-        // A ticket in the backlog has no sprint.
-        if (sprint == null) {
-            return null;
-        }
-        return TicketSprintResponse.builder()
-                .id(sprint.getId())
-                .name(sprint.getName())
-                .status(sprint.getStatus())
-                .build();
-    }
-
-    /**
-     * Purpose:
-     * Maps the backlog a ticket waits in to the backlog a ticket response shows.
-     *
-     * Bigger picture:
-     * The cross-board list shows it next to the sprint, so a reader sees whether a ticket is planned. A ticket in a
-     * sprint has none.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param backlog the ticket's backlog, or null
-     * @return the backlog as the ticket shows it, or null
-     */
-    public TicketBacklogResponse toBacklogResponse(Backlog backlog) {
-        // A ticket in a sprint has no backlog.
-        if (backlog == null) {
-            return null;
-        }
-        return TicketBacklogResponse.builder()
-                .id(backlog.getId())
-                .build();
-    }
-
-    /**
-     * Purpose:
-     * Maps the parent of a sub-ticket to the parent a list row shows, with the status and sprint of each of its
-     * sub-tickets.
-     *
-     * Bigger picture:
-     * A sub-ticket listed apart from its parent shows how far the parent is. A top-level ticket has no parent.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param parentTicket the ticket's parent, or null
-     * @return the parent as the row shows it, or null
-     */
-    public TicketParentResponse toParentResponse(Ticket parentTicket) {
-        // A top-level ticket has no parent to show.
-        if (parentTicket == null) {
-            return null;
-        }
-        List<TicketSubTicketPlacementResponse> placements = new ArrayList<>();
-        // Each sibling shows its status and sprint, so a reader sees how far the parent is.
-        for (Ticket subTicket : parentTicket.getSubTickets()) {
-            placements.add(TicketSubTicketPlacementResponse.builder()
-                    .id(subTicket.getId())
-                    .status(subTicket.getStatus())
-                    .sprint(toSprintResponse(subTicket.getSprint()))
-                    .build());
-        }
-        return TicketParentResponse.builder()
-                .id(parentTicket.getId())
-                .key(parentTicket.getKey())
-                .title(parentTicket.getTitle())
-                .status(parentTicket.getStatus())
-                .type(parentTicket.getType())
-                .subTickets(placements)
-                .build();
-    }
-
-    /**
-     * Purpose:
-     * Finds the summary of the control a ticket implements among the summaries read for the answer.
-     *
-     * Bigger picture:
-     * The list rows and the generated detail fill their control through it. No link, a control deleted since, or a
-     * reader who may not see compliance data gives null.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-09
-     * @updated 2026-12-21
-     * @param controlId       the control the ticket implements, or null
-     * @param complianceLinks the summaries read for the answer
-     * @return the control summary, or null
-     */
-    @Named("toLinkedControl")
-    public ComplianceRequirementControlResponse toLinkedControl(UUID controlId,
-                                                                @Context TicketComplianceLinksInternal complianceLinks) {
-        // A ticket that implements no control shows no control.
-        if (controlId == null) {
-            return null;
-        }
-        return complianceLinks.controls().get(controlId);
-    }
-
-    /**
-     * Purpose:
-     * Finds the summary of the vulnerability a ticket fixes among the summaries read for the answer.
-     *
-     * Bigger picture:
-     * The list rows and the generated detail fill their vulnerability through it. No link, a vulnerability deleted
-     * since, or a reader who may not see vulnerabilities gives null.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-11
-     * @updated 2026-12-21
-     * @param vulnerabilityId the vulnerability the ticket fixes, or null
-     * @param complianceLinks the summaries read for the answer
-     * @return the vulnerability summary, or null
-     */
-    @Named("toLinkedVulnerability")
-    public VulnerabilitySummaryResponse toLinkedVulnerability(UUID vulnerabilityId,
-                                                              @Context TicketComplianceLinksInternal complianceLinks) {
-        // A ticket that fixes no vulnerability shows no vulnerability.
-        if (vulnerabilityId == null) {
-            return null;
-        }
-        return complianceLinks.vulnerabilities().get(vulnerabilityId);
-    }
-
-    /**
-     * Purpose:
-     * Maps the sub-tickets of a detail to list rows, each with the control and vulnerability found among the
-     * summaries read for the answer.
-     *
-     * Bigger picture:
-     * The generated detail nests its sub-tickets as the same rows the board list shows, so both share one
-     * hand-written row builder.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
-    @Named("toSubTicketRows")
-    protected List<TicketListResponse> toSubTicketRows(List<Ticket> subTickets,
-                                                       @Context TicketComplianceLinksInternal complianceLinks) {
-        return buildListRows(subTickets, complianceLinks);
-    }
-
-    /**
      * The incident details an update writes to; a ticket without them gets new, empty ones.
      *
      * @docType STANDARD
@@ -650,33 +411,113 @@ public abstract class TicketMapper {
         return ticket.getIncident();
     }
 
-    // Every part of a row comes from a mapper method. The sub-tickets are the one exception: they are rows of
-    // this same kind, nested to any depth, so the row builder calls itself for them with the same summaries.
+    /**
+     * The incident details of a ticket; empty details, not attached to the ticket, for one without them.
+     */
+    private TicketIncident findIncident(Ticket ticket) {
+        if (ticket.getIncident() == null) {
+            return TicketIncident.builder().build();
+        }
+        return ticket.getIncident();
+    }
+
+    /**
+     * The playbook an incident names while it is a live playbook of the organization; null when none is named
+     * and for a playbook deleted since.
+     */
+    private Playbook findLivePlaybook(UUID organizationId, UUID playbookId) {
+        // A ticket that names no playbook needs no read.
+        if (playbookId == null) {
+            return null;
+        }
+        Map<UUID, Playbook> livePlaybooks = playbookQueryService.getEntitiesByIds(organizationId,
+                List.of(playbookId));
+        return livePlaybooks.get(playbookId);
+    }
+
+    /**
+     * The key of a playbook; null when there is none or it was deleted.
+     */
+    private String selectPlaybookKey(Playbook playbook) {
+        if (playbook == null) {
+            return null;
+        }
+        return playbook.getKey();
+    }
+
+    /**
+     * The title of a playbook; null when there is none or it was deleted.
+     */
+    private String selectPlaybookTitle(Playbook playbook) {
+        if (playbook == null) {
+            return null;
+        }
+        return playbook.getTitle();
+    }
+
+    /**
+     * The drill details of a DRILL ticket with its runbook or playbook, its previous and next drill tickets, and
+     * the five experiment fields of a chaos experiment; null for any other ticket. A runbook, playbook or ticket
+     * that is gone, or one the drill type never names, is null, and so are its key and title.
+     */
+    private TicketDrillResponse buildDrillResponse(UUID organizationId, Ticket ticket) {
+        TicketDrill drill = ticket.getDrill();
+        if (drill == null) {
+            return null;
+        }
+        TicketDrillResponse.TicketDrillResponseBuilder response = TicketDrillResponse.builder()
+                .type(drill.getType())
+                .runbookId(drill.getRunbookId())
+                .playbookId(drill.getPlaybookId())
+                .intervalMonths(drill.getIntervalMonths())
+                .previousTicketId(drill.getPreviousTicketId())
+                .hypothesis(drill.getHypothesis())
+                .scope(drill.getScope())
+                .allowedFaults(drill.getAllowedFaults())
+                .abortConditions(drill.getAbortConditions())
+                .rollback(drill.getRollback());
+        // A procedure test names the runbook it follows while that runbook is live; a chaos experiment names none.
+        if (drill.getRunbookId() != null) {
+            Runbook runbook = runbookQueryService.getEntitiesByIds(organizationId, List.of(drill.getRunbookId()))
+                    .get(drill.getRunbookId());
+            if (runbook != null) {
+                response.runbookKey(runbook.getKey()).runbookTitle(runbook.getTitle());
+            }
+        }
+        // A response exercise names the playbook it rehearses while that playbook is live.
+        if (drill.getPlaybookId() != null) {
+            Playbook playbook = playbookQueryService.getEntitiesByIds(organizationId, List.of(drill.getPlaybookId()))
+                    .get(drill.getPlaybookId());
+            if (playbook != null) {
+                response.playbookKey(playbook.getKey()).playbookTitle(playbook.getTitle());
+            }
+        }
+        // The ticket this drill follows, while it exists.
+        Ticket previousTicket = ticketSeriesReader.findPreviousTicket(drill.getPreviousTicketId());
+        if (previousTicket != null) {
+            response.previousTicketKey(previousTicket.getKey());
+        }
+        // The drill ticket opened after this one, once it is done.
+        Ticket nextTicket = ticketSeriesReader.findNextDrillTicket(ticket.getId());
+        if (nextTicket != null) {
+            response.nextTicketId(nextTicket.getId()).nextTicketKey(nextTicket.getKey());
+        }
+        return response.build();
+    }
+
+    /**
+     * One list row per ticket, in order, each with the control and vulnerability found among the summaries read
+     * for the answer. A ticket's sub-tickets are rows of the same kind, nested under it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
     private List<TicketListResponse> buildListRows(List<Ticket> tickets,
                                                    TicketComplianceLinksInternal complianceLinks) {
         List<TicketListResponse> rows = new ArrayList<>();
-        // Each ticket becomes one row, with its sub-tickets nested as rows of the same kind.
         for (Ticket ticket : tickets) {
-            UUID parentTicketId = null;
-            // A sub-ticket names its parent; a top-level ticket has none.
-            if (ticket.getParentTicket() != null) {
-                parentTicketId = ticket.getParentTicket().getId();
-            }
-            List<TicketAssigneeResponse> assignees = new ArrayList<>();
-            // The row shows who works on the ticket, in stored order.
-            for (TicketAssignee assignee : ticket.getAssignees()) {
-                assignees.add(ticketEmbeddedMapper.toAssigneeResponse(assignee));
-            }
-            List<TicketReviewerResponse> reviewers = new ArrayList<>();
-            // The row shows who reviews the ticket, in stored order.
-            for (TicketReviewer reviewer : ticket.getReviewers()) {
-                reviewers.add(ticketEmbeddedMapper.toReviewerResponse(reviewer));
-            }
-            List<LabelResponse> labels = new ArrayList<>();
-            // The row shows the labels on the ticket, in stored order.
-            for (TicketLabel ticketLabel : ticket.getTicketLabels()) {
-                labels.add(labelMapper.ticketLabelToLabelResponse(ticketLabel));
-            }
             rows.add(TicketListResponse.builder()
                     .id(ticket.getId())
                     .createdAt(ticket.getCreatedAt())
@@ -693,47 +534,34 @@ public abstract class TicketMapper {
                     .createdBy(ticketEmbeddedMapper.toCreatedByResponse(ticket.getCreatedBy()))
                     .createdBySystemActor(ticketEmbeddedMapper.toCreatedBySystemActorResponse(
                             ticket.getCreatedBySystemActor()))
-                    .assignees(assignees)
-                    .reviewers(reviewers)
+                    .assignees(buildAssignees(ticket.getAssignees()))
+                    .reviewers(buildReviewers(ticket.getReviewers()))
                     .project(projectMapper.toListResponse(ticket.getProject()))
-                    .milestone(toMilestoneResponse(ticket.getMilestone()))
-                    .control(toLinkedControl(ticket.getControlId(), complianceLinks))
-                    .vulnerability(toLinkedVulnerability(ticket.getVulnerabilityId(), complianceLinks))
-                    .board(toBoardResponse(ticket.getBoard()))
-                    .parentTicketId(parentTicketId)
+                    .milestone(buildMilestone(ticket.getMilestone()))
+                    .control(findControl(ticket.getControlId(), complianceLinks))
+                    .vulnerability(findVulnerability(ticket.getVulnerabilityId(), complianceLinks))
+                    .board(buildBoard(ticket.getBoard()))
+                    .parentTicketId(findParentTicketId(ticket))
                     .subTickets(buildListRows(ticket.getSubTickets(), complianceLinks))
-                    .labels(labels)
-                    .sprint(toSprintResponse(ticket.getSprint()))
-                    .parentTicket(toParentResponse(ticket.getParentTicket()))
+                    .labels(buildLabels(ticket.getTicketLabels()))
+                    .sprint(buildSprint(ticket.getSprint()))
+                    .parentTicket(buildParent(ticket.getParentTicket()))
                     .build());
         }
         return rows;
     }
 
+    /**
+     * One cross-board row per ticket, in order, with its sub-tickets as list rows without compliance links.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
     private List<AllTicketListResponse> buildAllTicketRows(List<Ticket> tickets) {
         List<AllTicketListResponse> rows = new ArrayList<>();
-        // Each ticket becomes one cross-board row; its sub-tickets carry no compliance links there.
         for (Ticket ticket : tickets) {
-            UUID parentTicketId = null;
-            // A sub-ticket names its parent; a top-level ticket has none.
-            if (ticket.getParentTicket() != null) {
-                parentTicketId = ticket.getParentTicket().getId();
-            }
-            List<TicketAssigneeResponse> assignees = new ArrayList<>();
-            // The row shows who works on the ticket, in stored order.
-            for (TicketAssignee assignee : ticket.getAssignees()) {
-                assignees.add(ticketEmbeddedMapper.toAssigneeResponse(assignee));
-            }
-            List<TicketReviewerResponse> reviewers = new ArrayList<>();
-            // The row shows who reviews the ticket, in stored order.
-            for (TicketReviewer reviewer : ticket.getReviewers()) {
-                reviewers.add(ticketEmbeddedMapper.toReviewerResponse(reviewer));
-            }
-            List<LabelResponse> labels = new ArrayList<>();
-            // The row shows the labels on the ticket, in stored order.
-            for (TicketLabel ticketLabel : ticket.getTicketLabels()) {
-                labels.add(labelMapper.ticketLabelToLabelResponse(ticketLabel));
-            }
             // The drill register shows the drill type of a DRILL ticket; any other ticket has none.
             TicketDrill drill = ticket.getDrill();
             AllTicketListResponse.AllTicketListResponseBuilder row = AllTicketListResponse.builder()
@@ -752,22 +580,232 @@ public abstract class TicketMapper {
                     .createdBy(ticketEmbeddedMapper.toCreatedByResponse(ticket.getCreatedBy()))
                     .createdBySystemActor(ticketEmbeddedMapper.toCreatedBySystemActorResponse(
                             ticket.getCreatedBySystemActor()))
-                    .assignees(assignees)
-                    .reviewers(reviewers)
+                    .assignees(buildAssignees(ticket.getAssignees()))
+                    .reviewers(buildReviewers(ticket.getReviewers()))
                     .project(projectMapper.toListResponse(ticket.getProject()))
-                    .milestone(toMilestoneResponse(ticket.getMilestone()))
-                    .board(toBoardResponse(ticket.getBoard()))
-                    .parentTicketId(parentTicketId)
-                    .subTickets(toListResponsesWithoutLinks(ticket.getSubTickets()))
-                    .labels(labels)
-                    .sprint(toSprintResponse(ticket.getSprint()))
-                    .backlog(toBacklogResponse(ticket.getBacklog()));
-            // Only a DRILL ticket has a drill type to show.
+                    .milestone(buildMilestone(ticket.getMilestone()))
+                    .board(buildBoard(ticket.getBoard()))
+                    .parentTicketId(findParentTicketId(ticket))
+                    .subTickets(buildListRows(ticket.getSubTickets(), NO_COMPLIANCE_LINKS))
+                    .labels(buildLabels(ticket.getTicketLabels()))
+                    .sprint(buildSprint(ticket.getSprint()))
+                    .backlog(buildBacklog(ticket.getBacklog()));
             if (drill != null) {
                 row.drillType(drill.getType());
             }
             rows.add(row.build());
         }
         return rows;
+    }
+
+    /**
+     * The assignees of a ticket, each a person or an agent, in stored order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    private List<TicketAssigneeResponse> buildAssignees(List<TicketAssignee> assignees) {
+        List<TicketAssigneeResponse> responses = new ArrayList<>();
+        for (TicketAssignee assignee : assignees) {
+            responses.add(ticketEmbeddedMapper.toAssigneeResponse(assignee));
+        }
+        return responses;
+    }
+
+    /**
+     * The reviewers of a ticket, in stored order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    private List<TicketReviewerResponse> buildReviewers(List<TicketReviewer> reviewers) {
+        List<TicketReviewerResponse> responses = new ArrayList<>();
+        for (TicketReviewer reviewer : reviewers) {
+            responses.add(ticketEmbeddedMapper.toReviewerResponse(reviewer));
+        }
+        return responses;
+    }
+
+    /**
+     * The labels of a ticket, in stored order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    private List<LabelResponse> buildLabels(List<TicketLabel> ticketLabels) {
+        List<LabelResponse> responses = new ArrayList<>();
+        for (TicketLabel ticketLabel : ticketLabels) {
+            responses.add(labelMapper.ticketLabelToLabelResponse(ticketLabel));
+        }
+        return responses;
+    }
+
+    /**
+     * The milestone a ticket counts towards; null without one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    private TicketMilestoneResponse buildMilestone(Milestone milestone) {
+        if (milestone == null) {
+            return null;
+        }
+        UUID boardId = null;
+        if (milestone.getBoard() != null) {
+            boardId = milestone.getBoard().getId();
+        }
+        return TicketMilestoneResponse.builder()
+                .id(milestone.getId())
+                .name(milestone.getName())
+                .status(milestone.getStatus())
+                .targetDate(milestone.getTargetDate())
+                .boardId(boardId)
+                .build();
+    }
+
+    /**
+     * The board a ticket belongs to.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    private TicketBoardResponse buildBoard(Board board) {
+        if (board == null) {
+            return null;
+        }
+        return TicketBoardResponse.builder()
+                .id(board.getId())
+                .name(board.getName())
+                .prefix(board.getPrefix())
+                .slug(board.getSlug())
+                .icon(board.getIcon())
+                .color(board.getColor())
+                .build();
+    }
+
+    /**
+     * The sprint a ticket is placed in; null when it is in the backlog.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    private TicketSprintResponse buildSprint(Sprint sprint) {
+        if (sprint == null) {
+            return null;
+        }
+        return TicketSprintResponse.builder()
+                .id(sprint.getId())
+                .name(sprint.getName())
+                .status(sprint.getStatus())
+                .build();
+    }
+
+    /**
+     * The backlog a ticket is placed in; null when it is in a sprint.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    private TicketBacklogResponse buildBacklog(Backlog backlog) {
+        if (backlog == null) {
+            return null;
+        }
+        return TicketBacklogResponse.builder()
+                .id(backlog.getId())
+                .build();
+    }
+
+    /**
+     * The parent of a sub-ticket with the status and placement of each of its direct sub-tickets, wherever they
+     * are placed; null for a top-level ticket.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    private TicketParentResponse buildParent(Ticket parentTicket) {
+        if (parentTicket == null) {
+            return null;
+        }
+        List<TicketSubTicketPlacementResponse> placements = new ArrayList<>();
+        for (Ticket subTicket : parentTicket.getSubTickets()) {
+            placements.add(TicketSubTicketPlacementResponse.builder()
+                    .id(subTicket.getId())
+                    .status(subTicket.getStatus())
+                    .sprint(buildSprint(subTicket.getSprint()))
+                    .build());
+        }
+        return TicketParentResponse.builder()
+                .id(parentTicket.getId())
+                .key(parentTicket.getKey())
+                .title(parentTicket.getTitle())
+                .status(parentTicket.getStatus())
+                .type(parentTicket.getType())
+                .subTickets(placements)
+                .build();
+    }
+
+    /**
+     * The id of a sub-ticket's parent; null for a top-level ticket.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    private UUID findParentTicketId(Ticket ticket) {
+        if (ticket.getParentTicket() == null) {
+            return null;
+        }
+        return ticket.getParentTicket().getId();
+    }
+
+    /**
+     * The summary of the control a ticket implements among the summaries read for the answer. No link, a control
+     * deleted since, or a reader who may not see compliance data gives null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    private ComplianceRequirementControlResponse findControl(UUID controlId,
+                                                             TicketComplianceLinksInternal complianceLinks) {
+        if (controlId == null) {
+            return null;
+        }
+        return complianceLinks.controls().get(controlId);
+    }
+
+    /**
+     * The summary of the vulnerability a ticket fixes among the summaries read for the answer. No link, a
+     * vulnerability deleted since, or a reader who may not see vulnerabilities gives null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    private VulnerabilitySummaryResponse findVulnerability(UUID vulnerabilityId,
+                                                           TicketComplianceLinksInternal complianceLinks) {
+        if (vulnerabilityId == null) {
+            return null;
+        }
+        return complianceLinks.vulnerabilities().get(vulnerabilityId);
     }
 }
