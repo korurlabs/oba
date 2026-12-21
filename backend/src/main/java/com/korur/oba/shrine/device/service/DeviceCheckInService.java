@@ -1,0 +1,94 @@
+package com.korur.oba.shrine.device.service;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+
+// 4. Internal
+import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
+import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
+
+/**
+ * Purpose:
+ * Handles the check-in messages of a managed Mac: Authenticate, TokenUpdate and CheckOut, which move its
+ * enrollment through PENDING, AUTHENTICATED, ACTIVE and INACTIVE.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ * @see com.korur.oba.shrine.device.service.impl.DeviceCheckInServiceImpl
+ */
+public interface DeviceCheckInService {
+
+    /**
+     * Purpose:
+     * Applies an Authenticate: a PENDING enrollment whose attested serial number and UDID the Mac reports
+     * becomes AUTHENTICATED, and the device records what the Mac says about itself.
+     *
+     * Bigger picture:
+     * Each message runs in one transaction that first locks the device row and then re-reads the
+     * signer's enrollment, so no two transitions of one Mac interleave and a message never acts on a
+     * state the signature check saw but that changed since. A message the state machine does not allow
+     * changes nothing. UserAuthenticate is the Authenticate of a user channel and answers 410.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param principal the verified signer: organization, connection, device and enrollment
+     * @param message   the Authenticate or UserAuthenticate message read from the body
+     * @throws com.korur.oba.dojo.exception.internal.auth.UnauthorizedException when the enrollment's
+     *         state, the attested identity or the push topic does not allow the message
+     * @throws com.korur.oba.dojo.exception.internal.business.GoneException DEV_STA_003 for a message of a
+     *         user channel
+     */
+    void authenticate(UlakDevicePrincipal principal, DeviceCheckInMessage message);
+
+    /**
+     * Purpose:
+     * Applies a TokenUpdate: stores the push token, push magic and topic, first promoting the enrollment
+     * to ACTIVE when it is not ACTIVE yet and ending the Mac's older ACTIVE enrollment.
+     *
+     * Bigger picture:
+     * A first enrollment promotes from AUTHENTICATED, a renewal from PENDING. The older enrollment ends
+     * only now, so the old certificate keeps working until the new one is proven in use.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param principal the verified signer
+     * @param message   the TokenUpdate message read from the body
+     * @throws com.korur.oba.dojo.exception.internal.auth.UnauthorizedException when the enrollment's
+     *         state, the renewed enrollment or the push topic does not allow the message
+     * @throws com.korur.oba.dojo.exception.internal.business.GoneException DEV_STA_003 for a TokenUpdate
+     *         of a user channel
+     */
+    void updateToken(UlakDevicePrincipal principal, DeviceCheckInMessage message);
+
+    /**
+     * Purpose:
+     * Applies a CheckOut: ends the Mac's management after it reports that its management profile was
+     * removed.
+     *
+     * Bigger picture:
+     * A renewal not promoted yet is promoted first, so the CheckOut ends the identity the Mac uses. Every
+     * enrollment that never became ACTIVE is voided and the enrollment's open commands are cancelled, so
+     * nothing acts on the Mac afterwards; the device keeps its row and history as UNENROLLED.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param principal the verified signer
+     * @param message   the CheckOut message read from the body
+     * @throws com.korur.oba.dojo.exception.internal.auth.UnauthorizedException when the enrollment's
+     *         state or the renewed enrollment does not allow the message
+     * @throws com.korur.oba.dojo.exception.internal.business.GoneException DEV_STA_003 for a CheckOut of a
+     *         user channel
+     */
+    void checkOut(UlakDevicePrincipal principal, DeviceCheckInMessage message);
+}

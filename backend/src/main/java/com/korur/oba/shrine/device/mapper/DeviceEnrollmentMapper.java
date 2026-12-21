@@ -6,9 +6,12 @@ import org.springframework.stereotype.Component;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 
 // 4. Internal
+import com.korur.oba.shrine.device.constant.DeviceCheckInConstant;
 import com.korur.oba.shrine.device.dto.DeviceSignerEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 
@@ -43,5 +46,30 @@ public class DeviceEnrollmentMapper {
         DeviceEnrollment found = enrollment.get();
         return Optional.of(new DeviceSignerEnrollment(found.getId(), found.getOrganizationId(), found.getDeviceId(),
                 found.getStatus()));
+    }
+
+    /**
+     * Purpose:
+     * Builds the audit values of an enrollment: its device, status and deactivation reason.
+     *
+     * Bigger picture:
+     * The push token, push magic and bootstrap token are secrets of the Mac and are never audited.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param enrollment the enrollment
+     * @return the values, in a stable order
+     */
+    public Map<String, Object> toAuditValues(DeviceEnrollment enrollment) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put(DeviceCheckInConstant.AUDIT_FIELD_DEVICE_ID, enrollment.getDeviceId());
+        values.put(DeviceCheckInConstant.AUDIT_FIELD_STATUS, enrollment.getStatus().name());
+        if (enrollment.getDeactivationReason() != null) {
+            values.put(DeviceCheckInConstant.AUDIT_FIELD_DEACTIVATION_REASON,
+                    enrollment.getDeactivationReason().name());
+        }
+        return values;
     }
 }
