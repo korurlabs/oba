@@ -47,8 +47,10 @@ public class DeviceCertificateExpiryAlertServiceImpl implements DeviceCertificat
         // Record what was asked; the serial goes into the ticket, never into the log.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceCertificateExpiryAlertServiceLogConstant.EXPIRY_REPORTING, ending.getId());
+        // One key per Mac, within the key column, so the reporter keeps one open ticket per Mac.
+        String key = buildIncidentKey(ending.getAttestedSerialNumber());
         // The ticket names the Mac by its serial and says when it drops out and what to do.
-        IncidentReport report = buildIncidentReport(ending);
+        IncidentReport report = buildIncidentReport(ending, key);
         // One open ticket per Mac on the organization's board for Ulak incidents.
         IncidentOutcome outcome = obaIncidentReporter.report(ending.getOrganizationId(),
                 DeviceRenewalConstant.INCIDENT_SYSTEM, report);
@@ -58,9 +60,8 @@ public class DeviceCertificateExpiryAlertServiceImpl implements DeviceCertificat
         return outcome;
     }
 
-    private static IncidentReport buildIncidentReport(DeviceEnrollment ending) {
+    private static IncidentReport buildIncidentReport(DeviceEnrollment ending, String key) {
         String serialNumber = ending.getAttestedSerialNumber();
-        String key = buildIncidentKey(serialNumber);
         String title = DeviceRenewalConstant.TITLE_PREFIX + serialNumber + DeviceRenewalConstant.TITLE_ENDS_ON
                 + LocalDate.ofInstant(ending.getIdentityCertificateNotAfter(), ZoneOffset.UTC);
         String description = DeviceRenewalConstant.DESCRIPTION_INTRO
