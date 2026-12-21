@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,14 +27,15 @@ class OrganizationMapperEmailPolicyUnitTest {
 
     @BeforeEach
     void setUp() {
-        organizationMapper = new OrganizationMapperImpl();
+        organizationMapper = new OrganizationMapper();
     }
 
-    private Organization stubOrganization(OrganizationGuestEmailPolicy policy) {
+    private Organization stubOrganization(OrganizationGuestEmailPolicy policy, List<OrganizationEmailDomain> domains) {
         return Organization.builder()
                 .name("Acme")
                 .status(OrganizationStatus.ACTIVE)
                 .guestEmailPolicy(policy)
+                .emailDomains(new ArrayList<>(domains))
                 .build();
     }
 
@@ -49,14 +51,14 @@ class OrganizationMapperEmailPolicyUnitTest {
     class ToEmailPolicyResponse {
 
         @Test
-        @DisplayName("The response lists the domain names in the order they were read and carries the guest policy")
-        void twoDomains_keepsReadOrderAndGuestPolicy() {
+        @DisplayName("The response lists the organization's domain names alphabetically and carries the guest policy")
+        void domainsOutOfOrder_listsThemAlphabeticallyWithGuestPolicy() {
             // Arrange
-            Organization organization = stubOrganization(OrganizationGuestEmailPolicy.ALLOWED_DOMAINS);
-            List<OrganizationEmailDomain> domains = List.of(stubDomain("fepatex.nl"), stubDomain("korur.com"));
+            Organization organization = stubOrganization(OrganizationGuestEmailPolicy.ALLOWED_DOMAINS,
+                    List.of(stubDomain("korur.com"), stubDomain("fepatex.nl")));
 
             // Act
-            OrganizationEmailPolicyResponse response = organizationMapper.toEmailPolicyResponse(organization, domains);
+            OrganizationEmailPolicyResponse response = organizationMapper.toEmailPolicyResponse(organization);
 
             // Assert
             assertThat(response.allowedDomains()).containsExactly("fepatex.nl", "korur.com");
@@ -67,10 +69,10 @@ class OrganizationMapperEmailPolicyUnitTest {
         @DisplayName("An organization without domains answers an empty list, meaning every domain is allowed")
         void noDomains_returnsEmptyList() {
             // Arrange
-            Organization organization = stubOrganization(OrganizationGuestEmailPolicy.ANY_DOMAIN);
+            Organization organization = stubOrganization(OrganizationGuestEmailPolicy.ANY_DOMAIN, List.of());
 
             // Act
-            OrganizationEmailPolicyResponse response = organizationMapper.toEmailPolicyResponse(organization, List.of());
+            OrganizationEmailPolicyResponse response = organizationMapper.toEmailPolicyResponse(organization);
 
             // Assert
             assertThat(response.allowedDomains()).isEmpty();
@@ -84,7 +86,7 @@ class OrganizationMapperEmailPolicyUnitTest {
             Organization organization = Organization.builder().name("Acme").status(OrganizationStatus.ACTIVE).build();
 
             // Act
-            OrganizationEmailPolicyResponse response = organizationMapper.toEmailPolicyResponse(organization, List.of());
+            OrganizationEmailPolicyResponse response = organizationMapper.toEmailPolicyResponse(organization);
 
             // Assert
             assertThat(response.guestPolicy()).isEqualTo(OrganizationGuestEmailPolicy.ANY_DOMAIN);
@@ -96,10 +98,11 @@ class OrganizationMapperEmailPolicyUnitTest {
     class UpdateEntity {
 
         @Test
-        @DisplayName("The general organization update never changes the guest policy")
-        void generalUpdate_leavesGuestPolicyUntouched() {
+        @DisplayName("The general organization update never changes the guest policy or the allowed domains")
+        void generalUpdate_leavesGuestPolicyAndDomainsUntouched() {
             // Arrange
-            Organization organization = stubOrganization(OrganizationGuestEmailPolicy.NO_GUESTS);
+            Organization organization = stubOrganization(OrganizationGuestEmailPolicy.NO_GUESTS,
+                    List.of(stubDomain("korur.com")));
             OrganizationUpdateRequest request = new OrganizationUpdateRequest("Renamed", null, null, null, null, null);
 
             // Act
@@ -108,6 +111,8 @@ class OrganizationMapperEmailPolicyUnitTest {
             // Assert
             assertThat(organization.getName()).isEqualTo("Renamed");
             assertThat(organization.getGuestEmailPolicy()).isEqualTo(OrganizationGuestEmailPolicy.NO_GUESTS);
+            assertThat(organization.getEmailDomains()).hasSize(1);
+            assertThat(organization.getEmailDomains().get(0).getDomain()).isEqualTo("korur.com");
         }
     }
 }

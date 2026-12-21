@@ -6,6 +6,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
@@ -78,4 +80,16 @@ public class Organization extends SoftDeleteBaseEntity {
     @Builder.Default
     @OneToMany(mappedBy = "organization", cascade = CascadeType.REMOVE)
     private List<OrganizationMember> members = new ArrayList<>();
+
+    // The e-mail domains the organization allows for the people it invites; none allows every domain.
+    // Fetch: LAZY -- the domains are read only for the e-mail rule.
+    // Cascade: ALL + orphanRemoval -- the domains exist only inside the organization, so a domain added to this
+    // list is inserted and one taken off it is deleted.
+    // Join column read-only -- a back reference from the domain to the organization would be forced EAGER,
+    // because the organization is soft-deleted, so each domain keeps its own organization_id column, which it
+    // writes, and this list only reads through it.
+    @Builder.Default
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JoinColumn(name = "organization_id", insertable = false, updatable = false)
+    private List<OrganizationEmailDomain> emailDomains = new ArrayList<>();
 }
