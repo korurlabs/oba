@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @DisplayName("The kinds of entity that can mention or be mentioned")
 class MentionEntityTypeUnitTest {
@@ -56,16 +56,16 @@ class MentionEntityTypeUnitTest {
          * @updated 2026-12-20
          */
         @Test
-        @DisplayName("A user and a compliance policy are the kinds of entity that can take part in a mention")
-        void allTypes_areUserThenCompliancePolicy() {
-            // Arrange: the expected list holds the user type, then the compliance policy type.
+        @DisplayName("A user, a ticket and a compliance policy are the kinds of entity that can take part in a mention")
+        void allTypes_areUserTicketThenCompliancePolicy() {
+            // Arrange: the expected list holds the user type, the ticket type, then the compliance policy type.
             MentionEntityType[] expectedTypes = new MentionEntityType[] {MentionEntityType.USER,
-                    MentionEntityType.COMPLIANCE_POLICY};
+                    MentionEntityType.TICKET, MentionEntityType.COMPLIANCE_POLICY};
 
             // Act: the mentionable types are listed in declaration order.
             MentionEntityType[] mentionableTypes = MentionEntityType.values();
 
-            // Assert: the list is the user type and nothing else.
+            // Assert: the list is exactly these three types in this order.
             assertArrayEquals(expectedTypes, mentionableTypes);
         }
     }
@@ -106,6 +106,19 @@ class MentionEntityTypeUnitTest {
 
             // Assert: no app is found.
             assertEquals(Optional.empty(), userApp);
+        }
+
+        @Test
+        @DisplayName("A ticket belongs to Kazan, so a ticket mention needs Kazan access")
+        void ticket_belongsToKazan() {
+            // Arrange: the entity type is a ticket.
+            MentionEntityType ticketType = MentionEntityType.TICKET;
+
+            // Act: the app of the ticket type is looked up.
+            Optional<App> ticketApp = ticketType.findApp();
+
+            // Assert: the app is Kazan.
+            assertEquals(Optional.of(App.KAZAN), ticketApp);
         }
 
         @Test
@@ -158,6 +171,19 @@ class MentionEntityTypeUnitTest {
 
             // Assert: a typed token cannot point at a user.
             assertFalse(tokenTarget);
+        }
+
+        @Test
+        @DisplayName("A ticket is mentioned through a typed token")
+        void ticket_isATokenTarget() {
+            // Arrange: the entity type is a ticket.
+            MentionEntityType ticketType = MentionEntityType.TICKET;
+
+            // Act: the type is asked whether a typed token can point at it.
+            boolean tokenTarget = ticketType.isTokenTarget();
+
+            // Assert: a typed token can point at a ticket.
+            assertTrue(tokenTarget);
         }
 
         @Test
