@@ -14,12 +14,14 @@ import (
 )
 
 // The request schemas a ticket object is checked against: the body of the create and of the
-// update, and the drill nested in either under keyDrill.
+// update, the drill nested in either under keyDrill and the expiration under keyExpiration.
 const (
-	CreateSchema = "TicketCreateRequest"
-	UpdateSchema = "TicketUpdateRequest"
-	drillSchema  = "TicketDrillRequest"
-	keyDrill     = "drill"
+	CreateSchema     = "TicketCreateRequest"
+	UpdateSchema     = "TicketUpdateRequest"
+	drillSchema      = "TicketDrillRequest"
+	expirationSchema = "TicketExpirationRequest"
+	keyDrill         = "drill"
+	keyExpiration    = "expiration"
 )
 
 // ReadObject reads the one JSON object of a ticket create or update from in. A terminal on stdin
@@ -32,12 +34,13 @@ func ReadObject(in io.Reader, isTerminal bool, command string) (map[string]json.
 	return terminal.ReadStdinObject(in)
 }
 
-// InputFields are the fields of a ticket request and of the drill inside it, read from the live
-// API document, so that a key the API does not know is refused before anything is sent instead
-// of being dropped by the API.
+// InputFields are the fields of a ticket request and of the drill and the expiration inside it,
+// read from the live API document, so that a key the API does not know is refused before
+// anything is sent instead of being dropped by the API.
 type InputFields struct {
-	Body  []apidocs.Field
-	Drill []apidocs.Field
+	Body       []apidocs.Field
+	Drill      []apidocs.Field
+	Expiration []apidocs.Field
 }
 
 // LoadInputFields reads the fields of schema and of the drill from the API through c; a failure
@@ -63,22 +66,37 @@ func inputFields(doc *apidocs.Doc, schema string) (InputFields, error) {
 	if err != nil {
 		return InputFields{}, err
 	}
-	return InputFields{Body: body, Drill: drill}, nil
+	fields := InputFields{Body: body, Drill: drill}
+	// An API that takes no expiration yet has no schema for it; the key is then refused as unknown.
+	if !slices.ContainsFunc(body, func(f apidocs.Field) bool { return f.Name == keyExpiration }) {
+		return fields, nil
+	}
+	if fields.Expiration, err = doc.Fields(expirationSchema); err != nil {
+		return InputFields{}, err
+	}
+	return fields, nil
 }
 
-// CheckKeys refuses an unknown key of obj, and of the drill object in it, with the closest field
-// name as a suggestion. A drill that is null or not an object is left to the typed decode and the
-// API to judge.
+// CheckKeys refuses an unknown key of obj, and of the drill and expiration objects in it, with
+// the closest field name as a suggestion. A nested object that is null or not an object is left to
+// the typed decode and the API to judge.
 func (f InputFields) CheckKeys(obj map[string]json.RawMessage) error {
 	if err := apidocs.CheckKeys(obj, f.Body); err != nil {
 		return err
 	}
-	drill, ok := nestedObject(obj, keyDrill)
+	if err := checkNestedKeys(obj, keyDrill, f.Drill); err != nil {
+		return err
+	}
+	return checkNestedKeys(obj, keyExpiration, f.Expiration)
+}
+
+func checkNestedKeys(obj map[string]json.RawMessage, key string, fields []apidocs.Field) error {
+	nested, ok := nestedObject(obj, key)
 	if !ok {
 		return nil
 	}
-	if err := apidocs.CheckKeys(drill, f.Drill); err != nil {
-		return fmt.Errorf("%s: %w", keyDrill, err)
+	if err := apidocs.CheckKeys(nested, fields); err != nil {
+		return fmt.Errorf("%s: %w", key, err)
 	}
 	return nil
 }
@@ -109,8 +127,13 @@ func FieldSection(c *client.Client, schema string, markRequired bool) string {
 	if !markRequired {
 		heading += " give only the ones to change; null clears an optional field."
 	}
-	return heading + "\n\n" + apidocs.Template(fields.Body, markRequired) +
+	section := heading + "\n\n" + apidocs.Template(fields.Body, markRequired) +
 		"\n\nThe drill of a DRILL ticket, under \"drill\":\n\n" + apidocs.Template(fields.Drill, markRequired)
+	if len(fields.Expiration) > 0 {
+		section += "\n\nThe expiration of an EXPIRATION ticket, under \"expiration\":\n\n" +
+			apidocs.Template(fields.Expiration, markRequired)
+	}
+	return section
 }
 
 // Links are the flags that name another record by key, name or e-mail, which the command
@@ -126,14 +149,15 @@ type Links struct {
 	Runbook       *string
 	Parent        *string
 	Sprint        *string
+	Asset         *string
 }
 
-// linkTarget is one link flag and the JSON keys it fills: top-level keys, and keys of the drill.
+// linkTarget is one link flag and the JSON keys it fills: top-level keys, and nestedKeys of the
+// object under nested.
 type linkTarget struct {
-	flag, what string
-	value      *string
-	keys       []string
-	drillKeys  []string
+	flag, what, nested string
+	value              *string
+	keys, nestedKeys   []string
 }
 
 func (l Links) targets() []linkTarget {
@@ -144,10 +168,11 @@ func (l Links) targets() []linkTarget {
 		{flag: "control", what: "control", value: l.Control, keys: []string{"controlId"}},
 		{flag: "vulnerability", what: "vulnerability", value: l.Vulnerability, keys: []string{"vulnerabilityId"}},
 		// The ticket type decides whether the playbook is the incident's own or the drill's.
-		{flag: "playbook", what: "playbook", value: l.Playbook, keys: []string{"playbookId"}, drillKeys: []string{"playbookId"}},
-		{flag: "runbook", what: "runbook", value: l.Runbook, drillKeys: []string{"runbookId"}},
+		{flag: "playbook", what: "playbook", value: l.Playbook, keys: []string{"playbookId"}, nested: keyDrill, nestedKeys: []string{"playbookId"}},
+		{flag: "runbook", what: "runbook", value: l.Runbook, nested: keyDrill, nestedKeys: []string{"runbookId"}},
 		{flag: "parent", what: "parent", value: l.Parent, keys: []string{"parentTicketId"}},
 		{flag: "sprint", what: "sprint", value: l.Sprint, keys: []string{"sprintId"}},
+		{flag: "asset", what: "asset", value: l.Asset, nested: keyExpiration, nestedKeys: []string{"assetId"}},
 	}
 }
 
@@ -155,7 +180,6 @@ func (l Links) targets() []linkTarget {
 // gives too. An empty flag is refused rather than taken as a detach, so that an unset variable in
 // a script cannot remove a link by accident: null under the key clears it.
 func (l Links) Check(obj map[string]json.RawMessage) error {
-	drill, _ := nestedObject(obj, keyDrill)
 	for _, t := range l.targets() {
 		if t.value == nil {
 			continue
@@ -168,9 +192,10 @@ func (l Links) Check(obj map[string]json.RawMessage) error {
 				return fmt.Errorf("give the %s either as --%s or as %s, not both", t.what, t.flag, key)
 			}
 		}
-		for _, key := range t.drillKeys {
-			if _, ok := drill[key]; ok {
-				return fmt.Errorf("give the %s either as --%s or as %s.%s, not both", t.what, t.flag, keyDrill, key)
+		nested, _ := nestedObject(obj, t.nested)
+		for _, key := range t.nestedKeys {
+			if _, ok := nested[key]; ok {
+				return fmt.Errorf("give the %s either as --%s or as %s.%s, not both", t.what, t.flag, t.nested, key)
 			}
 		}
 	}
@@ -182,7 +207,7 @@ func emptyLink(t linkTarget) error {
 	if len(t.keys) > 0 {
 		key = t.keys[0]
 	} else {
-		key = keyDrill + "." + t.drillKeys[0]
+		key = t.nested + "." + t.nestedKeys[0]
 	}
 	return fmt.Errorf("--%s is empty; give a value, or clear the %s with \"%s\": null", t.flag, t.what, key)
 }
@@ -190,15 +215,16 @@ func emptyLink(t linkTarget) error {
 // Checked is the part of a ticket object that the checks before any call read. Every value still
 // goes to the API as given; this decode only lets the checks compare them.
 type Checked struct {
-	Title          *string                    `json:"title"`
-	Type           *string                    `json:"type"`
-	Priority       *string                    `json:"priority"`
-	Status         *string                    `json:"status"`
-	MissionRank    *string                    `json:"missionRank"`
-	SprintID       *string                    `json:"sprintId"`
-	BacklogID      *string                    `json:"backlogId"`
-	ParentTicketID *string                    `json:"parentTicketId"`
-	Drill          *client.TicketDrillRequest `json:"drill"`
+	Title          *string                         `json:"title"`
+	Type           *string                         `json:"type"`
+	Priority       *string                         `json:"priority"`
+	Status         *string                         `json:"status"`
+	MissionRank    *string                         `json:"missionRank"`
+	SprintID       *string                         `json:"sprintId"`
+	BacklogID      *string                         `json:"backlogId"`
+	ParentTicketID *string                         `json:"parentTicketId"`
+	Drill          *client.TicketDrillRequest      `json:"drill"`
+	Expiration     *client.TicketExpirationRequest `json:"expiration"`
 }
 
 // DecodeChecked decodes the checked keys of obj. A value of the wrong JSON type is refused with
@@ -228,21 +254,22 @@ func keyValue(key, value string, allowed []string) error {
 
 // updateBody builds the PUT body of a ticket update: every field of the live update schema with
 // its value in the detail as read, and the given keys laid over it, null included. The keys of a
-// given drill object are laid over the stored drill the same way, and a given null drill drops
-// it. The API replaces every field on update, so a field the detail does not carry and that was
+// given drill or expiration object are laid over the stored one the same way, and a given null
+// drops it. The API replaces every field on update, so a field the detail does not carry and that was
 // not given is refused: sending it empty would clear it without the user asking. Building the
 // body from the live schema, not from a fixed list, means a field the API adds later is kept or
 // refused, never silently cleared.
 func updateBody(d client.TicketDetail, given map[string]json.RawMessage, fields InputFields) (map[string]json.RawMessage, error) {
 	stored := keptValues(d)
+	nestedFields := map[string][]apidocs.Field{keyDrill: fields.Drill, keyExpiration: fields.Expiration}
 	body := make(map[string]json.RawMessage, len(fields.Body))
 	for _, field := range fields.Body {
-		if field.Name == keyDrill {
-			drill, err := drillBody(stored[keyDrill], given, fields.Drill)
+		if nested, ok := nestedFields[field.Name]; ok {
+			value, err := nestedBody(field.Name, stored[field.Name], given, nested)
 			if err != nil {
 				return nil, err
 			}
-			body[keyDrill] = drill
+			body[field.Name] = value
 			continue
 		}
 		if value, ok := given[field.Name]; ok {
@@ -293,33 +320,34 @@ func keptValues(d client.TicketDetail) map[string]json.RawMessage {
 	return values
 }
 
-// drillBody is the drill of the update body. A given null or non-object drill goes as given, the
-// latter for the API to refuse. Otherwise every drill field comes from the stored drill with the
-// given drill keys laid over it; a ticket without a stored drill sends only the given keys, since
-// a new drill has nothing to keep. A stored drill that lacks a drill field not given is refused,
-// as on the top level.
-func drillBody(stored json.RawMessage, given map[string]json.RawMessage, fields []apidocs.Field) (json.RawMessage, error) {
-	givenDrill, isGiven := given[keyDrill]
+// nestedBody is the drill or the expiration, under key, of the update body. A given null or
+// non-object value goes as given, the latter for the API to refuse. Otherwise every field of fields
+// comes from the stored object with the given keys laid over it; a ticket without a stored one
+// sends only the given keys, since a new object has nothing to keep. A stored object that lacks a
+// field not given is refused, as on the top level. Fields the response adds, such as an asset
+// key, are not request fields and are left out.
+func nestedBody(key string, stored json.RawMessage, given map[string]json.RawMessage, fields []apidocs.Field) (json.RawMessage, error) {
+	givenObject, isGiven := given[key]
 	var givenKeys map[string]json.RawMessage
-	if isGiven && json.Unmarshal(givenDrill, &givenKeys) != nil {
-		return givenDrill, nil
+	if isGiven && json.Unmarshal(givenObject, &givenKeys) != nil {
+		return givenObject, nil
 	}
 	if isGiven && givenKeys == nil {
-		return givenDrill, nil
+		return givenObject, nil
 	}
 	var storedKeys map[string]json.RawMessage
 	if len(stored) > 0 {
 		if err := json.Unmarshal(stored, &storedKeys); err != nil {
-			return nil, fmt.Errorf("read the stored drill: %w", err)
+			return nil, fmt.Errorf("read the stored %s: %w", key, err)
 		}
 	}
 	if storedKeys == nil && !isGiven {
 		return json.RawMessage("null"), nil
 	}
-	drill := make(map[string]json.RawMessage, len(fields))
+	merged := make(map[string]json.RawMessage, len(fields))
 	for _, field := range fields {
 		if value, ok := givenKeys[field.Name]; ok {
-			drill[field.Name] = value
+			merged[field.Name] = value
 			continue
 		}
 		if storedKeys == nil {
@@ -327,11 +355,11 @@ func drillBody(stored json.RawMessage, given map[string]json.RawMessage, fields 
 		}
 		value, ok := storedKeys[field.Name]
 		if !ok {
-			return nil, fmt.Errorf("cannot keep field %q: the ticket as read has no such field; give its value", keyDrill+"."+field.Name)
+			return nil, fmt.Errorf("cannot keep field %q: the ticket as read has no such field; give its value", key+"."+field.Name)
 		}
-		drill[field.Name] = value
+		merged[field.Name] = value
 	}
-	return rawJSON(drill), nil
+	return rawJSON(merged), nil
 }
 
 // rawJSON encodes a value built here from strings, lists and raw messages, which always encodes,
