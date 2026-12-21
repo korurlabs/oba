@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.ticket.specification;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -400,6 +401,86 @@ class TicketSpecificationUnitTest {
             apply(TicketSpecification.filterBy(List.of(UUID.randomUUID()), null, request));
 
             verify(query, never()).subquery(UUID.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("search by boards and filter by organization and ids")
+    class SearchByBoardsAndOrganizationIds {
+
+        @Test
+        @DisplayName("The search text is escaped so a percent sign, underscore or backslash is matched literally")
+        void searchByBoards_escapesTheLikeWildcards() {
+            // Arrange
+            List<UUID> boardIds = List.of(UUID.randomUUID());
+
+            // Act
+            apply(TicketSpecification.searchByBoards(boardIds, " 100%_\\ "));
+
+            // Assert
+            verify(cb, atLeastOnce()).like(any(), eq("%100\\%\\_\\\\%"), eq('\\'));
+        }
+
+        @Test
+        @DisplayName("Only tickets on the given boards match")
+        void searchByBoards_scopesToTheBoards() {
+            // Arrange
+            UUID boardId = UUID.randomUUID();
+
+            // Act
+            apply(TicketSpecification.searchByBoards(List.of(boardId), "oba"));
+
+            // Assert
+            verify(root.get("board").get("id")).in(List.of(boardId));
+        }
+
+        @Test
+        @DisplayName("A ticket matches by its own title or key, never through its sub-tickets")
+        void searchByBoards_matchesOwnRowOnlyAndBuildsNoSubquery() {
+            // Arrange
+            List<UUID> boardIds = List.of(UUID.randomUUID());
+
+            // Act
+            apply(TicketSpecification.searchByBoards(boardIds, "oba"));
+
+            // Assert
+            verify(query, never()).subquery(UUID.class);
+            verify(root, never()).get("parentTicket");
+        }
+
+        @Test
+        @DisplayName("A user on no board matches no ticket")
+        void searchByBoards_noBoards_matchesNothing() {
+            // Act
+            apply(TicketSpecification.searchByBoards(List.of(), "oba"));
+
+            // Assert
+            verify(cb).disjunction();
+        }
+
+        @Test
+        @DisplayName("The lookup is restricted to the organization that owns the board")
+        void organizationAndIds_filtersOnTheBoardOrganization() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            List<UUID> ticketIds = List.of(UUID.randomUUID(), UUID.randomUUID());
+
+            // Act
+            apply(TicketSpecification.filterByOrganizationAndIds(organizationId, ticketIds));
+
+            // Assert
+            verify(cb).equal(root.get("board").get("organizationId"), organizationId);
+            verify(root.get("id")).in(ticketIds);
+        }
+
+        @Test
+        @DisplayName("A lookup of no tickets matches nothing")
+        void organizationAndIds_emptyIds_matchNothing() {
+            // Act
+            apply(TicketSpecification.filterByOrganizationAndIds(UUID.randomUUID(), List.of()));
+
+            // Assert
+            verify(cb).disjunction();
         }
     }
 }
