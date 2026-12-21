@@ -10,8 +10,8 @@ import java.util.regex.Pattern;
 // 4. Internal
 
 /**
- * Column sizes, read bounds, startup messages, token grammar and validation messages of the entity
- * mention domain.
+ * Column sizes, read and request bounds, startup messages, token grammar and validation messages of
+ * the entity mention domain.
  * Kept final with a private constructor to prevent instantiation or extension.
  *
  * @docType STANDARD
@@ -67,7 +67,17 @@ public final class MentionConstant {
     // Most mention rows read for one target, so one request cannot load unbounded rows and provider lookups.
     public static final int MENTIONED_IN_MAX_ROWS = 500;
 
+    // --- Resolve request ---
+    // Fewest items one request may ask for; a request without items has nothing to resolve.
+    public static final int RESOLVE_ITEMS_MIN_SIZE = 1;
+    // Most items one request may ask for, counted as sent, before repeats are dropped.
+    public static final int RESOLVE_ITEMS_MAX_SIZE = 100;
+
     // --- Validation messages ---
     public static final String TYPE_REQUIRED_MESSAGE = "A mention type is required";
     public static final String ID_REQUIRED_MESSAGE = "An id is required";
+    public static final String ITEMS_REQUIRED_MESSAGE = "The mention items are required";
+    public static final String ITEMS_SIZE_MESSAGE =
+            "Give " + RESOLVE_ITEMS_MIN_SIZE + " to " + RESOLVE_ITEMS_MAX_SIZE + " mention items";
+    public static final String ITEM_REQUIRED_MESSAGE = "A mention item can not be empty";
 }
