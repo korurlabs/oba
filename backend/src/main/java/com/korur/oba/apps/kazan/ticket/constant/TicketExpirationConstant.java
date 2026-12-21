@@ -86,6 +86,11 @@ public final class TicketExpirationConstant {
     /**
      * When the daily reminder run starts, in the scheduler zone (UTC): early in the European working day, so a
      * reminder is read the day it is sent.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     public static final String RUN_CRON = "0 0 7 * * *";
 

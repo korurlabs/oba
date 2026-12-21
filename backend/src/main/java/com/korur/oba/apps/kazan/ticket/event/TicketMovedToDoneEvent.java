@@ -26,6 +26,10 @@ import java.util.UUID;
  * {@link com.korur.oba.apps.kazan.ticket.listener.TicketExpirationListener#onTicketMovedToDone} completes an
  * EXPIRATION ticket, which opens the next expiration ticket of a recurring expiry.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-30
+ * @updated 2026-12-21
  * @param organizationId organization of the ticket's board
  * @param ticketId       the ticket
  * @param actorId        the person who moved it, or the agent the move was made for

@@ -131,6 +131,10 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
      * moment, soonest expiry first. Any of them may have a reminder step due; the ones further ahead have none.
      * Served by the partial index tickets_expiration_expires_at_idx.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      * @param now the moment of the daily run
      * @return the ticket ids, soonest expiry first
      */

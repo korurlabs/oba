@@ -24,12 +24,19 @@ import com.korur.oba.dojo.time.BusinessCalendar;
 import static com.korur.oba.apps.kazan.ticket.constant.scheduler.TicketExpirationReminderSchedulerLogConstant.*;
 
 /**
+ * Purpose:
  * Emails, once a day, the people of each open expiration ticket that has reached a reminder step, through
  * {@link TicketExpirationService#remindTicket}, one ticket per transaction.
  *
+ * Bigger picture:
  * A ticket whose reminders failed is logged as an error and looked at again by the next daily run; the other
  * tickets are reminded regardless. Every instance runs the job: the reminder record per person, step and expiry,
  * written with the email, keeps two instances from emailing twice.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-21
  */
 @Component
 @RequiredArgsConstructor
@@ -42,7 +49,16 @@ public class TicketExpirationReminderScheduler {
     private final LoggingService loggingService;
 
     /**
-     * Sends the reminders due today, each ticket in its own transaction.
+     * Purpose:
+     * Sends the reminders due today.
+     *
+     * Bigger picture:
+     * Each ticket runs in its own transaction, so a ticket that fails holds back none of the others.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     @Scheduled(cron = TicketExpirationConstant.RUN_CRON, zone = BusinessCalendar.SCHEDULER_ZONE_ID)
     public void remindDueTickets() {

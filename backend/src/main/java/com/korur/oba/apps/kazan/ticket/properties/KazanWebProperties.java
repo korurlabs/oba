@@ -15,6 +15,10 @@ import com.korur.oba.apps.kazan.ticket.constant.TicketExpirationConstant;
  * Where the Kazan web app runs, so that an email about a ticket links to the ticket page of the same
  * environment. Without the property the production host is used.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-21
  * @param webUrl the web app's origin, without a trailing path
  */
 @ConfigurationProperties(prefix = "kazan")

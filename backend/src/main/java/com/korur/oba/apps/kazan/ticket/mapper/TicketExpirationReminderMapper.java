@@ -89,6 +89,11 @@ public class TicketExpirationReminderMapper {
 
     /**
      * The ticket page under the web app's origin of this environment, so a test environment links to itself.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private String ticketPageUrl(Ticket ticket) {
         String webUrl = kazanWebProperties.webUrl();

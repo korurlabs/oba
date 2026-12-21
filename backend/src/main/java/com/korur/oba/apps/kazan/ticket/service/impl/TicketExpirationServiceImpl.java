@@ -277,6 +277,11 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
     /**
      * The next expiry of a recurring expiration: this expiry plus the interval, counted in UTC; null for a missing
      * ticket, another type and a one-off expiry.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private static Instant selectNextExpiry(Ticket ticket) {
         if (ticket == null || ticket.getType() != TicketType.EXPIRATION || ticket.getExpiration() == null
@@ -291,6 +296,11 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
     /**
      * Whether the finished ticket opens a next expiration ticket: it recurs and no live ticket follows it yet, so
      * reopening and closing it again opens none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private boolean isNextTicketDue(UUID ticketId, Instant nextExpiresAt) {
         if (nextExpiresAt == null) {
@@ -301,6 +311,11 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
 
     /**
      * Opens the next expiration ticket when it is due.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private void openNextTicketWhenDue(boolean nextTicketIsDue, UUID organizationId, Ticket ticket,
                                        Instant nextExpiresAt) {
@@ -312,6 +327,11 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
 
     /**
      * The users on a ticket as assignee or reviewer, each once, assignees first.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private static List<UUID> findPeopleOnTicket(Ticket ticket) {
         List<UUID> people = new ArrayList<>();
@@ -332,6 +352,11 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
      * Gives the next expiration ticket, before its first save, what it takes over from the finished one: the
      * creator, the expiration details with the next expiry and the previous ticket, and the assignees and
      * reviewers who may still open Kazan.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private static void fillNextExpirationTicket(Ticket nextTicket, Ticket previousTicket, Instant expiresAt,
                                                  Set<UUID> peopleWithKazanAccess) {

@@ -32,8 +32,16 @@ public class TicketExpirationListener {
     private final TicketExpirationService ticketExpirationService;
 
     /**
-     * Hands the ticket that reached DONE to the expiration completion, before the commit of the move.
+     * Purpose:
+     * Hands the ticket that reached DONE to the expiration completion.
      *
+     * Bigger picture:
+     * It runs before the commit of the move, so a failed completion rolls the move back.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      * @param event the move to DONE
      */
     @EventListener
