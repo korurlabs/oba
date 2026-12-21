@@ -10,6 +10,7 @@ import (
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/dates"
+	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
 
 // notExpirationRefusal is the API's refusal of the reminders of a ticket of another type, worded
@@ -58,10 +59,7 @@ func PrintReminders(out io.Writer, rem client.TicketExpirationReminders) error {
 		w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 		_, _ = fmt.Fprintln(w, "SENT AT\tSTEP\tRECIPIENT\tFOR EXPIRY")
 		for _, s := range rem.Sent {
-			recipient := s.RecipientID
-			if s.RecipientName != nil && strings.TrimSpace(*s.RecipientName) != "" {
-				recipient = cell(*s.RecipientName)
-			}
+			recipient := guardrail.PersonName(optionalText(s.RecipientName), "", s.RecipientID)
 			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", dates.FormatInstant(s.SentAt), reminderStep(s.LeadDays),
 				recipient, dates.FormatInstantWithOffset(s.ExpiresAt))
 		}
@@ -104,20 +102,19 @@ func reminderStep(leadDays int) string {
 }
 
 // recipientNames lists the people of a planned step by name, by user id when the profile has no
-// name.
+// printable name.
 func recipientNames(recipients []client.TicketReminderRecipient) string {
 	names := make([]string, len(recipients))
 	for i, p := range recipients {
-		var parts []string
-		for _, part := range []*string{p.FirstName, p.LastName} {
-			if part != nil && strings.TrimSpace(*part) != "" {
-				parts = append(parts, strings.TrimSpace(*part))
-			}
-		}
-		names[i] = p.UserID
-		if len(parts) > 0 {
-			names[i] = cell(strings.Join(parts, " "))
-		}
+		names[i] = guardrail.PersonName(optionalText(p.FirstName), optionalText(p.LastName), p.UserID)
 	}
 	return strings.Join(names, ", ")
+}
+
+// optionalText reads a name the API leaves out (nil) as empty, so the person's id stands in.
+func optionalText(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }
