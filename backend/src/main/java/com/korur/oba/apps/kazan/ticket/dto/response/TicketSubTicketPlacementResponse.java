@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.ticket.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -13,6 +14,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
  * Status and placement of one sub-ticket of a parent, from which a client shows
  * the parent's progress across sprints and the backlog.
  */
+@Builder
 @Schema(description = "Sub-ticket placement")
 public record TicketSubTicketPlacementResponse(
         @Schema(description = "Sub-ticket id", nullable = false)

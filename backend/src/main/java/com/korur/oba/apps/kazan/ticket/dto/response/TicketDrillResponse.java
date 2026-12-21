@@ -4,6 +4,7 @@ package com.korur.oba.apps.kazan.ticket.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -33,6 +34,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
  * @param abortConditions   the abort conditions of a chaos experiment, or null
  * @param rollback          the rollback of a chaos experiment, or null
  */
+@Builder
 @Schema(description = "Drill details of a DRILL ticket")
 public record TicketDrillResponse(
 

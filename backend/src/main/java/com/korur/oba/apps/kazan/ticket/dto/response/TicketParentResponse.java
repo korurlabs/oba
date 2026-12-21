@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.ticket.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.List;
@@ -15,6 +16,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketType;
  * Embedded parent of a listed sub-ticket, so a list can show a sub-ticket that is
  * planned apart from its parent under the parent's title and progress.
  */
+@Builder
 @Schema(description = "Ticket parent")
 public record TicketParentResponse(
         @Schema(description = "Parent ticket id", nullable = false)

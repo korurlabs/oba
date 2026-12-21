@@ -7,7 +7,6 @@ import org.mapstruct.Context;
 import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
-import org.mapstruct.MappingTarget;
 import org.mapstruct.Named;
 
 // 3. Java SDK
@@ -36,17 +35,28 @@ import com.korur.oba.apps.kazan.ticket.dto.response.TicketParentResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketSubTicketPlacementResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.vulnerability.dto.response.VulnerabilitySummaryResponse;
 import com.korur.oba.connect.azure.service.BlobUrlRewriterMapper;
 import com.korur.oba.shrine.identity.mapper.UserMapper;
 
 /**
+ * Purpose:
  * Maps ticket entities to DTOs and applies update requests to entities.
- * <p>
+ *
+ * Bigger picture:
  * Uses LabelMapper for label collection mapping, TicketEmbeddedMapper for
  * nested user relation mappings (assignees, reviewers, comments, createdBy,
  * createdBySystemActor), and BlobUrlRewriterMapper to rewrite blob URLs
  * embedded inside the rich-text description field on the detail response.
+ *
+ * The requests and the home summary are mapped by hand, field by field, so a full update
+ * visibly writes every field it is meant to clear.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-21
  */
 @Mapper(componentModel = "spring", uses = {
         LabelMapper.class,
@@ -58,38 +68,127 @@ import com.korur.oba.shrine.identity.mapper.UserMapper;
 public interface TicketMapper {
 
     /**
-     * Maps a ticket creation request to a new entity. The root cause analysis and lessons learned go into the
-     * incident details; the incident key is set only for a ticket a monitoring source opens.
+     * Purpose:
+     * Maps a ticket creation request to a new ticket.
+     *
+     * Bigger picture:
+     * The root cause analysis and lessons learned go into the incident details; the incident key is set only
+     * for a ticket a monitoring source opens. The service sets the key, the placement, the links and the
+     * creator, which need reads and checks of their own.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param request the ticket as the member described it
+     * @return the new, unsaved ticket
      */
-    @Mapping(target = "id", ignore = true)
-    @Mapping(target = "key", ignore = true)
-    @Mapping(target = "board", ignore = true)
-    @Mapping(target = "displayOrder", ignore = true)
-    @Mapping(target = "sprint", ignore = true)
-    @Mapping(target = "backlog", ignore = true)
-    @Mapping(target = "parentTicket", ignore = true)
-    @Mapping(target = "subTickets", ignore = true)
-    @Mapping(target = "assignees", ignore = true)
-    @Mapping(target = "reviewers", ignore = true)
-    @Mapping(target = "project", ignore = true)
-    @Mapping(target = "milestone", ignore = true)
-    @Mapping(target = "comments", ignore = true)
-    @Mapping(target = "ticketLabels", ignore = true)
-    @Mapping(target = "deleted", ignore = true)
-    @Mapping(target = "createdAt", ignore = true)
-    @Mapping(target = "updatedAt", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "createdBySystemActor", ignore = true)
-    @Mapping(target = "percentage", ignore = true)
-    @Mapping(target = "completedAt", ignore = true)
-    @Mapping(target = "incident.incidentKey", ignore = true)
-    @Mapping(target = "incident.playbookId", ignore = true)
-    @Mapping(source = "rca", target = "incident.rca")
-    @Mapping(source = "lessonsLearned", target = "incident.lessonsLearned")
-    @Mapping(target = "drill", ignore = true)
-    @Mapping(target = "controlId", ignore = true)
-    @Mapping(target = "vulnerabilityId", ignore = true)
-    Ticket toEntity(TicketCreateRequest request);
+    default Ticket toEntity(TicketCreateRequest request) {
+        // The incident review as the member wrote it; the incident key stays empty.
+        TicketIncident incident = TicketIncident.builder()
+                .rca(request.rca())
+                .lessonsLearned(request.lessonsLearned())
+                .build();
+        return Ticket.builder()
+                .incident(incident)
+                .title(request.title())
+                .description(request.description())
+                .weight(request.weight())
+                .dueDate(request.dueDate())
+                .missionRank(request.missionRank())
+                .type(request.type())
+                .status(request.status())
+                .priority(request.priority())
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Applies a full update to an existing ticket.
+     *
+     * Bigger picture:
+     * Every plain field is written as sent, so a null optional field (description, weight, due date, root cause
+     * analysis, lessons learned) is cleared. The percentage is required and range checked on the request. The
+     * service resolves the relations named by id and applies the status, since a status change carries its own
+     * rules. The version is checked against the stored one and raised by Hibernate, never copied. The incident
+     * key stays as it is.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-21
+     * @param ticket  the stored ticket
+     * @param request the full update the member sent
+     */
+    default void updateEntity(Ticket ticket, TicketUpdateRequest request) {
+        // The incident details the review is written to, started for a ticket that holds none yet.
+        TicketIncident incident = findOrStartIncident(ticket);
+        incident.setRca(request.rca());
+        incident.setLessonsLearned(request.lessonsLearned());
+        ticket.setTitle(request.title());
+        ticket.setDescription(request.description());
+        ticket.setPercentage(request.percentage());
+        ticket.setWeight(request.weight());
+        ticket.setDueDate(request.dueDate());
+        ticket.setMissionRank(request.missionRank());
+        ticket.setType(request.type());
+        ticket.setPriority(request.priority());
+    }
+
+    /**
+     * Purpose:
+     * Maps the drill details of a create request onto new drill details, the five experiment fields included.
+     *
+     * Bigger picture:
+     * The previous ticket is set only when the next drill ticket of a series is opened.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param request the drill details the member sent
+     * @return the new drill details
+     */
+    default TicketDrill toDrill(TicketDrillRequest request) {
+        return TicketDrill.builder()
+                .type(request.type())
+                .runbookId(request.runbookId())
+                .playbookId(request.playbookId())
+                .hypothesis(request.hypothesis())
+                .scope(request.scope())
+                .allowedFaults(request.allowedFaults())
+                .abortConditions(request.abortConditions())
+                .rollback(request.rollback())
+                .intervalMonths(request.intervalMonths())
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Replaces the drill details of a DRILL ticket with those of an update, as a full update.
+     *
+     * Bigger picture:
+     * A null interval makes the drill a one-off, and a null runbook or experiment field clears it, so a move
+     * between drill types leaves nothing of the old type behind. The previous ticket stays.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param drill   the stored drill details
+     * @param request the drill details the member sent
+     */
+    default void updateDrill(TicketDrill drill, TicketDrillRequest request) {
+        drill.setType(request.type());
+        drill.setRunbookId(request.runbookId());
+        drill.setPlaybookId(request.playbookId());
+        drill.setHypothesis(request.hypothesis());
+        drill.setScope(request.scope());
+        drill.setAllowedFaults(request.allowedFaults());
+        drill.setAbortConditions(request.abortConditions());
+        drill.setRollback(request.rollback());
+        drill.setIntervalMonths(request.intervalMonths());
+    }
 
     /**
      * Maps a ticket entity to a list response DTO. Sprint and parentTicket are mapped by
@@ -141,11 +240,23 @@ public interface TicketMapper {
     AllTicketListResponse toAllTicketListResponse(Ticket ticket);
 
     /**
+     * Purpose:
      * Maps the open work counts to the home page summary.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param openIncidents     the open INCIDENT tickets
+     * @param openSprintTickets the open tickets of the active sprints
+     * @return the home page summary
      */
-    @Mapping(source = "openIncidents", target = "openIncidents")
-    @Mapping(source = "openSprintTickets", target = "openSprintTickets")
-    HomeSummaryResponse toHomeSummaryResponse(long openIncidents, long openSprintTickets);
+    default HomeSummaryResponse toHomeSummaryResponse(long openIncidents, long openSprintTickets) {
+        return HomeSummaryResponse.builder()
+                .openIncidents(openIncidents)
+                .openSprintTickets(openSprintTickets)
+                .build();
+    }
 
     /**
      * Maps a board to the entry of the home page's focus board select.
@@ -229,67 +340,6 @@ public interface TicketMapper {
                                         Ticket previousTicket, Ticket nextTicket);
 
     /**
-     * Maps the drill details of a create request onto new drill details, the five experiment fields included.
-     * The previous ticket is set only when the next drill ticket of a series is opened.
-     */
-    @Mapping(target = "previousTicketId", ignore = true)
-    TicketDrill toDrill(TicketDrillRequest request);
-
-    /**
-     * Replaces the drill details of a DRILL ticket with those of an update, as a full update: a null interval
-     * makes the drill a one-off, and a null runbook or experiment field clears it, so a move between drill types
-     * leaves nothing of the old type behind. The previous ticket stays.
-     */
-    @Mapping(target = "previousTicketId", ignore = true)
-    void updateDrill(@MappingTarget TicketDrill drill, TicketDrillRequest request);
-
-    /**
-     * Applies a full update to an existing ticket: every plain field is written as sent, so a null optional field
-     * (description, weight, due date, root cause analysis, lessons learned) is cleared. The percentage is required
-     * and range checked on the request, so it is copied as sent.
-     *
-     * Relational fields (sprint, backlog, project, milestone, parent, links) referenced by ID in the request are
-     * resolved in the service layer, which also applies the status, since a status change carries its own rules.
-     * The version is checked against the stored one and bumped by Hibernate, never copied. The root cause analysis
-     * and lessons learned update the incident details and leave the incident key as it is.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-20
-     * @updated 2026-12-21
-     */
-    @Mapping(target = "id", ignore = true)
-    @Mapping(target = "key", ignore = true)
-    @Mapping(target = "board", ignore = true)
-    @Mapping(target = "displayOrder", ignore = true)
-    @Mapping(target = "sprint", ignore = true)
-    @Mapping(target = "backlog", ignore = true)
-    @Mapping(target = "parentTicket", ignore = true)
-    @Mapping(target = "subTickets", ignore = true)
-    @Mapping(target = "assignees", ignore = true)
-    @Mapping(target = "reviewers", ignore = true)
-    @Mapping(target = "project", ignore = true)
-    @Mapping(target = "milestone", ignore = true)
-    @Mapping(target = "comments", ignore = true)
-    @Mapping(target = "ticketLabels", ignore = true)
-    @Mapping(target = "deleted", ignore = true)
-    @Mapping(target = "createdAt", ignore = true)
-    @Mapping(target = "updatedAt", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "createdBySystemActor", ignore = true)
-    @Mapping(target = "completedAt", ignore = true)
-    @Mapping(target = "incident.incidentKey", ignore = true)
-    @Mapping(target = "incident.playbookId", ignore = true)
-    @Mapping(source = "rca", target = "incident.rca")
-    @Mapping(source = "lessonsLearned", target = "incident.lessonsLearned")
-    @Mapping(target = "drill", ignore = true)
-    @Mapping(target = "controlId", ignore = true)
-    @Mapping(target = "vulnerabilityId", ignore = true)
-    @Mapping(target = "status", ignore = true)
-    @Mapping(target = "version", ignore = true)
-    void updateEntity(@MappingTarget Ticket ticket, TicketUpdateRequest request);
-
-    /**
      * Maps the ticket's milestone to its embedded response.
      * MapStruct applies it to the milestone property of every ticket response.
      */
@@ -326,5 +376,20 @@ public interface TicketMapper {
         }
         // A readable vulnerability has a summary; any other shows as no link.
         return complianceLinks.vulnerabilities().get(vulnerabilityId);
+    }
+
+    /**
+     * The incident details an update writes to; a ticket without them gets new, empty ones.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    private TicketIncident findOrStartIncident(Ticket ticket) {
+        if (ticket.getIncident() == null) {
+            ticket.setIncident(TicketIncident.builder().build());
+        }
+        return ticket.getIncident();
     }
 }

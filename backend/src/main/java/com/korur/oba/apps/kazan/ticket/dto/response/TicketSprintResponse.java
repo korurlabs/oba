@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.ticket.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -12,6 +13,7 @@ import com.korur.oba.apps.kazan.sprint.enums.SprintStatus;
 /**
  * Embedded sprint info for the all-tickets listing.
  */
+@Builder
 @Schema(description = "Ticket sprint")
 public record TicketSprintResponse(
         @Schema(description = "Sprint id", nullable = false)
