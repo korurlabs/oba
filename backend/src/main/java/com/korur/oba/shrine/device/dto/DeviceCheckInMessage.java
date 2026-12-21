@@ -15,13 +15,14 @@ import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
  * carry is null.
  *
  * Bigger picture:
- * The push token and push magic are secrets of the Mac: the record is never logged whole, and only
- * the message type and ids are written to logs.
+ * The push token and push magic are secrets of the Mac, and the serial number identifies it, so
+ * toString names only the message type and its two flags: a log line or an exception message that
+ * formats the record never prints them.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  * @param messageType           the kind of message
  * @param topic                 the APNs topic the Mac names, on Authenticate and TokenUpdate
  * @param serialNumber          the serial number, on Authenticate
@@ -38,4 +39,10 @@ import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 public record DeviceCheckInMessage(DeviceCheckInMessageType messageType, String topic, String serialNumber,
         String udid, String model, String osVersion, String osBuild, String deviceName, String pushToken,
         String pushMagic, boolean awaitingConfiguration, boolean userChannel) {
+
+    @Override
+    public String toString() {
+        return "DeviceCheckInMessage[messageType=" + messageType + ", awaitingConfiguration="
+                + awaitingConfiguration + ", userChannel=" + userChannel + "]";
+    }
 }
