@@ -14,6 +14,7 @@ import com.korur.oba.shrine.access.enums.App;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Purpose:
@@ -55,10 +56,11 @@ class MentionEntityTypeUnitTest {
          * @updated 2026-12-20
          */
         @Test
-        @DisplayName("A user is the only kind of entity that can take part in a mention")
-        void allTypes_areOnlyUser() {
-            // Arrange: the expected list holds the user type alone.
-            MentionEntityType[] expectedTypes = new MentionEntityType[] {MentionEntityType.USER};
+        @DisplayName("A user and a compliance policy are the kinds of entity that can take part in a mention")
+        void allTypes_areUserThenCompliancePolicy() {
+            // Arrange: the expected list holds the user type, then the compliance policy type.
+            MentionEntityType[] expectedTypes = new MentionEntityType[] {MentionEntityType.USER,
+                    MentionEntityType.COMPLIANCE_POLICY};
 
             // Act: the mentionable types are listed in declaration order.
             MentionEntityType[] mentionableTypes = MentionEntityType.values();
@@ -105,6 +107,19 @@ class MentionEntityTypeUnitTest {
             // Assert: no app is found.
             assertEquals(Optional.empty(), userApp);
         }
+
+        @Test
+        @DisplayName("A compliance policy belongs to Kazan, so a policy mention needs Kazan access")
+        void compliancePolicy_belongsToKazan() {
+            // Arrange: the entity type is a compliance policy.
+            MentionEntityType policyType = MentionEntityType.COMPLIANCE_POLICY;
+
+            // Act: the app of the policy type is looked up.
+            Optional<App> policyApp = policyType.findApp();
+
+            // Assert: the app is Kazan.
+            assertEquals(Optional.of(App.KAZAN), policyApp);
+        }
     }
 
     /**
@@ -143,6 +158,19 @@ class MentionEntityTypeUnitTest {
 
             // Assert: a typed token cannot point at a user.
             assertFalse(tokenTarget);
+        }
+
+        @Test
+        @DisplayName("A compliance policy is mentioned through a typed token")
+        void compliancePolicy_isATokenTarget() {
+            // Arrange: the entity type is a compliance policy.
+            MentionEntityType policyType = MentionEntityType.COMPLIANCE_POLICY;
+
+            // Act: the type is asked whether a typed token can point at it.
+            boolean tokenTarget = policyType.isTokenTarget();
+
+            // Assert: a typed token can point at a policy.
+            assertTrue(tokenTarget);
         }
     }
 }

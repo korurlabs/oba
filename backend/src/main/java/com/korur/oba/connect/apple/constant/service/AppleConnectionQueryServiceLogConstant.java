@@ -41,4 +41,6 @@ public final class AppleConnectionQueryServiceLogConstant {
     public static final String MDM_CONNECTION_FINDING = "Finding the Apple connection of a device path: connectionId={}";
     public static final String MDM_CONNECTION_FOUND =
             "Found the Apple connection of a device path: connectionId={}, found={}";
+    public static final String PROFILE_SIGNING = "Signing a configuration profile for the organization's connection";
+    public static final String PROFILE_SIGNED = "Signed a configuration profile with Apple connection: connectionId={}";
 }

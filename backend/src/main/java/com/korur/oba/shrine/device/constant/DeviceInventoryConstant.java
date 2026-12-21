@@ -36,11 +36,17 @@ public final class DeviceInventoryConstant {
         // Private constructor to prevent instantiation
     }
 
+    // SecurityInfo fields the inventory keeps, by their stored names; Kazan's device rule and the device page
+    // read them under these names.
+    public static final String FIELD_FILEVAULT_ENABLED = "FDE_Enabled";
+    public static final String FIELD_FIREWALL_ENABLED = "FirewallSettings.FirewallEnabled";
+    public static final String FIELD_SYSTEM_INTEGRITY_PROTECTION_ENABLED = "SystemIntegrityProtectionEnabled";
+
     /** SecurityInfo fields Kazan's device rule reads: FileVault, firewall and System Integrity Protection. */
     public static final Set<String> SECURITY_INFO_ALLOWED_FIELDS = Set.of(
-            "FDE_Enabled",
-            "FirewallSettings.FirewallEnabled",
-            "SystemIntegrityProtectionEnabled");
+            FIELD_FILEVAULT_ENABLED,
+            FIELD_FIREWALL_ENABLED,
+            FIELD_SYSTEM_INTEGRITY_PROTECTION_ENABLED);
 
     // DeviceInformation fields the inventory keeps, by Apple's query name; they mirror the device row.
     public static final String FIELD_SERIAL_NUMBER = "SerialNumber";

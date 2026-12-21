@@ -18,22 +18,33 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.util.ComplianceDeviceVersionUtil;
+import com.korur.oba.connect.apple.helper.AppleMdmPlistHelper;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
+import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
+import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
+import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
+import com.korur.oba.shrine.device.dto.response.embedded.DeviceCommandErrorEmbeddedResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceEnrollmentEmbeddedResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceOwnerEmbeddedResponse;
+import com.korur.oba.shrine.device.dto.response.embedded.DeviceSecurityEmbeddedResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceInventory;
+import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
+import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
+import com.korur.oba.shrine.device.service.DeviceInventoryQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -51,6 +62,9 @@ public class DeviceMapper {
 
     private final UserQueryService userQueryService;
     private final DeviceEnrollmentQueryService deviceEnrollmentQueryService;
+    private final DeviceInventoryQueryService deviceInventoryQueryService;
+    private final DeviceBaselineQueryService deviceBaselineQueryService;
+    private final AppleMdmPlistHelper appleMdmPlistHelper;
     private final LoggingService loggingService;
 
     /**
@@ -125,8 +139,9 @@ public class DeviceMapper {
     }
 
     /**
-     * Maps a device to its device page: what the Mac reports, who uses it and the identity it answers
-     * under now. The enrollment's push and bootstrap secrets are left out.
+     * Maps a device to its device page: what the Mac reports, who uses it, the identity it answers under
+     * now, its last reported security state and whether its macOS is below the organization's minimum.
+     * The enrollment's push and bootstrap secrets are left out.
      */
     public DeviceDetailResponse toDetailResponse(Device device) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.MAPPING_DETAIL, device.getId());
@@ -139,6 +154,15 @@ public class DeviceMapper {
         Optional<DeviceEnrollment> activeEnrollment = deviceEnrollmentQueryService.findActiveEnrollment(
                 device.getOrganizationId(), device.getId());
         DeviceEnrollmentEmbeddedResponse enrollment = buildEnrollment(activeEnrollment);
+
+        // The security state of the Mac's last SecurityInfo answer; none before its first
+        Optional<DeviceInventory> securityInventory = deviceInventoryQueryService.findInventory(
+                device.getOrganizationId(), device.getId(), DeviceInventoryKind.SECURITY_INFO);
+        DeviceSecurityEmbeddedResponse security = buildSecurity(securityInventory);
+
+        // The same minimum version Kazan's device rule judges the Mac against
+        DeviceBaselineEntry baseline = deviceBaselineQueryService.getEffectiveBaseline(device.getOrganizationId());
+        Boolean belowMinimumMacos = isBelowMinimumMacos(device.getOsVersion(), baseline.minimumMacosVersion());
 
         DeviceDetailResponse response = DeviceDetailResponse.builder()
                 .id(device.getId())
@@ -154,6 +178,8 @@ public class DeviceMapper {
                 .lastCheckInAt(device.getLastCheckInAt())
                 .createdAt(device.getCreatedAt())
                 .activeEnrollment(enrollment)
+                .security(security)
+                .belowMinimumMacos(belowMinimumMacos)
                 .build();
 
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.DETAIL_MAPPED, device.getId(),
@@ -173,8 +199,12 @@ public class DeviceMapper {
         Set<UUID> requesterUserIds = selectRequesterUserIds(commands);
         Map<UUID, DeviceOwnerEmbeddedResponse> requestersById = buildPeopleById(requesterUserIds);
 
-        // One row per command with its requester, without payload, result, PIN or ErrorChain
-        List<DeviceCommandResponse> rows = buildCommandRows(commands, requestersById);
+        // The domain and code of each error the Mac reported, per command; its own descriptions stay stored
+        Map<UUID, List<DeviceCommandErrorEmbeddedResponse>> reportedErrorsPerCommand =
+                buildReportedErrorsPerCommand(commands);
+
+        // One row per command with its requester and error codes, without payload, result, PIN or ErrorChain
+        List<DeviceCommandResponse> rows = buildCommandRows(commands, requestersById, reportedErrorsPerCommand);
 
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.COMMANDS_MAPPED, rows.size(),
                 requestersById.size());
@@ -259,11 +289,80 @@ public class DeviceMapper {
     }
 
     /**
-     * Builds one history row per command, in the given order. Only whether the Mac reported an error is
-     * shown: the ErrorChain is the Mac's own text and stays stored.
+     * Builds the security state of the Mac's SecurityInfo inventory; null when it has not answered yet.
+     */
+    private DeviceSecurityEmbeddedResponse buildSecurity(Optional<DeviceInventory> securityInventory) {
+        if (securityInventory.isEmpty()) {
+            return null;
+        }
+        DeviceInventory inventory = securityInventory.get();
+        Map<String, Object> data = inventory.getData();
+        // The inventory also keeps numbers and short text for a field, so a value that is no boolean reads
+        // as unknown rather than as off.
+        Boolean fileVaultEnabled = null;
+        if (data.get(DeviceInventoryConstant.FIELD_FILEVAULT_ENABLED) instanceof Boolean flag) {
+            fileVaultEnabled = flag;
+        }
+        Boolean firewallEnabled = null;
+        if (data.get(DeviceInventoryConstant.FIELD_FIREWALL_ENABLED) instanceof Boolean flag) {
+            firewallEnabled = flag;
+        }
+        Boolean systemIntegrityProtectionEnabled = null;
+        if (data.get(DeviceInventoryConstant.FIELD_SYSTEM_INTEGRITY_PROTECTION_ENABLED) instanceof Boolean flag) {
+            systemIntegrityProtectionEnabled = flag;
+        }
+        return DeviceSecurityEmbeddedResponse.builder()
+                .fileVaultEnabled(fileVaultEnabled)
+                .firewallEnabled(firewallEnabled)
+                .systemIntegrityProtectionEnabled(systemIntegrityProtectionEnabled)
+                .collectedAt(inventory.getCollectedAt())
+                .build();
+    }
+
+    /**
+     * Tells whether the Mac's macOS is below the minimum version; null when either version is missing or
+     * in a shape that cannot be compared number by number, so an unknown version is never flagged.
+     */
+    private Boolean isBelowMinimumMacos(String osVersion, String minimumMacosVersion) {
+        Integer comparison = ComplianceDeviceVersionUtil.compareVersions(osVersion, minimumMacosVersion);
+        if (comparison == null) {
+            return null;
+        }
+        return comparison < 0;
+    }
+
+    /**
+     * Builds, per command id, the domain and code of each error the Mac reported; an empty list for a command
+     * without errors. The descriptions in the ErrorChain are the Mac's own text and stay stored.
+     */
+    private Map<UUID, List<DeviceCommandErrorEmbeddedResponse>> buildReportedErrorsPerCommand(
+            List<DeviceCommand> commands) {
+        Map<UUID, List<DeviceCommandErrorEmbeddedResponse>> reportedErrorsPerCommand = new HashMap<>();
+        // Every command gets a list, so each history row carries one even when the Mac reported no error.
+        for (DeviceCommand command : commands) {
+            List<DeviceCommandErrorEmbeddedResponse> errorCodes = new ArrayList<>();
+            // Only a command the Mac answered with an error has an ErrorChain to read.
+            if (command.getErrorChain() != null) {
+                for (DeviceErrorChainEntry entry : appleMdmPlistHelper.readErrorChain(command.getErrorChain())) {
+                    errorCodes.add(DeviceCommandErrorEmbeddedResponse.builder()
+                            .errorDomain(entry.domain())
+                            .errorCode(entry.code())
+                            .build());
+                }
+            }
+            reportedErrorsPerCommand.put(command.getId(), errorCodes);
+        }
+        return reportedErrorsPerCommand;
+    }
+
+    /**
+     * Builds one history row per command, in the given order, with the domain and code of each error the
+     * Mac reported; the rest of the ErrorChain stays stored.
      */
     private List<DeviceCommandResponse> buildCommandRows(List<DeviceCommand> commands,
-                                                         Map<UUID, DeviceOwnerEmbeddedResponse> requestersById) {
+                                                         Map<UUID, DeviceOwnerEmbeddedResponse> requestersById,
+                                                         Map<UUID, List<DeviceCommandErrorEmbeddedResponse>>
+                                                                 reportedErrorsPerCommand) {
         List<DeviceCommandResponse> rows = new ArrayList<>();
         for (DeviceCommand command : commands) {
             rows.add(DeviceCommandResponse.builder()
@@ -275,6 +374,7 @@ public class DeviceMapper {
                     .sentAt(command.getSentAt())
                     .completedAt(command.getCompletedAt())
                     .errorReported(command.getErrorChain() != null)
+                    .errorCodes(reportedErrorsPerCommand.get(command.getId()))
                     .build());
         }
         return rows;

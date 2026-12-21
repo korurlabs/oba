@@ -21,19 +21,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // 3. Java SDK
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.support.AbstractTenantIT;
 
@@ -66,6 +70,9 @@ class DeviceDetailIT extends AbstractTenantIT {
 
     @Autowired
     private DeviceCommandRepository deviceCommandRepository;
+
+    @Autowired
+    private DeviceInventoryRepository deviceInventoryRepository;
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
@@ -227,6 +234,13 @@ class DeviceDetailIT extends AbstractTenantIT {
             anEnrollment(device, DeviceEnrollmentStatus.INACTIVE, Instant.parse("2026-01-01T00:00:00Z"));
             DeviceEnrollment active = anEnrollment(device, DeviceEnrollmentStatus.ACTIVE,
                     Instant.parse("2027-12-20T00:00:00Z"));
+            deviceInventoryRepository.saveAndFlush(DeviceInventory.builder()
+                    .organizationId(device.getOrganizationId())
+                    .deviceId(device.getId())
+                    .kind(DeviceInventoryKind.SECURITY_INFO)
+                    .data(Map.of("FDE_Enabled", true, "FirewallSettings.FirewallEnabled", false))
+                    .collectedAt(Instant.parse("2026-12-20T09:01:05Z"))
+                    .build());
 
             // Act
             MvcResult result = mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/devices/" + device.getId()),
@@ -239,6 +253,11 @@ class DeviceDetailIT extends AbstractTenantIT {
                     .andExpect(jsonPath("$.data.activeEnrollment.id").value(active.getId().toString()))
                     .andExpect(jsonPath("$.data.activeEnrollment.certificateNotAfter")
                             .value("2027-12-20T00:00:00Z"))
+                    .andExpect(jsonPath("$.data.security.fileVaultEnabled").value(true))
+                    .andExpect(jsonPath("$.data.security.firewallEnabled").value(false))
+                    .andExpect(jsonPath("$.data.security.systemIntegrityProtectionEnabled").doesNotExist())
+                    .andExpect(jsonPath("$.data.security.collectedAt").value("2026-12-20T09:01:05Z"))
+                    .andExpect(jsonPath("$.data.belowMinimumMacos").value(false))
                     .andReturn();
 
             // Assert
@@ -332,6 +351,13 @@ class DeviceDetailIT extends AbstractTenantIT {
                     Instant.parse("2026-12-20T10:00:00Z"));
             DeviceCommand middle = aCommand(enrollment, DeviceCommandStatus.QUEUED, null,
                     Instant.parse("2026-12-20T09:00:00Z"));
+            jdbcTemplate.update("UPDATE shrine.device_commands SET error_chain = ? WHERE id = ?", """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <plist version="1.0"><array><dict><key>ErrorCode</key><integer>12021</integer>
+                    <key>ErrorDomain</key><string>MCMDMErrorDomain</string>
+                    <key>USEnglishDescription</key><string>plain-text-that-must-never-be-printed</string>
+                    </dict></array></plist>
+                    """, newest.getId());
             Device otherDevice = aDevice(tenant, null);
             aCommand(anEnrollment(otherDevice, DeviceEnrollmentStatus.ACTIVE, Instant.parse("2027-12-20T00:00:00Z")),
                     DeviceCommandStatus.QUEUED, null, Instant.parse("2026-12-20T11:00:00Z"));
@@ -347,6 +373,8 @@ class DeviceDetailIT extends AbstractTenantIT {
                             middle.getId().toString())))
                     .andExpect(jsonPath("$.data[0].status").value("ERROR"))
                     .andExpect(jsonPath("$.data[0].errorReported").value(true))
+                    .andExpect(jsonPath("$.data[0].errorCodes[0].errorDomain").value("MCMDMErrorDomain"))
+                    .andExpect(jsonPath("$.data[0].errorCodes[0].errorCode").value(12021))
                     .andExpect(jsonPath("$.data[0].requestedBy.id").value(requesterId.toString()))
                     .andExpect(jsonPath("$.data[1].requestedBy").doesNotExist())
                     .andReturn();

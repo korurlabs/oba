@@ -35,6 +35,7 @@ import com.korur.oba.connect.apple.enums.AppleCredentialSource;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
 import com.korur.oba.connect.apple.helper.FileVaultRecoveryKeyDecryptor;
+import com.korur.oba.connect.apple.mdm.helper.ConfigurationProfileSigner;
 import com.korur.oba.connect.apple.dto.AppleMdmConnection;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.mdm.validator.EnrollmentProfileValidator;
@@ -74,6 +75,7 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
     private final AppleConnectionValidator appleConnectionValidator;
     private final AppleCredentialHelper appleCredentialHelper;
     private final FileVaultRecoveryKeyDecryptor fileVaultRecoveryKeyDecryptor;
+    private final ConfigurationProfileSigner configurationProfileSigner;
     private final EnrollmentProfileValidator enrollmentProfileValidator;
     private final ApplePlatformSettings applePlatformSettings;
     private final AESEncryptionService aesEncryptionService;
@@ -300,5 +302,16 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.RECOVERY_KEY_OPENED,
                 connection.getId());
         return recoveryKey;
+    }
+
+    @Override
+    public byte[] signProfile(UUID organizationId, byte[] profile) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.PROFILE_SIGNING);
+        // The organization's one connection holds the profile signer every Mac of it sees.
+        AppleConnection connection = appleConnectionValidator.ensureOrganizationConnectionExists(organizationId);
+        byte[] signedProfile = configurationProfileSigner.sign(connection, profile);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.PROFILE_SIGNED,
+                connection.getId());
+        return signedProfile;
     }
 }

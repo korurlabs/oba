@@ -80,7 +80,8 @@ class EnrollmentProfileBuilderUnitTest {
         ApplePlatformSettings settings = new ApplePlatformSettings(null, null, origin);
         AppleCredentialHelper credentialHelper =
                 new AppleCredentialHelper(new AppleCredentialValidator(loggingService), loggingService);
-        return new EnrollmentProfileBuilder(settings, credentialHelper, aesEncryptionService,
+        return new EnrollmentProfileBuilder(settings,
+                new ConfigurationProfileSigner(credentialHelper, aesEncryptionService, loggingService),
                 new EnrollmentProfileValidator(settings, loggingService), loggingService);
     }
 
