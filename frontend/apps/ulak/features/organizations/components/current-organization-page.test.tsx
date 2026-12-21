@@ -266,6 +266,17 @@ describe("CurrentOrganizationPage sections", () => {
     });
   }
 
+  test("the e-mail policy card shows in settings to an OWNER and an ADMIN, never to a MEMBER or GUEST", () => {
+    for (const role of ["OWNER", "ADMIN"] as const) {
+      me = asRole(role);
+      expect(render("settings")).toContain('data-body="emailPolicy"');
+    }
+    for (const role of ["MEMBER", "GUEST"] as const) {
+      me = asRole(role);
+      expect(render("settings")).not.toContain('data-body="emailPolicy"');
+    }
+  });
+
   test("an OWNER or ADMIN gets edit controls", () => {
     expect(render("humans")).toContain('data-can-edit="true"');
     me = asRole("ADMIN");
