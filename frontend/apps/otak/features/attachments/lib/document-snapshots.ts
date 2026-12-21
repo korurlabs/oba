@@ -20,7 +20,7 @@ const SNAPSHOT_ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
   DOC_VAL_004: "errors.otherRelation",
   OTK_STA_011: "errors.mailSent",
   STG_VAL_005: "errors.duplicate",
-  APP_SEC_001: "errors.noOtakAccess",
+  APP_SEC_001: "errors.noAruAccess",
   APP_SEC_002: "errors.forbidden",
   ORG_SEC_003: "errors.forbidden",
 };

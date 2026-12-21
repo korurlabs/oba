@@ -55,7 +55,7 @@ describe("documentSnapshotErrorText", () => {
     ["DOC_VAL_004", "t:errors.otherRelation"],
     ["OTK_STA_011", "t:errors.mailSent"],
     ["STG_VAL_005", "t:errors.duplicate"],
-    ["APP_SEC_001", "t:errors.noOtakAccess"],
+    ["APP_SEC_001", "t:errors.noAruAccess"],
     ["APP_SEC_002", "t:errors.forbidden"],
     ["ORG_SEC_003", "t:errors.forbidden"],
   ])("%s shows its translated text", (code, text) => {
