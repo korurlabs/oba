@@ -9,10 +9,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -23,6 +25,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
@@ -42,7 +45,7 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-16
- * @updated 2026-12-16
+ * @updated 2026-12-21
  */
 @ExtendWith(MockitoExtension.class)
 class DocumentAccessHelperUnitTest {
@@ -54,6 +57,9 @@ class DocumentAccessHelperUnitTest {
 
     @Mock
     private OrganizationAccessService organizationAccessService;
+
+    @Mock
+    private AppAccessQueryService appAccessQueryService;
 
     @Mock
     private LoggingService loggingService;
@@ -75,7 +81,8 @@ class DocumentAccessHelperUnitTest {
      */
     @BeforeEach
     void setUp() {
-        helper = new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService);
+        helper = new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService,
+                appAccessQueryService, loggingService);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -219,6 +226,48 @@ class DocumentAccessHelperUnitTest {
             verify(resourceAccessQueryService).verifyResourceAccess(user, organizationId, ResourceAccessType.RELATION,
                     relationId, ResourceAccessAction.WRITE);
             verifyNoInteractions(organizationAccessService);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the tests of telling whether the caller reads relation documents.
+     *
+     * Bigger picture:
+     * The document list leaves relation documents out for a caller who may not open them one by one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    @Nested
+    class IsRelationDocumentReader {
+
+        @Test
+        @DisplayName("A caller who may open Otak reads relation documents")
+        void callerWithOtak_isAReader() {
+            // Arrange
+            when(appAccessQueryService.hasAppAccess(organizationId, user.getId(), App.OTAK)).thenReturn(true);
+
+            // Act
+            boolean reader = helper.isRelationDocumentReader(user, organizationId);
+
+            // Assert
+            assertThat(reader).isTrue();
+        }
+
+        @Test
+        @DisplayName("A caller who may not open Otak reads no relation document")
+        void callerWithoutOtak_isNoReader() {
+            // Arrange
+            when(appAccessQueryService.hasAppAccess(organizationId, user.getId(), App.OTAK)).thenReturn(false);
+
+            // Act
+            boolean reader = helper.isRelationDocumentReader(user, organizationId);
+
+            // Assert
+            assertThat(reader).isFalse();
         }
     }
 }

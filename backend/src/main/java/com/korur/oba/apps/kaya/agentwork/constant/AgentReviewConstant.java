@@ -103,6 +103,19 @@ public final class AgentReviewConstant {
      */
     public static final String PLAN_REVIEW_FIRE_KIND = "PLAN_REVIEW";
 
+    // ── Config change review fire ───────────────────────────────────────────
+
+    /**
+     * Format version of {@link com.korur.oba.apps.kaya.agentwork.dto.AgentChangeReviewFireText}.
+     */
+    public static final int CHANGE_REVIEW_FIRE_TEXT_VERSION = 1;
+
+    /**
+     * The kind a config change review fire text names, so the reviewer's routine tells it from a plan or a pull
+     * request review.
+     */
+    public static final String CHANGE_REVIEW_FIRE_KIND = "CHANGE_REVIEW";
+
     // ── Pull request author ─────────────────────────────────────────────────
 
     /**

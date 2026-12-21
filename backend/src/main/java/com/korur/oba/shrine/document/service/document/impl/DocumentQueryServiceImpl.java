@@ -4,6 +4,7 @@ package com.korur.oba.shrine.document.service.document.impl;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
@@ -88,8 +89,11 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
      * Bigger picture:
      * Relations are the only owner kind and have no per-user visibility, so one check covers
      * the page: READ on the relation filter, which refuses a relation of another organization, or
-     * else the library's rule, Aru in the organization. A folder filter is checked after access,
-     * so a caller without access learns nothing about folder ids.
+     * else the library's rule, Aru in the organization. Without the relation filter, a caller who
+     * may not read relations (Otak) gets only the documents without an owner, as the detail of a
+     * relation document refuses that caller; the query narrows, so the page and its total agree.
+     * A folder filter is checked after access, so a caller without access learns nothing about
+     * folder ids.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -104,19 +108,15 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     public Page<DocumentListResponse> list(User user, UUID organizationId, DocumentQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LISTING_DOCUMENTS, organizationId, request);
 
-        if (request.getRelationId() != null) {
-            resourceAccessQueryService.verifyResourceAccess(user, organizationId,
-                    DocumentEntityType.RELATION.getResourceAccessType(), request.getRelationId(),
-                    ResourceAccessAction.READ);
-        } else {
-            documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.READ);
-        }
+        // READ on the relation filter, or else the library's rule
+        verifyListAccess(user, organizationId, request);
         // A folder filter must name a folder of the organization, so a foreign id answers 404, not an empty page
         verifyFolderFilter(organizationId, request.getFolderId());
+        // Relation documents are listed only to a caller who may open them one by one
+        Specification<Document> visibleDocuments = buildVisibleDocuments(user, organizationId, request);
 
         Pageable pageable = sortResolver.toPageable(request);
-        Page<Document> documents = documentRepository.findAll(DocumentSpecification.filterBy(organizationId, request),
-                pageable);
+        Page<Document> documents = documentRepository.findAll(visibleDocuments, pageable);
         // Mapped as a whole page, so names and counts are read once per page, not per row.
         return new PageImpl<>(documentMapperHelper.toListResponses(organizationId, documents.getContent()),
                 pageable, documents.getTotalElements());
@@ -221,6 +221,64 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FOLDER_IN_USE_CHECKED, folderId, inUse);
         return inUse;
+    }
+
+    /**
+     * Purpose:
+     * Verifies that the caller may list the documents the request asks for.
+     *
+     * Bigger picture:
+     * A relation filter asks for the documents of one relation, so the caller needs READ on it, which
+     * also refuses a relation of another organization; without it the list is the library's, so the
+     * caller needs the library's rule.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param user           the caller
+     * @param organizationId the organization from the checked request header
+     * @param request        the optional filters
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException when the caller lacks access
+     */
+    private void verifyListAccess(User user, UUID organizationId, DocumentQueryRequest request) {
+        if (request.getRelationId() != null) {
+            resourceAccessQueryService.verifyResourceAccess(user, organizationId,
+                    DocumentEntityType.RELATION.getResourceAccessType(), request.getRelationId(),
+                    ResourceAccessAction.READ);
+        } else {
+            documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.READ);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Builds the query of the documents the caller may see on the list.
+     *
+     * Bigger picture:
+     * The detail of a relation document refuses a caller who may not read relations, so the list
+     * leaves those documents out for that caller in the query itself: paging and the total then
+     * count only what the caller sees. A relation filter has already proved READ on its relation.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param user           the caller
+     * @param organizationId the organization from the checked request header
+     * @param request        the optional filters
+     * @return the organization filter, the request's filters and, when needed, the ownerless condition
+     */
+    private Specification<Document> buildVisibleDocuments(User user, UUID organizationId,
+                                                          DocumentQueryRequest request) {
+        Specification<Document> requestedDocuments = DocumentSpecification.filterBy(organizationId, request);
+        if (request.getRelationId() != null) {
+            return requestedDocuments;
+        }
+        if (documentAccessHelper.isRelationDocumentReader(user, organizationId)) {
+            return requestedDocuments;
+        }
+        return requestedDocuments.and(DocumentSpecification.withoutOwner());
     }
 
     /**
