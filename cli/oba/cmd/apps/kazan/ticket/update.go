@@ -26,8 +26,13 @@ RESPONSE_EXERCISE keeps its playbook and drops the runbook and the five, a CHAOS
 the five and its playbook, if any, and drops the runbook. A drill that lacks what its type needs
 is refused before the write.
 
+The keys of "expiration" are laid over the stored expiration too: "renewalMonths": null makes it
+one-off and "assetId": null unlinks the asset. A ticket keeps its type into and out of
+EXPIRATION, and only an EXPIRATION ticket takes "expiration" or --asset; both are checked before
+the write.
+
 The link flags --assignee, --reviewer, --milestone, --control, --vulnerability, --playbook,
---runbook and --parent work as on create, and each excludes the key it fills. --playbook sets the
+--runbook, --parent and --asset work as on create, and each excludes the key it fills. --playbook sets the
 playbook of an INCIDENT ticket, or of the drill of a DRILL ticket: "type", else "drill", else the
 ticket's own type says which.
 

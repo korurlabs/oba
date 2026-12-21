@@ -79,7 +79,7 @@ func PrepareCreate(fields InputFields, in CreateInput) (PreparedCreate, error) {
 
 // checkCreate refuses a create the API would refuse, naming the key: a missing required value, an
 // enum value not in the API's spelling, a sprint or backlog beside a parent, a playbook on a type
-// without one, and a drill that breaks the drill rules.
+// without one, a drill that breaks the drill rules and an expiration that breaks its own.
 func checkCreate(req Checked, links Links) error {
 	for i, value := range []*string{req.Title, req.Type, req.Priority, req.Status, req.MissionRank} {
 		if value == nil || strings.TrimSpace(*value) == "" {
@@ -118,7 +118,10 @@ func checkCreate(req Checked, links Links) error {
 			return errCreatePlaybookType
 		}
 	}
-	return checkCreateDrill(*req.Type, req.Drill, links.Runbook, drillPlaybook)
+	if err := checkCreateDrill(*req.Type, req.Drill, links.Runbook, drillPlaybook); err != nil {
+		return err
+	}
+	return checkExpiration(*req.Type, req.Expiration, links.Asset)
 }
 
 // Create creates the prepared ticket on the selected board, or as a sub-ticket on its parent's
@@ -137,6 +140,16 @@ func Create(c *client.Client, r *Resolver, p PreparedCreate, warn io.Writer) (Cr
 	}
 	if drill != nil {
 		body[keyDrill] = rawJSON(drill)
+	}
+	if p.links.Asset != nil {
+		// The checks before any call made sure that --asset comes with an expiration object.
+		expiration, _ := nestedObject(body, keyExpiration)
+		id, err := assetID(r, *p.links.Asset)
+		if err != nil {
+			return Created{}, err
+		}
+		expiration["assetId"] = rawJSON(id)
+		body[keyExpiration] = rawJSON(expiration)
 	}
 	// A sub-ticket takes its parent's sprint or backlog, and the API refuses a request that also
 	// names one, so its placement is left out.

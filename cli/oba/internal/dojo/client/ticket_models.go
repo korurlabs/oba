@@ -74,6 +74,10 @@ type Ticket struct {
 	Vulnerability *TicketVulnerability `json:"vulnerability"`
 	// Percentage is the ticket's progress, 0 to 100.
 	Percentage int `json:"percentage"`
+	// ExpirationType and ExpiresAt are what expires on an EXPIRATION ticket and when, an RFC
+	// 3339 instant; nil on every other type.
+	ExpirationType *string `json:"expirationType"`
+	ExpiresAt      *string `json:"expiresAt"`
 	// SubTickets are the sub-tickets nested under the ticket in the list.
 	SubTickets []Ticket `json:"subTickets,omitempty"`
 }
@@ -103,6 +107,8 @@ type TicketDetail struct {
 	PlaybookTitle *string `json:"playbookTitle"`
 	// Drill is set on a DRILL ticket only. The control a drill proves is Control.
 	Drill *TicketDrill `json:"drill"`
+	// Expiration is set on an EXPIRATION ticket only.
+	Expiration *TicketExpiration `json:"expiration"`
 	// ParentTicketID is the ticket this one is a sub-ticket of, nil for a top-level ticket.
 	ParentTicketID *string `json:"parentTicketId"`
 	// Version is what a full update sends back, so that a change saved meanwhile is refused
@@ -170,6 +176,36 @@ type TicketDrillRequest struct {
 	AllowedFaults   *string `json:"allowedFaults,omitempty"`
 	AbortConditions *string `json:"abortConditions,omitempty"`
 	Rollback        *string `json:"rollback,omitempty"`
+}
+
+// TicketExpiration is the expiration of an EXPIRATION ticket (TicketExpirationResponse).
+// ExpiresAt is an RFC 3339 instant in UTC. RenewalMonths is nil for a one-off expiry. AssetKey and
+// AssetName are nil without an asset, when it was deleted, or for a guest. The previous ticket is
+// the expiration ticket whose completion opened this one, the next the one this ticket's
+// completion opened; each is nil when there is none.
+type TicketExpiration struct {
+	Type              string  `json:"type"`
+	ExpiresAt         string  `json:"expiresAt"`
+	FirstReminderDays int     `json:"firstReminderDays"`
+	RenewalMonths     *int    `json:"renewalMonths"`
+	AssetID           *string `json:"assetId"`
+	AssetKey          *string `json:"assetKey"`
+	AssetName         *string `json:"assetName"`
+	PreviousTicketID  *string `json:"previousTicketId"`
+	PreviousTicketKey *string `json:"previousTicketKey"`
+	NextTicketID      *string `json:"nextTicketId"`
+	NextTicketKey     *string `json:"nextTicketKey"`
+}
+
+// TicketExpirationRequest is the expiration of an EXPIRATION ticket in a create or update. The
+// API replaces the stored expiration with it as a whole: a nil RenewalMonths makes it one-off and
+// a nil AssetID links no asset.
+type TicketExpirationRequest struct {
+	Type              string  `json:"type"`
+	ExpiresAt         string  `json:"expiresAt"`
+	FirstReminderDays *int    `json:"firstReminderDays"`
+	RenewalMonths     *int    `json:"renewalMonths"`
+	AssetID           *string `json:"assetId"`
 }
 
 // TicketMoveRequest is the body of a move of one ticket within its own board: exactly one of

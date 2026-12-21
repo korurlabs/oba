@@ -104,7 +104,7 @@ func fieldHelp(intro, schema string, markRequired bool) func(*cobra.Command, []s
 // linkFlags holds the flags of create and update that name another record by key, name or
 // e-mail. Each fills one id of the JSON object and is resolved before the call.
 type linkFlags struct {
-	assignee, reviewer, milestone, control, vulnerability, playbook, runbook, parent, sprint string
+	assignee, reviewer, milestone, control, vulnerability, playbook, runbook, parent, sprint, asset string
 }
 
 // add adds the link flags to cmd, and --sprint when create is set: an update changes the sprint
@@ -119,6 +119,7 @@ func (l *linkFlags) add(cmd *cobra.Command, create bool) {
 	f.StringVar(&l.playbook, "playbook", "", "playbook key, such as KPBK-01, or id; fills playbookId of an INCIDENT or drill.playbookId of a DRILL")
 	f.StringVar(&l.runbook, "runbook", "", "runbook key, such as KRBK-01, or id, that a PROCEDURE_TEST drill follows; fills drill.runbookId")
 	f.StringVar(&l.parent, "parent", "", "parent ticket key or id; a sub-ticket lives on its parent's board; fills parentTicketId")
+	f.StringVar(&l.asset, "asset", "", "inventory asset that expires: its key, such as KAST-03, or id; fills expiration.assetId of an EXPIRATION")
 	if create {
 		f.StringVar(&l.sprint, "sprint", "", "sprint name ('sprint' for the running one, else the newest); fills sprintId")
 	}
@@ -136,5 +137,6 @@ func (l linkFlags) links(cmd *cobra.Command) ticket.Links {
 		Runbook:       changed(cmd, "runbook", l.runbook),
 		Parent:        changed(cmd, "parent", l.parent),
 		Sprint:        changed(cmd, "sprint", l.sprint),
+		Asset:         changed(cmd, "asset", l.asset),
 	}
 }

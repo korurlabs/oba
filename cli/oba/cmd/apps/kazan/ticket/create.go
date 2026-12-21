@@ -27,15 +27,18 @@ A DRILL ticket needs "drill" with its "type". A PROCEDURE_TEST needs its runbook
 RESPONSE_EXERCISE its playbook; a CHAOS_EXPERIMENT follows no runbook and needs hypothesis, scope,
 allowedFaults, abortConditions and rollback, none blank, and may name the playbook under test.
 intervalMonths (1 to 36) makes the drill recurring, null one-off. "drill" and --runbook on any
-other type, and --playbook on a type but INCIDENT and DRILL, are refused. All of this is checked
-before any call.
+other type, and --playbook on a type but INCIDENT and DRILL, are refused. An EXPIRATION ticket
+needs "expiration" with its "type" (CERTIFICATE, DOMAIN, CREDENTIAL, SUBSCRIPTION, LICENSE,
+CONTRACT, WARRANTY or OTHER), "expiresAt" (an RFC 3339 instant) and "firstReminderDays" (1 to 365);
+"renewalMonths" (1 to 120) makes it recurring, null one-off. "expiration" and --asset on any
+other type are refused. All of this is checked before any call.
 
 These flags name another record by key, name or e-mail and fill its id; each is resolved before
 anything is created, a key that matches nothing exits 2, and each excludes the key it fills:
 --assignee and --reviewer (assigneeIds, reviewerIds), --milestone (milestoneId), --control
 (controlId), --vulnerability (vulnerabilityId), --playbook (playbookId of an INCIDENT,
 drill.playbookId of a DRILL), --runbook (drill.runbookId), --parent (parentTicketId; a key also
-picks the board) and --sprint (sprintId). An empty flag is refused. The agent working the ticket
+picks the board), --sprint (sprintId) and --asset (expiration.assetId). An empty flag is refused. The agent working the ticket
 reads a playbook with 'oba kazan playbook get' and a runbook with 'oba kazan runbook get'.
 
 Each --attach adds a local file to the new ticket; the files are checked before the ticket is
@@ -51,6 +54,11 @@ quoted 'EOF' stops the shell from expanding $ and backticks inside it:
   oba kazan ticket create --runbook KRBK-03 --control KCTL-52 <<'EOF'
   {"title": "Restore drill", "type": "DRILL", "priority": "MEDIUM", "status": "TODO", "missionRank": "S",
    "drill": {"type": "PROCEDURE_TEST", "intervalMonths": 6}}
+  EOF
+  oba kazan ticket create --asset KAST-03 <<'EOF'
+  {"title": "Renew wildcard certificate", "type": "EXPIRATION", "priority": "HIGH", "status": "TODO",
+   "missionRank": "S", "expiration": {"type": "CERTIFICATE", "expiresAt": "2027-03-31T23:59:59+02:00",
+   "firstReminderDays": 90, "renewalMonths": 12}}
   EOF
 
 People typing by hand write the object to a file and redirect it, because a heredoc typed at the

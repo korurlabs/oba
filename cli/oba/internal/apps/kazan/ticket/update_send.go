@@ -1,6 +1,7 @@
 package ticket
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -55,6 +56,9 @@ func Update(c *client.Client, r *Resolver, ref string, p PreparedUpdate) (client
 		return client.Ticket{}, err
 	}
 	if err := fitDrill(body, given); err != nil {
+		return client.Ticket{}, err
+	}
+	if err := checkUpdateExpiration(body, detail.Type); err != nil {
 		return client.Ticket{}, err
 	}
 	read, err := updateBody(detail, nil, p.fields)
@@ -159,6 +163,21 @@ func (p PreparedUpdate) resolveLinks(r *Resolver, target Target, storedType stri
 			drill["playbookId"] = rawJSON(id)
 			given[keyDrill] = rawJSON(drill)
 		}
+	}
+	if links.Asset != nil {
+		if typ := cmp.Or(p.checked.Type, &storedType); *typ != typeExpiration {
+			return nil, fmt.Errorf("ticket %s is a %s: %w", target.Label(), cell(*typ), errExpirationOnly)
+		}
+		id, err := assetID(r, *links.Asset)
+		if err != nil {
+			return nil, err
+		}
+		expiration, _ := nestedObject(given, keyExpiration)
+		if expiration == nil {
+			expiration = map[string]json.RawMessage{}
+		}
+		expiration["assetId"] = rawJSON(id)
+		given[keyExpiration] = rawJSON(expiration)
 	}
 	return given, nil
 }
