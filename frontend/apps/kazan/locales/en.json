@@ -1054,7 +1054,7 @@
         "playbookNotFound": "The playbook is not a live playbook of this organization. It may have been deleted; choose another playbook.",
         "playbookNotAllowed": "Only an incident ticket names a playbook this way. Change the type to Incident, or remove the playbook.",
         "expirationRequired": "An expiration ticket needs its expiration type, expiry date and first reminder.",
-        "expirationNotAllowed": "Only an expiration ticket holds expiration details, and a ticket cannot change into or out of an expiration.",
+        "expirationNotAllowed": "Expiration details can only be sent on an expiration ticket.",
         "expirationAssetNotFound": "The asset is not an active asset of this organization. It may have been removed; choose another asset.",
         "movedToBoard": "Ticket moved to {key}"
       }

@@ -188,7 +188,7 @@
         "create": "Incident aanmaken"
       },
       "expiration": {
-        "create": "Vervaldatum aanmaken"
+        "create": "Verloopdatum aanmaken"
       }
     },
     "noTickets": "Geen tickets",
@@ -252,7 +252,7 @@
       "PROBLEM": "Probleem",
       "REFACTOR": "Refactor",
       "DRILL": "Oefening",
-      "EXPIRATION": "Vervaldatum"
+      "EXPIRATION": "Verloopdatum"
     },
     "priority": {
       "LOWEST": "Laagste",
@@ -453,21 +453,21 @@
       "subTicketsDetachDesc": "Ze worden losse tickets op het huidige bord en houden hun sleutels, sprint en eigen subtickets. Een ticket in de backlog wordt To Do."
     },
     "expiration": {
-      "section": "Vervaldatum",
+      "section": "Verloopdatum",
       "type": "Soort",
       "typePlaceholder": "Kies wat er verloopt",
       "expiresOn": "Verloopt op",
-      "expiresOnPlaceholder": "Kies de vervaldatum",
+      "expiresOnPlaceholder": "Kies de verloopdatum",
       "firstReminder": "Eerste herinnering (dagen vooraf)",
-      "firstReminderHint": "De toegewezenen en reviewers krijgen de eerste e-mail zoveel dagen voor de vervaldatum, daarna 30, 7 en 1 dag ervoor, en nog een keer zodra het verlopen is.",
+      "firstReminderHint": "De toegewezenen en reviewers krijgen de eerste e-mail zoveel dagen voor de verloopdatum, daarna 30, 7 en 1 dag ervoor, en nog een keer zodra het verlopen is.",
       "renewal": "Verlengen elke (maanden)",
       "renewalPlaceholder": "Eenmalig",
-      "renewalHint": "Als deze verlenging klaar is, opent het volgende vervaldatumticket met een vervaldatum zoveel maanden later. Laat het leeg voor een eenmalige vervaldatum.",
+      "renewalHint": "Als deze verlenging klaar is, opent het volgende verloopdatumticket met een verloopdatum zoveel maanden later. Laat het leeg voor een eenmalige verloopdatum.",
       "asset": "Asset",
       "assetPlaceholder": "Geen asset",
       "deletedAsset": "Verwijderd asset",
       "typeRequired": "Kies een soort.",
-      "expiresOnRequired": "Kies de vervaldatum.",
+      "expiresOnRequired": "Kies de verloopdatum.",
       "firstReminderRange": "Vul een heel aantal dagen in, van 1 tot 365.",
       "renewalRange": "Vul een heel aantal maanden in, van 1 tot 120.",
       "assetNotFound": "Dit asset is niet langer actief. Kies een ander asset.",
@@ -1029,8 +1029,8 @@
         "createdImagesAndAttachmentsFailed": "Ticket aangemaakt, maar de geplakte afbeeldingen en de bijlagen konden niet worden geüpload",
         "updated": "Ticket succesvol bijgewerkt",
         "drillUpdated": "Oefening opgeslagen",
-        "expirationCreated": "Vervaldatum aangemaakt",
-        "expirationUpdated": "Vervaldatum opgeslagen",
+        "expirationCreated": "Verloopdatum aangemaakt",
+        "expirationUpdated": "Verloopdatum opgeslagen",
         "incidentUpdated": "Incident opgeslagen",
         "deleted": "Ticket succesvol verwijderd",
         "moved": "Ticket succesvol verplaatst",
@@ -1053,8 +1053,8 @@
         "vulnerabilityNotFound": "De kwetsbaarheid hoort niet bij deze organisatie. Mogelijk is ze verwijderd; kies een andere kwetsbaarheid.",
         "playbookNotFound": "Het playbook is geen actief playbook van deze organisatie. Mogelijk is het verwijderd; kies een ander playbook.",
         "playbookNotAllowed": "Alleen een incidentticket noemt op deze manier een playbook. Wijzig het type in Incident, of verwijder het playbook.",
-        "expirationRequired": "Een vervaldatumticket heeft een soort, een vervaldatum en een eerste herinnering nodig.",
-        "expirationNotAllowed": "Alleen een vervaldatumticket heeft vervaldatumgegevens, en een ticket kan niet naar of van een vervaldatum veranderen.",
+        "expirationRequired": "Een verloopdatumticket heeft een soort, een verloopdatum en een eerste herinnering nodig.",
+        "expirationNotAllowed": "Alleen een verloopdatumticket kan verloopdatumgegevens hebben.",
         "expirationAssetNotFound": "Het asset is geen actief asset van deze organisatie. Mogelijk is het verwijderd; kies een ander asset.",
         "movedToBoard": "Ticket verplaatst naar {key}"
       }

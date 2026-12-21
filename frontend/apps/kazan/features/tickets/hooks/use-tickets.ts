@@ -147,8 +147,8 @@ export const TICKET_VERSION_OUTDATED_CODE = "KAZ_STA_043";
  * {@link TICKET_BACKLOG_STATUS_CODE} and {@link INCIDENT_CLOSE_REQUIRES_RCA_CODE},
  * the translated reason for a control, playbook or vulnerability of another
  * organization (or a deleted one),
- * for a playbook on a ticket that is not an incident, for expiration details
- * missing, refused on the type or naming an unknown asset, for an
+ * for a playbook on a ticket that is not an incident, for expiration
+ * details missing, sent on another type or naming an unknown asset, for an
  * assignee or reviewer without Kazan access and for an agent refusal (an
  * agent as reviewer, an agent closing or deleting a ticket), else the server
  * message.

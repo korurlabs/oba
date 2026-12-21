@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { endOfLocalDayIso } from "@oba/shared/lib/date-only";
 import {
   MissionRank,
   TICKET_EXPIRATION_FIRST_REMINDER_DAYS_DEFAULT,
@@ -10,7 +11,6 @@ import {
 } from "../schemas";
 import {
   EMPTY_TICKET_EXPIRATION_FORM_VALUES,
-  expiresAtOfPickedDay,
   isTicketExpirationFormComplete,
   ticketExpirationFormValues,
   ticketExpirationRequestFields,
@@ -80,21 +80,11 @@ const storedExpiration: TicketExpirationResponse = {
   assetName: "korur.com",
 };
 
-describe("expiresAtOfPickedDay", () => {
-  test("is the end of the picked day in a zone west of UTC, as a UTC instant", () => {
-    setTimeZone("America/Los_Angeles");
-    expect(expiresAtOfPickedDay(pickedDay())).toBe("2027-03-16T06:59:59.999Z");
-  });
-
-  test("is the end of the picked day in a zone east of UTC, as a UTC instant", () => {
-    setTimeZone("Asia/Tokyo");
-    expect(expiresAtOfPickedDay(pickedDay())).toBe("2027-03-15T14:59:59.999Z");
-  });
-
+describe("a saved expiry day", () => {
   test("reads back as the picked day for the viewer who picked it", () => {
     for (const zone of ["America/Los_Angeles", "Asia/Tokyo", "UTC"]) {
       setTimeZone(zone);
-      const expiresAt = expiresAtOfPickedDay(pickedDay());
+      const expiresAt = endOfLocalDayIso("2027-03-15");
       const shown = ticketExpirationFormValues({
         expiration: { ...storedExpiration, expiresAt },
       }).expirationExpiresOn;

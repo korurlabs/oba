@@ -1,4 +1,6 @@
-import { endOfDay, isSameDay, parseISO, startOfDay } from "date-fns";
+import { isSameDay, startOfDay } from "date-fns";
+import { endOfLocalDayIso, toDateOnly } from "@oba/shared/lib/date-only";
+import { parseInstant } from "@oba/shared/lib/format-instant";
 import {
   TICKET_EXPIRATION_FIRST_REMINDER_DAYS_DEFAULT,
   TicketType,
@@ -39,23 +41,14 @@ export function ticketExpirationFormValues(
   if (!expiration) {
     return { ...EMPTY_TICKET_EXPIRATION_FORM_VALUES };
   }
+  const expiresAt = parseInstant(expiration.expiresAt);
   return {
     expirationType: expiration.type,
-    expirationExpiresOn: startOfDay(parseISO(expiration.expiresAt)),
+    expirationExpiresOn: expiresAt ? startOfDay(expiresAt) : null,
     expirationFirstReminderDays: expiration.firstReminderDays,
     expirationRenewalMonths: expiration.renewalMonths ?? undefined,
     expirationAssetId: expiration.assetId ?? undefined,
   };
-}
-
-/**
- * The expiry instant of a picked day: the end of that day in the viewer's
- * zone, as UTC with `Z`. The ticket then counts as expired only once the
- * viewer's day is over, and reads back as the same day for the viewer; UTC
- * midnight would be the day before for anyone west of UTC.
- */
-export function expiresAtOfPickedDay(day: Date): string {
-  return endOfDay(day).toISOString();
 }
 
 /**
@@ -79,13 +72,14 @@ export function ticketExpirationRequestFields(
   ) {
     return {};
   }
+  const storedAt = parseInstant(stored?.expiresAt);
   return {
     expiration: {
       type: values.expirationType,
       expiresAt:
-        stored && isSameDay(values.expirationExpiresOn, parseISO(stored.expiresAt))
+        stored && storedAt && isSameDay(values.expirationExpiresOn, storedAt)
           ? stored.expiresAt
-          : expiresAtOfPickedDay(values.expirationExpiresOn),
+          : endOfLocalDayIso(toDateOnly(values.expirationExpiresOn)),
       firstReminderDays: values.expirationFirstReminderDays,
       renewalMonths: values.expirationRenewalMonths ?? null,
       assetId: values.expirationAssetId || null,

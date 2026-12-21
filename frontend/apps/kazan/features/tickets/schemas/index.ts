@@ -134,10 +134,7 @@ export const TICKET_ERROR_CODES = {
   vulnerabilityNotFound: "KAZ_VAL_104",
   /** An EXPIRATION ticket was sent without its expiration details (422). */
   expirationRequired: "KAZ_VAL_116",
-  /**
-   * Expiration details were sent on another type, or an update changed the
-   * type into or out of EXPIRATION (422).
-   */
+  /** Expiration details were sent on a ticket that is not an EXPIRATION (422). */
   expirationNotAllowed: "KAZ_VAL_117",
   /** The expiration's asset is not an inventory asset of this organization (422). */
   expirationAssetNotFound: "KAZ_VAL_118",

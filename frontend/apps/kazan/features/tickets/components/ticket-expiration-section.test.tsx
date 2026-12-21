@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { FormProvider, useForm, type Control } from "react-hook-form";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { endOfLocalDayIso } from "@oba/shared/lib/date-only";
 import shared from "@oba/shared/locales/en.json";
 import en from "@/locales/en.json";
 import type { TicketDetailResponse, TicketFormValues } from "../schemas";
@@ -32,7 +33,7 @@ afterAll(() => {
 const { TicketExpirationSection } = await import("./ticket-expiration-section");
 const { ASSET_KEYS } = await import("@/features/compliance/hooks/query-keys");
 const { assetPickerParams } = await import("@/features/compliance/lib/asset-inventory");
-const { ticketExpirationFormValues, expiresAtOfPickedDay, EMPTY_TICKET_EXPIRATION_FORM_VALUES } =
+const { ticketExpirationFormValues, EMPTY_TICKET_EXPIRATION_FORM_VALUES } =
   await import("../lib/ticket-expiration-form");
 
 const t = en.ticket.expiration;
@@ -41,7 +42,7 @@ const messages = { ...shared, ...en };
 const savedExpiration: NonNullable<TicketDetailResponse["expiration"]> = {
   type: "CERTIFICATE",
   // Saved for 15 March 2027 in this machine's zone, so it reads back as that day.
-  expiresAt: expiresAtOfPickedDay(new Date(2027, 2, 15)),
+  expiresAt: endOfLocalDayIso("2027-03-15"),
   firstReminderDays: 60,
   renewalMonths: 12,
   assetId: "asset-1",
