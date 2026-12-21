@@ -94,8 +94,8 @@ public class UserProfileServiceImpl implements UserProfileService {
      *
      * Step 3 - Find by keycloakId:
      * Attempts to locate an existing user by their Keycloak subject ID.
-     * If found, returns immediately with created=false since the user
-     * is already synced. If not found, refuses a subject that belongs to a
+     * If found, takes over a changed email from the token and returns with
+     * created=false since the user is already synced. If not found, refuses a subject that belongs to a
      * soft-deleted user, so that a deleted person cannot register again by
      * logging in with the Keycloak account that deletion left in place.
      *
@@ -141,7 +141,9 @@ public class UserProfileServiceImpl implements UserProfileService {
         if (keycloakId != null && !keycloakId.isBlank()) {
             Optional<User> existingUser = userRepository.findByKeycloakId(keycloakId);
             if (existingUser.isPresent()) {
-                return new UserSyncResult(toDetailResponse(existingUser.get()), false);
+                User user = existingUser.get();
+                applyEmailFromToken(user, email);
+                return new UserSyncResult(toDetailResponse(user), false);
             }
             userValidator.ensureKeycloakIdNotDeleted(keycloakId);
         }
@@ -261,6 +263,39 @@ public class UserProfileServiceImpl implements UserProfileService {
      * @return the JWT token from the current authentication
      * @throws UnauthorizedException if no JWT authentication is present
      */
+    /**
+     * Keeps the stored email in step with the identity provider, which copies a changed Entra
+     * address into the token on every login. Invitations are accepted, and colleagues found, by
+     * the stored address, so a stale one shuts a person out of an invitation sent to their current
+     * address. An address that another account already holds is not taken over: the stored one
+     * stays and the conflict is logged, so that the login itself still succeeds.
+     */
+    private void applyEmailFromToken(User user, String email) {
+        if (email.equalsIgnoreCase(user.getEmail())) {
+            return;
+        }
+
+        Optional<User> holder = userRepository.findByEmailIgnoreCase(email);
+        if (holder.isPresent() && !holder.get().getId().equals(user.getId())) {
+            loggingService.warn(
+                    LOG_PREFIX,
+                    LogLayer.SERVICE,
+                    UserServiceLogConstant.USER_EMAIL_FROM_TOKEN_TAKEN,
+                    user.getId(),
+                    holder.get().getId());
+            return;
+        }
+
+        user.setEmail(email);
+        userRepository.save(user);
+
+        loggingService.info(
+                LOG_PREFIX,
+                LogLayer.SERVICE,
+                UserServiceLogConstant.USER_EMAIL_FROM_TOKEN_UPDATED,
+                user.getId());
+    }
+
     private Jwt extractJwt() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !(authentication instanceof JwtAuthenticationToken jwtToken)) {

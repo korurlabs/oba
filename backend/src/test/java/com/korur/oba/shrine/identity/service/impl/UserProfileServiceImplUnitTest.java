@@ -64,6 +64,7 @@ class UserProfileServiceImplUnitTest {
 
     private static final String KEYCLOAK_ID = "kc-subject";
     private static final String EMAIL = "person@example.com";
+    private static final String NEW_EMAIL = "person@korur.example";
 
     @Mock
     private UserRepository userRepository;
@@ -157,6 +158,65 @@ class UserProfileServiceImplUnitTest {
             assertSame(response, result.user());
             assertFalse(result.created());
             verify(userValidator, never()).ensureKeycloakIdNotDeleted(anyString());
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        void knownKeycloakIdWithChangedEmail_takesOverTheTokenEmail() {
+            // Arrange
+            authenticate(KEYCLOAK_ID, NEW_EMAIL);
+            UUID userId = UUID.randomUUID();
+            User existing = activeUser(userId);
+            existing.setKeycloakId(KEYCLOAK_ID);
+            when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(existing));
+            when(userRepository.findByEmailIgnoreCase(NEW_EMAIL)).thenReturn(Optional.empty());
+            when(userMapper.toDetailResponse(any(User.class), any())).thenReturn(mock(UserDetailResponse.class));
+
+            // Act
+            UserSyncResult result = userProfileServiceImpl.syncUserFromJwt();
+
+            // Assert
+            assertFalse(result.created());
+            assertEquals(NEW_EMAIL, existing.getEmail());
+            verify(userRepository).save(existing);
+        }
+
+        @Test
+        void knownKeycloakIdWithEmailOfAnotherUser_keepsTheStoredEmail() {
+            // Arrange
+            authenticate(KEYCLOAK_ID, NEW_EMAIL);
+            User existing = activeUser(UUID.randomUUID());
+            existing.setKeycloakId(KEYCLOAK_ID);
+            User holder = activeUser(UUID.randomUUID());
+            holder.setEmail(NEW_EMAIL);
+            when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(existing));
+            when(userRepository.findByEmailIgnoreCase(NEW_EMAIL)).thenReturn(Optional.of(holder));
+            when(userMapper.toDetailResponse(any(User.class), any())).thenReturn(mock(UserDetailResponse.class));
+
+            // Act
+            UserSyncResult result = userProfileServiceImpl.syncUserFromJwt();
+
+            // Assert
+            assertFalse(result.created());
+            assertEquals(EMAIL, existing.getEmail());
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        void knownKeycloakIdWithEmailInOtherCase_savesNothing() {
+            // Arrange
+            authenticate(KEYCLOAK_ID, EMAIL.toUpperCase());
+            User existing = activeUser(UUID.randomUUID());
+            existing.setKeycloakId(KEYCLOAK_ID);
+            when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(existing));
+            when(userMapper.toDetailResponse(any(User.class), any())).thenReturn(mock(UserDetailResponse.class));
+
+            // Act
+            userProfileServiceImpl.syncUserFromJwt();
+
+            // Assert
+            assertEquals(EMAIL, existing.getEmail());
+            verify(userRepository, never()).findByEmailIgnoreCase(anyString());
             verify(userRepository, never()).save(any());
         }
 
