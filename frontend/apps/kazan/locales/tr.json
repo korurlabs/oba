@@ -1253,6 +1253,7 @@
     "defaultClearError": "Varsayılan sütun düzeni kaldırılamadı"
   },
   "expirationsPage": {
+    "searchPlaceholder": "Süre bitimi ara…",
     "emptyTitle": "Henüz süre bitimi yok",
     "emptyDescription": "Süresi dolacak bir sertifika, alan adı, abonelik veya sözleşme kaydedin; en yakın bitiş tarihi en üstte olacak şekilde burada görünür.",
     "create": "Süre Bitimi Oluştur"

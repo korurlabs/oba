@@ -30,6 +30,7 @@ const SEARCH_PLACEHOLDER_KEY = {
   tickets: "ticket.searchPlaceholder",
   drills: "drills.searchPlaceholder",
   incidents: "incidentsPage.searchPlaceholder",
+  expirations: "expirationsPage.searchPlaceholder",
 } as const satisfies Record<AllTicketsVariant, string>;
 
 interface AllTicketsToolbarProps {

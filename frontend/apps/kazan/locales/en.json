@@ -1253,6 +1253,7 @@
     "defaultClearError": "Failed to remove the default column layout"
   },
   "expirationsPage": {
+    "searchPlaceholder": "Search expirations…",
     "emptyTitle": "No expirations yet",
     "emptyDescription": "Record a certificate, domain, subscription or contract that runs out, and it appears here with the soonest expiry on top.",
     "create": "Create Expiration"

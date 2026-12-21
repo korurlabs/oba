@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { instantSchema } from "@oba/shared/lib/date-schemas";
 import { type LabelResponse } from "@/features/labels/schemas";
 import { projectListResponseSchema, type ProjectListResponse } from "@/features/projects/schemas";
 import { MilestoneStatusSchema } from "@/features/milestones/schemas";
@@ -720,7 +721,7 @@ export const ticketListResponseSchema: z.ZodType<TicketListResponseRaw> = z.obje
   /** What runs out on an EXPIRATION ticket; null on other types. */
   expirationType: TicketExpirationTypeSchema.nullable().optional(),
   /** The expiry instant of an EXPIRATION ticket; null on other types. */
-  expiresAt: z.string().nullable().optional(),
+  expiresAt: instantSchema.nullable().optional(),
 });
 
 // Helper type for the recursive schema definition
@@ -791,7 +792,7 @@ export const ticketDrillResponseSchema = z.object({
  */
 export const ticketExpirationResponseSchema = z.object({
   type: TicketExpirationTypeSchema,
-  expiresAt: z.string(),
+  expiresAt: instantSchema,
   firstReminderDays: z.number(),
   renewalMonths: z.number().nullable().optional(),
   assetId: z.string().nullable().optional(),
@@ -812,8 +813,8 @@ export const ticketExpirationReminderResponseSchema = z.object({
   recipientId: z.string(),
   recipientName: z.string().nullable(),
   leadDays: z.number(),
-  expiresAt: z.string(),
-  sentAt: z.string(),
+  expiresAt: instantSchema,
+  sentAt: instantSchema,
 });
 
 export const ticketExpirationRecipientResponseSchema = z.object({
@@ -825,7 +826,7 @@ export const ticketExpirationRecipientResponseSchema = z.object({
 /** A step still to go out; a `dueAt` in the past means the next daily run. */
 export const ticketExpirationPlannedReminderResponseSchema = z.object({
   leadDays: z.number(),
-  dueAt: z.string(),
+  dueAt: instantSchema,
   recipients: z.array(ticketExpirationRecipientResponseSchema),
 });
 
