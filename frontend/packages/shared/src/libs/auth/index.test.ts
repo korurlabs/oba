@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { UserMeResponse } from "../../features/users/api";
 import { AuthError } from "./types";
 
@@ -10,7 +10,10 @@ let syncAnswer: () => Promise<UserMeResponse>;
 let getMeAnswer: () => Promise<UserMeResponse>;
 let calls: string[];
 
+// Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
+// afterAll restore would otherwise put the mocks back for the files that run later.
 const actualUsersApi = { ...(await import("../../features/users/api")) };
+const actualNextAuth = { ...(await import("next-auth")) };
 
 mock.module("../../features/users/api", () => ({
   ...actualUsersApi,
@@ -38,6 +41,11 @@ mock.module("next-auth", () => ({
     return { handlers: {}, auth: () => null, signIn: () => null, signOut: () => null, unstable_update: () => null };
   },
 }));
+
+afterAll(() => {
+  mock.module("../../features/users/api", () => actualUsersApi);
+  mock.module("next-auth", () => actualNextAuth);
+});
 
 await import("./index");
 
