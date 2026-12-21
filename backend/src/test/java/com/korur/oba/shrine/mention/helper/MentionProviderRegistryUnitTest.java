@@ -61,7 +61,8 @@ class MentionProviderRegistryUnitTest {
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining(MentionEntityType.USER.name())
                     .hasMessageContaining(MentionEntityType.COMPLIANCE_POLICY.name())
-                    .hasMessageContaining(MentionEntityType.RELATION.name());
+                    .hasMessageContaining(MentionEntityType.RELATION.name())
+                    .hasMessageContaining(MentionEntityType.DOCUMENT.name());
         }
 
         @Test
@@ -72,6 +73,7 @@ class MentionProviderRegistryUnitTest {
             providers.add(aProviderFor(MentionEntityType.USER));
             providers.add(aProviderFor(MentionEntityType.TICKET));
             providers.add(aProviderFor(MentionEntityType.RELATION));
+            providers.add(aProviderFor(MentionEntityType.DOCUMENT));
 
             // Act and Assert
             assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
@@ -79,7 +81,8 @@ class MentionProviderRegistryUnitTest {
                     .hasMessageContaining(MentionEntityType.COMPLIANCE_POLICY.name())
                     .hasMessageNotContaining(MentionEntityType.USER.name())
                     .hasMessageNotContaining(MentionEntityType.TICKET.name())
-                    .hasMessageNotContaining(MentionEntityType.RELATION.name());
+                    .hasMessageNotContaining(MentionEntityType.RELATION.name())
+                    .hasMessageNotContaining(MentionEntityType.DOCUMENT.name());
         }
 
         @Test
@@ -104,6 +107,7 @@ class MentionProviderRegistryUnitTest {
             providers.add(aProviderFor(MentionEntityType.USER));
             providers.add(aProviderFor(MentionEntityType.TICKET));
             providers.add(aProviderFor(MentionEntityType.COMPLIANCE_POLICY));
+            providers.add(aProviderFor(MentionEntityType.DOCUMENT));
 
             // Act and Assert
             assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
@@ -111,7 +115,28 @@ class MentionProviderRegistryUnitTest {
                     .hasMessageContaining(MentionEntityType.RELATION.name())
                     .hasMessageNotContaining(MentionEntityType.USER.name())
                     .hasMessageNotContaining(MentionEntityType.TICKET.name())
-                    .hasMessageNotContaining(MentionEntityType.COMPLIANCE_POLICY.name());
+                    .hasMessageNotContaining(MentionEntityType.COMPLIANCE_POLICY.name())
+                    .hasMessageNotContaining(MentionEntityType.DOCUMENT.name());
+        }
+
+        @Test
+        @DisplayName("The application refuses to start while the document type has no provider, and names it")
+        void documentWithoutProvider_failsNamingIt() {
+            // Arrange: a provider for every type but the document.
+            List<MentionProvider> providers = new ArrayList<>();
+            providers.add(aProviderFor(MentionEntityType.USER));
+            providers.add(aProviderFor(MentionEntityType.TICKET));
+            providers.add(aProviderFor(MentionEntityType.COMPLIANCE_POLICY));
+            providers.add(aProviderFor(MentionEntityType.RELATION));
+
+            // Act and Assert
+            assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(MentionEntityType.DOCUMENT.name())
+                    .hasMessageNotContaining(MentionEntityType.USER.name())
+                    .hasMessageNotContaining(MentionEntityType.TICKET.name())
+                    .hasMessageNotContaining(MentionEntityType.COMPLIANCE_POLICY.name())
+                    .hasMessageNotContaining(MentionEntityType.RELATION.name());
         }
 
         @Test
