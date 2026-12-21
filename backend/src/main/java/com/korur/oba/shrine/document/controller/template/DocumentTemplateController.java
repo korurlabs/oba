@@ -66,8 +66,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * against the caller's membership in the organization of the X-Organization-ID header
  * before the method runs. Every member reads templates ({@link OrganizationMemberRole#MEMBER});
  * only an admin or owner creates, changes or deletes one or uploads its files
- * ({@link OrganizationMemberRole#ADMIN}), because templates speak for the organization. No
- * app grant is checked: the controller is outside the apps packages. The checked header is
+ * ({@link OrganizationMemberRole#ADMIN}), because templates speak for the organization. The
+ * interceptor also asks for the Aru app, as for every handler of this package. The checked header is
  * passed to the services as the organization id, and every lookup is scoped to it, so a
  * template or legal entity of another organization answers 404 like a missing one.
  *
@@ -81,7 +81,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * and turned into the error response, with its error code, by
  * {@link com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler}.
  *
- * Clients: the template pages of the Otak web app and the oba CLI.
+ * Clients: the template pages of the Aru web app and the oba CLI.
  */
 @RestController
 @RequiredArgsConstructor
@@ -119,7 +119,8 @@ public class DocumentTemplateController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "GUEST role in the organization (ORG_SEC_003), not a "
+            @ApiResponse(responseCode = "403", description = "No Aru access (APP_SEC_001), GUEST role in the "
+                    + "organization (ORG_SEC_003), not a "
                     + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Invalid paging, search, type, language or legal entity "
                     + "id (GEN_VAL_001)"),
@@ -167,7 +168,8 @@ public class DocumentTemplateController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), not a "
+            @ApiResponse(responseCode = "403", description = "No Aru access (APP_SEC_001), not an admin of the "
+                    + "organization (ORG_SEC_003), not a "
                     + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Legal entity not found or of another organization "
                     + "(LGE_NOT_001)"),
@@ -213,7 +215,8 @@ public class DocumentTemplateController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "GUEST role in the organization (ORG_SEC_003), not a "
+            @ApiResponse(responseCode = "403", description = "No Aru access (APP_SEC_001), GUEST role in the "
+                    + "organization (ORG_SEC_003), not a "
                     + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Template not found or of another organization "
                     + "(DOC_NOT_001)"),
@@ -268,7 +271,8 @@ public class DocumentTemplateController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), not a "
+            @ApiResponse(responseCode = "403", description = "No Aru access (APP_SEC_001), not an admin of the "
+                    + "organization (ORG_SEC_003), not a "
                     + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Template not found or of another organization "
                     + "(DOC_NOT_001), or legal entity not found or of another organization (LGE_NOT_001)"),
@@ -338,7 +342,8 @@ public class DocumentTemplateController {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or a "
                     + "missing part"),
-            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), not a "
+            @ApiResponse(responseCode = "403", description = "No Aru access (APP_SEC_001), not an admin of the "
+                    + "organization (ORG_SEC_003), not a "
                     + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Template not found or of another organization "
                     + "(DOC_NOT_001)"),
@@ -388,7 +393,8 @@ public class DocumentTemplateController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), not a "
+            @ApiResponse(responseCode = "403", description = "No Aru access (APP_SEC_001), not an admin of the "
+                    + "organization (ORG_SEC_003), not a "
                     + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Template not found or of another organization "
                     + "(DOC_NOT_001)"),

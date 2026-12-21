@@ -38,8 +38,6 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
-import com.korur.oba.shrine.access.enums.ResourceAccessAction;
-import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderMoveRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderRenameRequest;
@@ -55,7 +53,7 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
  * Purpose:
- * Proves that folder create, rename, move and delete check Otak write access, the folder, the
+ * Proves that folder create, rename, move and delete check Aru access, the folder, the
  * parent, the name and emptiness, and answer 403, 404, 409 or 422 without writing.
  *
  * Bigger picture:
@@ -179,7 +177,7 @@ class DocumentFolderServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Proves that a create checks the role and app that writing a relation needs in Otak.
+         * Proves that a create checks Aru access with its minimum role.
          *
          * Bigger picture:
          * Folders have no grants of their own and follow the access of the relations they file.
@@ -190,8 +188,8 @@ class DocumentFolderServiceImplUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("Writing a folder needs the role that writing a relation needs, with Otak access")
-        void create_checksOtakWriteAccess() {
+        @DisplayName("Writing a folder needs Aru access with its minimum role")
+        void create_checksAruAccess() {
             // Arrange
             expectSaveReturnsArgument();
 
@@ -200,12 +198,12 @@ class DocumentFolderServiceImplUnitTest {
 
             // Assert
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
         }
 
         /**
          * Purpose:
-         * Proves that without Otak write access the create reads and writes nothing.
+         * Proves that without Aru access the create reads and writes nothing.
          *
          * Bigger picture:
          * A refused caller must not learn which parents or names exist.
@@ -216,11 +214,11 @@ class DocumentFolderServiceImplUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("Without Otak write access nothing is read or written")
+        @DisplayName("Without Aru access nothing is read or written")
         void accessRefused_touchesNothing() {
             // Arrange
             when(organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK))
+                    App.ARU.getMinimumRole(), App.ARU))
                     .thenThrow(mock(ForbiddenException.class));
 
             // Act and assert
@@ -443,7 +441,7 @@ class DocumentFolderServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Proves that a rename checks the role and app that writing a relation needs in Otak.
+         * Proves that a rename checks Aru access with its minimum role.
          *
          * Bigger picture:
          * Folders have no grants of their own and follow the access of the relations they file.
@@ -454,8 +452,8 @@ class DocumentFolderServiceImplUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("Renaming needs the role that writing a relation needs, with Otak access")
-        void rename_checksOtakWriteAccess() {
+        @DisplayName("Renaming needs Aru access with its minimum role")
+        void rename_checksAruAccess() {
             // Arrange
             UUID folderId = UUID.randomUUID();
             when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
@@ -467,12 +465,12 @@ class DocumentFolderServiceImplUnitTest {
 
             // Assert
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
         }
 
         /**
          * Purpose:
-         * Proves that without Otak write access the rename reads and writes nothing.
+         * Proves that without Aru access the rename reads and writes nothing.
          *
          * Bigger picture:
          * A refused caller must not learn which folders exist.
@@ -483,11 +481,11 @@ class DocumentFolderServiceImplUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("Without Otak write access nothing is read or written")
+        @DisplayName("Without Aru access nothing is read or written")
         void accessRefused_touchesNothing() {
             // Arrange
             when(organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK))
+                    App.ARU.getMinimumRole(), App.ARU))
                     .thenThrow(mock(ForbiddenException.class));
 
             // Act and assert
@@ -669,7 +667,7 @@ class DocumentFolderServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Proves that a move checks the role and app that writing a relation needs in Otak.
+         * Proves that a move checks Aru access with its minimum role.
          *
          * Bigger picture:
          * Folders have no grants of their own and follow the access of the relations they file.
@@ -680,8 +678,8 @@ class DocumentFolderServiceImplUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("Moving needs the role that writing a relation needs, with Otak access")
-        void move_checksOtakWriteAccess() {
+        @DisplayName("Moving needs Aru access with its minimum role")
+        void move_checksAruAccess() {
             // Arrange
             UUID folderId = UUID.randomUUID();
             when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
@@ -693,12 +691,12 @@ class DocumentFolderServiceImplUnitTest {
 
             // Assert
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
         }
 
         /**
          * Purpose:
-         * Proves that without Otak write access the move reads, locks and writes nothing.
+         * Proves that without Aru access the move reads, locks and writes nothing.
          *
          * Bigger picture:
          * A refused caller must not learn which folders exist or hold any lock.
@@ -709,11 +707,11 @@ class DocumentFolderServiceImplUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("Without Otak write access nothing is read, locked or written")
+        @DisplayName("Without Aru access nothing is read, locked or written")
         void accessRefused_touchesNothing() {
             // Arrange
             when(organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK))
+                    App.ARU.getMinimumRole(), App.ARU))
                     .thenThrow(mock(ForbiddenException.class));
 
             // Act and assert
@@ -1071,7 +1069,7 @@ class DocumentFolderServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Proves that a delete checks the role and app that writing a relation needs in Otak.
+         * Proves that a delete checks Aru access with its minimum role.
          *
          * Bigger picture:
          * Folders have no grants of their own and follow the access of the relations they file.
@@ -1082,8 +1080,8 @@ class DocumentFolderServiceImplUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("Deleting needs the role that writing a relation needs, with Otak access")
-        void delete_checksOtakWriteAccess() {
+        @DisplayName("Deleting needs Aru access with its minimum role")
+        void delete_checksAruAccess() {
             // Arrange
             UUID folderId = UUID.randomUUID();
             when(documentFolderValidator.ensureFolderExists(organizationId, folderId))
@@ -1094,12 +1092,12 @@ class DocumentFolderServiceImplUnitTest {
 
             // Assert
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
         }
 
         /**
          * Purpose:
-         * Proves that without Otak write access nothing is read, locked or deleted.
+         * Proves that without Aru access nothing is read, locked or deleted.
          *
          * Bigger picture:
          * A refused caller must not learn which folders exist or hold any lock.
@@ -1110,11 +1108,11 @@ class DocumentFolderServiceImplUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("Without Otak write access nothing is read, locked or deleted")
+        @DisplayName("Without Aru access nothing is read, locked or deleted")
         void accessRefused_touchesNothing() {
             // Arrange
             when(organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK))
+                    App.ARU.getMinimumRole(), App.ARU))
                     .thenThrow(mock(ForbiddenException.class));
 
             // Act and assert

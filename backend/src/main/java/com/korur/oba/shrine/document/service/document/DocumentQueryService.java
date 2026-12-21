@@ -42,7 +42,8 @@ public interface DocumentQueryService {
      * @param organizationId the organization from the checked request header
      * @param request        paging and the optional filters
      * @return the page of list items
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException APP_SEC_001 without Otak access
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException APP_SEC_001 without Aru access, or
+     *         without Otak access to a relation filter
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException OTK_NOT_001 for a relation
      *         filter that does not exist
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException APP_SEC_002 for a relation filter

@@ -30,8 +30,6 @@ import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
-import com.korur.oba.shrine.access.enums.ResourceAccessAction;
-import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.document.dto.projection.folder.DocumentFolderCountProjection;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
@@ -44,7 +42,7 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
  * Purpose:
- * Proves that the folder query service checks Otak read access before it reads anything, hands
+ * Proves that the folder query service checks Aru access before it reads anything, hands
  * the folders and their document counts to the mapper, and reads one folder only through the
  * folder validator.
  *
@@ -152,11 +150,11 @@ class DocumentFolderQueryServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Proves that listing folders checks the role that reading a relation needs, with Otak access.
+         * Proves that listing folders checks Aru access with its minimum role.
          *
          * Bigger picture:
          * Folders have no grants of their own, so the relation read check is what keeps a user without
-         * Otak access out of the library.
+         * Aru access out of the library.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -164,8 +162,8 @@ class DocumentFolderQueryServiceImplUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("Reading folders needs the role that reading a relation needs, with Otak access")
-        void list_checksOtakReadAccess() {
+        @DisplayName("Reading folders needs Aru access with its minimum role")
+        void list_checksAruAccess() {
             // Arrange
             when(documentFolderRepository.findAllOfOrganization(organizationId)).thenReturn(List.of());
             when(documentFolderRepository.countDocumentsPerFolder(organizationId)).thenReturn(List.of());
@@ -176,7 +174,7 @@ class DocumentFolderQueryServiceImplUnitTest {
 
             // Assert
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
         }
 
         /**
@@ -193,11 +191,11 @@ class DocumentFolderQueryServiceImplUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("Without Otak access nothing is read")
+        @DisplayName("Without Aru access nothing is read")
         void accessRefused_readsNothing() {
             // Arrange
             when(organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK))
+                    App.ARU.getMinimumRole(), App.ARU))
                     .thenThrow(mock(ForbiddenException.class));
 
             // Act and assert

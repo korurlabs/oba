@@ -138,7 +138,7 @@ class DocumentQueryServiceImplUnitTest {
     void setUp() {
         service = new DocumentQueryServiceImpl(documentRepository,
                 new DocumentValidator(documentRepository, organizationMemberQueryService, loggingService), documentMapperHelper,
-                resourceAccessQueryService, organizationAccessService, loggingService, new SortResolver(new LoggingService()),
+                resourceAccessQueryService, loggingService, new SortResolver(new LoggingService()),
                 documentFolderQueryService,
                 new DocumentAccessHelper(resourceAccessQueryService, organizationAccessService, loggingService),
                 documentEditorConfigHelper, euroOfficeProperties, documentFileStorage, transactionManager);
@@ -186,7 +186,7 @@ class DocumentQueryServiceImplUnitTest {
         }
 
         @Test
-        void withoutRelationFilter_checksOtakAccessOnceAndSortsByLastChange() {
+        void withoutRelationFilter_checksAruAccessOnceAndSortsByLastChange() {
             // Arrange
             DocumentQueryRequest request = new DocumentQueryRequest();
             listsAnEmptyPage();
@@ -196,7 +196,7 @@ class DocumentQueryServiceImplUnitTest {
 
             // Assert
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
             verifyNoInteractions(resourceAccessQueryService);
             Sort.Order first = page.getPageable().getSort().getOrderFor("updatedAt");
             assertThat(first).isNotNull();
@@ -232,7 +232,7 @@ class DocumentQueryServiceImplUnitTest {
             // Assert
             InOrder order = inOrder(organizationAccessService, documentFolderQueryService, documentRepository);
             order.verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
             order.verify(documentFolderQueryService).getEntity(organizationId, folderId);
             order.verify(documentRepository).findAll(any(Specification.class), any(Pageable.class));
         }
@@ -268,7 +268,7 @@ class DocumentQueryServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Proves that a caller without Otak access is refused before any folder lookup.
+         * Proves that a caller without Aru access is refused before any folder lookup.
          *
          * Bigger picture:
          * A refused caller must not learn which folder ids exist.
@@ -279,13 +279,13 @@ class DocumentQueryServiceImplUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        void callerWithoutOtakAccess_isRefusedBeforeAnyFolderLookup() {
+        void callerWithoutAruAccess_isRefusedBeforeAnyFolderLookup() {
             // Arrange
             UUID folderId = UUID.randomUUID();
             DocumentQueryRequest request = new DocumentQueryRequest();
             request.setFolderId(folderId);
             doThrow(new ForbiddenException()).when(organizationAccessService).verifyOrganizationAccess(organizationId,
-                    user.getId(), ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK);
+                    user.getId(), App.ARU.getMinimumRole(), App.ARU);
 
             // Act and assert
             assertThatThrownBy(() -> service.list(user, organizationId, request))
@@ -442,7 +442,7 @@ class DocumentQueryServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Proves that a FILE document is read after the organization's Otak read check, without an owner check.
+         * Proves that a FILE document is read after the organization's Aru check, without an owner check.
          *
          * Bigger picture:
          * A FILE document has no owner; the library's rule is the one the list applies.
@@ -453,8 +453,8 @@ class DocumentQueryServiceImplUnitTest {
          * @updated 2026-12-16
          */
         @Test
-        @DisplayName("A FILE document is read after the organization's Otak read check")
-        void fileDocument_checksTheOrganizationReadRoleAndOtak() {
+        @DisplayName("A FILE document is read after the organization's Aru check")
+        void fileDocument_checksTheOrganizationReadRoleAndAru() {
             // Arrange
             UUID documentId = UUID.randomUUID();
             Document document = Document.builder().id(documentId).organizationId(organizationId)
@@ -467,7 +467,7 @@ class DocumentQueryServiceImplUnitTest {
 
             // Assert
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
             verify(documentMapperHelper).toDetailResponse(organizationId, document);
             verifyNoInteractions(resourceAccessQueryService);
         }
@@ -565,7 +565,7 @@ class DocumentQueryServiceImplUnitTest {
             // Assert
             assertThat(response).isSameAs(expected);
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
         }
 
         @Test
@@ -581,7 +581,7 @@ class DocumentQueryServiceImplUnitTest {
 
             // Assert
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
             verify(documentEditorConfigHelper).buildEditorResponse(organizationId, document, "xlsx", user,
                     DocumentEditorMode.VIEW);
         }
@@ -593,7 +593,7 @@ class DocumentQueryServiceImplUnitTest {
             Document document = storedFileDocument("Offer.docx", 1024L);
             ForbiddenException refused = new ForbiddenException();
             doThrow(refused).when(organizationAccessService).verifyOrganizationAccess(organizationId,
-                    user.getId(), ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.WRITE), App.OTAK);
+                    user.getId(), App.ARU.getMinimumRole(), App.ARU);
 
             // Act and assert
             assertThatThrownBy(() -> service.getEditor(user, organizationId, document.getId(),

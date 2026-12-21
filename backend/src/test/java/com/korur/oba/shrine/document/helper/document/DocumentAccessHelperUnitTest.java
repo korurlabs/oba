@@ -28,13 +28,12 @@ import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.enums.document.DocumentKind;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
  * Purpose:
  * Proves the access rule per kind of document: an HTML document asks its owner, a FILE document the
- * organization's role and Otak access.
+ * organization's role and Aru access.
  *
  * Bigger picture:
  * Every read and write of one document goes through this check, so a FILE document without an
@@ -117,7 +116,7 @@ class DocumentAccessHelperUnitTest {
 
         /**
          * Purpose:
-         * Proves that reading a FILE document asks the organization for the Otak read role.
+         * Proves that reading a FILE document asks the organization for the Aru role.
          *
          * Bigger picture:
          * A FILE document has no owner to ask.
@@ -128,8 +127,8 @@ class DocumentAccessHelperUnitTest {
          * @updated 2026-12-16
          */
         @Test
-        @DisplayName("Reading a FILE document needs the read role and Otak access in the organization")
-        void fileDocumentRead_checksTheOrganizationRoleAndOtak() {
+        @DisplayName("Reading a FILE document needs the read role and Aru access in the organization")
+        void fileDocumentRead_checksTheOrganizationRoleAndAru() {
             // Arrange
             Document document = fileDocument();
 
@@ -138,7 +137,7 @@ class DocumentAccessHelperUnitTest {
 
             // Assert
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
             verifyNoInteractions(resourceAccessQueryService);
         }
 
@@ -165,7 +164,7 @@ class DocumentAccessHelperUnitTest {
 
             // Assert
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    OrganizationMemberRole.MEMBER, App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
         }
 
         /**
@@ -173,7 +172,7 @@ class DocumentAccessHelperUnitTest {
          * Proves that a refusal of the organization check reaches the caller.
          *
          * Bigger picture:
-         * A member without Otak access must not read a library file.
+         * A member without Aru access must not read a library file.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -181,12 +180,12 @@ class DocumentAccessHelperUnitTest {
          * @updated 2026-12-16
          */
         @Test
-        @DisplayName("A caller without Otak access is refused a FILE document")
-        void fileDocumentWithoutOtakAccess_throwsForbidden() {
+        @DisplayName("A caller without Aru access is refused a FILE document")
+        void fileDocumentWithoutAruAccess_throwsForbidden() {
             // Arrange
             Document document = fileDocument();
             doThrow(new ForbiddenException()).when(organizationAccessService).verifyOrganizationAccess(organizationId,
-                    user.getId(), OrganizationMemberRole.MEMBER, App.OTAK);
+                    user.getId(), App.ARU.getMinimumRole(), App.ARU);
 
             // Act and assert
             assertThatThrownBy(() -> helper.verifyAccess(user, organizationId, document, ResourceAccessAction.READ))

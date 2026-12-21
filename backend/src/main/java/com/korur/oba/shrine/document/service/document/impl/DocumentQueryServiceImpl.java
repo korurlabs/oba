@@ -27,7 +27,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
-import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.dto.internal.DocumentEditorFileInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
@@ -47,7 +46,6 @@ import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.specification.document.DocumentSpecification;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
  * Purpose:
@@ -74,7 +72,6 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     private final DocumentValidator documentValidator;
     private final DocumentMapperHelper documentMapperHelper;
     private final ResourceAccessQueryService resourceAccessQueryService;
-    private final OrganizationAccessService organizationAccessService;
     private final LoggingService loggingService;
     private final SortResolver sortResolver;
     private final DocumentFolderQueryService documentFolderQueryService;
@@ -91,13 +88,13 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
      * Bigger picture:
      * Relations are the only owner kind and have no per-user visibility, so one check covers
      * the page: READ on the relation filter, which refuses a relation of another organization, or
-     * else the role and app of a relation read in the organization. A folder filter is checked
-     * after access, so a caller without Otak access learns nothing about folder ids.
+     * else the library's rule, Aru in the organization. A folder filter is checked after access,
+     * so a caller without access learns nothing about folder ids.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-11-22
-     * @updated 2026-12-11
+     * @updated 2026-12-21
      * @param user           the caller
      * @param organizationId the organization from the checked request header
      * @param request        paging and the optional filters
@@ -107,13 +104,12 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     public Page<DocumentListResponse> list(User user, UUID organizationId, DocumentQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LISTING_DOCUMENTS, organizationId, request);
 
-        ResourceAccessType ownerAccess = DocumentEntityType.RELATION.getResourceAccessType();
         if (request.getRelationId() != null) {
-            resourceAccessQueryService.verifyResourceAccess(user, organizationId, ownerAccess,
-                    request.getRelationId(), ResourceAccessAction.READ);
+            resourceAccessQueryService.verifyResourceAccess(user, organizationId,
+                    DocumentEntityType.RELATION.getResourceAccessType(), request.getRelationId(),
+                    ResourceAccessAction.READ);
         } else {
-            organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                    ownerAccess.minimumRole(ResourceAccessAction.READ), ownerAccess.getApp());
+            documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.READ);
         }
         // A folder filter must name a folder of the organization, so a foreign id answers 404, not an empty page
         verifyFolderFilter(organizationId, request.getFolderId());

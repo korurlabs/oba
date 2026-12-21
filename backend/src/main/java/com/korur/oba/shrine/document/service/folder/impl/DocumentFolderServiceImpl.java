@@ -16,8 +16,7 @@ import java.util.UUID;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.access.enums.ResourceAccessAction;
-import com.korur.oba.shrine.access.enums.ResourceAccessType;
+import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.document.constant.service.folder.DocumentFolderServiceLogConstant;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderMoveRequest;
@@ -37,7 +36,7 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
  * Implements the writes of document folders defined by {@link DocumentFolderService}.
  *
  * Bigger picture:
- * Checks Otak access, validates the parent and the name through the folder validator, saves
+ * Checks Aru access, validates the parent and the name through the folder validator, saves
  * through the repository and hands the result to the folder mapper.
  *
  * @docType STANDARD
@@ -80,7 +79,7 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.CREATING_FOLDER,
                 request.parentId());
 
-        // Folders follow Otak access: the role and app that writing a relation needs
+        // Folders follow Aru access: every member who may open the documents app files them
         verifyWriteAccess(organizationId, user);
 
         // The parent, when given, is a folder of the organization
@@ -131,7 +130,7 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.RENAMING_FOLDER,
                 folderId);
 
-        // Folders follow Otak access: the role and app that writing a relation needs
+        // Folders follow Aru access: every member who may open the documents app files them
         verifyWriteAccess(organizationId, user);
 
         // The folder, only when it belongs to the organization
@@ -179,7 +178,7 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.MOVING_FOLDER,
                 folderId, request.parentId());
 
-        // Folders follow Otak access: the role and app that writing a relation needs
+        // Folders follow Aru access: every member who may open the documents app files them
         verifyWriteAccess(organizationId, user);
 
         // The whole folder tree of the organization, locked so no other move or delete changes it meanwhile
@@ -227,7 +226,7 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.DELETING_FOLDER,
                 folderId);
 
-        // Folders follow Otak access: the role and app that writing a relation needs
+        // Folders follow Aru access: every member who may open the documents app files them
         verifyWriteAccess(organizationId, user);
 
         // The whole folder tree of the organization, locked so no move puts a folder into this one meanwhile
@@ -249,10 +248,11 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
 
     /**
      * Purpose:
-     * Checks that the caller holds the role and app that writing a relation needs in Otak.
+     * Checks that the caller may open Aru, the documents app, in the organization.
      *
      * Bigger picture:
-     * Folders have no grants of their own, so they follow the access of the relations they file.
+     * Folders have no grants of their own, so they follow the rule of the library they file: every
+     * member who may open Aru reads and writes it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -262,9 +262,8 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
      * @param user           the caller
      */
     private void verifyWriteAccess(UUID organizationId, User user) {
-        ResourceAccessType ownerAccess = ResourceAccessType.RELATION;
-        organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                ownerAccess.minimumRole(ResourceAccessAction.WRITE), ownerAccess.getApp());
+        organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(), App.ARU.getMinimumRole(),
+                App.ARU);
     }
 
     /**

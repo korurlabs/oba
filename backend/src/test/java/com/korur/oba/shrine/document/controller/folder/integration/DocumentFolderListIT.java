@@ -23,7 +23,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Proves GET /document-folders end to end, through the real security chain and the database.
  *
  * Bigger picture:
- * Only this test proves that the role check, Otak access, organization scoping and counts work together.
+ * Only this test proves that the role check, Aru access, organization scoping and counts work together.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -230,10 +230,10 @@ class DocumentFolderListIT extends AbstractDocumentFolderIT {
 
     /**
      * Purpose:
-     * Proves that a member without Otak access is refused with 403 and APP_SEC_001.
+     * Proves that a member without Aru access is refused with 403 and APP_SEC_001.
      *
      * Bigger picture:
-     * The Otak app grant guards folders as it guards the documents.
+     * The Aru app grant guards folders as it guards the documents.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -241,11 +241,11 @@ class DocumentFolderListIT extends AbstractDocumentFolderIT {
      * @updated 2026-12-11
      */
     @Test
-    @DisplayName("A member without Otak access is refused with 403 and APP_SEC_001")
-    void memberWithoutOtakAccess_list_answers403() throws Exception {
+    @DisplayName("A member without Aru access is refused with 403 and APP_SEC_001")
+    void memberWithoutAruAccess_list_answers403() throws Exception {
         // Arrange
         jdbcTemplate.update("UPDATE shrine.organization_app_grants SET deleted = TRUE "
-                + "WHERE organization_id = ? AND app = 'OTAK'::shrine_app_grant_app_enum",
+                + "WHERE organization_id = ? AND app = 'ARU'::shrine_app_grant_app_enum",
                 tenant.organization().getId());
 
         // Act and assert

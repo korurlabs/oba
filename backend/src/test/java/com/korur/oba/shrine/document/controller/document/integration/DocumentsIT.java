@@ -32,8 +32,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * document of a relation: create from a template copies its files, updates and file uploads
  * record the last editor and remove the old blobs, a snapshot on a mail is a copy of its own
  * that later uploads never change, the snapshot rules each answer their code, a deleted
- * document leaves its snapshots, a relation delete removes its documents, Otak access decides
- * who may read, and a legal entity in use can not be deleted.
+ * document leaves its snapshots, a relation delete removes its documents, Aru access and Otak
+ * access to the relation decide who may read, and a legal entity in use can not be deleted.
  */
 class DocumentsIT extends AbstractOtakDocumentsIT {
 
@@ -121,9 +121,9 @@ class DocumentsIT extends AbstractOtakDocumentsIT {
                 String.class, attachmentId);
     }
 
-    private void revokeOtakFromEveryone() {
+    private void revokeFromEveryone(String app) {
         jdbcTemplate.update("UPDATE shrine.organization_app_grants SET deleted = TRUE "
-                + "WHERE organization_id = ? AND app = 'OTAK'::shrine_app_grant_app_enum", tenant.organization().getId());
+                + "WHERE organization_id = ? AND app = ?::shrine_app_grant_app_enum", tenant.organization().getId(), app);
     }
 
     // ---- create, update, files ----
@@ -290,14 +290,34 @@ class DocumentsIT extends AbstractOtakDocumentsIT {
     // ---- access ----
 
     @Test
-    void memberWithoutOtakAccess_cannotListOrReadTheRelationsDocuments() throws Exception {
+    void memberWithoutAruAccess_cannotListOrReadAnyDocument() throws Exception {
+        // Arrange
         String documentId = createDocument(admin);
-        revokeOtakFromEveryone();
+        revokeFromEveryone("ARU");
 
+        // Act and Assert
         mockMvc.perform(in(tenant, get(DOCUMENTS_PATH).param("relationId", relationId), member.jwt(), null))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("APP_SEC_001"));
+                .andExpect(jsonPath("$.error.code").value("APP_SEC_001"))
+                .andExpect(jsonPath("$.error.errorValues.App").value("ARU"));
         mockMvc.perform(in(tenant, get(DOCUMENTS_PATH), member.jwt(), null))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("APP_SEC_001"));
+        mockMvc.perform(in(tenant, get(DOCUMENTS_PATH + "/" + documentId), member.jwt(), null))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("APP_SEC_001"));
+    }
+
+    @Test
+    void memberWithAruButWithoutOtakAccess_listsTheLibraryButCannotReadTheRelationsDocuments() throws Exception {
+        // Arrange
+        String documentId = createDocument(admin);
+        revokeFromEveryone("OTAK");
+
+        // Act and Assert
+        mockMvc.perform(in(tenant, get(DOCUMENTS_PATH), member.jwt(), null))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, get(DOCUMENTS_PATH).param("relationId", relationId), member.jwt(), null))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("APP_SEC_001"));
         mockMvc.perform(in(tenant, get(DOCUMENTS_PATH + "/" + documentId), member.jwt(), null))

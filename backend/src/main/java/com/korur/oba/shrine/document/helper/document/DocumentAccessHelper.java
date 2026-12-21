@@ -15,11 +15,10 @@ import static com.korur.oba.shrine.document.constant.service.document.DocumentSe
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
-import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.entity.document.Document;
-import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.enums.document.DocumentKind;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
@@ -30,15 +29,16 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
  *
  * Bigger picture:
  * An HTML document belongs to an owner, so access to it is access to that owner. A FILE document
- * has no owner: it belongs to the organization's library, so the caller needs the role and app
- * that reading or writing a relation's documents needs in the organization, the same check the
- * document list makes without a relation filter. The document itself was looked up within the
+ * has no owner: it belongs to the organization's library, so the caller needs Aru, the documents
+ * app, with its minimum role in the organization, the same check the document list makes without a
+ * relation filter. Every document endpoint already needs Aru at the request gate, so an HTML document
+ * needs both Aru and its owner. The document itself was looked up within the
  * organization first, so another organization's document already answered 404.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-16
- * @updated 2026-12-16
+ * @updated 2026-12-21
  * @see com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl
  * @see com.korur.oba.shrine.document.service.document.impl.DocumentQueryServiceImpl
  */
@@ -85,21 +85,21 @@ public class DocumentAccessHelper {
      * Verifies that the caller may take the action on the library of FILE documents.
      *
      * Bigger picture:
-     * A FILE document has no owner, so its rule is the role and app of a relation's documents in the
-     * organization (ForbiddenException otherwise). Used by an upload and by {@link #verifyAccess}.
+     * A FILE document has no owner, so its rule is Aru with its minimum role in the organization
+     * (ForbiddenException otherwise), for reading and writing alike: every member who may open the
+     * documents app reads and files the library. Used by an upload and by {@link #verifyAccess}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-16
-     * @updated 2026-12-16
+     * @updated 2026-12-21
      */
     public void verifyLibraryAccess(User user, UUID organizationId, ResourceAccessAction action) {
         loggingService.debug(LOG_PREFIX, LogLayer.HELPER, VERIFYING_LIBRARY_ACCESS, organizationId, action);
 
-        // Documents in the library are read and written with the rights of a relation's documents
-        ResourceAccessType libraryAccess = DocumentEntityType.RELATION.getResourceAccessType();
-        organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                libraryAccess.minimumRole(action), libraryAccess.getApp());
+        // Documents in the library are read and written by every member who may open Aru
+        organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(), App.ARU.getMinimumRole(),
+                App.ARU);
 
         loggingService.debug(LOG_PREFIX, LogLayer.HELPER, LIBRARY_ACCESS_VERIFIED, organizationId, action);
     }
@@ -109,13 +109,13 @@ public class DocumentAccessHelper {
      * Runs the access check that the kind of the document calls for.
      *
      * Bigger picture:
-     * Documents in the library are read and written with the rights of a relation's documents, so a
-     * FILE document asks for the role and app of a relation in the organization.
+     * Documents in the library are read and written by every member who may open Aru, so a FILE
+     * document asks for Aru in the organization; an HTML document asks for the rights on its owner.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-16
-     * @updated 2026-12-16
+     * @updated 2026-12-21
      * @param user           the caller
      * @param organizationId the organization of the request
      * @param document       the document

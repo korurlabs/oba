@@ -86,7 +86,6 @@ import com.korur.oba.shrine.document.validator.template.DocumentTemplateValidato
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.legalentity.exception.ExceptionDomainLegalEntityError;
 import com.korur.oba.shrine.legalentity.service.LegalEntityQueryService;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentContent;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
@@ -585,7 +584,7 @@ class DocumentServiceImplUnitTest {
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainDocumentError.VAL_ACTION_NOT_ALLOWED_FOR_KIND.getCode());
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    OrganizationMemberRole.MEMBER, App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
             verify(documentRepository, never()).saveAndFlush(any());
             verifyNoInteractions(legalEntityQueryService);
         }
@@ -669,7 +668,7 @@ class DocumentServiceImplUnitTest {
             // Assert
             assertThat(document.getFolderId()).isEqualTo(folderId);
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    OrganizationMemberRole.MEMBER, App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
             verify(documentFolderQueryService).getEntity(organizationId, folderId);
             verifyNoInteractions(resourceAccessQueryService);
         }
@@ -977,7 +976,7 @@ class DocumentServiceImplUnitTest {
             // Assert
             InOrder order = inOrder(organizationAccessService, documentRepository, documentFileStorage);
             order.verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    OrganizationMemberRole.MEMBER, App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
             order.verify(documentRepository).delete(document);
             order.verify(documentRepository).flush();
             order.verify(documentFileStorage).deleteQuietly(null, null, "https://blob/f.docx");
@@ -1229,7 +1228,7 @@ class DocumentServiceImplUnitTest {
             assertThat(saved.getEntityType()).isNull();
             assertThat(saved.getCreatedById()).isEqualTo(user.getId());
             verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    OrganizationMemberRole.MEMBER, App.OTAK);
+                    App.ARU.getMinimumRole(), App.ARU);
         }
 
         /**
@@ -1264,7 +1263,7 @@ class DocumentServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Proves that a caller without Otak write access is refused before the folder and any blob.
+         * Proves that a caller without Aru access is refused before the folder and any blob.
          *
          * Bigger picture:
          * A refused request must leave nothing behind and reveal nothing about folders.
@@ -1275,12 +1274,12 @@ class DocumentServiceImplUnitTest {
          * @updated 2026-12-16
          */
         @Test
-        @DisplayName("Without Otak access the upload is refused before the folder and any blob")
+        @DisplayName("Without Aru access the upload is refused before the folder and any blob")
         void withoutLibraryAccess_isRefusedBeforeTheFolderAndTheBlob() {
             // Arrange
             UUID folderId = UUID.randomUUID();
             doThrow(new ForbiddenException()).when(organizationAccessService).verifyOrganizationAccess(organizationId,
-                    user.getId(), OrganizationMemberRole.MEMBER, App.OTAK);
+                    user.getId(), App.ARU.getMinimumRole(), App.ARU);
 
             // Act and assert
             assertThatThrownBy(() -> service.upload(organizationId, user, folderId, null, file))
