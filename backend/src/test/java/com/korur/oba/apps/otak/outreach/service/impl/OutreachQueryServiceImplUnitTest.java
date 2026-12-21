@@ -27,6 +27,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
 import com.korur.oba.apps.otak.contact.dto.response.ContactListResponse;
 import com.korur.oba.apps.otak.contact.entity.Contact;
 import com.korur.oba.apps.otak.contact.service.ContactQueryService;
@@ -51,7 +52,6 @@ import com.korur.oba.apps.otak.relation.service.RelationQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 
 @ExtendWith(MockitoExtension.class)
 class OutreachQueryServiceImplUnitTest {

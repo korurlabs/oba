@@ -12,8 +12,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
 import com.korur.oba.apps.aru.template.entity.DocumentTemplate;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 
 /**
  * Spring Data repository of {@link DocumentTemplate}, the shrine.document_templates table.

@@ -26,12 +26,12 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.helper.DocumentFileStorage;
 import com.korur.oba.apps.otak.relation.service.RelationQueryService;
 import com.korur.oba.shrine.document.dto.response.document.embedded.DocumentUserEmbeddedResponse;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.enums.document.DocumentKind;
-import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.legalentity.entity.LegalEntity;
 import com.korur.oba.shrine.legalentity.service.LegalEntityQueryService;

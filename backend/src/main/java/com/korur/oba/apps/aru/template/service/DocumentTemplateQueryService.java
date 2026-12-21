@@ -85,7 +85,7 @@ public interface DocumentTemplateQueryService {
      * @param templateId     the template identifier
      * @return the template detail, with signed file URLs once the template has files
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id, also when the id belongs
      *         to another organization
      */
@@ -103,7 +103,7 @@ public interface DocumentTemplateQueryService {
      * @param templateId     the template identifier
      * @return the template entity
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id, also when the id belongs
      *         to another organization
      */
@@ -133,10 +133,10 @@ public interface DocumentTemplateQueryService {
      * @param templateId     the signature template
      * @return the signature HTML
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE}
      *         (DOC_VAL_002) when the template is not a SIGNATURE template or has no HTML yet
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException
      *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_DOWNLOAD}

@@ -23,9 +23,9 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.aru.core.enums.DocumentType;
 import com.korur.oba.apps.aru.template.constant.DocumentTemplateConstant;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
-import com.korur.oba.shrine.document.enums.common.DocumentType;
 
 class DocumentTemplateCreateRequestValidationUnitTest {
 

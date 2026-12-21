@@ -11,6 +11,9 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.aru.core.enums.DocumentType;
+import com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError;
 import com.korur.oba.apps.aru.template.constant.DocumentTemplateConstant;
 import com.korur.oba.apps.aru.template.constant.DocumentTemplateExceptionLogConstant;
 import com.korur.oba.apps.aru.template.entity.DocumentTemplate;
@@ -22,9 +25,6 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
-import com.korur.oba.shrine.document.enums.common.DocumentType;
-import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 
 /**
@@ -87,7 +87,7 @@ public class DocumentTemplateValidator {
      * @param organizationId the organization the caller acts in
      * @param templateId     the template identifier
      * @return the template, a managed entity of the caller's transaction
-     * @throws NotFoundException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND} (DOC_NOT_001)
+     * @throws NotFoundException {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND} (DOC_NOT_001)
      *         if the organization has no template with the id, also when the id belongs to another
      *         organization
      */
@@ -127,7 +127,7 @@ public class DocumentTemplateValidator {
      * @param name             the trimmed name to check
      * @param language         the language the name must be unique in
      * @param exceptTemplateId the template that may keep its own name on an update, or null on create
-     * @throws ConflictException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
+     * @throws ConflictException {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
      *         (DOC_STA_001) when another template of the organization has the name in the language
      */
     public void ensureNameFree(UUID organizationId, String name, DocumentLanguage language, UUID exceptTemplateId) {
@@ -158,7 +158,7 @@ public class DocumentTemplateValidator {
      * before the PDF is read.
      *
      * @param template the template of the organization
-     * @throws ValidationException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE} (DOC_VAL_002)
+     * @throws ValidationException {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE} (DOC_VAL_002)
      *         when the template has no PDF yet
      */
     public void ensureTemplateReady(DocumentTemplate template) {
@@ -185,7 +185,7 @@ public class DocumentTemplateValidator {
      *
      * @param template the stored template
      * @param newType  the type of the update request
-     * @throws ConflictException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_TYPE_LOCKED}
+     * @throws ConflictException {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_TYPE_LOCKED}
      *         (DOC_STA_002) when the template has files and the change crosses SIGNATURE
      */
     public void ensureTypeChangeAllowed(DocumentTemplate template, DocumentType newType) {
@@ -210,7 +210,7 @@ public class DocumentTemplateValidator {
      * and {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl#create}.
      *
      * @param template the template of the organization
-     * @throws ValidationException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE} (DOC_VAL_002)
+     * @throws ValidationException {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE} (DOC_VAL_002)
      *         when the template is a SIGNATURE template
      */
     public void ensureNotSignature(DocumentTemplate template) {
@@ -233,7 +233,7 @@ public class DocumentTemplateValidator {
      * before the HTML is read.
      *
      * @param template the template of the organization
-     * @throws ValidationException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE} (DOC_VAL_002)
+     * @throws ValidationException {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE} (DOC_VAL_002)
      *         when the template is of another type or has no HTML yet
      */
     public void ensureSignatureReady(DocumentTemplate template) {
@@ -282,7 +282,7 @@ public class DocumentTemplateValidator {
      *
      * @param template      the template of the organization
      * @param legalEntityId the legal entity that issues the new document
-     * @throws ValidationException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE} (DOC_VAL_002)
+     * @throws ValidationException {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE} (DOC_VAL_002)
      *         when the template is bound to another legal entity
      */
     public void ensureUsableByLegalEntity(DocumentTemplate template, UUID legalEntityId) {

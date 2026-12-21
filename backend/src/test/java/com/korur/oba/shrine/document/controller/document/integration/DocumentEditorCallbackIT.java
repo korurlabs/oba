@@ -32,9 +32,9 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.helper.DocumentFileStorage;
+import com.korur.oba.apps.aru.support.AbstractDocumentFolderIT;
 import com.korur.oba.connect.eurooffice.helper.EuroOfficeJwtHelper;
-import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
-import com.korur.oba.shrine.document.support.AbstractDocumentFolderIT;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.support.EuroOfficeFileServerStub;
 

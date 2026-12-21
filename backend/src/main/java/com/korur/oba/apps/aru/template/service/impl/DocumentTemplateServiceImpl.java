@@ -15,6 +15,11 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.aru.template.constant.service.DocumentTemplateServiceLogConstant.*;
 
+import com.korur.oba.apps.aru.core.constant.DocumentFileConstant;
+import com.korur.oba.apps.aru.core.dto.internal.StoredDocumentFilesInternal;
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.aru.core.enums.DocumentType;
+import com.korur.oba.apps.aru.core.helper.DocumentFileStorage;
 import com.korur.oba.apps.aru.template.dto.request.DocumentTemplateCreateRequest;
 import com.korur.oba.apps.aru.template.dto.request.DocumentTemplateUpdateRequest;
 import com.korur.oba.apps.aru.template.dto.response.DocumentTemplateDetailResponse;
@@ -27,11 +32,6 @@ import com.korur.oba.apps.aru.template.validator.DocumentTemplateValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.constant.common.DocumentFileConstant;
-import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
-import com.korur.oba.shrine.document.enums.common.DocumentType;
-import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.legalentity.service.LegalEntityQueryService;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentContent;
@@ -110,7 +110,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
      * @param request        the type, name, language and optional legal entity
      * @return the created template; its file URLs are null
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
      *         (DOC_STA_001) from the name check
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.shrine.legalentity.exception.ExceptionDomainLegalEntityError#NOT_LEGAL_ENTITY_FOUND}
@@ -162,13 +162,13 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
      * @param request        the new type, name, language and legal entity
      * @return the updated template, with its new last-change time
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_TYPE_LOCKED}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_TYPE_LOCKED}
      *         (DOC_STA_002) when files are stored and the type would change into or out of SIGNATURE
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
      *         (DOC_STA_001) from the name check
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.shrine.legalentity.exception.ExceptionDomainLegalEntityError#NOT_LEGAL_ENTITY_FOUND}
@@ -227,12 +227,12 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
      *                       without a PDF
      * @return the updated template, with signed URLs of the new files
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF}
      *         (DOC_VAL_001) when a part is missing, empty or of the wrong type, or
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_SIGNATURE_HTML_REFUSED}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_SIGNATURE_HTML_REFUSED}
      *         (DOC_VAL_005) when the HTML of a SIGNATURE template has no signature table
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException
      *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD}
@@ -294,7 +294,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
      * @param organizationId the organization from the checked request header
      * @param templateId     the template to delete
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      */
     @Override

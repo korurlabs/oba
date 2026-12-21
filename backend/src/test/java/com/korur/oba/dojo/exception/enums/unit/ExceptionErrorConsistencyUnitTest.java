@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError;
 import com.korur.oba.apps.kalkan.core.exception.enums.ExceptionDomainKalkanError;
 import com.korur.oba.apps.kazan.dailyupdate.exception.ExceptionDomainDailyUpdateError;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -31,7 +32,6 @@ import com.korur.oba.dojo.exception.enums.ExceptionUpstreamError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.logging.exception.ExceptionDomainLoggingError;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
-import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.identity.exception.ExceptionDomainIdentityError;
 import com.korur.oba.shrine.invitation.exception.ExceptionDomainInvitationError;
 import com.korur.oba.shrine.keysequence.exception.ExceptionDomainKeySequenceError;

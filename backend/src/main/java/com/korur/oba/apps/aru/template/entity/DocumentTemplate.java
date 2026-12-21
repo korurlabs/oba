@@ -20,9 +20,9 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.aru.core.enums.DocumentType;
 import com.korur.oba.dojo.entity.BaseEntity;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
-import com.korur.oba.shrine.document.enums.common.DocumentType;
 
 /**
  * Entity representing a document template, a row of shrine.document_templates: a reusable
@@ -57,7 +57,7 @@ import com.korur.oba.shrine.document.enums.common.DocumentType;
  * the row is deleted,
  * {@link com.korur.oba.apps.aru.template.service.impl.DocumentTemplateServiceImpl}
  * removes the old blobs through
- * {@link com.korur.oba.shrine.document.helper.common.DocumentFileStorage#deleteQuietly}
+ * {@link com.korur.oba.apps.aru.core.helper.DocumentFileStorage#deleteQuietly}
  * once the row no longer points at them.
  *
  * The id and the created and updated times come from {@link BaseEntity}; createdById and
