@@ -3,6 +3,9 @@ package com.korur.oba.shrine.device.repository.integration;
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
@@ -29,8 +32,9 @@ import com.korur.oba.support.ObaIntegrationTest;
  * Runs the device installed apps table and its repository against the Flyway-migrated PostgreSQL schema.
  *
  * Bigger picture:
- * The composite foreign key keeps an app on a device of its own organization, and the replacement
- * removes only the device's own apps. Each test makes its own organizations and devices.
+ * The composite foreign key keeps an app on a device of its own organization, the page reads only the
+ * device's apps in the organization, and the replacement removes only the device's own apps. Each test
+ * makes its own organizations and devices.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -91,6 +95,27 @@ class DeviceInstalledAppRepositoryIT extends ObaIntegrationTest {
                 .version("1.0")
                 .collectedAt(COLLECTED_AT)
                 .build();
+    }
+
+    @Test
+    @DisplayName("A page holds only the device's apps in its organization, in the requested order")
+    void page_readsDeviceAppsInOrganizationOnly() {
+        // Arrange
+        deviceInstalledAppRepository.saveAndFlush(anApp(device, organization, "Zoom"));
+        deviceInstalledAppRepository.saveAndFlush(anApp(device, organization, "Arc"));
+        deviceInstalledAppRepository.saveAndFlush(anApp(otherDevice, organization, "Other Mac App"));
+        PageRequest byName = PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "name"));
+
+        // Act
+        Page<DeviceInstalledApp> page = deviceInstalledAppRepository.findByDeviceIdAndOrganizationId(device.getId(),
+                organization.getId(), byName);
+        Page<DeviceInstalledApp> pageElsewhere = deviceInstalledAppRepository.findByDeviceIdAndOrganizationId(
+                device.getId(), otherOrganization.getId(), byName);
+
+        // Assert
+        assertThat(page.getContent()).extracting(DeviceInstalledApp::getName).containsExactly("Arc", "Zoom");
+        assertThat(page.getContent().get(0).getCollectedAt()).isEqualTo(COLLECTED_AT);
+        assertThat(pageElsewhere.getContent()).isEmpty();
     }
 
     @Test

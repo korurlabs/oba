@@ -32,6 +32,7 @@ import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
+import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceCommandErrorEmbeddedResponse;
@@ -41,6 +42,7 @@ import com.korur.oba.shrine.device.dto.response.embedded.DeviceSecurityEmbeddedR
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
@@ -253,6 +255,21 @@ public class DeviceMapper {
         values.put(DeviceConstant.AUDIT_FIELD_SERIAL_NUMBER, device.getSerialNumber());
         values.put(DeviceConstant.AUDIT_FIELD_OWNER_USER_ID, device.getOwnerUserId());
         return values;
+    }
+
+    /** Maps a page of a Mac's installed apps to their rows, in the given order. */
+    public List<DeviceInstalledAppResponse> toInstalledAppResponses(List<DeviceInstalledApp> apps) {
+        List<DeviceInstalledAppResponse> rows = new ArrayList<>();
+        for (DeviceInstalledApp app : apps) {
+            rows.add(DeviceInstalledAppResponse.builder()
+                    .id(app.getId())
+                    .bundleId(app.getBundleId())
+                    .name(app.getName())
+                    .version(app.getVersion())
+                    .collectedAt(app.getCollectedAt())
+                    .build());
+        }
+        return rows;
     }
 
     /** Selects the assigned owner of each device, once each, in the order the devices come. */
