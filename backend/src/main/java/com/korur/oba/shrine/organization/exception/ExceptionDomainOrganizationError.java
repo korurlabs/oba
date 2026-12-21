@@ -22,6 +22,8 @@ public enum ExceptionDomainOrganizationError implements ExceptionDomainError {
     // ── Validation (ORG_VAL) ────────────────────────────────────────────────
     VAL_INVALID_ORGANIZATION_STATUS("ORG_VAL_002", "Invalid target organization status. Allowed values: ACTIVE, DISABLED.", ExceptionCategory.VAL),
     VAL_INVALID_MEMBER_STATUS("ORG_VAL_003", "Invalid target member status. Allowed values: ACTIVE, DISABLED.", ExceptionCategory.VAL),
+    VAL_EMAIL_DOMAIN_DUPLICATE("ORG_VAL_007", "A domain is listed more than once.", ExceptionCategory.VAL),
+    VAL_GUEST_POLICY_NEEDS_DOMAINS("ORG_VAL_008", "Choose at least one allowed domain before restricting guests.", ExceptionCategory.VAL),
 
     // ── API (ORG_API) ───────────────────────────────────────────────────────
     API_INVALID_ORGANIZATION_ID("ORG_API_001", "X-Organization-ID header must be a valid UUID.", ExceptionCategory.API),
