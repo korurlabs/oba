@@ -1,0 +1,22 @@
+package com.korur.oba.shrine.device.constant.service;
+
+/**
+ * Purpose:
+ * Log messages of device profile storage. They name ids, identifiers and versions only,
+ * never the profile content or the signed bytes.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-21
+ */
+public final class DeviceProfileServiceLogConstant {
+
+    private DeviceProfileServiceLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String PROFILE_SAVING = "Saving device profile: identifier={}";
+    public static final String PROFILE_UNCHANGED = "Device profile unchanged, version kept: profileId={}, version={}";
+    public static final String PROFILE_SAVED = "Saved device profile: profileId={}, identifier={}, version={}";
+}
