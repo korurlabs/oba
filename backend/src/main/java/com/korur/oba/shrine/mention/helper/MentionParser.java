@@ -68,7 +68,7 @@ public class MentionParser {
     /**
      * Reads the mentions of a text, leaving out everything written inside code.
      *
-     * @param text the text as its author wrote it; null reads as empty
+     * @param text the text as its author wrote it, its length bounded by the caller; null reads as empty
      * @return the distinct mentions in text order, with unverified IDs
      */
     public ParsedMentions parse(String text) {
