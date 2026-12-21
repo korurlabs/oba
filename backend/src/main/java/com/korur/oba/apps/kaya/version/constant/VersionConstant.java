@@ -88,9 +88,17 @@ public final class VersionConstant {
     public static final String LINE_BREAK = "\n";
 
     // --- Frontmatter keys that grant a session more than text ---
-    // A subagent's tools, permission mode, hooks and MCP servers decide what its session may run.
-    public static final List<String> SUBAGENT_GRANT_FRONTMATTER_KEYS =
-            List.of("tools", "permissionMode", "hooks", "mcpServers");
+    // The only subagent keys that describe it without changing what its session may do; every other key may.
+    public static final List<String> SUBAGENT_FREE_FRONTMATTER_KEYS =
+            List.of("name", "description", "model", "effort", "color", "maxTurns");
     // A skill's hooks run commands, and its allowed tools run without asking the developer.
     public static final List<String> SKILL_GRANT_FRONTMATTER_KEYS = List.of("hooks", "allowed-tools");
+
+    // --- Commands a SKILL.md runs while it renders ---
+    // An inline !`command` at the start of a line or after whitespace.
+    public static final String SKILL_INLINE_COMMAND_REGEX = "(^|\\s)!`";
+    // The opening fence of a block whose lines all run as commands.
+    public static final String SKILL_COMMAND_FENCE = "```!";
+    public static final String CODE_FENCE = "```";
+    public static final String LINE_BREAK_REGEX = "\\r?\\n";
 }

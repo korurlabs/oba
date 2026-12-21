@@ -4,19 +4,19 @@ package com.korur.oba.apps.kaya.version.helper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
-import tools.jackson.databind.JsonNode;
-import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 // 4. Internal
@@ -25,8 +25,6 @@ import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.dto.internal.FrontmatterInternal;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.render.helper.FrontmatterParser;
-import com.korur.oba.apps.kaya.settings.dto.internal.SettingsDocumentInternal;
-import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.dto.internal.SymlinkResolutionInternal;
 import com.korur.oba.apps.kaya.validation.helper.PathRules;
@@ -34,20 +32,18 @@ import com.korur.oba.apps.kaya.version.constant.VersionConstant;
 
 /**
  * Decides whether a version changes something that runs on a developer's machine, which only an
- * OWNER may approve: a hook script, a file with the executable bit, the hooks or permissions of the settings, a plugin file under .claude/skills that is not Markdown (also when it lies
+ * OWNER may approve: a hook script, a file with the executable bit, any change to the settings source, a plugin file under .claude/skills that is not Markdown (also when it lies
  * elsewhere and a link under .claude/skills exposes it there), any link under .claude/skills, or
  * a link that ends at a hook script or under .claude/skills, or any guardrail, whose text limits
- * every session and whose deny rules become permissions, or the frontmatter keys of a subagent or a
- * SKILL.md that widen what a session may run, or a subagent or SKILL.md that is or was a link. A change is any path
+ * every session and whose deny rules become permissions, a subagent frontmatter key other than the ones that
+ * only describe it, the frontmatter keys of a SKILL.md that widen what a session may run, the commands a SKILL.md
+ * runs while it renders, or a subagent or SKILL.md that is or was a link. A change is any path
  * added, removed, or changed in content, mode or target against the base version.
  */
 @Component
-@RequiredArgsConstructor
 public class ExecutableChangeDetector {
 
-    private static final FrontmatterInternal NO_FRONTMATTER = new FrontmatterInternal(false, Map.of(), null);
-
-    private final SettingsParser settingsParser;
+    private static final Pattern SKILL_INLINE_COMMAND = Pattern.compile(VersionConstant.SKILL_INLINE_COMMAND_REGEX);
 
     /**
      * Compares a version with its base, reading the settings from the .claude/settings.json file of
@@ -63,6 +59,14 @@ public class ExecutableChangeDetector {
 
     /**
      * Compares a version with its base, with the settings content given apart from the files.
+     *
+     * Any change to the settings source counts, not only its hooks and permissions: other keys run commands
+     * (statusLine, fileSuggestion, apiKeyHelper, awsAuthRefresh, awsCredentialExport, otelHeadersHelper), env can
+     * wrap every command (CLAUDE_CODE_SHELL_PREFIX) or send API traffic elsewhere (ANTHROPIC_BASE_URL),
+     * disableAllHooks turns the guardrails off, enabledPlugins, extraKnownMarketplaces, enableAllProjectMcpServers
+     * and enabledMcpjsonServers install or enable code, and sandbox, agent and disableSkillShellExecution widen what
+     * a session may do. A list of harmless keys would need upkeep for every key Claude Code adds, and settings
+     * change rarely, so the whole source is compared.
      *
      * @param before         the base version's files; empty for an owner's first version
      * @param after          the version's files
@@ -91,24 +95,12 @@ public class ExecutableChangeDetector {
                     || isPluginCode(exposedAs(path, oldExposures), oldFile)
                     || isPluginCode(exposedAs(path, newExposures), newFile)
                     || isLinkToCode(path, oldFile, oldLinks) || isLinkToCode(path, newFile, newLinks)
-                    || isGrantChange(path, oldFile, newFile) || isGrantLink(path, oldFile, newFile)) {
+                    || isGrantLink(path, oldFile, newFile) || isSubagentGrantChange(path, oldFile, newFile)
+                    || isSkillGrantChange(path, oldFile, newFile) || isSkillCommandChange(path, oldFile, newFile)) {
                 return true;
             }
         }
-        return settingsChanged(settingsBefore, settingsAfter);
-    }
-
-    private boolean settingsChanged(byte[] before, byte[] after) {
-        if (before == null && after == null) {
-            return false;
-        }
-        Optional<SettingsDocumentInternal> old = before == null ? Optional.empty() : settingsParser.parse(before);
-        Optional<SettingsDocumentInternal> next = after == null ? Optional.empty() : settingsParser.parse(after);
-        JsonNode oldHooks = old.map(SettingsDocumentInternal::hooksNode).orElse(null);
-        JsonNode newHooks = next.map(SettingsDocumentInternal::hooksNode).orElse(null);
-        JsonNode oldPermissions = old.map(SettingsDocumentInternal::permissions).orElse(null);
-        JsonNode newPermissions = next.map(SettingsDocumentInternal::permissions).orElse(null);
-        return !Objects.equals(oldHooks, newHooks) || !Objects.equals(oldPermissions, newPermissions);
+        return !Arrays.equals(settingsBefore, settingsAfter);
     }
 
     private static boolean changed(RenderedFile oldFile, RenderedFile newFile) {
@@ -151,31 +143,6 @@ public class ExecutableChangeDetector {
         return target.startsWith(ValidationConstant.HOOKS_PREFIX) || target.startsWith(ValidationConstant.CLAUDE_SKILLS_PREFIX);
     }
 
-    /**
-     * A subagent under .claude/agents or a SKILL.md whose frontmatter adds, removes or changes a key that widens
-     * what a session may run: a subagent's tools, permission mode, hooks or MCP servers, or a skill's hooks or
-     * allowed tools. Those keys let a session run commands on a developer's machine, so a change to them is
-     * executable although the file is Markdown; an edit of the body alone is not. A frontmatter that cannot be
-     * read counts too, so that it is never approved as harmless.
-     */
-    private static boolean isGrantChange(String path, RenderedFile oldFile, RenderedFile newFile) {
-        List<String> keys = grantKeys(path);
-        if (keys.isEmpty()) {
-            return false;
-        }
-        FrontmatterInternal before = frontmatterOf(oldFile);
-        FrontmatterInternal after = frontmatterOf(newFile);
-        if (before.error() != null || after.error() != null) {
-            return true;
-        }
-        for (String key : keys) {
-            if (before.has(key) != after.has(key) || !Objects.equals(before.values().get(key), after.values().get(key))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /** A subagent or SKILL.md link takes its grants from the file it points at, which a review of the link cannot see. */
     private static boolean isGrantLink(String path, RenderedFile oldFile, RenderedFile newFile) {
         boolean grantFile = path.startsWith(ValidationConstant.CLAUDE_AGENTS_PREFIX)
@@ -185,22 +152,111 @@ public class ExecutableChangeDetector {
         return grantFile && link;
     }
 
-    private static List<String> grantKeys(String path) {
-        if (path.startsWith(ValidationConstant.CLAUDE_AGENTS_PREFIX)) {
-            return VersionConstant.SUBAGENT_GRANT_FRONTMATTER_KEYS;
+    /**
+     * A subagent under .claude/agents whose frontmatter adds, removes or changes any key but the few that only
+     * describe it (name, description, model, effort, color, maxTurns). The others, such as tools, disallowedTools,
+     * permissionMode, hooks, mcpServers, memory (which adds Read, Write and Edit), skills and initialPrompt, and the
+     * keys Claude Code adds later, change what the subagent may do, so they are checked by what may stay free rather
+     * than by what grants. A frontmatter that cannot be read, a key written twice included, counts too, so that it
+     * is never approved as harmless.
+     */
+    private static boolean isSubagentGrantChange(String path, RenderedFile oldFile, RenderedFile newFile) {
+        // Only a subagent file carries these keys.
+        if (!path.startsWith(ValidationConstant.CLAUDE_AGENTS_PREFIX)) {
+            return false;
         }
-        if (PathRules.isSkillFile(path)) {
-            return VersionConstant.SKILL_GRANT_FRONTMATTER_KEYS;
+        FrontmatterInternal before = FrontmatterParser.parseRefusingDuplicateKeys(oldFile);
+        FrontmatterInternal after = FrontmatterParser.parseRefusingDuplicateKeys(newFile);
+        // A side that cannot be read may hide any key.
+        if (before.error() != null || after.error() != null) {
+            return true;
         }
-        return List.of();
+        Set<String> keys = new HashSet<>(before.values().keySet());
+        keys.addAll(after.values().keySet());
+        // Each key of either side that is not a describing key must stay exactly as it was.
+        for (String key : keys) {
+            // A describing key may change freely.
+            if (VersionConstant.SUBAGENT_FREE_FRONTMATTER_KEYS.contains(key)) {
+                continue;
+            }
+            // Any other key that is added, removed or changed widens or narrows what the subagent may do.
+            if (before.has(key) != after.has(key) || !Objects.equals(before.values().get(key), after.values().get(key))) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    /** The frontmatter of a regular file; none for a path the version does not have, a link or a file without content. */
-    private static FrontmatterInternal frontmatterOf(RenderedFile file) {
-        if (file == null || file.mode() == FileMode.SYMLINK || file.content() == null) {
-            return NO_FRONTMATTER;
+    /**
+     * A SKILL.md whose frontmatter adds, removes or changes its hooks or allowed tools: hooks run commands, and
+     * allowed tools run without asking the developer, so a change to them is executable although the file is
+     * Markdown; an edit of the body alone is not. A frontmatter that cannot be read, a key written twice included,
+     * counts too, so that it is never approved as harmless.
+     */
+    private static boolean isSkillGrantChange(String path, RenderedFile oldFile, RenderedFile newFile) {
+        // Only a skill's own SKILL.md carries these keys.
+        if (!PathRules.isSkillFile(path)) {
+            return false;
         }
-        return FrontmatterParser.parse(new String(file.content(), StandardCharsets.UTF_8));
+        FrontmatterInternal before = FrontmatterParser.parseRefusingDuplicateKeys(oldFile);
+        FrontmatterInternal after = FrontmatterParser.parseRefusingDuplicateKeys(newFile);
+        // A side that cannot be read may hide any key.
+        if (before.error() != null || after.error() != null) {
+            return true;
+        }
+        // Each granting key must stay exactly as it was.
+        for (String key : VersionConstant.SKILL_GRANT_FRONTMATTER_KEYS) {
+            // A granting key that is added, removed or changed widens or narrows what the skill may run.
+            if (before.has(key) != after.has(key) || !Objects.equals(before.values().get(key), after.values().get(key))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A SKILL.md whose commands that run while it renders differ between the two sides: an inline !`command` at
+     * the start of a line or after whitespace, and every line of a block opened with ```!. Claude Code runs them
+     * before the model sees the text, and PreToolUse hooks do not fire for them, so a change to them is executable
+     * although the file is Markdown; an edit of the other lines is not.
+     */
+    private static boolean isSkillCommandChange(String path, RenderedFile oldFile, RenderedFile newFile) {
+        // Only a SKILL.md runs commands while it renders.
+        if (!path.equals(RenderConstant.SKILL_FILE) && !path.endsWith(ValidationConstant.SKILL_FILE_SUFFIX)) {
+            return false;
+        }
+        List<Set<String>> commandLines = new ArrayList<>();
+        // Each side gives the set of its command lines.
+        for (RenderedFile side : Arrays.asList(oldFile, newFile)) {
+            Set<String> lines = new HashSet<>();
+            commandLines.add(lines);
+            // A missing file, a link or a file without content runs no command of its own.
+            if (side == null || side.mode() == FileMode.SYMLINK || side.content() == null) {
+                continue;
+            }
+            boolean inCommandBlock = false;
+            // Each line is a command line when it opens, lies in or closes a ```! block, or holds an inline command.
+            for (String line : new String(side.content(), StandardCharsets.UTF_8).split(VersionConstant.LINE_BREAK_REGEX, -1)) {
+                String stripped = line.strip();
+                // Inside a command block every line runs, up to and with its closing fence.
+                if (inCommandBlock) {
+                    lines.add(line);
+                    inCommandBlock = !stripped.startsWith(VersionConstant.CODE_FENCE);
+                    continue;
+                }
+                // A ```! fence opens a block whose lines all run.
+                if (stripped.startsWith(VersionConstant.SKILL_COMMAND_FENCE)) {
+                    lines.add(line);
+                    inCommandBlock = true;
+                    continue;
+                }
+                // An inline command at the start of a line or after whitespace runs too.
+                if (SKILL_INLINE_COMMAND.matcher(line).find()) {
+                    lines.add(line);
+                }
+            }
+        }
+        return !commandLines.get(0).equals(commandLines.get(1));
     }
 
     /**
