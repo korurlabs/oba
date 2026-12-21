@@ -33,6 +33,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * Locks and erases a Mac through the API against the Flyway-migrated schema: the queued command, its
@@ -134,11 +135,16 @@ class DeviceActionIT extends ObaIntegrationTest {
                     device.getId(), owner.getId()));
             assertEquals(1L, count(PUSHES, "%" + enrollment.getId() + "%"));
             assertEquals(1L, count(AUDITS_OF_DEVICE, device.getId(), "DEVICE_LOCKED"));
-            // The stored PIN is six digits and appears in no audit value.
+            // The stored PIN is six digits and appears in no audit value and not in the payload.
             String lockPin = aesEncryptionService.decrypt(jdbcTemplate.queryForObject(
                     "SELECT lock_pin_encrypted FROM shrine.device_commands WHERE device_id = ?", String.class,
                     device.getId()));
             assertEquals(6, lockPin.length());
+            // The stored payload never holds the PIN; it joins the command only at delivery.
+            String storedPayload = aesEncryptionService.decrypt(jdbcTemplate.queryForObject(
+                    "SELECT payload_plist_encrypted FROM shrine.device_commands WHERE device_id = ?", String.class,
+                    device.getId()));
+            assertFalse(storedPayload.contains("<key>PIN</key>"));
             assertEquals(0L, count("SELECT count(*) FROM dojo.audit_logs WHERE entity_id = ? "
                     + "AND new_values::text LIKE ?", device.getId(), "%\"" + lockPin + "\"%"));
         }

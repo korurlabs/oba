@@ -86,9 +86,9 @@ public class DeviceActionServiceImpl implements DeviceActionService {
                 organizationId, DeviceActionConstant.BUDGET_REQUEST_TYPES,
                 requestedAt.minus(DeviceActionConstant.ACTION_WINDOW));
         deviceActionValidator.ensureActionBudgetLeft(actionsInWindow);
-        // A fresh PIN, never chosen by a person, and the DeviceLock that carries it and the message.
+        // A fresh PIN, never chosen by a person, and the DeviceLock with the message; the PIN is stored apart.
         String lockPin = deviceActionCommandBuilder.generatePin();
-        String commandPlist = deviceActionCommandBuilder.buildDeviceLock(lockPin, request.message());
+        String commandPlist = deviceActionCommandBuilder.buildDeviceLock(request.message());
         // Queue the lock for the Mac's ACTIVE enrollment, reported as overdue if not run within the deadline.
         DeviceCommand command = deviceCommandService.enqueueDeviceAction(organizationId, deviceId,
                 DeviceCommandRequestType.DEVICE_LOCK, commandPlist, lockPin, actor.getId(),
@@ -123,7 +123,7 @@ public class DeviceActionServiceImpl implements DeviceActionService {
         deviceActionValidator.ensureActionBudgetLeft(actionsInWindow);
         // A fresh PIN, which an Intel Mac without a T2 chip asks for after the erase; other Macs ignore it.
         String erasePin = deviceActionCommandBuilder.generatePin();
-        String commandPlist = deviceActionCommandBuilder.buildEraseDevice(erasePin);
+        String commandPlist = deviceActionCommandBuilder.buildEraseDevice();
         // Queue the erase for the Mac's ACTIVE enrollment, reported as overdue if not run within the deadline.
         DeviceCommand command = deviceCommandService.enqueueDeviceAction(organizationId, deviceId,
                 DeviceCommandRequestType.ERASE_DEVICE, commandPlist, erasePin, actor.getId(),

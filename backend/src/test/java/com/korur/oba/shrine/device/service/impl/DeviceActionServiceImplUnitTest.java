@@ -172,14 +172,14 @@ class DeviceActionServiceImplUnitTest {
             InOrder locks = inOrder(deviceCommandRepository, deviceRepository);
             locks.verify(deviceCommandRepository).lockDestructiveActions("ulak-destructive:" + organizationId);
             locks.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
-            // A DeviceLock with a six-digit PIN and the message, due in seven days.
+            // A DeviceLock with the message, a six-digit PIN kept out of its payload, due in seven days.
             ArgumentCaptor<String> plist = ArgumentCaptor.forClass(String.class);
             ArgumentCaptor<String> pin = ArgumentCaptor.forClass(String.class);
             verify(deviceCommandService).enqueueDeviceAction(eq(organizationId), eq(deviceId),
                     eq(DeviceCommandRequestType.DEVICE_LOCK), plist.capture(), pin.capture(), eq(owner.getId()),
                     eq(NOW.plus(Duration.ofDays(7))));
             assertThat(pin.getValue()).matches("[0-9]{6}");
-            assertThat(plist.getValue()).contains("DeviceLock").contains(pin.getValue()).contains("Call Korur");
+            assertThat(plist.getValue()).contains("DeviceLock").contains("Call Korur").doesNotContain("<key>PIN</key>");
             // One audit row with the serial, the command and the reason, never the PIN.
             @SuppressWarnings("unchecked")
             ArgumentCaptor<Map<String, Object>> auditValues = ArgumentCaptor.forClass(Map.class);
@@ -259,7 +259,7 @@ class DeviceActionServiceImplUnitTest {
             verify(deviceCommandService).enqueueDeviceAction(eq(organizationId), eq(deviceId),
                     eq(DeviceCommandRequestType.ERASE_DEVICE), plist.capture(), anyString(), eq(owner.getId()),
                     eq(NOW.plus(Duration.ofDays(7))));
-            assertThat(plist.getValue()).contains("EraseDevice");
+            assertThat(plist.getValue()).contains("EraseDevice").doesNotContain("<key>PIN</key>");
             verify(auditLogMapper).toRequest(eq(organizationId), eq(owner.getId()), eq("DEVICE_ERASED"),
                     eq("Device"), eq(deviceId), isNull(), any());
             verify(auditService).logInCurrentTransaction(any());
