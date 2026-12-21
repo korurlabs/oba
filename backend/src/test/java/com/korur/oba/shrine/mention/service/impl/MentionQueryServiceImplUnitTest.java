@@ -86,6 +86,9 @@ class MentionQueryServiceImplUnitTest {
     // The user provider, whose readable set the tests change.
     private TestUserProvider provider;
 
+    // Serves the compliance policy type so the registry starts; every case here lists USER mentions only.
+    private TestCompliancePolicyProvider compliancePolicyProvider;
+
     // The acting user.
     private User user;
 
@@ -97,7 +100,9 @@ class MentionQueryServiceImplUnitTest {
         user = User.builder().build();
         provider = new TestUserProvider();
         provider.makeReadable(organizationId, targetId);
-        MentionProviderRegistry registry = new MentionProviderRegistry(List.of(provider), loggingService);
+        compliancePolicyProvider = new TestCompliancePolicyProvider();
+        MentionProviderRegistry registry = new MentionProviderRegistry(
+                List.of(provider, compliancePolicyProvider), loggingService);
         MentionValidator validator = new MentionValidator(registry, appAccessQueryService, loggingService);
         EntityMentionMapper mapper = new EntityMentionMapper(loggingService);
         service = new MentionQueryServiceImpl(entityMentionRepository, validator, registry,
@@ -193,6 +198,7 @@ class MentionQueryServiceImplUnitTest {
             // One call checks the target and one resolves every source.
             assertThat(provider.recordedIds).hasSize(2);
             assertThat(provider.recordedIds.get(1)).containsExactlyInAnyOrder(first, second, third);
+            assertThat(compliancePolicyProvider.recordedIds).isEmpty();
         }
 
         @Test
@@ -208,6 +214,7 @@ class MentionQueryServiceImplUnitTest {
             assertThat(result).isEmpty();
             // Only the target check reached the provider.
             assertThat(provider.recordedIds).hasSize(1);
+            assertThat(compliancePolicyProvider.recordedIds).isEmpty();
         }
 
         @Test
@@ -254,6 +261,7 @@ class MentionQueryServiceImplUnitTest {
             // Assert
             assertThat(provider.recordedOrganizations).hasSize(2);
             assertThat(provider.recordedOrganizations).containsOnly(organizationId);
+            assertThat(compliancePolicyProvider.recordedIds).isEmpty();
         }
 
         @Test
@@ -353,6 +361,36 @@ class MentionQueryServiceImplUnitTest {
                 }
             }
             return result;
+        }
+
+        @Override
+        public Set<UUID> filterReaders(UUID orgId, UUID entityId, Collection<UUID> userIds) {
+            return Set.of();
+        }
+    }
+
+    /**
+     * Serves the COMPLIANCE_POLICY type with nothing readable, and records the ids of every call so a case can
+     * show that USER mentions never reach it.
+     */
+    private static final class TestCompliancePolicyProvider implements MentionProvider {
+
+        private final List<List<UUID>> recordedIds = new ArrayList<>();
+
+        @Override
+        public MentionEntityType type() {
+            return MentionEntityType.COMPLIANCE_POLICY;
+        }
+
+        @Override
+        public List<MentionTargetSummary> search(User user, UUID orgId, String search, int amount) {
+            return List.of();
+        }
+
+        @Override
+        public Map<UUID, MentionTargetSummary> resolveReadable(User user, UUID orgId, Collection<UUID> ids) {
+            recordedIds.add(new ArrayList<>(ids));
+            return new HashMap<>();
         }
 
         @Override
