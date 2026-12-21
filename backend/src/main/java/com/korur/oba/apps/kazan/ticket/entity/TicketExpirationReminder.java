@@ -55,7 +55,11 @@ public class TicketExpirationReminder extends BaseEntity {
     private UUID recipientId;
 
     /**
+     * Purpose:
      * The expiry the email was about.
+     *
+     * Bigger picture:
+     * A changed expiry starts its reminders again, because the emails sent were about the old one.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -66,7 +70,11 @@ public class TicketExpirationReminder extends BaseEntity {
     private Instant expiresAt;
 
     /**
+     * Purpose:
      * The step of the email: days before the expiry, 0 once it has expired.
+     *
+     * Bigger picture:
+     * One email per recipient, expiry and step, so a run that repeats sends no step twice.
      *
      * @docType STANDARD
      * @author Merthan Tukus

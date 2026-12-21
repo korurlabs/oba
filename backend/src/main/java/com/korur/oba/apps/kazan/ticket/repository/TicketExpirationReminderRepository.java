@@ -19,6 +19,9 @@ import com.korur.oba.apps.kazan.ticket.entity.TicketExpirationReminder;
  * Purpose:
  * Records the reminder emails sent about the expiries of expiration tickets.
  *
+ * Bigger picture:
+ * An email goes out only when its row is new, so each step reaches each person once per expiry.
+ *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20

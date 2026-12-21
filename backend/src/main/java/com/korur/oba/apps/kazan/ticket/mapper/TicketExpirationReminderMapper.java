@@ -82,6 +82,7 @@ public class TicketExpirationReminderMapper {
     }
 
     private static String selectState(boolean expired) {
+        // A lapsed expiry is reported as expired, any other as expiring.
         if (expired) {
             return TicketExpirationConstant.EMAIL_STATE_EXPIRED;
         }
@@ -89,6 +90,7 @@ public class TicketExpirationReminderMapper {
     }
 
     private static String selectAction(boolean expired) {
+        // A lapsed expiry asks for a renewal now, any other for one before it expires.
         if (expired) {
             return TicketExpirationConstant.EMAIL_ACTION_EXPIRED;
         }

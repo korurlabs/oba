@@ -99,6 +99,7 @@ public class TicketExpirationReminderPlanner {
         List<Integer> fixedSteps = TicketExpirationConstant.REMINDER_STEP_DAYS;
         for (int index = fixedSteps.size() - 1; index >= 0; index--) {
             Integer fixedStep = fixedSteps.get(index);
+            // A fixed step is used only when it falls after the first reminder.
             if (fixedStep < firstReminderDays) {
                 steps.add(fixedStep);
             }
@@ -111,6 +112,7 @@ public class TicketExpirationReminderPlanner {
         for (int index = steps.size() - 1; index >= 0; index--) {
             Integer step = steps.get(index);
             Instant stepReach = now.plus(Duration.ofDays(step));
+            // The expiry falls within this step, so it is the one due.
             if (!expiresAt.isAfter(stepReach)) {
                 return step;
             }
