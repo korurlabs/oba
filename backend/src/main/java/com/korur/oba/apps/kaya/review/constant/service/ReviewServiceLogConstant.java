@@ -40,4 +40,12 @@ public final class ReviewServiceLogConstant {
     public static final String VERSIONS_WITH_APPROVERS_LISTED = "Listed {} versions with their approvers in organization {}";
     public static final String READING_REVIEWS = "Reading the reviews of {} versions";
     public static final String REVIEWS_READ = "Read {} reviews of {} versions";
+
+    // --- Reviewer agent ---
+    public static final String AGENT_READING_CHANGE = "Reviewer agent {} reads config change {}";
+    public static final String AGENT_CHANGE_READ = "Reviewer agent {} read config change {} of organization {}: {} violations, {} changed files";
+    public static final String AGENT_DECIDING = "Reviewer agent {} gives {} on config change {}";
+    public static final String AGENT_DECIDED = "Reviewer agent {} gave {} on config change {} of organization {}, now {}";
+    public static final String FINDING_AGENT_REFUSAL = "Checking whether reviewer agent {} may decide version {} of organization {}";
+    public static final String AGENT_REFUSAL_FOUND = "Reviewer agent {} on version {}: proposer agent {}, proposer role {}, refusal {}";
 }

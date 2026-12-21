@@ -18,7 +18,10 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.release.dto.response.ReleaseResponse;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
+import com.korur.oba.apps.kaya.review.dto.request.AgentChangeReviewDecisionRequest;
 import com.korur.oba.apps.kaya.review.dto.request.ReviewRequest;
+import com.korur.oba.apps.kaya.review.dto.response.AgentChangeReviewDecisionResponse;
+import com.korur.oba.apps.kaya.review.dto.response.AgentChangeReviewResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeDetailResponse;
 import com.korur.oba.apps.kaya.review.dto.response.ChangeResponse;
 import com.korur.oba.apps.kaya.review.dto.response.FileHistoryResponse;
@@ -28,7 +31,9 @@ import com.korur.oba.apps.kaya.review.entity.Review;
 import com.korur.oba.apps.kaya.review.helper.ReviewAccessHelper;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.version.dto.embedded.FileHistoryEntry;
+import com.korur.oba.apps.kaya.version.dto.response.FileDiffResponse;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
+import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
@@ -325,6 +330,86 @@ public class ReviewMapper {
                 .review(review)
                 .version(version)
                 .releases(releases)
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Turns the reviewer agent's decision into the review a person leaves, with a blank comment stored as none,
+     * because the agent's command line sends an empty comment when an approval has nothing to add.
+     *
+     * Bigger picture:
+     * The reviewer agent's decision is recorded by the same steps and in the same rows as a person's review, so it is
+     * given the same request; whether the agent may send it is checked afterwards by
+     * {@link com.korur.oba.apps.kaya.review.validator.ReviewValidator#ensureAgentDecision}.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param request the reviewer agent's decision
+     * @return the same decision as a person's review
+     */
+    public ReviewRequest toReviewRequest(AgentChangeReviewDecisionRequest request) {
+        String comment = request.comment();
+        // An empty or blank comment says nothing, so it is stored as none.
+        if (comment != null && comment.isBlank()) {
+            comment = null;
+        }
+        return new ReviewRequest(request.decision(), comment);
+    }
+
+    /**
+     * Purpose:
+     * Maps a config change in review as the reviewer agent reads it: the version, the name of its pack, the rules an
+     * approval would refuse it for now and the files it changes.
+     *
+     * Bigger picture:
+     * The answer of the agent change review read, which the reviewer agent's session decides on; the version comes
+     * with its proposer's name from {@link com.korur.oba.apps.kaya.version.service.VersionQueryService#getVersionResponse}.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param version    the version with its proposer's name
+     * @param packName   the name of the pack the version changes
+     * @param violations the rules the version breaks now; empty when it may pass
+     * @param files      every file the version changes against its base
+     * @return the change for the reviewer agent
+     */
+    public AgentChangeReviewResponse toAgentChangeReviewResponse(VersionResponse version, String packName,
+                                                                 List<Violation> violations, List<FileDiffResponse> files) {
+        return AgentChangeReviewResponse.builder()
+                .version(version)
+                .packName(packName)
+                .violations(violations)
+                .files(files)
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps the reviewer agent's stored decision with the status it left the version in.
+     *
+     * Bigger picture:
+     * The answer of the agent change review decision, so the session knows the change was released or sent back
+     * without reading it again.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param review  the stored review
+     * @param version the version after the decision
+     * @return the decision as stored
+     */
+    public AgentChangeReviewDecisionResponse toAgentDecisionResponse(Review review, Version version) {
+        return AgentChangeReviewDecisionResponse.builder()
+                .versionId(version.getId())
+                .decision(review.getDecision().name())
+                .status(version.getStatus().name())
+                .reviewId(review.getId())
                 .build();
     }
 

@@ -1,0 +1,121 @@
+package com.korur.oba.apps.kaya.review.validator;
+
+// 1. Framework-level
+import org.springframework.stereotype.Component;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.kaya.review.constant.ReviewConstant;
+import com.korur.oba.apps.kaya.review.constant.ReviewExceptionLogConstant;
+import com.korur.oba.apps.kaya.review.dto.request.ReviewRequest;
+import com.korur.oba.apps.kaya.review.enums.ReviewDecision;
+import com.korur.oba.apps.kaya.version.entity.Version;
+import com.korur.oba.apps.kaya.version.enums.VersionStatus;
+import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+/**
+ * Refuses the reviewer agent's reads and decisions on a config change that its rules do not allow: a version that no
+ * longer waits for a review, a change the agent may not decide, and a decision other than an approval or a rejection
+ * with its reason. Each refusal is logged before it is thrown.
+ */
+@Component
+@RequiredArgsConstructor
+public class ReviewValidator {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ReviewValidator.class);
+
+    private final LoggingService loggingService;
+
+    /**
+     * Ensures the version still waits for a review, since only a version in review takes a decision.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param reviewerId the caller
+     * @param version    the version
+     * @throws ConflictException KAY_CFG_017 naming the version and its status
+     */
+    public void ensureInReview(UUID reviewerId, Version version) {
+        if (version.getStatus() == VersionStatus.IN_REVIEW) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ReviewExceptionLogConstant.NOT_IN_REVIEW,
+                version.getId(), version.getStatus(), reviewerId);
+        throw new ConflictException(ExceptionDomainKayaError.REVIEW_VERSION_NOT_IN_REVIEW,
+                Map.of(ReviewConstant.FIELD_VERSION_ID, version.getId().toString(),
+                        ReviewConstant.FIELD_STATUS, version.getStatus().name()));
+    }
+
+    /**
+     * Ensures the reviewer agent may decide the change: one that runs nothing on a developer's machine and that a
+     * person with the ADMIN or OWNER role proposed. Any other change waits for a person.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param reviewerAgentId the reviewer agent
+     * @param version         the version
+     * @param refusal         why the agent may not decide it, from
+     *                        {@link com.korur.oba.apps.kaya.review.helper.ReviewAccessHelper#agentRefusal}; empty
+     *                        when it may
+     * @throws ForbiddenException KAY_CFG_004 naming the version and the reason: EXECUTABLE, AGENT_PROPOSER or
+     *                            PROPOSER_ROLE
+     */
+    public void ensureAgentAllowed(UUID reviewerAgentId, Version version, Optional<String> refusal) {
+        if (refusal.isEmpty()) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ReviewExceptionLogConstant.AGENT_REFUSED,
+                reviewerAgentId, version.getId(), refusal.get());
+        throw new ForbiddenException(ExceptionDomainKayaError.REVIEW_NOT_ALLOWED,
+                Map.of(ReviewConstant.FIELD_VERSION_ID, version.getId().toString(),
+                        ReviewConstant.FIELD_REASON, refusal.get()));
+    }
+
+    /**
+     * Ensures the reviewer agent's decision is an approval, or a rejection that says why. The agent decides and does
+     * not discuss, so a comment that leaves the change in review is refused, and a rejection sends the change back to
+     * its proposer only with a reason they can act on.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param reviewerAgentId the reviewer agent
+     * @param versionId       the version
+     * @param request         the decision as a person's review, its blank comment already stored as none
+     * @throws ValidationException GEN_VAL_001 on the decision for a COMMENT, or on the comment for a REJECT without
+     *                             one
+     */
+    public void ensureAgentDecision(UUID reviewerAgentId, UUID versionId, ReviewRequest request) {
+        if (request.decision() != ReviewDecision.APPROVE && request.decision() != ReviewDecision.REJECT) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ReviewExceptionLogConstant.AGENT_DECISION_NOT_ALLOWED,
+                    reviewerAgentId, request.decision(), versionId);
+            throw new ValidationException(ExceptionValidationError.VALIDATION,
+                    Map.of(ReviewConstant.FIELD_DECISION, ReviewConstant.AGENT_DECISION_NOT_ALLOWED_MESSAGE));
+        }
+        if (request.decision() == ReviewDecision.REJECT && request.comment() == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ReviewExceptionLogConstant.AGENT_REJECT_WITHOUT_COMMENT,
+                    reviewerAgentId, versionId);
+            throw new ValidationException(ExceptionValidationError.VALIDATION,
+                    Map.of(ReviewConstant.FIELD_COMMENT, ReviewConstant.COMMENT_REQUIRED_MESSAGE));
+        }
+    }
+}
