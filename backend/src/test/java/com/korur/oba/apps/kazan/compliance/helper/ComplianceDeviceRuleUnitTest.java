@@ -249,6 +249,21 @@ class ComplianceDeviceRuleUnitTest {
         }
 
         @Test
+        @DisplayName("A Mac whose oldest missed release has no release day is unknown, even when a newer missed release is dated")
+        void oldestMissedReleaseWithoutDate_isUnknownUpdate() {
+            // Arrange: a Mac on 15.0 while 15.1 has no known release day and 15.2 came out yesterday.
+            ComplianceDeviceObservationInternal observation = aMac(true, true, "15.0", BASELINE_PROFILES);
+
+            // Act: the Mac is checked against both releases.
+            List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, aBaseline(), BASELINE_PROFILES,
+                    releases(aRelease("15.2", TODAY.minusDays(1)), aRelease("15.1", null)), TODAY);
+
+            // Assert: the update rule is unknown, because the window of the oldest missed release cannot be placed.
+            assertThat(outcomeOf(results, ComplianceDeviceRuleKey.OS_UPDATE))
+                    .isEqualTo(ComplianceDeviceRuleOutcome.UNKNOWN);
+        }
+
+        @Test
         @DisplayName("A Mac that installed an older missed release is judged by the next release it misses")
         void installedOlderRelease_judgedByNextMissedRelease() {
             // Arrange: a Mac on 15.1 while 15.1 is old and 15.2.1 came out inside the window.

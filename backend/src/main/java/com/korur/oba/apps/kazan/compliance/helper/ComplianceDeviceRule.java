@@ -156,7 +156,7 @@ public class ComplianceDeviceRule {
      *
      * Bigger picture:
      * Starting the window at the latest release would let a Mac that never updates pass again after every release.
-     * A missed release with a release day wins over one without, which leaves the window unplaced.
+     * The oldest is chosen by version, so a missed release without a release day leaves the window unplaced.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -178,9 +178,8 @@ public class ComplianceDeviceRule {
                     ComplianceDeviceVersionUtil.findMajorVersion(securityRelease.productVersion()))) {
                 continue;
             }
-            if (oldestMissedRelease == null || (securityRelease.releaseDate() != null
-                    && (oldestMissedRelease.releaseDate() == null
-                    || securityRelease.releaseDate().isBefore(oldestMissedRelease.releaseDate())))) {
+            if (oldestMissedRelease == null || ComplianceDeviceVersionUtil.compareVersions(
+                    securityRelease.productVersion(), oldestMissedRelease.productVersion()) < 0) {
                 oldestMissedRelease = securityRelease;
             }
         }
