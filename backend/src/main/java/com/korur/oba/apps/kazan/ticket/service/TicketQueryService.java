@@ -41,10 +41,13 @@ public interface TicketQueryService {
     TicketDetailResponse getTicket(User user, UUID organizationId, UUID boardId, UUID ticketId);
 
     /**
-     * Builds the detail response of a ticket the caller already loaded and checked, for one reader. The mapper
-     * reads what the detail names: the control and vulnerability summaries the reader may see, the drill details
-     * of a DRILL ticket, the playbook of an INCIDENT ticket and whether agents ever ran on it. Every read and
-     * write of a ticket answers through it, so they all return the same fields.
+     * Purpose:
+     * Builds the detail response of a ticket the caller already loaded and checked, for one reader.
+     *
+     * Bigger picture:
+     * The mapper reads what the detail names: the control and vulnerability summaries the reader may see, the
+     * drill details of a DRILL ticket, the playbook of an INCIDENT ticket and whether agents ever ran on it.
+     * Every read and write of a ticket answers through it, so they all return the same fields.
      *
      * @docType STANDARD
      * @author Merthan Tukus

@@ -411,30 +411,14 @@ public class TicketMapper {
         return ticket.getIncident();
     }
 
-    /**
-     * The incident details of a ticket; empty details, not attached to the ticket, for one without them.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private TicketIncident findIncident(Ticket ticket) {
+        // A ticket without incident details reads as empty ones, which stay unattached to it.
         if (ticket.getIncident() == null) {
             return TicketIncident.builder().build();
         }
         return ticket.getIncident();
     }
 
-    /**
-     * The playbook an incident names while it is a live playbook of the organization; null when none is named
-     * and for a playbook deleted since.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-08
-     * @updated 2026-12-21
-     */
     private Playbook findLivePlaybook(UUID organizationId, UUID playbookId) {
         // A ticket that names no playbook needs no read.
         if (playbookId == null) {
@@ -445,48 +429,25 @@ public class TicketMapper {
         return livePlaybooks.get(playbookId);
     }
 
-    /**
-     * The key of a playbook; null when there is none or it was deleted.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-11
-     * @updated 2026-12-21
-     */
     private String selectPlaybookKey(Playbook playbook) {
+        // No live playbook means no playbook key to show.
         if (playbook == null) {
             return null;
         }
         return playbook.getKey();
     }
 
-    /**
-     * The title of a playbook; null when there is none or it was deleted.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-20
-     * @updated 2026-12-21
-     */
     private String selectPlaybookTitle(Playbook playbook) {
+        // No live playbook means no playbook title to show.
         if (playbook == null) {
             return null;
         }
         return playbook.getTitle();
     }
 
-    /**
-     * The drill details of a DRILL ticket with its runbook or playbook, its previous and next drill tickets, and
-     * the five experiment fields of a chaos experiment; null for any other ticket. A runbook, playbook or ticket
-     * that is gone, or one the drill type never names, is null, and so are its key and title.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-20
-     * @updated 2026-12-21
-     */
     private TicketDrillResponse buildDrillResponse(UUID organizationId, Ticket ticket) {
         TicketDrill drill = ticket.getDrill();
+        // Only a DRILL ticket has drill details.
         if (drill == null) {
             return null;
         }
@@ -505,6 +466,7 @@ public class TicketMapper {
         if (drill.getRunbookId() != null) {
             Runbook runbook = runbookQueryService.getEntitiesByIds(organizationId, List.of(drill.getRunbookId()))
                     .get(drill.getRunbookId());
+            // A runbook deleted since shows no key or title.
             if (runbook != null) {
                 response.runbookKey(runbook.getKey()).runbookTitle(runbook.getTitle());
             }
@@ -513,6 +475,7 @@ public class TicketMapper {
         if (drill.getPlaybookId() != null) {
             Playbook playbook = playbookQueryService.getEntitiesByIds(organizationId, List.of(drill.getPlaybookId()))
                     .get(drill.getPlaybookId());
+            // A playbook deleted since shows no key or title.
             if (playbook != null) {
                 response.playbookKey(playbook.getKey()).playbookTitle(playbook.getTitle());
             }
@@ -530,18 +493,10 @@ public class TicketMapper {
         return response.build();
     }
 
-    /**
-     * One list row per ticket, in order, each with the control and vulnerability found among the summaries read
-     * for the answer. A ticket's sub-tickets are rows of the same kind, nested under it.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private List<TicketListResponse> buildListRows(List<Ticket> tickets,
                                                    TicketComplianceLinksInternal complianceLinks) {
         List<TicketListResponse> rows = new ArrayList<>();
+        // Each ticket becomes one row, with its sub-tickets nested as rows of the same kind.
         for (Ticket ticket : tickets) {
             rows.add(TicketListResponse.builder()
                     .id(ticket.getId())
@@ -576,16 +531,9 @@ public class TicketMapper {
         return rows;
     }
 
-    /**
-     * One cross-board row per ticket, in order, with its sub-tickets as list rows without compliance links.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private List<AllTicketListResponse> buildAllTicketRows(List<Ticket> tickets) {
         List<AllTicketListResponse> rows = new ArrayList<>();
+        // Each ticket becomes one cross-board row; its sub-tickets carry no compliance links there.
         for (Ticket ticket : tickets) {
             // The drill register shows the drill type of a DRILL ticket; any other ticket has none.
             TicketDrill drill = ticket.getDrill();
@@ -615,6 +563,7 @@ public class TicketMapper {
                     .labels(buildLabels(ticket.getTicketLabels()))
                     .sprint(buildSprint(ticket.getSprint()))
                     .backlog(buildBacklog(ticket.getBacklog()));
+            // Only a DRILL ticket has a drill type to show.
             if (drill != null) {
                 row.drillType(drill.getType());
             }
@@ -623,67 +572,40 @@ public class TicketMapper {
         return rows;
     }
 
-    /**
-     * The assignees of a ticket, each a person or an agent, in stored order.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private List<TicketAssigneeResponse> buildAssignees(List<TicketAssignee> assignees) {
         List<TicketAssigneeResponse> responses = new ArrayList<>();
+        // Each assignee is shown in stored order.
         for (TicketAssignee assignee : assignees) {
             responses.add(ticketEmbeddedMapper.toAssigneeResponse(assignee));
         }
         return responses;
     }
 
-    /**
-     * The reviewers of a ticket, in stored order.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private List<TicketReviewerResponse> buildReviewers(List<TicketReviewer> reviewers) {
         List<TicketReviewerResponse> responses = new ArrayList<>();
+        // Each reviewer is shown in stored order.
         for (TicketReviewer reviewer : reviewers) {
             responses.add(ticketEmbeddedMapper.toReviewerResponse(reviewer));
         }
         return responses;
     }
 
-    /**
-     * The labels of a ticket, in stored order.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private List<LabelResponse> buildLabels(List<TicketLabel> ticketLabels) {
         List<LabelResponse> responses = new ArrayList<>();
+        // Each label is shown in stored order.
         for (TicketLabel ticketLabel : ticketLabels) {
             responses.add(labelMapper.ticketLabelToLabelResponse(ticketLabel));
         }
         return responses;
     }
 
-    /**
-     * The milestone a ticket counts towards; null without one.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private TicketMilestoneResponse buildMilestone(Milestone milestone) {
+        // A ticket that counts towards no milestone shows none.
         if (milestone == null) {
             return null;
         }
         UUID boardId = null;
+        // The milestone names its board only when it belongs to one.
         if (milestone.getBoard() != null) {
             boardId = milestone.getBoard().getId();
         }
@@ -696,15 +618,8 @@ public class TicketMapper {
                 .build();
     }
 
-    /**
-     * The board a ticket belongs to.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private TicketBoardResponse buildBoard(Board board) {
+        // A ticket read without its board shows none.
         if (board == null) {
             return null;
         }
@@ -718,15 +633,8 @@ public class TicketMapper {
                 .build();
     }
 
-    /**
-     * The sprint a ticket is placed in; null when it is in the backlog.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private TicketSprintResponse buildSprint(Sprint sprint) {
+        // A ticket in the backlog has no sprint.
         if (sprint == null) {
             return null;
         }
@@ -737,15 +645,8 @@ public class TicketMapper {
                 .build();
     }
 
-    /**
-     * The backlog a ticket is placed in; null when it is in a sprint.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private TicketBacklogResponse buildBacklog(Backlog backlog) {
+        // A ticket in a sprint has no backlog.
         if (backlog == null) {
             return null;
         }
@@ -754,20 +655,13 @@ public class TicketMapper {
                 .build();
     }
 
-    /**
-     * The parent of a sub-ticket with the status and placement of each of its direct sub-tickets, wherever they
-     * are placed; null for a top-level ticket.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private TicketParentResponse buildParent(Ticket parentTicket) {
+        // A top-level ticket has no parent to show.
         if (parentTicket == null) {
             return null;
         }
         List<TicketSubTicketPlacementResponse> placements = new ArrayList<>();
+        // Each sibling shows its status and sprint, so a reader sees how far the parent is.
         for (Ticket subTicket : parentTicket.getSubTickets()) {
             placements.add(TicketSubTicketPlacementResponse.builder()
                     .id(subTicket.getId())
@@ -785,49 +679,26 @@ public class TicketMapper {
                 .build();
     }
 
-    /**
-     * The id of a sub-ticket's parent; null for a top-level ticket.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private UUID findParentTicketId(Ticket ticket) {
+        // A top-level ticket has no parent id.
         if (ticket.getParentTicket() == null) {
             return null;
         }
         return ticket.getParentTicket().getId();
     }
 
-    /**
-     * The summary of the control a ticket implements among the summaries read for the answer. No link, a control
-     * deleted since, or a reader who may not see compliance data gives null.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private ComplianceRequirementControlResponse findControl(UUID controlId,
                                                              TicketComplianceLinksInternal complianceLinks) {
+        // A ticket that implements no control shows no control.
         if (controlId == null) {
             return null;
         }
         return complianceLinks.controls().get(controlId);
     }
 
-    /**
-     * The summary of the vulnerability a ticket fixes among the summaries read for the answer. No link, a
-     * vulnerability deleted since, or a reader who may not see vulnerabilities gives null.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private VulnerabilitySummaryResponse findVulnerability(UUID vulnerabilityId,
                                                            TicketComplianceLinksInternal complianceLinks) {
+        // A ticket that fixes no vulnerability shows no vulnerability.
         if (vulnerabilityId == null) {
             return null;
         }
