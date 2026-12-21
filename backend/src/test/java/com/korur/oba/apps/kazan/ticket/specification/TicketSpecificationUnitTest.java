@@ -405,8 +405,8 @@ class TicketSpecificationUnitTest {
     }
 
     @Nested
-    @DisplayName("search by boards and filter by organization and ids")
-    class SearchByBoardsAndOrganizationIds {
+    @DisplayName("search the tickets on the user's boards by title or key")
+    class SearchByBoards {
 
         @Test
         @DisplayName("The search text is escaped so a percent sign, underscore or backslash is matched literally")
@@ -457,6 +457,11 @@ class TicketSpecificationUnitTest {
             // Assert
             verify(cb).disjunction();
         }
+    }
+
+    @Nested
+    @DisplayName("find tickets by id within one organization")
+    class FilterByOrganizationAndIds {
 
         @Test
         @DisplayName("The lookup is restricted to the organization that owns the board")

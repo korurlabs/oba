@@ -354,7 +354,33 @@ public class TicketQueryServiceImpl implements TicketQueryService {
 
     @Override
     public List<Ticket> searchAccessibleTickets(UUID userId, UUID organizationId, String search, int amount) {
-        // A page of no tickets is asked for nothing, so there is nothing to read.
+        // Record who searches and how many tickets were asked for; the search text stays out of the log.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.ACCESSIBLE_TICKETS_SEARCHING,
+                userId, organizationId, amount);
+        // Read the first page of tickets on the user's boards whose title or key matches the text.
+        List<Ticket> ticketsMatchingTheSearch = findTicketsMatchingTheSearch(userId, organizationId, search, amount);
+        // Record how many accessible tickets matched.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.ACCESSIBLE_TICKETS_SEARCHED,
+                userId, organizationId, ticketsMatchingTheSearch.size());
+        return ticketsMatchingTheSearch;
+    }
+
+    @Override
+    public List<Ticket> findEntityInOrganization(UUID organizationId, Collection<UUID> ticketIds) {
+        // Record which organization the lookup is scoped to and how many tickets were asked for.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKETS_IN_ORGANIZATION_FINDING,
+                organizationId, countRequestedTickets(ticketIds));
+        // Read the requested tickets that belong to the organization; deleted, unknown and other-organization ids drop out.
+        List<Ticket> ticketsOfTheOrganization = findTicketsOfTheOrganization(organizationId, ticketIds);
+        // Record how many tickets of the organization were found.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKETS_IN_ORGANIZATION_FOUND,
+                organizationId, ticketsOfTheOrganization.size());
+        return ticketsOfTheOrganization;
+    }
+
+    /** The first page of tickets on the user's boards whose own title or key matches the search text. */
+    private List<Ticket> findTicketsMatchingTheSearch(UUID userId, UUID organizationId, String search, int amount) {
+        // A page of no tickets is asked for nothing, so neither the boards nor the tickets are read.
         if (amount < 1) {
             return Collections.emptyList();
         }
@@ -362,28 +388,29 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         if (search == null || search.isBlank()) {
             return Collections.emptyList();
         }
-
-        // Record who searches and how many tickets were asked for; the search text stays out of the log.
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.ACCESSIBLE_TICKETS_SEARCHING,
-                userId, organizationId, amount);
         // Membership of any role is enough to read a ticket, as on the ticket detail endpoint.
         List<UUID> memberBoardIds = boardMemberQueryService.getMemberBoardIds(userId, organizationId);
+        // A user on no board may read no ticket, so the tickets are not read.
         if (memberBoardIds.isEmpty()) {
             return Collections.emptyList();
         }
-
         // Ordering by key keeps the first page stable between two searches with the same text.
         final Specification<Ticket> spec = TicketSpecification.searchByBoards(memberBoardIds, search);
         Pageable firstPage = PageRequest.of(0, amount, Sort.by(Sort.Direction.ASC, TicketConstant.FIELD_TICKET_KEY));
-        List<Ticket> tickets = ticketRepository.findAll(spec, firstPage).getContent();
-        // Record how many accessible tickets matched.
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.ACCESSIBLE_TICKETS_SEARCHED,
-                userId, organizationId, tickets.size());
-        return tickets;
+        return ticketRepository.findAll(spec, firstPage).getContent();
     }
 
-    @Override
-    public List<Ticket> findEntityInOrganization(UUID organizationId, Collection<UUID> ticketIds) {
+    /** How many tickets the caller asked for; a missing list asks for none. */
+    private int countRequestedTickets(Collection<UUID> ticketIds) {
+        // A missing list counts as no tickets, so the start of the lookup can always be recorded.
+        if (ticketIds == null) {
+            return 0;
+        }
+        return ticketIds.size();
+    }
+
+    /** The requested tickets that belong to the organization. */
+    private List<Ticket> findTicketsOfTheOrganization(UUID organizationId, Collection<UUID> ticketIds) {
         // An empty IN list is not valid SQL everywhere, and there is nothing to read.
         if (ticketIds == null || ticketIds.isEmpty()) {
             return new ArrayList<>();
@@ -392,17 +419,8 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         if (organizationId == null) {
             return new ArrayList<>();
         }
-
-        // Record which organization the lookup is scoped to and how many tickets were asked for.
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKETS_IN_ORGANIZATION_FINDING,
-                organizationId, ticketIds.size());
         // The organization filter drops deleted, unknown and other-organization ids without throwing.
-        List<Ticket> tickets = ticketRepository.findAll(
-                TicketSpecification.filterByOrganizationAndIds(organizationId, ticketIds));
-        // Record how many tickets of the organization were found.
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKETS_IN_ORGANIZATION_FOUND,
-                organizationId, tickets.size());
-        return tickets;
+        return ticketRepository.findAll(TicketSpecification.filterByOrganizationAndIds(organizationId, ticketIds));
     }
 
     @Override
