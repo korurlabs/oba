@@ -11,8 +11,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.dto.DeviceSignerEnrollment;
+import com.korur.oba.shrine.device.dto.LiveEnrollmentRequest;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 
 /**
  * Purpose:
@@ -84,4 +85,19 @@ public interface DeviceEnrollmentQueryService {
      * @return the enrollment, empty when no enrollment has that certificate
      */
     Optional<DeviceSignerEnrollment> findSignerEnrollment(String identityCertificateSha256);
+
+    /**
+     * Purpose:
+     * Finds the live enrollment request of an organization for a ClientIdentifier hash.
+     *
+     * Bigger picture:
+     * An ACME order names the ClientIdentifier its enrollment profile carried. Only a request of the
+     * connection's organization that is unused and unexpired may start an order, so a ClientIdentifier of
+     * another organization, a spent one or a stale one never reaches issuance.
+     *
+     * @param organizationId         the organization of the ACME connection
+     * @param clientIdentifierSha256 the SHA-256 of the ClientIdentifier, lowercase hex
+     * @return the request, empty when none is live for that organization
+     */
+    Optional<LiveEnrollmentRequest> findLiveRequest(UUID organizationId, String clientIdentifierSha256);
 }

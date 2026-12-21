@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 // 3. Java SDK
 import org.springframework.data.domain.Limit;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -28,12 +29,15 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceSignerEnrollment;
+import com.korur.oba.shrine.device.dto.LiveEnrollmentRequest;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceEnrollmentRequest;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.mapper.DeviceEnrollmentMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 
 /**
  * Purpose:
@@ -54,6 +58,9 @@ class DeviceEnrollmentQueryServiceImplUnitTest {
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
 
     @Mock
+    private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+
+    @Mock
     private LoggingService loggingService;
 
     private DeviceEnrollmentQueryServiceImpl service;
@@ -61,7 +68,7 @@ class DeviceEnrollmentQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new DeviceEnrollmentQueryServiceImpl(deviceEnrollmentRepository, new DeviceEnrollmentMapper(),
-                loggingService);
+                deviceEnrollmentRequestRepository, loggingService);
     }
 
     @Nested
@@ -184,6 +191,67 @@ class DeviceEnrollmentQueryServiceImplUnitTest {
 
             // Assert: nothing is found.
             assertThat(found).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("findLiveRequest")
+    class FindLiveRequest {
+
+        private static final String HASH = "a".repeat(64);
+
+        private DeviceEnrollmentRequest aRequest(UUID owner, Instant expiresAt, Instant usedAt) {
+            DeviceEnrollmentRequest request = DeviceEnrollmentRequest.builder()
+                    .organizationId(owner)
+                    .clientIdentifierSha256(HASH)
+                    .serialNumber("C02TESTSERIAL")
+                    .expiresAt(expiresAt)
+                    .usedAt(usedAt)
+                    .build();
+            request.setId(UUID.randomUUID());
+            return request;
+        }
+
+        @Test
+        @DisplayName("An unused, unexpired request of the organization is live")
+        void unusedRequestOfOrganization_isLive() {
+            // Arrange
+            DeviceEnrollmentRequest request = aRequest(organizationId, Instant.now().plus(Duration.ofHours(1)), null);
+            when(deviceEnrollmentRequestRepository.findByClientIdentifierSha256(HASH)).thenReturn(Optional.of(request));
+
+            // Act
+            Optional<LiveEnrollmentRequest> live = service.findLiveRequest(organizationId, HASH);
+
+            // Assert
+            assertThat(live).contains(new LiveEnrollmentRequest(request.getId(), "C02TESTSERIAL"));
+        }
+
+        @Test
+        @DisplayName("A request of another organization is not live")
+        void requestOfOtherOrganization_isNotLive() {
+            // Arrange
+            DeviceEnrollmentRequest request =
+                    aRequest(UUID.randomUUID(), Instant.now().plus(Duration.ofHours(1)), null);
+            when(deviceEnrollmentRequestRepository.findByClientIdentifierSha256(HASH)).thenReturn(Optional.of(request));
+
+            // Act & Assert
+            assertThat(service.findLiveRequest(organizationId, HASH)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A used or expired request is not live")
+        void usedOrExpiredRequest_isNotLive() {
+            // Arrange
+            DeviceEnrollmentRequest used =
+                    aRequest(organizationId, Instant.now().plus(Duration.ofHours(1)), Instant.now());
+            DeviceEnrollmentRequest expired = aRequest(organizationId, Instant.now().minusSeconds(1), null);
+            when(deviceEnrollmentRequestRepository.findByClientIdentifierSha256(HASH))
+                    .thenReturn(Optional.of(used), Optional.of(expired), Optional.empty());
+
+            // Act & Assert
+            assertThat(service.findLiveRequest(organizationId, HASH)).isEmpty();
+            assertThat(service.findLiveRequest(organizationId, HASH)).isEmpty();
+            assertThat(service.findLiveRequest(organizationId, HASH)).isEmpty();
         }
     }
 }

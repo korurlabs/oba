@@ -21,12 +21,15 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.service.DeviceEnrollmentQueryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceSignerEnrollment;
+import com.korur.oba.shrine.device.dto.LiveEnrollmentRequest;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceEnrollmentRequest;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.mapper.DeviceEnrollmentMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 
 /**
@@ -54,6 +57,7 @@ public class DeviceEnrollmentQueryServiceImpl implements DeviceEnrollmentQuerySe
 
     private final DeviceEnrollmentRepository deviceEnrollmentRepository;
     private final DeviceEnrollmentMapper deviceEnrollmentMapper;
+    private final DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
     private final LoggingService loggingService;
 
     @Override
@@ -114,5 +118,36 @@ public class DeviceEnrollmentQueryServiceImpl implements DeviceEnrollmentQuerySe
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceEnrollmentQueryServiceLogConstant.SIGNER_ENROLLMENT_FOUND, signerEnrollment.isPresent());
         return signerEnrollment;
+    }
+
+    @Override
+    public Optional<LiveEnrollmentRequest> findLiveRequest(UUID organizationId, String clientIdentifierSha256) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceEnrollmentQueryServiceLogConstant.LIVE_REQUEST_FINDING, organizationId);
+        // The hash is unique, so at most one request carries it.
+        Optional<DeviceEnrollmentRequest> request =
+                deviceEnrollmentRequestRepository.findByClientIdentifierSha256(clientIdentifierSha256);
+        // Keep it only when it is of this organization, unused and unexpired.
+        Optional<LiveEnrollmentRequest> live = selectLive(request, organizationId, Instant.now());
+        // Record the answer.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceEnrollmentQueryServiceLogConstant.LIVE_REQUEST_FOUND, organizationId, live.isPresent());
+        return live;
+    }
+
+    private static Optional<LiveEnrollmentRequest> selectLive(Optional<DeviceEnrollmentRequest> request,
+                                                              UUID organizationId, Instant now) {
+        if (request.isEmpty()) {
+            return Optional.empty();
+        }
+        DeviceEnrollmentRequest found = request.get();
+        boolean live = found.getOrganizationId().equals(organizationId)
+                && found.getUsedAt() == null
+                && found.getExpiresAt().isAfter(now);
+        if (!live) {
+            return Optional.empty();
+        }
+        return Optional.of(new LiveEnrollmentRequest(found.getId(), found.getSerialNumber()));
     }
 }
