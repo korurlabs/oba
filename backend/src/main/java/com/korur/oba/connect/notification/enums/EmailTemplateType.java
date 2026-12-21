@@ -29,6 +29,9 @@ public enum EmailTemplateType {
     DEVICE_FILEVAULT_KEY_REVEALED("device-filevault-key-revealed"),
     APPLE_CREDENTIAL_ENDING("apple-credential-ending"),
 
+    // Kazan tickets
+    TICKET_EXPIRATION_REMINDER("ticket-expiration-reminder"),
+
     // System
     SYSTEM_NOTIFICATION("system-notification");
 
