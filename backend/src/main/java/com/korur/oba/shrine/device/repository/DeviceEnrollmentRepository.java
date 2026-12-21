@@ -193,4 +193,34 @@ public interface DeviceEnrollmentRepository
      */
     List<DeviceEnrollment> findByDeviceIdAndOrganizationIdAndStatusIn(UUID deviceId, UUID organizationId,
             Collection<DeviceEnrollmentStatus> statuses);
+
+    /**
+     * Purpose:
+     * Lists the ACTIVE enrollments of every organization whose certificate ends before a time and that
+     * no renewal is replacing.
+     *
+     * Bigger picture:
+     * A renewal is under way while a newer enrollment that renews this one is PENDING or AUTHENTICATED;
+     * that one becomes ACTIVE on its first signed message. Without one, the Mac drops out of management
+     * when its certificate ends, so the daily run raises a ticket. It runs for all organizations at once,
+     * and each row carries its own organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param activeStatus     ACTIVE, the status of an enrollment in use
+     * @param renewingStatuses PENDING and AUTHENTICATED, the statuses of a renewal under way
+     * @param endsBefore       the end of the window; a certificate ending at or after it is not listed
+     * @return the enrollments, soonest end first
+     */
+    @Query("SELECT e FROM DeviceEnrollment e WHERE e.status = :activeStatus "
+            + "AND e.identityCertificateNotAfter < :endsBefore "
+            + "AND NOT EXISTS (SELECT n.id FROM DeviceEnrollment n WHERE n.renewsEnrollmentId = e.id "
+            + "AND n.organizationId = e.organizationId AND n.status IN :renewingStatuses) "
+            + "ORDER BY e.identityCertificateNotAfter ASC, e.id ASC")
+    List<DeviceEnrollment> findEndingWithoutRenewal(@Param("activeStatus") DeviceEnrollmentStatus activeStatus,
+                                                    @Param("renewingStatuses")
+                                                    Collection<DeviceEnrollmentStatus> renewingStatuses,
+                                                    @Param("endsBefore") Instant endsBefore);
 }

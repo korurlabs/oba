@@ -254,4 +254,26 @@ class DeviceEnrollmentQueryServiceImplUnitTest {
             assertThat(service.findLiveRequest(organizationId, HASH)).isEmpty();
         }
     }
+
+    @Nested
+    @DisplayName("listEndingWithoutRenewal")
+    class ListEndingWithoutRenewal {
+
+        @Test
+        @DisplayName("ACTIVE enrollments are read with PENDING and AUTHENTICATED as the renewal statuses")
+        void readsActiveWithRenewalStatuses() {
+            // Arrange: one ending enrollment in the window.
+            Instant endsBefore = Instant.parse("2027-01-03T07:15:00Z");
+            DeviceEnrollment ending = DeviceEnrollment.builder().id(UUID.randomUUID()).build();
+            when(deviceEnrollmentRepository.findEndingWithoutRenewal(DeviceEnrollmentStatus.ACTIVE,
+                    List.of(DeviceEnrollmentStatus.PENDING, DeviceEnrollmentStatus.AUTHENTICATED), endsBefore))
+                    .thenReturn(List.of(ending));
+
+            // Act: the ending enrollments are listed.
+            List<DeviceEnrollment> listed = service.listEndingWithoutRenewal(endsBefore);
+
+            // Assert: the repository's answer is handed on.
+            assertThat(listed).containsExactly(ending);
+        }
+    }
 }

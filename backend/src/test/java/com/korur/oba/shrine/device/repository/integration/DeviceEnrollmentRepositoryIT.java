@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -821,6 +822,104 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
             // Assert
             assertEquals(0, result[1]);
             assertEquals("refused-token", storedToken(result[0]));
+        }
+    }
+
+    /**
+     * Purpose:
+     * Listing the ACTIVE enrollments whose certificate ends in a window while no renewal replaces them.
+     *
+     * Bigger picture:
+     * The query reads every organization, and other tests share the database, so each assertion names
+     * the enrollments this test wrote.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    @Nested
+    @DisplayName("Listing ACTIVE enrollments that end without a renewal")
+    class FindEndingWithoutRenewal {
+
+        private final Instant endsBefore = Instant.parse("2027-01-03T07:15:00Z");
+        private final List<DeviceEnrollmentStatus> renewingStatuses =
+                List.of(DeviceEnrollmentStatus.PENDING, DeviceEnrollmentStatus.AUTHENTICATED);
+
+        private DeviceEnrollment saveActiveEndingAt(Organization owningOrganization, Instant notAfter) {
+            DeviceEnrollment enrollment = anActiveEnrollment(owningOrganization, saveDevice(owningOrganization));
+            enrollment.setIdentityCertificateNotAfter(notAfter);
+            return deviceEnrollmentRepository.saveAndFlush(enrollment);
+        }
+
+        private void saveRenewal(DeviceEnrollment renewed, DeviceEnrollmentStatus status) {
+            Device device = deviceRepository.findById(renewed.getDeviceId()).orElseThrow();
+            DeviceEnrollment renewal = anEnrollment(organization, device);
+            renewal.setRenewsEnrollmentId(renewed.getId());
+            if (status == DeviceEnrollmentStatus.INACTIVE) {
+                renewal.setStatus(DeviceEnrollmentStatus.INACTIVE);
+                renewal.setDeactivatedAt(DEACTIVATED_AT);
+                renewal.setDeactivationReason(DeviceDeactivationReason.EXPIRED);
+            } else {
+                renewal.setStatus(status);
+            }
+            deviceEnrollmentRepository.saveAndFlush(renewal);
+        }
+
+        private List<UUID> listIds(List<DeviceEnrollment> enrollments) {
+            List<UUID> ids = new ArrayList<>();
+            for (DeviceEnrollment enrollment : enrollments) {
+                ids.add(enrollment.getId());
+            }
+            return ids;
+        }
+
+        @Test
+        @DisplayName("An ending ACTIVE enrollment with no renewal, or only an ended one, is listed in every organization")
+        void endingWithoutLiveRenewal_isListed() {
+            // Arrange
+            // An ending enrollment with no renewal, one whose renewal expired, and one of another organization.
+            DeviceEnrollment unrenewed = saveActiveEndingAt(organization, Instant.parse("2027-01-02T10:00:00Z"));
+            DeviceEnrollment expiredRenewal = saveActiveEndingAt(organization, Instant.parse("2027-01-01T10:00:00Z"));
+            saveRenewal(expiredRenewal, DeviceEnrollmentStatus.INACTIVE);
+            DeviceEnrollment otherTenant = saveActiveEndingAt(otherOrganization, Instant.parse("2027-01-02T11:00:00Z"));
+
+            // Act
+            List<DeviceEnrollment> ending = deviceEnrollmentRepository.findEndingWithoutRenewal(
+                    DeviceEnrollmentStatus.ACTIVE, renewingStatuses, endsBefore);
+
+            // Assert: all three are listed, the soonest end first.
+            List<UUID> listed = listIds(ending);
+            assertTrue(listed.containsAll(List.of(unrenewed.getId(), expiredRenewal.getId(), otherTenant.getId())));
+            assertTrue(listed.indexOf(expiredRenewal.getId()) < listed.indexOf(unrenewed.getId()));
+        }
+
+        @Test
+        @DisplayName("A renewal under way, a later end or an enrollment that is not ACTIVE keeps it off the list")
+        void renewingLaterOrNotActive_isNotListed() {
+            // Arrange
+            // Ending enrollments renewed by a PENDING and an AUTHENTICATED row, one ending after the window,
+            // and a PENDING enrollment ending in it.
+            DeviceEnrollment pendingRenewal = saveActiveEndingAt(organization, Instant.parse("2027-01-02T10:00:00Z"));
+            saveRenewal(pendingRenewal, DeviceEnrollmentStatus.PENDING);
+            DeviceEnrollment authenticatedRenewal =
+                    saveActiveEndingAt(organization, Instant.parse("2027-01-02T10:00:00Z"));
+            saveRenewal(authenticatedRenewal, DeviceEnrollmentStatus.AUTHENTICATED);
+            DeviceEnrollment later = saveActiveEndingAt(organization, endsBefore);
+            DeviceEnrollment pending = anEnrollment(organization, saveDevice(organization));
+            pending.setIdentityCertificateNotAfter(Instant.parse("2027-01-02T10:00:00Z"));
+            deviceEnrollmentRepository.saveAndFlush(pending);
+
+            // Act
+            List<DeviceEnrollment> ending = deviceEnrollmentRepository.findEndingWithoutRenewal(
+                    DeviceEnrollmentStatus.ACTIVE, renewingStatuses, endsBefore);
+
+            // Assert: none of them is listed.
+            List<UUID> listed = listIds(ending);
+            assertFalse(listed.contains(pendingRenewal.getId()));
+            assertFalse(listed.contains(authenticatedRenewal.getId()));
+            assertFalse(listed.contains(later.getId()));
+            assertFalse(listed.contains(pending.getId()));
         }
     }
 

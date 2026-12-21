@@ -55,6 +55,10 @@ public class DeviceEnrollmentQueryServiceImpl implements DeviceEnrollmentQuerySe
     private static final List<DeviceCommandStatus> OPEN_COMMAND_STATUSES =
             List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
 
+    // The statuses of a newer enrollment that is replacing an ACTIVE one.
+    private static final List<DeviceEnrollmentStatus> RENEWING_STATUSES = List.of(DeviceEnrollmentStatus.PENDING,
+            DeviceEnrollmentStatus.AUTHENTICATED);
+
     private final DeviceEnrollmentRepository deviceEnrollmentRepository;
     private final DeviceEnrollmentMapper deviceEnrollmentMapper;
     private final DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
@@ -134,6 +138,21 @@ public class DeviceEnrollmentQueryServiceImpl implements DeviceEnrollmentQuerySe
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceEnrollmentQueryServiceLogConstant.LIVE_REQUEST_FOUND, organizationId, live.isPresent());
         return live;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DeviceEnrollment> listEndingWithoutRenewal(Instant endsBefore) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceEnrollmentQueryServiceLogConstant.EXPIRING_LISTING,
+                endsBefore);
+        // ACTIVE enrollments ending in the window that no PENDING or AUTHENTICATED renewal replaces.
+        List<DeviceEnrollment> ending = deviceEnrollmentRepository.findEndingWithoutRenewal(
+                DeviceEnrollmentStatus.ACTIVE, RENEWING_STATUSES, endsBefore);
+        // Record the answer.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceEnrollmentQueryServiceLogConstant.EXPIRING_LISTED,
+                endsBefore, ending.size());
+        return ending;
     }
 
     private static Optional<LiveEnrollmentRequest> selectLive(Optional<DeviceEnrollmentRequest> request,

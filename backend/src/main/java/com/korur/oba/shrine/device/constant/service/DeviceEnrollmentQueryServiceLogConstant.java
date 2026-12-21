@@ -27,4 +27,6 @@ public final class DeviceEnrollmentQueryServiceLogConstant {
     public static final String SIGNER_ENROLLMENT_FOUND = "Found the enrollment of an identity certificate: found={}";
     public static final String LIVE_REQUEST_FINDING = "Finding a live enrollment request of organization {}";
     public static final String LIVE_REQUEST_FOUND = "Found a live enrollment request of organization {}: {}";
+    public static final String EXPIRING_LISTING = "Listing ACTIVE enrollments ending before {} without a renewal";
+    public static final String EXPIRING_LISTED = "Listed ACTIVE enrollments ending before {} without a renewal: {}";
 }
