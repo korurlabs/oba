@@ -56,16 +56,16 @@ class MentionEntityTypeUnitTest {
          * @updated 2026-12-20
          */
         @Test
-        @DisplayName("A user, a ticket and a compliance policy are the kinds of entity that can take part in a mention")
-        void allTypes_areUserTicketThenCompliancePolicy() {
-            // Arrange: the expected list holds the user type, the ticket type, then the compliance policy type.
+        @DisplayName("A user, a ticket, a compliance policy and a relation are the kinds of entity that can take part in a mention")
+        void allTypes_areUserTicketCompliancePolicyThenRelation() {
+            // Arrange: the expected list holds the user type, the ticket type, the compliance policy type, then the relation type.
             MentionEntityType[] expectedTypes = new MentionEntityType[] {MentionEntityType.USER,
-                    MentionEntityType.TICKET, MentionEntityType.COMPLIANCE_POLICY};
+                    MentionEntityType.TICKET, MentionEntityType.COMPLIANCE_POLICY, MentionEntityType.RELATION};
 
             // Act: the mentionable types are listed in declaration order.
             MentionEntityType[] mentionableTypes = MentionEntityType.values();
 
-            // Assert: the list is exactly these three types in this order.
+            // Assert: the list is exactly these four types, in this order.
             assertArrayEquals(expectedTypes, mentionableTypes);
         }
     }
@@ -133,6 +133,19 @@ class MentionEntityTypeUnitTest {
             // Assert: the app is Kazan.
             assertEquals(Optional.of(App.KAZAN), policyApp);
         }
+
+        @Test
+        @DisplayName("A relation belongs to Otak, so a relation mention needs Otak access")
+        void relation_belongsToOtak() {
+            // Arrange: the entity type is a relation.
+            MentionEntityType relationType = MentionEntityType.RELATION;
+
+            // Act: the app of the relation type is looked up.
+            Optional<App> relationApp = relationType.findApp();
+
+            // Assert: the app is Otak.
+            assertEquals(Optional.of(App.OTAK), relationApp);
+        }
     }
 
     /**
@@ -196,6 +209,19 @@ class MentionEntityTypeUnitTest {
             boolean tokenTarget = policyType.isTokenTarget();
 
             // Assert: a typed token can point at a policy.
+            assertTrue(tokenTarget);
+        }
+
+        @Test
+        @DisplayName("A relation is mentioned through a typed token")
+        void relation_isATokenTarget() {
+            // Arrange: the entity type is a relation.
+            MentionEntityType relationType = MentionEntityType.RELATION;
+
+            // Act: the type is asked whether a typed token can point at it.
+            boolean tokenTarget = relationType.isTokenTarget();
+
+            // Assert: a typed token can point at a relation.
             assertTrue(tokenTarget);
         }
     }

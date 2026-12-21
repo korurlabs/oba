@@ -26,6 +26,8 @@ import com.korur.oba.shrine.access.enums.App;
  *
  * COMPLIANCE_POLICY belongs to Kazan and is mentioned through a {@code <#type:uuid>} token.
  *
+ * RELATION belongs to Otak and is mentioned through a {@code <#type:uuid>} token.
+ *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
@@ -34,7 +36,8 @@ import com.korur.oba.shrine.access.enums.App;
 public enum MentionEntityType {
     USER(null, false),
     TICKET(App.KAZAN, true),
-    COMPLIANCE_POLICY(App.KAZAN, true);
+    COMPLIANCE_POLICY(App.KAZAN, true),
+    RELATION(App.OTAK, true);
 
     private final App app;
     private final boolean tokenTarget;
