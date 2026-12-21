@@ -41,8 +41,10 @@ import com.korur.oba.connect.azure.service.BlobUrlRewriterMapper;
 import com.korur.oba.shrine.identity.mapper.UserMapper;
 
 /**
+ * Purpose:
  * Maps ticket entities to DTOs and applies update requests to entities.
- * <p>
+ *
+ * Bigger picture:
  * Uses LabelMapper for label collection mapping, TicketEmbeddedMapper for
  * nested user relation mappings (assignees, reviewers, comments, createdBy,
  * createdBySystemActor), and BlobUrlRewriterMapper to rewrite blob URLs
@@ -50,6 +52,11 @@ import com.korur.oba.shrine.identity.mapper.UserMapper;
  *
  * The requests and the home summary are mapped by hand, field by field, so a full update
  * visibly writes every field it is meant to clear.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-21
  */
 @Mapper(componentModel = "spring", uses = {
         LabelMapper.class,
@@ -373,6 +380,11 @@ public interface TicketMapper {
 
     /**
      * The incident details an update writes to; a ticket without them gets new, empty ones.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private TicketIncident findOrStartIncident(Ticket ticket) {
         if (ticket.getIncident() == null) {
