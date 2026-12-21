@@ -8,6 +8,7 @@ package com.korur.oba.apps.kalkan.page.constant;
 import java.util.Set;
 
 // 4. Internal
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Field names, error value keys and tree limits of the page domain.
@@ -100,6 +101,24 @@ public final class KalkanPageConstant {
      * a longer text can match no title.
      */
     public static final int TITLE_SEARCH_MAX_LENGTH = 200;
+
+    // --- Mentions ---
+    /**
+     * The page route inside the Kalkan web app; the page id follows it.
+     */
+    public static final String MENTION_TARGET_PATH_PREFIX = "/pages/";
+
+    /**
+     * The most pages the mention picker shows for one search.
+     */
+    public static final int MENTION_SEARCH_MAX_AMOUNT = 20;
+
+    /**
+     * The roles that read every page of the organization without a grant on its root, so they may
+     * read a mention of any page.
+     */
+    public static final Set<OrganizationMemberRole> MENTION_READER_ROLES_WITHOUT_GRANT =
+            Set.of(OrganizationMemberRole.OWNER);
 
     // --- Display ---
     public static final String NAME_SEPARATOR = " ";

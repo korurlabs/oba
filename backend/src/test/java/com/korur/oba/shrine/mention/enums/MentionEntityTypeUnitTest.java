@@ -56,17 +56,17 @@ class MentionEntityTypeUnitTest {
          * @updated 2026-12-20
          */
         @Test
-        @DisplayName("A user, a ticket, a compliance policy, a relation and a document are the kinds of entity that can take part in a mention")
-        void allTypes_areUserTicketCompliancePolicyRelationThenDocument() {
-            // Arrange: the expected list holds the user type, the ticket type, the compliance policy type, the relation type, then the document type.
+        @DisplayName("A user, a ticket, a compliance policy, a relation, a document and a Kalkan page are the kinds of entity that can take part in a mention")
+        void allTypes_areUserTicketCompliancePolicyRelationDocumentThenKalkanPage() {
+            // Arrange: the expected list holds the user type, the ticket type, the compliance policy type, the relation type, the document type, then the Kalkan page type.
             MentionEntityType[] expectedTypes = new MentionEntityType[] {MentionEntityType.USER,
                     MentionEntityType.TICKET, MentionEntityType.COMPLIANCE_POLICY, MentionEntityType.RELATION,
-                    MentionEntityType.DOCUMENT};
+                    MentionEntityType.DOCUMENT, MentionEntityType.KALKAN_PAGE};
 
             // Act: the mentionable types are listed in declaration order.
             MentionEntityType[] mentionableTypes = MentionEntityType.values();
 
-            // Assert: the list is exactly these five types, in this order.
+            // Assert: the list is exactly these six types, in this order.
             assertArrayEquals(expectedTypes, mentionableTypes);
         }
     }
@@ -160,6 +160,19 @@ class MentionEntityTypeUnitTest {
             // Assert: the app is Otak.
             assertEquals(Optional.of(App.OTAK), documentApp);
         }
+
+        @Test
+        @DisplayName("A Kalkan page belongs to Kalkan, so a page mention needs Kalkan access")
+        void kalkanPage_belongsToKalkan() {
+            // Arrange: the entity type is a Kalkan page.
+            MentionEntityType pageType = MentionEntityType.KALKAN_PAGE;
+
+            // Act: the app of the page type is looked up.
+            Optional<App> pageApp = pageType.findApp();
+
+            // Assert: the app is Kalkan.
+            assertEquals(Optional.of(App.KALKAN), pageApp);
+        }
     }
 
     /**
@@ -249,6 +262,19 @@ class MentionEntityTypeUnitTest {
             boolean tokenTarget = documentType.isTokenTarget();
 
             // Assert: a typed token can point at a document.
+            assertTrue(tokenTarget);
+        }
+
+        @Test
+        @DisplayName("A Kalkan page is mentioned through a typed token")
+        void kalkanPage_isATokenTarget() {
+            // Arrange: the entity type is a Kalkan page.
+            MentionEntityType pageType = MentionEntityType.KALKAN_PAGE;
+
+            // Act: the type is asked whether a typed token can point at it.
+            boolean tokenTarget = pageType.isTokenTarget();
+
+            // Assert: a typed token can point at a Kalkan page.
             assertTrue(tokenTarget);
         }
     }
