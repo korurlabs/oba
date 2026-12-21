@@ -262,39 +262,23 @@ const result = NextAuth({
         token.email = (user as { email?: string }).email ?? token.email;
 
         try {
-          // Step 1: Try GET /users/me (read-only)
-          const getMeResult = await usersApi.getMe(accountAccessToken);
+          // POST /users/me on every sign-in, not only for a user Oba has never
+          // seen: it creates a new user and also takes over an e-mail address
+          // that changed in the identity provider since the last sign-in.
+          // A read-only GET would keep serving the old address.
+          const syncResult = await usersApi.syncMe(accountAccessToken);
 
-          devLog("[JWT Callback - getMeResult]", getMeResult);
+          devLog("[JWT Callback - syncResult]", syncResult);
 
-          if (getMeResult.success && getMeResult.data) {
-            // User exists — use response for routing
-            token.defaultOrganizationId = getMeResult.data.defaultOrganizationId ?? null;
-            token.userStatus = getMeResult.data.userStatus;
-            token.email = getMeResult.data.email || token.email;
+          if (syncResult.success && syncResult.data) {
+            token.defaultOrganizationId = syncResult.data.defaultOrganizationId ?? null;
+            token.userStatus = syncResult.data.userStatus;
+            token.email = syncResult.data.email || token.email;
             token.pendingInvitationIds =
-              getMeResult.data.pendingInvitations
+              syncResult.data.pendingInvitations
                 ?.filter((inv) => inv.status === "PENDING")
                 .map((inv) => inv.id) ?? [];
-            token.error = handleUserStatus(getMeResult.data.userStatus);
-          } else if (getMeResult.error?.message?.includes("User has not been synced yet")) {
-            // Step 2: User doesn't exist yet — create via POST /users/me
-            const syncResult = await usersApi.syncMe(accountAccessToken);
-
-            if (syncResult.success && syncResult.data) {
-              token.defaultOrganizationId = syncResult.data.defaultOrganizationId ?? null;
-              token.userStatus = syncResult.data.userStatus;
-              token.email = syncResult.data.email || token.email;
-              token.pendingInvitationIds =
-                syncResult.data.pendingInvitations
-                  ?.filter((inv) => inv.status === "PENDING")
-                  .map((inv) => inv.id) ?? [];
-              token.error = handleUserStatus(syncResult.data.userStatus);
-            } else if (!syncResult.success) {
-              token.error = AuthError.ONBOARDING_REQUIRED;
-            } else {
-              token.error = AuthError.UNEXPECTED_ERROR;
-            }
+            token.error = handleUserStatus(syncResult.data.userStatus);
           } else {
             token.error = AuthError.UNEXPECTED_ERROR;
           }
