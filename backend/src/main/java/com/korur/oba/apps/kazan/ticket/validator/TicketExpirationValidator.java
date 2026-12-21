@@ -25,12 +25,20 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
+ * Purpose:
  * Checks the expiration details a ticket create or update sends.
  *
+ * Bigger picture:
  * Only an EXPIRATION ticket carries expiration details, and it always does, since its reminders run from them. A
  * type change into or out of EXPIRATION is refused earlier by {@link TicketValidator#ensureTicketKindUnchanged}.
- * The asset that expires must be an active inventory asset of the ticket's organization. Kept apart from {@link TicketValidator}, which the ticket query service uses, so
- * the ticket reads gain no dependency on this write path.
+ * The asset that expires must be an active inventory asset of the ticket's organization. Kept apart from
+ * {@link TicketValidator}, which the ticket query service uses, so the ticket reads gain no dependency on this
+ * write path.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-21
  */
 @Component
 @RequiredArgsConstructor
@@ -44,9 +52,16 @@ public class TicketExpirationValidator {
     private final LoggingService loggingService;
 
     /**
+     * Purpose:
      * Refuses expiration details on a ticket that is no EXPIRATION ticket, and an EXPIRATION ticket without them.
+     *
+     * Bigger picture:
      * A create and a full update send them alike, so a missing one is never filled from the stored details.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      * @param type       the ticket's type once the write is applied
      * @param expiration the expiration details the write sends, or null
      * @throws ValidationException 422 KAZ_VAL_117 for details on another type, 422 KAZ_VAL_116 for an EXPIRATION
@@ -67,9 +82,16 @@ public class TicketExpirationValidator {
     }
 
     /**
-     * Refuses an asset that is no active inventory asset of the organization, so a renewal always points at an
-     * asset an auditor finds in the inventory.
+     * Purpose:
+     * Refuses an asset that is no active inventory asset of the organization.
      *
+     * Bigger picture:
+     * A renewal always points at an asset an auditor finds in the inventory.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      * @param organizationId the organization of the ticket
      * @param expiration     the expiration details the write sends; null, or without an asset, needs no check
      * @throws ValidationException 422 KAZ_VAL_118
@@ -91,12 +113,18 @@ public class TicketExpirationValidator {
     }
 
     /**
+     * Purpose:
      * Refuses an asset an update names in place of the stored one when it is no active inventory asset of the
      * organization.
      *
+     * Bigger picture:
      * A full update sends the expiration details back every time, so the asset the ticket already names stays
      * without a check, also once it is retired.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      * @param organizationId    the organization of the ticket
      * @param expiration        the expiration details the update sends; null, or without an asset, needs no check
      * @param storedExpiration  the expiration details stored on the ticket; null when it has none

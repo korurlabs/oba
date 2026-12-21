@@ -102,6 +102,11 @@ public final class TicketExceptionLogConstant {
     /**
      * Log message for an update that would turn a DRILL, INCIDENT or EXPIRATION ticket into another type, or another
      * ticket into one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-19
+     * @updated 2026-12-21
      */
     public static final String TICKET_KIND_FIXED =
             "Ticket type change into or out of DRILL, INCIDENT or EXPIRATION refused: storedType={}, type={}";
@@ -136,11 +141,21 @@ public final class TicketExceptionLogConstant {
 
     /**
      * Log message for expiration details sent with another type.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     public static final String TICKET_EXPIRATION_NOT_ALLOWED = "Expiration details refused on a ticket of type {}";
 
     /**
      * Log message for an expiring asset that is no active inventory asset of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     public static final String TICKET_EXPIRATION_ASSET_NOT_FOUND =
             "Expiration asset not linkable: assetId={}, organizationId={}";

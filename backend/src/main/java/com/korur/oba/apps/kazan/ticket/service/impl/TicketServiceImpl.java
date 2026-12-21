@@ -1162,6 +1162,11 @@ public class TicketServiceImpl implements TicketService {
 
     /**
      * Sets the expiration details of a new EXPIRATION ticket; a ticket of another type gets none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private void setCreatedExpiration(Ticket ticket, TicketExpirationRequest expiration) {
         if (expiration == null) {
@@ -1174,6 +1179,11 @@ public class TicketServiceImpl implements TicketService {
      * Applies the expiration details an update sends to an EXPIRATION ticket. The update keeps every ticket of its
      * kind and an EXPIRATION ticket always sends its details, so the stored ones are replaced as a whole and a field
      * left out is cleared. The ticket it follows up stays.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private void applyUpdatedExpiration(Ticket ticket, TicketUpdateRequest request) {
         // Another type carries no expiration details.

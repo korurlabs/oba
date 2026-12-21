@@ -22,6 +22,10 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketExpirationType;
  * people are first reminded, how often it renews and the asset that expires. Sent only with type EXPIRATION, and
  * always as a whole: a field left out is cleared. The ticket this one follows up is never sent; the renewal sets it.
  *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-21
  * @param type              what expires
  * @param expiresAt         the moment it expires, ISO 8601 with Z or an offset
  * @param firstReminderDays days before the expiry that the first reminder goes out
