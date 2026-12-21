@@ -74,6 +74,33 @@ public final class KalkanPageConstant {
     public static final int RECENT_MAX_LIMIT = 100;
     public static final int RECENT_DEFAULT_LIMIT = 20;
 
+    // --- Title search ---
+    /**
+     * The wildcard of a LIKE pattern, put around the escaped search text.
+     */
+    public static final String LIKE_WILDCARD = "%";
+
+    /**
+     * The characters LIKE reads as wildcards, and the escape character itself.
+     */
+    public static final String LIKE_SPECIAL_CHARACTERS_PATTERN = "([\\\\%_])";
+
+    /**
+     * Prefixes each matched special character with the escape character.
+     */
+    public static final String LIKE_ESCAPED_REPLACEMENT = "\\\\$1";
+
+    /**
+     * The most pages one title search returns, so its query stays bounded.
+     */
+    public static final int TITLE_SEARCH_MAX_AMOUNT = 50;
+
+    /**
+     * The longest search text a title search reads, equal to the length of the title column, since
+     * a longer text can match no title.
+     */
+    public static final int TITLE_SEARCH_MAX_LENGTH = 200;
+
     // --- Display ---
     public static final String NAME_SEPARATOR = " ";
 }
