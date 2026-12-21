@@ -19,4 +19,7 @@ public final class DeviceProfileServiceLogConstant {
     public static final String PROFILE_SAVING = "Saving device profile: identifier={}";
     public static final String PROFILE_UNCHANGED = "Device profile unchanged, version kept: profileId={}, version={}";
     public static final String PROFILE_SAVED = "Saved device profile: profileId={}, identifier={}, version={}";
+    public static final String PROFILE_SAVE_FINISHED = "Finished saving device profile: profileId={}, version={}";
+    public static final String STEP_STARTING = "Starting a device profile step: step={}";
+    public static final String STEP_FINISHED = "Finished a device profile step: step={}";
 }
