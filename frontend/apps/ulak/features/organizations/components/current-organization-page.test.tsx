@@ -35,6 +35,7 @@ const actualLegal = { ...(await import("./organization-legal-entities-tab")) };
 const actualAccess = { ...(await import("./organization-access-tab")) };
 const actualInvitations = { ...(await import("./organization-invitations-tab")) };
 const actualDetail = { ...(await import("./organization-detail-form")) };
+const actualEmailPolicy = { ...(await import("./organization-email-policy-card")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualOverview = {
   ...(await import("@/features/app-settings/components/app-settings-overview")),
@@ -101,6 +102,10 @@ mock.module("./organization-detail-form", () => ({
   ...actualDetail,
   OrganizationDetailForm: body("settings"),
 }));
+mock.module("./organization-email-policy-card", () => ({
+  ...actualEmailPolicy,
+  OrganizationEmailPolicyCard: body("emailPolicy"),
+}));
 mock.module("@/features/agents/components/organization-agents-tab", () => ({
   ...actualAgents,
   AgentsTab: body("agents"),
@@ -137,6 +142,7 @@ afterAll(() => {
   mock.module("./organization-access-tab", () => actualAccess);
   mock.module("./organization-invitations-tab", () => actualInvitations);
   mock.module("./organization-detail-form", () => actualDetail);
+  mock.module("./organization-email-policy-card", () => actualEmailPolicy);
   mock.module("@/features/agents/components/organization-agents-tab", () => actualAgents);
   mock.module("@/features/integrations/components/integrations-tab", () => actualIntegrations);
   mock.module("@/features/integrations/components/azure-connections-tab", () => actualAzure);

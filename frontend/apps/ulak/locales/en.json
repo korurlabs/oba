@@ -753,6 +753,37 @@
       "searchMembersLabel": "Search members",
       "grantsFilteredTitle": "No grants match this search",
       "membersFilteredTitle": "No members match this search"
+    },
+    "emailPolicy": {
+      "title": "Member e-mail domains",
+      "description": "Only addresses on these domains can join as members. Existing members and pending invitations are not changed.",
+      "domains": "Allowed domains",
+      "domainsHint": "For example korur.com. Without domains, every address can join.",
+      "domainPlaceholder": "korur.com",
+      "addDomain": "Add",
+      "removeDomain": "Remove {domain}",
+      "noDomains": "No domains listed: every e-mail address can join.",
+      "guestPolicy": "Guests",
+      "guestPolicies": {
+        "ANY_DOMAIN": "Guests from any domain",
+        "ALLOWED_DOMAINS": "Guests only from the allowed domains",
+        "NO_GUESTS": "No guests"
+      },
+      "needsDomains": "add a domain first",
+      "domainFormat": "Enter a domain such as korur.com, without the @",
+      "domainDuplicate": "This domain is already listed",
+      "domainsMax": "List at most 20 domains",
+      "guestPolicyNeedsDomains": "Add at least one domain before restricting guests",
+      "loading": "Loading the e-mail domains",
+      "loadError": "The e-mail domains could not be loaded. Reload the page to try again.",
+      "updateSuccess": "E-mail domains saved",
+      "updateError": "Failed to save the e-mail domains. Please try again.",
+      "inviteHint": "Allowed domains: {domains}",
+      "refusals": {
+        "memberDomain": "Members need an address on one of the allowed domains",
+        "guestDomain": "Guests need an address on one of the allowed domains",
+        "noGuests": "This organization does not accept guests"
+      }
     }
   },
   "onboarding": {
