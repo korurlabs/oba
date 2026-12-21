@@ -27,8 +27,11 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.constant.MentionConstant;
 import com.korur.oba.shrine.mention.constant.service.MentionQueryServiceLogConstant;
 import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
+import com.korur.oba.shrine.mention.dto.request.MentionKeyRequest;
+import com.korur.oba.shrine.mention.dto.request.MentionResolveRequest;
 import com.korur.oba.shrine.mention.dto.request.MentionedInQueryRequest;
 import com.korur.oba.shrine.mention.dto.response.MentionSourceResponse;
+import com.korur.oba.shrine.mention.dto.response.MentionTargetResponse;
 import com.korur.oba.shrine.mention.entity.EntityMention;
 import com.korur.oba.shrine.mention.enums.MentionEntityType;
 import com.korur.oba.shrine.mention.helper.MentionProviderRegistry;
@@ -39,7 +42,8 @@ import com.korur.oba.shrine.mention.validator.MentionValidator;
 
 /**
  * Purpose:
- * Reads which objects mention a given object; see {@link MentionQueryService}.
+ * Reads which objects mention a given object and resolves mentioned items to their label and link; see
+ * {@link MentionQueryService}.
  *
  * Bigger picture:
  * Readability is asked of app access and each type's provider, never of another domain's repository.
@@ -79,13 +83,33 @@ public class MentionQueryServiceImpl implements MentionQueryService {
         Map<MentionEntityType, Set<UUID>> sourcesByType = groupSourcesByType(mentions);
         // Keep only the mentioning objects the caller may open and read.
         Map<MentionEntityType, Map<UUID, MentionTargetSummary>> readableSources =
-                resolveReadableSources(organizationId, user, sourcesByType);
+                resolveReadableByType(organizationId, user, sourcesByType);
         // Show each readable mention in the order it was recorded, newest first.
         List<MentionSourceResponse> sourceRows = buildSourceResponses(mentions, readableSources);
         // Record how many rows were read and how many sources are shown, to explain a short list.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.MENTIONED_IN_LISTED,
                 request.getType(), request.getId(), mentions.size(), sourceRows.size());
         return sourceRows;
+    }
+
+    @Override
+    public List<MentionTargetResponse> resolveMentions(UUID organizationId, User user, MentionResolveRequest request) {
+        // Record how many items are asked about, repeats included.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.MENTIONS_RESOLVING,
+                request.items().size());
+        // An item mentioned more than once is answered once, at the place it was first asked.
+        Set<MentionKeyRequest> askedItems = new LinkedHashSet<>(request.items());
+        // Gather the asked items per kind, so each kind is asked about once.
+        Map<MentionEntityType, Set<UUID>> askedItemsByType = groupAskedItemsByType(askedItems);
+        // Keep only the items the caller may open and read.
+        Map<MentionEntityType, Map<UUID, MentionTargetSummary>> readableItems =
+                resolveReadableByType(organizationId, user, askedItemsByType);
+        // Show each readable item in the order asked; the others are left out without a hint that they exist.
+        List<MentionTargetResponse> targetRows = buildTargetResponses(askedItems, readableItems);
+        // Record how many items were asked and how many are shown, to explain a short list.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.MENTIONS_RESOLVED,
+                request.items().size(), targetRows.size());
+        return targetRows;
     }
 
     private Map<MentionEntityType, Set<UUID>> groupSourcesByType(List<EntityMention> mentions) {
@@ -107,25 +131,44 @@ public class MentionQueryServiceImpl implements MentionQueryService {
         return sourcesByType;
     }
 
-    private Map<MentionEntityType, Map<UUID, MentionTargetSummary>> resolveReadableSources(
-            UUID organizationId, User user, Map<MentionEntityType, Set<UUID>> sourcesByType) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SOURCES_RESOLVING,
-                sourcesByType.keySet());
+    private Map<MentionEntityType, Set<UUID>> groupAskedItemsByType(Set<MentionKeyRequest> askedItems) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.ITEMS_GROUPING,
+                askedItems.size());
+        Map<MentionEntityType, Set<UUID>> askedItemsByType = new EnumMap<>(MentionEntityType.class);
+        // Group every asked item under its type, in the order asked, so each provider is asked once.
+        for (MentionKeyRequest askedItem : askedItems) {
+            Set<UUID> itemsOfType = askedItemsByType.get(askedItem.type());
+            // Open a type's set at its first item.
+            if (itemsOfType == null) {
+                itemsOfType = new LinkedHashSet<>();
+                askedItemsByType.put(askedItem.type(), itemsOfType);
+            }
+            itemsOfType.add(askedItem.id());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.ITEMS_GROUPED,
+                askedItemsByType.keySet());
+        return askedItemsByType;
+    }
+
+    private Map<MentionEntityType, Map<UUID, MentionTargetSummary>> resolveReadableByType(
+            UUID organizationId, User user, Map<MentionEntityType, Set<UUID>> mentionedItemsByType) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.READABLE_RESOLVING,
+                mentionedItemsByType.keySet());
         Map<MentionEntityType, Map<UUID, MentionTargetSummary>> readableByType = new EnumMap<>(MentionEntityType.class);
-        // Ask each type's provider once for its readable sources, so the cost grows with types, not sources.
-        for (Map.Entry<MentionEntityType, Set<UUID>> entry : sourcesByType.entrySet()) {
+        // Ask each type's provider once for its readable items, so the cost grows with types, not items.
+        for (Map.Entry<MentionEntityType, Set<UUID>> entry : mentionedItemsByType.entrySet()) {
             MentionEntityType type = entry.getKey();
             App app = type.findApp().orElse(null);
             // Leave out a type whose app is closed to the caller, without asking its provider.
             if (app != null && !appAccessQueryService.hasAppAccess(organizationId, user.getId(), app)) {
                 loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                        MentionQueryServiceLogConstant.SOURCE_TYPE_APP_CLOSED, type, app, entry.getValue().size());
+                        MentionQueryServiceLogConstant.TYPE_APP_CLOSED, type, app, entry.getValue().size());
                 continue;
             }
             readableByType.put(type, mentionProviderRegistry.findProvider(type)
                     .resolveReadable(user, organizationId, entry.getValue()));
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SOURCES_RESOLVED,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.READABLE_RESOLVED,
                 readableByType.keySet());
         return readableByType;
     }
@@ -148,5 +191,24 @@ public class MentionQueryServiceImpl implements MentionQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SOURCE_ROWS_BUILT,
                 sourceRows.size());
         return sourceRows;
+    }
+
+    private List<MentionTargetResponse> buildTargetResponses(Set<MentionKeyRequest> askedItems,
+            Map<MentionEntityType, Map<UUID, MentionTargetSummary>> readableItems) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.TARGET_ROWS_BUILDING,
+                askedItems.size());
+        List<MentionTargetResponse> targetRows = new ArrayList<>();
+        // Build one row per readable item, in the order asked.
+        for (MentionKeyRequest askedItem : askedItems) {
+            MentionTargetSummary target = readableItems.getOrDefault(askedItem.type(), Map.of()).get(askedItem.id());
+            // Leave out an item that is unknown, unreadable or in a closed app, so the caller cannot tell these apart.
+            if (target == null) {
+                continue;
+            }
+            targetRows.add(entityMentionMapper.toTargetResponse(target));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.TARGET_ROWS_BUILT,
+                targetRows.size());
+        return targetRows;
     }
 }
