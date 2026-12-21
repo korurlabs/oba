@@ -22,9 +22,12 @@ import com.korur.oba.apps.kazan.ticket.mapper.TicketMapper;
 public interface BacklogMapper {
 
     /**
-     * Maps a backlog entity to a detail response DTO. The tickets go through
-     * TicketMapper#toListResponsesWithoutLinks, its only list method that takes the tickets
-     * alone, so they leave out the control they implement, which the backlog detail does not show.
+     * Purpose:
+     * Maps a backlog entity to a detail response DTO.
+     *
+     * Bigger picture:
+     * The tickets go through {@link TicketMapper#toListResponsesWithoutLinks}, its only list method that takes
+     * the tickets alone, so they leave out the control they implement, which the backlog detail does not show.
      *
      * @docType STANDARD
      * @author Merthan Tukus

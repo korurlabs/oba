@@ -61,9 +61,9 @@ import com.korur.oba.shrine.identity.mapper.UserMapper;
  * Maps ticket entities to DTOs and applies update requests to entities.
  *
  * Bigger picture:
- * Uses LabelMapper for label collection mapping, TicketEmbeddedMapper for
+ * Uses {@link LabelMapper} for label collection mapping, {@link TicketEmbeddedMapper} for
  * nested user relation mappings (assignees, reviewers, comments, createdBy,
- * createdBySystemActor), and BlobUrlRewriterMapper to rewrite blob URLs
+ * createdBySystemActor), and {@link BlobUrlRewriterMapper} to rewrite blob URLs
  * embedded inside the rich-text description field on the detail response.
  *
  * The requests, the home summary and the list rows are mapped by hand, field by field, so a full
@@ -426,9 +426,17 @@ public abstract class TicketMapper {
     }
 
     /**
-     * Finds the summary of the control a ticket implements among the summaries read for
-     * the answer. No link, a control deleted since, or a reader who may not see compliance
-     * data gives null.
+     * Purpose:
+     * Finds the summary of the control a ticket implements among the summaries read for the answer.
+     *
+     * Bigger picture:
+     * The generated detail fills its control through it. No link, a control deleted since, or a reader who may
+     * not see compliance data gives null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-09
+     * @updated 2026-12-21
      */
     @Named("toLinkedControl")
     public ComplianceRequirementControlResponse toLinkedControl(UUID controlId,
@@ -437,9 +445,17 @@ public abstract class TicketMapper {
     }
 
     /**
-     * Finds the summary of the vulnerability a ticket fixes among the summaries read for
-     * the answer. No link, a vulnerability deleted since, or a reader who may not see
-     * vulnerabilities gives null.
+     * Purpose:
+     * Finds the summary of the vulnerability a ticket fixes among the summaries read for the answer.
+     *
+     * Bigger picture:
+     * The generated detail fills its vulnerability through it. No link, a vulnerability deleted since, or a
+     * reader who may not see vulnerabilities gives null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-11
+     * @updated 2026-12-21
      */
     @Named("toLinkedVulnerability")
     public VulnerabilitySummaryResponse toLinkedVulnerability(UUID vulnerabilityId,
@@ -483,8 +499,13 @@ public abstract class TicketMapper {
     }
 
     /**
+     * Purpose:
      * One list row per ticket, in order, each with the control and vulnerability found among the summaries read
-     * for the answer. A ticket's sub-tickets are rows of the same kind, nested under it.
+     * for the answer.
+     *
+     * Bigger picture:
+     * The board list, the backlog detail and the sub-tickets of every answer share these rows; a ticket's
+     * sub-tickets are rows of the same kind, nested under it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -529,7 +550,11 @@ public abstract class TicketMapper {
     }
 
     /**
+     * Purpose:
      * One cross-board row per ticket, in order, with its sub-tickets as list rows without compliance links.
+     *
+     * Bigger picture:
+     * Backs {@link #toAllTicketListResponses}, which the cross-board list and the home page's own work use.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -576,7 +601,11 @@ public abstract class TicketMapper {
     }
 
     /**
+     * Purpose:
      * The assignees of a ticket, each a person or an agent, in stored order.
+     *
+     * Bigger picture:
+     * Each assignee is built by {@link TicketEmbeddedMapper}, which every ticket response shares.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -592,7 +621,11 @@ public abstract class TicketMapper {
     }
 
     /**
+     * Purpose:
      * The reviewers of a ticket, in stored order.
+     *
+     * Bigger picture:
+     * Each reviewer is built by {@link TicketEmbeddedMapper}, which every ticket response shares.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -608,7 +641,11 @@ public abstract class TicketMapper {
     }
 
     /**
+     * Purpose:
      * The labels of a ticket, in stored order.
+     *
+     * Bigger picture:
+     * Each label is built by {@link LabelMapper}, the label domain's own mapper.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -624,7 +661,11 @@ public abstract class TicketMapper {
     }
 
     /**
+     * Purpose:
      * The milestone a ticket counts towards; null without one.
+     *
+     * Bigger picture:
+     * Shared by the list rows and {@link #toMilestoneResponse}, so every answer shows a milestone alike.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -649,7 +690,11 @@ public abstract class TicketMapper {
     }
 
     /**
+     * Purpose:
      * The board a ticket belongs to.
+     *
+     * Bigger picture:
+     * Gives each row the board's name, prefix and look, so a cross-board list can show where a ticket lives.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -671,7 +716,11 @@ public abstract class TicketMapper {
     }
 
     /**
+     * Purpose:
      * The sprint a ticket is placed in; null when it is in the backlog.
+     *
+     * Bigger picture:
+     * Shared by the list rows and the placements of a parent's sub-tickets.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -690,7 +739,11 @@ public abstract class TicketMapper {
     }
 
     /**
+     * Purpose:
      * The backlog a ticket is placed in; null when it is in a sprint.
+     *
+     * Bigger picture:
+     * The cross-board list shows it next to the sprint, so a reader sees where each ticket waits.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -707,8 +760,13 @@ public abstract class TicketMapper {
     }
 
     /**
-     * The parent of a sub-ticket with the status and placement of each of its direct sub-tickets, wherever they
-     * are placed; null for a top-level ticket.
+     * Purpose:
+     * The parent of a sub-ticket with the status and placement of each of its direct sub-tickets; null for a
+     * top-level ticket.
+     *
+     * Bigger picture:
+     * A sub-ticket listed apart from its parent shows the parent's title and how far its siblings are,
+     * wherever they are placed.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -738,7 +796,11 @@ public abstract class TicketMapper {
     }
 
     /**
+     * Purpose:
      * The id of a sub-ticket's parent; null for a top-level ticket.
+     *
+     * Bigger picture:
+     * Lets a client nest a sub-ticket under its parent when both are in the same list.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -753,8 +815,12 @@ public abstract class TicketMapper {
     }
 
     /**
-     * The summary of the control a ticket implements among the summaries read for the answer. No link, a control
-     * deleted since, or a reader who may not see compliance data gives null.
+     * Purpose:
+     * The summary of the control a ticket implements among the summaries read for the answer.
+     *
+     * Bigger picture:
+     * The summaries come from {@link TicketComplianceLinkReader}; no link, a control deleted since, or a reader
+     * who may not see compliance data gives null.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -770,8 +836,12 @@ public abstract class TicketMapper {
     }
 
     /**
-     * The summary of the vulnerability a ticket fixes among the summaries read for the answer. No link, a
-     * vulnerability deleted since, or a reader who may not see vulnerabilities gives null.
+     * Purpose:
+     * The summary of the vulnerability a ticket fixes among the summaries read for the answer.
+     *
+     * Bigger picture:
+     * The summaries come from {@link TicketComplianceLinkReader}; no link, a vulnerability deleted since, or a
+     * reader who may not see vulnerabilities gives null.
      *
      * @docType STANDARD
      * @author Merthan Tukus

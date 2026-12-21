@@ -48,10 +48,13 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.HomeSummaryResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketAssigneeResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketBoardResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketCreatedByResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketCreatedBySystemActorResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketMilestoneResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketReviewerResponse;
+import com.korur.oba.apps.kazan.ticket.dto.response.TicketSprintResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketLabel;
@@ -283,14 +286,15 @@ class TicketMapperUnitTest {
             assertThat(row.assignees()).containsExactly(parts.assignee());
             assertThat(row.reviewers()).containsExactly(parts.reviewer());
             assertThat(row.project()).isSameAs(parts.project());
-            assertThat(row.milestone().id()).isEqualTo(ticket.getMilestone().getId());
+            assertMilestone(row.milestone(), ticket.getMilestone());
             assertThat(row.control()).isSameAs(control);
             assertThat(row.vulnerability()).isSameAs(vulnerability);
-            assertThat(row.board().id()).isEqualTo(ticket.getBoard().getId());
+            assertBoard(row.board(), ticket.getBoard());
             assertThat(row.parentTicketId()).isEqualTo(ticket.getParentTicket().getId());
             assertThat(row.subTickets()).hasSize(1);
+            assertSubTicketRow(row.subTickets().get(0), ticket);
             assertThat(row.labels()).containsExactly(parts.label());
-            assertThat(row.sprint().id()).isEqualTo(ticket.getSprint().getId());
+            assertSprint(row.sprint(), ticket.getSprint());
             assertThat(row.parentTicket().id()).isEqualTo(ticket.getParentTicket().getId());
             assertThat(row.parentTicket().key()).isEqualTo("B-1");
             assertThat(row.parentTicket().title()).isEqualTo("Parent");
@@ -384,13 +388,14 @@ class TicketMapperUnitTest {
             assertThat(row.assignees()).containsExactly(parts.assignee());
             assertThat(row.reviewers()).containsExactly(parts.reviewer());
             assertThat(row.project()).isSameAs(parts.project());
-            assertThat(row.milestone().id()).isEqualTo(ticket.getMilestone().getId());
-            assertThat(row.board().id()).isEqualTo(ticket.getBoard().getId());
+            assertMilestone(row.milestone(), ticket.getMilestone());
+            assertBoard(row.board(), ticket.getBoard());
             assertThat(row.parentTicketId()).isEqualTo(ticket.getParentTicket().getId());
             assertThat(row.subTickets()).hasSize(1);
+            assertSubTicketRow(row.subTickets().get(0), ticket);
             assertThat(row.subTickets().get(0).control()).isNull();
             assertThat(row.labels()).containsExactly(parts.label());
-            assertThat(row.sprint().id()).isEqualTo(ticket.getSprint().getId());
+            assertSprint(row.sprint(), ticket.getSprint());
             assertThat(row.backlog().id()).isEqualTo(ticket.getBacklog().getId());
             assertThat(row.drillType()).isEqualTo(TicketDrillType.RESPONSE_EXERCISE);
             verifyNoInteractions(ticketComplianceLinkReader);
@@ -472,6 +477,42 @@ class TicketMapperUnitTest {
         lenient().when(labelMapper.ticketLabelToLabelResponse(ticket.getTicketLabels().get(0))).thenReturn(parts.label());
         lenient().when(projectMapper.toListResponse(ticket.getProject())).thenReturn(parts.project());
         return parts;
+    }
+
+    // The milestone, board and sprint are built by this mapper, so every field of each is checked.
+    private static void assertMilestone(TicketMilestoneResponse response, Milestone milestone) {
+        assertThat(response.id()).isEqualTo(milestone.getId());
+        assertThat(response.name()).isEqualTo("Milestone");
+        assertThat(response.status()).isEqualTo(MilestoneStatus.OPEN);
+        assertThat(response.targetDate()).isEqualTo(LocalDate.of(2027, 1, 31));
+        assertThat(response.boardId()).isEqualTo(milestone.getBoard().getId());
+    }
+
+    private static void assertBoard(TicketBoardResponse response, Board board) {
+        assertThat(response.id()).isEqualTo(board.getId());
+        assertThat(response.name()).isEqualTo("Board");
+        assertThat(response.prefix()).isEqualTo("B");
+        assertThat(response.slug()).isEqualTo("board");
+        assertThat(response.icon()).isEqualTo("icon");
+        assertThat(response.color()).isEqualTo("#112233");
+    }
+
+    private static void assertSprint(TicketSprintResponse response, Sprint sprint) {
+        assertThat(response.id()).isEqualTo(sprint.getId());
+        assertThat(response.name()).isEqualTo("Sprint 1");
+        assertThat(response.status()).isEqualTo(SprintStatus.ACTIVE);
+    }
+
+    // The sub-ticket of the full ticket, nested as a row of its own kind under its parent.
+    private static void assertSubTicketRow(TicketListResponse subTicketRow, Ticket parent) {
+        Ticket subTicket = parent.getSubTickets().get(0);
+        assertThat(subTicketRow.id()).isEqualTo(subTicket.getId());
+        assertThat(subTicketRow.key()).isEqualTo("B-8");
+        assertThat(subTicketRow.title()).isEqualTo("Sub");
+        assertThat(subTicketRow.type()).isEqualTo(TicketType.BUG);
+        assertThat(subTicketRow.parentTicketId()).isEqualTo(parent.getId());
+        assertThat(subTicketRow.board().id()).isEqualTo(subTicket.getBoard().getId());
+        assertThat(subTicketRow.subTickets()).isEmpty();
     }
 
     private Board board() {
