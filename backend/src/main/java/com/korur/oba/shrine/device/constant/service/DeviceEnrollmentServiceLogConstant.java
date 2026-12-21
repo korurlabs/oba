@@ -14,4 +14,8 @@ public final class DeviceEnrollmentServiceLogConstant {
     public static final String DEVICE_CREATED = "Created device {} in organization {} for its first enrollment";
     public static final String ISSUANCE_RECORDED =
             "Recorded PENDING enrollment {} of device {}: requests closed={}";
+    public static final String ENROLLMENT_REQUEST_OPENING = "Opening an enrollment request in organization {}";
+    public static final String ENROLLMENT_REQUEST_REUSED = "Handed out live enrollment request {} again";
+    public static final String ENROLLMENT_REQUEST_CREATED = "Created enrollment request {} in organization {}";
+    public static final String ENROLLMENT_REQUEST_OPENED = "Opened an enrollment request in organization {}";
 }
