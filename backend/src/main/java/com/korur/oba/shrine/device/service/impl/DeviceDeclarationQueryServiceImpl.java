@@ -26,6 +26,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceDeclarationServiceLogConstant;
+import com.korur.oba.shrine.device.dto.DeviceDeclarationSet;
 import com.korur.oba.shrine.device.dto.DeviceSyncTokens;
 import com.korur.oba.shrine.device.entity.DeviceDeclaration;
 import com.korur.oba.shrine.device.mapper.DeviceDeclarationMapper;
@@ -79,7 +80,7 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
         // Derive the token a Mac compares to learn whether any declaration changed.
         DeviceSyncTokens syncTokens = buildSyncTokens(declarations);
         // Put together the answer of the endpoint the Mac asked for.
-        Object response = buildResponse(endpoint, declarations, syncTokens);
+        Object response = buildResponse(endpoint, new DeviceDeclarationSet(declarations, syncTokens));
         // The Mac reads the answer as JSON.
         byte[] body = writeJson(response);
         // Record how many declarations the answer covers.
@@ -90,11 +91,11 @@ public class DeviceDeclarationQueryServiceImpl implements DeviceDeclarationQuery
     }
 
     // The plist reader admits only the two endpoints Ulak answers, so anything but tokens is declaration-items.
-    private Object buildResponse(String endpoint, List<DeviceDeclaration> declarations, DeviceSyncTokens syncTokens) {
+    private Object buildResponse(String endpoint, DeviceDeclarationSet declarationSet) {
         if (DeviceDeclarationConstant.ENDPOINT_TOKENS.equals(endpoint)) {
-            return deviceDeclarationMapper.toTokensResponse(syncTokens);
+            return deviceDeclarationMapper.toTokensResponse(declarationSet.syncTokens());
         }
-        return deviceDeclarationMapper.toItemsResponse(declarations, syncTokens.declarationsToken());
+        return deviceDeclarationMapper.toItemsResponse(declarationSet);
     }
 
     // The declarations token is a digest of every identifier with its server token in identifier order, so

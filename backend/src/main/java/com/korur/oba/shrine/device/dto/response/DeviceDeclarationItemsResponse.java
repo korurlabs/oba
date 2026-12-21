@@ -2,6 +2,7 @@ package com.korur.oba.shrine.device.dto.response;
 
 // 2. Third-party
 import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.List;
@@ -22,6 +23,7 @@ import java.util.List;
  * @param declarations      the declarations, one list per class
  * @param declarationsToken the same token the tokens endpoint answers with
  */
+@Builder
 public record DeviceDeclarationItemsResponse(@JsonProperty("Declarations") Declarations declarations,
         @JsonProperty("DeclarationsToken") String declarationsToken) {
 
@@ -34,6 +36,7 @@ public record DeviceDeclarationItemsResponse(@JsonProperty("Declarations") Decla
      * @param configurations declarations whose type is a configuration
      * @param management     declarations whose type is a management declaration
      */
+    @Builder
     public record Declarations(@JsonProperty("Activations") List<Item> activations,
             @JsonProperty("Assets") List<Item> assets,
             @JsonProperty("Configurations") List<Item> configurations,
@@ -47,6 +50,7 @@ public record DeviceDeclarationItemsResponse(@JsonProperty("Declarations") Decla
      * @param identifier  the declaration's Identifier
      * @param serverToken the declaration's current server token
      */
+    @Builder
     public record Item(@JsonProperty("Identifier") String identifier,
             @JsonProperty("ServerToken") String serverToken) {
     }

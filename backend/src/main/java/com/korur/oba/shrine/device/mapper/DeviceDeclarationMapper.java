@@ -10,6 +10,7 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
+import com.korur.oba.shrine.device.dto.DeviceDeclarationSet;
 import com.korur.oba.shrine.device.dto.DeviceSyncTokens;
 import com.korur.oba.shrine.device.dto.response.DeviceDeclarationItemsResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDeclarationTokensResponse;
@@ -42,9 +43,15 @@ public class DeviceDeclarationMapper {
      * @return the TokensResponse body
      */
     public DeviceDeclarationTokensResponse toTokensResponse(DeviceSyncTokens syncTokens) {
+        // Apple's examples write the timestamp in whole seconds in UTC.
         String timestamp = syncTokens.timestamp().truncatedTo(ChronoUnit.SECONDS).toString();
-        return new DeviceDeclarationTokensResponse(
-                new DeviceDeclarationTokensResponse.SyncTokens(syncTokens.declarationsToken(), timestamp));
+        DeviceDeclarationTokensResponse.SyncTokens tokens = DeviceDeclarationTokensResponse.SyncTokens.builder()
+                .declarationsToken(syncTokens.declarationsToken())
+                .timestamp(timestamp)
+                .build();
+        return DeviceDeclarationTokensResponse.builder()
+                .syncTokens(tokens)
+                .build();
     }
 
     /**
@@ -58,26 +65,31 @@ public class DeviceDeclarationMapper {
      * @author Merthan Tukus
      * @since 2026-12-21
      * @updated 2026-12-21
-     * @param declarations      the organization's declarations
-     * @param declarationsToken the declarations token of the same rows
+     * @param declarationSet the organization's declarations with the sync tokens of the same rows
      * @return the DeclarationItemsResponse body
      */
-    public DeviceDeclarationItemsResponse toItemsResponse(List<DeviceDeclaration> declarations,
-            String declarationsToken) {
+    public DeviceDeclarationItemsResponse toItemsResponse(DeviceDeclarationSet declarationSet) {
         // Each declaration class has its own list; the table's type check admits only these four classes, so
         // every row lands in one list.
         List<DeviceDeclarationItemsResponse.Item> activations =
-                selectItemsOfClass(declarations, DeviceDeclarationConstant.TYPE_PREFIX_ACTIVATION);
+                selectItemsOfClass(declarationSet.declarations(), DeviceDeclarationConstant.TYPE_PREFIX_ACTIVATION);
         List<DeviceDeclarationItemsResponse.Item> assets =
-                selectItemsOfClass(declarations, DeviceDeclarationConstant.TYPE_PREFIX_ASSET);
+                selectItemsOfClass(declarationSet.declarations(), DeviceDeclarationConstant.TYPE_PREFIX_ASSET);
         List<DeviceDeclarationItemsResponse.Item> configurations =
-                selectItemsOfClass(declarations, DeviceDeclarationConstant.TYPE_PREFIX_CONFIGURATION);
+                selectItemsOfClass(declarationSet.declarations(), DeviceDeclarationConstant.TYPE_PREFIX_CONFIGURATION);
         List<DeviceDeclarationItemsResponse.Item> management =
-                selectItemsOfClass(declarations, DeviceDeclarationConstant.TYPE_PREFIX_MANAGEMENT);
+                selectItemsOfClass(declarationSet.declarations(), DeviceDeclarationConstant.TYPE_PREFIX_MANAGEMENT);
         // Apple's schema requires all four lists, each present even when empty.
-        return new DeviceDeclarationItemsResponse(
-                new DeviceDeclarationItemsResponse.Declarations(activations, assets, configurations, management),
-                declarationsToken);
+        DeviceDeclarationItemsResponse.Declarations lists = DeviceDeclarationItemsResponse.Declarations.builder()
+                .activations(activations)
+                .assets(assets)
+                .configurations(configurations)
+                .management(management)
+                .build();
+        return DeviceDeclarationItemsResponse.builder()
+                .declarations(lists)
+                .declarationsToken(declarationSet.syncTokens().declarationsToken())
+                .build();
     }
 
     /** The identifier and server token of every declaration whose type belongs to one class, in list order. */
@@ -88,8 +100,10 @@ public class DeviceDeclarationMapper {
         for (DeviceDeclaration declaration : declarations) {
             // Keep a declaration whose type names this class.
             if (declaration.getType().startsWith(typePrefix)) {
-                items.add(new DeviceDeclarationItemsResponse.Item(declaration.getIdentifier(),
-                        declaration.getServerToken()));
+                items.add(DeviceDeclarationItemsResponse.Item.builder()
+                        .identifier(declaration.getIdentifier())
+                        .serverToken(declaration.getServerToken())
+                        .build());
             }
         }
         return items;
