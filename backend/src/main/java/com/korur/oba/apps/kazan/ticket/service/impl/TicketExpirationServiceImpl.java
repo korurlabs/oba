@@ -274,16 +274,8 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
         return nextTicket;
     }
 
-    /**
-     * The next expiry of a recurring expiration: this expiry plus the interval, counted in UTC; null for a missing
-     * ticket, another type and a one-off expiry.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private static Instant selectNextExpiry(Ticket ticket) {
+        // Only a live EXPIRATION ticket that renews has a next expiry.
         if (ticket == null || ticket.getType() != TicketType.EXPIRATION || ticket.getExpiration() == null
                 || ticket.getExpiration().getRenewalMonths() == null) {
             return null;
@@ -293,53 +285,32 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
                 .toInstant();
     }
 
-    /**
-     * Whether the finished ticket opens a next expiration ticket: it recurs and no live ticket follows it yet, so
-     * reopening and closing it again opens none.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private boolean isNextTicketDue(UUID ticketId, Instant nextExpiresAt) {
+        // A one-off expiry opens no next ticket.
         if (nextExpiresAt == null) {
             return false;
         }
         return ticketRepository.findFirstByExpiration_PreviousTicketId(ticketId).isEmpty();
     }
 
-    /**
-     * Opens the next expiration ticket when it is due.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private void openNextTicketWhenDue(boolean nextTicketIsDue, UUID organizationId, Ticket ticket,
                                        Instant nextExpiresAt) {
+        // A one-off expiry, or one whose next ticket is already open, opens none.
         if (!nextTicketIsDue) {
             return;
         }
         openNextExpirationTicket(organizationId, ticket, nextExpiresAt);
     }
 
-    /**
-     * The users on a ticket as assignee or reviewer, each once, assignees first.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private static List<UUID> findPeopleOnTicket(Ticket ticket) {
         List<UUID> people = new ArrayList<>();
+        // Each assignee counts once, also when they review the ticket too.
         for (TicketAssignee assignee : ticket.getAssignees()) {
             if (!people.contains(assignee.getUser().getId())) {
                 people.add(assignee.getUser().getId());
             }
         }
+        // Each reviewer counts once, also when they are assigned as well.
         for (TicketReviewer reviewer : ticket.getReviewers()) {
             if (!people.contains(reviewer.getUser().getId())) {
                 people.add(reviewer.getUser().getId());
@@ -348,16 +319,6 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
         return people;
     }
 
-    /**
-     * Gives the next expiration ticket, before its first save, what it takes over from the finished one: the
-     * creator, the expiration details with the next expiry and the previous ticket, and the assignees and
-     * reviewers who may still open Kazan.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private static void fillNextExpirationTicket(Ticket nextTicket, Ticket previousTicket, Instant expiresAt,
                                                  Set<UUID> peopleWithKazanAccess) {
         nextTicket.setCreatedBy(previousTicket.getCreatedBy());
@@ -371,12 +332,14 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
                 .assetId(previousExpiration.getAssetId())
                 .previousTicketId(previousTicket.getId())
                 .build());
+        // An assignee who can still open Kazan carries over to the next ticket.
         for (TicketAssignee assignee : previousTicket.getAssignees()) {
             if (peopleWithKazanAccess.contains(assignee.getUser().getId())) {
                 nextTicket.getAssignees().add(TicketAssignee.builder().ticket(nextTicket).user(assignee.getUser())
                         .build());
             }
         }
+        // A reviewer who can still open Kazan carries over to the next ticket.
         for (TicketReviewer reviewer : previousTicket.getReviewers()) {
             if (peopleWithKazanAccess.contains(reviewer.getUser().getId())) {
                 nextTicket.getReviewers().add(TicketReviewer.builder().ticket(nextTicket).user(reviewer.getUser())

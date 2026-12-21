@@ -10,9 +10,11 @@ import java.util.UUID;
 // 4. Internal
 
 /**
+ * Purpose:
  * Says that a ticket just reached DONE. Like every event, it is a small record of what happened and knows
  * nothing of who reacts to it.
  *
+ * Bigger picture:
  * Published by {@link com.korur.oba.apps.kazan.ticket.service.impl.TicketServiceImpl} through Spring's
  * {@link org.springframework.context.ApplicationEventPublisher} from both paths to DONE, inside the transaction
  * of the move: {@code updateTicket}, when a person moves the ticket, and {@code moveForAgentRun}, when the agent

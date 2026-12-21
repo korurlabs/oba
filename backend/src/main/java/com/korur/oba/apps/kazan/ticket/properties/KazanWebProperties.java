@@ -12,8 +12,12 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExpirationConstant;
 
 /**
+ * Purpose:
  * Where the Kazan web app runs, so that an email about a ticket links to the ticket page of the same
- * environment. Without the property the production host is used.
+ * environment.
+ *
+ * Bigger picture:
+ * Without the property the production host is used.
  *
  * @docType STANDARD
  * @author Merthan Tukus

@@ -127,9 +127,13 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
     Optional<Ticket> findFirstByExpiration_PreviousTicketId(UUID previousTicketId);
 
     /**
+     * Purpose:
      * Finds the live, open expiration tickets whose expiry already falls within their first reminder at the given
-     * moment, soonest expiry first. Any of them may have a reminder step due; the ones further ahead have none.
-     * Served by the partial index tickets_expiration_expires_at_idx.
+     * moment, soonest expiry first.
+     *
+     * Bigger picture:
+     * Any of them may have a reminder step due; the ones further ahead have none. Served by the partial index
+     * tickets_expiration_expires_at_idx.
      *
      * @docType STANDARD
      * @author Merthan Tukus

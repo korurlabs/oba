@@ -84,8 +84,11 @@ public final class TicketExpirationConstant {
     public static final List<Integer> REMINDER_STEP_DAYS = List.of(0, 1, 7, 30);
 
     /**
-     * When the daily reminder run starts, in the scheduler zone (UTC): early in the European working day, so a
-     * reminder is read the day it is sent.
+     * Purpose:
+     * When the daily reminder run starts, in the scheduler zone (UTC).
+     *
+     * Bigger picture:
+     * Early in the European working day, so a reminder is read the day it is sent.
      *
      * @docType STANDARD
      * @author Merthan Tukus

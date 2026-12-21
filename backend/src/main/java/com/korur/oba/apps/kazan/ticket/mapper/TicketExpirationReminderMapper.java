@@ -87,17 +87,10 @@ public class TicketExpirationReminderMapper {
                 ConnectOutboxSystem.NOTIFICATION);
     }
 
-    /**
-     * The ticket page under the web app's origin of this environment, so a test environment links to itself.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     */
     private String ticketPageUrl(Ticket ticket) {
         String webUrl = kazanWebProperties.webUrl();
         String origin = webUrl;
+        // A configured origin with a trailing slash would give the ticket path a double slash.
         if (webUrl.endsWith(TicketExpirationConstant.URL_PATH_SEPARATOR)) {
             origin = webUrl.substring(0, webUrl.length() - TicketExpirationConstant.URL_PATH_SEPARATOR.length());
         }
