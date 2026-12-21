@@ -15,14 +15,20 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.notification.dto.EmailRequest;
+import com.korur.oba.connect.notification.enums.EmailTemplateType;
+import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
+import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
+import com.korur.oba.connect.outbox.enums.OutboxEventType;
 import com.korur.oba.shrine.device.dto.response.DeviceActionResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * The response and audit values of a lock or erase, neither of which carries the PIN.
+ * The response, audit values and OWNER email of a lock or erase, none of which carries the PIN.
  */
 @DisplayName("Lock and erase mapper")
 class DeviceActionMapperUnitTest {
@@ -86,6 +92,48 @@ class DeviceActionMapperUnitTest {
             assertThat(values).containsEntry("serialNumber", "C02XK1ABJGH5")
                     .containsEntry("commandUuid", command.getCommandUuid())
                     .containsEntry("reason", "Reported stolen");
+        }
+    }
+
+    @Nested
+    @DisplayName("toActionRequestedEmail")
+    class ToActionRequestedEmail {
+
+        @Test
+        @DisplayName("The email goes to one OWNER through the owner-email event and names the requester and the Mac")
+        void namedMac_isMailedWithRequesterAndSerial() {
+            // Arrange
+            Device device = aDevice();
+            device.setName("Finance MacBook");
+            User actor = User.builder().id(UUID.randomUUID()).email("requester@example.com").build();
+
+            // Act
+            OutboxCreateDTO event = mapper.toActionRequestedEmail("owner@example.com", actor, device,
+                    EmailTemplateType.DEVICE_ERASE_REQUESTED);
+
+            // Assert
+            assertThat(event.outboxEventType()).isEqualTo(OutboxEventType.ULAK_DEVICE_OWNER_EMAIL);
+            assertThat(event.connectOutboxSystem()).isEqualTo(ConnectOutboxSystem.NOTIFICATION);
+            EmailRequest email = (EmailRequest) event.payload();
+            assertThat(email.recipients()).containsExactly("owner@example.com");
+            assertThat(email.emailTemplateType()).isEqualTo(EmailTemplateType.DEVICE_ERASE_REQUESTED);
+            assertThat(email.variables()).containsOnly(Map.entry("requestedBy", "requester@example.com"),
+                    Map.entry("deviceName", "Finance MacBook"), Map.entry("serialNumber", "C02XK1ABJGH5"));
+        }
+
+        @Test
+        @DisplayName("A Mac that never reported a name is named by its serial")
+        void unnamedMac_isNamedBySerial() {
+            // Arrange
+            User actor = User.builder().id(UUID.randomUUID()).email("requester@example.com").build();
+
+            // Act
+            OutboxCreateDTO event = mapper.toActionRequestedEmail("owner@example.com", actor, aDevice(),
+                    EmailTemplateType.DEVICE_LOCK_REQUESTED);
+
+            // Assert
+            EmailRequest email = (EmailRequest) event.payload();
+            assertThat(email.variables()).containsEntry("deviceName", "C02XK1ABJGH5");
         }
     }
 }

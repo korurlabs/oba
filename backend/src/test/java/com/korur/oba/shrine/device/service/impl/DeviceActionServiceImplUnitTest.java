@@ -32,13 +32,20 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.mdm.helper.DeviceActionCommandBuilder;
+import com.korur.oba.connect.notification.dto.EmailRequest;
+import com.korur.oba.connect.notification.enums.EmailTemplateType;
+import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
+import com.korur.oba.connect.outbox.enums.OutboxEventType;
+import com.korur.oba.connect.outbox.service.OutboxEventService;
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
@@ -61,6 +68,9 @@ import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.validator.DeviceActionValidator;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Locks and erases Macs with the real validators, mapper and command builder over mocked repositories,
@@ -94,6 +104,12 @@ class DeviceActionServiceImplUnitTest {
     @Mock
     private AuditLogMapper auditLogMapper;
     @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock
+    private UserQueryService userQueryService;
+    @Mock
+    private OutboxEventService outboxEventService;
+    @Mock
     private LoggingService loggingService;
 
     private DeviceActionServiceImpl service;
@@ -104,7 +120,8 @@ class DeviceActionServiceImplUnitTest {
                 deviceEnrollmentRequestRepository, loggingService);
         service = new DeviceActionServiceImpl(deviceCommandRepository, deviceCommandService, deviceValidator,
                 new DeviceActionValidator(loggingService), new DeviceActionMapper(),
-                new DeviceActionCommandBuilder(loggingService), auditService, auditLogMapper, loggingService,
+                new DeviceActionCommandBuilder(loggingService), auditService, auditLogMapper,
+                organizationMemberQueryService, userQueryService, outboxEventService, loggingService,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -143,6 +160,35 @@ class DeviceActionServiceImplUnitTest {
     }
 
     /**
+     * Arranges two active OWNERs of the organization, the requester and a second one.
+     */
+    private void twoOwners() {
+        User secondOwner = User.builder().id(UUID.randomUUID()).email("second-owner@example.com").build();
+        when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+                Set.of(OrganizationMemberRole.OWNER))).thenReturn(Set.of(owner.getId(), secondOwner.getId()));
+        when(userQueryService.getUserEntityById(owner.getId())).thenReturn(owner);
+        when(userQueryService.getUserEntityById(secondOwner.getId())).thenReturn(secondOwner);
+    }
+
+    /**
+     * Fails unless one owner-email event with the template went to each of the two OWNERs, none naming the
+     * PIN.
+     */
+    private void assertEmailedBothOwners(EmailTemplateType templateType, String pin) {
+        ArgumentCaptor<OutboxCreateDTO> events = ArgumentCaptor.forClass(OutboxCreateDTO.class);
+        verify(outboxEventService, Mockito.times(2)).create(events.capture());
+        List<String> recipients = new ArrayList<>();
+        for (OutboxCreateDTO event : events.getAllValues()) {
+            assertThat(event.outboxEventType()).isEqualTo(OutboxEventType.ULAK_DEVICE_OWNER_EMAIL);
+            EmailRequest email = (EmailRequest) event.payload();
+            assertThat(email.emailTemplateType()).isEqualTo(templateType);
+            assertThat(email.variables().toString()).doesNotContain(pin).doesNotContain(REASON);
+            recipients.addAll(email.recipients());
+        }
+        assertThat(recipients).containsExactlyInAnyOrder("owner@example.com", "second-owner@example.com");
+    }
+
+    /**
      * Fails when any log argument holds the text.
      */
     private void assertNeverLogged(String text) {
@@ -158,11 +204,12 @@ class DeviceActionServiceImplUnitTest {
     class Lock {
 
         @Test
-        @DisplayName("An OWNER's lock queues a DeviceLock with a fresh PIN and the message, and audits it")
+        @DisplayName("An OWNER's lock queues a DeviceLock with a fresh PIN and the message, audits it and emails every OWNER")
         void confirmedLock_isQueuedAndAudited() {
             // Arrange: two actions in the hour leave room for one more.
             aMacWithActionsInWindow(2);
             aQueueThatStoresCommands();
+            twoOwners();
             DeviceLockRequest request = new DeviceLockRequest(SERIAL_NUMBER, REASON, "Call Korur");
 
             // Act
@@ -190,6 +237,8 @@ class DeviceActionServiceImplUnitTest {
                     .containsEntry("reason", REASON);
             assertThat(auditValues.getValue().toString()).doesNotContain(pin.getValue());
             verify(auditService).logInCurrentTransaction(any());
+            // Every OWNER is emailed the lock, never the PIN or the reason.
+            assertEmailedBothOwners(EmailTemplateType.DEVICE_LOCK_REQUESTED, pin.getValue());
             // The response names the queued lock, and the PIN, reason and message never reach a log line.
             assertThat(response.requestType()).isEqualTo(DeviceCommandRequestType.DEVICE_LOCK);
             assertThat(response.toString()).doesNotContain(pin.getValue());
@@ -208,7 +257,7 @@ class DeviceActionServiceImplUnitTest {
             // Act and Assert
             assertThatThrownBy(() -> service.lock(owner, organizationId, deviceId, request))
                     .isInstanceOf(BadRequestException.class);
-            verifyNoInteractions(deviceCommandService, auditService);
+            verifyNoInteractions(deviceCommandService, auditService, outboxEventService);
         }
 
         @Test
@@ -221,7 +270,7 @@ class DeviceActionServiceImplUnitTest {
             // Act and Assert
             assertThatThrownBy(() -> service.lock(owner, organizationId, deviceId, request))
                     .isInstanceOf(TooManyRequestsException.class);
-            verifyNoInteractions(deviceCommandService, auditService);
+            verifyNoInteractions(deviceCommandService, auditService, outboxEventService);
         }
 
         @Test
@@ -235,7 +284,7 @@ class DeviceActionServiceImplUnitTest {
             // Act and Assert
             assertThatThrownBy(() -> service.lock(owner, organizationId, deviceId, request))
                     .isInstanceOf(NotFoundException.class);
-            verifyNoInteractions(deviceCommandService, auditService);
+            verifyNoInteractions(deviceCommandService, auditService, outboxEventService);
         }
     }
 
@@ -244,11 +293,12 @@ class DeviceActionServiceImplUnitTest {
     class Erase {
 
         @Test
-        @DisplayName("An OWNER's erase queues an EraseDevice with a fresh PIN and audits it")
+        @DisplayName("An OWNER's erase queues an EraseDevice with a fresh PIN, audits it and emails every OWNER")
         void confirmedErase_isQueuedAndAudited() {
             // Arrange
             aMacWithActionsInWindow(0);
             aQueueThatStoresCommands();
+            twoOwners();
 
             // Act
             DeviceActionResponse response = service.erase(owner, organizationId, deviceId,
@@ -272,6 +322,7 @@ class DeviceActionServiceImplUnitTest {
                     .containsEntry("reason", REASON);
             assertThat(auditValues.getValue().toString()).doesNotContain(pin.getValue());
             verify(auditService).logInCurrentTransaction(any());
+            assertEmailedBothOwners(EmailTemplateType.DEVICE_ERASE_REQUESTED, pin.getValue());
             // The response names the queued erase, and the PIN and reason never reach a log line.
             assertThat(response.requestType()).isEqualTo(DeviceCommandRequestType.ERASE_DEVICE);
             assertThat(response.toString()).doesNotContain(pin.getValue());
@@ -290,7 +341,7 @@ class DeviceActionServiceImplUnitTest {
             // Act and Assert
             assertThatThrownBy(() -> service.erase(owner, organizationId, deviceId, request))
                     .isInstanceOf(NotFoundException.class);
-            verifyNoInteractions(deviceCommandService, auditService);
+            verifyNoInteractions(deviceCommandService, auditService, outboxEventService);
         }
 
         @Test

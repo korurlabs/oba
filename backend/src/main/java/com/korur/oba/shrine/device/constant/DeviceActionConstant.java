@@ -52,4 +52,9 @@ public final class DeviceActionConstant {
     public static final String AUDIT_ACTION_DEVICE_ERASED = "DEVICE_ERASED";
     public static final String AUDIT_FIELD_COMMAND_UUID = "commandUuid";
     public static final String AUDIT_FIELD_REASON = "reason";
+
+    // ── Owner email ─────────────────────────────────────────────────────────
+    public static final String EMAIL_VARIABLE_REQUESTED_BY = "requestedBy";
+    public static final String EMAIL_VARIABLE_DEVICE_NAME = "deviceName";
+    public static final String EMAIL_VARIABLE_SERIAL_NUMBER = "serialNumber";
 }

@@ -47,6 +47,8 @@ class DeviceActionIT extends ObaIntegrationTest {
             + "AND action = ?";
     private static final String PUSHES = "SELECT count(*) FROM shrine.outbox_events "
             + "WHERE event_type = 'ULAK_DEVICE_PUSH' AND payload LIKE ?";
+    private static final String OWNER_EMAILS = "SELECT count(*) FROM shrine.outbox_events "
+            + "WHERE event_type = 'ULAK_DEVICE_OWNER_EMAIL' AND payload LIKE ?";
 
     @Autowired
     private DeviceRepository deviceRepository;
@@ -117,7 +119,7 @@ class DeviceActionIT extends ObaIntegrationTest {
     class Lock {
 
         @Test
-        @DisplayName("An OWNER's lock is queued with a stored PIN, pushed and audited once, and the PIN is never "
+        @DisplayName("An OWNER's lock is queued with a stored PIN, pushed, audited and emailed once, and the PIN is never "
                 + "returned or audited")
         void owner_queuesLockWithTrail() throws Exception {
             // Act and Assert: 202 with the queued command and no PIN.
@@ -135,6 +137,8 @@ class DeviceActionIT extends ObaIntegrationTest {
                     device.getId(), owner.getId()));
             assertEquals(1L, count(PUSHES, "%" + enrollment.getId() + "%"));
             assertEquals(1L, count(AUDITS_OF_DEVICE, device.getId(), "DEVICE_LOCKED"));
+            // One email to the organization's only OWNER.
+            assertEquals(1L, count(OWNER_EMAILS, "%DEVICE_LOCK_REQUESTED%" + device.getSerialNumber() + "%"));
             // The stored PIN is six digits and appears in no audit value and not in the payload.
             String lockPin = aesEncryptionService.decrypt(jdbcTemplate.queryForObject(
                     "SELECT lock_pin_encrypted FROM shrine.device_commands WHERE device_id = ?", String.class,
@@ -147,6 +151,7 @@ class DeviceActionIT extends ObaIntegrationTest {
             assertFalse(storedPayload.contains("<key>PIN</key>"));
             assertEquals(0L, count("SELECT count(*) FROM dojo.audit_logs WHERE entity_id = ? "
                     + "AND new_values::text LIKE ?", device.getId(), "%\"" + lockPin + "\"%"));
+            assertEquals(0L, count(OWNER_EMAILS, "%" + lockPin + "%"));
         }
 
         @Test
@@ -166,6 +171,7 @@ class DeviceActionIT extends ObaIntegrationTest {
                     .andExpect(jsonPath("$.error.code").value("DEV_API_001"));
             assertEquals(0L, count(COMMANDS_OF_DEVICE, device.getId(), "DEVICE_LOCK"));
             assertEquals(0L, count(AUDITS_OF_DEVICE, device.getId(), "DEVICE_LOCKED"));
+            assertEquals(0L, count(OWNER_EMAILS, "%" + device.getSerialNumber() + "%"));
         }
 
         @Test
@@ -201,7 +207,7 @@ class DeviceActionIT extends ObaIntegrationTest {
     class Erase {
 
         @Test
-        @DisplayName("An OWNER's erase is queued and audited once")
+        @DisplayName("An OWNER's erase is queued, audited once and emailed to the OWNER")
         void owner_queuesEraseWithTrail() throws Exception {
             // Act and Assert
             act(owner, device.getId(), "erase", eraseBody(device.getSerialNumber()))
@@ -209,6 +215,7 @@ class DeviceActionIT extends ObaIntegrationTest {
                     .andExpect(jsonPath("$.data.requestType").value("ERASE_DEVICE"));
             assertEquals(1L, count(COMMANDS_OF_DEVICE, device.getId(), "ERASE_DEVICE"));
             assertEquals(1L, count(AUDITS_OF_DEVICE, device.getId(), "DEVICE_ERASED"));
+            assertEquals(1L, count(OWNER_EMAILS, "%DEVICE_ERASE_REQUESTED%" + device.getSerialNumber() + "%"));
         }
 
         @Test
@@ -233,6 +240,7 @@ class DeviceActionIT extends ObaIntegrationTest {
                     .andExpect(status().isTooManyRequests());
             assertEquals(1L, count(COMMANDS_OF_DEVICE, device.getId(), "ERASE_DEVICE"));
             assertEquals(1L, count(AUDITS_OF_DEVICE, device.getId(), "DEVICE_ERASED"));
+            assertEquals(1L, count(OWNER_EMAILS, "%DEVICE_ERASE_REQUESTED%" + device.getSerialNumber() + "%"));
         }
 
         @Test
