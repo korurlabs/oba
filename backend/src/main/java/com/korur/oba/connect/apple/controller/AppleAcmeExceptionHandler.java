@@ -30,13 +30,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * It runs before the global handler and only for the signed ACME controller, so a Mac never receives
  * the API envelope and every other endpoint keeps it. A refusal of the ACME services answers its ACME
  * error type. Spring's own refusal of a request it cannot bind, such as a path id that is no UUID, is the
- * Mac's mistake and answers malformed with 400, logged at info by exception class; anything else is a
- * server fault, logged here and answered serverInternal without detail.
+ * Mac's mistake and answers malformed with 400, logged at info by exception class. Any other exception
+ * nobody logged is a server fault, logged here and answered serverInternal without detail. A refusal of
+ * the ACME services was logged where it was thrown, so it is not logged again here.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @RestControllerAdvice(assignableTypes = AppleAcmeController.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -65,8 +66,7 @@ public class AppleAcmeExceptionHandler {
             ApplicationException exception, @AuthenticationPrincipal UlakAcmePrincipal principal) {
         // The error code decides the ACME type; its message names what was refused, never a value.
         AppleAcmeProblemType problemType = appleAcmeProblemHelper.selectProblemType(exception);
-        // A server fault is logged with its cause; a refusal of the Mac's request is not an error.
-        logServerFault(exception, problemType, principal);
+        // Answer the type with the message; the service logged the failure where it threw it.
         return appleAcmeProblemHelper.buildAnswer(principal.organizationId(), principal.connectionId(), problemType,
                 exception.getErrorMessage());
     }
@@ -104,13 +104,5 @@ public class AppleAcmeExceptionHandler {
         }
         loggingService.info(LOG_PREFIX, LogLayer.HANDLER, AppleAcmeProblemHelperLogConstant.REQUEST_UNREADABLE,
                 principal.connectionId(), exception.getClass().getSimpleName());
-    }
-
-    private void logServerFault(ApplicationException exception, AppleAcmeProblemType problemType,
-                                UlakAcmePrincipal principal) {
-        if (problemType == AppleAcmeProblemType.SERVER_INTERNAL) {
-            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, AppleAcmeProblemHelperLogConstant.UNEXPECTED_ERROR,
-                    exception, principal.connectionId());
-        }
     }
 }

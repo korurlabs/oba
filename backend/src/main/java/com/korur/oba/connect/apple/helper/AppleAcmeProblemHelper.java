@@ -48,7 +48,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @Component
 @RequiredArgsConstructor
@@ -135,14 +135,10 @@ public class AppleAcmeProblemHelper {
      * @return the ACME error type
      */
     public AppleAcmeProblemType selectProblemType(ApplicationException exception) {
+        // The ACME error the services name for this error code, null when they name none.
         AppleAcmeProblemType known = PROBLEM_TYPES_BY_CODE.get(exception.getErrorCode());
-        if (known != null) {
-            return known;
-        }
-        if (exception.getStatusCode().is5xxServerError()) {
-            return AppleAcmeProblemType.SERVER_INTERNAL;
-        }
-        return AppleAcmeProblemType.MALFORMED;
+        // A code they name none for answers by its status: a server fault or a refusal of the Mac.
+        return selectKnownOrByStatus(known, exception);
     }
 
     /**
@@ -159,10 +155,32 @@ public class AppleAcmeProblemHelper {
      * @return REQUEST_UNREADABLE for a client mistake, SERVER_INTERNAL otherwise
      */
     public AppleAcmeProblemType selectUnexpectedProblemType(Exception exception) {
-        if (exception instanceof TypeMismatchException || exception instanceof HttpMessageNotReadableException) {
-            return AppleAcmeProblemType.REQUEST_UNREADABLE;
+        // Spring's own refusal of a request it cannot bind is the Mac's mistake.
+        boolean clientRefusal = isSpringClientRefusal(exception);
+        // A mistake answers malformed; anything else is a server fault.
+        return selectUnexpectedByCause(clientRefusal);
+    }
+
+    private static AppleAcmeProblemType selectKnownOrByStatus(AppleAcmeProblemType known,
+                                                              ApplicationException exception) {
+        if (known != null) {
+            return known;
         }
-        if (exception instanceof ErrorResponse errorResponse && errorResponse.getStatusCode().is4xxClientError()) {
+        if (exception.getStatusCode().is5xxServerError()) {
+            return AppleAcmeProblemType.SERVER_INTERNAL;
+        }
+        return AppleAcmeProblemType.MALFORMED;
+    }
+
+    private static boolean isSpringClientRefusal(Exception exception) {
+        if (exception instanceof TypeMismatchException || exception instanceof HttpMessageNotReadableException) {
+            return true;
+        }
+        return exception instanceof ErrorResponse errorResponse && errorResponse.getStatusCode().is4xxClientError();
+    }
+
+    private static AppleAcmeProblemType selectUnexpectedByCause(boolean clientRefusal) {
+        if (clientRefusal) {
             return AppleAcmeProblemType.REQUEST_UNREADABLE;
         }
         return AppleAcmeProblemType.SERVER_INTERNAL;
