@@ -36,6 +36,7 @@ import static org.mockito.Mockito.when;
 import jakarta.persistence.EntityManager;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +69,7 @@ import com.korur.oba.apps.kazan.sprint.validator.SprintValidator;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketBulkMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
+import com.korur.oba.apps.kazan.ticket.dto.request.TicketExpirationRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
@@ -77,8 +79,10 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
+import com.korur.oba.apps.kazan.ticket.enums.TicketExpirationType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -801,6 +805,171 @@ class TicketServiceImplUnitTest {
             verify(ticketMapper).updateDrill(stored, drillRequest);
             assertThat(ticket.getDrill()).isSameAs(stored);
             assertThat(ticket.getDescription()).isEqualTo("Edited.");
+        }
+    }
+
+    @Nested
+    @DisplayName("Creating an EXPIRATION ticket")
+    class CreateTicketExpiration {
+
+        private User user;
+        private UUID boardId;
+        private UUID backlogId;
+
+        @BeforeEach
+        void setUpFixtures() {
+            boardId = UUID.randomUUID();
+            backlogId = UUID.randomUUID();
+            user = User.builder().build();
+            user.setId(UUID.randomUUID());
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setId(boardId);
+            Backlog backlog = Backlog.builder().board(board).build();
+            backlog.setId(backlogId);
+            lenient().when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(),
+                    BoardMemberRole.MEMBER)).thenReturn(board);
+            lenient().when(backlogValidator.ensureBacklogExistsByBoard(backlogId, boardId)).thenReturn(backlog);
+            lenient().when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        }
+
+        /** A create request of the given type, with the given expiration details. */
+        private TicketCreateRequest aCreateRequest(TicketType type, TicketExpirationRequest expirationRequest) {
+            return new TicketCreateRequest(
+                    "Renew", "Before it lapses.", type, TicketPriority.MEDIUM, TicketStatus.TODO,
+                    null, null, null, null, null,
+                    null, backlogId, null, null, null,
+                    null, null, null,
+                    null, null, null, null, expirationRequest);
+        }
+
+        @Test
+        @DisplayName("A new EXPIRATION ticket stores its expiration details, checked against its type and its asset")
+        void expirationTicket_storesExpirationAndChecksTypeAndAsset() {
+            // Arrange: an EXPIRATION create of a certificate that names an asset.
+            TicketExpirationRequest expirationRequest = new TicketExpirationRequest(TicketExpirationType.CERTIFICATE,
+                    Instant.parse("2027-03-01T23:59:59Z"), 90, 12, UUID.randomUUID());
+            TicketCreateRequest request = aCreateRequest(TicketType.EXPIRATION, expirationRequest);
+            Ticket mapped = Ticket.builder().title("Renew").description("Before it lapses.")
+                    .type(TicketType.EXPIRATION).priority(TicketPriority.MEDIUM).status(TicketStatus.TODO).build();
+            TicketExpiration expiration = TicketExpiration.builder().type(TicketExpirationType.CERTIFICATE)
+                    .expiresAt(expirationRequest.expiresAt()).firstReminderDays(90).renewalMonths(12)
+                    .assetId(expirationRequest.assetId()).build();
+            when(ticketMapper.toEntity(request)).thenReturn(mapped);
+            when(ticketMapper.toExpiration(expirationRequest)).thenReturn(expiration);
+
+            // Act: the person creates the ticket.
+            ticketServiceImpl.createTicket(user, organizationId, boardId, request);
+
+            // Assert: the details are checked against the type and the asset, and the ticket stores the mapped ones.
+            verify(ticketExpirationValidator).ensureExpirationDetailsMatchType(TicketType.EXPIRATION,
+                    expirationRequest);
+            verify(ticketExpirationValidator).ensureAssetUsable(organizationId, expirationRequest);
+            assertThat(mapped.getExpiration()).isSameAs(expiration);
+        }
+
+        @Test
+        @DisplayName("A ticket of another type is stored without expiration details")
+        void otherType_writesNoExpirationData() {
+            // Arrange: a bug create that sends no expiration details.
+            TicketCreateRequest request = aCreateRequest(TicketType.BUG, null);
+            Ticket mapped = Ticket.builder().title("Renew").description("Before it lapses.").type(TicketType.BUG)
+                    .priority(TicketPriority.MEDIUM).status(TicketStatus.TODO).build();
+            when(ticketMapper.toEntity(request)).thenReturn(mapped);
+
+            // Act: the person creates the ticket.
+            ticketServiceImpl.createTicket(user, organizationId, boardId, request);
+
+            // Assert: no expiration is mapped or stored.
+            verify(ticketMapper, never()).toExpiration(any(TicketExpirationRequest.class));
+            assertThat(mapped.getExpiration()).isNull();
+        }
+
+        @Test
+        @DisplayName("An EXPIRATION ticket without its details is refused before a key is drawn or anything is saved")
+        void expirationTypeWithoutDetails_throwsBeforeKeyAndSave() {
+            // Arrange: the validator refuses an EXPIRATION create that carries no details.
+            TicketCreateRequest request = aCreateRequest(TicketType.EXPIRATION, null);
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_TICKET_EXPIRATION_REQUIRED))
+                    .when(ticketExpirationValidator).ensureExpirationDetailsMatchType(TicketType.EXPIRATION, null);
+
+            // Act and Assert: the create is refused.
+            assertThatThrownBy(() -> ticketServiceImpl.createTicket(user, organizationId, boardId, request))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_EXPIRATION_REQUIRED.getCode()));
+
+            // Assert: no ticket key was drawn and nothing was saved.
+            verify(boardRepository, never()).incrementAndGetTicketCounter(any(UUID.class));
+            verify(ticketRepository, never()).save(any(Ticket.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("Updating the expiration details of a ticket")
+    class UpdateTicketExpiration {
+
+        private User user;
+        private UUID boardId;
+        private Board board;
+
+        @BeforeEach
+        void setUpFixtures() {
+            boardId = UUID.randomUUID();
+            user = User.builder().build();
+            user.setId(UUID.randomUUID());
+            board = Board.builder().name("Board").prefix("B").build();
+            board.setId(boardId);
+            lenient().when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(),
+                    BoardMemberRole.MEMBER)).thenReturn(board);
+            lenient().when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        }
+
+        /** A stored ticket of the given type that the board's ticket lookup finds. */
+        private Ticket aStoredTicket(TicketType type) {
+            Ticket ticket = Ticket.builder().title("Renew").key("B-1").description("Steps.").type(type)
+                    .status(TicketStatus.TODO).board(board).createdBy(user).build();
+            ticket.setId(UUID.randomUUID());
+            when(ticketValidator.ensureTicketExists(boardId, ticket.getId())).thenReturn(ticket);
+            return ticket;
+        }
+
+        @Test
+        @DisplayName("An update of an EXPIRATION ticket checks the details and takes them into the stored ones")
+        void expirationTicketUpdated_appliesExpirationAndChecksAsset() {
+            // Arrange: a stored EXPIRATION ticket and an update that sends new expiration details.
+            Ticket ticket = aStoredTicket(TicketType.EXPIRATION);
+            TicketExpiration stored = TicketExpiration.builder().type(TicketExpirationType.DOMAIN)
+                    .expiresAt(Instant.parse("2027-01-01T23:59:59Z")).firstReminderDays(30).build();
+            ticket.setExpiration(stored);
+            TicketExpirationRequest expirationRequest = new TicketExpirationRequest(TicketExpirationType.CERTIFICATE,
+                    Instant.parse("2027-06-01T23:59:59Z"), 60, null, UUID.randomUUID());
+            TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).type(TicketType.EXPIRATION)
+                    .expiration(expirationRequest).build();
+
+            // Act: the person saves the ticket.
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticket.getId(), request);
+
+            // Assert: the details are checked against the stored ones and the stored details take the update.
+            verify(ticketExpirationValidator).ensureExpirationDetailsMatchType(TicketType.EXPIRATION,
+                    expirationRequest);
+            verify(ticketExpirationValidator).ensureChangedAssetUsable(organizationId, expirationRequest, stored);
+            verify(ticketMapper).updateExpiration(stored, expirationRequest);
+            assertThat(ticket.getExpiration()).isSameAs(stored);
+        }
+
+        @Test
+        @DisplayName("An update of a ticket of another type leaves its expiration details untouched")
+        void otherType_leavesExpirationUntouched() {
+            // Arrange: a stored bug and an update that sends no expiration details.
+            Ticket ticket = aStoredTicket(TicketType.BUG);
+            TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).build();
+
+            // Act: the person saves the ticket.
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticket.getId(), request);
+
+            // Assert: no expiration is applied, and the ticket has none.
+            verify(ticketMapper, never()).updateExpiration(any(TicketExpiration.class),
+                    any(TicketExpirationRequest.class));
+            assertThat(ticket.getExpiration()).isNull();
         }
     }
 
