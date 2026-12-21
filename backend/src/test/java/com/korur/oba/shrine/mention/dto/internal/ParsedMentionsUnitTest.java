@@ -36,8 +36,8 @@ class ParsedMentionsUnitTest {
                     new MentionToken(MentionEntityType.TICKET, secondTicket)));
             // Act: the tickets are asked for.
             List<UUID> mentionedTickets = mentions.entityIdsOf(MentionEntityType.TICKET);
-            // Assert: both tickets are given, first to last, and nothing else.
-            assertThat(mentionedTickets).containsExactly(firstTicket, secondTicket);
+            // Assert: both tickets are given, first to last, in a list that nobody can change.
+            assertThat(mentionedTickets).containsExactly(firstTicket, secondTicket).isUnmodifiable();
         }
 
         @Test

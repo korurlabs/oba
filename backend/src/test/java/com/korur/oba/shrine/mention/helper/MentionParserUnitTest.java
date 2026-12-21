@@ -255,16 +255,30 @@ class MentionParserUnitTest {
             UUID ticket = UUID.randomUUID();
             String inlineCode = "`<@here>`";
             String fencedCode = "```java\nrun();\n```";
+            String unclosedFence = "```\nrest <@here>";
             String text = "run " + inlineCode + " then " + fencedCode
                     + " ask " + MentionMocks.userToken(UUID.randomUUID())
                     + " or <@everyone> or <@here> about " + MentionMocks.legacyTicketToken(ticket)
-                    + " and " + MentionMocks.entityToken(MentionEntityType.TICKET, ticket) + " today";
+                    + " and " + MentionMocks.entityToken(MentionEntityType.TICKET, ticket) + " today\n"
+                    + unclosedFence;
             // Act: the text is masked.
             String masked = parser.maskCodeAndMentions(text);
             // Assert: each code character and each whole mention is one space, and every other character is kept.
             assertThat(masked).isEqualTo("run " + " ".repeat(inlineCode.length())
                     + " then " + " ".repeat(fencedCode.length())
-                    + " ask   or   or   about   and   today");
+                    + " ask   or   or   about   and   today\n" + " ".repeat(unclosedFence.length()));
+        }
+
+        @Test
+        @DisplayName("Each mention side by side or at an end becomes one space, and a malformed token is kept")
+        void adjacentAndMalformedTokens_blankOnlyTheMentions() {
+            // Arrange: two mentions side by side at the start, a broken token and a mention at the end.
+            String text = MentionMocks.userToken(UUID.randomUUID()) + "<@here> <#123> "
+                    + MentionMocks.legacyTicketToken(UUID.randomUUID());
+            // Act: the text is masked.
+            String masked = parser.maskCodeAndMentions(text);
+            // Assert: each of the three mentions is one space and the broken token is unchanged.
+            assertThat(masked).isEqualTo("   <#123>  ");
         }
 
         @Test
@@ -279,12 +293,14 @@ class MentionParserUnitTest {
         }
 
         @Test
-        @DisplayName("A missing text reads as empty")
+        @DisplayName("A missing or empty text reads as empty")
         void nullText_isEmpty() {
-            // Act: a missing text is masked.
-            String masked = parser.maskCodeAndMentions(null);
-            // Assert: the outcome is an empty text.
-            assertThat(masked).isEmpty();
+            // Act: a missing and an empty text are masked.
+            String maskedMissing = parser.maskCodeAndMentions(null);
+            String maskedEmpty = parser.maskCodeAndMentions("");
+            // Assert: both outcomes are an empty text.
+            assertThat(maskedMissing).isEmpty();
+            assertThat(maskedEmpty).isEmpty();
         }
     }
 
@@ -329,18 +345,18 @@ class MentionParserUnitTest {
         }
 
         @Test
-        @DisplayName("A mention without a text stays as written")
+        @DisplayName("A mention without a text stays as written, and so does a malformed token")
         void mentionWithoutText_staysAsWritten() {
             // Arrange: a text that names a user and a ticket, with a text for the ticket only.
             UUID ticket = UUID.randomUUID();
             String userToken = MentionMocks.userToken(UUID.randomUUID());
-            String text = "ask " + userToken + " about " + MentionMocks.legacyTicketToken(ticket) + " today";
+            String text = "ask " + userToken + " about " + MentionMocks.legacyTicketToken(ticket) + " <#123>";
             Map<MentionToken, String> mentionTexts = Map.of(
                     new MentionToken(MentionEntityType.TICKET, ticket), "KAZ-1");
             // Act: the mentions are replaced.
             String displayText = parser.replaceMentions(text, mentionTexts, BROADCAST_PREFIX);
             // Assert: the user token is unchanged and the ticket reads as its text.
-            assertThat(displayText).isEqualTo("ask " + userToken + " about KAZ-1 today");
+            assertThat(displayText).isEqualTo("ask " + userToken + " about KAZ-1 <#123>");
         }
 
         @Test
@@ -390,11 +406,11 @@ class MentionParserUnitTest {
         @Test
         @DisplayName("An inserted text is written as given and changes no other mention")
         void insertedTokenText_isNotReadAgain() {
-            // Arrange: a user text that holds the ticket's token, a group reference and a backtick. That backtick
-            // would hide the ticket together with the one at the end if the inserted text were read again.
+            // Arrange: a user text that holds the ticket's token, a group reference, a backslash and a
+            // backtick. That backtick would hide the ticket with the one at the end if the text were read again.
             UUID user = UUID.randomUUID();
             UUID ticket = UUID.randomUUID();
-            String userText = MentionMocks.legacyTicketToken(ticket) + " $1 `";
+            String userText = MentionMocks.legacyTicketToken(ticket) + " $1 \\ `";
             String text = MentionMocks.userToken(user) + " has " + MentionMocks.legacyTicketToken(ticket) + " `";
             Map<MentionToken, String> mentionTexts = Map.of(
                     new MentionToken(MentionEntityType.USER, user), userText,
@@ -406,12 +422,14 @@ class MentionParserUnitTest {
         }
 
         @Test
-        @DisplayName("A missing text reads as empty")
+        @DisplayName("A missing or empty text reads as empty")
         void nullText_isEmpty() {
-            // Act: the mentions of a missing text are replaced.
-            String displayText = parser.replaceMentions(null, Map.of(), BROADCAST_PREFIX);
-            // Assert: the outcome is an empty text.
-            assertThat(displayText).isEmpty();
+            // Act: the mentions of a missing and of an empty text are replaced.
+            String displayMissing = parser.replaceMentions(null, Map.of(), BROADCAST_PREFIX);
+            String displayEmpty = parser.replaceMentions("", Map.of(), BROADCAST_PREFIX);
+            // Assert: both outcomes are an empty text.
+            assertThat(displayMissing).isEmpty();
+            assertThat(displayEmpty).isEmpty();
         }
     }
 }
