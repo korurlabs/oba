@@ -26,6 +26,7 @@ import java.util.List;
 // 4. Internal
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationGuestEmailPolicy;
 import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 
 /**
@@ -62,6 +63,14 @@ public class Organization extends SoftDeleteBaseEntity {
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "status", nullable = false)
     private OrganizationStatus status;
+
+    // What a guest's e-mail address must meet once the organization lists allowed domains. New and
+    // existing organizations accept guests on any domain until an administrator tightens the rule.
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "guest_email_policy", nullable = false)
+    private OrganizationGuestEmailPolicy guestEmailPolicy = OrganizationGuestEmailPolicy.ANY_DOMAIN;
 
     // Fetch: LAZY -- Hibernate 6 requires EAGER only for to-one associations whose
     // target uses @SoftDelete; a collection of soft-deleted rows may load lazily.
