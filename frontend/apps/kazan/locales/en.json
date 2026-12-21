@@ -1012,6 +1012,7 @@
         "milestoneCleared": "{count, plural, one {# ticket} other {# tickets}} lost the milestone, because it does not belong to the target board or a related board: {keys}",
         "backlogStatusNotAllowed": "A ticket in the backlog can only be To Do. Move it to a sprint first, then change its status.",
         "incidentCloseRequiresRca": "An incident can only be set to Done once its root cause analysis (RCA) and lessons learned are filled in.",
+        "versionOutdated": "Someone else changed this ticket meanwhile. It has been reloaded; apply your change again.",
         "controlNotFound": "The control is not a control of this organization. It may have been deleted; choose another control.",
         "vulnerabilityNotFound": "The vulnerability is not a vulnerability of this organization. It may have been deleted; choose another vulnerability.",
         "playbookNotFound": "The playbook is not a live playbook of this organization. It may have been deleted; choose another playbook.",

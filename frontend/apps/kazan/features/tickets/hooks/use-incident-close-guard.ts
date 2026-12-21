@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import type { IncidentCloseDialogProps, IncidentCloseValues } from "../components/incident-close-dialog";
-import { TicketStatus, TicketType } from "../schemas";
-import { useUpdateTicket } from "./use-tickets";
+import { toTicketUpdateRequest } from "../lib/ticket-update-payload";
+import { TicketStatus, TicketType, type TicketDetailResponse } from "../schemas";
+import { useUpdateTicket, useUpdateTicketStatus } from "./use-tickets";
 
 /** The fields of a ticket that decide whether a status change needs the dialog. */
 export interface IncidentCloseGuardTicket {
@@ -39,6 +42,9 @@ interface PendingIncidentClose {
  * Status changes that stop at the incident close dialog when an incident moves
  * into Done, and go straight to the server otherwise.
  *
+ * An ordinary change goes to the status endpoint. Closing an incident sends
+ * the full update built from the detail the dialog loaded, with the texts.
+ *
  * `guardStatusChange` returns a promise that settles once the change is over:
  * after the update for an ordinary change (rejecting as the update does), or
  * when the dialog closes, by confirm or cancel. Kanbans pass it to
@@ -47,7 +53,8 @@ interface PendingIncidentClose {
  * `dialogProps`.
  */
 export function useIncidentCloseGuard() {
-  const { mutateAsync: updateStatus } = useUpdateTicket();
+  const t = useTranslations("kazan");
+  const { mutateAsync: updateStatus } = useUpdateTicketStatus();
   const closeMutation = useUpdateTicket();
   const { mutateAsync: closeIncident } = closeMutation;
 
@@ -89,23 +96,30 @@ export function useIncidentCloseGuard() {
   );
 
   const handleConfirm = useCallback(
-    (values: IncidentCloseValues) => {
+    (values: IncidentCloseValues, detail?: TicketDetailResponse) => {
       if (!pending) return;
+      // The dialog shows its fields only once the incident's detail is in, so
+      // a missing detail is a broken caller; the dialog stays open.
+      if (!detail) {
+        console.error("[use-incident-close-guard] incident detail missing on confirm", pending);
+        toast.error(t("tickets.messages.ticketLoadFailed"));
+        return;
+      }
       closeIncident({
         boardId: pending.boardId,
         ticketId: pending.ticketId,
-        data: {
+        data: toTicketUpdateRequest(detail, {
           status: TicketStatus.DONE,
           rca: values.rca,
           lessonsLearned: values.lessonsLearned,
-        },
+        }),
       }).then(finish, () => {
         // rule-10-no-op -- reason: useUpdateTicket's onError already rolls
         // the cache back and toasts the translated refusal; the dialog stays
         // open so the user can correct the texts or cancel.
       });
     },
-    [pending, closeIncident, finish],
+    [pending, closeIncident, finish, t],
   );
 
   const handleOpenChange = useCallback(

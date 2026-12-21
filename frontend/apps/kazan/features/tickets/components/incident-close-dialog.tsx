@@ -16,6 +16,7 @@ import { InlineAlert } from "@/components/ui/inline-alert";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useTicket } from "../hooks/use-tickets";
+import type { TicketDetailResponse } from "../schemas";
 
 /** The longest RCA or lessons learned text the ticket request schemas accept. */
 const INCIDENT_TEXT_MAX_LENGTH = 10000;
@@ -44,11 +45,13 @@ export interface IncidentCloseDialogProps {
    */
   defaultValues?: Partial<IncidentCloseValues>;
   /**
-   * Receives both trimmed-non-blank texts. The caller sends them and closes
-   * the dialog through `onOpenChange` once that succeeds; the dialog stays
-   * open while it does not, so nothing typed is lost.
+   * Receives both trimmed-non-blank texts, and the incident's detail the
+   * dialog loaded when `ticketId` is set, so the caller can send the full
+   * update. The caller sends them and closes the dialog through
+   * `onOpenChange` once that succeeds; the dialog stays open while it does
+   * not, so nothing typed is lost.
    */
-  onConfirm: (values: IncidentCloseValues) => void;
+  onConfirm: (values: IncidentCloseValues, detail?: TicketDetailResponse) => void;
   isPending?: boolean;
 }
 
@@ -112,7 +115,7 @@ export function IncidentCloseDialog({
             key={ticketId ?? "new"}
             initialValues={initialValues}
             onCancel={() => onOpenChange(false)}
-            onConfirm={onConfirm}
+            onConfirm={(values) => onConfirm(values, detail)}
             isPending={isPending}
           />
         )}
