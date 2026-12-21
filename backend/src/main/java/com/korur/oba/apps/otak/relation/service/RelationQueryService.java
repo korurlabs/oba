@@ -141,7 +141,7 @@ public interface RelationQueryService {
      * ordered by name with case ignored and then by id, so the same text gives the same list on every
      * call. An amount below one returns an empty list without a query.
      *
-     * Called by the search of RelationMentionProvider in com.korur.oba.apps.otak.relation.helper, which
+     * Called by the search of {@link com.korur.oba.apps.otak.relation.helper.RelationMentionProvider}, which
      * checks Otak access before it reads relations.
      *
      * @docType STANDARD
