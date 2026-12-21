@@ -52,7 +52,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @Component
 @RequiredArgsConstructor
@@ -94,6 +94,12 @@ public class AppleAcmeAttestationHelper {
     }
 
     private List<X509Certificate> readChain(UUID orderId, String attObj) {
+        // A Mac that posts no attestation object has nothing to verify.
+        if (attObj == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.HELPER, AppleAcmeAttestationHelperLogConstant.OBJECT_UNREADABLE,
+                    orderId);
+            throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_ATTESTATION_REFUSED);
+        }
         try {
             JsonNode attestation = CBOR_MAPPER.readTree(Base64.getUrlDecoder().decode(attObj));
             JsonNode chainNode = attestation.path(AppleAcmeConstant.ATTESTATION_FIELD_STATEMENT)
@@ -109,11 +115,17 @@ public class AppleAcmeAttestationHelper {
             CertificateFactory factory = CertificateFactory.getInstance("X.509");
             List<X509Certificate> chain = new ArrayList<>();
             for (JsonNode certificate : chainNode) {
+                // Apple's format carries each certificate as a CBOR byte string; anything else is no chain.
+                if (!certificate.isBinary()) {
+                    loggingService.info(LOG_PREFIX, LogLayer.HELPER,
+                            AppleAcmeAttestationHelperLogConstant.CHAIN_UNREADABLE, orderId);
+                    throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_ATTESTATION_REFUSED);
+                }
                 chain.add((X509Certificate) factory.generateCertificate(
                         new ByteArrayInputStream(certificate.binaryValue())));
             }
             return chain;
-        } catch (IllegalArgumentException | NullPointerException | JacksonException | GeneralSecurityException e) {
+        } catch (IllegalArgumentException | JacksonException | GeneralSecurityException e) {
             // A Mac controls these bytes: log the step, never the bytes or the parser's message.
             loggingService.info(LOG_PREFIX, LogLayer.HELPER, AppleAcmeAttestationHelperLogConstant.CHAIN_UNREADABLE,
                     orderId);

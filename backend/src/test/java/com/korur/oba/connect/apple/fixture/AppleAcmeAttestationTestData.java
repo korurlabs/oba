@@ -146,6 +146,24 @@ public final class AppleAcmeAttestationTestData {
         }
     }
 
+    /**
+     * Builds an Apple attestation object whose x5c holds a text string where a certificate belongs, base64url.
+     *
+     * @return the attestation object
+     */
+    public static String anAttestationObjectWithTextChainEntry() {
+        try {
+            Map<String, Object> attestation = new LinkedHashMap<>();
+            attestation.put("fmt", "apple");
+            attestation.put("attStmt", Map.of("x5c", List.of("not-a-certificate")));
+            attestation.put("authData", new byte[37]);
+            byte[] cbor = new CBORMapper().writeValueAsBytes(attestation);
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(cbor);
+        } catch (Exception e) {
+            throw new IllegalStateException("Could not build a test attestation object", e);
+        }
+    }
+
     private static KeyPair aKeyPair(String curve) {
         try {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");

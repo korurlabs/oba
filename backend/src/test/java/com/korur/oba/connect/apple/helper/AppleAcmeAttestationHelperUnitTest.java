@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @DisplayName("Apple device attestations")
 class AppleAcmeAttestationHelperUnitTest {
@@ -125,6 +125,18 @@ class AppleAcmeAttestationHelperUnitTest {
         void notCbor_refused() {
             // Act & Assert
             assertThatThrownBy(() -> helper(authority).readAttestation(orderId, "bm90LWNib3I"))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_API_012");
+        }
+
+        @Test
+        @DisplayName("A chain entry that is no byte string is refused")
+        void textChainEntry_refused() {
+            // Arrange
+            String attObj = AppleAcmeAttestationTestData.anAttestationObjectWithTextChainEntry();
+
+            // Act & Assert
+            assertThatThrownBy(() -> helper(authority).readAttestation(orderId, attObj))
                     .isInstanceOf(BadRequestException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "APL_API_012");
         }
