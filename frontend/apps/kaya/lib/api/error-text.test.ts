@@ -231,7 +231,7 @@ describe("describeError, config changes and reviews", () => {
     ["KAY_CFG_015", 409, "Another change of this pack is already in review"],
     ["KAY_CFG_016", 409, "Nothing would change"],
     ["KAY_CFG_017", 409, "This change is no longer in review"],
-    ["KAY_CFG_018", 409, "Only an approved version can be restored."],
+    ["KAY_CFG_018", 409, "Only an approved version, current or earlier, can be restored."],
     ["KAY_CFG_019", 422, "A proposal changes the files of one pack only"],
     ["KAY_CFG_020", 409, "This change was reviewed, so it is kept with its reviews"],
     ["KAY_CFG_004", 403, "You may not review this change."],

@@ -785,7 +785,7 @@
     },
     "source": {
       "release": "{name}: config release {number} of {date}, {paths} delivered paths. Read only: each file is edited in its pack.",
-      "version": "Pack {name}: version {number} ({status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved} other {{status}}}), {files} files.",
+      "version": "Pack {name}: version {number} ({status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved earlier} other {{status}}}), {files} files.",
       "noVersion": "Pack {name}: no approved version yet. Its first change starts empty.",
       "packLabel": "Pack {name}",
       "olderRelease": "An older release; the newest is {newest}.",
@@ -806,7 +806,7 @@
       "versionLoading": "Loading its version.",
       "versionFailed": "Could not load its version.",
       "noVersion": "No approved version yet.",
-      "versionTip": "Version {number} ({status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved} other {{status}}}), {files} files.",
+      "versionTip": "Version {number} ({status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved earlier} other {{status}}}), {files} files.",
       "repositories": "Repositories",
       "releaseMark": "r{number}",
       "releaseLoading": "Loading its release.",
@@ -1312,7 +1312,7 @@
       "IN_REVIEW": "In review",
       "APPROVED": "Approved",
       "REJECTED": "Rejected",
-      "SUPERSEDED": "Approved"
+      "SUPERSEDED": "Approved earlier"
     },
     "source": {
       "MANUAL": "Web editor",
@@ -1448,7 +1448,7 @@
       "edit": "Edit"
     },
     "state": {
-      "version": "{status, select, DRAFT {Open} IN_REVIEW {In review} APPROVED {Approved} REJECTED {Rejected} SUPERSEDED {Approved} other {{status}}}, version {number}",
+      "version": "{status, select, DRAFT {Open} IN_REVIEW {In review} APPROVED {Approved} REJECTED {Rejected} SUPERSEDED {Approved earlier} other {{status}}}, version {number}",
       "current": "Current",
       "openChange": "Open change",
       "changesRequested": "Changes requested",
@@ -1466,7 +1466,7 @@
       "menuLabel": "Versions of this file",
       "retry": "Retry",
       "loading": "Loading the versions",
-      "entryTitle": "Version {number}, {status, select, IN_REVIEW {in review} DRAFT {draft} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved} other {{status}}}, {change, select, ADDED {added} MODIFIED {changed} DELETED {deleted} other {{change}}}",
+      "entryTitle": "Version {number}, {status, select, IN_REVIEW {in review} DRAFT {draft} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved earlier} other {{status}}}, {change, select, ADDED {added} MODIFIED {changed} DELETED {deleted} other {{change}}}",
       "current": "Current",
       "entryMeta": "{source}, {name}, {date}",
       "loadingOlder": "Loading older versions",
@@ -1489,7 +1489,7 @@
       "split": "Split"
     },
     "older": {
-      "name": "Version {number}, {status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved} other {{status}}}",
+      "name": "Version {number}, {status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved earlier} other {{status}}}",
       "unnamed": "An older version",
       "readOnly": "You are reading an older version of this file; it cannot be edited.",
       "compareCurrent": "Compare with current",
@@ -1502,7 +1502,7 @@
       "back": "Back to the file",
       "loadError": "Could not load this version of the file",
       "notText": "This version of the file is not text.",
-      "contentLabel": "Content of {path} in version {number}, {status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved} other {{status}}}",
+      "contentLabel": "Content of {path} in version {number}, {status, select, DRAFT {open} IN_REVIEW {in review} APPROVED {approved} REJECTED {rejected} SUPERSEDED {approved earlier} other {{status}}}",
       "contentLabelUnnamed": "Content of {path} in an older version"
     },
     "compare": {
@@ -1900,7 +1900,7 @@
     "versions": {
       "title": "Versions",
       "helpLabel": "What do the statuses mean?",
-      "help": "Open: a change being edited by its proposer. In review: submitted and waiting for an admin or owner. Approved: the newest one is the pack's current version, delivered to its repositories; an older one was replaced by a newer approved version. Rejected: refused by a reviewer; nothing changed.",
+      "help": "Open: a change being edited by its proposer. In review: submitted and waiting for an admin or owner. Approved: the pack's current version, delivered to its repositories. Approved earlier: approved before and since replaced by a newer approved version. Rejected: refused by a reviewer; nothing changed.",
       "loadError": "Could not load the versions",
       "loading": "Loading the versions",
       "none": "No version yet.",
@@ -2333,7 +2333,7 @@
       "KAY_CFG_015": "Another change of this pack is already in review; it must be approved or rejected first.",
       "KAY_CFG_016": "Nothing would change: the files are the same as the version this is based on.",
       "KAY_CFG_017": "This change is no longer in review; it was approved or sent back to its proposer.",
-      "KAY_CFG_018": "Only an approved version can be restored.",
+      "KAY_CFG_018": "Only an approved version, current or earlier, can be restored.",
       "KAY_CFG_019": "A proposal changes the files of one pack only; these files come from several.",
       "KAY_CFG_027": "Kaya cannot read this file: its frontmatter, JSON or YAML is invalid, or a field is missing or of the wrong type.",
       "KAY_CFG_028": "No file kind is delivered at this path, so Kaya does not take it.",

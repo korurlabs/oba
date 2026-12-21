@@ -104,7 +104,7 @@ describe("documentState: one state per row of the page map", () => {
       editing: true,
     });
     expect(state.kind).toBe("OLDER");
-    expect(stateBadge(t, state)).toEqual({ label: "Approved, version 3", variant: "outline" });
+    expect(stateBadge(t, state)).toEqual({ label: "Approved earlier, version 3", variant: "outline" });
   });
 
   /** A file of a pack the scope does not edit shows as inherited. */
