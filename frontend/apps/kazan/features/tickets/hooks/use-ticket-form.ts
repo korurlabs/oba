@@ -203,17 +203,25 @@ export function createTicketWriteQueue(): TicketWriteQueue {
 }
 
 /**
- * Lays a fresh detail under the form after the server refused a save because
- * someone else changed the ticket since it loaded. The fields the user edited
- * keep their values; every other field takes the server's, so the next save
- * carries the new version and replaces only what the user changed, instead
- * of writing the stale values back over the other change.
+ * Resets the form to a fresh detail after the server refused a save because
+ * someone else changed the ticket since it loaded. The user's edits are
+ * dropped, not kept: a kept edit of a field the other user also changed would
+ * overwrite that change unseen on the next save, which is what the version
+ * check exists to stop. The user sees the current ticket and applies the
+ * change again.
+ *
+ * The description baseline, which the save diffs against to delete orphaned
+ * attachments, moves to the fresh description too. Left on the description
+ * loaded before, or set to fresh while the form kept the user's text, the
+ * diff would count the other user's attachments as removed and delete them.
  */
 export function reloadTicketFormAfterConflict(
   form: UseFormReturn<TicketFormValues>,
   fresh: TicketDetailResponse,
+  descriptionBaseline: { current: string },
 ): void {
-  form.reset(ticketEditFormValues(fresh), { keepDirtyValues: true });
+  form.reset(ticketEditFormValues(fresh));
+  descriptionBaseline.current = fresh.description ?? "";
 }
 
 /**
@@ -1965,13 +1973,12 @@ export function useTicketForm({
       // drill names its playbook in the drill section, an incident in its own field.
       devError("Failed to save ticket:", error);
       // Someone else saved the ticket after it loaded. `useUpdateTicket` has
-      // toasted that it is reloaded; the form takes the fresh detail under the
-      // user's own edits, so saving again does not overwrite the other change.
+      // toasted that it is reloaded; the form resets to the fresh detail so
+      // the user applies the change again on current data.
       if (updatedOnBoardId && activeTicketId && isApiError(error, TICKET_VERSION_OUTDATED_CODE)) {
         try {
           const fresh = await fetchTicketDetail(updatedOnBoardId, activeTicketId);
-          reloadTicketFormAfterConflict(form, fresh);
-          prevDescriptionRef.current = fresh.description ?? "";
+          reloadTicketFormAfterConflict(form, fresh, prevDescriptionRef);
         } catch (reloadError) {
           devError("Reloading the ticket after a version conflict failed:", reloadError);
           toast.error(t("kazan.tickets.messages.ticketLoadFailed"));

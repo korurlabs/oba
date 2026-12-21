@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
+import { collectOrphanAttachmentIds } from "@oba/shared/features/attachments";
 import { toTicketUpdateRequest } from "../lib/ticket-update-payload";
 import type { TicketDetailResponse, TicketFormValues } from "../schemas";
 import {
@@ -52,28 +53,32 @@ async function renderForm(detail: TicketDetailResponse): Promise<LiveForm> {
   return { form, screen };
 }
 
+const img = (id: string) => `<img src="blob:${id}" data-attachment-id="${id}">`;
+
 describe("reloadTicketFormAfterConflict", () => {
-  test("keeps the user's edit and takes the other user's change for every untouched field", async () => {
+  test("resets every field to the fresh ticket, the user's edits included", async () => {
     const { form, screen } = await renderForm(LOADED);
     await screen.act(() => {
       form.setValue("title", "Fix the login on mobile", { shouldDirty: true });
+      form.setValue("priority", "LOW", { shouldDirty: true });
     });
 
-    await screen.act(() => reloadTicketFormAfterConflict(form, CHANGED_BY_OTHER));
+    await screen.act(() => reloadTicketFormAfterConflict(form, CHANGED_BY_OTHER, { current: "" }));
 
     const values = form.getValues();
-    expect(values.title).toBe("Fix the login on mobile");
+    expect(values.title).toBe("Fix the login");
     expect(values.priority).toBe("HIGH");
     expect(values.description).toBe("The login fails on Safari");
+    expect(form.formState.isDirty).toBe(false);
   });
 
-  test("the next save carries the new version and does not write the stale values back", async () => {
+  test("the next save carries the new version and keeps the other user's change", async () => {
     const { form, screen } = await renderForm(LOADED);
     await screen.act(() => {
-      form.setValue("title", "Fix the login on mobile", { shouldDirty: true });
+      form.setValue("priority", "LOW", { shouldDirty: true });
     });
 
-    await screen.act(() => reloadTicketFormAfterConflict(form, CHANGED_BY_OTHER));
+    await screen.act(() => reloadTicketFormAfterConflict(form, CHANGED_BY_OTHER, { current: "" }));
     const values = form.getValues();
     const request = toTicketUpdateRequest(CHANGED_BY_OTHER, {
       title: values.title,
@@ -82,21 +87,26 @@ describe("reloadTicketFormAfterConflict", () => {
     });
 
     expect(request.version).toBe(4);
-    expect(request.title).toBe("Fix the login on mobile");
     expect(request.priority).toBe("HIGH");
     expect(request.description).toBe("The login fails on Safari");
   });
 
-  test("an edit the user made stays even where the other user changed the same field", async () => {
-    const { form, screen } = await renderForm(LOADED);
+  test("the save after a conflict deletes none of the other user's attachments", async () => {
+    const loaded = { ...LOADED, description: `<p>Steps</p>${img("mine")}` };
+    const fresh = { ...loaded, description: `${loaded.description}${img("theirs")}`, version: 4 };
+    const { form, screen } = await renderForm(loaded);
+    const baseline = { current: loaded.description };
     await screen.act(() => {
-      form.setValue("priority", "LOW", { shouldDirty: true });
+      form.setValue("description", "<p>Steps</p>", { shouldDirty: true });
     });
 
-    await screen.act(() => reloadTicketFormAfterConflict(form, CHANGED_BY_OTHER));
+    await screen.act(() => reloadTicketFormAfterConflict(form, fresh, baseline));
 
-    expect(form.getValues("priority")).toBe("LOW");
-    expect(form.getFieldState("priority").isDirty).toBe(true);
+    expect(baseline.current).toBe(fresh.description);
+    expect(collectOrphanAttachmentIds(baseline.current, form.getValues("description") ?? "")).toEqual(new Set());
+    // The user removes their own image again on current data: only it goes.
+    const reapplied = `<p>Steps</p>${img("theirs")}`;
+    expect(collectOrphanAttachmentIds(baseline.current, reapplied)).toEqual(new Set(["mine"]));
   });
 });
 
