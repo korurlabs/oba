@@ -30,6 +30,7 @@ import com.korur.oba.connect.apple.dto.AppleAcmeAttestation;
 import com.korur.oba.connect.apple.dto.AppleAcmeIdentifier;
 import com.korur.oba.connect.apple.dto.request.AppleAcmeNewOrderRequest;
 import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
+import com.korur.oba.connect.apple.enums.AppleAcmeOrderStatus;
 import com.korur.oba.connect.apple.repository.AppleAcmeOrderRepository;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -196,6 +197,73 @@ class AppleAcmeOrderValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensureOrderLive(order, now))
                     .isInstanceOf(BadRequestException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "APL_API_013");
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureOrderReady")
+    class EnsureOrderReady {
+
+        @Test
+        @DisplayName("A READY order passes")
+        void ready_passes() {
+            // Arrange
+            AppleAcmeOrder order = AppleAcmeOrder.builder().status(AppleAcmeOrderStatus.READY).build();
+
+            // Act & Assert
+            assertThatCode(() -> validator.ensureOrderReady(order)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A VALID order, finalized before, is refused as not ready")
+        void valid_refused() {
+            // Arrange
+            AppleAcmeOrder order = AppleAcmeOrder.builder().status(AppleAcmeOrderStatus.VALID).build();
+
+            // Act & Assert
+            assertThatThrownBy(() -> validator.ensureOrderReady(order))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_API_015");
+        }
+
+        @Test
+        @DisplayName("A PENDING order, not attested yet, is refused as not ready")
+        void pending_refused() {
+            // Arrange
+            AppleAcmeOrder order = AppleAcmeOrder.builder().status(AppleAcmeOrderStatus.PENDING).build();
+
+            // Act & Assert
+            assertThatThrownBy(() -> validator.ensureOrderReady(order))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_API_015");
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureCertificateIssued")
+    class EnsureCertificateIssued {
+
+        @Test
+        @DisplayName("A VALID order answers its chain")
+        void valid_answersChain() {
+            // Arrange
+            AppleAcmeOrder order = AppleAcmeOrder.builder().status(AppleAcmeOrderStatus.VALID)
+                    .certificateChain("leaf-and-ca").build();
+
+            // Act & Assert
+            assertThat(validator.ensureCertificateIssued(order)).isEqualTo("leaf-and-ca");
+        }
+
+        @Test
+        @DisplayName("A READY order has no certificate yet and answers not found")
+        void ready_notFound() {
+            // Arrange
+            AppleAcmeOrder order = AppleAcmeOrder.builder().status(AppleAcmeOrderStatus.READY).build();
+
+            // Act & Assert
+            assertThatThrownBy(() -> validator.ensureCertificateIssued(order))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_NOT_002");
         }
     }
 

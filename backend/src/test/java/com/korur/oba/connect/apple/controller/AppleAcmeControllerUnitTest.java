@@ -289,4 +289,73 @@ class AppleAcmeControllerUnitTest {
                     .andExpect(jsonPath("$.token").value("token-one"));
         }
     }
+
+    @Nested
+    @DisplayName("finalize and cert")
+    class Issuance {
+
+        private final UUID orderId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("A finalize answers 200 with the VALID order, its URL in Location and a fresh nonce")
+        void finalize_answersValidOrder() throws Exception {
+            // Arrange
+            when(appleAcmeOrderService.finalizeOrder(principal, orderId)).thenReturn(new AppleAcmeOrderResponse(
+                    "valid", null, null, null, null, ORIGIN + path("cert/" + orderId)));
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act & Assert
+            mockMvc.perform(post(path("finalize/" + orderId)))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Location", ORIGIN + path("order/" + orderId)))
+                    .andExpect(header().string("Replay-Nonce", "next-nonce"))
+                    .andExpect(jsonPath("$.status").value("valid"))
+                    .andExpect(jsonPath("$.certificate").value(ORIGIN + path("cert/" + orderId)));
+        }
+
+        @Test
+        @DisplayName("A refused CSR answers a 400 badCSR problem")
+        void refusedCsr_answersBadCsr() throws Exception {
+            // Arrange
+            when(appleAcmeOrderService.finalizeOrder(principal, orderId))
+                    .thenThrow(new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_CSR_REFUSED));
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act & Assert
+            mockMvc.perform(post(path("finalize/" + orderId)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(header().string("Replay-Nonce", "next-nonce"))
+                    .andExpect(jsonPath("$.type").value("urn:ietf:params:acme:error:badCSR"));
+        }
+
+        @Test
+        @DisplayName("A finalize of an order that is not ready answers a 403 orderNotReady problem")
+        void notReady_answersOrderNotReady() throws Exception {
+            // Arrange
+            when(appleAcmeOrderService.finalizeOrder(principal, orderId))
+                    .thenThrow(new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_ORDER_NOT_READY));
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act & Assert
+            mockMvc.perform(post(path("finalize/" + orderId)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.type").value("urn:ietf:params:acme:error:orderNotReady"));
+        }
+
+        @Test
+        @DisplayName("The certificate answers the PEM chain as application/pem-certificate-chain")
+        void cert_answersPemChain() throws Exception {
+            // Arrange
+            when(appleAcmeOrderQueryService.getCertificateChain(principal, orderId)).thenReturn("leaf-and-ca");
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act & Assert
+            mockMvc.perform(post(path("cert/" + orderId)))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Replay-Nonce", "next-nonce"))
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(content().contentTypeCompatibleWith("application/pem-certificate-chain"))
+                    .andExpect(content().string("leaf-and-ca"));
+        }
+    }
 }

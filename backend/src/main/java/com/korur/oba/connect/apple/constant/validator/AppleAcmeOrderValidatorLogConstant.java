@@ -22,4 +22,6 @@ public final class AppleAcmeOrderValidatorLogConstant {
             "Certificate request of ACME order {} refused: not for the attested key";
     public static final String ATTESTATION_MISMATCH =
             "Refused the attestation of ACME order {}: fresh={}, serialMatches={}, udidPresent={}";
+    public static final String ORDER_NOT_READY = "ACME order {} cannot be finalized: status={}";
+    public static final String CERTIFICATE_NOT_ISSUED = "ACME order {} has no certificate: status={}";
 }

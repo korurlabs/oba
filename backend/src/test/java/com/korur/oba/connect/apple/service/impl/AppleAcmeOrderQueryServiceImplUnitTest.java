@@ -133,4 +133,33 @@ class AppleAcmeOrderQueryServiceImplUnitTest {
             verify(appleAcmeOrderMapper, never()).toAuthorizationResponse(any());
         }
     }
+
+    @Nested
+    @DisplayName("getCertificateChain")
+    class GetCertificateChain {
+
+        @Test
+        @DisplayName("The chain of a VALID order of the kid account is answered")
+        void issuedOrder_answersChain() {
+            // Arrange
+            when(appleAcmeOrderValidator.ensureOrderOfAccount(orderId, accountId)).thenReturn(order);
+            when(appleAcmeOrderValidator.ensureCertificateIssued(order)).thenReturn("leaf-and-ca");
+
+            // Act & Assert
+            assertThat(service.getCertificateChain(principal, orderId)).isEqualTo("leaf-and-ca");
+        }
+
+        @Test
+        @DisplayName("An order of another account is not found")
+        void orderOfOtherAccount_isNotFound() {
+            // Arrange
+            when(appleAcmeOrderValidator.ensureOrderOfAccount(orderId, accountId))
+                    .thenThrow(new NotFoundException());
+
+            // Act & Assert
+            assertThatThrownBy(() -> service.getCertificateChain(principal, orderId))
+                    .isInstanceOf(NotFoundException.class);
+            verify(appleAcmeOrderValidator, never()).ensureCertificateIssued(any());
+        }
+    }
 }

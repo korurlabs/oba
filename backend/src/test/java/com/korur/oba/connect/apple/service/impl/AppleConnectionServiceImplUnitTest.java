@@ -301,7 +301,7 @@ class AppleConnectionServiceImplUnitTest {
         void noEnrolledMac_deletesWithAudit() {
             // Arrange: the organization has the connection and no enrolled Mac.
             AppleConnection connection = aStoredConnection();
-            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId)).thenReturn(connection);
             AuditLogRequest auditRequest = anAuditRequest();
             @SuppressWarnings("unchecked")
             ArgumentCaptor<Map<String, Object>> oldValues = ArgumentCaptor.forClass(Map.class);
@@ -324,7 +324,7 @@ class AppleConnectionServiceImplUnitTest {
         @DisplayName("A connection of another organization is refused as not found and nothing is deleted")
         void connectionOfAnotherOrganization_isNotFound() {
             // Arrange: the organization has no connection with the id.
-            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId))
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
                     .thenThrow(new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND));
 
             // Act and Assert: the delete answers APL_NOT_001.
@@ -339,7 +339,7 @@ class AppleConnectionServiceImplUnitTest {
         void enrolledMac_isRefused() {
             // Arrange: a Mac of the organization is still enrolled.
             AppleConnection connection = aStoredConnection();
-            when(appleConnectionValidator.ensureConnectionExists(organizationId, connectionId)).thenReturn(connection);
+            when(appleConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId)).thenReturn(connection);
             doThrow(new ConflictException(ExceptionDomainAppleError.STA_APPLE_CONNECTION_IN_USE))
                     .when(appleConnectionValidator).ensureNoEnrolledMac(connection);
 

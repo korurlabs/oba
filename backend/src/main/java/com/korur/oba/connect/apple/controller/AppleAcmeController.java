@@ -3,6 +3,7 @@ package com.korur.oba.connect.apple.controller;
 // 1. Framework-level
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -221,6 +222,73 @@ public class AppleAcmeController {
             @PathVariable UUID orderId) {
         logResource(AppleAcmeConstant.RESOURCE_CHALLENGE, orderId, principal);
         return answer(principal, HttpStatus.OK, null, appleAcmeOrderService.answerChallenge(principal, orderId));
+    }
+
+    /**
+     * Purpose:
+     * Finalizes a READY order of the kid account with the Mac's certificate request and issues its identity.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param principal the verified request of a kid account, its payload {csr}
+     * @param orderId   the order
+     * @return the VALID order, its URL in Location
+     */
+    @PostMapping("/finalize/{orderId}")
+    @Operation(summary = "Finalize an ACME order",
+            description = "Issues the Mac identity certificate for a CSR of the attested key")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Certificate issued, order valid"),
+            @ApiResponse(responseCode = "400", description = "CSR refused (badCSR), order expired or payload unreadable"),
+            @ApiResponse(responseCode = "401", description = "Unknown connection"),
+            @ApiResponse(responseCode = "403", description = "Order not ready (orderNotReady), or bad signature"),
+            @ApiResponse(responseCode = "404", description = "No such order of this account")
+    })
+    public ResponseEntity<AppleAcmeOrderResponse> finalizeOrder(
+            @Parameter(hidden = true) @AuthenticationPrincipal UlakAcmePrincipal principal,
+            @PathVariable UUID orderId) {
+        logResource(AppleAcmeConstant.RESOURCE_FINALIZE, orderId, principal);
+        AppleAcmeOrderResponse order = appleAcmeOrderService.finalizeOrder(principal, orderId);
+        URI location = URI.create(appleAcmeUrlHelper.buildUrl(principal.connectionId(),
+                AppleAcmeConstant.RESOURCE_ORDER, orderId));
+        return answer(principal, HttpStatus.OK, location, order);
+    }
+
+    /**
+     * Purpose:
+     * Answers the certificate chain of a VALID order of the kid account (POST-as-GET): the Mac's
+     * certificate, then the device CA's.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param principal the verified request of a kid account
+     * @param orderId   the order, which is also the certificate id
+     * @return the chain as application/pem-certificate-chain
+     */
+    @PostMapping("/cert/{orderId}")
+    @Operation(summary = "Download an ACME certificate", description = "POST-as-GET of an issued certificate chain")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "The PEM chain, leaf first"),
+            @ApiResponse(responseCode = "401", description = "Unknown connection"),
+            @ApiResponse(responseCode = "403", description = "Signature does not verify (unauthorized)"),
+            @ApiResponse(responseCode = "404", description = "No such order of this account, or no certificate yet")
+    })
+    public ResponseEntity<String> getCertificate(
+            @Parameter(hidden = true) @AuthenticationPrincipal UlakAcmePrincipal principal,
+            @PathVariable UUID orderId) {
+        logResource(AppleAcmeConstant.RESOURCE_CERTIFICATE, orderId, principal);
+        String chain = appleAcmeOrderQueryService.getCertificateChain(principal, orderId);
+        String nonce = appleAcmeNonceService.issueNonce(principal.organizationId(), principal.connectionId());
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header(AppleAcmeConstant.HEADER_REPLAY_NONCE, nonce)
+                .header(AppleAcmeConstant.HEADER_LINK, appleAcmeUrlHelper.buildIndexLink(principal.connectionId()))
+                .contentType(MediaType.parseMediaType(AppleAcmeConstant.CONTENT_TYPE_PEM_CHAIN))
+                .body(chain);
     }
 
     private void logResource(String resource, UUID orderId, UlakAcmePrincipal principal) {

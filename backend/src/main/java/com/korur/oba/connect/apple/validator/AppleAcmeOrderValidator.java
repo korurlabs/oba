@@ -22,6 +22,7 @@ import com.korur.oba.connect.apple.dto.AppleAcmeAttestation;
 import com.korur.oba.connect.apple.dto.AppleAcmeIdentifier;
 import com.korur.oba.connect.apple.dto.request.AppleAcmeNewOrderRequest;
 import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
+import com.korur.oba.connect.apple.enums.AppleAcmeOrderStatus;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.repository.AppleAcmeOrderRepository;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
@@ -196,6 +197,51 @@ public class AppleAcmeOrderValidator {
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeOrderValidatorLogConstant.ORDER_EXPIRED,
                 order.getId());
         throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_ORDER_EXPIRED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures an order passed its attestation and has no certificate yet, so it may be finalized.
+     *
+     * Bigger picture:
+     * Checked under the order's row lock: a second finalize waits for the first and then finds the order
+     * VALID, so one order never issues two certificates.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param order the locked order
+     * @throws BadRequestException API_APPLE_ACME_ORDER_NOT_READY unless the order is READY
+     */
+    public void ensureOrderReady(AppleAcmeOrder order) {
+        if (order.getStatus() == AppleAcmeOrderStatus.READY) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeOrderValidatorLogConstant.ORDER_NOT_READY,
+                order.getId(), order.getStatus());
+        throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_ORDER_NOT_READY);
+    }
+
+    /**
+     * Purpose:
+     * Ensures an order has its certificate, so its certificate resource exists.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param order the order of the kid account
+     * @return the certificate chain, PEM
+     * @throws NotFoundException NOT_APPLE_ACME_ORDER_FOUND until the order is VALID
+     */
+    public String ensureCertificateIssued(AppleAcmeOrder order) {
+        if (order.getStatus() == AppleAcmeOrderStatus.VALID) {
+            return order.getCertificateChain();
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleAcmeOrderValidatorLogConstant.CERTIFICATE_NOT_ISSUED,
+                order.getId(), order.getStatus());
+        throw new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_ACME_ORDER_FOUND);
     }
 
     /**

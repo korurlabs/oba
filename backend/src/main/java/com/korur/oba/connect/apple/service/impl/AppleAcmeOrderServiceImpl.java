@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.codec.digest.DigestUtils;
+import org.bouncycastle.pkcs.PKCS10CertificationRequest;
 
 // 3. Java SDK
 import java.security.SecureRandom;
@@ -21,23 +22,31 @@ import com.korur.oba.connect.apple.constant.service.AppleAcmeOrderServiceLogCons
 import com.korur.oba.connect.apple.dto.AppleAcmeAttestation;
 import com.korur.oba.connect.apple.dto.AppleAcmeCreatedOrder;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
+import com.korur.oba.connect.apple.dto.AppleAcmeIssuedCertificate;
 import com.korur.oba.connect.apple.dto.request.AppleAcmeChallengeAnswerRequest;
+import com.korur.oba.connect.apple.dto.request.AppleAcmeFinalizeRequest;
 import com.korur.oba.connect.apple.dto.request.AppleAcmeNewOrderRequest;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeChallengeResponse;
+import com.korur.oba.connect.apple.dto.response.AppleAcmeOrderResponse;
 import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
+import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.enums.AppleAcmeOrderStatus;
 import com.korur.oba.connect.apple.helper.AppleAcmeAttestationHelper;
+import com.korur.oba.connect.apple.helper.AppleAcmeCertificateHelper;
 import com.korur.oba.connect.apple.helper.AppleAcmePayloadHelper;
 import com.korur.oba.connect.apple.mapper.AppleAcmeOrderMapper;
 import com.korur.oba.connect.apple.repository.AppleAcmeOrderRepository;
 import com.korur.oba.connect.apple.service.AppleAcmeOrderService;
 import com.korur.oba.connect.apple.validator.AppleAcmeOrderValidator;
+import com.korur.oba.connect.apple.validator.AppleConnectionValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.service.AESEncryptionService;
+import com.korur.oba.shrine.device.dto.IssuedEnrollment;
 import com.korur.oba.shrine.device.dto.LiveEnrollmentRequest;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
+import com.korur.oba.shrine.device.service.DeviceEnrollmentService;
 
 @Service
 @RequiredArgsConstructor
@@ -52,7 +61,10 @@ public class AppleAcmeOrderServiceImpl implements AppleAcmeOrderService {
     private final AppleAcmeOrderValidator appleAcmeOrderValidator;
     private final AppleAcmeOrderMapper appleAcmeOrderMapper;
     private final AppleAcmeAttestationHelper appleAcmeAttestationHelper;
+    private final AppleAcmeCertificateHelper appleAcmeCertificateHelper;
+    private final AppleConnectionValidator appleConnectionValidator;
     private final DeviceEnrollmentQueryService deviceEnrollmentQueryService;
+    private final DeviceEnrollmentService deviceEnrollmentService;
     private final AESEncryptionService aesEncryptionService;
     private final LoggingService loggingService;
 
@@ -94,6 +106,41 @@ public class AppleAcmeOrderServiceImpl implements AppleAcmeOrderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeOrderServiceLogConstant.CHALLENGE_ANSWERED,
                 orderId, order.getStatus());
         return appleAcmeOrderMapper.toChallengeResponse(order);
+    }
+
+    @Override
+    public AppleAcmeOrderResponse finalizeOrder(UlakAcmePrincipal principal, UUID orderId) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeOrderServiceLogConstant.ORDER_FINALIZING,
+                orderId, principal.accountId());
+        // The connection first, as a delete locks it, then the order of this account.
+        AppleConnection connection = appleConnectionValidator.ensureConnectionExistsForUpdate(
+                principal.organizationId(), principal.connectionId());
+        AppleAcmeOrder order = appleAcmeOrderValidator.ensureOrderOfAccountForUpdate(orderId, principal.accountId());
+        // Only an attested, live order without a certificate is finalized.
+        appleAcmeOrderValidator.ensureOrderReady(order);
+        Instant now = Instant.now();
+        appleAcmeOrderValidator.ensureOrderLive(order, now);
+        // The request must be signed by the attested key.
+        AppleAcmeFinalizeRequest request =
+                appleAcmePayloadHelper.readPayload(principal.payload(), AppleAcmeFinalizeRequest.class);
+        PKCS10CertificationRequest certificateRequest =
+                appleAcmeCertificateHelper.readCertificateRequest(order, request.csr());
+        // Sign the identity and bind its fingerprint to a PENDING enrollment of the connection's organization.
+        AppleAcmeIssuedCertificate issued =
+                appleAcmeCertificateHelper.issueCertificate(connection, order, certificateRequest, now);
+        UUID enrollmentId = deviceEnrollmentService.recordIssuance(new IssuedEnrollment(connection.getOrganizationId(),
+                order.getEnrollmentRequestId(), order.getSerialNumber(), order.getAttestedUdid(),
+                issued.certificateSha256(), issued.notAfter()));
+        // The order is VALID with its chain.
+        order.setStatus(AppleAcmeOrderStatus.VALID);
+        order.setCertificateChain(issued.chainPem());
+        order.setEnrollmentId(enrollmentId);
+        appleAcmeOrderRepository.save(order);
+        // Record the outcome.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeOrderServiceLogConstant.ORDER_FINALIZED,
+                orderId, enrollmentId);
+        return appleAcmeOrderMapper.toOrderResponse(order);
     }
 
     private static boolean isAttestationSent(AppleAcmeOrder order, String payload) {

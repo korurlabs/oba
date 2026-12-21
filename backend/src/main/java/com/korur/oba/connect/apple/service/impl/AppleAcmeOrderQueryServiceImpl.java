@@ -55,6 +55,14 @@ public class AppleAcmeOrderQueryServiceImpl implements AppleAcmeOrderQueryServic
         return response;
     }
 
+    @Override
+    public String getCertificateChain(UlakAcmePrincipal principal, UUID orderId) {
+        // Only an order of the kid account is found.
+        AppleAcmeOrder order = loadOrder(AppleAcmeConstant.RESOURCE_CERTIFICATE, principal, orderId);
+        // Its certificate exists only once it was issued.
+        return appleAcmeOrderValidator.ensureCertificateIssued(order);
+    }
+
     private AppleAcmeOrder loadOrder(String resource, UlakAcmePrincipal principal, UUID orderId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeOrderQueryServiceLogConstant.ORDER_READING,
                 resource, orderId, principal.accountId());
