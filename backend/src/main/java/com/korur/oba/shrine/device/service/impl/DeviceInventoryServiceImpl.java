@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
@@ -23,9 +24,11 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceInventoryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
@@ -33,6 +36,7 @@ import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceInstalledAppRepository;
 import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
@@ -65,6 +69,7 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
     private final DeviceCommandRepository deviceCommandRepository;
     private final DeviceCommandService deviceCommandService;
     private final DeviceInventoryRepository deviceInventoryRepository;
+    private final DeviceInstalledAppRepository deviceInstalledAppRepository;
     private final DeviceValidator deviceValidator;
     private final DeviceFileVaultKeyService deviceFileVaultKeyService;
     private final LoggingService loggingService;
@@ -121,6 +126,60 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
         // Record the outcome by ids and a count only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_RECORDED,
                 deviceId, DeviceInventoryKind.SECURITY_INFO, securityFields.size());
+    }
+
+    @Override
+    @Transactional
+    public void recordInstalledApplications(UUID organizationId, UUID deviceId, List<DeviceInstalledAppReport> apps) {
+        // Record what was asked by ids and a count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INSTALLED_APPS_RECORDING,
+                deviceId, apps.size());
+        // Lock the device first, so two answers of one Mac never interleave their apps.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        Instant collectedAt = Instant.now(clock);
+        // The newer answer replaces the whole list, so an app removed from the Mac leaves the page.
+        int removedApps = deviceInstalledAppRepository.deleteByDeviceIdAndOrganizationId(deviceId, organizationId);
+        List<DeviceInstalledApp> storedApps = buildInstalledApps(organizationId, deviceId, apps, collectedAt);
+        deviceInstalledAppRepository.saveAll(storedApps);
+        // Record the outcome by counts only; a large left-out count points at a crafted or unusual answer.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INSTALLED_APPS_RECORDED,
+                deviceId, removedApps, storedApps.size(), apps.size() - storedApps.size());
+    }
+
+    /**
+     * The listed apps as rows to store, up to the cap. The Mac controls every value, so an app with a value
+     * longer than its column is left out rather than stored cut or failing the acknowledgement.
+     */
+    private List<DeviceInstalledApp> buildInstalledApps(UUID organizationId, UUID deviceId,
+            List<DeviceInstalledAppReport> apps, Instant collectedAt) {
+        List<DeviceInstalledApp> storedApps = new ArrayList<>();
+        for (DeviceInstalledAppReport app : apps) {
+            if (storedApps.size() >= DeviceInventoryConstant.INSTALLED_APPS_MAX_COUNT) {
+                break;
+            }
+            if (fitsInstalledAppColumns(app)) {
+                storedApps.add(DeviceInstalledApp.builder()
+                        .organizationId(organizationId)
+                        .deviceId(deviceId)
+                        .bundleId(app.bundleId())
+                        .name(app.name())
+                        .version(app.version())
+                        .collectedAt(collectedAt)
+                        .build());
+            }
+        }
+        return storedApps;
+    }
+
+    /** Whether every value of the app fits its column. */
+    private boolean fitsInstalledAppColumns(DeviceInstalledAppReport app) {
+        if (app.name().length() > DeviceInventoryConstant.APP_NAME_MAX_LENGTH) {
+            return false;
+        }
+        if (app.bundleId() != null && app.bundleId().length() > DeviceInventoryConstant.APP_BUNDLE_ID_MAX_LENGTH) {
+            return false;
+        }
+        return app.version() == null || app.version().length() <= DeviceInventoryConstant.APP_VERSION_MAX_LENGTH;
     }
 
     /** The device's ACTIVE enrollment, read under the device-row lock; none when the device is gone. */

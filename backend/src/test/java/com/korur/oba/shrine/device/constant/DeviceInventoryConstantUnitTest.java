@@ -72,11 +72,15 @@ class DeviceInventoryConstantUnitTest {
                 DeviceInventoryConstant.DEVICE_INFORMATION_COMMAND.getBytes(StandardCharsets.UTF_8)));
         Document securityInfo = factory.newDocumentBuilder().parse(new ByteArrayInputStream(
                 DeviceInventoryConstant.SECURITY_INFO_COMMAND.getBytes(StandardCharsets.UTF_8)));
+        Document installedApplications = factory.newDocumentBuilder().parse(new ByteArrayInputStream(
+                DeviceInventoryConstant.INSTALLED_APPLICATION_LIST_COMMAND.getBytes(StandardCharsets.UTF_8)));
 
         // Assert
         assertThat(deviceInformation.getDocumentElement().getTextContent()).contains("DeviceInformation",
                 "SerialNumber", "UDID", "Model", "OSVersion", "BuildVersion", "DeviceName");
         assertThat(securityInfo.getDocumentElement().getTextContent()).contains("SecurityInfo");
+        assertThat(installedApplications.getDocumentElement().getTextContent())
+                .contains("InstalledApplicationList");
         assertThat(DeviceInventoryConstant.INVENTORY_COMMANDS).containsOnlyKeys(
                 DeviceInventoryConstant.INVENTORY_REQUEST_TYPES);
     }

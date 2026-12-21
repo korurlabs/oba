@@ -5,10 +5,12 @@ package com.korur.oba.shrine.device.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 
 /**
@@ -31,7 +33,7 @@ public interface DeviceInventoryService {
 
     /**
      * Purpose:
-     * Queues DeviceInformation and SecurityInfo for the ACTIVE enrollment of a device of the
+     * Queues DeviceInformation, SecurityInfo and InstalledApplicationList for the ACTIVE enrollment of a device of the
      * organization, each unless one of its kind is still waiting for the Mac.
      *
      * Bigger picture:
@@ -45,7 +47,7 @@ public interface DeviceInventoryService {
      * @updated 2026-12-20
      * @param organizationId the organization that manages the Mac
      * @param deviceId       the device ID
-     * @return the number of commands queued, 0 to 2
+     * @return the number of commands queued, 0 to 3
      */
     int queueInventory(UUID organizationId, UUID deviceId);
 
@@ -91,4 +93,26 @@ public interface DeviceInventoryService {
      *         organization has no live device with the ID
      */
     void recordSecurityInfo(UUID organizationId, UUID deviceId, DeviceSecurityReport report);
+
+    /**
+     * Purpose:
+     * Replaces the installed apps of a device with the apps of its InstalledApplicationList answer.
+     *
+     * Bigger picture:
+     * Every app the Mac listed before is removed and the listed ones are stored with the time they were
+     * read, so the device page shows the apps the Mac has now. An app with a value longer than its column,
+     * and every app past DeviceInventoryConstant.INSTALLED_APPS_MAX_COUNT, is left out rather than failing
+     * the acknowledgement that carried it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization that manages the Mac
+     * @param deviceId       the device ID
+     * @param apps           the apps the Mac listed
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
+     *         organization has no live device with the ID
+     */
+    void recordInstalledApplications(UUID organizationId, UUID deviceId, List<DeviceInstalledAppReport> apps);
 }

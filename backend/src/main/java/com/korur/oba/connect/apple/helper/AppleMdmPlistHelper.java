@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Deque;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,7 @@ import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
@@ -123,6 +125,12 @@ public class AppleMdmPlistHelper {
     private static final String KEY_RECOVERY_KEY_CMS = "FDE_PersonalRecoveryKeyCMS";
     private static final String KEY_ERROR_DOMAIN = "ErrorDomain";
     private static final String KEY_ERROR_CODE = "ErrorCode";
+    // The list an InstalledApplicationList answer carries, and the fields of each app the inventory keeps.
+    private static final String KEY_INSTALLED_APPLICATION_LIST = "InstalledApplicationList";
+    private static final String KEY_APP_IDENTIFIER = "Identifier";
+    private static final String KEY_APP_NAME = "Name";
+    private static final String KEY_APP_SHORT_VERSION = "ShortVersion";
+    private static final String KEY_APP_VERSION = "Version";
     // A real ErrorChain is a few entries of under 1 KiB each; 64 KiB keeps a crafted one out of the
     // unencrypted column.
     private static final int MAX_ERROR_CHAIN_LENGTH = 64 * 1024;
@@ -358,6 +366,63 @@ public class AppleMdmPlistHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READ,
                 KEY_SECURITY_INFO, fields.size());
         return new DeviceSecurityReport(fields, recoveryKeyCms);
+    }
+
+    /**
+     * Purpose:
+     * Reads the InstalledApplicationList of an acknowledged InstalledApplicationList answer as the apps
+     * the inventory stores.
+     *
+     * Bigger picture:
+     * Each app keeps its Identifier, its Name and its ShortVersion, or its Version when it has no
+     * ShortVersion. An entry that is not a dictionary or has no Name is left out rather than refusing the
+     * answer, and a value of another type is passed on as null. The answer was already read whole when the
+     * Mac sent it, so it is not refused here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param resultPlist the acknowledged connect message as XML
+     * @return the listed apps in the Mac's order; empty when the answer has no list
+     */
+    public List<DeviceInstalledAppReport> readInstalledApplications(String resultPlist) {
+        // Record what was asked, by size only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READING,
+                KEY_INSTALLED_APPLICATION_LIST, resultPlist.length());
+        NSDictionary message = readMessage(resultPlist.getBytes(StandardCharsets.UTF_8));
+        List<DeviceInstalledAppReport> apps = new ArrayList<>();
+        if (message.objectForKey(KEY_INSTALLED_APPLICATION_LIST) instanceof NSArray listedApps) {
+            for (NSObject listedApp : listedApps.getArray()) {
+                addInstalledApp(listedApp, apps);
+            }
+        }
+        // Record the outcome by app count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READ,
+                KEY_INSTALLED_APPLICATION_LIST, apps.size());
+        return apps;
+    }
+
+    /**
+     * Purpose:
+     * Adds one listed app to the apps when it is a dictionary with a Name.
+     *
+     * @param listedApp one entry of the answer's list
+     * @param apps      the apps read so far
+     */
+    private static void addInstalledApp(NSObject listedApp, List<DeviceInstalledAppReport> apps) {
+        if (!(listedApp instanceof NSDictionary app)) {
+            return;
+        }
+        String name = findText(app, KEY_APP_NAME);
+        if (name == null || name.isBlank()) {
+            return;
+        }
+        String version = findText(app, KEY_APP_SHORT_VERSION);
+        if (version == null || version.isBlank()) {
+            version = findText(app, KEY_APP_VERSION);
+        }
+        apps.add(new DeviceInstalledAppReport(findText(app, KEY_APP_IDENTIFIER), name, version));
     }
 
     /**

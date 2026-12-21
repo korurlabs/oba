@@ -54,6 +54,7 @@ import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
@@ -586,6 +587,86 @@ class AppleMdmPlistHelperUnitTest {
             assertThat(helper.readErrorChain(dictionary)).isEmpty();
             assertThat(helper.readErrorChain(entity)).isEmpty();
             assertThat(helper.readErrorChain("not a property list")).isEmpty();
+        }
+    }
+
+    /** One app entry of an InstalledApplicationList answer. */
+    private static NSDictionary listedApp(String identifier, String name, String shortVersion, String version) {
+        NSDictionary app = new NSDictionary();
+        if (identifier != null) {
+            app.put("Identifier", identifier);
+        }
+        if (name != null) {
+            app.put("Name", name);
+        }
+        if (shortVersion != null) {
+            app.put("ShortVersion", shortVersion);
+        }
+        if (version != null) {
+            app.put("Version", version);
+        }
+        return app;
+    }
+
+    /** An acknowledged InstalledApplicationList answer with the given list. */
+    private static String installedApplicationAnswer(NSArray apps) {
+        NSDictionary message = new NSDictionary();
+        message.put("Status", "Acknowledged");
+        message.put("CommandUUID", UUID.randomUUID().toString());
+        message.put("UDID", "UDID-OF-THE-TEST-MAC");
+        message.put("InstalledApplicationList", apps);
+        return message.toXMLPropertyList();
+    }
+
+    @Nested
+    @DisplayName("readInstalledApplications")
+    class ReadInstalledApplications {
+
+        @Test
+        @DisplayName("Each listed app keeps its identifier, name and ShortVersion, or Version without one")
+        void listedApps_returnsReports() {
+            // Arrange
+            NSArray apps = new NSArray(
+                    listedApp("com.apple.Safari", "Safari", "18.2", "20620.1.16"),
+                    listedApp(null, "Legacy Tool", null, "7"));
+            String answer = installedApplicationAnswer(apps);
+
+            // Act
+            List<DeviceInstalledAppReport> reports = helper.readInstalledApplications(answer);
+
+            // Assert
+            assertEquals(List.of(new DeviceInstalledAppReport("com.apple.Safari", "Safari", "18.2"),
+                    new DeviceInstalledAppReport(null, "Legacy Tool", "7")), reports);
+        }
+
+        @Test
+        @DisplayName("An entry without a name, or one that is not a dictionary, is left out")
+        void unnamedOrMalformedEntry_isLeftOut() {
+            // Arrange
+            NSArray apps = new NSArray(
+                    listedApp("com.example.unnamed", null, "1.0", null),
+                    new NSString("not-an-app"),
+                    listedApp("com.example.named", "Named", "2.0", null));
+            String answer = installedApplicationAnswer(apps);
+
+            // Act
+            List<DeviceInstalledAppReport> reports = helper.readInstalledApplications(answer);
+
+            // Assert
+            assertEquals(List.of(new DeviceInstalledAppReport("com.example.named", "Named", "2.0")), reports);
+        }
+
+        @Test
+        @DisplayName("An answer without a list gives no apps")
+        void noList_returnsEmpty() {
+            // Arrange
+            String answer = acknowledgedAnswer("Other", new NSDictionary());
+
+            // Act
+            List<DeviceInstalledAppReport> reports = helper.readInstalledApplications(answer);
+
+            // Assert
+            assertTrue(reports.isEmpty());
         }
     }
 }
