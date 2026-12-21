@@ -7,6 +7,7 @@ import org.bouncycastle.cms.SignerInformation;
 import org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -65,36 +66,41 @@ class ConfigurationProfileSignerUnitTest {
         return connection;
     }
 
-    @Test
-    @DisplayName("The signature encapsulates the profile, includes the signer certificate and verifies")
-    void sign_encapsulatesTheProfileAndVerifies() throws Exception {
-        // Arrange: the stored signer key decrypts to the signer's PEM.
-        when(aesEncryptionService.decrypt(ENCRYPTED_SIGNER_KEY)).thenReturn(PROFILE_SIGNER.pkcs8KeyPem());
+    @Nested
+    @DisplayName("sign")
+    class Sign {
 
-        // Act
-        byte[] signedProfile = aSigner().sign(aConnectionSignedBy(PROFILE_SIGNER), PROFILE);
+        @Test
+        @DisplayName("The signature encapsulates the profile, includes the signer certificate and verifies")
+        void storedSigner_encapsulatesTheProfileAndVerifies() throws Exception {
+            // Arrange: the stored signer key decrypts to the signer's PEM.
+            when(aesEncryptionService.decrypt(ENCRYPTED_SIGNER_KEY)).thenReturn(PROFILE_SIGNER.pkcs8KeyPem());
 
-        // Assert: the content is the profile and the one signer verifies against the included certificate.
-        CMSSignedData signedData = new CMSSignedData(signedProfile);
-        assertThat((byte[]) signedData.getSignedContent().getContent()).isEqualTo(PROFILE);
-        SignerInformation signer = signedData.getSignerInfos().getSigners().iterator().next();
-        Collection<X509CertificateHolder> certificates = signedData.getCertificates().getMatches(signer.getSID());
-        X509CertificateHolder certificate = certificates.iterator().next();
-        assertThat(certificate.getSerialNumber()).isEqualTo(PROFILE_SIGNER.certificate().getSerialNumber());
-        assertThat(signer.verify(new JcaSimpleSignerInfoVerifierBuilder().setProvider(BOUNCY_CASTLE)
-                .build(certificate))).isTrue();
-    }
+            // Act
+            byte[] signedProfile = aSigner().sign(aConnectionSignedBy(PROFILE_SIGNER), PROFILE);
 
-    @Test
-    @DisplayName("A signer key the RSA algorithm cannot use ends with the signing error code")
-    void signerKeyOfAnotherAlgorithm_endsWithTheSigningCode() {
-        // Arrange: certificate and key are an EC pair, which SHA256withRSA cannot sign with.
-        Credential ecSigner = AppleCredentialTestData.ecP384("EC Signing", EXPIRY);
-        when(aesEncryptionService.decrypt(ENCRYPTED_SIGNER_KEY)).thenReturn(ecSigner.pkcs8KeyPem());
+            // Assert: the content is the profile and the one signer verifies against the included certificate.
+            CMSSignedData signedData = new CMSSignedData(signedProfile);
+            assertThat((byte[]) signedData.getSignedContent().getContent()).isEqualTo(PROFILE);
+            SignerInformation signer = signedData.getSignerInfos().getSigners().iterator().next();
+            Collection<X509CertificateHolder> certificates = signedData.getCertificates().getMatches(signer.getSID());
+            X509CertificateHolder certificate = certificates.iterator().next();
+            assertThat(certificate.getSerialNumber()).isEqualTo(PROFILE_SIGNER.certificate().getSerialNumber());
+            assertThat(signer.verify(new JcaSimpleSignerInfoVerifierBuilder().setProvider(BOUNCY_CASTLE)
+                    .build(certificate))).isTrue();
+        }
 
-        // Act and Assert
-        assertThatThrownBy(() -> aSigner().sign(aConnectionSignedBy(ecSigner), PROFILE))
-                .isInstanceOf(InternalServerErrorException.class)
-                .hasFieldOrPropertyWithValue("errorCode", "APL_INT_005");
+        @Test
+        @DisplayName("A signer key the RSA algorithm cannot use ends with the signing error code")
+        void signerKeyOfAnotherAlgorithm_endsWithTheSigningCode() {
+            // Arrange: certificate and key are an EC pair, which SHA256withRSA cannot sign with.
+            Credential ecSigner = AppleCredentialTestData.ecP384("EC Signing", EXPIRY);
+            when(aesEncryptionService.decrypt(ENCRYPTED_SIGNER_KEY)).thenReturn(ecSigner.pkcs8KeyPem());
+
+            // Act and Assert
+            assertThatThrownBy(() -> aSigner().sign(aConnectionSignedBy(ecSigner), PROFILE))
+                    .isInstanceOf(InternalServerErrorException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_INT_005");
+        }
     }
 }
