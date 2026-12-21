@@ -24,4 +24,7 @@ public final class AppleMdmRequestValidatorLogConstant {
     public static final String REASON_ENTITY_DECLARATIONS = "document type with declarations of its own";
     public static final String REASON_TOO_DEEP = "nesting deeper than allowed";
     public static final String REASON_NOT_A_DICTIONARY = "not a property list dictionary";
+    public static final String REASON_UNSUPPORTED_TYPE = "message type not handled";
+    public static final String REASON_MISSING_KEY = "required key missing";
+    public static final String REASON_BAD_VALUE = "value of the wrong type or too long";
 }

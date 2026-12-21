@@ -1,7 +1,9 @@
 package com.korur.oba.connect.apple.helper;
 
 // 2. Third-party
+import com.dd.plist.NSData;
 import com.dd.plist.NSDictionary;
+import com.dd.plist.NSNumber;
 import com.dd.plist.NSString;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,7 +19,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -40,6 +44,8 @@ import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
+import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 
 /**
  * Unit tests of reading a Mac's property list message.
@@ -166,6 +172,76 @@ class AppleMdmPlistHelperUnitTest {
                     logArguments.capture());
             List<Object> logged = logArguments.getAllValues();
             assertThat(logged.toString()).doesNotContain(SECRET_MARKER).doesNotContain("passwd");
+        }
+    }
+
+    /** Check-in messages that must be refused, each with the check it fails. */
+    static List<Arguments> refusedCheckIns() {
+        return List.of(
+                Arguments.of(UlakMdmPlistTestData.message("DeclarativeManagement"),
+                        AppleMdmRequestValidatorLogConstant.REASON_UNSUPPORTED_TYPE),
+                Arguments.of(UlakMdmPlistTestData.message("Authenticate", "Topic", "topic", "SerialNumber", "C02"),
+                        AppleMdmRequestValidatorLogConstant.REASON_MISSING_KEY),
+                Arguments.of(UlakMdmPlistTestData.message("TokenUpdate", "Topic", "topic", "PushMagic", "magic"),
+                        AppleMdmRequestValidatorLogConstant.REASON_MISSING_KEY),
+                Arguments.of(UlakMdmPlistTestData.message("TokenUpdate", "Topic", "topic", "PushMagic", "magic",
+                        "Token", "not-data"), AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE),
+                Arguments.of(UlakMdmPlistTestData.message("Authenticate", "Topic", "topic", "SerialNumber",
+                        "C".repeat(65), "UDID", "udid"), AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE));
+    }
+
+    @Nested
+    @DisplayName("readCheckIn")
+    class ReadCheckIn {
+
+        @Test
+        @DisplayName("A TokenUpdate is read with its token as lowercase hex and a user key flagged")
+        void tokenUpdate_returnsMessage() {
+            // Arrange
+            byte[] body = UlakMdmPlistTestData.body(UlakMdmPlistTestData.message("TokenUpdate", "Topic", "topic",
+                    "Token", new NSData(new byte[] {(byte) 0xAB, 0x01}), "PushMagic", "magic",
+                    "AwaitingConfiguration", new NSNumber(true), "UserShortName", "ada"));
+
+            // Act
+            DeviceCheckInMessage message = helper.readCheckIn(body);
+
+            // Assert
+            assertEquals(DeviceCheckInMessageType.TOKEN_UPDATE, message.messageType());
+            assertEquals("ab01", message.pushToken());
+            assertEquals("magic", message.pushMagic());
+            assertTrue(message.awaitingConfiguration());
+            assertTrue(message.userChannel());
+        }
+
+        @Test
+        @DisplayName("An Authenticate is read with what the Mac reports about itself")
+        void authenticate_returnsMessage() {
+            // Arrange
+            byte[] body = UlakMdmPlistTestData.body(UlakMdmPlistTestData.message("Authenticate", "Topic", "topic",
+                    "SerialNumber", "C02TEST", "UDID", "udid", "OSVersion", "15.2", "DeviceName", "Mac"));
+
+            // Act
+            DeviceCheckInMessage message = helper.readCheckIn(body);
+
+            // Assert
+            assertEquals(DeviceCheckInMessageType.AUTHENTICATE, message.messageType());
+            assertEquals("C02TEST", message.serialNumber());
+            assertEquals("15.2", message.osVersion());
+            assertFalse(message.userChannel());
+        }
+
+        @ParameterizedTest(name = "{1}")
+        @MethodSource("com.korur.oba.connect.apple.helper.AppleMdmPlistHelperUnitTest#refusedCheckIns")
+        @DisplayName("A message Ulak does not handle, or with a missing or bad value, is refused with 400")
+        void refusedCheckIn_throwsBadRequest(NSDictionary message, String reason) {
+            // Act
+            BadRequestException refusal = assertThrows(BadRequestException.class,
+                    () -> helper.readCheckIn(UlakMdmPlistTestData.body(message)));
+
+            // Assert
+            assertEquals(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE.getCode(), refusal.getErrorCode());
+            verify(loggingService).info(any(LogPrefix.class), eq(LogLayer.VALIDATOR),
+                    eq(AppleMdmRequestValidatorLogConstant.MESSAGE_REFUSED), eq(reason));
         }
     }
 }
