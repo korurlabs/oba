@@ -32,23 +32,25 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 /**
  * Purpose:
  * Reads the summaries of the controls that a set of tickets, and all their sub-tickets,
- * implement and of the vulnerabilities they fix, for a reader allowed to see compliance
- * data.
+ * implement, of the vulnerabilities they fix and of the assets whose expiry they track,
+ * for a reader allowed to see compliance data.
  *
  * Bigger picture:
  * A ticket response shows the control it implements and nests its sub-tickets, which
- * show theirs, and likewise the vulnerability it fixes. Reading them per ticket would
- * cost a query per row, so this reader collects every linked control and vulnerability
- * ID first and asks each domain once, through its query service. Compliance data and
+ * show theirs, and likewise the vulnerability it fixes and, for an expiration ticket,
+ * the asset that expires. Reading them per ticket would cost a query per row, so this
+ * reader collects every linked control, vulnerability and asset ID first and asks each
+ * domain once, through its query service. Compliance data, the asset inventory and
  * vulnerabilities are open to members and above only, while guests may read tickets: a
- * guest gets no control or vulnerability summaries, so neither a control name nor a
- * weakness of the organization reaches an outside party through the board. Shared by the ticket read and write services, so
- * it is a component and not a private method.
+ * guest gets no control, vulnerability or asset summaries, so neither a control name, a
+ * weakness of the organization nor an inventory entry reaches an outside party through
+ * the board. Shared by the ticket read and write services, so it is a component and not
+ * a private method.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-09
- * @updated 2026-12-11
+ * @updated 2026-12-21
  */
 @Component
 @RequiredArgsConstructor
@@ -72,23 +74,26 @@ public class TicketComplianceLinkReader {
 
     /**
      * Purpose:
-     * Reads the control and vulnerability summaries of these tickets and of every ticket
-     * nested under them, one call per domain, when the reader may see compliance data.
+     * Reads the control, vulnerability and expiring asset summaries of these tickets and
+     * of every ticket nested under them, one call per domain, when the reader may see
+     * compliance data.
      *
      * Bigger picture:
-     * Feeds the ticket mapper, which fills the control and the vulnerability of each
-     * response from the result. A control or vulnerability of another organization, or a
-     * deleted vulnerability, has no summary, and a reader below member gets no summaries at
-     * all, so the ticket shows no link while its ID stays stored.
+     * Feeds the ticket mapper, which fills the control, the vulnerability and the expiring
+     * asset of each response from the result. A control, vulnerability or asset of another
+     * organization, or a deleted vulnerability, has no summary, and a reader below member,
+     * such as a guest, gets no summaries at all, so the ticket shows no link while its ID
+     * stays stored.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-09
-     * @updated 2026-12-11
+     * @updated 2026-12-21
      * @param organizationId the organization of the request
      * @param readerId       the user the answer is for
      * @param tickets        the tickets of the answer
-     * @return the control and vulnerability summaries per linked ID
+     * @return the control, vulnerability and asset summaries per linked ID, all empty for a
+     *         reader who may not see compliance data
      */
     public TicketComplianceLinksInternal readLinks(UUID organizationId, UUID readerId, Collection<Ticket> tickets) {
         // Find out whether the reader's role in the organization opens compliance data.
