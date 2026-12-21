@@ -49,7 +49,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @Service
 @RequiredArgsConstructor
@@ -83,10 +83,24 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
         List<User> recipients = resolveRecipients(dueTicket);
         // Record the step per person and queue an email only for a record that is new.
         int emailsQueued = recordAndQueueReminders(dueTicket, recipients, dueStep, now);
-        // Record the outcome with ids and counts only.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketExpirationServiceLogConstant.TICKET_REMINDED,
-                ticketId, dueStep, recipients.size(), emailsQueued);
+        // Record the outcome with ids and counts only; only a run that queued an email is a business event.
+        recordReminderOutcome(ticketId, dueStep, recipients.size(), emailsQueued);
         return emailsQueued;
+    }
+
+    private void recordReminderOutcome(UUID ticketId, Integer dueStep, int recipientCount, int emailsQueued) {
+        // A ticket without a due step was already recorded as not due, so nothing was reminded.
+        if (dueStep == null) {
+            return;
+        }
+        // A queued email is a business event; a step already recorded for everyone repeats daily and stays quiet.
+        if (emailsQueued > 0) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketExpirationServiceLogConstant.TICKET_REMINDED,
+                    ticketId, dueStep, recipientCount, emailsQueued);
+        } else {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, TicketExpirationServiceLogConstant.TICKET_REMINDED,
+                    ticketId, dueStep, recipientCount, emailsQueued);
+        }
     }
 
     private Integer selectDueStep(Ticket ticket, Instant now) {

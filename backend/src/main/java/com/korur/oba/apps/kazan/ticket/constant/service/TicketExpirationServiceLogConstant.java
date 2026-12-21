@@ -12,7 +12,7 @@ package com.korur.oba.apps.kazan.ticket.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 public final class TicketExpirationServiceLogConstant {
 
@@ -25,7 +25,7 @@ public final class TicketExpirationServiceLogConstant {
     // Logged when the ticket is done, deleted, no longer an expiration or has no step due now.
     public static final String TICKET_NOT_DUE = "No reminder due for ticket {}";
 
-    // Logged after the reminders of the due step were recorded and queued.
+    // Logged after the reminders of the due step were recorded: at info when an email was queued, else at debug.
     public static final String TICKET_REMINDED = "Reminded expiration ticket {} at step {}: recipients={}, "
             + "emailsQueued={}";
 }

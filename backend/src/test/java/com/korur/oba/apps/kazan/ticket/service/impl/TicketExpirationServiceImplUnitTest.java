@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -31,6 +32,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.board.entity.Board;
+import com.korur.oba.apps.kazan.ticket.constant.service.TicketExpirationServiceLogConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
@@ -45,6 +47,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.connect.notification.dto.EmailRequest;
 import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
 import com.korur.oba.connect.outbox.service.OutboxEventService;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
@@ -177,6 +180,8 @@ class TicketExpirationServiceImplUnitTest {
             assertThat(first.recipients()).containsExactly("assignee@example.com");
             assertThat(second.recipients()).containsExactly("reviewer@example.com");
             verifyNoInteractions(organizationMemberQueryService);
+            verify(loggingService).info(any(), eq(LogLayer.SERVICE),
+                    eq(TicketExpirationServiceLogConstant.TICKET_REMINDED), eq(ticketId), eq(30), eq(2), eq(2));
         }
 
         @Test
@@ -266,9 +271,13 @@ class TicketExpirationServiceImplUnitTest {
             // Act
             int emailsQueued = service.remindTicket(ticketId, NOW);
 
-            // Assert
+            // Assert: a repeat run is no business event, so its outcome is logged at debug only
             assertThat(emailsQueued).isZero();
             verify(outboxEventService, never()).create(any());
+            verify(loggingService).observe(any(), eq(LogLayer.SERVICE),
+                    eq(TicketExpirationServiceLogConstant.TICKET_REMINDED), eq(ticketId), eq(30), eq(1), eq(0));
+            verify(loggingService, never()).info(any(), any(),
+                    eq(TicketExpirationServiceLogConstant.TICKET_REMINDED), eq(ticketId), eq(30), eq(1), eq(0));
         }
 
         @Test
@@ -309,9 +318,13 @@ class TicketExpirationServiceImplUnitTest {
             // Act
             int emailsQueued = service.remindTicket(ticketId, NOW);
 
-            // Assert
+            // Assert: nothing was reminded, so no outcome line is written at any level
             assertThat(emailsQueued).isZero();
             verifyNoInteractions(ticketExpirationReminderRepository, outboxEventService);
+            verify(loggingService, never()).info(any(), any(),
+                    eq(TicketExpirationServiceLogConstant.TICKET_REMINDED), eq(ticketId), isNull(), eq(0), eq(0));
+            verify(loggingService, never()).observe(any(), any(),
+                    eq(TicketExpirationServiceLogConstant.TICKET_REMINDED), eq(ticketId), isNull(), eq(0), eq(0));
         }
 
         @Test
