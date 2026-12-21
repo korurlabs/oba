@@ -28,9 +28,11 @@ import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleAcmeNonceService;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -184,6 +186,17 @@ class AppleAcmeProblemHelperUnitTest {
 
             // Assert
             assertThat(type).isEqualTo(AppleAcmeProblemType.NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("An enrollment request that expired or was used before finalize answers unauthorized")
+        void enrollmentRequestClosed_answersUnauthorized() {
+            // Act
+            AppleAcmeProblemType type = helper().selectProblemType(
+                    new ConflictException(ExceptionDomainDeviceError.STA_ENROLLMENT_REQUEST_CLOSED));
+
+            // Assert
+            assertThat(type).isEqualTo(AppleAcmeProblemType.UNAUTHORIZED);
         }
 
         @Test

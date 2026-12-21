@@ -63,6 +63,7 @@ import com.korur.oba.shrine.device.enums.DeviceSecretKind;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.mapper.DeviceSecretRevealMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceFileVaultKeyRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.repository.DeviceSecretRevealRepository;
@@ -103,6 +104,8 @@ class DeviceSecretRevealServiceImplUnitTest {
     @Mock
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
     @Mock
+    private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+    @Mock
     private DeviceFileVaultKeyRepository deviceFileVaultKeyRepository;
     @Mock
     private AppleConnectionQueryService appleConnectionQueryService;
@@ -127,7 +130,8 @@ class DeviceSecretRevealServiceImplUnitTest {
         actor = User.builder().email("owner@example.com").build();
         actor.setId(UUID.randomUUID());
         service = new DeviceSecretRevealServiceImpl(deviceSecretRevealRepository,
-                new DeviceValidator(deviceRepository, deviceEnrollmentRepository, loggingService),
+                new DeviceValidator(deviceRepository, deviceEnrollmentRepository, deviceEnrollmentRequestRepository,
+                        loggingService),
                 new DeviceSecretRevealValidator(deviceFileVaultKeyRepository, loggingService),
                 new DeviceSecretRevealMapper(), appleConnectionQueryService, organizationMemberQueryService,
                 userQueryService, auditService, auditLogMapper, outboxEventService, aesEncryptionService,
