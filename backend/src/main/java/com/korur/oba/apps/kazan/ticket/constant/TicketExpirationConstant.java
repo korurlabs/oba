@@ -45,7 +45,11 @@ public final class TicketExpirationConstant {
     public static final int RENEWAL_MONTHS_MAX = 120;
 
     /**
+     * Purpose:
      * Bean validation message for a first reminder outside its limits.
+     *
+     * Bigger picture:
+     * Built from {@link #FIRST_REMINDER_DAYS_MIN} and {@link #FIRST_REMINDER_DAYS_MAX}, so it names the limits checked.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -56,7 +60,11 @@ public final class TicketExpirationConstant {
             + FIRST_REMINDER_DAYS_MIN + " and " + FIRST_REMINDER_DAYS_MAX;
 
     /**
+     * Purpose:
      * Bean validation message for a renewal interval outside its limits.
+     *
+     * Bigger picture:
+     * Built from {@link #RENEWAL_MONTHS_MIN} and {@link #RENEWAL_MONTHS_MAX}, so it names the limits checked.
      *
      * @docType STANDARD
      * @author Merthan Tukus

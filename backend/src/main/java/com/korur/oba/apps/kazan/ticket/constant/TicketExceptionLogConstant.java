@@ -100,8 +100,12 @@ public final class TicketExceptionLogConstant {
             "Playbook sent for a ticket that is no INCIDENT ticket: type={}, playbookId={}";
 
     /**
+     * Purpose:
      * Log message for an update that would turn a DRILL, INCIDENT or EXPIRATION ticket into another type, or another
      * ticket into one.
+     *
+     * Bigger picture:
+     * These kinds keep their own details, which a type change would leave behind or lack.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -140,7 +144,11 @@ public final class TicketExceptionLogConstant {
     public static final String TICKET_EXPIRATION_REQUIRED = "EXPIRATION ticket without expiration details";
 
     /**
+     * Purpose:
      * Log message for expiration details sent with another type.
+     *
+     * Bigger picture:
+     * Only an EXPIRATION ticket holds expiration details, so the refusal names the type that was sent.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -150,7 +158,11 @@ public final class TicketExceptionLogConstant {
     public static final String TICKET_EXPIRATION_NOT_ALLOWED = "Expiration details refused on a ticket of type {}";
 
     /**
+     * Purpose:
      * Log message for an expiring asset that is no active inventory asset of the organization.
+     *
+     * Bigger picture:
+     * The asset and organization ids show which link was refused without echoing the request body.
      *
      * @docType STANDARD
      * @author Merthan Tukus

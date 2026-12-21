@@ -18,9 +18,13 @@ import com.korur.oba.apps.kazan.ticket.constant.TicketExpirationConstant;
 import com.korur.oba.apps.kazan.ticket.enums.TicketExpirationType;
 
 /**
+ * Purpose:
  * The expiration details of an EXPIRATION ticket in a create or update request: what expires, when, how early its
- * people are first reminded, how often it renews and the asset that expires. Sent only with type EXPIRATION, and
- * always as a whole: a field left out is cleared. The ticket this one follows up is never sent; the renewal sets it.
+ * people are first reminded, how often it renews and the asset that expires.
+ *
+ * Bigger picture:
+ * Sent only with type EXPIRATION, and always as a whole: a field left out is cleared. The ticket this one follows
+ * up is never sent; the renewal sets it.
  *
  * @docType STANDARD
  * @author Merthan Tukus
