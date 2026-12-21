@@ -586,8 +586,7 @@ export function toTicketListPatch(data: Partial<TicketUpdateRequest>): TicketLis
   if (data.status !== undefined) patch.status = data.status;
   if (data.priority !== undefined) patch.priority = data.priority;
   if (data.missionRank !== undefined) patch.missionRank = data.missionRank;
-  // A null percentage resets the stored one to 0.
-  if (data.percentage !== undefined) patch.percentage = data.percentage ?? 0;
+  if (data.percentage !== undefined) patch.percentage = data.percentage;
   // The server sets a DONE ticket to 100 percent, whatever percentage the request sends.
   if (data.status === "DONE") patch.percentage = 100;
   if (data.weight !== undefined) patch.weight = data.weight;

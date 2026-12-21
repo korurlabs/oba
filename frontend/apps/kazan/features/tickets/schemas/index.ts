@@ -212,8 +212,8 @@ export const ticketUpdateRequestSchema = z.object({
   playbookId: z.string().nullable(),
   /** Null makes the ticket a top-level ticket. */
   parentTicketId: z.string().nullable(),
-  /** Null resets it to 0. */
-  percentage: z.number().int().nullable(),
+  /** Required; the server refuses a missing value or one outside 0 to 100 (422). */
+  percentage: z.number().int().min(0).max(100),
   weight: z.number().nullable(),
   missionRank: MissionRankSchema,
   rca: z.string().max(10000).nullable(),
