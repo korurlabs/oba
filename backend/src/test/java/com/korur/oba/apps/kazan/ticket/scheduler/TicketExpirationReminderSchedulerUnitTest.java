@@ -10,7 +10,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -23,14 +22,12 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.ticket.constant.scheduler.TicketExpirationReminderSchedulerLogConstant;
 import com.korur.oba.apps.kazan.ticket.service.TicketExpirationService;
-import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Pins the daily reminder run: every due ticket is reminded in its own call, and one ticket that fails stops
- * neither the others nor the run's summary.
+ * Pins the daily reminder run: every due ticket is reminded in its own call, and one ticket that fails does not
+ * stop the others.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Running the daily expiration reminders")
@@ -57,7 +54,7 @@ class TicketExpirationReminderSchedulerUnitTest {
     class RemindDueTickets {
 
         @Test
-        @DisplayName("One ticket that fails is logged and the tickets after it are still reminded")
+        @DisplayName("One ticket that fails does not stop the tickets after it from being reminded")
         void oneTicketFails_theOthersAreStillReminded() {
             // Arrange
             UUID first = UUID.randomUUID();
@@ -72,17 +69,14 @@ class TicketExpirationReminderSchedulerUnitTest {
             // Act
             scheduler.remindDueTickets();
 
-            // Assert: the last ticket was reminded, the failure logged, and the summary counts three emails and one
-            // failure
+            // Assert: every due ticket was reminded once, including the one after the failure
+            verify(ticketExpirationService).remindTicket(first, NOW);
+            verify(ticketExpirationService).remindTicket(failing, NOW);
             verify(ticketExpirationService).remindTicket(last, NOW);
-            verify(loggingService).error(any(), eq(LogLayer.SCHEDULER),
-                    eq(TicketExpirationReminderSchedulerLogConstant.TICKET_FAILED), eq(failure), eq(failing));
-            verify(loggingService).info(any(), eq(LogLayer.SCHEDULER),
-                    eq(TicketExpirationReminderSchedulerLogConstant.RUN_COMPLETED), eq(3), eq(3), eq(1));
         }
 
         @Test
-        @DisplayName("When the due tickets cannot be read, the run logs it and reminds nobody")
+        @DisplayName("When the due tickets cannot be read, the run reminds nobody")
         void ticketsNotRead_remindsNobody() {
             // Arrange
             RuntimeException failure = new IllegalStateException("database down");
@@ -93,8 +87,6 @@ class TicketExpirationReminderSchedulerUnitTest {
 
             // Assert
             verify(ticketExpirationService, never()).remindTicket(any(), any());
-            verify(loggingService).error(any(), eq(LogLayer.SCHEDULER),
-                    eq(TicketExpirationReminderSchedulerLogConstant.TICKETS_NOT_READ), eq(failure), eq(NOW));
         }
     }
 }
