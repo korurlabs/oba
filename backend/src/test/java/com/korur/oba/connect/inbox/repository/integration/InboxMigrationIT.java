@@ -41,7 +41,7 @@ import com.korur.oba.support.ObaIntegrationTest;
 import com.korur.oba.support.ScratchDatabases;
 
 /**
- * Proves V1_2_243 (inbox notifications) on scratch databases: it applies to a database at 1.2.242 and to an empty
+ * Proves V1_2_246 (inbox notifications) on scratch databases: it applies to a database at 1.2.242 and to an empty
  * one, its enum types hold the same values as the Java enums, its checks refuse a path a browser would turn into
  * another host and an empty subject, and its foreign keys remove or keep rows as the delete rules say. The entity
  * group saves and reloads a notification on the application database, whose start under ddl-auto=validate already
@@ -51,11 +51,11 @@ import com.korur.oba.support.ScratchDatabases;
  * its own copy of it (see ScratchDatabases), so the database the application runs on is touched only by the entity
  * group, which needs no copy.
  */
-@DisplayName("V1_2_243 inbox notifications")
+@DisplayName("V1_2_246 inbox notifications")
 class InboxMigrationIT extends ObaIntegrationTest {
 
     private static final String BEFORE = "1.2.242";
-    private static final String AFTER = "1.2.243";
+    private static final String AFTER = "1.2.246";
     private static final String TABLE = "shrine.inbox_notifications";
 
     private static ScratchDatabases databases;

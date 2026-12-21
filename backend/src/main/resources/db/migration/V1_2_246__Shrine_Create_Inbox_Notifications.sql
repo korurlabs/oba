@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Create Inbox Notifications
--- V1_2_243__Shrine_Create_Inbox_Notifications.sql
+-- V1_2_246__Shrine_Create_Inbox_Notifications.sql
 --
 -- An inbox notification tells one user, inside one organization, that
 -- something in an app needs attention (a ticket assigned, a mention). subject
