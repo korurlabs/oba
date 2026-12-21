@@ -1,0 +1,50 @@
+package com.korur.oba.apps.kazan.compliance.constant;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.regex.Pattern;
+
+// 4. Internal
+
+/**
+ * Purpose:
+ * Holds the version format and separator the device rules read a macOS version with.
+ *
+ * Bigger picture:
+ * A macOS version is one to three numbers joined by dots, such as 15, 15.2 or 15.2.1. A value in any other shape
+ * cannot be compared, so the update rule answers UNKNOWN for it instead of guessing.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-20
+ * @updated 2026-12-20
+ */
+public final class ComplianceDeviceRuleConstant {
+
+    /**
+     * Purpose:
+     * Prevents instantiation of this constants holder.
+     *
+     * Bigger picture:
+     * The class is only ever read through its static fields.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
+    private ComplianceDeviceRuleConstant() {
+    }
+
+    // A macOS version: one to three numbers of at most four digits, joined by dots.
+    public static final Pattern MACOS_VERSION = Pattern.compile("^[0-9]{1,4}(\\.[0-9]{1,4}){0,2}$");
+
+    // The separator between the numbers of a macOS version, as a regular expression.
+    public static final String MACOS_VERSION_SEPARATOR = "\\.";
+
+    // The numbers a macOS version has at most: major, minor and patch.
+    public static final int MACOS_VERSION_PARTS = 3;
+}
