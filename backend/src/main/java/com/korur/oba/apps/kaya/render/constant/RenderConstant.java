@@ -168,7 +168,7 @@ public final class RenderConstant {
     public static final String FRONTMATTER_NOT_CLOSED_MESSAGE = "the frontmatter block is not closed by a line of ---";
     public static final String FRONTMATTER_NOT_MAPPING_MESSAGE = "the frontmatter is not a mapping of keys";
     public static final String FRONTMATTER_UNCLEAR_LINE_BREAK_MESSAGE =
-            "the text holds a line break other than LF or CRLF, or a byte order mark after its start";
+            "the frontmatter holds a line break other than LF or CRLF, or a byte order mark after the start of the file";
     public static final String FRONTMATTER_UNCLEAR_DELIMITER_MESSAGE =
             "a --- line holds whitespace around it, so readers disagree on where the frontmatter ends";
 

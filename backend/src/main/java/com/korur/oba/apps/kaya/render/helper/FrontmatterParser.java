@@ -53,9 +53,11 @@ public final class FrontmatterParser {
      * Parses the frontmatter of a rendered file for a check of what a change grants, with a key written twice
      * refused. YAML readers differ on which of two equal keys wins, so such a block could show the check other
      * grants than Claude Code loads; refused, it reads as unreadable, which the check counts as a change. For the
-     * same reason a text whose lines other readers may split or end differently is unreadable too: a line break
-     * other than LF or CRLF, a byte order mark past the start, or a --- line with whitespace around it, which a
+     * same reason a frontmatter whose lines other readers may split or end differently is unreadable too: a line
+     * break other than LF or CRLF, a byte order mark past the start, or a --- line with whitespace around it, which a
      * reader that wants the delimiter at column 0 takes as body, so it would read keys this parser takes as body.
+     * Only the frontmatter region is checked, so such text in the body, where every reader agrees it is body, leaves
+     * the frontmatter readable.
      *
      * @author Kadir Kara
      * @since 2026-12-21
@@ -70,7 +72,7 @@ public final class FrontmatterParser {
             return new FrontmatterInternal(false, Map.of(), null);
         }
         String text = new String(file.content(), StandardCharsets.UTF_8);
-        String unclearLayout = findUnclearLayout(text);
+        String unclearLayout = findUnclearLayout(selectFrontmatterRegion(text));
         // A text other readers may split differently cannot be trusted to show the keys Claude Code loads.
         if (unclearLayout != null) {
             return new FrontmatterInternal(true, Map.of(), unclearLayout);
@@ -101,14 +103,37 @@ public final class FrontmatterParser {
         return new FrontmatterInternal(true, Map.of(), RenderConstant.FRONTMATTER_NOT_CLOSED_MESSAGE);
     }
 
-    /** Why other readers may split the text into other lines or another block; null when they agree. */
-    private static String findUnclearLayout(String text) {
+    /**
+     * The part of the text where readers can disagree about the frontmatter: from the start up to and including the
+     * first line after the first that is exactly ---, with at most the CR of a CRLF line end, and the LF after it. A
+     * reader that wants the delimiter at column 0 ends the frontmatter at that line, and this parser ends it there at
+     * the latest, so what follows is body to both; a padded --- line or an odd line break before it is where they
+     * can disagree. The LF is kept so that the CR of a CRLF closing line is not read as a lone CR. A text without
+     * such a line is taken whole.
+     */
+    private static String selectFrontmatterRegion(String text) {
+        String[] lines = text.split(LINE_FEED, -1);
+        int regionEnd = lines[0].length() + 1;
+        // Each line after the first, until one is exactly a delimiter.
+        for (int index = 1; index < lines.length; index++) {
+            String line = lines[index];
+            regionEnd += line.length() + 1;
+            // The first exact delimiter line closes the frontmatter for a column-0 reader too.
+            if (line.equals(DELIMITER) || line.equals(DELIMITER + CARRIAGE_RETURN)) {
+                return text.substring(0, Math.min(regionEnd, text.length()));
+            }
+        }
+        return text;
+    }
+
+    /** Why other readers may split the frontmatter region into other lines or another block; null when they agree. */
+    private static String findUnclearLayout(String region) {
         // A lone CR, a Unicode separator, a NEL or a late byte order mark starts a line only for some readers.
-        if (UNCLEAR_LINE_BREAK.matcher(text).find()) {
+        if (UNCLEAR_LINE_BREAK.matcher(region).find()) {
             return RenderConstant.FRONTMATTER_UNCLEAR_LINE_BREAK_MESSAGE;
         }
         // Each delimiter line must be exactly ---, with at most the CR of a CRLF line end.
-        for (String line : text.split(LINE_FEED, -1)) {
+        for (String line : region.split(LINE_FEED, -1)) {
             // A --- line padded with other whitespace is a delimiter here but body text to a column-0 reader.
             if (line.strip().equals(DELIMITER) && !line.equals(DELIMITER) && !line.equals(DELIMITER + CARRIAGE_RETURN)) {
                 return RenderConstant.FRONTMATTER_UNCLEAR_DELIMITER_MESSAGE;

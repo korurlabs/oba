@@ -595,18 +595,41 @@ class ExecutableChangeDetectorUnitTest {
                 "---\nname: reviewer\rtools: Bash\n---\nReview the change.\n",
                 "---\nname: reviewer\u2028tools: Bash\n---\nReview the change.\n",
                 "---\nname: reviewer\u0085tools: Bash\n---\nReview the change.\n",
-                "---\nname: reviewer\n---\nReview \uFEFFthe change.\n"})
-        @DisplayName("A subagent with a padded --- line, a lone CR, a line or next-line separator or a late byte order "
-                + "mark is executable, since other readers may find keys this check takes as body")
-        void subagentWithUnclearLayout_isExecutable(String text) {
-            // Arrange
+                "---\nname: \uFEFFreviewer\n---\nReview the change.\n"})
+        @DisplayName("A subagent whose frontmatter holds a padded --- line, a lone CR, a line or next-line separator or "
+                + "a late byte order mark is executable, since other readers may find keys this check takes as body")
+        void subagentWithUnclearFrontmatterLayout_isExecutable(String text) {
+            // Arrange: a plain subagent is rewritten with an odd layout before its frontmatter ends.
             List<RenderedFile> before = List.of(markdown(SUBAGENT, withFrontmatter("", "Review the change.")));
 
-            // Act
+            // Act: the rewrite is checked.
             boolean executable = detector.isExecutableChange(before, List.of(markdown(SUBAGENT, text)), null, null);
 
-            // Assert
+            // Assert: it needs an OWNER, since its frontmatter cannot be trusted to show the keys Claude Code loads.
             assertTrue(executable);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"Review the change.\n ---\nThen the tests.", "Review the change.\n---\t\nThen the tests.",
+                "Review the change.\u2028Then the tests.", "Review the change.\rThen the tests.",
+                "Review the change.\u0085Then the tests.", "Review \uFEFFthe change."})
+        @DisplayName("A subagent or skill whose body alone gains a padded --- line, a lone CR, a line or next-line "
+                + "separator or a late byte order mark is not executable, since every reader has left the frontmatter "
+                + "by then")
+        void unclearLayoutInTheBodyOnly_isNotExecutable(String body) {
+            // Arrange: the frontmatter stays as it was; only the body gains the odd layout.
+            String before = withFrontmatter("", "Review the change.");
+            String after = withFrontmatter("", body);
+
+            // Act: the edit is checked for a subagent and for a skill.
+            boolean subagent = detector.isExecutableChange(List.of(markdown(SUBAGENT, before)),
+                    List.of(markdown(SUBAGENT, after)), null, null);
+            boolean skill = detector.isExecutableChange(List.of(markdown(SKILL, before)),
+                    List.of(markdown(SKILL, after)), null, null);
+
+            // Assert: both stay edits of text that a reviewer agent may decide.
+            assertFalse(subagent);
+            assertFalse(skill);
         }
 
         @Test
