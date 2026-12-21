@@ -827,15 +827,6 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
-     * Deleting an organization, the only path that removes enrollment rows.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-20
-     * @updated 2026-12-20
-     */
-    /**
-     * Purpose:
      * Listing the ACTIVE enrollments whose certificate ends in a window while no renewal replaces them.
      *
      * Bigger picture:
@@ -932,6 +923,15 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Deleting an organization, the only path that removes enrollment rows.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     */
     @Nested
     @DisplayName("Deleting the organization")
     class OrganizationDeleted {
