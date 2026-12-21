@@ -243,5 +243,46 @@ class UlakMdmSignatureFilterUnitTest {
             verify(appleMdmSignatureValidator).authenticate(connection, SIGNATURE, body);
             assertThat(response.getStatus()).isEqualTo(200);
         }
+    
+
+        @Test
+        @DisplayName("On the connect path a body above 1 MiB and of exactly 4 MiB is read whole and checked")
+        void connectBodyAtLimit_isChecked() throws Exception {
+            // Arrange
+            String connectPath = "/ulak/mdm/" + connectionId + "/connect";
+            byte[] body = new byte[SecurityConstant.ULAK_MDM_CONNECT_MAX_BODY_BYTES];
+            MockHttpServletRequest connect = new MockHttpServletRequest("PUT", connectPath);
+            when(appleMdmRequestValidator.resolveConnection(connectPath)).thenReturn(Optional.of(connection));
+            when(appleMdmSignatureValidator.authenticate(connection, SIGNATURE, body)).thenReturn(Optional.empty());
+            connect.addHeader(SecurityConstant.ULAK_MDM_SIGNATURE_HEADER, SIGNATURE);
+            connect.setContent(body);
+
+            // Act
+            filter.doFilter(connect, response, chain);
+
+            // Assert
+            verify(appleMdmSignatureValidator).authenticate(connection, SIGNATURE, body);
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+
+        @Test
+        @DisplayName("On the connect path a body above 4 MiB answers 413 naming the 4 MiB limit")
+        void connectBodyOverLimit_answers413() throws Exception {
+            // Arrange
+            String connectPath = "/ulak/mdm/" + connectionId + "/connect";
+            MockHttpServletRequest connect = new MockHttpServletRequest("PUT", connectPath);
+            when(appleMdmRequestValidator.resolveConnection(connectPath)).thenReturn(Optional.of(connection));
+            connect.addHeader(SecurityConstant.ULAK_MDM_SIGNATURE_HEADER, SIGNATURE);
+            connect.setContent(new byte[SecurityConstant.ULAK_MDM_CONNECT_MAX_BODY_BYTES + 1]);
+
+            // Act
+            filter.doFilter(connect, response, chain);
+
+            // Assert
+            assertThat(response.getStatus()).isEqualTo(413);
+            assertThat(response.getContentAsString()).contains("APL_API_016")
+                    .contains(String.valueOf(SecurityConstant.ULAK_MDM_CONNECT_MAX_BODY_BYTES));
+            verify(appleMdmSignatureValidator, never()).authenticate(any(), any(), any());
+        }
     }
 }

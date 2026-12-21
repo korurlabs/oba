@@ -144,6 +144,8 @@ public class SecurityConstant {
     // over each body, never by a user. TLS ends at the proxy, so the signature is the only proof of the Mac.
     // The connection segment names the Apple connection, the only source of the organization.
     public static final String ULAK_MDM_CHECKIN_PATH = "/ulak/mdm/*/checkin";
+    // The same Mac reports command results and fetches its next command here, on the same chain.
+    public static final String ULAK_MDM_CONNECT_PATH = "/ulak/mdm/*/connect";
     // Granted only to a request signed by the identity of a known enrollment of the path connection
     public static final String AUTHORITY_INTEGRATION_ULAK_DEVICE = "INTEGRATION_ULAK_DEVICE";
     // The header carrying base64 of the detached CMS signature over the exact body
@@ -151,6 +153,10 @@ public class SecurityConstant {
     // A check-in message is a small plist of a few KiB; 1 MiB leaves room for a large bootstrap token
     // and bounds what an unsigned caller can make the server hold before the signature is checked.
     public static final int ULAK_MDM_CHECKIN_MAX_BODY_BYTES = 1024 * 1024;
+    // A connect body carries a command result; InstalledApplicationList of a Mac with many apps and a
+    // ProfileList with embedded certificates are the largest, at a few hundred KiB to about 1 MiB. 4 MiB
+    // leaves room for them and still bounds what an unsigned caller can make the server hold.
+    public static final int ULAK_MDM_CONNECT_MAX_BODY_BYTES = 4 * 1024 * 1024;
     // A signature holds one signer certificate and one SignerInfo, about 2 KiB as base64; 16 KiB bounds the
     // parse of an unsigned caller's header.
     public static final int ULAK_MDM_SIGNATURE_MAX_CHARS = 16 * 1024;
@@ -164,7 +170,8 @@ public class SecurityConstant {
         EURO_OFFICE_PATH_PATTERN,
         LIVEKIT_WEBHOOK_PATH_PATTERN,
         ULAK_ACME_PATH_PATTERN,
-        ULAK_MDM_CHECKIN_PATH
+        ULAK_MDM_CHECKIN_PATH,
+        ULAK_MDM_CONNECT_PATH
     };
 
     // --- API token chain ---
