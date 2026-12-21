@@ -32,6 +32,8 @@ import java.net.SocketTimeoutException;
 import java.time.Instant;
 
 // 4. Internal
+import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
+import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
@@ -57,6 +59,9 @@ class GithubReviewerClientUnitTest {
     private static final String GRAPHQL_URL = "https://api.github.com/graphql";
     private static final String NODE_ID = "PR_kwDOAbc42";
     private static final String PULL_REQUEST_URL = "https://api.github.com/repos/korurlabs/sandbox/pulls/42";
+    private static final String CHECK_NAME = "pr-size-limit";
+    private static final String CHECK_RUNS_URL = "https://api.github.com/repos/korurlabs/sandbox/commits/" + HEAD_SHA
+            + "/check-runs?check_name=pr-size-limit&per_page=100";
     private static final String DESCRIPTION =
             "Adds the null check.\n\n<!-- kaya-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->";
 
@@ -543,6 +548,119 @@ class GithubReviewerClientUnitTest {
 
             // Assert: the refusal names GitHub as unreachable, not an unknown outcome.
             assertThat(exception).isNotInstanceOf(GithubOutcomeUnknownException.class);
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the check runs of one name on a commit")
+    class ListCheckRuns {
+
+        /** The runs are read once with the reviewer account's token, and each run's conclusion comes back. */
+        @Test
+        @DisplayName("The runs of the name on the commit are read once with the reviewer token, with their conclusions")
+        void validInput_readsTheRunsOfTheNameWithTheReviewerToken() {
+            // Arrange: GitHub answers with two runs of the check on the commit, one passed and one still running.
+            server.expect(once(), requestTo(CHECK_RUNS_URL))
+                    .andExpect(method(HttpMethod.GET))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"total_count\":2,\"check_runs\":["
+                                    + "{\"id\":11,\"name\":\"pr-size-limit\",\"status\":\"completed\","
+                                    + "\"conclusion\":\"success\"},"
+                                    + "{\"id\":12,\"name\":\"pr-size-limit\",\"status\":\"in_progress\","
+                                    + "\"conclusion\":null}]}"));
+
+            // Act: the runs of the check are read.
+            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME);
+
+            // Assert: both runs came back with their conclusions in GitHub's order, as the whole list, after one read.
+            assertThat(checkRuns.checkRuns()).extracting(GithubCheckRunPayload::conclusion)
+                    .containsExactly("success", null);
+            assertThat(checkRuns.complete()).isTrue();
+            server.verify();
+        }
+
+        /** A commit without a run of the name answers an empty list that is whole. */
+        @Test
+        @DisplayName("A commit without a run of the name answers no runs and a whole list")
+        void noRun_answersAnEmptyWholeList() {
+            // Arrange: GitHub holds no run of the check on the commit.
+            server.expect(once(), requestTo(CHECK_RUNS_URL))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"total_count\":0,\"check_runs\":[]}"));
+
+            // Act: the runs of the check are read.
+            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME);
+
+            // Assert: no run came back, and nothing is missing.
+            assertThat(checkRuns.checkRuns()).isEmpty();
+            assertThat(checkRuns.complete()).isTrue();
+            server.verify();
+        }
+
+        /** Runs beyond the one page read may not have passed, so the list says it is not whole. */
+        @Test
+        @DisplayName("A commit with more runs of the name than one page holds answers an incomplete list")
+        void moreRunsThanOnePage_answersAnIncompleteList() {
+            // Arrange: GitHub counts 101 runs of the check but the page holds one.
+            server.expect(once(), requestTo(CHECK_RUNS_URL))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"total_count\":101,\"check_runs\":[{\"id\":11,\"name\":\"pr-size-limit\","
+                                    + "\"conclusion\":\"success\"}]}"));
+
+            // Act: the runs of the check are read.
+            GithubCheckRunListPayload checkRuns = client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME);
+
+            // Assert: the run read came back, and the list is marked incomplete.
+            assertThat(checkRuns.checkRuns()).extracting(GithubCheckRunPayload::conclusion).containsExactly("success");
+            assertThat(checkRuns.complete()).isFalse();
+            server.verify();
+        }
+
+        /** Without a token nothing reaches GitHub. */
+        @Test
+        @DisplayName("A blank token answers not configured and sends nothing")
+        void blankToken_throwsNotConfiguredWithoutRequest() {
+            // Arrange: the token is blank.
+            properties.setToken("");
+
+            // Act: the runs of the check are read.
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME));
+
+            // Assert: the refusal names the missing configuration, and no request went out.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+            server.verify();
+        }
+
+        /** A name without an owner and a repository cannot be turned into an address. */
+        @Test
+        @DisplayName("A repository name without an owner is refused before anything is sent")
+        void nameWithoutOwner_throwsUnexpectedWithoutRequest() {
+            // Act: the runs of the check are read for a name with no "/".
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.listCheckRuns("sandbox", NUMBER, HEAD_SHA, CHECK_NAME));
+
+            // Assert: the refusal is unexpected, and no request went out.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode());
+            server.verify();
+        }
+
+        /** A read changes nothing on GitHub, so a server error is reported as unreachable. */
+        @Test
+        @DisplayName("A server error answers unreachable")
+        void serverError_throwsUnreachable() {
+            // Arrange: GitHub answers with a server error.
+            server.expect(once(), requestTo(CHECK_RUNS_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act: the runs of the check are read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.listCheckRuns(FULL_NAME, NUMBER, HEAD_SHA, CHECK_NAME));
+
+            // Assert: the refusal names GitHub as unreachable.
             assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
             server.verify();
         }

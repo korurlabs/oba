@@ -36,6 +36,8 @@ import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
+import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
@@ -57,6 +59,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
     private static final String OLDER_HEAD_SHA = "89abcdef0123456789abcdef0123456789abcdef";
     private static final String REVIEW_URL = "https://github.com/korurlabs/approval-it/pull/1#pullrequestreview-80";
     private static final String NODE_ID = "PR_kwDOAgentReview";
+    private static final String SIZE_CHECK_NAME = "pr-size-limit";
 
     @Autowired
     private GithubClient githubClient;
@@ -277,6 +280,9 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
                 List.of(new GithubPullRequestFilePayload("src/main/java/App.java", null, "modified")), true)))
                 .when(githubApprovalsClient).compareCommits(APPROVAL_REPOSITORY, "main", HEAD_SHA);
         doReturn(List.of()).when(githubClient).listWorkflowRuns(APPROVAL_REPOSITORY, HEAD_SHA);
+        // The repository has no size check of its own, so GitHub's count of 50 lines decides.
+        doReturn(new GithubCheckRunListPayload(List.of(), true)).when(githubReviewerClient)
+                .listCheckRuns(APPROVAL_REPOSITORY, number, HEAD_SHA, SIZE_CHECK_NAME);
         doNothing().when(githubReviewerClient).enableAutoMerge(any(), anyInt(), any(), any());
 
         // Act: the reviewer agent's session posts its approval of that head.
@@ -288,6 +294,48 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         assertNull(jdbcTemplate.queryForObject(
                 "SELECT not_checked_head_sha FROM kaya.agent_pull_requests WHERE id = ?", String.class,
                 pullRequestId));
+        verify(githubReviewerClient).enableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID, HEAD_SHA);
+    }
+
+    /**
+     * The repository's size check leaves tests and generated files out, so an agent's pull request it passed merges
+     * without a person even when GitHub's total of every file is over the line limit.
+     */
+    @Test
+    @DisplayName("The approval of an agent run's pull request whose size check passed turns on auto-merge, with 811 "
+            + "lines in GitHub's count")
+    void post_approvalOfAgentPullRequestWhoseSizeCheckPassed_enablesAutoMergeAboveGithubsLineLimit() throws Exception {
+        // Arrange: another agent's build run finished and linked the pull request at a head Kaya already read and
+        // did not flag.
+        BuildRun build = queuedBuildRun(fireableAgent());
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", build.runId());
+        String url = "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number;
+        jdbcTemplate.update("""
+                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                                                      repository_full_name, number, url, head_branch, head_sha,
+                                                      author_login)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?, ?)
+                """, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY, number, url,
+                HEAD_SHA, memberLogin);
+        // GitHub shows the pull request open at that head into the default branch with 811 added lines, tests
+        // included, and the repository's size check, which leaves tests out, passed on that head after a newer run
+        // cancelled an older one.
+        doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, memberLogin,
+                "MEMBER", Instant.parse("2026-12-10T08:00:00Z"), url, "claude/review", "main", HEAD_SHA,
+                APPROVAL_REPOSITORY, null, "main", NODE_ID, 811, 0)))
+                .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+        doReturn(new GithubCheckRunListPayload(List.of(new GithubCheckRunPayload("success"),
+                new GithubCheckRunPayload("cancelled")), true))
+                .when(githubReviewerClient).listCheckRuns(APPROVAL_REPOSITORY, number, HEAD_SHA, SIZE_CHECK_NAME);
+        doNothing().when(githubReviewerClient).enableAutoMerge(any(), anyInt(), any(), any());
+
+        // Act: the reviewer agent's session posts its approval of that head.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("APPROVE", HEAD_SHA)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.autoMerge").value("ENABLED"));
+
+        // Assert: auto-merge was asked for on the approved head.
         verify(githubReviewerClient).enableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID, HEAD_SHA);
     }
 }

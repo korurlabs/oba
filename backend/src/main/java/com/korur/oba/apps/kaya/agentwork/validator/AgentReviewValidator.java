@@ -16,6 +16,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -408,9 +409,14 @@ public class AgentReviewValidator {
      * merge queue would merge past them. An approval must therefore never hand the merge queue a head that Kaya
      * flagged, or a head Kaya has not read yet: such a pull request waits for a person. Only a merge into the
      * default branch ships, so a pull request into any other branch waits for a person too. An agent's pull request
-     * also merges without a person only while it is as small as the team keeps a pull request reviewable, see
-     * {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES}; a larger one, or one whose size GitHub did not give,
-     * waits for a person.
+     * also merges without a person only while it is as small as the team keeps a pull request reviewable. The
+     * repository's own size check, {@link AgentReviewConstant#AUTO_MERGE_SIZE_CHECK_NAME}, decides that when it ran on
+     * the approved head, because it counts what the team counts: tests and generated files do not make a change
+     * harder to review the way the code it ships does. A size check that passed there clears the size whatever
+     * GitHub's total; one still queued or running, one that did not pass, or one Kaya could not read leaves the pull
+     * request to a person. Only a head without any run of that check, as in a repository without it, is held to
+     * GitHub's count of added plus deleted lines, see {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES}; a
+     * larger one, or one whose size GitHub did not give, waits for a person.
      *
      * The reviewer agent's approval stands in for a second person, so it never clears the work of the reviewer
      * agent's own run, the same way a plan an agent wrote is never that agent's to decide, see
@@ -426,13 +432,17 @@ public class AgentReviewValidator {
      * @param approvedHeadSha       the head commit the approval was given on
      * @param repository            the repository as the review list spells it
      * @param openingRunAgentUserId the agent whose run opened the pull request, null when that run is not found
+     * @param sizeCheck             what the repository's own size check says about the approved head, as read from
+     *                              GitHub before this is asked
      * @return true when Kaya knows the run that opened the pull request and it is not the reviewer agent's, Kaya read
      *         the approved head, none of its guards flagged the pull request, it merges into the default branch, and
+     *         either the repository's size check passed on the approved head or, without any run of that check,
      *         GitHub counted at most {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES} added plus deleted
      *         lines
      */
     public boolean isClearedForAutoMerge(AgentPullRequest agentPullRequest, GithubPullRequestPayload pullRequest,
-                                         String approvedHeadSha, String repository, UUID openingRunAgentUserId) {
+                                         String approvedHeadSha, String repository, UUID openingRunAgentUserId,
+                                         AgentPullRequestSizeCheckState sizeCheck) {
         // A pull request whose run Kaya cannot find names no agent, and work of an unknown agent is not cleared.
         if (openingRunAgentUserId == null) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
@@ -471,12 +481,21 @@ public class AgentReviewValidator {
                     pullRequest.number(), pullRequest.baseRef(), pullRequest.defaultBranch());
             return false;
         }
-        // Only a pull request small enough to review merges without a person; a size GitHub did not give is unknown
-        // and counts as too large.
+        // The repository's own size check judged the approved head and has not passed, or it could not be read, so
+        // nothing shows the pull request is small enough to review.
+        if (sizeCheck == AgentPullRequestSizeCheckState.NOT_PASSED) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.AUTO_MERGE_SIZE_CHECK_NOT_PASSED, repository, pullRequest.number(),
+                    approvedHeadSha, AgentReviewConstant.AUTO_MERGE_SIZE_CHECK_NAME);
+            return false;
+        }
+        // A passed size check counts what the team counts and decides alone. Without one, only a pull request GitHub
+        // counted as small enough to review merges without a person; a size GitHub did not give is unknown and
+        // counts as too large.
         Integer additions = pullRequest.additions();
         Integer deletions = pullRequest.deletions();
-        if (additions == null || deletions == null
-                || additions + deletions > AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES) {
+        if (sizeCheck != AgentPullRequestSizeCheckState.PASSED && (additions == null || deletions == null
+                || additions + deletions > AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.AUTO_MERGE_TOO_LARGE,
                     repository, pullRequest.number(), additions, deletions,
                     AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES);

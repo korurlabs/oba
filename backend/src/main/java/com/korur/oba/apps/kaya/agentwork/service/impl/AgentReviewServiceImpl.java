@@ -24,6 +24,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewPostRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
@@ -34,6 +35,9 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
+import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
@@ -371,7 +375,8 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      * Kaya's agent configuration and push guards only post check runs that the branch rules do not require, so the
      * merge queue would merge past them. An approval therefore hands the merge queue only a head that Kaya has read
      * and none of its guards flagged, only a pull request into the default branch, the only merge that ships, and
-     * only a pull request small enough to merge without a person. The reviewer agent's approval stands in for a
+     * only a pull request small enough to merge without a person, judged by the repository's own size check where
+     * it has one, see {@link #findSizeCheckState}. The reviewer agent's approval stands in for a
      * second person, so it never hands over the work of the reviewer agent's own run, nor of a run Kaya cannot find;
      * {@link AgentReviewValidator#isClearedForAutoMerge} decides all of that. Any other pull request waits for a
      * person.
@@ -417,11 +422,17 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                     openingRunAgentUserId = openingRun.getAgentUserId();
                 }
             }
+            // The repository's own size check on the approved head counts what the team counts, so it is read before
+            // the clearance and decides the size where the repository has one.
+            AgentPullRequestSizeCheckState sizeCheck = findSizeCheckState(repository, request.number(),
+                    request.headSha());
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.SIZE_CHECK_READ,
+                    repository, request.number(), request.headSha(), sizeCheck);
             // A pull request of the reviewer agent's own run or of a run Kaya cannot find, a head Kaya flagged or has
             // not read yet, a pull request into another branch, or a pull request too large to merge without a
             // person, waits for a person.
             if (!agentReviewValidator.isClearedForAutoMerge(agentPullRequest.get(), pullRequest, request.headSha(),
-                    repository, openingRunAgentUserId)) {
+                    repository, openingRunAgentUserId, sizeCheck)) {
                 return AgentReviewAutoMerge.NOT_REQUESTED;
             }
             githubReviewerClient.enableAutoMerge(repository, request.number(), pullRequest.nodeId(),
@@ -433,5 +444,60 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                     failure, repository, request.number(), request.headSha());
             return AgentReviewAutoMerge.FAILED;
         }
+    }
+
+    /**
+     * Reads the runs of the repository's own size check, {@link AgentReviewConstant#AUTO_MERGE_SIZE_CHECK_NAME}, on
+     * the approved head and tells what they say about the pull request's size.
+     *
+     * Every pull request event starts a run of the size check, and a newer run cancels one still running, so a head
+     * can carry several runs. The check passed only when every run that judged the head concluded success and none
+     * is still queued or running; a cancelled run judged nothing and is left out. A head without any run of the
+     * check belongs to a repository without it. A failed read, a list longer than one read, or a head whose runs
+     * were all cancelled cannot show that the check passed, so each counts as not passed: an outage never lets a
+     * larger pull request merge without a person. The failed read is logged at error.
+     *
+     * @return {@link AgentPullRequestSizeCheckState#PASSED}, {@link AgentPullRequestSizeCheckState#NOT_PASSED} or
+     *         {@link AgentPullRequestSizeCheckState#ABSENT} by the rules above
+     */
+    private AgentPullRequestSizeCheckState findSizeCheckState(String repository, int number, String approvedHeadSha) {
+        GithubCheckRunListPayload sizeCheckRuns;
+        try {
+            sizeCheckRuns = githubReviewerClient.listCheckRuns(repository, number, approvedHeadSha,
+                    AgentReviewConstant.AUTO_MERGE_SIZE_CHECK_NAME);
+        } catch (RuntimeException failure) {
+            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the review is already
+            // posted, and a size check that could not be read counts as not passed, so a person merges the pull
+            // request instead of the merge queue.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.SIZE_CHECK_READ_FAILED,
+                    failure, repository, number, approvedHeadSha, AgentReviewConstant.AUTO_MERGE_SIZE_CHECK_NAME);
+            return AgentPullRequestSizeCheckState.NOT_PASSED;
+        }
+        // A list cut off after one read may hide a run that did not pass.
+        if (!sizeCheckRuns.complete()) {
+            return AgentPullRequestSizeCheckState.NOT_PASSED;
+        }
+        // A head without any run of the size check belongs to a repository without that check.
+        if (sizeCheckRuns.checkRuns().isEmpty()) {
+            return AgentPullRequestSizeCheckState.ABSENT;
+        }
+        boolean anyRunJudgedTheHead = false;
+        // Look at every run of the size check on the head.
+        for (GithubCheckRunPayload checkRun : sizeCheckRuns.checkRuns()) {
+            // A cancelled run stopped before it judged the head, so it says nothing about the size.
+            if (GithubConstant.CHECK_RUN_CONCLUSION_CANCELLED.equals(checkRun.conclusion())) {
+                continue;
+            }
+            // A run still queued or running, or one that concluded anything but success, has not let the head pass.
+            if (!GithubConstant.CHECK_RUN_CONCLUSION_SUCCESS.equals(checkRun.conclusion())) {
+                return AgentPullRequestSizeCheckState.NOT_PASSED;
+            }
+            anyRunJudgedTheHead = true;
+        }
+        // Runs that were all cancelled never judged the head, so the check has not passed on it.
+        if (!anyRunJudgedTheHead) {
+            return AgentPullRequestSizeCheckState.NOT_PASSED;
+        }
+        return AgentPullRequestSizeCheckState.PASSED;
     }
 }

@@ -35,7 +35,7 @@ public interface AgentReviewService {
      * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isClearedForAutoMerge} decides: Kaya
      * knows the run that opened it and that run is not the reviewer agent's own, Kaya read the approved head, none of
      * its guards flagged the pull request, it merges into the default branch, and it is small enough to merge without
-     * a person.
+     * a person, as the repository's own size check on the approved head judges it where the repository has one.
      * Its outcome is part of the answer and never fails the post.
      *
      * @param user    the caller, the reviewer agent through its machine token

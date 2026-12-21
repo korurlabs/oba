@@ -236,6 +236,10 @@ public final class GithubConstant {
 
     public static final String CHECK_RUN_CONCLUSION_SUCCESS = "success";
 
+    // A run stopped before it gave a verdict, for a workflow job most often because a newer run of the same
+    // workflow replaced it.
+    public static final String CHECK_RUN_CONCLUSION_CANCELLED = "cancelled";
+
     // The conclusions with which a check satisfies a required check: "Required status checks must have
     // a successful, skipped, or neutral status"
     // (https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).

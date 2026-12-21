@@ -49,4 +49,8 @@ public final class AgentReviewExceptionLogConstant {
     public static final String AUTO_MERGE_TOO_LARGE =
             "Auto-merge not requested, the agent pull request changes more lines than may merge without a person, "
                     + "or GitHub did not count them: repository={}, number={}, additions={}, deletions={}, limit={}";
+    public static final String AUTO_MERGE_SIZE_CHECK_NOT_PASSED =
+            "Auto-merge not requested, the repository's size check has not passed on the approved head: it is "
+                    + "queued or running, it concluded other than success, or it could not be read: repository={}, "
+                    + "number={}, approvedHeadSha={}, checkName={}";
 }

@@ -6,16 +6,23 @@ import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.UriBuilder;
 
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.List;
 
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
+import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.dto.api.GithubApiAutoMergeRequest;
 import com.korur.oba.connect.github.dto.api.GithubApiAutoMergeVariables;
+import com.korur.oba.connect.github.dto.api.GithubApiCheckRun;
+import com.korur.oba.connect.github.dto.api.GithubApiCheckRunList;
 import com.korur.oba.connect.github.dto.api.GithubApiGraphqlAnswer;
 import com.korur.oba.connect.github.dto.api.GithubApiPullRequestDescription;
 import com.korur.oba.connect.github.dto.api.GithubApiReview;
@@ -49,7 +56,9 @@ import static com.korur.oba.connect.github.constant.client.GithubReviewerClientL
  *
  * After an approval it can also turn on GitHub's auto-merge for the pull request (see {@link #enableAutoMerge}).
  * It can also read and replace a pull request's description (see {@link #findPullRequestDescription} and
- * {@link #updatePullRequestDescription}), because only a user with write access may edit one.
+ * {@link #updatePullRequestDescription}), because only a user with write access may edit one. And it can read the
+ * check runs of one name on a commit (see {@link #listCheckRuns}), so the pull request it approved is judged with
+ * the access that approved it.
  */
 public class GithubReviewerClient {
 
@@ -211,6 +220,39 @@ public class GithubReviewerClient {
     }
 
     /**
+     * Reads the check runs of one name on a commit with the reviewer account's token, such as the runs of a workflow
+     * job that judges every pull request. GitHub lets a classic token read them on a public repository without an
+     * added scope; only a private repository needs the repo scope
+     * (https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference).
+     *
+     * GitHub answers with its default filter, the latest runs, and GitHub Actions gives every workflow run a check
+     * suite of its own, so a commit that several workflow runs judged carries one run of the job for each of them,
+     * a cancelled one included. One page of {@link GithubConstant#ACTIVITY_PER_PAGE} runs is read; a commit with
+     * more runs of that name is answered as incomplete, because the runs left out may not have passed.
+     *
+     * @param fullName  the repository's "owner/name"
+     * @param number    the pull request number, for the log
+     * @param headSha   the commit
+     * @param checkName the check run's name, for a workflow job the job's name
+     * @return the check runs with what each concluded, without any when the commit has none of that name
+     * @throws InternalServerErrorException {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
+     *                                      token is blank, {@link ExceptionInternalError#UNEXPECTED} when the
+     *                                      repository name is not "owner/name"; both before anything is sent
+     * @throws ApplicationException         a GHB error when GitHub refused the call, answered with an error, or
+     *                                      gave no answer
+     */
+    public GithubCheckRunListPayload listCheckRuns(String fullName, int number, String headSha, String checkName) {
+        // Without the token nothing can be read, so nothing is sent.
+        githubReviewerValidator.ensureTokenSet(fullName, number);
+        // The commit's address needs both the owner and the name.
+        githubReviewerValidator.ensureOwnerAndName(fullName);
+        // The owner and the name are two path variables, because one variable would encode the "/" between them.
+        String[] repositoryName = fullName.split(GithubConstant.FULL_NAME_SEPARATOR, 2);
+        // Read the commit's runs of that name and keep what each concluded.
+        return getCheckRuns(fullName, repositoryName, number, headSha, checkName);
+    }
+
+    /**
      * Sends the review with the reviewer account's token. Only an answer in the 4xx range proves GitHub stored
      * no review; a server error or a call without an answer may have stored one.
      */
@@ -277,6 +319,42 @@ public class GithubReviewerClient {
                 return null;
             }
             return pullRequest.body();
+        } catch (RestClientResponseException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, fullName, number,
+                    exception.getStatusCode().value());
+            throw GithubErrorTranslator.fromResponse(exception);
+        } catch (RestClientException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, fullName, number);
+            throw GithubErrorTranslator.unreachable();
+        }
+    }
+
+    /**
+     * Reads one page of the commit's check runs of that name with the reviewer account's token and answers what each
+     * concluded, marked incomplete when GitHub counts more runs than the page holds. A non-2xx answer is translated
+     * as GitHub's other answers are, and a call without an answer is unreachable.
+     */
+    private GithubCheckRunListPayload getCheckRuns(String fullName, String[] repositoryName, int number,
+                                                   String headSha, String checkName) {
+        try {
+            GithubApiCheckRunList list = restClient.get()
+                    .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_COMMIT_CHECK_RUNS)
+                            .queryParam(GithubConstant.PARAM_CHECK_NAME, checkName)
+                            .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
+                            .build(repositoryName[0], repositoryName[1], headSha))
+                    .headers((HttpHeaders headers) -> headers.setBearerAuth(properties.getToken().trim()))
+                    .retrieve()
+                    .body(GithubApiCheckRunList.class);
+            // An answer without a body or without a list holds no run.
+            if (list == null || list.checkRuns() == null) {
+                return new GithubCheckRunListPayload(List.of(), true);
+            }
+            List<GithubCheckRunPayload> checkRuns = new ArrayList<>();
+            // Keep what every run on the page concluded, in GitHub's order.
+            for (GithubApiCheckRun checkRun : list.checkRuns()) {
+                checkRuns.add(new GithubCheckRunPayload(checkRun.conclusion()));
+            }
+            return new GithubCheckRunListPayload(checkRuns, list.totalCount() <= checkRuns.size());
         } catch (RestClientResponseException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, fullName, number,
                     exception.getStatusCode().value());
