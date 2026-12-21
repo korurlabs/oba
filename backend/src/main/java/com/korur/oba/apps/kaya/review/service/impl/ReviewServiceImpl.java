@@ -15,9 +15,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
-import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
-import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -105,12 +103,8 @@ public class ReviewServiceImpl implements ReviewService {
         Version version = versionQueryService.getEntityById(organizationId, versionId);
         // Only a version that waits for a review takes a review, the same check the reviewer agent's decision makes.
         reviewValidator.ensureInReview(user.getId(), version);
-        if (request.decision() != ReviewDecision.APPROVE && request.comment() == null) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.REVIEW_COMMENT_MISSING,
-                    request.decision(), versionId, user.getId());
-            throw new ValidationException(ExceptionValidationError.VALIDATION,
-                    Map.of(ReviewConstant.FIELD_COMMENT, ReviewConstant.COMMENT_REQUIRED_MESSAGE));
-        }
+        // A rejection or a comment says why, the same check the reviewer agent's decision makes.
+        reviewValidator.ensureCommentGiven(user.getId(), versionId, request);
         boolean approve = request.decision() == ReviewDecision.APPROVE;
         requireAllowed(user, role, version, approve);
 
@@ -149,6 +143,8 @@ public class ReviewServiceImpl implements ReviewService {
         ReviewRequest reviewRequest = reviewMapper.toReviewRequest(request);
         // The agent approves or rejects with a reason; it does not leave comments that keep the change in review.
         reviewValidator.ensureAgentDecision(reviewer.getId(), version.getId(), reviewRequest);
+        // A rejection says why, so the proposer can act on it.
+        reviewValidator.ensureCommentGiven(reviewer.getId(), version.getId(), reviewRequest);
         // Decide the version and record the review by the same steps as a person's review.
         ReviewOutcomeInternal outcome = applyDecision(organizationId, version, reviewer.getId(), reviewRequest);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.AGENT_DECIDED,

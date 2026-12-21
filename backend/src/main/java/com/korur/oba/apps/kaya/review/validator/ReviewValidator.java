@@ -123,9 +123,8 @@ public class ReviewValidator {
     }
 
     /**
-     * Ensures the reviewer agent's decision is an approval, or a rejection that says why. The agent decides and does
-     * not discuss, so a comment that leaves the change in review is refused, and a rejection sends the change back to
-     * its proposer only with a reason they can act on.
+     * Ensures the reviewer agent's decision is an approval or a rejection. The agent decides and does not discuss, so
+     * a comment that leaves the change in review is refused.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -133,9 +132,8 @@ public class ReviewValidator {
      * @updated 2026-12-21
      * @param reviewerAgentId the reviewer agent
      * @param versionId       the version
-     * @param request         the decision as a person's review, its blank comment already stored as none
-     * @throws ValidationException GEN_VAL_001 on the decision for a COMMENT, or on the comment for a REJECT without
-     *                             one
+     * @param request         the decision as a person's review
+     * @throws ValidationException GEN_VAL_001 on the decision for a COMMENT
      */
     public void ensureAgentDecision(UUID reviewerAgentId, UUID versionId, ReviewRequest request) {
         if (request.decision() != ReviewDecision.APPROVE && request.decision() != ReviewDecision.REJECT) {
@@ -144,9 +142,26 @@ public class ReviewValidator {
             throw new ValidationException(ExceptionValidationError.VALIDATION,
                     Map.of(ReviewConstant.FIELD_DECISION, ReviewConstant.AGENT_DECISION_NOT_ALLOWED_MESSAGE));
         }
-        if (request.decision() == ReviewDecision.REJECT && request.comment() == null) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ReviewExceptionLogConstant.AGENT_REJECT_WITHOUT_COMMENT,
-                    reviewerAgentId, versionId);
+    }
+
+    /**
+     * Ensures a review that does not approve says why. A rejection sends the change back to its proposer and a comment
+     * keeps it in review, so both carry a reason the proposer can act on; a person's review and the reviewer agent's
+     * decision take the same check.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param reviewerId the person or the reviewer agent who reviews
+     * @param versionId  the version
+     * @param request    the review, its blank comment already stored as none
+     * @throws ValidationException GEN_VAL_001 on the comment for a REJECT or COMMENT without one
+     */
+    public void ensureCommentGiven(UUID reviewerId, UUID versionId, ReviewRequest request) {
+        if (request.decision() != ReviewDecision.APPROVE && request.comment() == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ReviewExceptionLogConstant.COMMENT_MISSING,
+                    request.decision(), versionId, reviewerId);
             throw new ValidationException(ExceptionValidationError.VALIDATION,
                     Map.of(ReviewConstant.FIELD_COMMENT, ReviewConstant.COMMENT_REQUIRED_MESSAGE));
         }

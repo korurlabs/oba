@@ -22,5 +22,5 @@ public final class ReviewExceptionLogConstant {
     public static final String SUBMISSION_NOT_READ = "Reviewer agent {} decided on the submit at {} of version {}, whose current submit is at {}; refused";
     public static final String AGENT_REFUSED = "Reviewer agent {} may not decide version {}: {}";
     public static final String AGENT_DECISION_NOT_ALLOWED = "Reviewer agent {} sent {} on version {}; only APPROVE or REJECT is taken";
-    public static final String AGENT_REJECT_WITHOUT_COMMENT = "Reviewer agent {} sent REJECT on version {} without a comment";
+    public static final String COMMENT_MISSING = "Review {} of version {} by user {} has no comment";
 }
