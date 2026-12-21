@@ -21,13 +21,16 @@ import com.korur.oba.shrine.access.enums.App;
  * USER belongs to no app and is a target only through a user mention of the form {@code <@uuid>}, never
  * through a {@code <#type:uuid>} token.
  *
+ * COMPLIANCE_POLICY belongs to Kazan and is mentioned through a {@code <#type:uuid>} token.
+ *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 public enum MentionEntityType {
-    USER(null, false);
+    USER(null, false),
+    COMPLIANCE_POLICY(App.KAZAN, true);
 
     private final App app;
     private final boolean tokenTarget;
