@@ -53,6 +53,7 @@ import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
@@ -593,6 +594,26 @@ class DeviceCheckInServiceImplUnitTest {
             // Assert
             verify(deviceInventoryService).recordSecurityInfo(ORGANIZATION_ID, DEVICE_ID, reported);
             verify(deviceInventoryService, never()).recordDeviceInformation(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("An acknowledged InstalledApplicationList replaces the device's installed apps")
+        void acknowledgedInstalledApplicationList_recordsApps() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.INSTALLED_APPLICATION_LIST);
+            nextCommandIs(active, null);
+            List<DeviceInstalledAppReport> listed =
+                    List.of(new DeviceInstalledAppReport("com.apple.Safari", "Safari", "18.2"));
+            when(appleMdmPlistHelper.readInstalledApplications("<plist>result</plist>")).thenReturn(listed);
+
+            // Act
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert
+            verify(deviceInventoryService).recordInstalledApplications(ORGANIZATION_ID, DEVICE_ID, listed);
+            verify(deviceInventoryService, never()).recordSecurityInfo(any(), any(), any());
         }
 
         @Test

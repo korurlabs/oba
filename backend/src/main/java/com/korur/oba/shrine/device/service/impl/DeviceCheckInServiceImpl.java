@@ -31,6 +31,7 @@ import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
@@ -495,7 +496,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
                 "recordCommandStatus", message.commandUuid());
     }
 
-    /** Queues DeviceInformation and SecurityInfo for an enrollment this TokenUpdate made ACTIVE. */
+    /** Queues the inventory commands for an enrollment this TokenUpdate made ACTIVE. */
     private void queueFirstInventory(boolean promotedNow, Device device) {
         if (promotedNow) {
             deviceInventoryService.queueInventory(device.getOrganizationId(), device.getId());
@@ -503,8 +504,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     }
 
     /**
-     * Stores the answer of an acknowledged DeviceInformation or SecurityInfo command as the device's
-     * inventory; any other report has no inventory to store.
+     * Stores the answer of an acknowledged DeviceInformation, SecurityInfo or InstalledApplicationList
+     * command as the device's inventory; any other report has no inventory to store.
      */
     private void recordInventoryAnswer(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message,
             Device device) {
@@ -518,6 +519,9 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         } else if (requestType == DeviceCommandRequestType.SECURITY_INFO) {
             DeviceSecurityReport report = appleMdmPlistHelper.readSecurityInfo(message.resultPlist());
             deviceInventoryService.recordSecurityInfo(device.getOrganizationId(), device.getId(), report);
+        } else if (requestType == DeviceCommandRequestType.INSTALLED_APPLICATION_LIST) {
+            List<DeviceInstalledAppReport> apps = appleMdmPlistHelper.readInstalledApplications(message.resultPlist());
+            deviceInventoryService.recordInstalledApplications(device.getOrganizationId(), device.getId(), apps);
         }
     }
 

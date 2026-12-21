@@ -110,8 +110,8 @@ public interface DeviceCheckInService {
      * so the Mac is never handed back what it declined while it is still busy. A command whose stored
      * payload cannot be decrypted or read ends as COMMAND_FORMAT_ERROR and the next one is taken, so one
      * broken payload never blocks the queue, nor loses the report of the same connect.
-     * An acknowledged DeviceInformation or SecurityInfo answer is stored as the device's inventory in the
-     * same transaction, so the command is never acknowledged without its answer.
+     * An acknowledged DeviceInformation, SecurityInfo or InstalledApplicationList answer is stored as the
+     * device's inventory in the same transaction, so the command is never acknowledged without its answer.
      *
      * @docType STANDARD
      * @author Merthan Tukus
