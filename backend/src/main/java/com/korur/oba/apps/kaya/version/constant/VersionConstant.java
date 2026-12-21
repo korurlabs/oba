@@ -91,14 +91,15 @@ public final class VersionConstant {
     // The only subagent keys that describe it without changing what its session may do; every other key may.
     public static final List<String> SUBAGENT_FREE_FRONTMATTER_KEYS =
             List.of("name", "description", "model", "effort", "color", "maxTurns");
-    // A skill's hooks run commands, and its allowed tools run without asking the developer.
-    public static final List<String> SKILL_GRANT_FRONTMATTER_KEYS = List.of("hooks", "allowed-tools");
+    // A skill's hooks run commands, its allowed tools run without asking the developer, and its context and agent
+    // can route it into a subagent with wider permissions.
+    public static final List<String> SKILL_GRANT_FRONTMATTER_KEYS = List.of("hooks", "allowed-tools", "context", "agent");
 
-    // --- Commands a SKILL.md runs while it renders ---
-    // An inline !`command` at the start of a line or after whitespace.
-    public static final String SKILL_INLINE_COMMAND_REGEX = "(^|\\s)!`";
-    // The opening fence of a block whose lines all run as commands.
-    public static final String SKILL_COMMAND_FENCE = "```!";
-    public static final String CODE_FENCE = "```";
-    public static final String LINE_BREAK_REGEX = "\\r?\\n";
+    // --- Text that may make a SKILL.md run commands while it renders ---
+    // The mark of an inline !`command`, wherever it stands.
+    public static final String SKILL_INLINE_COMMAND_MARK = "!`";
+    // A line that opens a fenced block with !, after optional indentation or blockquote marks.
+    public static final String SKILL_COMMAND_FENCE_REGEX = "^[ \\t>]*(`{3,}|~{3,})[ \\t]*!";
+    // Every line break Java or a Markdown reader may split on, to be read as LF.
+    public static final String LINE_TERMINATOR_REGEX = "\\r\\n|[\\r\\u2028\\u2029\\u0085]";
 }

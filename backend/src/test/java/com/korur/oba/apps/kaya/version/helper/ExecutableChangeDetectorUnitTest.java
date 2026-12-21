@@ -515,16 +515,91 @@ class ExecutableChangeDetectorUnitTest {
         }
 
         @Test
-        @DisplayName("A skill whose text around its unchanged commands is edited is not executable")
-        void skillBodyEditAroundUnchangedCommands_isNotExecutable() {
-            // Arrange
+        @DisplayName("A skill that holds command text is executable on any edit, since Kaya does not guess how Claude "
+                + "Code reads it")
+        void skillHoldingCommandTextEdited_isExecutable() {
+            // Arrange: the commands stay; only the text after them changes.
             String commands = "Status: !`git status --short`\n```!\nnode --version\n```\n";
             String before = withFrontmatter("", commands + "Use the board.");
-            String after = withFrontmatter("", commands + "Use the board, then post.\nKEY=!`not run`");
+            String after = withFrontmatter("", commands + "Use the board, then post.");
 
             // Act
             boolean executable = detector.isExecutableChange(List.of(markdown(SKILL, before)),
                     List.of(markdown(SKILL, after)), null, null);
+
+            // Assert
+            assertTrue(executable);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"````!\nls\n````", "~~~!\nls\n~~~", "> ```!\n> ls\n> ```", "  ```  !\nls\n```",
+                "KEY=!`ls`", "Status:\u00A0!`ls`", "Use it.\r```!\nls\n```", "Use it.\u2028```!\nls\n```"})
+        @DisplayName("A skill that gains a four-backtick, tilde or blockquote command fence, a !` mark after any "
+                + "character, or a fence after a lone CR or a line separator is executable")
+        void skillCommandTextInAnyForm_isExecutable(String commandText) {
+            // Arrange
+            String before = withFrontmatter("", "Use the board.");
+            String after = withFrontmatter("", "Use the board.\n" + commandText);
+
+            // Act
+            boolean executable = detector.isExecutableChange(List.of(markdown(SKILL, before)),
+                    List.of(markdown(SKILL, after)), null, null);
+
+            // Assert
+            assertTrue(executable);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"context: fork\n", "agent: Explore\n"})
+        @DisplayName("A skill that gains, changes or loses its context or agent is executable, since they can route it "
+                + "into a subagent with wider permissions")
+        void skillContextOrAgentAddedChangedOrRemoved_isExecutable(String line) {
+            // Arrange
+            RenderedFile none = markdown(SKILL, withFrontmatter("", "Use the board."));
+            RenderedFile first = markdown(SKILL, withFrontmatter(line, "Use the board."));
+            RenderedFile second = markdown(SKILL, withFrontmatter(line.replace("\n", "-other\n"), "Use the board."));
+
+            // Act
+            boolean added = detector.isExecutableChange(List.of(none), List.of(first), null, null);
+            boolean changed = detector.isExecutableChange(List.of(first), List.of(second), null, null);
+            boolean removed = detector.isExecutableChange(List.of(first), List.of(none), null, null);
+
+            // Assert
+            assertTrue(added);
+            assertTrue(changed);
+            assertTrue(removed);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"---\nname: reviewer\n ---\ntools: Bash\n---\nReview the change.\n",
+                "---\nname: reviewer\n---\t\ntools: Bash\n---\nReview the change.\n",
+                "---\nname: reviewer\rtools: Bash\n---\nReview the change.\n",
+                "---\nname: reviewer\u2028tools: Bash\n---\nReview the change.\n",
+                "---\nname: reviewer\u0085tools: Bash\n---\nReview the change.\n",
+                "---\nname: reviewer\n---\nReview \uFEFFthe change.\n"})
+        @DisplayName("A subagent with a padded --- line, a lone CR, a line or next-line separator or a late byte order "
+                + "mark is executable, since other readers may find keys this check takes as body")
+        void subagentWithUnclearLayout_isExecutable(String text) {
+            // Arrange
+            List<RenderedFile> before = List.of(markdown(SUBAGENT, withFrontmatter("", "Review the change.")));
+
+            // Act
+            boolean executable = detector.isExecutableChange(before, List.of(markdown(SUBAGENT, text)), null, null);
+
+            // Assert
+            assertTrue(executable);
+        }
+
+        @Test
+        @DisplayName("A subagent written with CRLF line ends and a leading byte order mark reads as usual")
+        void subagentWithCrlfAndLeadingByteOrderMark_readsAsUsual() {
+            // Arrange
+            String before = "\uFEFF---\r\nname: reviewer\r\ntools: Read\r\n---\r\nReview the change.\r\n";
+            String after = "\uFEFF---\r\nname: reviewer\r\ntools: Read\r\n---\r\nReview the change twice.\r\n";
+
+            // Act
+            boolean executable = detector.isExecutableChange(List.of(markdown(SUBAGENT, before)),
+                    List.of(markdown(SUBAGENT, after)), null, null);
 
             // Assert
             assertFalse(executable);

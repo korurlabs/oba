@@ -7,7 +7,6 @@ import org.springframework.stereotype.Component;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -36,14 +35,17 @@ import com.korur.oba.apps.kaya.version.constant.VersionConstant;
  * elsewhere and a link under .claude/skills exposes it there), any link under .claude/skills, or
  * a link that ends at a hook script or under .claude/skills, or any guardrail, whose text limits
  * every session and whose deny rules become permissions, a subagent frontmatter key other than the ones that
- * only describe it, the frontmatter keys of a SKILL.md that widen what a session may run, the commands a SKILL.md
- * runs while it renders, or a subagent or SKILL.md that is or was a link. A change is any path
+ * only describe it, the frontmatter keys of a SKILL.md that widen what a session may run, any edit of a SKILL.md
+ * that holds text which may run commands while it renders, or a subagent or SKILL.md that is or was a link. A
+ * change is any path
  * added, removed, or changed in content, mode or target against the base version.
  */
 @Component
 public class ExecutableChangeDetector {
 
-    private static final Pattern SKILL_INLINE_COMMAND = Pattern.compile(VersionConstant.SKILL_INLINE_COMMAND_REGEX);
+    private static final Pattern SKILL_COMMAND_FENCE =
+            Pattern.compile(VersionConstant.SKILL_COMMAND_FENCE_REGEX, Pattern.MULTILINE);
+    private static final Pattern LINE_TERMINATOR = Pattern.compile(VersionConstant.LINE_TERMINATOR_REGEX);
 
     /**
      * Compares a version with its base, reading the settings from the .claude/settings.json file of
@@ -215,48 +217,33 @@ public class ExecutableChangeDetector {
     }
 
     /**
-     * A SKILL.md whose commands that run while it renders differ between the two sides: an inline !`command` at
-     * the start of a line or after whitespace, and every line of a block opened with ```!. Claude Code runs them
-     * before the model sees the text, and PreToolUse hooks do not fire for them, so a change to them is executable
-     * although the file is Markdown; an edit of the other lines is not.
+     * A changed SKILL.md whose old or new text holds !` anywhere, or a line that opens a fenced block with !
+     * (three or more backticks or tildes, after optional indentation or blockquote marks). Claude Code runs an
+     * inline !`command` and every line of a block opened with ```! while the skill renders, before the model sees
+     * the text, and PreToolUse hooks do not fire for them. Its recogniser is specified no further than "! at the
+     * start of a line or after whitespace" and "a block opened with ```!", so rather than guess its parser
+     * (Unicode whitespace, four-backtick and tilde fences, fences in a blockquote, closing fences with an info
+     * string), any edit of a skill that holds such text counts as code.
      */
     private static boolean isSkillCommandChange(String path, RenderedFile oldFile, RenderedFile newFile) {
         // Only a SKILL.md runs commands while it renders.
         if (!path.equals(RenderConstant.SKILL_FILE) && !path.endsWith(ValidationConstant.SKILL_FILE_SUFFIX)) {
             return false;
         }
-        List<Set<String>> commandLines = new ArrayList<>();
-        // Each side gives the set of its command lines.
+        // Either side that holds command text makes the change code.
         for (RenderedFile side : Arrays.asList(oldFile, newFile)) {
-            Set<String> lines = new HashSet<>();
-            commandLines.add(lines);
-            // A missing file, a link or a file without content runs no command of its own.
+            // A missing file, a link or a file without content holds no text of its own.
             if (side == null || side.mode() == FileMode.SYMLINK || side.content() == null) {
                 continue;
             }
-            boolean inCommandBlock = false;
-            // Each line is a command line when it opens, lies in or closes a ```! block, or holds an inline command.
-            for (String line : new String(side.content(), StandardCharsets.UTF_8).split(VersionConstant.LINE_BREAK_REGEX, -1)) {
-                String stripped = line.strip();
-                // Inside a command block every line runs, up to and with its closing fence.
-                if (inCommandBlock) {
-                    lines.add(line);
-                    inCommandBlock = !stripped.startsWith(VersionConstant.CODE_FENCE);
-                    continue;
-                }
-                // A ```! fence opens a block whose lines all run.
-                if (stripped.startsWith(VersionConstant.SKILL_COMMAND_FENCE)) {
-                    lines.add(line);
-                    inCommandBlock = true;
-                    continue;
-                }
-                // An inline command at the start of a line or after whitespace runs too.
-                if (SKILL_INLINE_COMMAND.matcher(line).find()) {
-                    lines.add(line);
-                }
+            String text = LINE_TERMINATOR.matcher(new String(side.content(), StandardCharsets.UTF_8))
+                    .replaceAll(VersionConstant.LINE_BREAK);
+            // An inline command mark anywhere, or a line that opens a command block, is command text.
+            if (text.contains(VersionConstant.SKILL_INLINE_COMMAND_MARK) || SKILL_COMMAND_FENCE.matcher(text).find()) {
+                return true;
             }
         }
-        return !commandLines.get(0).equals(commandLines.get(1));
+        return false;
     }
 
     /**

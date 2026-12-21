@@ -12,6 +12,7 @@ import org.yaml.snakeyaml.error.YAMLException;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
@@ -30,6 +31,10 @@ import com.korur.oba.apps.kaya.render.enums.FileMode;
 public final class FrontmatterParser {
 
     private static final String DELIMITER = "---";
+    private static final String CARRIAGE_RETURN = "\r";
+    private static final String LINE_FEED = "\n";
+    // A lone CR, a Unicode line or paragraph separator, a NEL, or a byte order mark past the start.
+    private static final Pattern UNCLEAR_LINE_BREAK = Pattern.compile("\\r(?!\\n)|[\\u2028\\u2029\\u0085]|(?<=[\\s\\S])\\uFEFF");
 
     private FrontmatterParser() {
     }
@@ -47,7 +52,10 @@ public final class FrontmatterParser {
     /**
      * Parses the frontmatter of a rendered file for a check of what a change grants, with a key written twice
      * refused. YAML readers differ on which of two equal keys wins, so such a block could show the check other
-     * grants than Claude Code loads; refused, it reads as unreadable, which the check counts as a change.
+     * grants than Claude Code loads; refused, it reads as unreadable, which the check counts as a change. For the
+     * same reason a text whose lines other readers may split or end differently is unreadable too: a line break
+     * other than LF or CRLF, a byte order mark past the start, or a --- line with whitespace around it, which a
+     * reader that wants the delimiter at column 0 takes as body, so it would read keys this parser takes as body.
      *
      * @author Kadir Kara
      * @since 2026-12-21
@@ -61,7 +69,13 @@ public final class FrontmatterParser {
         if (file == null || file.mode() == FileMode.SYMLINK || file.content() == null) {
             return new FrontmatterInternal(false, Map.of(), null);
         }
-        return parse(new String(file.content(), StandardCharsets.UTF_8), false);
+        String text = new String(file.content(), StandardCharsets.UTF_8);
+        String unclearLayout = findUnclearLayout(text);
+        // A text other readers may split differently cannot be trusted to show the keys Claude Code loads.
+        if (unclearLayout != null) {
+            return new FrontmatterInternal(true, Map.of(), unclearLayout);
+        }
+        return parse(text, false);
     }
 
     /**
@@ -85,6 +99,22 @@ public final class FrontmatterParser {
             block.append(lines[index]).append('\n');
         }
         return new FrontmatterInternal(true, Map.of(), RenderConstant.FRONTMATTER_NOT_CLOSED_MESSAGE);
+    }
+
+    /** Why other readers may split the text into other lines or another block; null when they agree. */
+    private static String findUnclearLayout(String text) {
+        // A lone CR, a Unicode separator, a NEL or a late byte order mark starts a line only for some readers.
+        if (UNCLEAR_LINE_BREAK.matcher(text).find()) {
+            return RenderConstant.FRONTMATTER_UNCLEAR_LINE_BREAK_MESSAGE;
+        }
+        // Each delimiter line must be exactly ---, with at most the CR of a CRLF line end.
+        for (String line : text.split(LINE_FEED, -1)) {
+            // A --- line padded with other whitespace is a delimiter here but body text to a column-0 reader.
+            if (line.strip().equals(DELIMITER) && !line.equals(DELIMITER) && !line.equals(DELIMITER + CARRIAGE_RETURN)) {
+                return RenderConstant.FRONTMATTER_UNCLEAR_DELIMITER_MESSAGE;
+            }
+        }
+        return null;
     }
 
     private static FrontmatterInternal load(String block, boolean allowDuplicateKeys) {
