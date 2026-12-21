@@ -10,7 +10,8 @@ import java.util.regex.Pattern;
 // 4. Internal
 
 /**
- * Column sizes, startup messages and token grammar of the entity mention domain.
+ * Column sizes, read bounds, startup messages, token grammar and validation messages of the entity
+ * mention domain.
  * Kept final with a private constructor to prevent instantiation or extension.
  *
  * @docType STANDARD
@@ -61,4 +62,12 @@ public final class MentionConstant {
     public static final int ENTITY_ID_GROUP = 3;
     // The ticket ID of a legacy token, which names no type.
     public static final int LEGACY_TICKET_ID_GROUP = 4;
+
+    // --- Mentioned in ---
+    // Most mention rows read for one target, so one request cannot load unbounded rows and provider lookups.
+    public static final int MENTIONED_IN_MAX_ROWS = 500;
+
+    // --- Validation messages ---
+    public static final String TYPE_REQUIRED_MESSAGE = "A mention type is required";
+    public static final String ID_REQUIRED_MESSAGE = "An id is required";
 }
