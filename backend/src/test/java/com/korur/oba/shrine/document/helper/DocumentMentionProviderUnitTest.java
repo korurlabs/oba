@@ -31,6 +31,7 @@ import java.util.UUID;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
+import com.korur.oba.shrine.document.constant.document.DocumentConstant;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -117,7 +118,7 @@ class DocumentMentionProviderUnitTest {
             givenReader(OrganizationMemberRole.MEMBER);
             Document contract = aDocument("Contract");
             Document offer = aDocument("Offer");
-            when(documentQueryService.search(orgId, "o", 10)).thenReturn(List.of(contract, offer));
+            when(documentQueryService.searchEntities(orgId, "o", 10)).thenReturn(List.of(contract, offer));
 
             // Act: the picker searches for "o" with room for ten targets.
             List<MentionTargetSummary> targets = provider.search(aUser(), orgId, "o", 10);
@@ -181,16 +182,31 @@ class DocumentMentionProviderUnitTest {
             givenReader(OrganizationMemberRole.ADMIN);
             Document first = aDocument("First");
             Document second = aDocument("Second");
-            when(documentQueryService.search(orgId, null, 2)).thenReturn(List.of(first, second));
+            when(documentQueryService.searchEntities(orgId, null, 2)).thenReturn(List.of(first, second));
 
             // Act: the picker opens without text and with room for two targets.
             List<MentionTargetSummary> targets = provider.search(aUser(), orgId, null, 2);
 
             // Assert: the search was scoped to this organization and capped at two, and both documents came back.
-            verify(documentQueryService).search(orgId, null, 2);
+            verify(documentQueryService).searchEntities(orgId, null, 2);
             assertThat(targets).hasSize(2);
             assertThat(targets.get(0).id()).isEqualTo(first.getId());
             assertThat(targets.get(1).id()).isEqualTo(second.getId());
+        }
+
+        @Test
+        @DisplayName("A search over the list search limit goes to the document search unchanged, which reads nothing")
+        void textOverMaxLength_passedThroughAndGetsNothing() {
+            // Arrange: a reader, and a search text one character over the limit.
+            givenReader(OrganizationMemberRole.MEMBER);
+            String tooLongText = "a".repeat(DocumentConstant.SEARCH_MAX_LENGTH + 1);
+
+            // Act: the picker searches for the long text with room for five targets.
+            List<MentionTargetSummary> targets = provider.search(aUser(), orgId, tooLongText, 5);
+
+            // Assert: the document search got the text as typed, and nothing came back.
+            verify(documentQueryService).searchEntities(orgId, tooLongText, 5);
+            assertThat(targets).isEmpty();
         }
 
         @Test
@@ -198,7 +214,7 @@ class DocumentMentionProviderUnitTest {
         void logLines_neverCarryTheSearchText() {
             // Arrange: a reader and a document whose title differs from the search text.
             givenReader(OrganizationMemberRole.MEMBER);
-            when(documentQueryService.search(orgId, "zorbquill", 5))
+            when(documentQueryService.searchEntities(orgId, "zorbquill", 5))
                     .thenReturn(List.of(aDocument("Secret agreement")));
 
             // Act: the picker searches for a distinctive text.
@@ -228,7 +244,7 @@ class DocumentMentionProviderUnitTest {
             UUID unknownId = UUID.randomUUID();
             UUID foreignId = UUID.randomUUID();
             List<UUID> ids = List.of(known.getId(), unknownId, foreignId);
-            when(documentQueryService.getEntities(orgId, ids)).thenReturn(List.of(known, notRequested));
+            when(documentQueryService.getEntitiesByIds(orgId, ids)).thenReturn(List.of(known, notRequested));
 
             // Act: the ids are resolved.
             Map<UUID, MentionTargetSummary> targets = provider.resolveReadable(aUser(), orgId, ids);
@@ -279,7 +295,7 @@ class DocumentMentionProviderUnitTest {
         void unknownDocument_returnsEmptyWithoutAccessLookups() {
             // Arrange: the organization has no such document.
             UUID documentId = UUID.randomUUID();
-            when(documentQueryService.getEntities(orgId, List.of(documentId))).thenReturn(List.of());
+            when(documentQueryService.getEntitiesByIds(orgId, List.of(documentId))).thenReturn(List.of());
 
             // Act: the readers of the mention are filtered.
             Set<UUID> readers = provider.filterReaders(orgId, documentId, List.of(UUID.randomUUID()));
@@ -410,7 +426,7 @@ class DocumentMentionProviderUnitTest {
 
     // Makes the organization hold the document with this id.
     private void givenDocumentExists(UUID documentId) {
-        when(documentQueryService.getEntities(orgId, List.of(documentId))).thenReturn(List.of(aDocument("Contract")));
+        when(documentQueryService.getEntitiesByIds(orgId, List.of(documentId))).thenReturn(List.of(aDocument("Contract")));
     }
 
     private List<String> collectLoggedValues() {

@@ -199,62 +199,30 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     }
 
     /**
-     * Purpose:
-     * Finds at most the given number of the organization's documents whose title contains the
-     * search text, by title and then id.
-     *
-     * Bigger picture:
-     * Serves the mention search of documents. The search goes through the organization scoped,
-     * escaped title predicate, so a percent sign or an underscore finds only itself. The search
-     * text is never logged.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param organizationId the organization
-     * @param search         the text to find in the title; null or blank matches every document
-     * @param amount         the most documents to return
-     * @return the matching documents, by title and then id
+     * {@inheritDoc}
      */
     @Override
-    public List<Document> search(UUID organizationId, String search, int amount) {
+    public List<Document> searchEntities(UUID organizationId, String search, int amount) {
         // Record where documents are searched and how many are wanted, never what is typed
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, SEARCHING_DOCUMENTS, organizationId, amount);
         // Read the first page of the organization's documents whose title holds the text
         List<Document> matchingDocuments = findDocumentsMatchingTheSearch(organizationId, search, amount);
         // Record how many documents matched
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DOCUMENTS_SEARCHED, organizationId,
-                matchingDocuments.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DOCUMENTS_SEARCHED, organizationId, matchingDocuments.size());
         return matchingDocuments;
     }
 
     /**
-     * Purpose:
-     * Reads the documents of the organization among the given ids.
-     *
-     * Bigger picture:
-     * Lets a mention of a document resolve to the document it names. A document of another
-     * organization and an unknown id are left out by the query, never answered with a 404.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param organizationId the organization
-     * @param documentIds    the document ids
-     * @return the documents of the organization found
+     * {@inheritDoc}
      */
     @Override
-    public List<Document> getEntities(UUID organizationId, Collection<UUID> documentIds) {
+    public List<Document> getEntitiesByIds(UUID organizationId, Collection<UUID> documentIds) {
         // Record for how many documents the caller asks
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, READING_DOCUMENTS_BY_IDS, organizationId,
-                documentIds.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, READING_DOCUMENTS_BY_IDS, organizationId, documentIds.size());
         // Read the documents of this organization among the ids
         List<Document> documentsOfTheOrganization = findDocumentsOfTheOrganization(organizationId, documentIds);
         // Record how many of them are documents of the organization
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DOCUMENTS_BY_IDS_READ, organizationId,
-                documentsOfTheOrganization.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DOCUMENTS_BY_IDS_READ, organizationId, documentsOfTheOrganization.size());
         return documentsOfTheOrganization;
     }
 
@@ -349,8 +317,11 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
      * by title and then id.
      *
      * Bigger picture:
-     * Feeds {@link #search}. An amount below 1 wants nothing, so it answers without a query. The id
-     * breaks ties between equal titles, so the same search always gives the same page.
+     * Feeds {@link #searchEntities}. An amount below 1 wants nothing, and a search longer than the
+     * list's limit could never pass the list's own request check, so both answer without a query.
+     * Mention suggestions use a fixed alphabetical order, not a user-chosen list order, so the order
+     * is set here and the list keeps its own fixed default order. The id breaks ties
+     * between equal titles, so the same search always gives the same page.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -359,16 +330,22 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
      * @param organizationId the organization
      * @param search         the text to find in the title; null or blank matches every document
      * @param amount         the most documents to return
-     * @return the matching documents, by title and then id; empty when nothing is wanted
+     * @return the matching documents, by title and then id; empty when nothing may be read
      */
     private List<Document> findDocumentsMatchingTheSearch(UUID organizationId, String search, int amount) {
         // Asking for no documents reads nothing
         if (amount < 1) {
             return List.of();
         }
+        // A search beyond the list's limit is refused as the list refuses it, without a query
+        if (search != null && search.length() > DocumentConstant.SEARCH_MAX_LENGTH) {
+            return List.of();
+        }
+        DocumentQueryRequest searchRequest = new DocumentQueryRequest();
+        searchRequest.setSearch(search);
         Sort byTitle = Sort.by(Sort.Direction.ASC, DocumentConstant.FIELD_TITLE)
                 .and(Sort.by(Sort.Direction.ASC, DocumentConstant.FIELD_ID));
-        return documentRepository.findAll(DocumentSpecification.searchByTitle(organizationId, search),
+        return documentRepository.findAll(DocumentSpecification.filterBy(organizationId, searchRequest),
                 PageRequest.of(0, amount, byTitle)).getContent();
     }
 
@@ -377,7 +354,7 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
      * Reads the documents of the organization among the ids.
      *
      * Bigger picture:
-     * Feeds {@link #getEntities}; no ids means no query, since nothing can match.
+     * Feeds {@link #getEntitiesByIds}; no ids means no query, since nothing can match.
      *
      * @docType STANDARD
      * @author Merthan Tukus

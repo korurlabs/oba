@@ -99,8 +99,7 @@ public class DocumentMentionProvider implements MentionProvider {
     @Override
     public List<MentionTargetSummary> search(User user, UUID orgId, String search, int amount) {
         // Record what was asked; the search text is left out because it may hold a name.
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.TARGETS_SEARCHING,
-                amount);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.TARGETS_SEARCHING, amount);
         // A picker without room for a target needs no access check and no document.
         boolean targetsWanted = amount >= 1;
         // Find out whether the user's membership, role and app access open the documents.
@@ -110,8 +109,7 @@ public class DocumentMentionProvider implements MentionProvider {
         // Describe every document as a mention target with its title and page.
         List<MentionTargetSummary> documentTargets = buildDocumentTargets(readableDocuments);
         // Record how many targets the picker gets.
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.TARGETS_SEARCHED,
-                documentTargets.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.TARGETS_SEARCHED, documentTargets.size());
         return documentTargets;
     }
 
@@ -119,8 +117,7 @@ public class DocumentMentionProvider implements MentionProvider {
     @Override
     public Map<UUID, MentionTargetSummary> resolveReadable(User user, UUID orgId, Collection<UUID> ids) {
         // Record how many documents were asked for.
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.TARGETS_RESOLVING,
-                ids.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.TARGETS_RESOLVING, ids.size());
         // A request without ids needs no access check and no document.
         boolean targetsWanted = !ids.isEmpty();
         // Find out whether the user's membership, role and app access open the documents.
@@ -141,8 +138,7 @@ public class DocumentMentionProvider implements MentionProvider {
     @Override
     public Set<UUID> filterReaders(UUID orgId, UUID entityId, Collection<UUID> userIds) {
         // Record which document's mention is checked and for how many users.
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READERS_FILTERING,
-                entityId, userIds.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READERS_FILTERING, entityId, userIds.size());
         // Find out whether the mentioned document exists in the organization, unless no user is to be checked.
         boolean documentFound = isMentionedDocumentFound(orgId, entityId, userIds);
         // Keep the given users who hold a reader role and may open the app, in the given order.
@@ -179,8 +175,7 @@ public class DocumentMentionProvider implements MentionProvider {
         if (user != null) {
             userId = user.getId();
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READER_CHECKING,
-                userId, targetsWanted);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READER_CHECKING, userId, targetsWanted);
         OrganizationMember membership = null;
         // Only a known user who wants a target costs a membership query.
         if (targetsWanted && userId != null) {
@@ -193,36 +188,31 @@ public class DocumentMentionProvider implements MentionProvider {
                 && membership.getRole().isAtLeast(DOCUMENT_READ_ROLE)) {
             documentReader = appAccessQueryService.hasAppAccess(orgId, userId, DOCUMENT_APP);
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READER_CHECKED,
-                userId, documentReader);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READER_CHECKED, userId, documentReader);
         return documentReader;
     }
 
     /** Reads the first amount matching documents in title order; a non-reader or amount below 1 reads nothing. */
     private List<Document> findReadableDocuments(UUID orgId, String search, int amount, boolean documentReader) {
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.DOCUMENTS_FINDING,
-                amount);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.DOCUMENTS_FINDING, amount);
         List<Document> readableDocuments = List.of();
         // Only a reader who wants at least one target costs a query.
         if (documentReader && amount >= 1) {
-            readableDocuments = documentQueryService.search(orgId, search, amount);
+            readableDocuments = documentQueryService.searchEntities(orgId, search, amount);
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.DOCUMENTS_FOUND,
-                readableDocuments.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.DOCUMENTS_FOUND, readableDocuments.size());
         return readableDocuments;
     }
 
     /** Reads the asked documents of the organization; a non-reader or an empty request reads nothing. */
     private List<Document> findRequestedDocuments(UUID orgId, Collection<UUID> ids, boolean documentReader) {
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.DOCUMENTS_FINDING,
-                ids.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.DOCUMENTS_FINDING, ids.size());
         List<Document> requestedDocuments = List.of();
         // Only a reader who asks for at least one document costs a query.
         if (documentReader && !ids.isEmpty()) {
-            requestedDocuments = documentQueryService.getEntities(orgId, ids);
+            requestedDocuments = documentQueryService.getEntitiesByIds(orgId, ids);
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.DOCUMENTS_FOUND,
-                requestedDocuments.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.DOCUMENTS_FOUND, requestedDocuments.size());
         return requestedDocuments;
     }
 
@@ -233,7 +223,7 @@ public class DocumentMentionProvider implements MentionProvider {
         boolean documentFound = false;
         // Only a mention with users to check costs a query.
         if (!userIds.isEmpty()) {
-            documentFound = !documentQueryService.getEntities(orgId, List.of(entityId)).isEmpty();
+            documentFound = !documentQueryService.getEntitiesByIds(orgId, List.of(entityId)).isEmpty();
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 DocumentMentionProviderLogConstant.MENTIONED_DOCUMENT_FOUND, entityId, documentFound);
@@ -250,8 +240,7 @@ public class DocumentMentionProvider implements MentionProvider {
         Set<UUID> readers = new LinkedHashSet<>();
         // A mention of a document that is gone has no readers to look up.
         if (!documentFound) {
-            loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READERS_FOUND,
-                    readers.size());
+            loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READERS_FOUND, readers.size());
             return readers;
         }
         Set<UUID> appUsers = appAccessQueryService.findUserIdsWithAppAccess(orgId, DOCUMENT_APP, userIds);
@@ -263,15 +252,13 @@ public class DocumentMentionProvider implements MentionProvider {
                 readers.add(userId);
             }
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READERS_FOUND,
-                readers.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READERS_FOUND, readers.size());
         return readers;
     }
 
     /** Describes each document as a mention target in the order read: its title, and the document page. */
     private List<MentionTargetSummary> buildDocumentTargets(List<Document> documents) {
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
-                DocumentMentionProviderLogConstant.DOCUMENT_TARGETS_BUILDING, documents.size());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.DOCUMENT_TARGETS_BUILDING, documents.size());
         List<MentionTargetSummary> documentTargets = new ArrayList<>();
         // Describe every document, keeping the order of the query.
         for (Document document : documents) {

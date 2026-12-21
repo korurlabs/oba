@@ -49,6 +49,7 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
+import com.korur.oba.shrine.document.constant.document.DocumentConstant;
 import com.korur.oba.shrine.document.dto.internal.DocumentEditorFileInternal;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentEditorResponse;
@@ -757,13 +758,27 @@ class DocumentQueryServiceImplUnitTest {
      */
     @Nested
     @DisplayName("Search documents by title")
-    class Search {
+    class SearchEntities {
 
         @Test
         @DisplayName("Asking for no documents reads nothing")
         void amountZero_returnsEmptyWithoutQuery() {
             // Act
-            List<Document> documents = service.search(organizationId, "contract", 0);
+            List<Document> documents = service.searchEntities(organizationId, "contract", 0);
+
+            // Assert
+            assertThat(documents).isEmpty();
+            verifyNoInteractions(documentRepository);
+        }
+
+        @Test
+        @DisplayName("A search longer than the list search limit reads nothing")
+        void searchOverMaxLength_returnsEmptyWithoutQuery() {
+            // Arrange
+            String tooLongSearch = "a".repeat(DocumentConstant.SEARCH_MAX_LENGTH + 1);
+
+            // Act
+            List<Document> documents = service.searchEntities(organizationId, tooLongSearch, 5);
 
             // Assert
             assertThat(documents).isEmpty();
@@ -781,7 +796,7 @@ class DocumentQueryServiceImplUnitTest {
             ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
 
             // Act
-            List<Document> documents = service.search(organizationId, "contract", 5);
+            List<Document> documents = service.searchEntities(organizationId, "contract", 5);
 
             // Assert
             verify(documentRepository).findAll(any(Specification.class), pageableCaptor.capture());
@@ -805,13 +820,13 @@ class DocumentQueryServiceImplUnitTest {
      */
     @Nested
     @DisplayName("Read documents by ids")
-    class GetEntities {
+    class GetEntitiesByIds {
 
         @Test
         @DisplayName("No ids read nothing")
         void emptyIds_returnsEmptyWithoutQuery() {
             // Act
-            List<Document> documents = service.getEntities(organizationId, List.of());
+            List<Document> documents = service.getEntitiesByIds(organizationId, List.of());
 
             // Assert
             assertThat(documents).isEmpty();
@@ -828,7 +843,7 @@ class DocumentQueryServiceImplUnitTest {
             when(documentRepository.findAll(any(Specification.class))).thenReturn(List.of(document));
 
             // Act
-            List<Document> documents = service.getEntities(organizationId,
+            List<Document> documents = service.getEntitiesByIds(organizationId,
                     List.of(document.getId(), UUID.randomUUID()));
 
             // Assert

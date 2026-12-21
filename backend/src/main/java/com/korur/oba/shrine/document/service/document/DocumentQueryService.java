@@ -146,11 +146,12 @@ public interface DocumentQueryService {
      * @since 2026-12-21
      * @updated 2026-12-21
      * @param organizationId the organization
-     * @param search         the text to find in the title; null or blank matches every document
+     * @param search         the text to find in the title; null or blank matches every document, and
+     *                       text over the list search limit answers without a query
      * @param amount         the most documents to return; below 1 answers without a query
-     * @return the matching documents, by title and then id; empty when the amount is below 1
+     * @return the matching documents, by title and then id; empty when nothing may be read
      */
-    List<Document> search(UUID organizationId, String search, int amount);
+    List<Document> searchEntities(UUID organizationId, String search, int amount);
 
     /**
      * Purpose:
@@ -170,7 +171,7 @@ public interface DocumentQueryService {
      * @param documentIds    the document ids; empty answers without a query
      * @return the documents of the organization found, in no fixed order
      */
-    List<Document> getEntities(UUID organizationId, Collection<UUID> documentIds);
+    List<Document> getEntitiesByIds(UUID organizationId, Collection<UUID> documentIds);
 
     /**
      * Tells whether a document of the organization names the legal entity.

@@ -53,65 +53,6 @@ class DocumentSpecificationUnitTest {
     }
 
     @Nested
-    @DisplayName("search the documents of one organization by title")
-    class SearchByTitle {
-
-        @Test
-        @DisplayName("The search text is escaped so a percent sign, underscore or backslash is matched literally")
-        void searchByTitle_escapesTheLikeWildcards() {
-            // Arrange
-            UUID organizationId = UUID.randomUUID();
-
-            // Act
-            apply(DocumentSpecification.searchByTitle(organizationId, " 100%_\\ "));
-
-            // Assert
-            verify(cb).like(any(), eq("%100\\%\\_\\\\%"), eq('\\'));
-        }
-
-        @Test
-        @DisplayName("The title match ignores case")
-        void searchByTitle_lowerCasesTheSearchText() {
-            // Arrange
-            UUID organizationId = UUID.randomUUID();
-
-            // Act
-            apply(DocumentSpecification.searchByTitle(organizationId, "Contract"));
-
-            // Assert
-            verify(cb).lower(root.get("title"));
-            verify(cb).like(any(), eq("%contract%"), eq('\\'));
-        }
-
-        @Test
-        @DisplayName("Only documents of the given organization match")
-        void searchByTitle_filtersOnTheOrganization() {
-            // Arrange
-            UUID organizationId = UUID.randomUUID();
-
-            // Act
-            apply(DocumentSpecification.searchByTitle(organizationId, "contract"));
-
-            // Assert
-            verify(cb).equal(root.get("organizationId"), organizationId);
-        }
-
-        @Test
-        @DisplayName("A blank search adds no title condition but keeps the organization filter")
-        void searchByTitle_blankSearch_addsNoLike() {
-            // Arrange
-            UUID organizationId = UUID.randomUUID();
-
-            // Act
-            apply(DocumentSpecification.searchByTitle(organizationId, "   "));
-
-            // Assert
-            verify(cb, never()).like(any(), anyString(), anyChar());
-            verify(cb).equal(root.get("organizationId"), organizationId);
-        }
-    }
-
-    @Nested
     @DisplayName("find documents by id within one organization")
     class HasIdIn {
 
@@ -161,6 +102,52 @@ class DocumentSpecificationUnitTest {
 
             // Assert
             verify(cb).like(any(), eq("%100\\%\\_\\\\%"), eq('\\'));
+        }
+
+        @Test
+        @DisplayName("The title search ignores case")
+        void filterBy_search_lowerCasesTheSearchText() {
+            // Arrange
+            DocumentQueryRequest request = new DocumentQueryRequest();
+            request.setSearch("Contract");
+
+            // Act
+            apply(DocumentSpecification.filterBy(UUID.randomUUID(), request));
+
+            // Assert
+            verify(cb).lower(root.get("title"));
+            verify(cb).like(any(), eq("%contract%"), eq('\\'));
+        }
+
+        @Test
+        @DisplayName("A search alone still keeps the list inside the organization")
+        void filterBy_search_filtersOnTheOrganization() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            DocumentQueryRequest request = new DocumentQueryRequest();
+            request.setSearch("contract");
+
+            // Act
+            apply(DocumentSpecification.filterBy(organizationId, request));
+
+            // Assert
+            verify(cb).equal(root.get("organizationId"), organizationId);
+        }
+
+        @Test
+        @DisplayName("A blank search adds no title condition but keeps the organization filter")
+        void filterBy_blankSearch_addsNoLike() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            DocumentQueryRequest request = new DocumentQueryRequest();
+            request.setSearch("   ");
+
+            // Act
+            apply(DocumentSpecification.filterBy(organizationId, request));
+
+            // Assert
+            verify(cb, never()).like(any(), anyString(), anyChar());
+            verify(cb).equal(root.get("organizationId"), organizationId);
         }
     }
 }

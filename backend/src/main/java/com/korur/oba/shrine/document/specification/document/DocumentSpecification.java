@@ -163,27 +163,6 @@ public final class DocumentSpecification {
 
     /**
      * Purpose:
-     * Matches the documents of the organization whose title holds the search text.
-     *
-     * Bigger picture:
-     * Lets another domain look documents up by title without a list request, while the
-     * organization filter keeps every result inside the tenant. A null or blank search
-     * matches every document of the organization.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param organizationId the organization of the request
-     * @param search         the partial title, or null for none
-     * @return the organization filter and the title search, joined with and
-     */
-    public static Specification<Document> searchByTitle(UUID organizationId, String search) {
-        return belongsToOrganization(organizationId).and(searchSpecification(search));
-    }
-
-    /**
-     * Purpose:
      * Matches the documents of the organization with one of the given ids.
      *
      * Bigger picture:
