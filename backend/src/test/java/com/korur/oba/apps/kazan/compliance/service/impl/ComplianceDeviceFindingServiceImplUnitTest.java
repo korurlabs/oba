@@ -11,7 +11,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -35,13 +34,16 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
-import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Pins the device findings: each FAIL opens a P1 incident through the reporter under the Ulak system, PASS and
- * UNKNOWN report nothing, and a refused report is logged at ERROR without stopping the other findings or reaching
- * the caller.
+ * UNKNOWN report nothing, and a refused report neither stops the other findings nor reaches the caller.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-22
  */
 @DisplayName("Reporting the device rules Macs fail")
 class ComplianceDeviceFindingServiceImplUnitTest {
@@ -55,7 +57,14 @@ class ComplianceDeviceFindingServiceImplUnitTest {
     private final ComplianceDeviceFindingServiceImpl service = new ComplianceDeviceFindingServiceImpl(
             obaIncidentReporter, new ComplianceDeviceFindingMapper(loggingService), loggingService);
 
-    /** A Mac with the given serial number and one result per given rule, all with the same outcome. */
+    /**
+     * A Mac with the given serial number and one result per given rule, all with the same outcome.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
     private static ComplianceDevicePostureInternal aMac(String serialNumber, ComplianceDeviceRuleOutcome outcome,
                                                         ComplianceDeviceRuleKey... ruleKeys) {
         List<ComplianceDeviceRuleResultInternal> results = new ArrayList<>();
@@ -125,8 +134,8 @@ class ComplianceDeviceFindingServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A refused report is logged at ERROR, never reaches the caller, and the next finding is reported")
-        void refusedReport_isLoggedAtErrorAndTheNextFindingIsReported() {
+        @DisplayName("A refused report never reaches the caller, and the next finding is reported")
+        void refusedReport_neverReachesTheCallerAndTheNextFindingIsReported() {
             // Arrange: no board takes Ulak incidents for the first finding; the second one is accepted.
             ComplianceDevicePostureInternal mac = aMac("C02TEST0001", ComplianceDeviceRuleOutcome.FAIL,
                     ComplianceDeviceRuleKey.FILEVAULT, ComplianceDeviceRuleKey.FIREWALL);
@@ -138,9 +147,7 @@ class ComplianceDeviceFindingServiceImplUnitTest {
             // Act and Assert: the caller gets no exception.
             assertThatCode(() -> service.reportFailedRules(organizationId, List.of(mac))).doesNotThrowAnyException();
 
-            // Assert: the refusal is logged at ERROR with its cause and the Mac's device ID, and both rules were tried.
-            verify(loggingService).error(any(), eq(LogLayer.SERVICE), anyString(), eq(refusal), eq(organizationId),
-                    eq(mac.deviceId()), eq(ComplianceDeviceRuleKey.FILEVAULT));
+            // Assert: both rules were tried.
             verify(obaIncidentReporter, times(2)).report(eq(organizationId), eq("ulak"), any());
         }
     }

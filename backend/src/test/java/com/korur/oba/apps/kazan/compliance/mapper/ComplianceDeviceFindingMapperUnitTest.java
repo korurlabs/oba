@@ -18,6 +18,11 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Pins the ticket of a failed device rule: its key names the Mac and the rule within the key column, and its title
  * and description name the Mac and say what the rule asks.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-22
  */
 @DisplayName("Putting together the ticket of a failed device rule")
 class ComplianceDeviceFindingMapperUnitTest {

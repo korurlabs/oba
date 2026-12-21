@@ -35,6 +35,11 @@ import com.korur.oba.shrine.agent.support.AbstractAgentIT;
  * the findings still commits.
  *
  * Other test classes share the database, so every read is narrowed to this test's board or organization.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-22
  */
 @DisplayName("Reporting the device rules Macs fail, against the database")
 class ComplianceDeviceFindingServiceIT extends AbstractAgentIT {
@@ -60,13 +65,27 @@ class ComplianceDeviceFindingServiceIT extends AbstractAgentIT {
         serialNumber = "C02" + uniqueSuffix().substring(0, 9).toUpperCase();
     }
 
-    /** Routes the organization's Ulak incidents to the test board. */
+    /**
+     * Routes the organization's Ulak incidents to the test board.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
     private void routeUlakIncidentsToTheBoard() {
         jdbcTemplate.update("INSERT INTO kazan.alert_routes (id, system_key, board_id, organization_id) "
                 + "VALUES (?, ?, ?, ?)", UUID.randomUUID(), "ulak", boardId, tenant.organization().getId());
     }
 
-    /** A Mac of the test that fails the given rules. */
+    /**
+     * A Mac of the test that fails the given rules.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
     private ComplianceDevicePostureInternal aMacFailing(ComplianceDeviceRuleKey... ruleKeys) {
         List<ComplianceDeviceRuleResultInternal> results = new ArrayList<>();
         for (ComplianceDeviceRuleKey ruleKey : ruleKeys) {
@@ -79,7 +98,14 @@ class ComplianceDeviceFindingServiceIT extends AbstractAgentIT {
                 .build();
     }
 
-    /** How many P1 incident tickets of the given rule of the test Mac the board holds. */
+    /**
+     * How many P1 incident tickets of the given rule of the test Mac the board holds.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
     private long incidentTickets(ComplianceDeviceRuleKey ruleKey) {
         Long count = jdbcTemplate.queryForObject("SELECT count(*) FROM kazan.tickets WHERE board_id = ? "
                         + "AND incident_key = ? AND type::text = 'INCIDENT' AND priority::text = 'P1'", Long.class,
