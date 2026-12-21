@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -52,6 +53,7 @@ import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceInstalledAppRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
+import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DeviceFileVaultKeyService;
@@ -145,7 +147,7 @@ class DeviceInventoryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
-                deviceEnrollmentRequestRepository, loggingService);
+                deviceEnrollmentRequestRepository, mock(DeviceProfileRepository.class), loggingService);
         service = new DeviceInventoryServiceImpl(deviceRepository, deviceEnrollmentRepository,
                 deviceCommandRepository, deviceCommandService, deviceInventoryRepository, deviceInstalledAppRepository,
                 deviceValidator,

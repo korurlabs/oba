@@ -88,6 +88,33 @@ public interface DeviceCommandService {
 
     /**
      * Purpose:
+     * Queues an InstallProfile or RemoveProfile for the ACTIVE enrollment of a device of the organization,
+     * naming the profile it acts on, and asks for a push to it.
+     *
+     * Bigger picture:
+     * Same lock, transaction and push as {@link #enqueue(UUID, UUID, DeviceCommandRequestType, String)}.
+     * The profile identifier is stored on the command, so the command history tells which profile it was.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId    the organization that manages the Mac
+     * @param deviceId          the device ID
+     * @param requestType       INSTALL_PROFILE or REMOVE_PROFILE
+     * @param payloadPlist      the Command dictionary as an XML property list, in clear
+     * @param profileIdentifier the PayloadIdentifier of the profile the command acts on
+     * @return the stored QUEUED command
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
+     *         organization has no live device with the ID
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_001 when the
+     *         device has no ACTIVE enrollment
+     */
+    DeviceCommand enqueueProfileCommand(UUID organizationId, UUID deviceId, DeviceCommandRequestType requestType,
+            String payloadPlist, String profileIdentifier);
+
+    /**
+     * Purpose:
      * Forgets the push token Apple refused for an enrollment of the organization.
      *
      * Bigger picture:

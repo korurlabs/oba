@@ -35,6 +35,8 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     // The Mac has not escrowed a FileVault recovery key yet, so there is nothing to reveal.
     NOT_FILEVAULT_KEY_FOUND("DEV_NOT_003", "No FileVault recovery key is escrowed for the device.",
             ExceptionCategory.NOT),
+    // Also the answer for a profile of another organization, so an id reveals nothing to another tenant.
+    NOT_DEVICE_PROFILE_FOUND("DEV_NOT_004", "Device profile not found.", ExceptionCategory.NOT),
     // A Mac asked for a declaration its organization does not have, or under another class.
     NOT_DECLARATION_FOUND("DEV_NOT_005", "Declaration not found.", ExceptionCategory.NOT),
 
