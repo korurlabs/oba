@@ -29,6 +29,10 @@ import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationEr
  * A policy change is refused here before anything is written, so a refused change leaves the stored domains,
  * the guest policy and the audit trail as they were.
  *
+ * The e-mail policy rules have a validator of their own because they are one unit that the policy endpoint,
+ * invitations and membership changes all apply. Keeping them apart from OrganizationValidator keeps that
+ * validator about the organization record itself.
+ *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
@@ -51,6 +55,11 @@ public class OrganizationEmailPolicyValidator {
      * @param organizationId the organization whose policy changes
      * @param allowedDomains the allowed domains as sent, already in lower case
      * @throws ValidationException ORG_VAL_007 if a domain is listed more than once
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     public void ensureDomainsListedOnce(UUID organizationId, List<String> allowedDomains) {
         Set<String> seenDomains = new HashSet<>();
@@ -73,6 +82,11 @@ public class OrganizationEmailPolicyValidator {
      * @param guestPolicy    the guest policy as sent
      * @param allowedDomains the allowed domains as sent
      * @throws ValidationException ORG_VAL_008 if the policy restricts guests and no domain is listed
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     public void ensureGuestRestrictionHasDomains(UUID organizationId, OrganizationGuestEmailPolicy guestPolicy,
             List<String> allowedDomains) {
