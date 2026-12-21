@@ -43,35 +43,48 @@ public class DeviceDeclarationServiceImpl implements DeviceDeclarationService {
     @Transactional
     public boolean saveDeclaration(UUID organizationId, String identifier, String type,
             Map<String, Object> payload) {
+        // Record which declaration is saved.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.DECLARATION_SAVING,
                 identifier);
         // The unique key on organization and identifier keeps one row per declaration.
         Optional<DeviceDeclaration> stored = deviceDeclarationRepository.findByOrganizationIdAndIdentifier(
                 organizationId, identifier);
+        // A repeated save of the same content keeps the server token, so no Mac fetches it again.
         boolean changed = isChanged(stored, type, payload);
-        if (changed) {
-            DeviceDeclaration declaration = findOrCreate(stored, organizationId, identifier);
-            declaration.setType(type);
-            declaration.setPayload(payload);
-            // A new server token is what makes a Mac fetch the declaration again.
-            declaration.setServerToken(UUID.randomUUID().toString());
-            deviceDeclarationRepository.save(declaration);
-        }
+        // Only a new or changed declaration is written, with a new server token.
+        saveChangedDeclaration(stored, changed, organizationId, identifier, type, payload);
+        // Record whether the save changed the declaration.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.DECLARATION_SAVED,
                 identifier, changed);
         return changed;
     }
 
-    // A new declaration starts as an empty row of the organization; a stored one is updated in place.
-    private DeviceDeclaration findOrCreate(Optional<DeviceDeclaration> stored, UUID organizationId,
-            String identifier) {
-        if (stored.isPresent()) {
-            return stored.get();
+    /**
+     * Writes a new or changed declaration with a new server token; an unchanged one is left as it is. A new
+     * declaration starts as a row of the organization, a stored one is updated in place.
+     */
+    private void saveChangedDeclaration(Optional<DeviceDeclaration> stored, boolean changed, UUID organizationId,
+            String identifier, String type, Map<String, Object> payload) {
+        // An unchanged declaration keeps its row and token.
+        if (!changed) {
+            return;
         }
-        return DeviceDeclaration.builder()
-                .organizationId(organizationId)
-                .identifier(identifier)
-                .build();
+        DeviceDeclaration declaration;
+        // A stored declaration is updated in place, so its row keeps its id and creation time; a new one
+        // starts as a row of the organization.
+        if (stored.isPresent()) {
+            declaration = stored.get();
+        } else {
+            declaration = DeviceDeclaration.builder()
+                    .organizationId(organizationId)
+                    .identifier(identifier)
+                    .build();
+        }
+        declaration.setType(type);
+        declaration.setPayload(payload);
+        // A new server token is what makes a Mac fetch the declaration again.
+        declaration.setServerToken(UUID.randomUUID().toString());
+        deviceDeclarationRepository.save(declaration);
     }
 
     // An absent row counts as changed; a stored one only when its type or payload differs, so a repeated
