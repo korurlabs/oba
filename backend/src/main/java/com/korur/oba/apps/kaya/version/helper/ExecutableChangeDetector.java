@@ -20,6 +20,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.dto.internal.FrontmatterInternal;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
@@ -37,7 +38,7 @@ import com.korur.oba.apps.kaya.version.constant.VersionConstant;
  * elsewhere and a link under .claude/skills exposes it there), any link under .claude/skills, or
  * a link that ends at a hook script or under .claude/skills, or any guardrail, whose text limits
  * every session and whose deny rules become permissions, or the frontmatter keys of a subagent or a
- * SKILL.md that widen what a session may run. A change is any path
+ * SKILL.md that widen what a session may run, or a subagent or SKILL.md that is or was a link. A change is any path
  * added, removed, or changed in content, mode or target against the base version.
  */
 @Component
@@ -90,7 +91,7 @@ public class ExecutableChangeDetector {
                     || isPluginCode(exposedAs(path, oldExposures), oldFile)
                     || isPluginCode(exposedAs(path, newExposures), newFile)
                     || isLinkToCode(path, oldFile, oldLinks) || isLinkToCode(path, newFile, newLinks)
-                    || isGrantChange(path, oldFile, newFile)) {
+                    || isGrantChange(path, oldFile, newFile) || isGrantLink(path, oldFile, newFile)) {
                 return true;
             }
         }
@@ -173,6 +174,15 @@ public class ExecutableChangeDetector {
             }
         }
         return false;
+    }
+
+    /** A subagent or SKILL.md link takes its grants from the file it points at, which a review of the link cannot see. */
+    private static boolean isGrantLink(String path, RenderedFile oldFile, RenderedFile newFile) {
+        boolean grantFile = path.startsWith(ValidationConstant.CLAUDE_AGENTS_PREFIX)
+                || path.equals(RenderConstant.SKILL_FILE) || path.endsWith(ValidationConstant.SKILL_FILE_SUFFIX);
+        boolean link = (oldFile != null && oldFile.mode() == FileMode.SYMLINK)
+                || (newFile != null && newFile.mode() == FileMode.SYMLINK);
+        return grantFile && link;
     }
 
     private static List<String> grantKeys(String path) {

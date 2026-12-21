@@ -311,6 +311,78 @@ class ExecutableChangeDetectorUnitTest {
             assertTrue(executable);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {SUBAGENT, SKILL})
+        @DisplayName("A subagent or SKILL.md added as a link is executable, since its grants live in the file it points at")
+        void grantFileLinkAdded_isExecutable(String path) {
+            // Arrange
+            List<RenderedFile> after = List.of(link(path, "../shared/target.md"));
+
+            // Act
+            boolean executable = detector.isExecutableChange(List.of(), after, null, null);
+
+            // Assert
+            assertTrue(executable);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {SUBAGENT, SKILL})
+        @DisplayName("A subagent or SKILL.md link pointed at another file is executable, since the new file may grant tools")
+        void grantFileLinkRetargeted_isExecutable(String path) {
+            // Arrange
+            List<RenderedFile> before = List.of(link(path, "../shared/target.md"));
+            List<RenderedFile> after = List.of(link(path, "../shared/other.md"));
+
+            // Act
+            boolean executable = detector.isExecutableChange(before, after, null, null);
+
+            // Assert
+            assertTrue(executable);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {SUBAGENT, SKILL})
+        @DisplayName("A subagent or SKILL.md link that is removed is executable, since the grants it carried are unknown")
+        void grantFileLinkRemoved_isExecutable(String path) {
+            // Arrange
+            List<RenderedFile> before = List.of(link(path, "../shared/target.md"));
+
+            // Act
+            boolean executable = detector.isExecutableChange(before, List.of(), null, null);
+
+            // Assert
+            assertTrue(executable);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {SUBAGENT, SKILL})
+        @DisplayName("A subagent or SKILL.md replaced by a link is executable, even when the old file granted nothing")
+        void grantFileSwappedForALink_isExecutable(String path) {
+            // Arrange
+            List<RenderedFile> before = List.of(markdown(path, withFrontmatter("", "Review the change.")));
+            List<RenderedFile> after = List.of(link(path, "../shared/target.md"));
+
+            // Act
+            boolean executable = detector.isExecutableChange(before, after, null, null);
+
+            // Assert
+            assertTrue(executable);
+        }
+
+        @Test
+        @DisplayName("A link elsewhere that is pointed at another rule stays not executable")
+        void linkOutsideSubagentsAndSkills_isNotExecutable() {
+            // Arrange
+            List<RenderedFile> before = List.of(link(".agents/rules/alias.md", "core.md"));
+            List<RenderedFile> after = List.of(link(".agents/rules/alias.md", "other.md"));
+
+            // Act
+            boolean executable = detector.isExecutableChange(before, after, null, null);
+
+            // Assert
+            assertFalse(executable);
+        }
+
         private static RenderedFile markdown(String path, String text) {
             return new RenderedFile(path, FileMode.FILE, null, bytes(text), Integer.toHexString(text.hashCode()), null, null);
         }
