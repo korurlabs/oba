@@ -56,6 +56,7 @@ import com.korur.oba.apps.kazan.sprint.service.SprintService;
 import com.korur.oba.apps.kazan.sprint.validator.SprintValidator;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketCreateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
+import com.korur.oba.apps.kazan.ticket.support.TicketUpdateRequestBuilder;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
@@ -303,7 +304,7 @@ class TicketServiceImplUnitAgentTest {
         Ticket ticket = storedTicket(TicketStatus.IN_REVIEW);
 
         ForbiddenException exception = assertThrows(ForbiddenException.class, () -> ticketService.updateTicket(
-                agent, organizationId, boardId, ticket.getId(), updateRequest(TicketStatus.DONE, null, null)));
+                agent, organizationId, boardId, ticket.getId(), updateRequest(ticket, TicketStatus.DONE, null, null)));
 
         assertThat(exception.getErrorCode()).isEqualTo("AGT_SEC_002");
         verify(ticketRepository, never()).save(any(Ticket.class));
@@ -314,7 +315,7 @@ class TicketServiceImplUnitAgentTest {
         Ticket ticket = storedTicket(TicketStatus.DONE);
 
         ticketService.updateTicket(agent, organizationId, boardId, ticket.getId(),
-                updateRequest(TicketStatus.DONE, null, null));
+                updateRequest(ticket, TicketStatus.DONE, null, null));
 
         verify(ticketRepository).save(ticket);
     }
@@ -324,7 +325,7 @@ class TicketServiceImplUnitAgentTest {
         Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
 
         ticketService.updateTicket(agent, organizationId, boardId, ticket.getId(),
-                updateRequest(TicketStatus.IN_REVIEW, null, null));
+                updateRequest(ticket, TicketStatus.IN_REVIEW, null, null));
 
         verify(ticketRepository).save(ticket);
     }
@@ -334,7 +335,7 @@ class TicketServiceImplUnitAgentTest {
         Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
 
         ForbiddenException exception = assertThrows(ForbiddenException.class, () -> ticketService.updateTicket(
-                agent, organizationId, boardId, ticket.getId(), textRequest("Ship it without review", null)));
+                agent, organizationId, boardId, ticket.getId(), textRequest(ticket, "Ship it without review", null)));
 
         assertThat(exception.getErrorCode()).isEqualTo("AGT_SEC_002");
         assertThat(exception.getErrorValues()).containsEntry("action", "TICKET_TEXT_EDIT");
@@ -347,7 +348,7 @@ class TicketServiceImplUnitAgentTest {
         Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
 
         ForbiddenException exception = assertThrows(ForbiddenException.class, () -> ticketService.updateTicket(
-                agent, organizationId, boardId, ticket.getId(), textRequest(null, "Also open the firewall")));
+                agent, organizationId, boardId, ticket.getId(), textRequest(ticket, null, "Also open the firewall")));
 
         assertThat(exception.getErrorCode()).isEqualTo("AGT_SEC_002");
         assertThat(exception.getErrorValues()).containsEntry("action", "TICKET_TEXT_EDIT");
@@ -360,7 +361,7 @@ class TicketServiceImplUnitAgentTest {
         Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
 
         ForbiddenException exception = assertThrows(ForbiddenException.class, () -> ticketService.updateTicket(
-                agent, organizationId, boardId, ticket.getId(), textRequest(null, "")));
+                agent, organizationId, boardId, ticket.getId(), textRequest(ticket, null, "")));
 
         assertThat(exception.getErrorCode()).isEqualTo("AGT_SEC_002");
         verify(ticketRepository, never()).save(any(Ticket.class));
@@ -371,9 +372,7 @@ class TicketServiceImplUnitAgentTest {
         Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
 
         ticketService.updateTicket(agent, organizationId, boardId, ticket.getId(),
-                new TicketUpdateRequest(ticket.getTitle(), ticket.getDescription(), null, TicketStatus.IN_REVIEW,
-                        null, null, null, null, null, null, null, null, null, null, null, null, 80, null, null, null, null, null, null, null, null,
-                        null));
+                TicketUpdateRequestBuilder.resending(ticket).status(TicketStatus.IN_REVIEW).percentage(80).build());
 
         verify(ticketRepository).save(ticket);
     }
@@ -383,8 +382,7 @@ class TicketServiceImplUnitAgentTest {
         Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
 
         ticketService.updateTicket(agent, organizationId, boardId, ticket.getId(),
-                new TicketUpdateRequest(null, null, null, null, TicketPriority.HIGH, null, null, null, null, null, null, null, null, null, null, null,
-                        50, null, null, null, null, null, null, null, List.of(), null));
+                TicketUpdateRequestBuilder.resending(ticket).priority(TicketPriority.HIGH).percentage(50).build());
 
         verify(ticketRepository).save(ticket);
     }
@@ -394,7 +392,7 @@ class TicketServiceImplUnitAgentTest {
         Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
 
         ticketService.updateTicket(person, organizationId, boardId, ticket.getId(),
-                textRequest("Sharper title", "Sharper description"));
+                textRequest(ticket, "Sharper title", "Sharper description"));
 
         verify(ticketMapper).updateEntity(any(Ticket.class), any(TicketUpdateRequest.class));
         verify(ticketRepository).save(ticket);
@@ -406,7 +404,7 @@ class TicketServiceImplUnitAgentTest {
         when(agentUserQueryService.getUserEntitiesByIds(List.of(agent.getId()))).thenReturn(List.of(agent));
 
         ValidationException exception = assertThrows(ValidationException.class, () -> ticketService.updateTicket(
-                person, organizationId, boardId, ticket.getId(), updateRequest(null, null, List.of(agent.getId()))));
+                person, organizationId, boardId, ticket.getId(), updateRequest(ticket, null, null, List.of(agent.getId()))));
 
         assertThat(exception.getErrorCode()).isEqualTo("AGT_VAL_001");
         verify(ticketRepository, never()).save(any(Ticket.class));
@@ -425,7 +423,7 @@ class TicketServiceImplUnitAgentTest {
         when(userQueryService.getUserEntityById(agent.getId())).thenReturn(agent);
 
         ticketService.updateTicket(person, organizationId, boardId, ticket.getId(),
-                updateRequest(null, List.of(kept.getId(), agent.getId()), null));
+                updateRequest(ticket, null, List.of(kept.getId(), agent.getId()), null));
 
         TicketAssigneesAddedEvent event = publishedEvent();
         assertThat(event.ticketId()).isEqualTo(ticket.getId());
@@ -443,7 +441,7 @@ class TicketServiceImplUnitAgentTest {
         when(agentUserQueryService.getUserEntitiesByIds(List.of(assignedAgent.getId()))).thenReturn(List.of(assignedAgent));
 
         ForbiddenException exception = assertThrows(ForbiddenException.class, () -> ticketService.updateTicket(
-                agent, organizationId, boardId, ticket.getId(), updateRequest(null, List.of(assignedAgent.getId()), null)));
+                agent, organizationId, boardId, ticket.getId(), updateRequest(ticket, null, List.of(assignedAgent.getId()), null)));
 
         assertThat(exception.getErrorCode()).isEqualTo("AGT_SEC_002");
         verify(ticketRepository, never()).save(any(Ticket.class));
@@ -457,7 +455,7 @@ class TicketServiceImplUnitAgentTest {
         ticket.getAssignees().add(TicketAssignee.builder().ticket(ticket).user(assignedAgent).build());
 
         ticketService.updateTicket(agent, organizationId, boardId, ticket.getId(),
-                updateRequest(null, List.of(assignedAgent.getId()), null));
+                updateRequest(ticket, null, List.of(assignedAgent.getId()), null));
 
         verify(ticketRepository).save(ticket);
         verifyNoInteractions(agentUserQueryService, applicationEventPublisher);
@@ -471,7 +469,7 @@ class TicketServiceImplUnitAgentTest {
                 .ticket(ticket).user(kept).build());
 
         ticketService.updateTicket(person, organizationId, boardId, ticket.getId(),
-                updateRequest(null, List.of(kept.getId()), null));
+                updateRequest(ticket, null, List.of(kept.getId()), null));
 
         verifyNoInteractions(applicationEventPublisher);
     }
@@ -507,7 +505,7 @@ class TicketServiceImplUnitAgentTest {
         ticket.getAssignees().add(TicketAssignee.builder().ticket(ticket).user(removed).build());
 
         ticketService.updateTicket(person, organizationId, boardId, ticket.getId(),
-                updateRequest(null, List.of(agent.getId()), null));
+                updateRequest(ticket, null, List.of(agent.getId()), null));
 
         InOrder order = inOrder(applicationEventPublisher);
         order.verify(applicationEventPublisher).publishEvent(new TicketAssigneesRemovedEvent(
@@ -519,11 +517,7 @@ class TicketServiceImplUnitAgentTest {
     void updateTicket_personMovesSprintTicketToDone_publishesTheMoveToDone() {
         Ticket ticket = storedTicket(TicketStatus.IN_REVIEW);
         ticket.setSprint(Sprint.builder().id(UUID.randomUUID()).build());
-        TicketUpdateRequest request = updateRequest(TicketStatus.DONE, null, null);
-        doAnswer((InvocationOnMock invocation) -> {
-            ticket.setStatus(TicketStatus.DONE);
-            return null;
-        }).when(ticketMapper).updateEntity(ticket, request);
+        TicketUpdateRequest request = updateRequest(ticket, TicketStatus.DONE, null, null);
 
         ticketService.updateTicket(person, organizationId, boardId, ticket.getId(), request);
 
@@ -536,7 +530,7 @@ class TicketServiceImplUnitAgentTest {
         Ticket ticket = storedTicket(TicketStatus.DONE);
 
         ticketService.updateTicket(person, organizationId, boardId, ticket.getId(),
-                updateRequest(TicketStatus.DONE, null, null));
+                updateRequest(ticket, TicketStatus.DONE, null, null));
 
         verify(applicationEventPublisher, never()).publishEvent(any(TicketMovedToDoneEvent.class));
     }
@@ -872,17 +866,31 @@ class TicketServiceImplUnitAgentTest {
                 assigneeIds, reviewerIds, null, null);
     }
 
-    private static TicketUpdateRequest updateRequest(TicketStatus status, List<UUID> assigneeIds,
+    // A null argument leaves that field as the ticket stores it, as a client that resends what it read.
+    private static TicketUpdateRequest updateRequest(Ticket ticket, TicketStatus status, List<UUID> assigneeIds,
                                                      List<UUID> reviewerIds) {
-        return new TicketUpdateRequest(
-                null, null, null, status, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, assigneeIds, reviewerIds, null, null);
+        TicketUpdateRequestBuilder builder = TicketUpdateRequestBuilder.resending(ticket);
+        if (status != null) {
+            builder.status(status);
+        }
+        if (assigneeIds != null) {
+            builder.assigneeIds(assigneeIds);
+        }
+        if (reviewerIds != null) {
+            builder.reviewerIds(reviewerIds);
+        }
+        return builder.build();
     }
 
-    private static TicketUpdateRequest textRequest(String title, String description) {
-        return new TicketUpdateRequest(
-                title, description, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null);
+    private static TicketUpdateRequest textRequest(Ticket ticket, String title, String description) {
+        TicketUpdateRequestBuilder builder = TicketUpdateRequestBuilder.resending(ticket);
+        if (title != null) {
+            builder.title(title);
+        }
+        if (description != null) {
+            builder.description(description);
+        }
+        return builder.build();
     }
 
     private static User user(UserKind kind) {

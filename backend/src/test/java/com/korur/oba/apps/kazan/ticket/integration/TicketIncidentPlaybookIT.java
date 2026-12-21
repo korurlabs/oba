@@ -156,7 +156,7 @@ class TicketIncidentPlaybookIT extends AbstractAgentIT {
     }
 
     @Test
-    @DisplayName("An update sets a playbook, keeps it when the update names none, and clearPlaybook removes it")
+    @DisplayName("An update sets a playbook, keeps it when the update sends it back, and a null playbook removes it")
     void updateIncident_setKeepAndClearThePlaybook() throws Exception {
         // Arrange
         String ticketId = createdIncident(null);
@@ -165,13 +165,12 @@ class TicketIncidentPlaybookIT extends AbstractAgentIT {
         putTicket(ticketId, "{\"playbookId\":\"" + playbookId + "\"}").andExpect(status().isOk());
         assertThat(ticketsWithPlaybook(ticketId, playbookId)).isEqualTo(1L);
 
-        // Act and Assert: an update without playbook fields keeps it.
+        // Act and Assert: an update that sends the playbook back keeps it.
         putTicket(ticketId, "{\"title\":\"Database still down\"}").andExpect(status().isOk());
         assertThat(ticketsWithPlaybook(ticketId, playbookId)).isEqualTo(1L);
 
-        // Act and Assert: clearPlaybook removes it, even next to a playbook ID.
-        putTicket(ticketId, "{\"playbookId\":\"" + playbookId + "\",\"clearPlaybook\":true}")
-                .andExpect(status().isOk());
+        // Act and Assert: a null playbook removes it.
+        putTicket(ticketId, "{\"playbookId\":null}").andExpect(status().isOk());
         assertThat(ticketsWithoutPlaybook(ticketId)).isEqualTo(1L);
     }
 

@@ -71,6 +71,7 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketDrillRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketMoveRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketOrderUpdateRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketUpdateRequest;
+import com.korur.oba.apps.kazan.ticket.support.TicketUpdateRequestBuilder;
 import com.korur.oba.connect.azure.service.BlobUrlRewriter;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
@@ -759,10 +760,7 @@ class TicketServiceImplUnitTest {
             // Arrange: the update makes the DRILL ticket a feature, which the validator refuses.
             Ticket ticket = storedDrillTicket();
             TicketDrill stored = ticket.getDrill();
-            TicketUpdateRequest request = new TicketUpdateRequest(
-                    null, null, TicketType.FEATURE, null, null, null, null, null,
-                    null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null, null);
+            TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).type(TicketType.FEATURE).build();
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_TICKET_KIND_FIXED))
                     .when(ticketValidator).ensureTicketKindUnchanged(TicketType.DRILL, TicketType.FEATURE);
 
@@ -787,10 +785,8 @@ class TicketServiceImplUnitTest {
             TicketDrill stored = ticket.getDrill();
             TicketDrillRequest drillRequest = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST,
                     UUID.randomUUID(), null, 12, null, null, null, null, null);
-            TicketUpdateRequest request = new TicketUpdateRequest(
-                    null, "Edited.", null, null, null, null, null, null,
-                    null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null, drillRequest);
+            TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).description("Edited.")
+                    .drill(drillRequest).build();
             doAnswer(invocation -> {
                 ((Ticket) invocation.getArgument(0)).setDescription("Edited.");
                 return null;
@@ -884,11 +880,7 @@ class TicketServiceImplUnitTest {
                     .title("T").key("B-1").type(TicketType.BUG).status(TicketStatus.TODO)
                     .board(board).createdBy(user).build();
             ticket.setId(ticketId);
-            TicketUpdateRequest request = new TicketUpdateRequest(
-                    null, null, TicketType.TASK, null, null, null, null, null,
-                    null,
-                    null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null, null);
+            TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).type(TicketType.TASK).build();
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
             doAnswer(invocation -> {
                 ((Ticket) invocation.getArgument(0)).setType(TicketType.TASK);
@@ -971,19 +963,10 @@ class TicketServiceImplUnitTest {
                     .build();
             ticket.setId(ticketId);
 
-            TicketUpdateRequest request = new TicketUpdateRequest(
-                    null, null, null, TicketStatus.IN_PROGRESS, null, null, null, null,
-                    null,
-                    null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null, null);
+            TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).status(TicketStatus.IN_PROGRESS).build();
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
-            doAnswer(invocation -> {
-                Ticket target = invocation.getArgument(0);
-                target.setStatus(TicketStatus.IN_PROGRESS);
-                return null;
-            }).when(ticketMapper).updateEntity(any(Ticket.class), any(TicketUpdateRequest.class));
             when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
             // Act
@@ -1027,19 +1010,10 @@ class TicketServiceImplUnitTest {
                     .build();
             subTicket.setId(ticketId);
 
-            TicketUpdateRequest request = new TicketUpdateRequest(
-                    null, null, null, TicketStatus.DONE, null, null, null, null,
-                    null,
-                    null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null, null);
+            TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(subTicket).status(TicketStatus.DONE).build();
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(subTicket);
-            doAnswer(invocation -> {
-                Ticket target = invocation.getArgument(0);
-                target.setStatus(TicketStatus.DONE);
-                return null;
-            }).when(ticketMapper).updateEntity(any(Ticket.class), any(TicketUpdateRequest.class));
             when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
             // Act
@@ -1083,9 +1057,7 @@ class TicketServiceImplUnitTest {
                     .build();
             parentTicket.setId(parentTicketId);
 
-            TicketUpdateRequest request = new TicketUpdateRequest(
-                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, parentTicketId, null, null,
-                    null, null, null, null, null, null, null, null, null);
+            TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).parentTicketId(parentTicketId).build();
 
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
             when(ticketValidator.ensureTicketExists(boardId, ticketId)).thenReturn(ticket);
@@ -1161,16 +1133,14 @@ class TicketServiceImplUnitTest {
             return ticket;
         }
 
-        // Stands in for TicketMapper.updateEntity, which copies the non-null request fields.
+        // Stands in for TicketMapper.updateEntity, which copies the type and the incident review as sent. The status
+        // is not copied: the service applies it itself, with its rules.
         private void stubUpdateEntity() {
             doAnswer(invocation -> {
                 Ticket target = invocation.getArgument(0);
                 TicketUpdateRequest source = invocation.getArgument(1);
                 if (source.type() != null) {
                     target.setType(source.type());
-                }
-                if (source.status() != null) {
-                    target.setStatus(source.status());
                 }
                 if (source.rca() != null || source.lessonsLearned() != null) {
                     if (target.getIncident() == null) {
@@ -1187,12 +1157,23 @@ class TicketServiceImplUnitTest {
             }).when(ticketMapper).updateEntity(any(Ticket.class), any(TicketUpdateRequest.class));
         }
 
-        private TicketUpdateRequest updateRequest(TicketType type, TicketStatus status, String rca, String lessons) {
-            return new TicketUpdateRequest(
-                    null, null, type, status, null, null, null, null,
-                    null,
-                    null, null, null, null, null,
-                    null, null, null, null, null, rca, lessons, null, null, null, null, null);
+        // A null argument leaves that field as the ticket stores it, as a client that resends what it read.
+        private TicketUpdateRequest updateRequest(Ticket ticket, TicketType type, TicketStatus status, String rca,
+                String lessons) {
+            TicketUpdateRequestBuilder builder = TicketUpdateRequestBuilder.resending(ticket);
+            if (type != null) {
+                builder.type(type);
+            }
+            if (status != null) {
+                builder.status(status);
+            }
+            if (rca != null) {
+                builder.rca(rca);
+            }
+            if (lessons != null) {
+                builder.lessonsLearned(lessons);
+            }
+            return builder.build();
         }
 
         @Test
@@ -1203,7 +1184,7 @@ class TicketServiceImplUnitTest {
 
             // Act
             ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
-                    updateRequest(null, null, null, null));
+                    updateRequest(ticket, null, null, null, null));
 
             // Assert
             assertThat(ticket.getStatus()).isEqualTo(TicketStatus.TODO);
@@ -1214,9 +1195,9 @@ class TicketServiceImplUnitTest {
         @Test
         void updateTicket_backlogTicketSetToInProgress_throwsAndSavesNothing() {
             // Arrange
-            storedTicket(TicketType.FEATURE, TicketStatus.TODO, null);
+            Ticket ticket = storedTicket(TicketType.FEATURE, TicketStatus.TODO, null);
             stubUpdateEntity();
-            TicketUpdateRequest request = updateRequest(null, TicketStatus.IN_PROGRESS, null, null);
+            TicketUpdateRequest request = updateRequest(ticket, null, TicketStatus.IN_PROGRESS, null, null);
 
             // Act and Assert
             assertThatThrownBy(() -> ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, request))
@@ -1233,7 +1214,7 @@ class TicketServiceImplUnitTest {
 
             // Act
             ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
-                    updateRequest(null, TicketStatus.DONE, "cause", "lessons"));
+                    updateRequest(ticket, null, TicketStatus.DONE, "cause", "lessons"));
 
             // Assert
             assertThat(ticket.getStatus()).isEqualTo(TicketStatus.DONE);
@@ -1244,9 +1225,9 @@ class TicketServiceImplUnitTest {
         @Test
         void updateTicket_incidentToDoneWithoutTexts_throwsAndSavesNothing() {
             // Arrange
-            storedTicket(TicketType.INCIDENT, TicketStatus.IN_PROGRESS, sprint);
+            Ticket ticket = storedTicket(TicketType.INCIDENT, TicketStatus.IN_PROGRESS, sprint);
             stubUpdateEntity();
-            TicketUpdateRequest request = updateRequest(null, TicketStatus.DONE, null, null);
+            TicketUpdateRequest request = updateRequest(ticket, null, TicketStatus.DONE, null, null);
 
             // Act and Assert
             assertThatThrownBy(() -> ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, request))
@@ -1263,7 +1244,7 @@ class TicketServiceImplUnitTest {
 
             // Act
             ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
-                    updateRequest(null, TicketStatus.DONE, null, null));
+                    updateRequest(ticket, null, TicketStatus.DONE, null, null));
 
             // Assert
             verify(ticketRepository).save(ticket);
@@ -1277,7 +1258,7 @@ class TicketServiceImplUnitTest {
 
             // Act
             ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
-                    updateRequest(null, TicketStatus.DONE, null, null));
+                    updateRequest(ticket, null, TicketStatus.DONE, null, null));
 
             // Assert
             assertThat(ticket.getStatus()).isEqualTo(TicketStatus.DONE);
@@ -1290,7 +1271,7 @@ class TicketServiceImplUnitTest {
         void updateTicket_featureChangedToIncident_throwsAndSavesNothing() {
             // Arrange
             Ticket ticket = storedTicket(TicketType.FEATURE, TicketStatus.IN_PROGRESS, sprint);
-            TicketUpdateRequest request = updateRequest(TicketType.INCIDENT, TicketStatus.DONE, null, null);
+            TicketUpdateRequest request = updateRequest(ticket, TicketType.INCIDENT, TicketStatus.DONE, null, null);
 
             // Act and Assert
             assertThatThrownBy(() -> ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, request))
@@ -1555,10 +1536,8 @@ class TicketServiceImplUnitTest {
             when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         }
 
-        private TicketUpdateRequest milestoneRequest(UUID milestoneId, Boolean clearMilestone) {
-            return new TicketUpdateRequest(
-                    null, null, null, null, null, null, milestoneId, clearMilestone, null, null, null, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null);
+        private TicketUpdateRequest milestoneRequest(UUID milestoneId) {
+            return TicketUpdateRequestBuilder.resending(ticket).milestoneId(milestoneId).build();
         }
 
         @Test
@@ -1573,7 +1552,7 @@ class TicketServiceImplUnitTest {
             when(milestoneValidator.ensureMilestoneExistsOnBoards(milestoneId, memberBoardIds)).thenReturn(milestone);
 
             // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, milestoneRequest(milestoneId, null));
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, milestoneRequest(milestoneId));
 
             // Assert
             verify(milestoneValidator).ensureMilestoneLinkableToBoard(milestone, board);
@@ -1581,14 +1560,14 @@ class TicketServiceImplUnitTest {
         }
 
         @Test
-        void updateTicket_clearMilestone_winsOverMilestoneId() {
+        void updateTicket_milestoneSentAsNull_clearsMilestone() {
             // Arrange
             Milestone existing = Milestone.builder().name("M0").board(board).build();
             existing.setId(UUID.randomUUID());
             ticket.setMilestone(existing);
 
             // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, milestoneRequest(UUID.randomUUID(), true));
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, milestoneRequest(null));
 
             // Assert
             assertThat(ticket.getMilestone()).isNull();
@@ -1596,17 +1575,19 @@ class TicketServiceImplUnitTest {
         }
 
         @Test
-        void updateTicket_noMilestoneFields_keepsMilestone() {
+        void updateTicket_storedMilestoneSentBack_keepsMilestoneWithoutChecks() {
             // Arrange
             Milestone existing = Milestone.builder().name("M0").board(board).build();
             existing.setId(UUID.randomUUID());
             ticket.setMilestone(existing);
 
             // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, milestoneRequest(null, null));
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
+                    milestoneRequest(existing.getId()));
 
             // Assert
             assertThat(ticket.getMilestone()).isEqualTo(existing);
+            verify(milestoneValidator, never()).ensureMilestoneExistsOnBoards(any(), any());
         }
     }
 
@@ -1644,10 +1625,8 @@ class TicketServiceImplUnitTest {
             when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         }
 
-        private TicketUpdateRequest parentRequest(UUID parentTicketId, Boolean clearParent) {
-            return new TicketUpdateRequest(
-                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, parentTicketId, clearParent,
-                    null, null, null, null, null, null, null, null, null, null);
+        private TicketUpdateRequest parentRequest(UUID parentTicketId) {
+            return TicketUpdateRequestBuilder.resending(ticket).parentTicketId(parentTicketId).build();
         }
 
         // Stands in for TicketHelper.unparent, whose placement rule TicketHelperUnitTest covers.
@@ -1661,25 +1640,24 @@ class TicketServiceImplUnitTest {
         }
 
         @Test
-        void updateTicket_clearParent_unparentsAndIgnoresParentTicketId() {
-            // Arrange: the flag wins over a parentTicketId sent in the same request.
-            UUID otherParentId = UUID.randomUUID();
+        void updateTicket_parentSentAsNull_unparentsTheTicket() {
+            // Arrange: a null parent clears the stored one.
             unparentInto(sprint, null);
 
             // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, parentRequest(otherParentId, true));
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, parentRequest(null));
 
             // Assert
             verify(ticketHelper).unparent(ticket);
             verify(ticketHelper, never()).assignParent(any(Ticket.class), any(Ticket.class));
-            verify(ticketValidator, never()).ensureTicketExists(boardId, otherParentId);
             verify(ticketRepository).save(ticket);
         }
 
         @Test
-        void updateTicket_omittedParentTicketId_keepsParent() {
-            // Act: a partial update that sends neither parent field.
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, parentRequest(null, null));
+        void updateTicket_storedParentSentBack_keepsParent() {
+            // Act: a full update that sends the stored parent back.
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
+                    parentRequest(parentTicket.getId()));
 
             // Assert
             assertThat(ticket.getParentTicket()).isEqualTo(parentTicket);
@@ -1695,7 +1673,7 @@ class TicketServiceImplUnitTest {
             unparentInto(sprint, null);
 
             // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, parentRequest(null, true));
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, parentRequest(null));
 
             // Assert
             assertThat(ticket.getParentTicket()).isNull();
@@ -1715,7 +1693,7 @@ class TicketServiceImplUnitTest {
             unparentInto(null, backlog);
 
             // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, parentRequest(null, true));
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, parentRequest(null));
 
             // Assert
             assertThat(ticket.getParentTicket()).isNull();
@@ -1733,7 +1711,7 @@ class TicketServiceImplUnitTest {
             when(ticketValidator.ensureTicketExists(boardId, newParent.getId())).thenReturn(newParent);
 
             // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, parentRequest(newParent.getId(), null));
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, parentRequest(newParent.getId()));
 
             // Assert
             verify(ticketHelper).assignParent(ticket, newParent);
@@ -1810,11 +1788,23 @@ class TicketServiceImplUnitTest {
                     assigneeIds, reviewerIds, labelIds, null);
         }
 
+        // A null argument leaves that field as the ticket stores it, as a client that resends what it read.
         private TicketUpdateRequest updateRequest(UUID projectId, List<UUID> assigneeIds, List<UUID> reviewerIds,
                                                   List<UUID> labelIds) {
-            return new TicketUpdateRequest(
-                    null, null, null, null, null, projectId, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                    null, assigneeIds, reviewerIds, labelIds, null);
+            TicketUpdateRequestBuilder builder = TicketUpdateRequestBuilder.resending(ticket);
+            if (projectId != null) {
+                builder.projectId(projectId);
+            }
+            if (assigneeIds != null) {
+                builder.assigneeIds(assigneeIds);
+            }
+            if (reviewerIds != null) {
+                builder.reviewerIds(reviewerIds);
+            }
+            if (labelIds != null) {
+                builder.labelIds(labelIds);
+            }
+            return builder.build();
         }
 
         private void givenMappedTicketAndBacklog(TicketCreateRequest request) {
@@ -2124,7 +2114,7 @@ class TicketServiceImplUnitTest {
         @Test
         @DisplayName("An update is saved and flushed before the answer is built, so the answer carries the raised version")
         void ticketUpdated_flushesBeforeTheAnswer() {
-            // Arrange: a stored feature ticket and an update that changes nothing else.
+            // Arrange: a stored feature ticket and a full update that sends it back unchanged.
             UUID boardId = UUID.randomUUID();
             User user = User.builder().build();
             user.setId(UUID.randomUUID());
@@ -2133,10 +2123,7 @@ class TicketServiceImplUnitTest {
             Ticket ticket = Ticket.builder().title("T").key("B-1").type(TicketType.FEATURE)
                     .status(TicketStatus.TODO).board(board).createdBy(user).build();
             ticket.setId(UUID.randomUUID());
-            TicketUpdateRequest request = new TicketUpdateRequest(
-                    null, null, null, null, null, null, null, null,
-                    null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null, null);
+            TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).build();
             when(ticketValidator.ensureTicketExists(boardId, ticket.getId())).thenReturn(ticket);
             when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -2297,10 +2284,8 @@ class TicketServiceImplUnitTest {
                     null, null, null, null);
         }
 
-        private TicketUpdateRequest controlRequest(UUID controlId, Boolean clearControl) {
-            return new TicketUpdateRequest(
-                    null, null, null, null, null, null, null, null, controlId, clearControl, null, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null);
+        private TicketUpdateRequest controlRequest(UUID controlId) {
+            return TicketUpdateRequestBuilder.resending(ticket).controlId(controlId).build();
         }
 
         private void givenStoredTicket() {
@@ -2356,15 +2341,15 @@ class TicketServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("An update without control fields keeps the stored control")
-        void updateTicket_noControlFields_keepsControl() {
+        @DisplayName("An update that sends the stored control back keeps it without a check")
+        void updateTicket_storedControlSentBack_keepsControl() {
             // Arrange
             UUID stored = UUID.randomUUID();
             ticket.setControlId(stored);
             givenStoredTicket();
 
             // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, controlRequest(null, null));
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, controlRequest(stored));
 
             // Assert
             assertThat(ticket.getControlId()).isEqualTo(stored);
@@ -2380,7 +2365,7 @@ class TicketServiceImplUnitTest {
             givenStoredTicket();
 
             // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, controlRequest(replacement, null));
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, controlRequest(replacement));
 
             // Assert
             verify(ticketLinkValidator).ensureControlLinkable(organizationId, replacement);
@@ -2388,19 +2373,19 @@ class TicketServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("clearControl removes the control and wins over a control ID, without a check")
-        void updateTicket_clearControl_winsOverControlId() {
+        @DisplayName("A control sent as null removes the stored control")
+        void updateTicket_controlSentAsNull_clearsControl() {
             // Arrange
             ticket.setControlId(UUID.randomUUID());
             givenStoredTicket();
 
             // Act
             ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
-                    controlRequest(UUID.randomUUID(), true));
+                    controlRequest(null));
 
             // Assert
             assertThat(ticket.getControlId()).isNull();
-            verify(ticketLinkValidator, never()).ensureControlLinkable(any(), any());
+            verify(ticketLinkValidator).ensureControlLinkable(organizationId, null);
         }
 
         @Test
@@ -2417,7 +2402,7 @@ class TicketServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
-                    controlRequest(foreign, null))).isInstanceOf(ValidationException.class);
+                    controlRequest(foreign))).isInstanceOf(ValidationException.class);
             assertThat(ticket.getControlId()).isEqualTo(stored);
             verify(ticketRepository, never()).save(any(Ticket.class));
         }
@@ -2457,10 +2442,8 @@ class TicketServiceImplUnitTest {
                     null, null, null, null);
         }
 
-        private TicketUpdateRequest vulnerabilityRequest(UUID vulnerabilityId, Boolean clearVulnerability) {
-            return new TicketUpdateRequest(
-                    null, null, null, null, null, null, null, null, null, null, vulnerabilityId, clearVulnerability,
-                    null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        private TicketUpdateRequest vulnerabilityRequest(UUID vulnerabilityId) {
+            return TicketUpdateRequestBuilder.resending(ticket).vulnerabilityId(vulnerabilityId).build();
         }
 
         private Ticket givenNewTicket(TicketCreateRequest request, UUID backlogId) {
@@ -2516,15 +2499,15 @@ class TicketServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("An update without vulnerability fields keeps the stored vulnerability")
-        void updateTicket_noVulnerabilityFields_keepsVulnerability() {
+        @DisplayName("An update that sends the stored vulnerability back keeps it without a check")
+        void updateTicket_storedVulnerabilitySentBack_keepsVulnerability() {
             // Arrange
             UUID stored = UUID.randomUUID();
             ticket.setVulnerabilityId(stored);
             givenStoredTicket();
 
             // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, vulnerabilityRequest(null, null));
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, vulnerabilityRequest(stored));
 
             // Assert: the link stays and nothing was checked.
             assertThat(ticket.getVulnerabilityId()).isEqualTo(stored);
@@ -2541,7 +2524,7 @@ class TicketServiceImplUnitTest {
 
             // Act
             ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
-                    vulnerabilityRequest(replacement, null));
+                    vulnerabilityRequest(replacement));
 
             // Assert: the new vulnerability was checked and stored.
             verify(ticketLinkValidator).ensureVulnerabilityLinkable(organizationId, replacement);
@@ -2549,19 +2532,19 @@ class TicketServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("clearVulnerability removes the vulnerability and wins over an ID, without a check")
-        void updateTicket_clearVulnerability_winsOverVulnerabilityId() {
+        @DisplayName("A vulnerability sent as null removes the stored vulnerability")
+        void updateTicket_vulnerabilitySentAsNull_clearsVulnerability() {
             // Arrange
             ticket.setVulnerabilityId(UUID.randomUUID());
             givenStoredTicket();
 
             // Act
             ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
-                    vulnerabilityRequest(UUID.randomUUID(), true));
+                    vulnerabilityRequest(null));
 
             // Assert
             assertThat(ticket.getVulnerabilityId()).isNull();
-            verify(ticketLinkValidator, never()).ensureVulnerabilityLinkable(any(), any());
+            verify(ticketLinkValidator).ensureVulnerabilityLinkable(organizationId, null);
         }
 
         @Test
@@ -2578,7 +2561,7 @@ class TicketServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
-                    vulnerabilityRequest(foreign, null))).isInstanceOf(ValidationException.class);
+                    vulnerabilityRequest(foreign))).isInstanceOf(ValidationException.class);
             assertThat(ticket.getVulnerabilityId()).isEqualTo(stored);
             verify(ticketRepository, never()).save(any(Ticket.class));
         }
@@ -2614,10 +2597,8 @@ class TicketServiceImplUnitTest {
                     null, null, null, null);
         }
 
-        private TicketUpdateRequest playbookRequest(UUID playbookId, Boolean clearPlaybook) {
-            return new TicketUpdateRequest(
-                    null, null, null, null, null, null, null, null, null, null, null, null, playbookId, clearPlaybook, null, null,
-                    null, null, null, null, null, null, null, null, null, null);
+        private TicketUpdateRequest playbookRequest(Ticket ticket, UUID playbookId) {
+            return TicketUpdateRequestBuilder.resending(ticket).playbookId(playbookId).build();
         }
 
         private Ticket givenStoredTicket(TicketType type, UUID storedPlaybookId) {
@@ -2671,17 +2652,18 @@ class TicketServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("An update without playbook fields keeps the incident's playbook")
-        void updateIncident_noPlaybookFields_keepsPlaybook() {
+        @DisplayName("An update that sends the stored playbook back keeps it without a check")
+        void updateIncident_storedPlaybookSentBack_keepsPlaybook() {
             // Arrange
             UUID stored = UUID.randomUUID();
             Ticket ticket = givenStoredTicket(TicketType.INCIDENT, stored);
 
             // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, playbookRequest(null, null));
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, playbookRequest(ticket, stored));
 
             // Assert
             assertThat(ticket.getIncident().getPlaybookId()).isEqualTo(stored);
+            verify(ticketLinkValidator, never()).ensurePlaybookLinkable(any(), any());
         }
 
         @Test
@@ -2692,7 +2674,7 @@ class TicketServiceImplUnitTest {
             Ticket ticket = givenStoredTicket(TicketType.INCIDENT, UUID.randomUUID());
 
             // Act
-            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, playbookRequest(replacement, null));
+            ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId, playbookRequest(ticket, replacement));
 
             // Assert
             verify(ticketLinkValidator).ensureIncidentPlaybookAllowed(TicketType.INCIDENT, replacement);
@@ -2701,14 +2683,14 @@ class TicketServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("clearPlaybook removes the playbook and wins over a playbook ID, which is not checked")
-        void updateIncident_clearPlaybook_winsOverPlaybookId() {
+        @DisplayName("A playbook sent as null removes the incident's playbook")
+        void updateIncident_playbookSentAsNull_clearsPlaybook() {
             // Arrange
             Ticket ticket = givenStoredTicket(TicketType.INCIDENT, UUID.randomUUID());
 
             // Act
             ticketServiceImpl.updateTicket(user, organizationId, boardId, ticketId,
-                    playbookRequest(UUID.randomUUID(), true));
+                    playbookRequest(ticket, null));
 
             // Assert
             assertThat(ticket.getIncident().getPlaybookId()).isNull();

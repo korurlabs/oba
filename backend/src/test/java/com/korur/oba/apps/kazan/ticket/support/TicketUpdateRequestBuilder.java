@@ -45,6 +45,7 @@ public final class TicketUpdateRequestBuilder {
     private List<UUID> reviewerIds = new ArrayList<>();
     private List<UUID> labelIds = new ArrayList<>();
     private TicketDrillRequest drill;
+    private long version;
 
     private TicketUpdateRequestBuilder() {
     }
@@ -90,6 +91,7 @@ public final class TicketUpdateRequestBuilder {
         for (TicketLabel ticketLabel : ticket.getTicketLabels()) {
             builder.labelIds.add(ticketLabel.getLabel().getId());
         }
+        builder.version = ticket.getVersion();
         return builder;
     }
 
@@ -183,9 +185,14 @@ public final class TicketUpdateRequestBuilder {
         return this;
     }
 
+    public TicketUpdateRequestBuilder version(long version) {
+        this.version = version;
+        return this;
+    }
+
     public TicketUpdateRequest build() {
-        return new TicketUpdateRequest(title, description, type, status, priority, projectId, milestoneId, null,
-                controlId, null, vulnerabilityId, null, playbookId, null, parentTicketId, null, percentage, weight,
-                missionRank, rca, lessonsLearned, dueDate, assigneeIds, reviewerIds, labelIds, drill);
+        return new TicketUpdateRequest(title, description, type, status, priority, projectId, milestoneId,
+                controlId, vulnerabilityId, playbookId, parentTicketId, percentage, weight, missionRank, rca,
+                lessonsLearned, dueDate, assigneeIds, reviewerIds, labelIds, drill, version);
     }
 }

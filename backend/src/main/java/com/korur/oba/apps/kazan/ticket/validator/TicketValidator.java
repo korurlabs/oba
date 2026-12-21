@@ -24,6 +24,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -59,6 +60,34 @@ public class TicketValidator {
                             backlogId == null ? "null" : backlogId.toString()));
         }
 
+    }
+
+    /**
+     * Purpose:
+     * Refuses a full update based on another version of the ticket than the stored one.
+     *
+     * Bigger picture:
+     * A full update sends every field back, so a client that read the ticket before someone else saved it would
+     * overwrite that change without knowing. The version the client read must still be the stored one; the
+     * client then reloads and applies its change again. A status change, a move and a reorder carry no version.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param ticket  the loaded ticket
+     * @param version the version the client read
+     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_TICKET_VERSION_OUTDATED} if the version
+     *         differs from the stored one
+     */
+    public void ensureVersion(Ticket ticket, long version) {
+        // The client read the stored version, so its change may go through.
+        if (version == ticket.getVersion()) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_VERSION_OUTDATED,
+                ticket.getId(), version, ticket.getVersion());
+        throw new ConflictException(ExceptionDomainKazanError.STA_TICKET_VERSION_OUTDATED);
     }
 
     /**

@@ -2,9 +2,11 @@ package com.korur.oba.apps.kazan.ticket.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -15,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -115,6 +118,9 @@ class TicketServiceImplUnitMoveTest {
     private TicketMapper ticketMapper;
 
     @Mock
+    private TicketQueryService ticketQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     @Mock
@@ -171,7 +177,7 @@ class TicketServiceImplUnitMoveTest {
                 mock(TicketLinkValidator.class),
                 mock(TicketComplianceLinkReader.class),
                 ticketMapper,
-                mock(TicketQueryService.class),
+                ticketQueryService,
                 mock(TicketDrillValidator.class),
                 ticketHelper,
                 mock(TicketCreationHelper.class),
@@ -254,6 +260,22 @@ class TicketServiceImplUnitMoveTest {
             assertThat(parent.getSprint()).isEqualTo(sprintA);
             assertThat(doneSub.getSprint()).isEqualTo(sprintA);
             verify(sprintService).linkSprintToBoardIfNeeded(sprintB, board);
+        }
+
+        @Test
+        @DisplayName("A move flushes the ticket before its answer is built, so the answer carries the raised version")
+        void toSprint_flushesBeforeTheAnswerIsBuilt() {
+            // Arrange
+            ticketAndSprintBExist(unfinishedSub);
+
+            // Act
+            ticketService.moveTicket(user, organizationId, board.getId(), unfinishedSub.getId(),
+                    new TicketMoveRequest(sprintB.getId(), null, null, null, null));
+
+            // Assert
+            InOrder writeThenAnswer = inOrder(ticketRepository, ticketQueryService);
+            writeThenAnswer.verify(ticketRepository).flush();
+            writeThenAnswer.verify(ticketQueryService).toDetailResponse(any(), any());
         }
 
         @Test
