@@ -28,6 +28,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
 import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.provider.MentionProvider;
 import com.korur.oba.shrine.organization.constant.helper.UserMentionProviderLogConstant;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSummaryProjection;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -58,7 +59,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  */
 @Component
 @RequiredArgsConstructor
-public class UserMentionProvider {
+public class UserMentionProvider implements MentionProvider {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(UserMentionProvider.class);
 
@@ -86,6 +87,7 @@ public class UserMentionProvider {
      *
      * @return {@link MentionEntityType#USER}
      */
+    @Override
     public MentionEntityType type() {
         return MentionEntityType.USER;
     }
@@ -100,6 +102,7 @@ public class UserMentionProvider {
      * @param amount the most targets to return; below 1 nothing is read
      * @return the matching targets ordered by label ignoring case, then id, at most amount of them
      */
+    @Override
     public List<MentionTargetSummary> search(User user, UUID orgId, String search, int amount) {
         // Record what was asked; the search text is left out because it may hold a name.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, UserMentionProviderLogConstant.TARGETS_SEARCHING,
@@ -125,6 +128,7 @@ public class UserMentionProvider {
      * @param ids   the user ids to resolve, non-null
      * @return the target of each resolved id, by id
      */
+    @Override
     public Map<UUID, MentionTargetSummary> resolveReadable(User user, UUID orgId, Collection<UUID> ids) {
         // Record how many users were asked for.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, UserMentionProviderLogConstant.TARGETS_RESOLVING,
@@ -151,6 +155,7 @@ public class UserMentionProvider {
      * @return the given users who may read it, in the given order; empty when the mentioned user is
      *         not an active member
      */
+    @Override
     public Set<UUID> filterReaders(UUID orgId, UUID entityId, Collection<UUID> userIds) {
         // Record whose mention is checked and for how many users.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, UserMentionProviderLogConstant.READERS_FILTERING,
