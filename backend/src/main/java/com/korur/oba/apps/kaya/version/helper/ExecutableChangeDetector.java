@@ -44,7 +44,7 @@ import com.korur.oba.apps.kaya.version.constant.VersionConstant;
 public class ExecutableChangeDetector {
 
     private static final Pattern SKILL_COMMAND_FENCE =
-            Pattern.compile(VersionConstant.SKILL_COMMAND_FENCE_REGEX, Pattern.MULTILINE);
+            Pattern.compile(VersionConstant.SKILL_COMMAND_FENCE_REGEX, Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern LINE_TERMINATOR = Pattern.compile(VersionConstant.LINE_TERMINATOR_REGEX);
 
     /**
@@ -217,13 +217,13 @@ public class ExecutableChangeDetector {
     }
 
     /**
-     * A changed SKILL.md whose old or new text holds !` anywhere, or a line that opens a fenced block with !
-     * (three or more backticks or tildes, after optional indentation or blockquote marks). Claude Code runs an
-     * inline !`command` and every line of a block opened with ```! while the skill renders, before the model sees
-     * the text, and PreToolUse hooks do not fire for them. Its recogniser is specified no further than "! at the
-     * start of a line or after whitespace" and "a block opened with ```!", so rather than guess its parser
-     * (Unicode whitespace, four-backtick and tilde fences, fences in a blockquote, closing fences with an info
-     * string), any edit of a skill that holds such text counts as code.
+     * A changed SKILL.md whose old or new text holds !` anywhere, or a fence followed by ! anywhere on a line (three
+     * or more backticks or tildes, then any whitespace but a line break, in a list item, a blockquote or after text
+     * too). Claude Code runs an inline !`command` and every line of a block opened with ```! while the skill renders,
+     * before the model sees the text, and PreToolUse hooks do not fire for them. Its recogniser is specified no
+     * further than "! at the start of a line or after whitespace" and "a block opened with ```!", so rather than
+     * guess its parser (Unicode whitespace, four-backtick and tilde fences, fences in a list item or a blockquote,
+     * closing fences with an info string), any edit of a skill that holds such text counts as code.
      */
     private static boolean isSkillCommandChange(String path, RenderedFile oldFile, RenderedFile newFile) {
         // Only a SKILL.md runs commands while it renders.

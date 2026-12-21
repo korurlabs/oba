@@ -98,8 +98,11 @@ public final class VersionConstant {
     // --- Text that may make a SKILL.md run commands while it renders ---
     // The mark of an inline !`command`, wherever it stands.
     public static final String SKILL_INLINE_COMMAND_MARK = "!`";
-    // A line that opens a fenced block with !, after optional indentation or blockquote marks.
-    public static final String SKILL_COMMAND_FENCE_REGEX = "^[ \\t>]*(`{3,}|~{3,})[ \\t]*!";
+    // A fence of three or more backticks or tildes followed by !, wherever it stands on a line: in a list item, after
+    // a blockquote mark or after text. Any whitespace but a line break may come between, the non-breaking space and
+    // the other Unicode spaces included when compiled with Pattern.UNICODE_CHARACTER_CLASS. A line break ends the
+    // fence's info string, so a closing fence with an image on the next line is no command.
+    public static final String SKILL_COMMAND_FENCE_REGEX = "(`{3,}|~{3,})[\\s&&[^\\n]]*!";
     // Every line break Java or a Markdown reader may split on, to be read as LF.
     public static final String LINE_TERMINATOR_REGEX = "\\r\\n|[\\r\\u2028\\u2029\\u0085]";
 }

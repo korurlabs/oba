@@ -533,20 +533,39 @@ class ExecutableChangeDetectorUnitTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"````!\nls\n````", "~~~!\nls\n~~~", "> ```!\n> ls\n> ```", "  ```  !\nls\n```",
+                "- ```!\nls\n```", "1. ```!\nls\n```", "```\u00A0!\nls\n```", "```\u2003!\nls\n```",
                 "KEY=!`ls`", "Status:\u00A0!`ls`", "Use it.\r```!\nls\n```", "Use it.\u2028```!\nls\n```"})
-        @DisplayName("A skill that gains a four-backtick, tilde or blockquote command fence, a !` mark after any "
-                + "character, or a fence after a lone CR or a line separator is executable")
+        @DisplayName("A skill that gains a four-backtick, tilde, blockquote or list item command fence, a fence with a "
+                + "non-breaking or other Unicode space before its !, a !` mark after any character, or a fence after a "
+                + "lone CR or a line separator is executable")
         void skillCommandTextInAnyForm_isExecutable(String commandText) {
-            // Arrange
+            // Arrange: a skill without command text gains it in one of its many forms.
             String before = withFrontmatter("", "Use the board.");
             String after = withFrontmatter("", "Use the board.\n" + commandText);
 
-            // Act
+            // Act: the edit is checked.
             boolean executable = detector.isExecutableChange(List.of(markdown(SKILL, before)),
                     List.of(markdown(SKILL, after)), null, null);
 
-            // Assert
+            // Assert: it needs an OWNER, since the commands would run while the skill renders.
             assertTrue(executable);
+        }
+
+        @Test
+        @DisplayName("A skill body edit next to a closed code block followed by an image line is not executable, since "
+                + "a line break ends a fence and the ! then starts the image")
+        void skillWithImageAfterClosingFenceEdited_isNotExecutable() {
+            // Arrange: a code block closes and the next line is an image; only the text after them changes.
+            String block = "```bash\nls\n```\n![The board](board.png)\n";
+            String before = withFrontmatter("", block + "Use the board.");
+            String after = withFrontmatter("", block + "Use the board, then post.");
+
+            // Act: the edit is checked.
+            boolean executable = detector.isExecutableChange(List.of(markdown(SKILL, before)),
+                    List.of(markdown(SKILL, after)), null, null);
+
+            // Assert: it stays an edit of text that a reviewer agent may decide.
+            assertFalse(executable);
         }
 
         @ParameterizedTest
