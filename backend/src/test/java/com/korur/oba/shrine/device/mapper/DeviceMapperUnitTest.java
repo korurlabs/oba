@@ -33,11 +33,13 @@ import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
+import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
@@ -709,6 +711,44 @@ class DeviceMapperUnitTest {
             assertThat(entries).containsExactly(
                     new DevicePostureEntry("C02TEST0001", "15.2", lastCheckInAt, true, false, null, null, null),
                     new DevicePostureEntry("C02TEST0002", null, null, null, null, null, null, null));
+        }
+    }
+
+    @Nested
+    @DisplayName("toInstalledAppResponses")
+    class ToInstalledAppResponses {
+
+        @Test
+        @DisplayName("Fills every field of each app, in the order the apps come, without a user lookup")
+        void apps_fillEveryFieldInOrder() {
+            // Arrange: an app with every value and an app the Mac reported without identifier or version.
+            Instant collectedAt = Instant.parse("2026-12-21T08:00:00Z");
+            DeviceInstalledApp safari = DeviceInstalledApp.builder().id(UUID.randomUUID())
+                    .organizationId(UUID.randomUUID()).deviceId(UUID.randomUUID()).bundleId("com.apple.Safari")
+                    .name("Safari").version("18.2").collectedAt(collectedAt).build();
+            DeviceInstalledApp legacy = DeviceInstalledApp.builder().id(UUID.randomUUID()).name("Legacy Tool")
+                    .collectedAt(collectedAt).build();
+
+            // Act
+            List<DeviceInstalledAppResponse> rows = mapper.toInstalledAppResponses(List.of(safari, legacy));
+
+            // Assert: one row per app in the same order, every field copied, and no user was read.
+            assertThat(rows).containsExactly(
+                    DeviceInstalledAppResponse.builder().id(safari.getId()).bundleId("com.apple.Safari")
+                            .name("Safari").version("18.2").collectedAt(collectedAt).build(),
+                    DeviceInstalledAppResponse.builder().id(legacy.getId()).bundleId(null).name("Legacy Tool")
+                            .version(null).collectedAt(collectedAt).build());
+            verifyNoInteractions(userQueryService);
+        }
+
+        @Test
+        @DisplayName("An empty page has no rows")
+        void emptyPage_hasNoRows() {
+            // Act
+            List<DeviceInstalledAppResponse> rows = mapper.toInstalledAppResponses(new ArrayList<>());
+
+            // Assert
+            assertThat(rows).isEmpty();
         }
     }
 }

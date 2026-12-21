@@ -36,6 +36,7 @@ public class DeviceInstalledAppQueryRequest extends QueryRequest {
     }
 
     // By name, because an admin looks an app up the way the Mac's Applications folder lists it.
+    // The inherited tie-break on id keeps apps of the same name in one order across pages.
     @Override
     protected Sort defaultSort() {
         return Sort.by(Sort.Direction.ASC, DeviceConstant.FIELD_NAME);

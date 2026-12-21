@@ -259,16 +259,14 @@ public class DeviceMapper {
 
     /** Maps a page of a Mac's installed apps to their rows, in the given order. */
     public List<DeviceInstalledAppResponse> toInstalledAppResponses(List<DeviceInstalledApp> apps) {
-        List<DeviceInstalledAppResponse> rows = new ArrayList<>();
-        for (DeviceInstalledApp app : apps) {
-            rows.add(DeviceInstalledAppResponse.builder()
-                    .id(app.getId())
-                    .bundleId(app.getBundleId())
-                    .name(app.getName())
-                    .version(app.getVersion())
-                    .collectedAt(app.getCollectedAt())
-                    .build());
-        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.MAPPING_INSTALLED_APPS,
+                apps.size());
+
+        // One row per app with what the Mac reported and when it was read
+        List<DeviceInstalledAppResponse> rows = buildInstalledAppRows(apps);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.INSTALLED_APPS_MAPPED,
+                rows.size());
         return rows;
     }
 
@@ -292,6 +290,21 @@ public class DeviceMapper {
             }
         }
         return requesterUserIds;
+    }
+
+    /** Builds one row per installed app, in the order the apps come. */
+    private List<DeviceInstalledAppResponse> buildInstalledAppRows(List<DeviceInstalledApp> apps) {
+        List<DeviceInstalledAppResponse> rows = new ArrayList<>();
+        for (DeviceInstalledApp app : apps) {
+            rows.add(DeviceInstalledAppResponse.builder()
+                    .id(app.getId())
+                    .bundleId(app.getBundleId())
+                    .name(app.getName())
+                    .version(app.getVersion())
+                    .collectedAt(app.getCollectedAt())
+                    .build());
+        }
+        return rows;
     }
 
     /**
