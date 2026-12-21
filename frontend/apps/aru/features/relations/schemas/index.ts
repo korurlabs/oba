@@ -8,6 +8,8 @@ import type { ApiResponse } from "@oba/shared/schema";
  */
 
 export const RelationTypeSchema = z.enum(["LEAD", "SUPPLIER", "CUSTOMER"]);
+export type RelationType = z.infer<typeof RelationTypeSchema>;
+export const RelationType = RelationTypeSchema.enum;
 
 /** The limits the server validates on a relation search. */
 export const RELATION_LIMITS = {
