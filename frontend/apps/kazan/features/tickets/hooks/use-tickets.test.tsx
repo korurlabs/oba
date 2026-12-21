@@ -168,6 +168,28 @@ describe("useUpdateTicket", () => {
     expect((sent[0]?.body as TicketUpdateRequest).version).toBe(3);
   });
 
+  test("a saved ticket's detail takes the answer, so the next save sends the raised version", async () => {
+    answer = async () => ({
+      success: true,
+      message: "ok",
+      data: { ...DETAIL, title: "Fix the login form", version: 4 },
+    });
+    const queryClient = newCache();
+
+    // Batched, so the settle-time resync stays out and only the answer acts on the cache.
+    await renderHook(queryClient, useUpdateTicket).mutateAsync({
+      boardId: "board-1",
+      ticketId: "ticket-1",
+      data: toTicketUpdateRequest(DETAIL, { title: "Fix the login form" }),
+      batched: true,
+    });
+
+    const cached = queryClient.getQueryData<ApiResponse<TicketDetailResponse>>(DETAIL_KEY)?.data;
+    expect(cached?.version).toBe(4);
+    if (cached === undefined) throw new Error("the detail left the cache");
+    expect(toTicketUpdateRequest(cached, { title: "Fix the login page" }).version).toBe(4);
+  });
+
   test("a ticket changed since it was read says so and reloads its detail", async () => {
     answer = () =>
       Promise.reject(new ApiError("changed", { status: 409, code: "KAZ_STA_043" }));

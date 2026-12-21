@@ -174,6 +174,34 @@ export function ticketEditFormValues(ticket: TicketDetailResponse): TicketFormVa
   };
 }
 
+/** Runs a write of one ticket after the earlier writes of that ticket settle. */
+export type TicketWriteQueue = <T>(ticketId: string, write: () => Promise<T>) => Promise<T>;
+
+/**
+ * Queues writes per ticket. A write reads the ticket's version and sends it,
+ * so two writes of one ticket started together would both send the version
+ * read first, and the second would be refused as outdated. Run in turn, the
+ * second reads the version the first raised. Writes of different tickets
+ * still run side by side.
+ */
+export function createTicketWriteQueue(): TicketWriteQueue {
+  const tails = new Map<string, Promise<void>>();
+  return <T,>(ticketId: string, write: () => Promise<T>): Promise<T> => {
+    const run = (tails.get(ticketId) ?? Promise.resolve()).then(write);
+    // The tail only orders the next write, so it settles either way; the
+    // write's own outcome, a failure included, reaches its caller via `run`.
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    tails.set(ticketId, tail);
+    void tail.then(() => {
+      if (tails.get(ticketId) === tail) tails.delete(ticketId);
+    });
+    return run;
+  };
+}
+
 /**
  * Lays a fresh detail under the form after the server refused a save because
  * someone else changed the ticket since it loaded. The fields the user edited
@@ -765,6 +793,7 @@ export function useTicketForm({
   });
   const updateTicketMutation = useUpdateTicket();
   const updateTicketStatusMutation = useUpdateTicketStatus();
+  const [subTicketWrites] = useState(createTicketWriteQueue);
 
   /**
    * Reads a ticket's detail from the server, past the cache, as the base of a
@@ -2012,22 +2041,24 @@ export function useTicketForm({
 
   // Only the sub-ticket's list row is cached, so the full update is built
   // from its detail, read just before. A failed read is toasted here, since
-  // no mutation runs to report it.
-  const handleUpdateSubTicketTitle = async (subTicketId: string, title: string) => {
-    let subTicketDetail: TicketDetailResponse;
-    try {
-      subTicketDetail = await fetchTicketDetail(effectiveBoardId, subTicketId);
-    } catch (loadError) {
-      devError("Sub-ticket detail load before a title update failed:", loadError);
-      toast.error(t("kazan.tickets.messages.ticketLoadFailed"));
-      return;
-    }
-    await updateTicketMutation.mutateAsync({
-      boardId: effectiveBoardId,
-      ticketId: subTicketId,
-      data: toTicketUpdateRequest(subTicketDetail, { title }),
+  // no mutation runs to report it. Renames of one sub-ticket run in turn, so a
+  // quick second rename reads the version the first one raised.
+  const handleUpdateSubTicketTitle = (subTicketId: string, title: string): Promise<void> =>
+    subTicketWrites(subTicketId, async () => {
+      let subTicketDetail: TicketDetailResponse;
+      try {
+        subTicketDetail = await fetchTicketDetail(effectiveBoardId, subTicketId);
+      } catch (loadError) {
+        devError("Sub-ticket detail load before a title update failed:", loadError);
+        toast.error(t("kazan.tickets.messages.ticketLoadFailed"));
+        return;
+      }
+      await updateTicketMutation.mutateAsync({
+        boardId: effectiveBoardId,
+        ticketId: subTicketId,
+        data: toTicketUpdateRequest(subTicketDetail, { title }),
+      });
     });
-  };
 
   const handleToggleSubTicketComplete = async (subTicketId: string, completed: boolean) => {
     const subTicket = subTickets.find((candidate) => candidate.id === subTicketId);
