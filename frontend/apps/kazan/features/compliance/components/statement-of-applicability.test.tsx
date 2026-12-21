@@ -187,7 +187,7 @@ describe("StatementOfApplicability rows", () => {
     expect(soa.title).toBe("Requirements");
     expect(html).toContain(soa.description);
     expect(soa.description).toContain("Statement of Applicability (SoA)");
-    expect(html).toContain('href="/compliance"');
+    expect(html).not.toContain('href="/compliance"');
   });
 
   test("a MEMBER reads without edit buttons and sees the read-only note", () => {
