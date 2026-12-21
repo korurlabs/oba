@@ -51,6 +51,7 @@ func Update(c *client.Client, r *Resolver, ref string, p PreparedUpdate) (client
 	if err != nil {
 		return client.Ticket{}, err
 	}
+	utcExpiresAt(given)
 	body, err := updateBody(detail, given, p.fields)
 	if err != nil {
 		return client.Ticket{}, err

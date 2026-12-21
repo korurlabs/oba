@@ -84,6 +84,18 @@ func TestCreateExpirationResolvesTheAssetAndSendsTheExpiration(t *testing.T) {
 	}
 }
 
+func TestCreateSendsExpiresAtInUTC(t *testing.T) {
+	api := newExpirationAPI(t)
+	respondCreated(api)
+	if _, _, err := createTicket(t, expirationObject(validExpiration)); err != nil {
+		t.Fatal(err)
+	}
+	expiration, _ := bodyOf(t, api, createURL)["expiration"].(map[string]any)
+	if got := expiration["expiresAt"]; got != "2027-03-31T21:59:59Z" {
+		t.Errorf("expiresAt = %v, want 2027-03-31T21:59:59Z", got)
+	}
+}
+
 func TestCreateWithUnknownAssetExitsTwoAndCreatesNothing(t *testing.T) {
 	api := newExpirationAPI(t)
 	respondKey(t, api, assetsURL, "KAST-99", `{"data":[],"pagination":{"currentPage":1,"last":true}}`)
@@ -153,6 +165,8 @@ func TestUpdateLaysExpirationKeysOverTheStoredExpiration(t *testing.T) {
 		{"unlink the asset", `{"expiration": {"assetId": null, "firstReminderDays": 60}}`, nil,
 			map[string]any{"assetId": nil, "firstReminderDays": float64(60)}},
 		{"asset flag", `{}`, []string{"--asset", "KAST-04"}, map[string]any{"assetId": idKAST04}},
+		{"expiry with an offset", `{"expiration": {"expiresAt": "2100-01-01T01:00:00+01:00"}}`, nil,
+			map[string]any{"expiresAt": "2100-01-01T00:00:00Z"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -180,6 +194,16 @@ func TestUpdateWithTheStoredExpirationValueSendsNothing(t *testing.T) {
 	api := updateDrillAPI(t, expirationDetail(storedExpiration))
 	api.Respond("GET /v3/api-docs", http.StatusOK, expirationDoc)
 	if _, _, err := updateTicket(t, `{"expiration": {"renewalMonths": 12}}`); !errors.Is(err, terminal.ErrNothingToUpdate) {
+		t.Fatalf("err = %v", err)
+	}
+	noWrite(t, api)
+}
+
+func TestUpdateWithTheStoredExpiryGivenWithAnOffsetSendsNothing(t *testing.T) {
+	api := updateDrillAPI(t, expirationDetail(storedExpiration))
+	api.Respond("GET /v3/api-docs", http.StatusOK, expirationDoc)
+	_, _, err := updateTicket(t, `{"expiration": {"expiresAt": "2099-03-31T23:59:59+02:00"}}`)
+	if !errors.Is(err, terminal.ErrNothingToUpdate) {
 		t.Fatalf("err = %v", err)
 	}
 	noWrite(t, api)

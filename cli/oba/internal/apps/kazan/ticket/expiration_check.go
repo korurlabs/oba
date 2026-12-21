@@ -8,6 +8,7 @@ import (
 
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/compliance"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
+	"github.com/korurlabs/oba-cli/internal/dojo/dates"
 )
 
 // typeExpiration is the ticket type that carries an expiration: a renewal planned ahead of an
@@ -90,6 +91,30 @@ func checkUpdateExpiration(body map[string]json.RawMessage, storedType string) e
 		return errExpirationKind
 	}
 	return checkExpiration(typ, merged.Expiration, nil)
+}
+
+// utcExpiresAt puts expiration.expiresAt of obj in UTC with Z, the form every instant takes on
+// the wire, so that the same expiry typed with an offset reads as no change on update. A value
+// that is not an RFC 3339 instant stays as given, for checkExpiration to refuse: a bare day has no
+// zone to tell which moment it ends, so it is never turned into one here.
+func utcExpiresAt(obj map[string]json.RawMessage) {
+	expiration, ok := nestedObject(obj, keyExpiration)
+	if !ok {
+		return
+	}
+	var expiresAt string
+	if json.Unmarshal(expiration["expiresAt"], &expiresAt) != nil {
+		return
+	}
+	if _, err := time.Parse(time.RFC3339, expiresAt); err != nil {
+		return
+	}
+	utc, err := dates.ToAPIInstant(expiresAt)
+	if err != nil {
+		return // rule-10-no-op -- reason: the value parsed as RFC 3339 above, which ToAPIInstant always accepts
+	}
+	expiration["expiresAt"] = rawJSON(utc)
+	obj[keyExpiration] = rawJSON(expiration)
 }
 
 // assetID resolves --asset to the id of exactly one asset of the organization, by its key, such

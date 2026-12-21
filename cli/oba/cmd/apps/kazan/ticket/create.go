@@ -29,9 +29,9 @@ allowedFaults, abortConditions and rollback, none blank, and may name the playbo
 intervalMonths (1 to 36) makes the drill recurring, null one-off. "drill" and --runbook on any
 other type, and --playbook on a type but INCIDENT and DRILL, are refused. An EXPIRATION ticket
 needs "expiration" with its "type" (CERTIFICATE, DOMAIN, CREDENTIAL, SUBSCRIPTION, LICENSE,
-CONTRACT, WARRANTY or OTHER), "expiresAt" (an RFC 3339 instant) and "firstReminderDays" (1 to 365);
-"renewalMonths" (1 to 120) makes it recurring, null one-off. "expiration" and --asset on any
-other type are refused. All of this is checked before any call.
+CONTRACT, WARRANTY or OTHER), "expiresAt" (an RFC 3339 instant with Z or an offset, sent in
+UTC) and "firstReminderDays" (1 to 365); "renewalMonths" (1 to 120) makes it recurring, null
+one-off. "expiration" and --asset on any other type are refused. All of this is checked before any call.
 
 These flags name another record by key, name or e-mail and fill its id; each is resolved before
 anything is created, a key that matches nothing exits 2, and each excludes the key it fills:

@@ -151,6 +151,7 @@ func Create(c *client.Client, r *Resolver, p PreparedCreate, warn io.Writer) (Cr
 		expiration["assetId"] = rawJSON(id)
 		body[keyExpiration] = rawJSON(expiration)
 	}
+	utcExpiresAt(body)
 	// A sub-ticket takes its parent's sprint or backlog, and the API refuses a request that also
 	// names one, so its placement is left out.
 	if p.links.Parent == nil && p.req.ParentTicketID == nil {
