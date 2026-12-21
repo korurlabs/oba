@@ -875,7 +875,7 @@ class TicketMapperUnitTest {
             UUID controlId = UUID.randomUUID();
             ComplianceRequirementControlResponse control = mock(ComplianceRequirementControlResponse.class);
             TicketComplianceLinksInternal links = new TicketComplianceLinksInternal(Map.of(controlId, control),
-                    Map.of());
+                    Map.of(), Map.of());
 
             // Act
             ComplianceRequirementControlResponse response = ticketMapper.toLinkedControl(controlId, links);
@@ -898,7 +898,7 @@ class TicketMapperUnitTest {
             UUID vulnerabilityId = UUID.randomUUID();
             VulnerabilitySummaryResponse vulnerability = mock(VulnerabilitySummaryResponse.class);
             TicketComplianceLinksInternal links = new TicketComplianceLinksInternal(Map.of(),
-                    Map.of(vulnerabilityId, vulnerability));
+                    Map.of(vulnerabilityId, vulnerability), Map.of());
 
             // Act
             VulnerabilitySummaryResponse response = ticketMapper.toLinkedVulnerability(vulnerabilityId, links);

@@ -933,10 +933,13 @@ public class TicketMapper {
                 .renewalMonths(expiration.getRenewalMonths())
                 .assetId(expiration.getAssetId())
                 .previousTicketId(expiration.getPreviousTicketId());
-        // The asset's key and name come from its summary when the reader may see it.
-        ComplianceAssetSummaryResponse asset = findExpiringAsset(expiration.getAssetId(), complianceLinks);
-        if (asset != null) {
-            response.assetKey(asset.key()).assetName(asset.name());
+        // The asset's key and name come from its summary when the reader may see it; an expiration that names no
+        // asset shows none.
+        if (expiration.getAssetId() != null) {
+            ComplianceAssetSummaryResponse asset = complianceLinks.assets().get(expiration.getAssetId());
+            if (asset != null) {
+                response.assetKey(asset.key()).assetName(asset.name());
+            }
         }
         // The expiration ticket whose renewal opened this one, while it exists.
         Ticket previousTicket = ticketSeriesReader.findPreviousTicket(expiration.getPreviousTicketId());
@@ -949,14 +952,5 @@ public class TicketMapper {
             response.nextTicketId(nextTicket.getId()).nextTicketKey(nextTicket.getKey());
         }
         return response.build();
-    }
-
-    private ComplianceAssetSummaryResponse findExpiringAsset(UUID assetId,
-                                                             TicketComplianceLinksInternal complianceLinks) {
-        // An expiration that names no asset shows none.
-        if (assetId == null) {
-            return null;
-        }
-        return complianceLinks.assets().get(assetId);
     }
 }
