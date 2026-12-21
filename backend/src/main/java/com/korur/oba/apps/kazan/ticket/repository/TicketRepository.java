@@ -109,8 +109,12 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
     Optional<Ticket> findFirstByDrill_PreviousTicketId(UUID previousTicketId);
 
     /**
+     * Purpose:
      * Finds the live expiration ticket that the renewal of the given expiration ticket opened, its next ticket in
-     * the series. A ticket has at most one live successor, which the partial unique index
+     * the series.
+     *
+     * Bigger picture:
+     * A ticket has at most one live successor, which the partial unique index
      * tickets_expiration_previous_ticket_id_uk guarantees.
      *
      * @docType STANDARD

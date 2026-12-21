@@ -225,16 +225,6 @@ public class TicketComplianceLinkReader {
         return vulnerabilityQueryService.getSummariesByIds(organizationId, vulnerabilitiesFixed);
     }
 
-    /**
-     * Picks the IDs of the assets these tickets name as the thing that expires, each once.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param tickets the tickets shown
-     * @return the asset IDs
-     */
     private static Set<UUID> selectAssetsExpiring(Collection<Ticket> tickets) {
         Set<UUID> assetsExpiring = new LinkedHashSet<>();
         // Only an expiration ticket that names an asset adds one.
@@ -246,19 +236,6 @@ public class TicketComplianceLinkReader {
         return assetsExpiring;
     }
 
-    /**
-     * Reads the summaries of these assets for a reader who may see the asset inventory, and none for any other
-     * reader, without asking the compliance domain.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param organizationId   the organization of the request
-     * @param assetsExpiring   the assets the shown expiration tickets name
-     * @param complianceReader whether the reader may see compliance data
-     * @return the asset summaries per asset ID; empty for a reader who may not see them
-     */
     private Map<UUID, ComplianceAssetSummaryResponse> findAssetSummaries(UUID organizationId,
             Set<UUID> assetsExpiring, boolean complianceReader) {
         // A guest may read the ticket but not the asset inventory, so the compliance domain is not asked.

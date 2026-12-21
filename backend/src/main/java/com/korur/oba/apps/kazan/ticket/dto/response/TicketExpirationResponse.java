@@ -15,8 +15,11 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.ticket.enums.TicketExpirationType;
 
 /**
- * The expiration details of an EXPIRATION ticket in its detail, with the expiring asset and the neighbouring
- * tickets of its renewal series named, so the detail can link to them.
+ * Purpose:
+ * The expiration details of an EXPIRATION ticket in its detail.
+ *
+ * Bigger picture:
+ * The expiring asset and the neighbouring tickets of its renewal series are named, so the detail can link to them.
  *
  * @docType STANDARD
  * @author Merthan Tukus
