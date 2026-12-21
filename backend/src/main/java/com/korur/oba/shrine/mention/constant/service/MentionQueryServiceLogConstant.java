@@ -26,6 +26,9 @@ public final class MentionQueryServiceLogConstant {
     public static final String SOURCE_TYPE_APP_CLOSED =
             "Skipping mention sources whose app is closed to the caller: type={}, app={}, count={}";
 
+    public static final String MAPPING_TARGET = "Mapping mention target: type={}, id={}";
+    public static final String TARGET_MAPPED = "Mapped mention target: type={}, id={}";
+
     public static final String MAPPING_SOURCE = "Mapping mention source: type={}, id={}";
     public static final String SOURCE_MAPPED = "Mapped mention source: type={}, id={}";
 }
