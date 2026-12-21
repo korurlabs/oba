@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -282,7 +283,8 @@ class InboxServiceImplUnitTest {
             // Act: the producer notifies nobody.
             inboxService.notify(notification);
 
-            // Assert: no inbox changes.
+            // Assert: the notification is still checked, and no inbox changes.
+            verify(inboxNotificationValidator).ensureNotificationIsValid(notification);
             verifyNoInteractions(inboxNotificationRepository, applicationEventPublisher);
         }
 
@@ -291,6 +293,9 @@ class InboxServiceImplUnitTest {
         void onlyTheActor_storesAndAnnouncesNothing() {
             // Arrange: the actor assigned the ticket to themselves.
             InboxNotifyCommand notification = aNotificationFor(actor);
+            // The actor would be found, so only leaving them out keeps the inbox unchanged.
+            lenient().when(userQueryService.getUserEntitiesByIds(List.of(actor)))
+                    .thenReturn(List.of(aPerson(actor)));
 
             // Act: the producer notifies the actor.
             inboxService.notify(notification);
