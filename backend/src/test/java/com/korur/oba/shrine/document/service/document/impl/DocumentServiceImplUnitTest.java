@@ -42,6 +42,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.template.entity.DocumentTemplate;
+import com.korur.oba.apps.aru.template.repository.DocumentTemplateRepository;
+import com.korur.oba.apps.aru.template.service.DocumentTemplateQueryService;
+import com.korur.oba.apps.aru.template.validator.DocumentTemplateValidator;
 import com.korur.oba.apps.otak.mail.entity.Mail;
 import com.korur.oba.apps.otak.mail.service.MailQueryService;
 import com.korur.oba.connect.eurooffice.client.EuroOfficeClient;
@@ -50,10 +54,10 @@ import com.korur.oba.connect.eurooffice.dto.EuroOfficeEditedFile;
 import com.korur.oba.connect.eurooffice.exception.ExceptionDomainEuroOfficeError;
 import com.korur.oba.connect.eurooffice.helper.EuroOfficeJwtHelper;
 import com.korur.oba.connect.eurooffice.properties.EuroOfficeProperties;
-import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
@@ -64,9 +68,8 @@ import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
-import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.entity.document.Document;
-import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
+import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.document.enums.common.DocumentType;
 import com.korur.oba.shrine.document.enums.document.DocumentEditorSaveOutcome;
@@ -78,21 +81,18 @@ import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.helper.document.DocumentEditorConfigHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
-import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
-import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
-import com.korur.oba.shrine.document.validator.template.DocumentTemplateValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.legalentity.exception.ExceptionDomainLegalEntityError;
 import com.korur.oba.shrine.legalentity.service.LegalEntityQueryService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentContent;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
-import com.korur.oba.shrine.organization.entity.OrganizationMember;
-import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:

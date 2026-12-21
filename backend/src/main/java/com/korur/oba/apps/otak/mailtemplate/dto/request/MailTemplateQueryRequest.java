@@ -14,8 +14,8 @@ import lombok.Setter;
 
 // 4. Internal
 import com.korur.oba.apps.otak.mailtemplate.constant.MailTemplateConstant;
-import com.korur.oba.dojo.annotation.NullOrNotBlank;
 import com.korur.oba.apps.otak.mailtemplate.entity.MailTemplate;
+import com.korur.oba.dojo.annotation.NullOrNotBlank;
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 

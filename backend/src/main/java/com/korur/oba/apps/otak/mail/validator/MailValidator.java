@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.template.entity.DocumentTemplate;
+import com.korur.oba.apps.aru.template.service.DocumentTemplateQueryService;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.mail.constant.MailConstant;
 import com.korur.oba.apps.otak.mail.constant.MailExceptionLogConstant;
@@ -24,10 +26,8 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.document.enums.common.DocumentType;
-import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
 
 /**
  * Validator for mail lookups, for the signature a mail is sent with, and for the lock of a sent

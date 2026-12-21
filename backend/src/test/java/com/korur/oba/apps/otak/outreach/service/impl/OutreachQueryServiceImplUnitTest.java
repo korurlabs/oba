@@ -48,10 +48,10 @@ import com.korur.oba.apps.otak.outreach.mapper.OutreachMapperImpl;
 import com.korur.oba.apps.otak.outreach.repository.OutreachRepository;
 import com.korur.oba.apps.otak.outreach.validator.OutreachValidator;
 import com.korur.oba.apps.otak.relation.service.RelationQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
-import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class OutreachQueryServiceImplUnitTest {

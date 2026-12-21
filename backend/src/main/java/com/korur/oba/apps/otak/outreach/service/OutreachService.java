@@ -60,7 +60,7 @@ public interface OutreachService {
      * the template itself, so a later change of the template never changes an outreach, and a
      * sent outreach keeps the exact text that went out. The type comes from the request and
      * never changes afterwards. Each template is copied through
-     * {@link com.korur.oba.shrine.document.service.template.DocumentTemplateService#copyToAttachment},
+     * {@link com.korur.oba.apps.aru.template.service.DocumentTemplateService#copyToAttachment},
      * in the order of the request, a repeated id once.
      *
      * Called by {@link com.korur.oba.apps.otak.outreach.controller.OutreachController#createOutreach}.
