@@ -23,7 +23,11 @@ import {
 
 type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "secondary";
 
-/** The badge colour of each version status; its words are `changes.status.<STATUS>`. */
+/**
+ * The badge colour of each version status; its words are `changes.status.<STATUS>`.
+ * A SUPERSEDED version reads as approved, since it was, but keeps a quieter
+ * colour so the version that replaced it stands out.
+ */
 export const STATUS_VARIANTS: Readonly<Record<VersionStatus, BadgeVariant>> = {
   DRAFT: "muted",
   IN_REVIEW: "warning",
@@ -32,13 +36,13 @@ export const STATUS_VARIANTS: Readonly<Record<VersionStatus, BadgeVariant>> = {
   SUPERSEDED: "secondary",
 };
 
-/** The statuses offered as a filter; REJECTED is never set, since a rejection reopens the change. */
-export const STATUS_FILTERS: readonly VersionStatus[] = [
-  "IN_REVIEW",
-  "DRAFT",
-  "APPROVED",
-  "SUPERSEDED",
-];
+/**
+ * The statuses offered as a filter. REJECTED is never set, since a rejection
+ * reopens the change. SUPERSEDED reads as approved, so it gets no option of
+ * its own; the list takes one status, so the approved option leaves the
+ * superseded versions out.
+ */
+export const STATUS_FILTERS: readonly VersionStatus[] = ["IN_REVIEW", "DRAFT", "APPROVED"];
 
 /** The URL filters as the list request; an unknown page falls back to the first. */
 export function toChangeQuery(filters: ChangeFilterParams): ChangeQueryRequest {

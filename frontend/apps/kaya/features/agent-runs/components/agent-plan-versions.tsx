@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import { Alert, AlertDescription, AlertTitle } from "@oba/ui/sky/alert";
-import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
 import { PlanFeedbackList } from "@/features/plans/components/plan-detail";
 import { PlanReviewBadge } from "@/features/plans/components/plan-review-badge";
@@ -104,12 +103,6 @@ export function PlanVersionView({
 }) {
   const t = useTranslations("agentRuns");
   const tTime = useTranslations("time");
-  // Only the newest version carries the plan's review state, which reads as it reads in Plans.
-  const badge = plan.reviewState ? (
-    <PlanReviewBadge state={plan.reviewState} />
-  ) : (
-    <Badge variant="muted">{t("superseded")}</Badge>
-  );
   const decider = [plan.decidedByFirstName, plan.decidedByLastName].filter(Boolean).join(" ");
   return (
     <article
@@ -120,7 +113,9 @@ export function PlanVersionView({
         <h3 className="text-sm font-semibold">
           {t("plans.version", { version: plan.versionNumber })}
         </h3>
-        {badge}
+        {/* Only the newest version carries the plan's review state, which reads as it reads in
+            Plans; an older version gets no badge. */}
+        {plan.reviewState && <PlanReviewBadge state={plan.reviewState} />}
         <span className="text-muted-foreground font-mono text-xs break-all">
           {plan.repositoryFullName}
         </span>

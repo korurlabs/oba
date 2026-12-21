@@ -123,6 +123,8 @@ describe("ChangeRows", () => {
    */
   test("a superseded seed reads as imported and shows its approval time", () => {
     const html = render(READY);
+    expect(html).toContain(">Approved</span>");
+    expect(html).not.toContain("Superseded");
     expect(html).toContain("Imported, no review");
     expect(html).not.toContain("Needs an owner");
     expect(html).toContain("Initial import");

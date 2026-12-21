@@ -26,9 +26,7 @@ describe("change-control refusals", () => {
     expect(text("KAY_CFG_017", 409)).toBe(
       "This change is no longer in review; it was approved or sent back to its proposer."
     );
-    expect(text("KAY_CFG_018", 409)).toBe(
-      "Only a released version, approved or superseded, can be restored."
-    );
+    expect(text("KAY_CFG_018", 409)).toBe("Only an approved version can be restored.");
     expect(text("KAY_CFG_020", 409)).toBe(
       "This change was reviewed, so it is kept with its reviews and cannot be deleted."
     );
