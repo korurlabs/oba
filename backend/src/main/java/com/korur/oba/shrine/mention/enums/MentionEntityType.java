@@ -21,6 +21,9 @@ import com.korur.oba.shrine.access.enums.App;
  * USER belongs to no app and is a target only through a user mention of the form {@code <@uuid>}, never
  * through a {@code <#type:uuid>} token.
  *
+ * TICKET belongs to Kazan, is a source, and is mentioned through a {@code <#ticket:uuid>} token. Its label
+ * is the ticket key and title separated by one space, which stays unambiguous because a key holds no space.
+ *
  * COMPLIANCE_POLICY belongs to Kazan and is mentioned through a {@code <#type:uuid>} token.
  *
  * @docType STANDARD
@@ -30,6 +33,7 @@ import com.korur.oba.shrine.access.enums.App;
  */
 public enum MentionEntityType {
     USER(null, false),
+    TICKET(App.KAZAN, true),
     COMPLIANCE_POLICY(App.KAZAN, true);
 
     private final App app;
