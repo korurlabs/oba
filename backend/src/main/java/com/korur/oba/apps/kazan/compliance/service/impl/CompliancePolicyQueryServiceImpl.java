@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -18,6 +21,7 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.kazan.compliance.constant.service.CompliancePolicyServiceLogConstant.*;
 
+import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyListResponse;
@@ -46,12 +50,13 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * Bigger picture:
  * A list row carries neither text nor controls, so a list is one policy query, one
  * user query and one owner positions query whatever its length. The detail reads the
- * controls of its one policy.
+ * controls of its one policy. The mention search and the read by IDs return the
+ * policies themselves, for the mention provider of the same domain.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-19
+ * @updated 2026-12-21
  */
 @Service
 @RequiredArgsConstructor
@@ -187,6 +192,65 @@ public class CompliancePolicyQueryServiceImpl implements CompliancePolicyQuerySe
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, POLICY_DETAIL_BUILT, policy.getId(), organizationId,
                 policyDetail.controlIds().size());
         return policyDetail;
+    }
+
+    /**
+     * Purpose:
+     * Finds at most the given number of the organization's policies whose key or title
+     * contains the search text, ignoring case, by policy number.
+     *
+     * Bigger picture:
+     * Serves the mention search of policies. The search goes through the same
+     * organization scoped, escaped filter as the register, so a percent sign or an
+     * underscore finds only itself. The search text is never logged.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization of the request
+     * @param search         the text to find in the key or title; null or blank matches every policy
+     * @param amount         the most policies to return
+     * @return the matching policies, by number
+     */
+    @Override
+    public List<CompliancePolicy> searchEntities(UUID organizationId, String search, int amount) {
+        // Record where policies are searched and how many are wanted, never what is typed.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, POLICIES_SEARCHING, organizationId, amount);
+        // Read the first page of the organization's policies whose key or title holds the text, by number.
+        List<CompliancePolicy> matchingPolicies = findPoliciesMatchingTheSearch(organizationId, search, amount);
+        // Record how many policies matched, to explain a search that looks too short.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, POLICIES_SEARCHED, organizationId,
+                matchingPolicies.size());
+        return matchingPolicies;
+    }
+
+    /**
+     * Purpose:
+     * Reads the live policies of the organization among the given IDs, by policy number.
+     *
+     * Bigger picture:
+     * Lets a mention of a policy resolve to the policy it names. A policy of another
+     * organization, a deleted one and an unknown ID are left out by the query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization of the request
+     * @param ids            the policy IDs
+     * @return the policies of the organization found, by number
+     */
+    @Override
+    public List<CompliancePolicy> getEntitiesByIds(UUID organizationId, Collection<UUID> ids) {
+        // Record for how many policies a mention asks.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, POLICIES_BY_IDS_READING, organizationId, ids.size());
+        // Read the live policies of this organization among the IDs, by number.
+        List<CompliancePolicy> policiesOfTheOrganization = findPoliciesOfTheOrganization(organizationId, ids);
+        // Record how many of them are live policies of the organization.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, POLICIES_BY_IDS_READ, organizationId,
+                policiesOfTheOrganization.size());
+        return policiesOfTheOrganization;
     }
 
     /**
@@ -333,5 +397,66 @@ public class CompliancePolicyQueryServiceImpl implements CompliancePolicyQuerySe
             controlsByText.put(control.getId().toString(), control.getId());
         }
         return new ArrayList<>(controlsByText.values());
+    }
+
+    /**
+     * Purpose:
+     * Reads the first page of the organization's policies whose key or title contains the
+     * search text, by policy number then ID.
+     *
+     * Bigger picture:
+     * Feeds {@link #searchEntities}. An amount below 1 wants nothing, and a search longer
+     * than the register's limit could never pass the register's own request check, so
+     * both answer without a query. The request built here carries the search text, so it
+     * never goes into a log line.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization of the request
+     * @param search         the text to find in the key or title; null or blank matches every policy
+     * @param amount         the most policies to return
+     * @return the matching policies, by number; empty when nothing may be read
+     */
+    private List<CompliancePolicy> findPoliciesMatchingTheSearch(UUID organizationId, String search, int amount) {
+        // Asking for no policies reads nothing.
+        if (amount < 1) {
+            return new ArrayList<>();
+        }
+        // A search beyond the register's limit is refused as the register refuses it, without a query.
+        if (search != null && search.length() > CompliancePolicyConstant.SEARCH_MAX_LENGTH) {
+            return new ArrayList<>();
+        }
+        CompliancePolicyQueryRequest searchRequest = new CompliancePolicyQueryRequest();
+        searchRequest.setSearch(search);
+        // The request's default order is the register's: by number, then by ID.
+        Sort byNumber = sortResolver.toSort(searchRequest);
+        return policyRepository.findAll(CompliancePolicySpecification.filterBy(organizationId, searchRequest),
+                PageRequest.of(0, amount, byNumber)).getContent();
+    }
+
+    /**
+     * Purpose:
+     * Reads the live policies of the organization among the IDs, by number.
+     *
+     * Bigger picture:
+     * Feeds {@link #getEntitiesByIds}; no IDs means no query, since an IN clause needs at
+     * least one value.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization of the request
+     * @param ids            the policy IDs
+     * @return the policies of the organization, by number
+     */
+    private List<CompliancePolicy> findPoliciesOfTheOrganization(UUID organizationId, Collection<UUID> ids) {
+        // No IDs means no policies to read.
+        if (ids.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return policyRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, new LinkedHashSet<>(ids));
     }
 }
