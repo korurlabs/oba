@@ -34,6 +34,7 @@ import com.korur.oba.apps.kaya.version.dto.embedded.FileHistoryEntry;
 import com.korur.oba.apps.kaya.version.dto.response.FileDiffResponse;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 import com.korur.oba.apps.kaya.version.entity.Version;
+import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
@@ -351,12 +352,8 @@ public class ReviewMapper {
      * @return the same decision as a person's review
      */
     public ReviewRequest toReviewRequest(AgentChangeReviewDecisionRequest request) {
-        String comment = request.comment();
         // An empty or blank comment says nothing, so it is stored as none.
-        if (comment != null && comment.isBlank()) {
-            comment = null;
-        }
-        return new ReviewRequest(request.decision(), comment);
+        return new ReviewRequest(request.decision(), TextUtil.blankToNull(request.comment()));
     }
 
     /**

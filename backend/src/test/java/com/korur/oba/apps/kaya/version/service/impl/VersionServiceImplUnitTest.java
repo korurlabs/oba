@@ -48,6 +48,7 @@ import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
 import com.korur.oba.apps.kaya.version.dto.request.DraftCreateRequest;
 import com.korur.oba.apps.kaya.version.dto.request.DraftFileSaveRequest;
+import com.korur.oba.apps.kaya.version.dto.request.ProposalFileRequest;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.enums.VersionSource;
 import com.korur.oba.apps.kaya.version.enums.VersionStatus;
@@ -68,6 +69,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -279,6 +281,25 @@ class VersionServiceImplUnitTest {
 
         // Assert
         verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void propose_changedFile_putsItInReviewAndPublishesTheSubmittedEvent() {
+        // Arrange: a pack whose current version holds the rule, and a proposal that edits it.
+        givenPack(current.getId());
+        when(versionQueryService.getEntityById(organizationId, current.getId())).thenReturn(current);
+        when(versionQueryService.render(organizationId, current)).thenReturn(List.of(rendered(RULE, "# Core\n")));
+        List<ProposalFileRequest> files = List.of(
+                new ProposalFileRequest(RULE, FileMode.FILE, FileEncoding.UTF_8, "# Edited\n", null, null));
+
+        // Act
+        service.propose(user.getId(), organizationId, packId, Map.of(), files, "Tighten the core rule");
+
+        // Assert: the proposal is stored in review, and the reviewer agent is told after the commit.
+        ArgumentCaptor<Version> saved = ArgumentCaptor.forClass(Version.class);
+        verify(versionRepository, atLeastOnce()).saveAndFlush(saved.capture());
+        assertEquals(VersionStatus.IN_REVIEW, saved.getValue().getStatus());
+        verify(applicationEventPublisher).publishEvent(new VersionSubmittedEvent(organizationId, draftId));
     }
 
     private void givenPack(UUID currentVersionId) {
