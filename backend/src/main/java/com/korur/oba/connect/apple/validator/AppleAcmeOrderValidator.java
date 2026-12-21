@@ -28,7 +28,7 @@ import com.korur.oba.shrine.device.dto.LiveEnrollmentRequest;
 
 /**
  * Purpose:
- * Checks ACME orders: what a new order may name, and who may read an order.
+ * Checks ACME orders: what a new order may name, who may read an order, and that a read carries no payload.
  *
  * Bigger picture:
  * An order binds one Mac to one live enrollment request of the connection's organization, so it names
@@ -119,6 +119,32 @@ public class AppleAcmeOrderValidator {
             throw new NotFoundException(ExceptionDomainAppleError.NOT_APPLE_ACME_ORDER_FOUND);
         }
         return order.get();
+    }
+
+    /**
+     * Purpose:
+     * Ensures a read of an order resource is a POST-as-GET, whose payload is the empty string.
+     *
+     * Bigger picture:
+     * A payload sent to a read-only resource would otherwise be answered as a read and dropped without a
+     * trace, so a client that meant to change the resource would poll until its order expired.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param resource  the order resource being read
+     * @param accountId the kid account
+     * @param payload   the verified JWS payload
+     * @throws BadRequestException API_APPLE_ACME_POST_AS_GET_PAYLOAD when the payload is not empty
+     */
+    public void ensurePostAsGet(String resource, UUID accountId, String payload) {
+        if (payload.isEmpty()) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                AppleAcmeOrderValidatorLogConstant.POST_AS_GET_PAYLOAD_REFUSED, resource, accountId);
+        throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_POST_AS_GET_PAYLOAD);
     }
 
     private static boolean isClientIdentifier(AppleAcmeIdentifier identifier) {

@@ -150,6 +150,7 @@ public class AppleAcmeController {
     @Operation(summary = "Read an ACME order", description = "POST-as-GET of an order of the kid account")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "The payload is not empty"),
             @ApiResponse(responseCode = "401", description = "JWS, nonce, account or connection refused"),
             @ApiResponse(responseCode = "404", description = "No such order of this account")
     })
@@ -176,6 +177,7 @@ public class AppleAcmeController {
     @Operation(summary = "Read an ACME authorization", description = "POST-as-GET of the authorization of an order")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "The payload is not empty"),
             @ApiResponse(responseCode = "401", description = "JWS, nonce, account or connection refused"),
             @ApiResponse(responseCode = "404", description = "No such order of this account")
     })
@@ -188,7 +190,7 @@ public class AppleAcmeController {
 
     /**
      * Purpose:
-     * Answers the device-attest-01 challenge of an order of the kid account.
+     * Answers the device-attest-01 challenge of an order of the kid account (POST-as-GET).
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -202,6 +204,7 @@ public class AppleAcmeController {
     @Operation(summary = "Read an ACME challenge", description = "The device-attest-01 challenge of an order")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "The payload is not empty"),
             @ApiResponse(responseCode = "401", description = "JWS, nonce, account or connection refused"),
             @ApiResponse(responseCode = "404", description = "No such order of this account")
     })

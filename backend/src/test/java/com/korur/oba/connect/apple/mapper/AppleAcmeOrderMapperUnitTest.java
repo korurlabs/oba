@@ -5,6 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -112,6 +114,7 @@ class AppleAcmeOrderMapperUnitTest {
 
             // Assert
             assertThat(response.status()).isEqualTo("pending");
+            assertThat(response.expires()).isEqualTo(expiresAt);
             assertThat(response.identifier()).isEqualTo(new AppleAcmeIdentifier("permanent-identifier", "client-one"));
             assertThat(response.challenges()).containsExactly(new AppleAcmeChallengeResponse("device-attest-01",
                     ORIGIN + "/ulak/acme/" + connectionId + "/chall/" + orderId, "pending", "token-one"));
@@ -123,13 +126,27 @@ class AppleAcmeOrderMapperUnitTest {
     class ToChallengeResponse {
 
         @Test
-        @DisplayName("The challenge is valid once the order is ready or valid, and invalid with the order")
-        void challengeStatus_followsOrder() {
-            // Act & Assert
-            assertThat(mapper().toChallengeResponse(anOrder(AppleAcmeOrderStatus.READY)).status()).isEqualTo("valid");
-            assertThat(mapper().toChallengeResponse(anOrder(AppleAcmeOrderStatus.VALID)).status()).isEqualTo("valid");
-            assertThat(mapper().toChallengeResponse(anOrder(AppleAcmeOrderStatus.INVALID)).status())
-                    .isEqualTo("invalid");
+        @DisplayName("A pending order has a pending device-attest-01 challenge with its URL and token")
+        void pendingOrder_hasPendingChallenge() {
+            // Act
+            AppleAcmeChallengeResponse response = mapper().toChallengeResponse(anOrder(AppleAcmeOrderStatus.PENDING));
+
+            // Assert
+            assertThat(response.type()).isEqualTo("device-attest-01");
+            assertThat(response.url()).isEqualTo(ORIGIN + "/ulak/acme/" + connectionId + "/chall/" + orderId);
+            assertThat(response.status()).isEqualTo("pending");
+            assertThat(response.token()).isEqualTo("token-one");
+        }
+
+        @ParameterizedTest(name = "order {0} has challenge {1}")
+        @CsvSource({"PENDING, pending", "READY, valid", "VALID, valid", "INVALID, invalid"})
+        @DisplayName("The challenge is pending with the order, valid once it is ready or valid, invalid with it")
+        void challengeStatus_followsOrder(AppleAcmeOrderStatus orderStatus, String challengeStatus) {
+            // Act
+            AppleAcmeChallengeResponse response = mapper().toChallengeResponse(anOrder(orderStatus));
+
+            // Assert
+            assertThat(response.status()).isEqualTo(challengeStatus);
         }
     }
 }

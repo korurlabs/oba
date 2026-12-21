@@ -168,8 +168,8 @@ class AppleAcmeControllerUnitTest {
     }
 
     @Nested
-    @DisplayName("Order resources")
-    class OrderResources {
+    @DisplayName("Reading an order")
+    class GetOrder {
 
         private final UUID orderId = UUID.randomUUID();
 
@@ -188,6 +188,33 @@ class AppleAcmeControllerUnitTest {
                     .andExpect(header().doesNotExist("Location"))
                     .andExpect(jsonPath("$.status").value("ready"));
         }
+    }
+
+    @Nested
+    @DisplayName("Reading an authorization")
+    class GetAuthorization {
+
+        private final UUID orderId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("The authorization is read for the kid account")
+        void authorizationRead_usesKidAccount() throws Exception {
+            // Arrange
+            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
+
+            // Act
+            mockMvc.perform(post(path("authz/" + orderId))).andExpect(status().isOk());
+
+            // Assert
+            verify(appleAcmeOrderQueryService).getAuthorization(principal, orderId);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading a challenge")
+    class GetChallenge {
+
+        private final UUID orderId = UUID.randomUUID();
 
         @Test
         @DisplayName("The challenge answers its token")
@@ -202,19 +229,6 @@ class AppleAcmeControllerUnitTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.type").value("device-attest-01"))
                     .andExpect(jsonPath("$.token").value("token-one"));
-        }
-
-        @Test
-        @DisplayName("The authorization is read for the kid account")
-        void authorizationRead_usesKidAccount() throws Exception {
-            // Arrange
-            when(appleAcmeNonceService.issueNonce(organizationId, connectionId)).thenReturn("next-nonce");
-
-            // Act
-            mockMvc.perform(post(path("authz/" + orderId))).andExpect(status().isOk());
-
-            // Assert
-            verify(appleAcmeOrderQueryService).getAuthorization(principal, orderId);
         }
     }
 }

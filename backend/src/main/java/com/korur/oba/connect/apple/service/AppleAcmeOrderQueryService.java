@@ -15,7 +15,8 @@ import com.korur.oba.connect.apple.dto.response.AppleAcmeOrderResponse;
  *
  * Bigger picture:
  * Each lookup takes the id and the kid account together, so another account's order answers 404
- * (NOT_APPLE_ACME_ORDER_FOUND) like a missing one.
+ * (NOT_APPLE_ACME_ORDER_FOUND) like a missing one. Each is a POST-as-GET: a non-empty payload answers 400
+ * (API_APPLE_ACME_POST_AS_GET_PAYLOAD) instead of being dropped.
  *
  * @docType STANDARD
  * @author Merthan Tukus

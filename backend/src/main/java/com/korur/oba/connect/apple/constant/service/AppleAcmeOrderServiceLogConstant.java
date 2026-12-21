@@ -12,5 +12,4 @@ public final class AppleAcmeOrderServiceLogConstant {
 
     public static final String ORDER_CREATING = "Placing an ACME order for account {}";
     public static final String ORDER_CREATED = "Placed ACME order {} for account {}, enrollment request {}";
-    public static final String ORDER_READING = "Reading ACME {} {} for account {}";
 }

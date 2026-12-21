@@ -12,7 +12,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.AppleAcmeConstant;
-import com.korur.oba.connect.apple.constant.service.AppleAcmeOrderServiceLogConstant;
+import com.korur.oba.connect.apple.constant.service.AppleAcmeOrderQueryServiceLogConstant;
 import com.korur.oba.connect.apple.dto.UlakAcmePrincipal;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeAuthorizationResponse;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeChallengeResponse;
@@ -38,31 +38,43 @@ public class AppleAcmeOrderQueryServiceImpl implements AppleAcmeOrderQueryServic
 
     @Override
     public AppleAcmeOrderResponse getOrder(UlakAcmePrincipal principal, UUID orderId) {
-        // Only an order of the kid account is found.
+        // Only an empty payload reads an order of the kid account.
         AppleAcmeOrder order = loadOrder(AppleAcmeConstant.RESOURCE_ORDER, principal, orderId);
-        // Answer its order object.
-        return appleAcmeOrderMapper.toOrderResponse(order);
+        // Build its order object.
+        AppleAcmeOrderResponse response = appleAcmeOrderMapper.toOrderResponse(order);
+        logRead(AppleAcmeConstant.RESOURCE_ORDER, principal, orderId, response.status());
+        return response;
     }
 
     @Override
     public AppleAcmeAuthorizationResponse getAuthorization(UlakAcmePrincipal principal, UUID orderId) {
-        // Only an order of the kid account is found.
+        // Only an empty payload reads an order of the kid account.
         AppleAcmeOrder order = loadOrder(AppleAcmeConstant.RESOURCE_AUTHORIZATION, principal, orderId);
-        // Answer its authorization object.
-        return appleAcmeOrderMapper.toAuthorizationResponse(order);
+        // Build its authorization object.
+        AppleAcmeAuthorizationResponse response = appleAcmeOrderMapper.toAuthorizationResponse(order);
+        logRead(AppleAcmeConstant.RESOURCE_AUTHORIZATION, principal, orderId, response.status());
+        return response;
     }
 
     @Override
     public AppleAcmeChallengeResponse getChallenge(UlakAcmePrincipal principal, UUID orderId) {
-        // Only an order of the kid account is found.
+        // Only an empty payload reads an order of the kid account.
         AppleAcmeOrder order = loadOrder(AppleAcmeConstant.RESOURCE_CHALLENGE, principal, orderId);
-        // Answer its challenge object.
-        return appleAcmeOrderMapper.toChallengeResponse(order);
+        // Build its challenge object.
+        AppleAcmeChallengeResponse response = appleAcmeOrderMapper.toChallengeResponse(order);
+        logRead(AppleAcmeConstant.RESOURCE_CHALLENGE, principal, orderId, response.status());
+        return response;
     }
 
     private AppleAcmeOrder loadOrder(String resource, UlakAcmePrincipal principal, UUID orderId) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeOrderServiceLogConstant.ORDER_READING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeOrderQueryServiceLogConstant.ORDER_READING,
                 resource, orderId, principal.accountId());
+        appleAcmeOrderValidator.ensurePostAsGet(resource, principal.accountId(), principal.payload());
         return appleAcmeOrderValidator.ensureOrderOfAccount(orderId, principal.accountId());
+    }
+
+    private void logRead(String resource, UlakAcmePrincipal principal, UUID orderId, String status) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleAcmeOrderQueryServiceLogConstant.ORDER_READ,
+                resource, orderId, principal.accountId(), status);
     }
 }

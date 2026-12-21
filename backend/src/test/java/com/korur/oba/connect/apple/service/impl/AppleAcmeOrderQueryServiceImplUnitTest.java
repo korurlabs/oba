@@ -18,14 +18,17 @@ import com.korur.oba.connect.apple.dto.response.AppleAcmeAuthorizationResponse;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeChallengeResponse;
 import com.korur.oba.connect.apple.dto.response.AppleAcmeOrderResponse;
 import com.korur.oba.connect.apple.entity.AppleAcmeOrder;
+import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.mapper.AppleAcmeOrderMapper;
 import com.korur.oba.connect.apple.validator.AppleAcmeOrderValidator;
+import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -39,6 +42,8 @@ class AppleAcmeOrderQueryServiceImplUnitTest {
     private final UlakAcmePrincipal principal =
             new UlakAcmePrincipal(UUID.randomUUID(), UUID.randomUUID(), accountId, "{}", "");
     private final AppleAcmeOrder order = new AppleAcmeOrder();
+    private final UlakAcmePrincipal principalWithPayload =
+            new UlakAcmePrincipal(UUID.randomUUID(), UUID.randomUUID(), accountId, "{}", "{\"attObj\":\"AAAA\"}");
 
     @Mock
     private AppleAcmeOrderValidator appleAcmeOrderValidator;
@@ -81,6 +86,21 @@ class AppleAcmeOrderQueryServiceImplUnitTest {
             assertThatThrownBy(() -> service.getOrder(principal, orderId)).isInstanceOf(NotFoundException.class);
             verify(appleAcmeOrderMapper, never()).toOrderResponse(any());
         }
+
+        @Test
+        @DisplayName("A non-empty payload is refused before the order is looked up")
+        void payload_isRefused() {
+            // Arrange
+            doThrow(new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_POST_AS_GET_PAYLOAD))
+                    .when(appleAcmeOrderValidator)
+                    .ensurePostAsGet("order", accountId, principalWithPayload.payload());
+
+            // Act & Assert
+            assertThatThrownBy(() -> service.getOrder(principalWithPayload, orderId))
+                    .isInstanceOf(BadRequestException.class);
+            verify(appleAcmeOrderValidator, never()).ensureOrderOfAccount(any(), any());
+            verify(appleAcmeOrderMapper, never()).toOrderResponse(any());
+        }
     }
 
     @Nested
@@ -98,6 +118,21 @@ class AppleAcmeOrderQueryServiceImplUnitTest {
             // Act & Assert
             assertThat(service.getAuthorization(principal, orderId)).isSameAs(response);
         }
+
+        @Test
+        @DisplayName("A non-empty payload is refused before the authorization is looked up")
+        void payload_isRefused() {
+            // Arrange
+            doThrow(new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_POST_AS_GET_PAYLOAD))
+                    .when(appleAcmeOrderValidator)
+                    .ensurePostAsGet("authz", accountId, principalWithPayload.payload());
+
+            // Act & Assert
+            assertThatThrownBy(() -> service.getAuthorization(principalWithPayload, orderId))
+                    .isInstanceOf(BadRequestException.class);
+            verify(appleAcmeOrderValidator, never()).ensureOrderOfAccount(any(), any());
+            verify(appleAcmeOrderMapper, never()).toAuthorizationResponse(any());
+        }
     }
 
     @Nested
@@ -114,6 +149,21 @@ class AppleAcmeOrderQueryServiceImplUnitTest {
 
             // Act & Assert
             assertThat(service.getChallenge(principal, orderId)).isSameAs(response);
+        }
+
+        @Test
+        @DisplayName("A non-empty payload is refused before the challenge is looked up")
+        void payload_isRefused() {
+            // Arrange
+            doThrow(new BadRequestException(ExceptionDomainAppleError.API_APPLE_ACME_POST_AS_GET_PAYLOAD))
+                    .when(appleAcmeOrderValidator)
+                    .ensurePostAsGet("chall", accountId, principalWithPayload.payload());
+
+            // Act & Assert
+            assertThatThrownBy(() -> service.getChallenge(principalWithPayload, orderId))
+                    .isInstanceOf(BadRequestException.class);
+            verify(appleAcmeOrderValidator, never()).ensureOrderOfAccount(any(), any());
+            verify(appleAcmeOrderMapper, never()).toChallengeResponse(any());
         }
     }
 }

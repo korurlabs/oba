@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
@@ -131,6 +132,27 @@ class AppleAcmeOrderValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensureOrderOfAccount(orderId, accountId))
                     .isInstanceOf(NotFoundException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "APL_NOT_002");
+        }
+    }
+
+    @Nested
+    @DisplayName("ensurePostAsGet")
+    class EnsurePostAsGet {
+
+        @Test
+        @DisplayName("An empty payload is a POST-as-GET")
+        void emptyPayload_isAccepted() {
+            // Act & Assert
+            assertThatCode(() -> validator.ensurePostAsGet("chall", accountId, "")).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A payload sent to a read-only resource answers APL_API_018 instead of being dropped")
+        void payload_isRefused() {
+            // Act & Assert
+            assertThatThrownBy(() -> validator.ensurePostAsGet("chall", accountId, "{\"attObj\":\"AAAA\"}"))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "APL_API_018");
         }
     }
 }
