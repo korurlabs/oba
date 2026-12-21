@@ -357,6 +357,43 @@ class TicketExpirationServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("An expiration ticket without expiration details is never reminded")
+        void expirationWithoutDetails_isSkipped() {
+            // Arrange
+            // A ticket typed EXPIRATION that lost its expiration details.
+            Ticket ticket = expirationTicketExpiringIn(Duration.ofDays(5));
+            ticket.setExpiration(null);
+
+            // Act: the daily run reminds the ticket.
+            int emailsQueued = service.remindTicket(ticketId, NOW);
+
+            // Assert: nothing is recorded or emailed.
+            assertThat(emailsQueued).isZero();
+            verifyNoInteractions(ticketExpirationReminderRepository, outboxEventService);
+        }
+
+        @Test
+        @DisplayName("An assignee deleted since is skipped; the people who remain are still emailed")
+        void deletedAssignee_isSkipped() {
+            // Arrange
+            // The ticket is assigned to a user deleted since (read as null) and to one who still works in Kazan.
+            Ticket ticket = expirationTicketExpiringIn(Duration.ofDays(20));
+            User assignee = person(UserKind.HUMAN, "assignee@example.com");
+            assign(ticket, null);
+            assign(ticket, assignee);
+            grantKazanAccessTo(assignee);
+            recordEveryReminderAsNew();
+
+            // Act: the daily run reminds the ticket.
+            int emailsQueued = service.remindTicket(ticketId, NOW);
+
+            // Assert: only the remaining assignee is emailed.
+            assertThat(emailsQueued).isEqualTo(1);
+            verify(ticketExpirationReminderRepository).insertIfAbsent(organizationId, ticketId, assignee.getId(),
+                    ticket.getExpiration().getExpiresAt(), 30);
+        }
+
+        @Test
         @DisplayName("An expiry further ahead than the first reminder sends nothing yet")
         void expiryBeyondFirstReminder_sendsNothing() {
             // Arrange
