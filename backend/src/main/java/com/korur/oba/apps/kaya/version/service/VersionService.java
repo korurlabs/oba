@@ -247,6 +247,19 @@ public interface VersionService {
     void clearOverride(User user, UUID organizationId, UUID draftId, String path);
 
     /**
+     * Locks a version's row for the rest of the caller's transaction and reads it again under the lock, the lock
+     * {@link #approve} and {@link #reject} take. A caller that checks the version before it decides it locks it first,
+     * so a rejection and a new submit cannot land between those checks and the decision.
+     *
+     * @param organizationId the organization of the version
+     * @param versionId      the version
+     * @return the version as committed, locked
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     *         organization has no such version
+     */
+    Version lockForDecision(UUID organizationId, UUID versionId);
+
+    /**
      * Approves a version in review: it becomes APPROVED, the version it replaces SUPERSEDED, and the
      * owner's current-version pointer names it. Its base must still be the current version, since a
      * seed may have moved the owner on while it was in review.
