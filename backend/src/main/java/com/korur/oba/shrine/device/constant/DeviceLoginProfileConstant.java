@@ -45,6 +45,12 @@ public final class DeviceLoginProfileConstant {
     // A profile the Mac refused is sent again after a day, never in a loop.
     public static final Duration RETRY_INTERVAL = Duration.ofHours(24);
 
+    // A Mac lists its apps once a day. One that just accepted the login app is asked again after the time the
+    // download takes, then at most once an hour, and after a day the daily list is enough.
+    public static final Duration APP_DOWNLOAD_TIME = Duration.ofMinutes(5);
+    public static final Duration APP_LIST_INTERVAL = Duration.ofHours(1);
+    public static final Duration APP_LIST_PERIOD = Duration.ofHours(24);
+
     // ── Profile ─────────────────────────────────────────────────────────────
     // Fixed PayloadIdentifier: a new profile with a fresh token replaces the one the Mac has.
     public static final String PROFILE_IDENTIFIER = "com.korur.ulak.login";

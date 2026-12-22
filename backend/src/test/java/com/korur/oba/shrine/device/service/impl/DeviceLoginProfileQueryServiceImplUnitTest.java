@@ -17,6 +17,7 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.dto.projection.DeviceAppListTargetProjection;
 import com.korur.oba.shrine.device.dto.projection.DeviceLoginProfileTargetProjection;
 import com.korur.oba.shrine.device.repository.DeviceLoginProfileRepository;
 
@@ -26,10 +27,11 @@ import static org.mockito.Mockito.when;
 
 /**
  * Purpose:
- * Unit tests of the read of the Macs that still need a login profile.
+ * Unit tests of the reads of the Macs that still need a login profile or need to list their apps first.
  *
  * Bigger picture:
- * The list must use the same intervals as the claim of a single Mac, or a run would list Macs it may not claim.
+ * The list must use the same intervals as the claim of a single Mac, or a run would list Macs it may not claim. The
+ * app list question must leave the app time to download and ask a Mac at most once an hour.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -44,6 +46,9 @@ class DeviceLoginProfileQueryServiceImplUnitTest {
     private static final Instant NOW = Instant.parse("2026-12-25T10:00:00Z");
     private static final Instant THIRTY_MINUTES_AGO = Instant.parse("2026-12-25T09:30:00Z");
     private static final Instant ONE_DAY_AGO = Instant.parse("2026-12-24T10:00:00Z");
+    // The login app gets five minutes to download, and a Mac is asked for its apps at most once an hour.
+    private static final Instant FIVE_MINUTES_AGO = Instant.parse("2026-12-25T09:55:00Z");
+    private static final Instant ONE_HOUR_AGO = Instant.parse("2026-12-25T09:00:00Z");
     private static final String LOGIN_APP = "com.korur.login";
 
     @Mock
@@ -92,6 +97,41 @@ class DeviceLoginProfileQueryServiceImplUnitTest {
 
             // Assert: nothing is listed.
             assertThat(macsInNeed).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Listing the Macs to ask for their apps")
+    class ListMacsToAskForTheirApps {
+
+        @Test
+        @DisplayName("The Macs that accepted the app over five minutes and under a day ago, unasked for an hour, are listed")
+        void macsThatAcceptedTheApp_areListedByTheDownloadAndAskIntervals() {
+            // Arrange: two Macs accepted the login app inside the window and were not asked within the hour.
+            DeviceAppListTargetProjection older = mock(DeviceAppListTargetProjection.class);
+            DeviceAppListTargetProjection newer = mock(DeviceAppListTargetProjection.class);
+            when(deviceLoginProfileRepository.findMacsToAskForTheirApps(LOGIN_APP, ONE_DAY_AGO, FIVE_MINUTES_AGO,
+                    ONE_HOUR_AGO, 50)).thenReturn(List.of(older, newer));
+
+            // Act: a batch of 50 is read.
+            List<DeviceAppListTargetProjection> macsToAsk = service.listMacsToAskForTheirApps(50);
+
+            // Assert: both Macs come back, the longest waiting first.
+            assertThat(macsToAsk).containsExactly(older, newer);
+        }
+
+        @Test
+        @DisplayName("When no Mac waits for its app list, the list is empty")
+        void noMacWaiting_listIsEmpty() {
+            // Arrange: no Mac accepted the login app inside the window.
+            when(deviceLoginProfileRepository.findMacsToAskForTheirApps(LOGIN_APP, ONE_DAY_AGO, FIVE_MINUTES_AGO,
+                    ONE_HOUR_AGO, 50)).thenReturn(List.of());
+
+            // Act: a batch of 50 is read.
+            List<DeviceAppListTargetProjection> macsToAsk = service.listMacsToAskForTheirApps(50);
+
+            // Assert: nothing is listed.
+            assertThat(macsToAsk).isEmpty();
         }
     }
 }

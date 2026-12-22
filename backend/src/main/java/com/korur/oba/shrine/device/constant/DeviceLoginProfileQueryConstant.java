@@ -84,4 +84,34 @@ public final class DeviceLoginProfileQueryConstant {
                     )
               )
             """;
+
+    // Every live Mac of an organization with login settings that accepted the login app between :installedAfter
+    // and :installedBefore, but has not listed it since. A Mac asked for its apps after :askedAfter, and after
+    // it accepted the app, is left alone.
+    public static final String MACS_TO_ASK_FOR_THEIR_APPS = """
+            SELECT e.organization_id AS organizationId, e.device_id AS deviceId
+            FROM shrine.device_enrollments e
+            JOIN shrine.device_login_settings s ON s.organization_id = e.organization_id
+            JOIN shrine.devices d ON d.id = e.device_id AND d.organization_id = e.organization_id
+            JOIN shrine.device_package_installs i ON i.device_id = e.device_id
+                AND i.organization_id = e.organization_id
+            JOIN shrine.device_packages p ON p.id = i.package_id AND lower(p.identifier) = :appIdentifier
+            JOIN shrine.device_commands c ON c.id = i.last_command_id AND c.enrollment_id = e.id
+            WHERE e.status = 'ACTIVE'
+              AND d.deleted = false
+              AND c.status = 'ACKNOWLEDGED'
+              AND c.completed_at > :installedAfter AND c.completed_at < :installedBefore
+              AND NOT EXISTS (
+                  SELECT 1 FROM shrine.device_installed_apps app
+                  WHERE app.device_id = e.device_id AND app.organization_id = e.organization_id
+                    AND lower(app.bundle_id) = :appIdentifier AND app.collected_at > c.completed_at
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM shrine.device_commands listing
+                  WHERE listing.enrollment_id = e.id AND listing.request_type = 'INSTALLED_APPLICATION_LIST'
+                    AND listing.created_at > :askedAfter AND listing.created_at > c.completed_at
+              )
+            ORDER BY c.completed_at ASC, e.id ASC
+            LIMIT :limit
+            """;
 }
