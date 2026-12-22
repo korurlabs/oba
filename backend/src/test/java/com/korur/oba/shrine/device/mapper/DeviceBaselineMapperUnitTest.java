@@ -8,17 +8,38 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.thymeleaf.spring6.SpringTemplateEngine;
+import org.thymeleaf.templatemode.TemplateMode;
+import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 // 4. Internal
+import com.korur.oba.connect.notification.constant.NotificationConstant;
+import com.korur.oba.connect.notification.dto.EmailRequest;
+import com.korur.oba.connect.notification.enums.EmailTemplateType;
+import com.korur.oba.connect.notification.utils.EmailResourceManager;
+import com.korur.oba.connect.notification.utils.EmailTemplateProcessor;
+import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
+import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
+import com.korur.oba.connect.outbox.enums.OutboxEventType;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.request.DeviceBaselineUpdateRequest;
@@ -30,8 +51,8 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
- * Pins what the device baseline mapper builds: the effective baseline, the admin API response, and the row a
- * change writes.
+ * Pins what the device baseline mapper builds: the effective baseline, the admin API response, the audit values
+ * and the OWNER email of a change, and the row a change writes.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -202,6 +223,125 @@ class DeviceBaselineMapperUnitTest {
             // change sends back.
             assertThat(baseline).isEqualTo(
                     new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null, null, null, 0L));
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the audit values of the baseline before a change")
+    class ToAuditValues {
+
+        @Test
+        @DisplayName("The old values name all six settings, so the trail shows what the change replaced")
+        void entry_namesEverySetting() {
+            // Act: the defaults are mapped as the baseline before.
+            Map<String, Object> values = mapper.toAuditValues(
+                    new DeviceBaselineEntry(true, true, 300, 12, 14, "14.0", true));
+
+            // Assert: the six settings, in a fixed order.
+            assertThat(values).containsExactly(Map.entry("fileVaultRequired", true),
+                    Map.entry("firewallEnabled", true), Map.entry("screenLockSeconds", 300),
+                    Map.entry("minimumPasswordLength", 12), Map.entry("updateDeadlineDays", 14),
+                    Map.entry("minimumMacosVersion", "14.0"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the audit values of the requested baseline")
+    class ToRequestedAuditValues {
+
+        @Test
+        @DisplayName("The new values name all six requested settings")
+        void request_namesEverySetting() {
+            // Act: a request is mapped as the baseline after.
+            Map<String, Object> values = mapper.toRequestedAuditValues(
+                    new DeviceBaselineUpdateRequest(false, false, 60, 64, 1, "15.1", 0L));
+
+            // Assert: the six settings, in a fixed order.
+            assertThat(values).containsExactly(Map.entry("fileVaultRequired", false),
+                    Map.entry("firewallEnabled", false), Map.entry("screenLockSeconds", 60),
+                    Map.entry("minimumPasswordLength", 64), Map.entry("updateDeadlineDays", 1),
+                    Map.entry("minimumMacosVersion", "15.1"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the email of a baseline change to one OWNER")
+    class ToBaselineChangedEmail {
+
+        @Test
+        @DisplayName("The email goes to the one OWNER through the notification outbox and names who changed it")
+        void change_emailsTheOwner() {
+            // Arrange: the OWNER who changed the baseline.
+            User actor = User.builder().email("owner@example.com").build();
+
+            // Act: the email to another OWNER is built.
+            OutboxCreateDTO email = mapper.toBaselineChangedEmail("second-owner@example.com", actor);
+
+            // Assert: the owner email event of the baseline change template.
+            EmailRequest emailRequest = (EmailRequest) email.payload();
+            assertThat(email.outboxEventType()).isEqualTo(OutboxEventType.ULAK_DEVICE_OWNER_EMAIL);
+            assertThat(email.connectOutboxSystem()).isEqualTo(ConnectOutboxSystem.NOTIFICATION);
+            assertThat(emailRequest.recipients()).isEqualTo(List.of("second-owner@example.com"));
+            assertThat(emailRequest.emailTemplateType()).isEqualTo(EmailTemplateType.DEVICE_BASELINE_CHANGED);
+            assertThat(emailRequest.variables()).isEqualTo(Map.of("changedBy", "owner@example.com"));
+        }
+
+        @Test
+        @DisplayName("The template renders through the email processor and every variable it reads is passed")
+        void template_rendersEveryVariable() throws Exception {
+            // Arrange: the email variables, rendered the way the notification service renders them.
+            User actor = User.builder().email("changer@example.com").build();
+            EmailRequest emailRequest = (EmailRequest) mapper.toBaselineChangedEmail("second-owner@example.com",
+                    actor).payload();
+            EmailResourceManager resourceManager = mock(EmailResourceManager.class);
+            when(resourceManager.getLogo()).thenReturn("bG9nbw==");
+            when(resourceManager.getCss()).thenReturn("");
+            EmailTemplateProcessor processor = new EmailTemplateProcessor(aTemplateEngine(), resourceManager,
+                    Clock.fixed(Instant.parse("2026-12-22T09:30:00Z"), ZoneOffset.UTC));
+            String templateName = emailRequest.emailTemplateType().getTemplateName();
+
+            // Act: the template is rendered.
+            String html = processor.process(templateName, emailRequest.variables());
+
+            // Assert: the editor is named instead of the sample text, the minimum macOS version is listed with the
+            // other settings, and every variable the template reads is either passed by the mapper or added by the
+            // processor, so none renders empty.
+            assertThat(html).contains("Device baseline changed")
+                    .contains("the minimum macOS version")
+                    .contains("<strong>changer@example.com</strong>")
+                    .doesNotContain("owner@example.com</strong>");
+            Set<String> passedVariables = new HashSet<>(emailRequest.variables().keySet());
+            passedVariables.add(NotificationConstant.SENSEY_LOGO_VARIABLE);
+            passedVariables.add(NotificationConstant.COMMON_CSS_VARIABLE);
+            passedVariables.add(NotificationConstant.TIMESTAMP_VARIABLE);
+            assertThat(readTemplateVariables(templateName)).isNotEmpty().isSubsetOf(passedVariables);
+        }
+
+        // The engine Spring Boot builds for the notification service: Spring EL over classpath:/templates/*.html.
+        private SpringTemplateEngine aTemplateEngine() {
+            ClassLoaderTemplateResolver resolver = new ClassLoaderTemplateResolver();
+            resolver.setPrefix("templates/");
+            resolver.setSuffix(".html");
+            resolver.setTemplateMode(TemplateMode.HTML);
+            resolver.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            SpringTemplateEngine engine = new SpringTemplateEngine();
+            engine.setTemplateResolver(resolver);
+            return engine;
+        }
+
+        // Every ${name} the template reads.
+        private Set<String> readTemplateVariables(String templateName) throws Exception {
+            String template;
+            try (InputStream stream = getClass().getClassLoader()
+                    .getResourceAsStream("templates/" + templateName + ".html")) {
+                template = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            }
+            Set<String> variables = new HashSet<>();
+            Matcher matcher = Pattern.compile("\\$\\{([A-Za-z0-9]+)}").matcher(template);
+            while (matcher.find()) {
+                variables.add(matcher.group(1));
+            }
+            return variables;
         }
     }
 

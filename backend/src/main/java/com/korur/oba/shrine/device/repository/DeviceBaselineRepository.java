@@ -45,7 +45,7 @@ public interface DeviceBaselineRepository extends JpaRepository<DeviceBaseline, 
      *
      * Bigger picture:
      * Parallel changes would otherwise both insert the first row, or both compare against the same old
-     * baseline. Works before any row exists.
+     * baseline and both audit and email it. Works before any row exists.
      *
      * @docType STANDARD
      * @author Merthan Tukus

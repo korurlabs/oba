@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -14,18 +15,34 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.notification.dto.EmailRequest;
+import com.korur.oba.connect.notification.enums.EmailTemplateType;
+import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
+import com.korur.oba.connect.outbox.enums.OutboxEventType;
+import com.korur.oba.connect.outbox.service.OutboxEventService;
+import com.korur.oba.dojo.audit.dto.request.AuditLogRequest;
+import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
+import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
@@ -39,11 +56,13 @@ import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
 import com.korur.oba.shrine.device.validator.DeviceBaselineValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * Pins how an OWNER replaces the device baseline: the lock, the version check and the stored row of a change, and
- * that a request equal to the baseline in force writes nothing.
+ * Pins how an OWNER replaces the device baseline: the lock, the version check, the stored row, the audit row and
+ * the OWNER emails of a change, and that a request equal to the baseline in force writes nothing.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -67,10 +86,28 @@ class DeviceBaselineServiceImplUnitTest {
     private DeviceBaselineQueryService deviceBaselineQueryService;
 
     @Mock
+    private AuditService auditService;
+
+    @Mock
+    private AuditLogMapper auditLogMapper;
+
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+
+    @Mock
     private UserQueryService userQueryService;
 
     @Mock
+    private OutboxEventService outboxEventService;
+
+    @Mock
     private LoggingService loggingService;
+
+    @Captor
+    private ArgumentCaptor<Map<String, Object>> valuesBefore;
+
+    @Captor
+    private ArgumentCaptor<Map<String, Object>> valuesAfter;
 
     private DeviceBaselineServiceImpl service;
     private User actor;
@@ -79,7 +116,8 @@ class DeviceBaselineServiceImplUnitTest {
     void setUp() {
         DeviceBaselineMapper mapper = new DeviceBaselineMapper(userQueryService, loggingService);
         service = new DeviceBaselineServiceImpl(deviceBaselineRepository, deviceBaselineQueryService, mapper,
-                new DeviceBaselineValidator(loggingService), loggingService);
+                new DeviceBaselineValidator(loggingService), auditService, auditLogMapper, organizationMemberQueryService,
+                userQueryService, outboxEventService, loggingService);
         actor = aUser("owner@example.com");
     }
 
@@ -165,7 +203,63 @@ class DeviceBaselineServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A request equal to the baseline in force writes nothing")
+        @DisplayName("A change writes one audit row with the baseline before and after, in the change's transaction")
+        void change_writesOneAuditRow() {
+            // Arrange: the organization follows the defaults.
+            UUID baselineId = UUID.randomUUID();
+            DeviceBaselineUpdateRequest request = aStricterRequest();
+            anOrganizationOnTheDefaultsWhoseRowIsSavedAs(baselineId);
+            AuditLogRequest auditRequest = new AuditLogRequest(organizationId, actor.getId(), "DEVICE_BASELINE_CHANGED",
+                    "DeviceBaseline", baselineId, null, null);
+            when(auditLogMapper.toRequest(any(), any(), any(), any(), any(), anyMap(), anyMap()))
+                    .thenReturn(auditRequest);
+
+            // Act: the OWNER saves a stricter baseline.
+            service.updateBaseline(actor, organizationId, request);
+
+            // Assert: the audit row names the change, the row and both versions of the screen lock.
+            verify(auditLogMapper).toRequest(eq(organizationId),
+                    eq(actor.getId()),
+                    eq("DEVICE_BASELINE_CHANGED"),
+                    eq("DeviceBaseline"), eq(baselineId),
+                    valuesBefore.capture(), valuesAfter.capture());
+            assertThat(valuesBefore.getValue()).containsEntry("screenLockSeconds", 300);
+            assertThat(valuesAfter.getValue()).containsEntry("screenLockSeconds", 600);
+            verify(auditService).logInCurrentTransaction(auditRequest);
+        }
+
+        @Test
+        @DisplayName("A change emails every active OWNER once through the outbox, naming who changed it")
+        void change_emailsEveryOwner() {
+            // Arrange: the organization has two active OWNERs.
+            DeviceBaselineUpdateRequest request = aStricterRequest();
+            anOrganizationOnTheDefaultsWhoseRowIsSavedAs(UUID.randomUUID());
+            User otherOwner = aUser("second-owner@example.com");
+            Set<UUID> owners = new LinkedHashSet<>(List.of(actor.getId(), otherOwner.getId()));
+            when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+                    Set.of(OrganizationMemberRole.OWNER))).thenReturn(owners);
+            when(userQueryService.getUserEntityById(actor.getId())).thenReturn(actor);
+            when(userQueryService.getUserEntityById(otherOwner.getId())).thenReturn(otherOwner);
+
+            // Act: the OWNER saves a stricter baseline.
+            service.updateBaseline(actor, organizationId, request);
+
+            // Assert: two owner emails of the baseline change template, each to one OWNER and naming the actor.
+            ArgumentCaptor<OutboxCreateDTO> emails = ArgumentCaptor.forClass(OutboxCreateDTO.class);
+            verify(outboxEventService, times(2)).create(emails.capture());
+            List<String> recipients = new ArrayList<>();
+            for (OutboxCreateDTO email : emails.getAllValues()) {
+                EmailRequest emailRequest = (EmailRequest) email.payload();
+                assertThat(email.outboxEventType()).isEqualTo(OutboxEventType.ULAK_DEVICE_OWNER_EMAIL);
+                assertThat(emailRequest.emailTemplateType()).isEqualTo(EmailTemplateType.DEVICE_BASELINE_CHANGED);
+                assertThat(emailRequest.variables()).containsEntry("changedBy", "owner@example.com");
+                recipients.addAll(emailRequest.recipients());
+            }
+            assertThat(recipients).containsExactly("owner@example.com", "second-owner@example.com");
+        }
+
+        @Test
+        @DisplayName("A request equal to the baseline in force writes, audits and emails nothing")
         void unchangedRequest_writesNothing() {
             // Arrange: the organization follows the defaults and the request repeats them.
             when(deviceBaselineQueryService.getEffectiveBaseline(organizationId)).thenReturn(DEFAULTS);
@@ -175,8 +269,9 @@ class DeviceBaselineServiceImplUnitTest {
             // Act: the OWNER saves without changing anything.
             DeviceBaselineResponse baseline = service.updateBaseline(actor, organizationId, request);
 
-            // Assert: no row; the organization still follows the defaults.
+            // Assert: no row, no audit row and no email; the organization still follows the defaults.
             verify(deviceBaselineRepository, never()).save(any());
+            verifyNoInteractions(auditService, auditLogMapper, organizationMemberQueryService, outboxEventService);
             assertThat(baseline).isEqualTo(DEFAULT_RESPONSE);
         }
 
@@ -198,7 +293,7 @@ class DeviceBaselineServiceImplUnitTest {
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainDeviceError.STA_DEVICE_BASELINE_VERSION_OUTDATED.getCode());
             verify(deviceBaselineRepository, never()).save(any());
-            verifyNoInteractions(deviceBaselineQueryService);
+            verifyNoInteractions(deviceBaselineQueryService, auditService, auditLogMapper);
         }
 
         @Test
