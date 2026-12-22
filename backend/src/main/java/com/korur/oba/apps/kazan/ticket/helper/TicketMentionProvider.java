@@ -299,6 +299,8 @@ public class TicketMentionProvider implements MentionProvider {
         // Describe every ticket, keeping the order of the query.
         for (Ticket ticket : tickets) {
             String label = ticket.getKey() + TicketConstant.TICKET_LABEL_SEPARATOR + ticket.getTitle();
+            // The key is still linked as it is here. An ordinary key needs no encoding, but a board prefix
+            // with unusual characters can therefore break the link of a mention.
             String path = TicketConstant.TICKET_PATH_PREFIX + ticket.getKey();
             ticketTargets.add(new MentionTargetSummary(MentionEntityType.TICKET, ticket.getId(), label, path));
         }
