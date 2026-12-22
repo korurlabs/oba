@@ -9,8 +9,8 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.response.ChatDirectConversationResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.dto.response.ChatDirectConversationResponse;
+import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**

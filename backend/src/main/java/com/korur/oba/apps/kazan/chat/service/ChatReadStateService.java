@@ -8,8 +8,8 @@ package com.korur.oba.apps.kazan.chat.service;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.request.ChatReadStateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
+import com.korur.oba.apps.chat.dto.request.ChatReadStateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -28,7 +28,7 @@ public interface ChatReadStateService {
      * mentions of a reviewer added to a pull request share by an edit: that
      * mention sits on an entry older than the position, so only opening the
      * channel can clear it, and the read state is touched for it (see
-     * {@link com.korur.oba.apps.kazan.chat.repository.ChatReadStateRepository#touchChannelReadStateForShareMentions}).
+     * {@link com.korur.oba.apps.chat.repository.ChatReadStateRepository#touchChannelReadStateForShareMentions}).
      * When the position moved or such mentions were cleared, a
      * {@link com.korur.oba.apps.kazan.chat.event.ChatReadStateChangedEvent} tells the reader's other sessions to refresh
      * their badge.

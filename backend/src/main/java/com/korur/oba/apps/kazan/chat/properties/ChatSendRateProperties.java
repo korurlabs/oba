@@ -10,7 +10,7 @@ import lombok.Setter;
 // 3. Java SDK
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.ChatConstant;
 
 /**
  * Configuration properties for the chat send rate.

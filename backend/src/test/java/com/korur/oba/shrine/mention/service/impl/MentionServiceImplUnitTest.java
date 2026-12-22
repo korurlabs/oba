@@ -12,6 +12,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.invocation.Invocation;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -51,6 +52,7 @@ import com.korur.oba.shrine.mention.dto.internal.MentionSyncCommand;
 import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
 import com.korur.oba.shrine.mention.entity.EntityMention;
 import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.event.MentionsAddedEvent;
 import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.mention.helper.MentionProviderRegistry;
 import com.korur.oba.shrine.mention.mapper.EntityMentionMapper;
@@ -99,6 +101,9 @@ class MentionServiceImplUnitTest {
     @Mock
     private AppAccessQueryService appAccessQueryService;
 
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+
     // Shared by the service, the parser and the mapper, so one check covers the logs of all three.
     @Mock
     private LoggingService loggingService;
@@ -115,7 +120,7 @@ class MentionServiceImplUnitTest {
         lenient().when(userQueryService.getUserEntityById(actor.getId())).thenReturn(actor);
         service = new MentionServiceImpl(entityMentionRepository, userQueryService, new MentionParser(loggingService),
                 mentionProviderRegistry, appAccessQueryService, new EntityMentionMapper(loggingService),
-                loggingService);
+                applicationEventPublisher, loggingService);
     }
 
     @Nested
@@ -397,6 +402,74 @@ class MentionServiceImplUnitTest {
             verify(entityMentionRepository).saveAll(addedMentions.capture());
             assertThat(addedMentions.getValue()).extracting(EntityMention::getTargetId).containsExactly(added);
             verify(entityMentionRepository).deleteAll(List.of(unwantedMention));
+            // Only the new user is announced, not the one who stays.
+            verify(applicationEventPublisher).publishEvent(new MentionsAddedEvent(organizationId,
+                    MentionEntityType.TICKET, sourceId, actor.getId(), List.of(added)));
+        }
+
+        @Test
+        @DisplayName("Users named for the first time are announced together, in order, after their mentions are stored")
+        void newlyNamedUsers_areAnnouncedOnceInOrder() {
+            // Arrange
+            // The text names two people and a ticket, one person is given beside it, and a broadcast reaches another.
+            UUID first = UUID.randomUUID();
+            UUID second = UUID.randomUUID();
+            UUID extra = UUID.randomUUID();
+            UUID reached = UUID.randomUUID();
+            UUID ticket = UUID.randomUUID();
+            aProviderReading(MentionEntityType.USER, first, second, extra, reached);
+            aProviderReading(MentionEntityType.TICKET, ticket);
+            when(appAccessQueryService.hasAppAccess(organizationId, actor.getId(), App.KAZAN)).thenReturn(true);
+            String text = userToken(first) + entityToken(MentionEntityType.TICKET, ticket) + userToken(second);
+
+            // Act: the ticket is saved.
+            service.syncMentions(aSaveOf(MentionEntityType.TICKET, text, List.of(extra), Set.of(reached)));
+
+            // Assert: one announcement follows the storing and lists only the people who were named.
+            InOrder order = inOrder(entityMentionRepository, applicationEventPublisher);
+            order.verify(entityMentionRepository).saveAll(anyCollection());
+            order.verify(applicationEventPublisher).publishEvent(new MentionsAddedEvent(organizationId,
+                    MentionEntityType.TICKET, sourceId, actor.getId(), List.of(first, second, extra)));
+            verifyNoMoreInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("A save that adds only broadcast users and other kinds of targets announces nobody")
+        void onlyBroadcastUsersAndOtherTargets_areNotAnnounced() {
+            // Arrange: a broadcast reaches one person, and the text names one ticket.
+            UUID reached = UUID.randomUUID();
+            UUID ticket = UUID.randomUUID();
+            aProviderReading(MentionEntityType.USER, reached);
+            aProviderReading(MentionEntityType.TICKET, ticket);
+            when(appAccessQueryService.hasAppAccess(organizationId, actor.getId(), App.KAZAN)).thenReturn(true);
+
+            // Act: the ticket is saved.
+            service.syncMentions(aSaveOf(MentionEntityType.TICKET, entityToken(MentionEntityType.TICKET, ticket),
+                    List.of(), Set.of(reached)));
+
+            // Assert: both mentions are stored, and nobody is announced.
+            verify(entityMentionRepository).saveAll(addedMentions.capture());
+            assertThat(addedMentions.getValue()).extracting(EntityMention::getTargetId)
+                    .containsExactly(ticket, reached);
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("Someone already mentioned is not announced again, also when a broadcast had reached them before")
+        void userAlreadyMentioned_isNotAnnouncedAgain() {
+            // Arrange
+            // An earlier broadcast stored a mention of the person whom the text now names.
+            UUID kept = UUID.randomUUID();
+            givenStoredMentions(aStoredMention(kept, "Old label"));
+            aProviderReading(MentionEntityType.USER, kept);
+            MentionSyncCommand save = aSaveOf(MentionEntityType.TICKET, userToken(kept), List.of(), Set.of());
+
+            // Act: the ticket is saved, and then saved again without a change.
+            service.syncMentions(save);
+            service.syncMentions(save);
+
+            // Assert: neither the changed nor the identical save announces anyone.
+            verifyNoInteractions(applicationEventPublisher);
         }
     }
 

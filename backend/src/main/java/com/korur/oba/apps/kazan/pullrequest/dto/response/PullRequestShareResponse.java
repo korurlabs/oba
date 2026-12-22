@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.response.ChatLinkedTicketResponse;
+import com.korur.oba.apps.chat.dto.response.ChatLinkedTicketResponse;
 import com.korur.oba.apps.kazan.pullrequest.enums.PullRequestShareStatus;
 import com.korur.oba.shrine.identity.enums.UserKind;
 

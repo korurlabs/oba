@@ -31,13 +31,13 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.repository.ChatMessageMentionRepository;
+import com.korur.oba.apps.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
-import com.korur.oba.apps.kazan.chat.repository.ChatMessageMentionRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateQueryService;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestShareResponse;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestShareReviewerResponse;

@@ -11,11 +11,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageQueryRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatSearchRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelLatestMessageResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessagePageResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.chat.dto.request.ChatMessageQueryRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSearchRequest;
+import com.korur.oba.apps.chat.dto.response.ChatChannelLatestMessageResponse;
+import com.korur.oba.apps.chat.dto.response.ChatMessagePageResponse;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**

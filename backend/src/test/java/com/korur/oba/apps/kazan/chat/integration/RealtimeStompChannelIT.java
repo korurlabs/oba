@@ -50,10 +50,10 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.kazan.chat.integration.RealtimeStompTestApplication.TestSignal;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.connect.realtime.dto.RealtimeSignal;
-import com.korur.oba.apps.kazan.chat.integration.RealtimeStompTestApplication.TestSignal;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
 import com.korur.oba.connect.realtime.service.RealtimeSignalBus;
 import com.korur.oba.connect.realtime.service.RealtimeTicketService;

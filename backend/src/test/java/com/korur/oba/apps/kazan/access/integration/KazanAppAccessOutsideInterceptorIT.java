@@ -12,13 +12,13 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.helper.ChatRealtimeDestinationAuthorizer;
-import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.connect.realtime.dto.RealtimeFrameDecision;
 import com.korur.oba.connect.realtime.dto.RealtimePrincipal;
 import com.korur.oba.connect.realtime.helper.RealtimeDestinationAuthorizerRegistry;
 import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
+import com.korur.oba.support.AbstractTenantIT;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

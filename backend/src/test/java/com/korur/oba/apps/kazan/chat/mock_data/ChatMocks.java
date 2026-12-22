@@ -5,19 +5,19 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.projection.ChatReactionSummaryProjection;
+import com.korur.oba.apps.chat.dto.projection.ChatReplyPreviewProjection;
+import com.korur.oba.apps.chat.dto.projection.ChatThreadSummaryProjection;
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.entity.ChatMessageMention;
+import com.korur.oba.apps.chat.entity.ChatMessageTicketRef;
+import com.korur.oba.apps.chat.entity.ChatThread;
+import com.korur.oba.apps.chat.enums.ChatThreadStatus;
 import com.korur.oba.apps.kazan.board.entity.Board;
-import com.korur.oba.apps.kazan.chat.dto.projection.ChatReactionSummaryProjection;
-import com.korur.oba.apps.kazan.chat.dto.projection.ChatReplyPreviewProjection;
-import com.korur.oba.apps.kazan.chat.dto.projection.ChatThreadSummaryProjection;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessageMention;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessageTicketRef;
-import com.korur.oba.apps.kazan.chat.entity.ChatThread;
-import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
-import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
+import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 
 /**

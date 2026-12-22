@@ -16,7 +16,8 @@ import com.korur.oba.shrine.mention.dto.internal.MentionSyncCommand;
  *
  * Bigger picture:
  * An app calls it inside the transaction that saves its source, so a failed save leaves no mention change. Reads are
- * in {@link MentionQueryService}.
+ * in {@link MentionQueryService}. Users whom a save newly names, not those only a broadcast reaches, are notified
+ * after the commit.
  *
  * The caller guarantees:
  * - The actor is an active member of the organization, and the caller has authorised the save of the source. The
