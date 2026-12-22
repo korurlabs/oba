@@ -29,6 +29,7 @@ import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
+import com.korur.oba.apps.kazan.ticket.helper.TicketExpirationRecipientHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketExpirationReminderPlanner;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketExpirationReminderMapper;
 import com.korur.oba.apps.kazan.ticket.repository.TicketExpirationReminderRepository;
@@ -41,11 +42,6 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.identity.enums.UserKind;
-import com.korur.oba.shrine.identity.enums.UserStatus;
-import com.korur.oba.shrine.identity.service.UserQueryService;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -53,7 +49,8 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  *
  * Bigger picture:
  * Only a newly inserted reminder row is emailed, by an outbox event of the same transaction, so it leaves only
- * when the row commits. The step rule lives in {@link TicketExpirationReminderPlanner}, shared with the read.
+ * when the row commits. The step rule lives in {@link TicketExpirationReminderPlanner}, shared with the read,
+ * and the recipient rule in {@link TicketExpirationRecipientHelper}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -70,8 +67,7 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
     private final TicketExpirationReminderRepository ticketExpirationReminderRepository;
     private final TicketExpirationReminderPlanner ticketExpirationReminderPlanner;
     private final TicketExpirationReminderMapper ticketExpirationReminderMapper;
-    private final OrganizationMemberQueryService organizationMemberQueryService;
-    private final UserQueryService userQueryService;
+    private final TicketExpirationRecipientHelper ticketExpirationRecipientHelper;
     private final OutboxEventService outboxEventService;
     private final BoardValidator boardValidator;
     private final BacklogValidator backlogValidator;
@@ -107,7 +103,7 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
         // The ticket to remind; none while no step is due, so nobody is looked up or emailed.
         Ticket dueTicket = selectTicketWhenDue(ticketId, ticket, dueStep);
         // The people to remind: the human assignees and reviewers who may open Kazan, else the organization's admins.
-        List<User> recipients = resolveRecipients(ticketId, dueTicket);
+        List<User> recipients = findRecipientsWhenDue(dueTicket);
         // Record the step per person and queue an email only for a record that is new.
         int emailsQueued = recordAndQueueReminders(ticketId, dueTicket, recipients, dueStep, now);
         // Record the outcome with ids and counts only; only a run that queued an email is a business event.
@@ -149,59 +145,12 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
         return ticket;
     }
 
-    private List<User> resolveRecipients(UUID ticketId, Ticket ticket) {
-        List<User> recipients = new ArrayList<>();
+    private List<User> findRecipientsWhenDue(Ticket dueTicket) {
         // A ticket with no step due has nobody to remind; its skip was already recorded as not due.
-        if (ticket == null) {
-            return recipients;
+        if (dueTicket == null) {
+            return new ArrayList<>();
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                TicketExpirationServiceLogConstant.RESOLVING_RECIPIENTS, ticketId);
-        List<User> candidates = new ArrayList<>();
-        List<UUID> recipientIds = new ArrayList<>();
-        List<User> people = new ArrayList<>();
-        // The assignees are reminded first.
-        for (TicketAssignee assignee : ticket.getAssignees()) {
-            people.add(assignee.getUser());
-        }
-        // The reviewers are reminded as well.
-        for (TicketReviewer reviewer : ticket.getReviewers()) {
-            people.add(reviewer.getUser());
-        }
-        // A deleted user reads as null, an agent reads no email, and a disabled account cannot sign in to act.
-        for (User person : people) {
-            if (person != null && person.getKind() != UserKind.AGENT && person.getStatus() == UserStatus.ACTIVE
-                    && !recipientIds.contains(person.getId())) {
-                recipientIds.add(person.getId());
-                candidates.add(person);
-            }
-        }
-        // Someone who lost Kazan access cannot open the ticket, as a renewal takes over only those who can.
-        UUID organizationId = ticket.getBoard().getOrganizationId();
-        Set<UUID> peopleWithKazanAccess = appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
-                recipientIds);
-        // Only a person who can still open the ticket is reminded.
-        for (User candidate : candidates) {
-            if (peopleWithKazanAccess.contains(candidate.getId())) {
-                recipients.add(candidate);
-            }
-        }
-        // People on the ticket who can act are reminded themselves.
-        if (!recipients.isEmpty()) {
-            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                    TicketExpirationServiceLogConstant.RECIPIENTS_RESOLVED, ticketId, recipients.size());
-            return recipients;
-        }
-        // Nobody on the ticket who can act: the roles that run the organization are told instead.
-        Set<UUID> adminIds = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
-                Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN));
-        // The switch is traceable, so a reminder an admin received can be explained by the ticket it came from.
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                TicketExpirationServiceLogConstant.FALLING_BACK_TO_ADMINS, ticketId, adminIds.size());
-        List<User> admins = userQueryService.getUserEntitiesByIds(new ArrayList<>(adminIds));
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                TicketExpirationServiceLogConstant.RECIPIENTS_RESOLVED, ticketId, admins.size());
-        return admins;
+        return ticketExpirationRecipientHelper.findRecipients(dueTicket);
     }
 
     private int recordAndQueueReminders(UUID ticketId, Ticket ticket, List<User> recipients, Integer dueStep,
