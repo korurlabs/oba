@@ -20,6 +20,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -49,6 +50,8 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
 import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
 import com.korur.oba.shrine.keysequence.service.KeySequenceService;
+import com.korur.oba.shrine.mention.dto.internal.MentionSyncCommand;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
 import com.korur.oba.shrine.mention.service.MentionService;
 
 /**
@@ -63,7 +66,7 @@ import com.korur.oba.shrine.mention.service.MentionService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Writing compliance policies")
@@ -217,6 +220,12 @@ class CompliancePolicyServiceImplUnitTest {
         return savedPolicy.getValue();
     }
 
+    // The sync a save of the policy by the admin asks for.
+    private MentionSyncCommand aPolicySync(CompliancePolicy policy) {
+        return new MentionSyncCommand(organizationId, MentionEntityType.COMPLIANCE_POLICY, policy.getId(),
+                user.getId(), policy.getBody(), List.of(), Set.of());
+    }
+
     /**
      * Purpose:
      * Pins how {@link CompliancePolicyServiceImpl#createPolicy} records a new policy.
@@ -363,6 +372,27 @@ class CompliancePolicyServiceImplUnitTest {
             assertThat(policy.getTitle()).isEqualTo("Access policy");
             assertThat(policy.getBody()).isEqualTo("  ## Purpose\n");
         }
+
+        @Test
+        @DisplayName("A new policy syncs the mentions of its text after the policy is flushed")
+        void validRequest_syncsTheTextAfterTheFlush() {
+            // Arrange: the flush gives the policy its ID.
+            when(policyRepository.saveAndFlush(any(CompliancePolicy.class))).thenAnswer(invocation -> {
+                CompliancePolicy saved = invocation.getArgument(0);
+                saved.setId(UUID.randomUUID());
+                return saved;
+            });
+
+            // Act: the admin records a policy.
+            service.createPolicy(user, organizationId, aCreateRequest("Access policy", "## Purpose"));
+
+            // Assert: the sync names the stored policy and follows its flush.
+            CompliancePolicy policy = theSavedPolicy();
+            assertThat(policy.getId()).isNotNull();
+            InOrder order = inOrder(policyRepository, mentionService);
+            order.verify(policyRepository).saveAndFlush(policy);
+            order.verify(mentionService).syncMentions(aPolicySync(policy));
+        }
     }
 
     /**
@@ -448,6 +478,23 @@ class CompliancePolicyServiceImplUnitTest {
             assertThat(theSavedPolicy().getControls()).containsExactly(otherControl);
         }
 
+        @Test
+        @DisplayName("An edit syncs the mentions of the new text after the policy is flushed")
+        void edit_syncsTheNewTextAfterTheFlush() {
+            // Arrange: the stored policy is the one the admin read.
+            CompliancePolicy storedPolicy = aStoredPolicy();
+            when(policyValidator.ensurePolicyExists(organizationId, storedPolicy.getId())).thenReturn(storedPolicy);
+
+            // Act: the admin saves a new text.
+            service.updatePolicy(user, organizationId, storedPolicy.getId(), anUpdateRequest(List.of(), 2L));
+
+            // Assert: the sync carries the new text and follows the flush.
+            assertThat(storedPolicy.getBody()).isEqualTo("## New text");
+            InOrder order = inOrder(policyRepository, mentionService);
+            order.verify(policyRepository).saveAndFlush(storedPolicy);
+            order.verify(mentionService).syncMentions(aPolicySync(storedPolicy));
+        }
+
         /**
          * Purpose:
          * Pins that an edit based on an older version is refused before anything on the policy changes.
@@ -476,6 +523,21 @@ class CompliancePolicyServiceImplUnitTest {
             // Assert: the text is untouched and nothing was saved.
             assertThat(storedPolicy.getBody()).isEqualTo("## Old text");
             verify(policyRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("An edit based on an older version syncs no mentions")
+        void staleVersion_syncsNothing() {
+            // Arrange: the policy changed since the admin read version 1.
+            CompliancePolicy storedPolicy = aStoredPolicy();
+            when(policyValidator.ensurePolicyExists(organizationId, storedPolicy.getId())).thenReturn(storedPolicy);
+            doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_POLICY_VERSION_OUTDATED, Map.of()))
+                    .when(policyValidator).ensureVersion(organizationId, storedPolicy, 1L);
+
+            // Act and Assert: the edit is refused and no sync is asked for.
+            assertThatThrownBy(() -> service.updatePolicy(user, organizationId, storedPolicy.getId(),
+                    anUpdateRequest(List.of(), 1L))).isInstanceOf(ConflictException.class);
+            verifyNoInteractions(mentionService);
         }
 
         /**
@@ -549,6 +611,20 @@ class CompliancePolicyServiceImplUnitTest {
             // Assert: only the policy row was marked deleted; no entity delete ran.
             verify(policyRepository).deleteByIdWithoutRelations(storedPolicy.getId());
             verify(policyRepository, never()).delete(any(CompliancePolicy.class));
+        }
+
+        @Test
+        @DisplayName("A delete syncs no mentions, so the stored rows stay")
+        void delete_syncsNothing() {
+            // Arrange: the policy exists in the organization.
+            CompliancePolicy storedPolicy = aStoredPolicy();
+            when(policyValidator.ensurePolicyExists(organizationId, storedPolicy.getId())).thenReturn(storedPolicy);
+
+            // Act: the admin deletes the policy.
+            service.deletePolicy(user, organizationId, storedPolicy.getId());
+
+            // Assert: no mention sync is asked for.
+            verifyNoInteractions(mentionService);
         }
 
         /**
