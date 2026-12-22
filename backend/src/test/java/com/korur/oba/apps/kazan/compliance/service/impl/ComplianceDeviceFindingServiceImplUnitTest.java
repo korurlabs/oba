@@ -150,5 +150,22 @@ class ComplianceDeviceFindingServiceImplUnitTest {
             // Assert: both rules were tried.
             verify(obaIncidentReporter, times(2)).report(eq(organizationId), eq("ulak"), any());
         }
+
+        @Test
+        @DisplayName("An unexpected failure never reaches the caller, and the next finding is reported")
+        void unexpectedFailure_neverReachesTheCallerAndTheNextFindingIsReported() {
+            // Arrange: the first report fails unexpectedly; the second one is accepted.
+            ComplianceDevicePostureInternal mac = aMac("C02TEST0001", ComplianceDeviceRuleOutcome.FAIL,
+                    ComplianceDeviceRuleKey.FILEVAULT, ComplianceDeviceRuleKey.FIREWALL);
+            when(obaIncidentReporter.report(eq(organizationId), eq("ulak"), any()))
+                    .thenThrow(new IllegalStateException("the database went away"))
+                    .thenReturn(IncidentOutcome.CREATED);
+
+            // Act and Assert: the caller gets no exception.
+            assertThatCode(() -> service.reportFailedRules(organizationId, List.of(mac))).doesNotThrowAnyException();
+
+            // Assert: both rules were tried.
+            verify(obaIncidentReporter, times(2)).report(eq(organizationId), eq("ulak"), any());
+        }
     }
 }

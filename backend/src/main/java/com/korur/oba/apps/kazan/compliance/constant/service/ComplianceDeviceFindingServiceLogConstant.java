@@ -26,7 +26,11 @@ public final class ComplianceDeviceFindingServiceLogConstant {
     public static final String FINDING_REPORTED =
             "Device finding reported: organizationId={}, deviceId={}, ruleKey={}, outcome={}";
 
-    // Logged when a failed rule could not be reported, for example because no board takes Ulak incidents.
+    // Logged when the report of a failed rule is refused, for example because no board takes Ulak incidents.
+    public static final String FINDING_REPORT_REFUSED =
+            "Reporting a device finding was refused: organizationId={}, deviceId={}, ruleKey={}, errorCode={}";
+
+    // Logged when the report of a failed rule fails unexpectedly; the cause is logged with it.
     public static final String FINDING_REPORT_FAILED =
             "Reporting a device finding failed: organizationId={}, deviceId={}, ruleKey={}";
 

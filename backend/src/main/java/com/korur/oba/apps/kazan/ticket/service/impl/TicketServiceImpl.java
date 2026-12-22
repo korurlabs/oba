@@ -837,9 +837,11 @@ public class TicketServiceImpl implements TicketService {
                 .findFirstByBoard_IdAndIncident_IncidentKeyAndStatusNotOrderByCreatedAtDesc(
                         boardId, report.key(), TicketStatus.DONE);
         if (openTicket.isPresent()) {
+            // The incident key can hold personal data, such as a Mac's serial number, so the line names the open
+            // ticket instead, which is enough to find the incident.
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                     TicketServiceLogConstant.INCIDENT_TICKET_ALREADY_OPEN,
-                    report.key(), boardId, openTicket.get().getKey());
+                    boardId, openTicket.get().getKey());
             return IncidentOutcome.IGNORED;
         }
 

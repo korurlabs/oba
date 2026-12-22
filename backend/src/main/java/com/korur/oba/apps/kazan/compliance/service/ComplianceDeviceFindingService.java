@@ -29,7 +29,8 @@ public interface ComplianceDeviceFindingService {
      * Bigger picture:
      * The key keeps one open ticket per rule and Mac, so a Mac failing daily opens no second ticket. Each report runs
      * in a transaction of its own, never in the caller's, so a refused report (no board takes Ulak incidents, for
-     * example) cannot roll back what the caller stored; it is logged at ERROR and the next finding is still reported.
+     * example) cannot roll back what the caller stored; it is logged at WARN, any other failure at ERROR, and the next
+     * finding is still reported.
      *
      * @docType STANDARD
      * @author Merthan Tukus

@@ -24,6 +24,7 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceDeviceFindingMapper;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDeviceFindingService;
 import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -65,8 +66,8 @@ public class ComplianceDeviceFindingServiceImpl implements ComplianceDeviceFindi
      * The method runs outside any transaction, so each report gets its own and a failure cannot reach the caller's.
      *
      * Step 2 - Report each failed rule:
-     * A FAIL opens a ticket, or finds its open one; PASS and UNKNOWN report nothing. A report that fails is logged at
-     * ERROR and the next finding is still reported.
+     * A FAIL opens a ticket, or finds its open one; PASS and UNKNOWN report nothing. A refused report is logged at
+     * WARN with its error code, any other failure at ERROR with its cause, and the next finding is still reported.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -82,7 +83,7 @@ public class ComplianceDeviceFindingServiceImpl implements ComplianceDeviceFindi
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FINDINGS_REPORTING, organizationId, postures.size());
         // Open a ticket for each rule a Mac fails, each report on its own, and count the reports that failed.
         int failedReports = reportEachFailedRule(organizationId, postures);
-        // Record how many reports failed, so a missing board shows in one line besides each error.
+        // Record how many reports failed, so a missing board shows in one line besides each warning.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FINDINGS_REPORTED, organizationId, failedReports);
     }
 
@@ -91,9 +92,11 @@ public class ComplianceDeviceFindingServiceImpl implements ComplianceDeviceFindi
      * Reports each failed rule of each Mac and counts the reports that failed.
      *
      * Bigger picture:
-     * The backend has no error tracker yet, so the ERROR line with the stack trace is where a failed report
-     * surfaces. A failure is not rethrown: the other findings still deserve their tickets, and the posture of the
-     * check is already decided. The next sync reports the finding again, since its rule still fails.
+     * A refusal, such as an organization without a board for Ulak incidents, was already logged where it was thrown,
+     * so it is logged here at WARN with its error code only. Any other failure is unexpected and is logged at ERROR
+     * with its cause, for the alerting on error logs, since the backend has no error tracker yet. Neither is
+     * rethrown: the other findings still deserve their tickets, and the posture of the check is already decided.
+     * The next sync reports the finding again, since its rule still fails.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -119,11 +122,20 @@ public class ComplianceDeviceFindingServiceImpl implements ComplianceDeviceFindi
                             ComplianceDeviceFindingConstant.INCIDENT_SYSTEM, report);
                     loggingService.info(LOG_PREFIX, LogLayer.SERVICE, FINDING_REPORTED, organizationId,
                             posture.deviceId(), result.ruleKey(), outcome);
+                } catch (ApplicationException refusal) {
+                    failedReports++;
+                    // rule-10-no-op -- reason: the refusal was logged where it was thrown, such as an organization
+                    // without a board for Ulak incidents; one Mac's refused report must not stop the other findings
+                    // or roll back the sync, and the next sync reports this finding again.
+                    loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, FINDING_REPORT_REFUSED, organizationId,
+                            posture.deviceId(), result.ruleKey(), refusal.getErrorCode());
                 } catch (RuntimeException failure) {
-                    // A refused or failed report is logged at ERROR with its cause and the next finding goes on.
+                    failedReports++;
+                    // rule-10-no-op -- reason: logged as an error for the alerting on error logs; one Mac's failed
+                    // report must not stop the other findings or roll back the sync, and the next sync reports this
+                    // finding again.
                     loggingService.error(LOG_PREFIX, LogLayer.SERVICE, FINDING_REPORT_FAILED, failure, organizationId,
                             posture.deviceId(), result.ruleKey());
-                    failedReports++;
                 }
             }
         }
