@@ -15,11 +15,14 @@ import org.xml.sax.SAXException;
 // 3. Java SDK
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import javax.xml.parsers.ParserConfigurationException;
 
 // 4. Internal
+import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
+import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -27,17 +30,21 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DevicePackageConstant;
 import com.korur.oba.shrine.device.constant.service.DevicePackageServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DevicePackageDefinition;
+import com.korur.oba.shrine.device.dto.request.CompanyPortalPackageUpdateRequest;
+import com.korur.oba.shrine.device.dto.response.DevicePackageResponse;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DevicePackage;
 import com.korur.oba.shrine.device.entity.DevicePackageInstall;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.helper.DevicePackageHelper;
+import com.korur.oba.shrine.device.mapper.DevicePackageMapper;
 import com.korur.oba.shrine.device.repository.DevicePackageInstallRepository;
 import com.korur.oba.shrine.device.repository.DevicePackageRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DevicePackageService;
 import com.korur.oba.shrine.device.validator.DevicePackageValidator;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -64,6 +71,9 @@ public class DevicePackageServiceImpl implements DevicePackageService {
     private final DeviceCommandService deviceCommandService;
     private final DevicePackageValidator devicePackageValidator;
     private final DevicePackageHelper devicePackageHelper;
+    private final DevicePackageMapper devicePackageMapper;
+    private final AuditService auditService;
+    private final AuditLogMapper auditLogMapper;
     private final LoggingService loggingService;
 
     @Override
@@ -110,6 +120,46 @@ public class DevicePackageServiceImpl implements DevicePackageService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.PACKAGE_COMMAND_QUEUED,
                 deviceId, packageId, queuedCommand.getId(), install.getPackageSha256());
         return queuedCommand;
+    }
+
+    @Override
+    @Transactional
+    public DevicePackageResponse saveCompanyPortal(User actor, UUID organizationId,
+            CompanyPortalPackageUpdateRequest request) {
+        // Record which version is registered; the caller is on every line of the request already.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.COMPANY_PORTAL_SAVING,
+                request.bundleVersion());
+        // The file registered before, if any, is what the audit row shows as replaced.
+        Optional<DevicePackage> storedPackage = devicePackageRepository.findByOrganizationIdAndIdentifier(
+                organizationId, DevicePackageConstant.COMPANY_PORTAL_IDENTIFIER);
+        Map<String, Object> valuesBefore = buildValuesBefore(storedPackage);
+        // Company Portal is stored under its fixed bundle identifier and name, with the manifest the Macs receive.
+        DevicePackageDefinition definition = devicePackageMapper.toCompanyPortalDefinition(request);
+        DevicePackage savedPackage = savePackage(organizationId, definition);
+        // One audit row for the change, committed with it, because the file reaches every Mac of the organization.
+        auditService.logInCurrentTransaction(auditLogMapper.toRequest(organizationId, actor.getId(),
+                DevicePackageConstant.AUDIT_ACTION_PACKAGE_SAVED, DevicePackageConstant.AUDIT_ENTITY_TYPE,
+                savedPackage.getId(), valuesBefore, devicePackageMapper.toAuditValues(savedPackage)));
+        // Record the registered version.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.COMPANY_PORTAL_SAVED,
+                savedPackage.getId(), savedPackage.getBundleVersion());
+        return devicePackageMapper.toResponse(savedPackage);
+    }
+
+    /** The audit values of the file registered before; none for a first registration. */
+    private Map<String, Object> buildValuesBefore(Optional<DevicePackage> storedPackage) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_STARTING,
+                "buildValuesBefore");
+        Map<String, Object> valuesBefore;
+        // A later registration shows the file it replaces; a first one replaces nothing and has no old values.
+        if (storedPackage.isPresent()) {
+            valuesBefore = devicePackageMapper.toAuditValues(storedPackage.get());
+        } else {
+            valuesBefore = null;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_FINISHED,
+                "buildValuesBefore");
+        return valuesBefore;
     }
 
     /** The package row to store: the stored one for the app or a new one, holding the registered file. */
