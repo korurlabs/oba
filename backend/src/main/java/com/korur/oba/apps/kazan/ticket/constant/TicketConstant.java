@@ -152,7 +152,7 @@ public final class TicketConstant {
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-21
-     * @updated 2026-12-21
+     * @updated 2026-12-22
      */
     public static final String TICKET_PATH_PREFIX = "/ticket/";
 
@@ -166,7 +166,7 @@ public final class TicketConstant {
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-21
-     * @updated 2026-12-21
+     * @updated 2026-12-22
      */
     public static final String TICKET_LABEL_SEPARATOR = " ";
 
