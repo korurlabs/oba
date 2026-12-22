@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -62,4 +63,22 @@ public interface TicketExpirationReminderRepository extends JpaRepository<Ticket
                        @Param("recipientId") UUID recipientId,
                        @Param("expiresAt") Instant expiresAt,
                        @Param("leadDays") int leadDays);
+
+    /**
+     * Purpose:
+     * Reads every reminder sent for a ticket, newest first.
+     *
+     * Bigger picture:
+     * The ticket's reminders read shows them all, also those of an earlier expiry, and works out from them which
+     * steps of the current expiry are still ahead. The id breaks a tie between reminders queued in the same moment,
+     * so the order is stable.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-20
+     * @param ticketId the expiration ticket
+     * @return the reminders, newest first
+     */
+    List<TicketExpirationReminder> findByTicketIdOrderByCreatedAtDescIdDesc(UUID ticketId);
 }
