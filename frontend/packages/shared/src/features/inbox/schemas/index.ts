@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { instantSchema } from "../../../lib/date-schemas";
-import type { GrantedApp } from "../../users/schema";
+import { grantedAppSchema } from "../../users/schema";
 
 // ── Enum Schemas ───────────────────────────────────────────────────
 
@@ -14,6 +14,15 @@ export const InboxNotificationKindSchema = z.enum([
 ]);
 export type InboxNotificationKind = z.infer<typeof InboxNotificationKindSchema>;
 export const InboxNotificationKind = InboxNotificationKindSchema.enum;
+
+// ── Request Schemas ─────────────────────────────────────────────────
+
+export const inboxListParamsSchema = z.object({
+  page: z.number().int().min(1).optional(),
+  amount: z.number().int().min(1).max(50).optional(),
+  unread: z.boolean().optional(),
+  app: grantedAppSchema.optional(),
+});
 
 // ── Response Schemas ────────────────────────────────────────────────
 
@@ -44,14 +53,7 @@ export const inboxUnreadCountSchema = z.object({
 
 // ── Types ───────────────────────────────────────────────────────────
 
+export type InboxListFilters = z.infer<typeof inboxListParamsSchema>;
 export type InboxActor = z.infer<typeof inboxActorSchema>;
 export type InboxNotification = z.infer<typeof inboxNotificationSchema>;
 export type InboxUnreadCount = z.infer<typeof inboxUnreadCountSchema>;
-
-/** Query parameters of the list; `page` is 1-based and `amount` at most 50. */
-export interface InboxListFilters {
-  page?: number;
-  amount?: number;
-  unread?: boolean;
-  app?: GrantedApp;
-}

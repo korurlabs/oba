@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { InboxNotificationKind, inboxNotificationSchema, type InboxNotification } from "./index";
+import {
+  InboxNotificationKind,
+  inboxListParamsSchema,
+  inboxNotificationSchema,
+  type InboxNotification,
+} from "./index";
 
 const row: InboxNotification = {
   id: "11111111-1111-1111-1111-111111111111",
@@ -32,6 +37,28 @@ describe("inboxNotificationSchema", () => {
 
   test.each(["createdAt", "readAt"])("refuses a %s without a zone", (field) => {
     const result = inboxNotificationSchema.safeParse({ ...row, [field]: "2026-03-01T10:15:30" });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([[field]]);
+  });
+});
+
+describe("inboxListParamsSchema", () => {
+  test.each([
+    ["a full set of parameters", { page: 2, amount: 20, unread: true, app: "KAZAN" }],
+    ["no parameters", {}],
+    ["the largest page size", { amount: 50 }],
+  ])("parses %s", (_name, params) => {
+    expect<unknown>(inboxListParamsSchema.parse(params)).toEqual(params);
+  });
+
+  test.each([
+    ["page", 0],
+    ["amount", 0],
+    ["amount", 51],
+    ["amount", 1.5],
+    ["app", "NEW_APP"],
+  ])("refuses %s %p", (field, value) => {
+    const result = inboxListParamsSchema.safeParse({ [field]: value });
 
     expect(result.error?.issues.map((issue) => issue.path)).toEqual([[field]]);
   });
