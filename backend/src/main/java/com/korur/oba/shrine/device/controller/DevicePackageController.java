@@ -30,7 +30,8 @@ import com.korur.oba.dojo.security.annotation.GetUser;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.device.constant.DevicePackageConstant;
-import com.korur.oba.shrine.device.constant.controller.DevicePackageControllerConstant;
+import com.korur.oba.shrine.device.constant.controller.DevicePackageControllerLogConstant;
+import com.korur.oba.shrine.device.constant.controller.DevicePackageControllerResponseConstant;
 import com.korur.oba.shrine.device.dto.request.CompanyPortalPackageUpdateRequest;
 import com.korur.oba.shrine.device.dto.response.DevicePackageResponse;
 import com.korur.oba.shrine.device.service.DevicePackageService;
@@ -54,7 +55,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(DevicePackageConstant.DEVICE_PACKAGES_PATH)
-@Tag(name = "Ulak | Device Packages", description = "The installer packages every managed Mac installs")
+@Tag(name = "Ulak | Device Package Management", description = "The installer packages every managed Mac installs")
 public class DevicePackageController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DevicePackageController.class);
@@ -78,9 +79,8 @@ public class DevicePackageController {
     @PutMapping(DevicePackageConstant.COMPANY_PORTAL_PATH)
     @RequiredUserAccess(OrganizationMemberRole.OWNER)
     @Operation(summary = "Register Company Portal", description = "Registers or replaces the Company Portal "
-            + "package by its HTTPS address, SHA-256 and size; every enrolled Mac not yet sent this file installs "
-            + "it within minutes, and a Mac refuses a downloaded file with another hash; audited; organization "
-            + "owners only")
+            + "package by its HTTPS address, SHA-256 and size, with the manifest a Mac receives, so a Mac refuses "
+            + "a downloaded file with another hash; audited; organization owners only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -96,12 +96,12 @@ public class DevicePackageController {
             @Valid @RequestBody CompanyPortalPackageUpdateRequest request) {
         // Record what was asked; the caller is on every line of the request already.
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                DevicePackageControllerConstant.COMPANY_PORTAL_SAVE_REQUEST, request.bundleVersion());
+                DevicePackageControllerLogConstant.COMPANY_PORTAL_SAVE_REQUEST, request.bundleVersion());
         // Store the package and audit the change.
         DevicePackageResponse response = devicePackageService.saveCompanyPortal(user, organizationId, request);
         // Record the stored package.
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                DevicePackageControllerConstant.COMPANY_PORTAL_SAVE_COMPLETED, response.id());
-        return ResponseUtil.ok(DevicePackageControllerConstant.RESPONSE_COMPANY_PORTAL_SAVED, response);
+                DevicePackageControllerLogConstant.COMPANY_PORTAL_SAVE_COMPLETED, response.id());
+        return ResponseUtil.ok(DevicePackageControllerResponseConstant.RESPONSE_COMPANY_PORTAL_SAVED, response);
     }
 }

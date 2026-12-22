@@ -129,6 +129,10 @@ public class DevicePackageServiceImpl implements DevicePackageService {
         // Record which version is registered; the caller is on every line of the request already.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.COMPANY_PORTAL_SAVING,
                 request.bundleVersion());
+        // Serialise the registrations of Company Portal, so parallel requests cannot both insert the first row
+        // or both audit the same old file as replaced.
+        devicePackageRepository.lockPackage(String.format(DevicePackageConstant.PACKAGE_LOCK_KEY, organizationId,
+                DevicePackageConstant.COMPANY_PORTAL_IDENTIFIER));
         // The file registered before, if any, is what the audit row shows as replaced.
         Optional<DevicePackage> storedPackage = devicePackageRepository.findByOrganizationIdAndIdentifier(
                 organizationId, DevicePackageConstant.COMPANY_PORTAL_IDENTIFIER);

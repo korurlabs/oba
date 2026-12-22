@@ -76,14 +76,13 @@ public interface DevicePackageService {
 
     /**
      * Purpose:
-     * Registers the Company Portal package of the organization, audited, which every enrolled Mac then
-     * installs.
+     * Registers the Company Portal package of the organization: stores it and audits the change.
      *
      * Bigger picture:
      * Company Portal carries Microsoft's Platform SSO extension, so the Macs sign in with the organization's
-     * Microsoft accounts. The package is stored under Company Portal's fixed bundle identifier and name; the
-     * rollout queues it for every enrolled Mac not yet sent this file, including after a new file replaces an
-     * older one.
+     * Microsoft accounts. The package is stored under Company Portal's fixed bundle identifier and name.
+     * Parallel registrations of the organization run one after the other, so each audit row names the file
+     * it replaced.
      *
      * @docType STANDARD
      * @author Merthan Tukus

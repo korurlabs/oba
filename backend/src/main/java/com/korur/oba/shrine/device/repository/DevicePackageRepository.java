@@ -3,6 +3,8 @@ package com.korur.oba.shrine.device.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 3. Java SDK
@@ -53,4 +55,21 @@ public interface DevicePackageRepository
      * @return the package; empty when the organization has none for the app
      */
     Optional<DevicePackage> findByOrganizationIdAndIdentifier(UUID organizationId, String identifier);
+
+    /**
+     * Purpose:
+     * Serialises the registrations of one app of the organization until the caller's transaction ends, so
+     * parallel registrations cannot both insert the first row or both replace the same old file. Works before
+     * any row exists.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param lockKey the key of the lock, derived from the organization's ID and the app's bundle identifier
+     * @return always 1
+     */
+    @Query(value = "SELECT count(*) FROM (SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))) AS package_lock",
+            nativeQuery = true)
+    long lockPackage(@Param("lockKey") String lockKey);
 }

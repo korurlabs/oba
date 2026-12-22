@@ -41,6 +41,8 @@ public final class DevicePackageConstant {
     // Company Portal carries Microsoft's Platform SSO extension, so every enrolled Mac gets it.
     public static final String COMPANY_PORTAL_IDENTIFIER = "com.microsoft.CompanyPortalMac";
     public static final String COMPANY_PORTAL_DISPLAY_NAME = "Company Portal";
+    // One lock per organization and app, so parallel registrations of the app run one after the other.
+    public static final String PACKAGE_LOCK_KEY = "ulak-package:%s:%s";
 
     // Admin API paths.
     public static final String DEVICE_PACKAGES_PATH = "/device-packages";

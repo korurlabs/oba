@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -52,7 +53,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -444,6 +447,27 @@ class DevicePackageServiceImplUnitTest {
             assertThat(response.bundleVersion()).isEqualTo("5.2410.0");
             assertThat(valuesBefore.getValue().get("packageSha256")).isEqualTo(OLD_SHA256);
             assertThat(valuesAfter.getValue().get("packageSha256")).isEqualTo(NEW_SHA256);
+        }
+
+        @Test
+        @DisplayName("The registration takes the organization's Company Portal lock before it reads the stored package")
+        void registration_locksBeforeReadingTheStoredPackage() {
+            // Arrange: no Company Portal package yet, and the audit mapper answers a request.
+            when(devicePackageRepository.findByOrganizationIdAndIdentifier(ORGANIZATION_ID, IDENTIFIER))
+                    .thenReturn(Optional.empty());
+            when(devicePackageRepository.save(any(DevicePackage.class))).thenAnswer(call -> call.getArgument(0));
+            when(auditLogMapper.toRequest(any(), any(), anyString(), anyString(), any(), any(), any()))
+                    .thenReturn(anAuditRequest());
+
+            // Act: the owner registers the file.
+            service.saveCompanyPortal(actor, ORGANIZATION_ID, aRegistration());
+
+            // Assert: the lock for this organization and app comes first, then both reads of the stored package
+            // (for the audit row and for the save).
+            InOrder order = inOrder(devicePackageRepository);
+            order.verify(devicePackageRepository).lockPackage("ulak-package:" + ORGANIZATION_ID + ":" + IDENTIFIER);
+            order.verify(devicePackageRepository, times(2))
+                    .findByOrganizationIdAndIdentifier(ORGANIZATION_ID, IDENTIFIER);
         }
 
         @SuppressWarnings("unchecked")
