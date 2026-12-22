@@ -107,20 +107,21 @@ class ChatReadStateQueryServiceImplUnitTest {
             Instant lastReadAt = Instant.parse("2026-10-20T10:42:00Z");
             UUID threadA = UUID.randomUUID();
             UUID threadB = UUID.randomUUID();
+            UUID spaceId = UUID.randomUUID();
             when(chatMessageRepository.findUnreadCounts(user.getId(), organizationId)).thenReturn(List.of(
-                    new UnreadRow(user.getId(), channelId, null, 4, 1, lastReadId, lastReadAt),
-                    new UnreadRow(user.getId(), channelId, threadA, 2, 2, null, null),
-                    new UnreadRow(user.getId(), channelId, threadB, 1, 0, null, null)));
+                    new UnreadRow(user.getId(), channelId, null, spaceId, 4, 1, lastReadId, lastReadAt),
+                    new UnreadRow(user.getId(), channelId, threadA, spaceId, 2, 2, null, null),
+                    new UnreadRow(user.getId(), channelId, threadB, spaceId, 1, 0, null, null)));
 
             // Act
             ChatUnreadResponse unread = service.getUnread(user, organizationId);
 
             // Assert
             assertThat(unread.channels()).containsExactly(
-                    new ChatConversationUnreadResponse(channelId, channelId, 4, 1, lastReadId, lastReadAt));
+                    new ChatConversationUnreadResponse(channelId, channelId, spaceId, 4, 1, lastReadId, lastReadAt));
             assertThat(unread.threads()).containsExactly(
-                    new ChatConversationUnreadResponse(threadA, channelId, 2, 2, null, null),
-                    new ChatConversationUnreadResponse(threadB, channelId, 1, 0, null, null));
+                    new ChatConversationUnreadResponse(threadA, channelId, spaceId, 2, 2, null, null),
+                    new ChatConversationUnreadResponse(threadB, channelId, spaceId, 1, 0, null, null));
             assertThat(unread.total()).isEqualTo(7);
             assertThat(unread.mentionTotal()).isEqualTo(3);
         }
@@ -130,8 +131,9 @@ class ChatReadStateQueryServiceImplUnitTest {
             // Arrange
             UUID threadId = UUID.randomUUID();
             when(chatMessageRepository.findUnreadCounts(user.getId(), organizationId)).thenReturn(List.of(
-                    new UnreadRow(user.getId(), channelId, null, ChatConstant.MAX_UNREAD_COUNT, 0, null, null),
-                    new UnreadRow(user.getId(), channelId, threadId, ChatConstant.MAX_UNREAD_COUNT, 0, null, null)));
+                    new UnreadRow(user.getId(), channelId, null, null, ChatConstant.MAX_UNREAD_COUNT, 0, null, null),
+                    new UnreadRow(user.getId(), channelId, threadId, null, ChatConstant.MAX_UNREAD_COUNT, 0, null,
+                            null)));
 
             // Act
             ChatUnreadResponse unread = service.getUnread(user, organizationId);
@@ -146,10 +148,11 @@ class ChatReadStateQueryServiceImplUnitTest {
             // Arrange
             UUID threadId = UUID.randomUUID();
             when(chatMessageRepository.findUnreadCounts(user.getId(), organizationId)).thenReturn(List.of(
-                    new UnreadRow(user.getId(), channelId, null, ChatConstant.MAX_UNREAD_COUNT,
+                    new UnreadRow(user.getId(), channelId, null, null, ChatConstant.MAX_UNREAD_COUNT,
                             ChatConstant.MAX_UNREAD_COUNT,
                             null, null),
-                    new UnreadRow(user.getId(), channelId, threadId, ChatConstant.MAX_UNREAD_COUNT, 7, null, null)));
+                    new UnreadRow(user.getId(), channelId, threadId, null, ChatConstant.MAX_UNREAD_COUNT, 7, null,
+                            null)));
 
             // Act
             ChatUnreadResponse unread = service.getUnread(user, organizationId);
@@ -157,7 +160,7 @@ class ChatReadStateQueryServiceImplUnitTest {
             // Assert
             assertThat(unread.channels().getFirst().mentionCount()).isEqualTo(ChatConstant.MAX_UNREAD_COUNT);
             assertThat(unread.threads()).containsExactly(new ChatConversationUnreadResponse(threadId, channelId,
-                    ChatConstant.MAX_UNREAD_COUNT, 7, null, null));
+                    null, ChatConstant.MAX_UNREAD_COUNT, 7, null, null));
             assertThat(unread.mentionTotal()).isEqualTo(ChatConstant.MAX_UNREAD_COUNT + 7);
         }
 
@@ -166,8 +169,8 @@ class ChatReadStateQueryServiceImplUnitTest {
             // Arrange
             UUID threadId = UUID.randomUUID();
             when(chatMessageRepository.findUnreadCounts(user.getId(), organizationId)).thenReturn(List.of(
-                    new UnreadRow(user.getId(), channelId, null, 2, null, null, null),
-                    new UnreadRow(user.getId(), channelId, threadId, 1, null, null, null)));
+                    new UnreadRow(user.getId(), channelId, null, null, 2, null, null, null),
+                    new UnreadRow(user.getId(), channelId, threadId, null, 1, null, null, null)));
 
             // Act
             ChatUnreadResponse unread = service.getUnread(user, organizationId);
@@ -175,7 +178,7 @@ class ChatReadStateQueryServiceImplUnitTest {
             // Assert
             assertThat(unread.channels().getFirst().mentionCount()).isZero();
             assertThat(unread.threads()).containsExactly(
-                    new ChatConversationUnreadResponse(threadId, channelId, 1, 0, null, null));
+                    new ChatConversationUnreadResponse(threadId, channelId, null, 1, 0, null, null));
             assertThat(unread.mentionTotal()).isZero();
         }
 
@@ -206,9 +209,9 @@ class ChatReadStateQueryServiceImplUnitTest {
             UUID threadId = UUID.randomUUID();
             when(chatMessageRepository.findUnreadCountsByUsers(organizationId,
                     Set.of(user.getId(), otherId, absentId))).thenReturn(List.of(
-                    new UnreadRow(user.getId(), channelId, null, 3, 0, null, null),
-                    new UnreadRow(otherId, channelId, null, 2, 2, null, null),
-                    new UnreadRow(user.getId(), channelId, threadId, 5, 1, null, null)));
+                    new UnreadRow(user.getId(), channelId, null, null, 3, 0, null, null),
+                    new UnreadRow(otherId, channelId, null, null, 2, 2, null, null),
+                    new UnreadRow(user.getId(), channelId, threadId, null, 5, 1, null, null)));
 
             // Act
             Map<UUID, ChatUnreadResponse> unread = service.getUnreadByUsers(organizationId,
@@ -218,7 +221,7 @@ class ChatReadStateQueryServiceImplUnitTest {
             assertThat(unread).containsOnlyKeys(user.getId(), otherId);
             assertThat(unread.get(user.getId()).total()).isEqualTo(8);
             assertThat(unread.get(user.getId()).threads()).containsExactly(
-                    new ChatConversationUnreadResponse(threadId, channelId, 5, 1, null, null));
+                    new ChatConversationUnreadResponse(threadId, channelId, null, 5, 1, null, null));
             assertThat(unread.get(user.getId()).mentionTotal()).isEqualTo(1);
             assertThat(unread.get(otherId).total()).isEqualTo(2);
             assertThat(unread.get(otherId).mentionTotal()).isEqualTo(2);
@@ -235,10 +238,10 @@ class ChatReadStateQueryServiceImplUnitTest {
             when(chatChannelQueryService.findDailyUpdateChannelId(organizationId)).thenReturn(Optional.of(updatesId));
             when(chatMessageRepository.findUnreadCountsByUsers(organizationId, Set.of(kazanOnlyId, chatOnlyId)))
                     .thenReturn(List.of(
-                            new UnreadRow(kazanOnlyId, updatesId, null, 1, 0, null, null),
-                            new UnreadRow(kazanOnlyId, channelId, null, 2, 0, null, null),
-                            new UnreadRow(chatOnlyId, updatesId, null, 4, 0, null, null),
-                            new UnreadRow(chatOnlyId, channelId, null, 8, 0, null, null)));
+                            new UnreadRow(kazanOnlyId, updatesId, null, null, 1, 0, null, null),
+                            new UnreadRow(kazanOnlyId, channelId, null, null, 2, 0, null, null),
+                            new UnreadRow(chatOnlyId, updatesId, null, null, 4, 0, null, null),
+                            new UnreadRow(chatOnlyId, channelId, null, null, 8, 0, null, null)));
             when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.KAZAN), anyCollection()))
                     .thenReturn(Set.of(kazanOnlyId));
             when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.CHAT), anyCollection()))
@@ -359,8 +362,8 @@ class ChatReadStateQueryServiceImplUnitTest {
                               Instant getLastReadAt) implements ChatReadReceiptProjection {
     }
 
-    private record UnreadRow(UUID getUserId, UUID getChannelId, UUID getThreadId, Integer getUnread,
-                             Integer getMentionCount, UUID getLastReadMessageId, Instant getLastReadAt)
+    private record UnreadRow(UUID getUserId, UUID getChannelId, UUID getThreadId, UUID getSpaceId,
+                             Integer getUnread, Integer getMentionCount, UUID getLastReadMessageId, Instant getLastReadAt)
             implements ChatUnreadCountProjection {
     }
 }

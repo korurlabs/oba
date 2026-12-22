@@ -47,6 +47,7 @@ import com.korur.oba.apps.chat.event.ChatVoiceChangedEvent;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.chat.service.ChatReadStateQueryService;
 import com.korur.oba.apps.chat.service.ChatVoiceQueryService;
@@ -59,8 +60,6 @@ import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Turns committed chat changes into realtime signals.
@@ -70,12 +69,12 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * to the channel's read receipt topic, which has the same readers. A new or edited message
  * carries its reader-neutral copy, which every subscriber may read; every
  * other signal holds IDs and flags only, and each client reads the message or
- * thread for itself. Presence and the changes of public
- * channels go to the organization topic. Per-user state goes to the user's
- * own queue: the unread counts of the readers a new or deleted message or a
- * changed mention concerns, thread membership changes, and the changes of
- * private channels, which only their members and the organization's owners
- * and admins may know of.
+ * thread for itself. Presence and the changes of the channels without a
+ * space, which every member reads, go to the organization topic. Per-user
+ * state goes to the user's own queue: the unread counts of the readers a new
+ * or deleted message or a changed mention concerns, thread membership
+ * changes, and the changes of space channels and direct conversations, which
+ * only their readers may know of.
  *
  * Every handler runs after the commit, so a rolled-back write signals nothing,
  * and on the realtime executor, so neither the request thread nor its
@@ -102,7 +101,7 @@ public class ChatRealtimeListener {
     private final ChatThreadMemberRepository chatThreadMemberRepository;
     private final ChatChannelRepository chatChannelRepository;
     private final ChatChannelMemberRepository chatChannelMemberRepository;
-    private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final ChatChannelQueryService chatChannelQueryService;
     private final ChatVoiceQueryService chatVoiceQueryService;
     private final LoggingService loggingService;
 
@@ -211,9 +210,11 @@ public class ChatRealtimeListener {
      * Signals a created, changed or deleted channel, or a changed member list,
      * so the clients that list the channel reload their channel list.
      *
-     * A public channel's change goes to the organization topic. A change of
-     * a direct message or group chat goes to the user queues of its members
-     * and of the users just added or removed.
+     * A change of a channel without a space goes to the organization topic,
+     * since every member reads it. A change of a space channel goes to the
+     * user queues of the space's readers only, so no one else learns of the
+     * channel. A change of a direct message or group chat goes to the user
+     * queues of its members. The users just added or removed hear of it too.
      *
      * A removal and a deletion can end a user's right to read the channel
      * while subscribed to its topic, so the open subscriptions of the users
@@ -225,34 +226,41 @@ public class ChatRealtimeListener {
     @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onChannelChanged(ChatChannelChangedEvent event) {
+        // A removal or a deletion can end a subscriber's right to read the channel.
         revalidate(event);
 
         ChatChannelSignal signal = ChatChannelSignal.of(event);
-        if (event.visibility() == ChatChannelVisibility.PUBLIC) {
-            publishToTopic(organizationChatTopic(event.organizationId()), event.organizationId(), signal,
-                    ChatConstant.SIGNAL_CHANNEL_CHANGED, event.channelId());
-            return;
-        }
+        Optional<ChatChannel> channel;
         Set<UUID> recipients;
         try {
-            recipients = privateChannelAudience(event);
+            // The channel as it was changed, a deleted one included, tells whose business the change is.
+            channel = findChangedChannel(event);
+            if (isOrganizationWide(channel)) {
+                recipients = Set.of();
+            } else {
+                recipients = findChannelChangeRecipients(event, channel);
+            }
         } catch (RuntimeException failure) {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER,
                     ChatExceptionLogConstant.CHAT_CHANNEL_SIGNAL_PUBLISH_FAILED,
                     failure, event.type(), event.organizationId(), event.channelId());
             return;
         }
-        for (UUID userId : recipients) {
-            publishToUser(userId, event.organizationId(), signal, ChatConstant.SIGNAL_CHANNEL_CHANGED,
-                    event.channelId());
+        // Every member reads a channel without a space, so the organization topic carries its change.
+        if (isOrganizationWide(channel)) {
+            publishToTopic(organizationChatTopic(event.organizationId()), event.organizationId(), signal,
+                    ChatConstant.SIGNAL_CHANNEL_CHANGED, event.channelId());
+            return;
         }
+        // Anyone else's change goes to its readers' own queues.
+        publishToUsers(recipients, event.organizationId(), signal, ChatConstant.SIGNAL_CHANNEL_CHANGED,
+                event.channelId());
     }
 
     /**
      * Sends a voice channel's full participant list as a VOICE_STATE to its readers: the organization topic
-     * for a public channel, the user queue of each member on the list for a private one. Owners and admins who
-     * only see a private channel listed are not its readers and get nothing. A deleted channel sends nothing:
-     * its readers drop it on the channel's own signal.
+     * for a channel without a space, the user queue of each reader of its space otherwise. A deleted channel
+     * sends nothing: its readers drop it on the channel's own signal.
      *
      * @param event the committed change
      */
@@ -261,7 +269,7 @@ public class ChatRealtimeListener {
     public void onVoiceChanged(ChatVoiceChangedEvent event) {
         Optional<ChatChannel> channel;
         ChatVoiceStateSignal signal;
-        List<UUID> members = List.of();
+        Set<UUID> readers = Set.of();
         try {
             channel = chatChannelRepository.findById(event.channelId());
             if (channel.isEmpty()) {
@@ -269,8 +277,9 @@ public class ChatRealtimeListener {
             }
             signal = ChatVoiceStateSignal.of(event.channelId(),
                     chatVoiceQueryService.listChannelParticipantIds(event.channelId()));
-            if (channel.get().getVisibility() != ChatChannelVisibility.PUBLIC) {
-                members = chatChannelMemberRepository.findUserIdsByChannelId(event.channelId());
+            // Only the readers of a channel with a space may see who is in its call.
+            if (!isOrganizationWide(channel)) {
+                readers = chatChannelQueryService.findReaderIds(channel.get());
             }
         } catch (RuntimeException failure) {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_VOICE_SIGNAL_PUBLISH_FAILED,
@@ -278,14 +287,14 @@ public class ChatRealtimeListener {
             return;
         }
         UUID organizationId = channel.get().getOrganizationId();
-        if (channel.get().getVisibility() == ChatChannelVisibility.PUBLIC) {
+        // Every member reads a channel without a space, so the organization topic carries its call.
+        if (isOrganizationWide(channel)) {
             publishToTopic(organizationChatTopic(organizationId), organizationId, signal,
                     ChatConstant.SIGNAL_VOICE_STATE, event.channelId());
             return;
         }
-        for (UUID userId : members) {
-            publishToUser(userId, organizationId, signal, ChatConstant.SIGNAL_VOICE_STATE, event.channelId());
-        }
+        // A space channel's call goes to its readers' own queues.
+        publishToUsers(readers, organizationId, signal, ChatConstant.SIGNAL_VOICE_STATE, event.channelId());
     }
 
     /**
@@ -431,9 +440,9 @@ public class ChatRealtimeListener {
     }
 
     /**
-     * The online users who can read a channel: everyone online for a public
-     * channel, the online members of a private one, nobody for a channel that
-     * is gone.
+     * The online users who can read a channel: everyone online for a channel
+     * without a space, the online readers of a space channel or of a direct
+     * conversation, nobody for a channel that is gone.
      */
     private Set<UUID> onlineReaders(UUID organizationId, UUID channelId) {
         Optional<ChatChannel> channel = chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId);
@@ -441,32 +450,58 @@ public class ChatRealtimeListener {
             return Set.of();
         }
         Set<UUID> online = realtimeSessionRegistry.onlineUserIds(organizationId);
-        if (channel.get().getVisibility() == ChatChannelVisibility.PUBLIC) {
+        if (channel.get().getSpaceId() == null && channel.get().getVisibility() != ChatChannelVisibility.DIRECT) {
             return online;
         }
-        Set<UUID> readers = new LinkedHashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(channelId));
+        Set<UUID> readers = new LinkedHashSet<>(chatChannelQueryService.findReaderIds(channel.get()));
         readers.retainAll(online);
         return readers;
     }
 
     /**
-     * The users told of a private channel's change: its members, the users
-     * the change added or removed, and the online owners and admins. A direct
-     * message or group chat is no business of owners and admins, so only its
-     * members and the users added or removed hear of it.
+     * Finds the changed channel, a deleted one included, so a deletion still
+     * reaches the readers of its space; a direct conversation is not read,
+     * because its member rows name its audience.
      */
-    private Set<UUID> privateChannelAudience(ChatChannelChangedEvent event) {
-        Set<UUID> recipients =
-                new LinkedHashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(event.channelId()));
-        recipients.addAll(event.affectedUserIds());
+    private Optional<ChatChannel> findChangedChannel(ChatChannelChangedEvent event) {
         if (event.visibility() == ChatChannelVisibility.DIRECT) {
+            return Optional.empty();
+        }
+        return chatChannelRepository.findByIdWithDeleted(event.channelId());
+    }
+
+    /**
+     * The users told of a change of a channel the organization does not read
+     * as a whole: the readers of a space channel, or the members of a direct
+     * message or group chat, plus the users the change added or removed. A
+     * channel that could not be found is told to nobody, so its change never
+     * reaches someone who does not read it.
+     */
+    private Set<UUID> findChannelChangeRecipients(ChatChannelChangedEvent event, Optional<ChatChannel> channel) {
+        Set<UUID> recipients = new LinkedHashSet<>();
+        if (event.visibility() == ChatChannelVisibility.DIRECT) {
+            recipients.addAll(chatChannelMemberRepository.findUserIdsByChannelId(event.channelId()));
+        } else if (channel.isPresent()) {
+            recipients.addAll(chatChannelQueryService.findReaderIds(channel.get()));
+        } else {
             return recipients;
         }
-        Set<UUID> managers = new LinkedHashSet<>(organizationMemberQueryService.findActiveUserIdsByRoles(
-                event.organizationId(), Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)));
-        managers.retainAll(realtimeSessionRegistry.onlineUserIds(event.organizationId()));
-        recipients.addAll(managers);
+        recipients.addAll(event.affectedUserIds());
         return recipients;
+    }
+
+    /**
+     * Tells whether every member of the organization reads the channel: a
+     * live or deleted channel without a space that is not a direct
+     * conversation. An unknown channel is not organization-wide, so nothing
+     * about it goes to the organization topic.
+     */
+    private static boolean isOrganizationWide(Optional<ChatChannel> channel) {
+        if (channel.isEmpty()) {
+            return false;
+        }
+        return channel.get().getSpaceId() == null
+                && channel.get().getVisibility() != ChatChannelVisibility.DIRECT;
     }
 
     /**
@@ -497,6 +532,13 @@ public class ChatRealtimeListener {
         for (UUID userId : event.userIds()) {
             publishToUser(userId, event.organizationId(), ChatThreadMembershipSignal.of(event.threadId(), member),
                     ChatConstant.SIGNAL_THREAD_MEMBERSHIP_CHANGED, event.threadId());
+        }
+    }
+
+    private void publishToUsers(Collection<UUID> userIds, UUID organizationId, RealtimeSignal signal, String type,
+                                UUID sourceId) {
+        for (UUID userId : userIds) {
+            publishToUser(userId, organizationId, signal, type, sourceId);
         }
     }
 

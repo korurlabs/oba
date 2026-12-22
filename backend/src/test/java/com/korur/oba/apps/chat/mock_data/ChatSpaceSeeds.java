@@ -31,15 +31,34 @@ public final class ChatSpaceSeeds {
     /**
      * Returns the organization's first live space, storing one when it has
      * none, so every general channel a test inserts lands in the same space.
+     * The organization's agents are named on the space's list on every call,
+     * as the migration that created the organization spaces does, because the
+     * Everyone group does not reach agents; an agent added after an earlier
+     * call is named by the next one.
      *
      * @param jdbc           the template of the test database
      * @param organizationId ID of a stored organization
      * @return ID of the space
      */
     public static UUID defaultSpace(JdbcTemplate jdbc, UUID organizationId) {
+        // A space stored for an earlier channel of the test is used again.
+        UUID spaceId = findOrCreateSpace(jdbc, organizationId);
+        // Agents read the space by name only.
+        jdbc.update("INSERT INTO kazan.chat_space_members (space_id, user_id, created_at) "
+                + "SELECT ?, om.user_id, om.created_at FROM shrine.organization_members om "
+                + "JOIN shrine.users u ON u.id = om.user_id AND u.kind = 'AGENT' "
+                + "WHERE om.organization_id = ? AND om.deleted = false ON CONFLICT DO NOTHING",
+                spaceId, organizationId);
+        return spaceId;
+    }
+
+    /**
+     * Finds the organization's first live space, or stores one with the
+     * organization's Everyone group assigned.
+     */
+    private static UUID findOrCreateSpace(JdbcTemplate jdbc, UUID organizationId) {
         List<UUID> spaces = jdbc.queryForList("SELECT id FROM kazan.chat_spaces WHERE organization_id = ? "
                 + "AND deleted = false ORDER BY position, created_at, id LIMIT 1", UUID.class, organizationId);
-        // A space stored for an earlier channel of the test is used again.
         if (!spaces.isEmpty()) {
             return spaces.get(0);
         }

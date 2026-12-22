@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -25,8 +26,10 @@ import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.chat.mapper.ChatMessageMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatMemberQueryService;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
@@ -34,6 +37,8 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSummaryProjection;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
@@ -75,7 +80,9 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
 
     private final ChatChannelMemberRepository chatChannelMemberRepository;
     private final ChatMessageRepository chatMessageRepository;
+    private final ChatSpaceRepository chatSpaceRepository;
     private final ChatChannelQueryService chatChannelQueryService;
+    private final ChatSpaceQueryService chatSpaceQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final AppAccessQueryService appAccessQueryService;
     private final RealtimeSessionRegistry realtimeSessionRegistry;
@@ -83,8 +90,13 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
 
     @Override
     public List<ChatMemberResponse> listMembers(User user, UUID organizationId, String search, UUID channelId,
-                                                boolean authorsOnly, boolean includeAgents) {
-        Set<UUID> allowed = resolveListedUserIds(user, organizationId, channelId, authorsOnly);
+                                                UUID spaceId, boolean authorsOnly, boolean includeAgents) {
+        Set<UUID> allowed;
+        if (channelId == null && spaceId != null) {
+            allowed = resolveSpaceReaderIds(user, organizationId, spaceId);
+        } else {
+            allowed = resolveListedUserIds(user, organizationId, channelId, authorsOnly);
+        }
 
         String needle = normalize(search);
         Set<UUID> online = realtimeSessionRegistry.onlineUserIds(organizationId);
@@ -129,8 +141,9 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
     /**
      * Checks the reader's access to a named channel and returns the users
      * the list is narrowed to: the authors of the channel's live messages
-     * when only authors are asked for, the member list of a private channel,
-     * or null for every active member of the organization.
+     * when only authors are asked for, the readers of a space channel, the
+     * member list of a direct conversation, or null for every active member
+     * of the organization when the channel has no space.
      */
     private Set<UUID> resolveListedUserIds(User user, UUID organizationId, UUID channelId, boolean authorsOnly) {
         if (channelId == null) {
@@ -140,11 +153,36 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
         if (authorsOnly) {
             return new HashSet<>(chatMessageRepository.findAuthorIdsByChannelId(channel.getId()));
         }
-        // A private channel's or a direct message's readers are its member list.
-        if (channel.getVisibility() != ChatChannelVisibility.PUBLIC) {
+        // A direct message's readers are its member list.
+        if (channel.getVisibility() == ChatChannelVisibility.DIRECT) {
             return new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId()));
         }
+        // A space channel's readers are the readers of its space, never the whole organization.
+        if (channel.getSpaceId() != null) {
+            return new HashSet<>(chatChannelQueryService.findReaderIds(channel));
+        }
         return null;
+    }
+
+    /**
+     * Returns the readers of a space, by name and through organization
+     * groups, when the reader may see them: the space is a live space of the
+     * organization and the reader reads it or is an owner or admin. Anyone
+     * else gets an empty list, exactly as for a space that does not exist,
+     * so neither the space nor its readers are revealed.
+     */
+    private Set<UUID> resolveSpaceReaderIds(User user, UUID organizationId, UUID spaceId) {
+        if (!chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)) {
+            return Set.of();
+        }
+        Optional<OrganizationMember> member = organizationMemberQueryService.findMember(organizationId, user.getId());
+        boolean ownerOrAdmin = member.isPresent()
+                && (member.get().getRole() == OrganizationMemberRole.OWNER
+                || member.get().getRole() == OrganizationMemberRole.ADMIN);
+        if (!ownerOrAdmin && !chatSpaceQueryService.isMember(spaceId, user.getId())) {
+            return Set.of();
+        }
+        return new HashSet<>(chatSpaceQueryService.findMemberIds(spaceId));
     }
 
     /**

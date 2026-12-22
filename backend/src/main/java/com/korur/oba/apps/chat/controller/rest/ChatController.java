@@ -497,6 +497,9 @@ public class ChatController {
             @RequestParam(required = false) String search,
             @Parameter(description = "Channel whose readers are listed; none lists the organization")
             @RequestParam(required = false) UUID channelId,
+            @Parameter(description = "Space whose readers are listed when no channelId is given; a space the caller "
+                    + "does not read lists nobody")
+            @RequestParam(required = false) UUID spaceId,
             @Parameter(description = "True to list only the distinct authors of live messages in the channel")
             @RequestParam(defaultValue = "false") boolean authorsOnly,
             @Parameter(description = "True to list the organization's active agents as well, for the mention list")
@@ -504,7 +507,7 @@ public class ChatController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_MEMBERS_LIST_REQUEST);
 
         List<ChatMemberResponse> response = chatMemberQueryService.listMembers(user, organizationId, search,
-                channelId, authorsOnly, includeAgents);
+                channelId, spaceId, authorsOnly, includeAgents);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_MEMBERS_LIST_COMPLETED);
 

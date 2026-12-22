@@ -51,10 +51,10 @@ import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.chat.event.ChatChannelChangedEvent;
 import com.korur.oba.apps.chat.mapper.ChatChannelMapperImpl;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
-import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
 import com.korur.oba.apps.chat.service.ChatVoiceService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
@@ -79,7 +79,7 @@ class ChatChannelServiceImplUnitTest {
     @Mock
     private ChatChannelRepository chatChannelRepository;
     @Mock
-    private ChatChannelMemberRepository chatChannelMemberRepository;
+    private ChatSpaceQueryService chatSpaceQueryService;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
@@ -104,9 +104,9 @@ class ChatChannelServiceImplUnitTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         ChatValidator validator = new ChatValidator(null, null, null, null, loggingService);
-        service = new ChatChannelServiceImpl(chatChannelRepository, chatChannelMemberRepository,
-                chatSpaceRepository, chatSpaceService, chatVoiceService, new ChatChannelMapperImpl(), validator, organizationMemberQueryService,
-                applicationEventPublisher, loggingService);
+        service = new ChatChannelServiceImpl(chatChannelRepository, chatSpaceRepository, chatSpaceService,
+                chatSpaceQueryService, chatVoiceService, new ChatChannelMapperImpl(), validator,
+                organizationMemberQueryService, applicationEventPublisher, loggingService);
 
         lenient().when(chatChannelRepository.saveAndFlush(any(ChatChannel.class))).thenAnswer(invocation -> {
             ChatChannel saved = invocation.getArgument(0);
@@ -236,6 +236,53 @@ class ChatChannelServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A space channel counts its space's readers and marks the admin a member who reads the space")
+        void spaceChannel_countsTheSpaceReadersAndMarksAReadingAdminAMember() {
+            // Arrange: the default space has three readers, the admin among them.
+            when(chatSpaceQueryService.findMemberIds(defaultSpaceId))
+                    .thenReturn(List.of(admin.getId(), colleague.getId(), outsider.getId()));
+            when(chatSpaceQueryService.isMember(defaultSpaceId, admin.getId())).thenReturn(true);
+
+            // Act
+            ChatChannelResponse response = service.createChannel(admin, organizationId,
+                    requestInSpace(ChatChannelPurpose.GENERAL, null));
+
+            // Assert
+            assertThat(response.member()).isTrue();
+            assertThat(response.memberCount()).isEqualTo(3);
+            verify(organizationMemberQueryService, never()).countActiveMembers(organizationId);
+        }
+
+        @Test
+        @DisplayName("An admin who does not read the channel's space is not a member of it")
+        void spaceChannelOfAnotherSpace_isNotAMemberForTheAdmin() {
+            // Arrange
+            when(chatSpaceQueryService.findMemberIds(defaultSpaceId)).thenReturn(List.of(colleague.getId()));
+            when(chatSpaceQueryService.isMember(defaultSpaceId, admin.getId())).thenReturn(false);
+
+            // Act
+            ChatChannelResponse response = service.createChannel(admin, organizationId,
+                    requestInSpace(ChatChannelPurpose.GENERAL, null));
+
+            // Assert
+            assertThat(response.member()).isFalse();
+            assertThat(response.memberCount()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A channel without a space counts the organization's active members and has the admin as member")
+        void channelWithoutSpace_countsTheOrganization() {
+            // Act
+            ChatChannelResponse response = service.createChannel(admin, organizationId,
+                    requestInSpace(ChatChannelPurpose.DAILY_UPDATES, null));
+
+            // Assert
+            assertThat(response.member()).isTrue();
+            assertThat(response.memberCount()).isEqualTo(5);
+            verifyNoInteractions(chatSpaceQueryService);
+        }
+
+        @Test
         @DisplayName("A purpose channel without a named space takes no space")
         void purposeChannelWithoutSpace_takesNoSpace() {
             // Act
@@ -261,9 +308,7 @@ class ChatChannelServiceImplUnitTest {
             assertThat(saved.getValue().getName()).isEqualTo("release");
             assertThat(saved.getValue().getOrganizationId()).isEqualTo(organizationId);
             assertThat(saved.getValue().getCreatedBy()).isEqualTo(admin.getId());
-            assertThat(response.member()).isTrue();
-            assertThat(response.memberCount()).isEqualTo(5);
-            verifyNoInteractions(chatChannelMemberRepository);
+            assertThat(saved.getValue().getSpaceId()).isEqualTo(defaultSpaceId);
             List<ChatChannelChangedEvent> events = publishedEvents();
             assertThat(events).hasSize(1);
             assertThat(events.get(0).type()).isEqualTo(ChatChannelChangedEvent.Type.CREATED);
@@ -601,7 +646,6 @@ class ChatChannelServiceImplUnitTest {
             // Assert
             assertThat(channel.getName()).isEqualTo("renamed");
             assertThat(response.name()).isEqualTo("renamed");
-            verifyNoInteractions(chatChannelMemberRepository);
             assertThat(publishedEvents()).extracting(ChatChannelChangedEvent::type)
                     .containsExactly(ChatChannelChangedEvent.Type.UPDATED);
         }

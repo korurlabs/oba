@@ -20,17 +20,22 @@ import com.korur.oba.shrine.identity.entity.User;
 public interface ChatMemberQueryService {
 
     /**
-     * Lists the ACTIVE members with an ACTIVE account who can read a channel,
-     * with whether at least one socket of theirs is connected to the
-     * organization: every such member of the organization without a channel
-     * or for a public channel, the member list for a private channel. Online
-     * members come first, then everyone by first name, last name and email.
+     * Lists the ACTIVE members with an ACTIVE account who can read a channel
+     * or a space, with whether at least one socket of theirs is connected to
+     * the organization: every such member of the organization without a
+     * channel and space or for a channel without a space, the readers of a
+     * space channel, the member list of a direct conversation, and for a
+     * space without a channel the space's readers by name and through
+     * organization groups. Online members come first, then everyone by first
+     * name, last name and email.
      *
      * @param user           the reader; any ACTIVE member of an ACTIVE organization who can read the channel
      * @param organizationId the request's organization
      * @param search         optional text matched case-insensitively against the first name,
      *                       the last name, the full name and the email; blank lists everyone
      * @param channelId      optional channel whose readers are listed; null lists the organization
+     * @param spaceId        optional space whose readers are listed when no channel is named; a space the
+     *                       reader does not read lists nobody, so its readers are not revealed
      * @param authorsOnly    true to list only the distinct authors of live messages in the channel;
      *                       ignored without a channel
      * @param includeAgents  true to list the active agents among the members as well, for the mention list,
@@ -38,5 +43,5 @@ public interface ChatMemberQueryService {
      * @return the members, empty when none match
      */
     List<ChatMemberResponse> listMembers(User user, UUID organizationId, String search, UUID channelId,
-                                         boolean authorsOnly, boolean includeAgents);
+                                         UUID spaceId, boolean authorsOnly, boolean includeAgents);
 }

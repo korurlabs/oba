@@ -925,7 +925,8 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
      *
      * Each user with an active membership gets a row per readable channel,
      * also at 0, whose channelId is the channel; a thread row carries its
-     * thread's channel and is returned only when its count is above 0. Users
+     * thread's channel and is returned only when its count is above 0. Every
+     * row carries the space of its channel (spaceId), null without one. Users
      * without an active membership get no row.
      *
      * @param organizationId ID of the organization
@@ -1004,6 +1005,7 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                 SELECT r.user_id AS user_id,
                        r.joined_at AS joined_at,
                        c.id AS channel_id,
+                       c.space_id AS space_id,
                        false AS direct
                 FROM reader r
                 JOIN kazan.chat_channels c
@@ -1016,6 +1018,7 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                 SELECT r.user_id AS user_id,
                        GREATEST(r.joined_at, sr.joined_at) AS joined_at,
                        c.id AS channel_id,
+                       c.space_id AS space_id,
                        false AS direct
                 FROM space_reader sr
                 JOIN reader r ON r.user_id = sr.user_id
@@ -1029,6 +1032,7 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                 SELECT r.user_id AS user_id,
                        GREATEST(r.joined_at, cm.created_at) AS joined_at,
                        c.id AS channel_id,
+                       c.space_id AS space_id,
                        true AS direct
                 FROM reader r
                 JOIN kazan.chat_channel_members cm
@@ -1057,6 +1061,7 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
             SELECT rc.user_id AS userId,
                    rc.channel_id AS channelId,
                    CAST(NULL AS uuid) AS threadId,
+                   rc.space_id AS spaceId,
                    CAST(LEAST(c.unread, 100) AS integer) AS unread,
                    CAST(LEAST(n.mentions + s.mentions, 100) AS integer) AS mentionCount,
                    rs.last_read_message_id AS lastReadMessageId,
@@ -1116,6 +1121,7 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
             SELECT tm.user_id AS userId,
                    t.channel_id AS channelId,
                    t.id AS threadId,
+                   rc.space_id AS spaceId,
                    CAST(LEAST(c.unread, 100) AS integer) AS unread,
                    CAST(LEAST(n.mentions, 100) AS integer) AS mentionCount,
                    rs.last_read_message_id AS lastReadMessageId,

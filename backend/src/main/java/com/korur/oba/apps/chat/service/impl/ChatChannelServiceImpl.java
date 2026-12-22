@@ -15,14 +15,12 @@ import org.hibernate.exception.ConstraintViolationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
-import com.korur.oba.apps.chat.dto.projection.ChatChannelMemberCountProjection;
 import com.korur.oba.apps.chat.dto.request.ChatChannelCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatChannelUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
@@ -32,10 +30,10 @@ import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.chat.event.ChatChannelChangedEvent;
 import com.korur.oba.apps.chat.mapper.ChatChannelMapper;
-import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatChannelService;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
 import com.korur.oba.apps.chat.service.ChatVoiceService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
@@ -84,9 +82,9 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatChannelServiceImpl.class);
 
     private final ChatChannelRepository chatChannelRepository;
-    private final ChatChannelMemberRepository chatChannelMemberRepository;
     private final ChatSpaceRepository chatSpaceRepository;
     private final ChatSpaceService chatSpaceService;
+    private final ChatSpaceQueryService chatSpaceQueryService;
     private final ChatVoiceService chatVoiceService;
     private final ChatChannelMapper chatChannelMapper;
     private final ChatValidator chatValidator;
@@ -326,21 +324,18 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     }
 
     /**
-     * Maps a channel for the admin or member who changed it: a public
-     * channel counts the organization's active members, a private one its
-     * member list.
+     * Maps a channel for the admin who changed it: a channel without a space
+     * counts the organization's active members and has the admin as a
+     * member; a space channel counts the space's readers and has the admin
+     * as a member when the admin reads the space by name or through a group.
      */
     private ChatChannelResponse toResponse(ChatChannel channel, UUID userId, UUID organizationId) {
-        if (channel.getVisibility() == ChatChannelVisibility.PUBLIC) {
+        if (channel.getSpaceId() == null) {
             int organizationCount = (int) organizationMemberQueryService.countActiveMembers(organizationId);
             return chatChannelMapper.toResponse(channel, true, organizationCount);
         }
-        int memberCount = chatChannelMemberRepository.countMembersByChannelIds(List.of(channel.getId())).stream()
-                .map(ChatChannelMemberCountProjection::getMemberCount)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(0);
-        boolean member = chatChannelMemberRepository.existsByChannelIdAndUserId(channel.getId(), userId);
-        return chatChannelMapper.toResponse(channel, member, memberCount);
+        int readerCount = chatSpaceQueryService.findMemberIds(channel.getSpaceId()).size();
+        boolean member = chatSpaceQueryService.isMember(channel.getSpaceId(), userId);
+        return chatChannelMapper.toResponse(channel, member, readerCount);
     }
 }
