@@ -50,6 +50,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
  * Validator for chat channels, messages, reactions, pins, threads, daily
@@ -777,6 +778,57 @@ public class ChatValidator {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_NOT_READ,
                     spaceId, userId);
             throw new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND);
+        }
+    }
+
+    /**
+     * Ensures every user named on a space is an ACTIVE member of its
+     * organization, so a space never names someone who left or has not joined.
+     *
+     * @param organizationId the space's organization, for the log
+     * @param userIds        the users to name on the space
+     * @param statuses       the membership status of each user who has a membership
+     * @throws ValidationException VAL_CHAT_SPACE_MEMBER_INVALID for the first user who is no active member
+     */
+    public void ensureSpaceMembersActive(UUID organizationId, Collection<UUID> userIds,
+                                         Map<UUID, OrganizationMemberStatus> statuses) {
+        for (UUID userId : userIds) {
+            if (statuses.get(userId) != OrganizationMemberStatus.ACTIVE) {
+                loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                        ChatExceptionLogConstant.CHAT_SPACE_MEMBER_NOT_ACTIVE, userId, organizationId);
+                throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID);
+            }
+        }
+    }
+
+    /**
+     * Ensures an organization stays within its space limit before it gets another space.
+     *
+     * @param organizationId the organization
+     * @param liveSpaces     the number of live spaces it has now
+     * @throws ValidationException VAL_CHAT_SPACE_LIMIT_REACHED when it already has the most allowed
+     */
+    public void ensureSpaceLimitNotReached(UUID organizationId, int liveSpaces) {
+        if (liveSpaces >= ChatConstant.MAX_SPACES_PER_ORGANIZATION) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LIMIT_REACHED,
+                    organizationId, liveSpaces);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_LIMIT_REACHED);
+        }
+    }
+
+    /**
+     * Ensures a space holds no live channel before it is deleted: its
+     * channels would stay readable only by owners and admins.
+     *
+     * @param spaceId       the space
+     * @param holdsChannels true when a live channel is in the space
+     * @throws ConflictException STA_CHAT_SPACE_NOT_EMPTY while the space holds a channel
+     */
+    public void ensureSpaceEmpty(UUID spaceId, boolean holdsChannels) {
+        if (holdsChannels) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_NOT_EMPTY,
+                    spaceId);
+            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_NOT_EMPTY);
         }
     }
 

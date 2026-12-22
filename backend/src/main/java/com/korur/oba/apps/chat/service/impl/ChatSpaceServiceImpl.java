@@ -1,6 +1,7 @@
 package com.korur.oba.apps.chat.service.impl;
 
 // 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -8,22 +9,40 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
+import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
+import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
+import com.korur.oba.apps.chat.repository.ChatChannelRepository;
+import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
+import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.OrganizationGroupQueryService;
+import com.korur.oba.shrine.access.validator.AppAccessValidator;
+import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.shrine.organization.service.OrganizationQueryService;
 
 /**
@@ -33,6 +52,9 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * organizations, so an organization reads the same whether it was created
  * before or after spaces existed. No agent is named on it: a new
  * organization has none yet.
+ *
+ * Every other write publishes a space change after commit, which tells the
+ * space's readers, the users it concerns and the online owners and admins.
  */
 @Service
 @RequiredArgsConstructor
@@ -44,6 +66,14 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     private final ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
     private final OrganizationQueryService organizationQueryService;
     private final OrganizationGroupQueryService organizationGroupQueryService;
+    private final ChatSpaceMemberRepository chatSpaceMemberRepository;
+    private final ChatChannelRepository chatChannelRepository;
+    private final ChatSpaceQueryService chatSpaceQueryService;
+    private final ChatSpaceMapper chatSpaceMapper;
+    private final ChatValidator chatValidator;
+    private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final AppAccessValidator appAccessValidator;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final LoggingService loggingService;
 
     @Override
@@ -62,6 +92,97 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_DEFAULT_SPACE_FOUND,
                 organizationId, spaceId);
         return spaceId;
+    }
+
+    @Override
+    @Transactional
+    public ChatSpaceResponse createSpace(User user, UUID organizationId, ChatSpaceCreateRequest request) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATING,
+                organizationId, request.memberIds().size());
+
+        // The organization's live spaces, in its order.
+        List<ChatSpace> spaces = chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId);
+        // An organization has at most 50 spaces.
+        chatValidator.ensureSpaceLimitNotReached(organizationId, spaces.size());
+        // Every requested user is an active member of the organization who may open Chat.
+        chatValidator.ensureSpaceMembersActive(organizationId, request.memberIds(),
+                organizationMemberQueryService.findStatusesByUserIds(organizationId, request.memberIds()));
+        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, request.memberIds());
+        // The new space goes last in the order, created by the caller.
+        ChatSpace space = chatSpaceMapper.toEntity(organizationId, request);
+        space.setPosition(findNextPosition(spaces));
+        space.setCreatedBy(user.getId());
+        space = chatSpaceRepository.saveAndFlush(space);
+        // The creator is always named, then the requested users.
+        Set<UUID> memberIds = new LinkedHashSet<>();
+        memberIds.add(user.getId());
+        memberIds.addAll(request.memberIds());
+        List<UUID> named = nameMembers(space.getId(), memberIds);
+        // The new space's readers and the online owners and admins hear of it.
+        applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.CREATED,
+                organizationId, space.getId(), named));
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATED,
+                space.getId(), organizationId, space.getPosition());
+        return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
+                user.getId()), space);
+    }
+
+    @Override
+    @Transactional
+    public ChatSpaceResponse updateSpace(User user, UUID organizationId, UUID spaceId,
+                                         ChatSpaceUpdateRequest request) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_UPDATING, spaceId);
+
+        // The space must be a live space of the organization.
+        ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
+        chatSpaceMapper.updateEntity(space, request);
+        space = chatSpaceRepository.save(space);
+        // Its readers see the new name.
+        applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.UPDATED,
+                organizationId, spaceId, List.of()));
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_UPDATED, spaceId);
+        return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
+                user.getId()), space);
+    }
+
+    @Override
+    @Transactional
+    public void deleteSpace(UUID organizationId, UUID spaceId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_DELETING, spaceId);
+
+        // The space must be a live space of the organization.
+        ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
+        // A space with live channels would hide them from everyone but owners and admins.
+        chatValidator.ensureSpaceEmpty(spaceId, chatChannelRepository.existsBySpaceId(spaceId));
+        // A deleted space has no readers, so the ones it has now are told.
+        List<UUID> readerIds = chatSpaceQueryService.findMemberIds(spaceId);
+        chatSpaceRepository.delete(space);
+        applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.DELETED,
+                organizationId, spaceId, readerIds));
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_DELETED, spaceId,
+                readerIds.size());
+    }
+
+    /** The position after the last live space, or the top for an organization without one. */
+    private static int findNextPosition(List<ChatSpace> spaces) {
+        if (spaces.isEmpty()) {
+            return 0;
+        }
+        return spaces.getLast().getPosition() + 1;
+    }
+
+    /** Names each user on the space unless named already; returns the users newly named. */
+    private List<UUID> nameMembers(UUID spaceId, Collection<UUID> userIds) {
+        List<UUID> named = new ArrayList<>();
+        for (UUID userId : userIds) {
+            if (chatSpaceMemberRepository.insertIfAbsent(spaceId, userId) > 0) {
+                named.add(userId);
+            }
+        }
+        return named;
     }
 
     /**

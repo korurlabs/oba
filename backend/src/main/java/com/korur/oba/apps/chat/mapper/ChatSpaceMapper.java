@@ -18,6 +18,8 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
@@ -45,6 +47,44 @@ public class ChatSpaceMapper {
     private final ChatSpaceGroupRepository chatSpaceGroupRepository;
     private final ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
     private final LoggingService loggingService;
+
+    /**
+     * Maps a create request to a new space of an organization, without its
+     * position and creator, which the space service sets.
+     *
+     * @param organizationId the organization of the space
+     * @param request        the create request
+     * @return the new space
+     */
+    public ChatSpace toEntity(UUID organizationId, ChatSpaceCreateRequest request) {
+        return ChatSpace.builder()
+                // Names are stored trimmed, so names that differ only in surrounding spaces read the same.
+                .name(request.name().trim())
+                .organizationId(organizationId)
+                .build();
+    }
+
+    /**
+     * Applies a full update of a space: its name, stored trimmed as on create.
+     *
+     * @param space   the stored space
+     * @param request the update request
+     */
+    public void updateEntity(ChatSpace space, ChatSpaceUpdateRequest request) {
+        space.setName(request.name().trim());
+    }
+
+    /**
+     * Maps one space for a reader, as a write answers it.
+     *
+     * @param readerId     the reader
+     * @param ownerOrAdmin true when the reader owns or administers the organization
+     * @param space        the space
+     * @return the response
+     */
+    public ChatSpaceResponse toResponse(UUID readerId, boolean ownerOrAdmin, ChatSpace space) {
+        return toListResponses(readerId, ownerOrAdmin, List.of(space)).getFirst();
+    }
 
     /**
      * Maps the spaces of one organization for a reader, in the given order.

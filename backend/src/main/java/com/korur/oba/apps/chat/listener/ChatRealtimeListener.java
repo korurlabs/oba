@@ -31,6 +31,7 @@ import com.korur.oba.apps.chat.dto.signal.ChatPinSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatPresenceSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatReactionSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatReadReceiptSignal;
+import com.korur.oba.apps.chat.dto.signal.ChatSpaceSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatThreadMembershipSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatThreadSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatUnreadSignal;
@@ -42,6 +43,7 @@ import com.korur.oba.apps.chat.event.ChatMessageChangedEvent;
 import com.korur.oba.apps.chat.event.ChatNotificationsChangedEvent;
 import com.korur.oba.apps.chat.event.ChatReactionChangedEvent;
 import com.korur.oba.apps.chat.event.ChatReadStateChangedEvent;
+import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
 import com.korur.oba.apps.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.chat.event.ChatVoiceChangedEvent;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
@@ -50,6 +52,7 @@ import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.chat.service.ChatReadStateQueryService;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatVoiceQueryService;
 import com.korur.oba.connect.realtime.constant.RealtimeConstant;
 import com.korur.oba.connect.realtime.dto.RealtimeSignal;
@@ -60,6 +63,8 @@ import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Turns committed chat changes into realtime signals.
@@ -103,6 +108,8 @@ public class ChatRealtimeListener {
     private final ChatChannelMemberRepository chatChannelMemberRepository;
     private final ChatChannelQueryService chatChannelQueryService;
     private final ChatVoiceQueryService chatVoiceQueryService;
+    private final ChatSpaceQueryService chatSpaceQueryService;
+    private final OrganizationMemberQueryService organizationMemberQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -255,6 +262,25 @@ public class ChatRealtimeListener {
         // Anyone else's change goes to its readers' own queues.
         publishToUsers(recipients, event.organizationId(), signal, ChatConstant.SIGNAL_CHANNEL_CHANGED,
                 event.channelId());
+    }
+
+    /**
+     * Signals a created, renamed or deleted space, so the clients that show
+     * it reload their spaces and channels. It goes to the user queues of the
+     * space's readers, the users the change concerns (for a deletion the
+     * readers it had) and the online owners and admins, who see every space;
+     * nobody else learns of the space. A deleted space held no channel, so no
+     * subscription needs checking again.
+     *
+     * @param event the committed change
+     */
+    @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onSpaceChanged(ChatSpaceChangedEvent event) {
+        // The space's readers, the users the change concerns and the online owners and admins.
+        Set<UUID> recipients = findSpaceChangeRecipients(event);
+        publishToUsers(recipients, event.organizationId(), ChatSpaceSignal.of(event),
+                ChatConstant.SIGNAL_SPACE_CHANGED, event.spaceId());
     }
 
     /**
@@ -526,6 +552,27 @@ public class ChatRealtimeListener {
                     ChatExceptionLogConstant.CHAT_CHANNEL_REVALIDATION_FAILED,
                     failure, event.organizationId(), event.channelId(), users);
         }
+    }
+
+    /**
+     * The users told of a space change. A lookup that fails tells nobody, so
+     * the change never reaches someone who does not see the space.
+     */
+    private Set<UUID> findSpaceChangeRecipients(ChatSpaceChangedEvent event) {
+        Set<UUID> recipients = new LinkedHashSet<>();
+        try {
+            recipients.addAll(chatSpaceQueryService.findMemberIds(event.spaceId()));
+            recipients.addAll(event.affectedUserIds());
+            Set<UUID> ownersAndAdmins = new LinkedHashSet<>(organizationMemberQueryService.findActiveUserIdsByRoles(
+                    event.organizationId(), Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)));
+            ownersAndAdmins.retainAll(realtimeSessionRegistry.onlineUserIds(event.organizationId()));
+            recipients.addAll(ownersAndAdmins);
+        } catch (RuntimeException failure) {
+            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_SPACE_SIGNAL_PUBLISH_FAILED,
+                    failure, event.type(), event.organizationId(), event.spaceId());
+            return Set.of();
+        }
+        return recipients;
     }
 
     private void publishMembership(ChatThreadChangedEvent event, boolean member) {

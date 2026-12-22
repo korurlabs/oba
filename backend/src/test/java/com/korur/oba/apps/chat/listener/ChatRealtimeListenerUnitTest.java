@@ -2,6 +2,7 @@ package com.korur.oba.apps.chat.listener;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,6 +46,7 @@ import com.korur.oba.apps.chat.dto.signal.ChatPinSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatPresenceSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatReactionSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatReadReceiptSignal;
+import com.korur.oba.apps.chat.dto.signal.ChatSpaceSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatThreadMembershipSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatThreadSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatUnreadSignal;
@@ -56,6 +58,7 @@ import com.korur.oba.apps.chat.event.ChatMessageChangedEvent;
 import com.korur.oba.apps.chat.event.ChatNotificationsChangedEvent;
 import com.korur.oba.apps.chat.event.ChatReactionChangedEvent;
 import com.korur.oba.apps.chat.event.ChatReadStateChangedEvent;
+import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
 import com.korur.oba.apps.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.chat.event.ChatVoiceChangedEvent;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
@@ -64,6 +67,7 @@ import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.chat.service.ChatReadStateQueryService;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatVoiceQueryService;
 import com.korur.oba.connect.realtime.dto.RealtimeSignal;
 import com.korur.oba.connect.realtime.event.RealtimePresenceChangedEvent;
@@ -73,6 +77,8 @@ import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class ChatRealtimeListenerUnitTest {
@@ -95,6 +101,10 @@ class ChatRealtimeListenerUnitTest {
     private ChatChannelQueryService chatChannelQueryService;
     @Mock
     private ChatVoiceQueryService chatVoiceQueryService;
+    @Mock
+    private ChatSpaceQueryService chatSpaceQueryService;
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
 
     private ChatRealtimeListener listener;
 
@@ -115,7 +125,8 @@ class ChatRealtimeListenerUnitTest {
     void setUp() {
         listener = new ChatRealtimeListener(realtimeSignalBus, realtimeSessionRegistry, chatReadStateQueryService,
                 chatMessageQueryService, chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
-                chatChannelQueryService, chatVoiceQueryService, new LoggingService());
+                chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService, organizationMemberQueryService,
+                new LoggingService());
     }
 
     private ChatChannel channelIs(ChatChannelVisibility visibility) {
@@ -280,7 +291,8 @@ class ChatRealtimeListenerUnitTest {
             ChatRealtimeListener failingListener = new ChatRealtimeListener(realtimeSignalBus,
                     realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
                     chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
-                    chatChannelQueryService, chatVoiceQueryService, loggingService);
+                    chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService,
+                    organizationMemberQueryService, loggingService);
             when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
                     .thenThrow(new IllegalStateException("storage down"));
 
@@ -368,7 +380,8 @@ class ChatRealtimeListenerUnitTest {
             ChatRealtimeListener failingListener = new ChatRealtimeListener(realtimeSignalBus,
                     realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
                     chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
-                    chatChannelQueryService, chatVoiceQueryService, loggingService);
+                    chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService,
+                    organizationMemberQueryService, loggingService);
             when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
                     .thenReturn(Optional.empty());
             when(chatMessageQueryService.findMessageVersion(organizationId, messageId))
@@ -1104,6 +1117,55 @@ class ChatRealtimeListenerUnitTest {
             // Act and Assert: the failure stays inside the listener.
             assertThatCode(() -> listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId, List.of(), false)))
                     .doesNotThrowAnyException();
+            verifyNoInteractions(realtimeSignalBus);
+        }
+    }
+
+    @Nested
+    @DisplayName("onSpaceChanged: telling a space change to those who see the space")
+    class SpaceChanged {
+
+        private final UUID spaceId = UUID.randomUUID();
+        private final UUID adminId = UUID.randomUUID();
+        private final UUID offlineAdminId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("Readers, affected users and online owners and admins get SPACE_CHANGED on their own queue")
+        void change_reachesReadersAffectedAndOnlineAdmins() {
+            // Arrange
+            UUID formerReaderId = UUID.randomUUID();
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId));
+            when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                    Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)))
+                    .thenReturn(Set.of(adminId, offlineAdminId));
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(adminId, offlineId));
+
+            // Act
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.DELETED, organizationId,
+                    spaceId, List.of(formerReaderId)));
+
+            // Assert
+            ChatSpaceSignal signal = new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId);
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus).publishToUser(formerReaderId, organizationId, ChatConstant.CHAT_USER_QUEUE,
+                    signal);
+            verify(realtimeSignalBus).publishToUser(adminId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus, never()).publishToUser(eq(offlineAdminId), any(), any(), any());
+            verify(realtimeSignalBus, never()).publishToUser(eq(offlineId), any(), any(), any());
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+        }
+
+        @Test
+        @DisplayName("A failed reader lookup tells nobody")
+        void lookupFails_tellsNobody() {
+            // Arrange
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenThrow(new IllegalStateException("database down"));
+
+            // Act
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.UPDATED, organizationId,
+                    spaceId, List.of()));
+
+            // Assert
             verifyNoInteractions(realtimeSignalBus);
         }
     }

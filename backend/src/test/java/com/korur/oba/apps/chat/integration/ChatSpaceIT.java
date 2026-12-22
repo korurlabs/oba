@@ -4,11 +4,15 @@ package com.korur.oba.apps.chat.integration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MvcResult;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -23,6 +27,8 @@ import com.korur.oba.support.AbstractTenantIT;
  * Proves the space list over HTTP: a member sees the spaces they read and not the others, an admin sees
  * every space with member false where they do not read it and with the assigned organization group names,
  * a member never sees those names, and the member list of a space the caller does not read answers 404.
+ * Proves the writes: an admin creates a space that a named member then lists, renames it, and deletes it
+ * only once it holds no channel, after which the member no longer lists it; a member may not create one.
  *
  * Bigger picture:
  * The space rail of the Chat client is built from this list, so a space must never reach a user who
@@ -33,7 +39,7 @@ import com.korur.oba.support.AbstractTenantIT;
  * @since 2026-12-22
  * @updated 2026-12-22
  */
-@DisplayName("Chat space list")
+@DisplayName("Chat space list and writes")
 class ChatSpaceIT extends AbstractTenantIT {
 
     private Tenant tenant;
@@ -95,5 +101,69 @@ class ChatSpaceIT extends AbstractTenantIT {
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
+    }
+
+    private String createSpaceAsAdmin(String name, UUID memberId) throws Exception {
+        MvcResult result = mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"" + name + "\",\"memberIds\":[\"" + memberId + "\"]}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return read(result, "$.data.id");
+    }
+
+    @Test
+    @DisplayName("A space an admin creates with a member is listed to that member, after the existing spaces")
+    void createdSpace_isListedToItsNamedMember() throws Exception {
+        // Act
+        String spaceId = createSpaceAsAdmin("  Engineering ", tenant.member().getUser().getId());
+
+        // Assert
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == '" + spaceId + "')].name").value(contains("Engineering")))
+                .andExpect(jsonPath("$.data[?(@.id == '" + spaceId + "')].position").value(contains(7)))
+                .andExpect(jsonPath("$.data[?(@.id == '" + spaceId + "')].memberCount").value(contains(2)));
+    }
+
+    @Test
+    @DisplayName("A member may not create a space")
+    void member_mayNotCreateASpace() throws Exception {
+        mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.member().getUser()),
+                        "{\"name\":\"Mine\",\"memberIds\":[]}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
+    }
+
+    @Test
+    @DisplayName("An admin renames a space")
+    void admin_renamesASpace() throws Exception {
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Directors\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("Directors"));
+    }
+
+    @Test
+    @DisplayName("A space that holds a channel is not deleted; once empty it is, and its member loses it")
+    void deleteSpace_isRefusedWhileItHoldsAChannel() throws Exception {
+        // Arrange
+        String spaceId = createSpaceAsAdmin("Temporary", tenant.member().getUser().getId());
+        UUID channelId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, "
+                + "organization_id, space_id) VALUES (?, 'Temp', ?, 'TEXT', 'GENERAL', 'PUBLIC', ?, ?::uuid)",
+                channelId, "temp-" + uniqueSuffix().substring(0, 8), organizationId, spaceId);
+
+        // Act and Assert: refused while the channel is live
+        mockMvc.perform(in(tenant, delete("/chat/spaces/" + spaceId), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_045"));
+
+        // Act and Assert: deleted once the channel is gone, and the member no longer lists it
+        jdbcTemplate.update("UPDATE kazan.chat_channels SET deleted = true WHERE id = ?", channelId);
+        mockMvc.perform(in(tenant, delete("/chat/spaces/" + spaceId), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(not(hasItem(spaceId))));
     }
 }

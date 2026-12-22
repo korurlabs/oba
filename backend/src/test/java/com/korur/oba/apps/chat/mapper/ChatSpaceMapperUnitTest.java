@@ -20,6 +20,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
@@ -134,5 +136,79 @@ class ChatSpaceMapperUnitTest {
         space.setId(UUID.randomUUID());
         space.setCreatedAt(createdAt);
         return space;
+    }
+
+    @Nested
+    @DisplayName("toEntity: building a new space from a create request")
+    class ToEntity {
+
+        @Test
+        @DisplayName("The name is stored trimmed in the given organization, without position or creator")
+        void request_buildsTrimmedSpaceOfTheOrganization() {
+            // Arrange
+            ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("  Engineering ", List.of());
+
+            // Act
+            ChatSpace space = mapper.toEntity(organizationId, request);
+
+            // Assert
+            assertThat(space.getName()).isEqualTo("Engineering");
+            assertThat(space.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(space.getPosition()).isZero();
+            assertThat(space.getCreatedBy()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("updateEntity: applying a rename")
+    class UpdateEntity {
+
+        @Test
+        @DisplayName("The new name is stored trimmed")
+        void request_setsTrimmedName() {
+            // Arrange
+            ChatSpace space = ChatSpace.builder().name("Old").organizationId(organizationId).build();
+
+            // Act
+            mapper.updateEntity(space, new ChatSpaceUpdateRequest(" Design  "));
+
+            // Assert
+            assertThat(space.getName()).isEqualTo("Design");
+        }
+    }
+
+    @Nested
+    @DisplayName("toResponse: mapping one space for its reader")
+    class ToResponse {
+
+        @Test
+        @DisplayName("Every field of the single space is filled as in a list")
+        void space_isMappedWithEveryField() {
+            // Arrange
+            ChatSpace space = ChatSpace.builder().name("Board").position(3).organizationId(organizationId).build();
+            space.setId(UUID.randomUUID());
+            space.setCreatedAt(createdAt);
+            UUID otherReaderId = UUID.randomUUID();
+            when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId))
+                    .thenReturn(List.of(space.getId()));
+            when(chatSpaceMemberRepository.findReaderIds(space.getId())).thenReturn(List.of(readerId, otherReaderId));
+            when(chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(List.of(space.getId())))
+                    .thenReturn(List.of());
+            when(chatSpaceOrganizationGroupRepository.findOrganizationGroupsBySpaceIds(List.of(space.getId())))
+                    .thenReturn(List.of());
+
+            // Act
+            ChatSpaceResponse response = mapper.toResponse(readerId, true, space);
+
+            // Assert
+            assertThat(response.id()).isEqualTo(space.getId());
+            assertThat(response.name()).isEqualTo("Board");
+            assertThat(response.position()).isEqualTo(3);
+            assertThat(response.member()).isTrue();
+            assertThat(response.memberCount()).isEqualTo(2);
+            assertThat(response.groups()).isEmpty();
+            assertThat(response.organizationGroups()).isEmpty();
+            assertThat(response.createdAt()).isEqualTo(createdAt);
+        }
     }
 }

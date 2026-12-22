@@ -60,6 +60,7 @@ import com.korur.oba.shrine.mention.dto.internal.MentionToken;
 import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
 import com.korur.oba.shrine.mention.enums.MentionEntityType;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 @ExtendWith(MockitoExtension.class)
 class ChatValidatorUnitTest {
@@ -925,6 +926,86 @@ class ChatValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensureSpaceSeen(UUID.randomUUID(), other.getId(), false))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceMembersActive: only active members are named on a space")
+    class EnsureSpaceMembersActive {
+
+        @Test
+        @DisplayName("Users who are all ACTIVE members pass")
+        void activeMembers_pass() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureSpaceMembersActive(organizationId, List.of(other.getId()),
+                    Map.of(other.getId(), OrganizationMemberStatus.ACTIVE))).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A user without a membership is refused")
+        void userWithoutMembership_isRefused() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureSpaceMembersActive(organizationId, List.of(other.getId()),
+                    Map.of()))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID.getCode());
+        }
+
+        @Test
+        @DisplayName("A member who is not ACTIVE is refused")
+        void disabledMember_isRefused() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureSpaceMembersActive(organizationId, List.of(other.getId()),
+                    Map.of(other.getId(), OrganizationMemberStatus.DISABLED)))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceLimitNotReached: an organization has at most 50 spaces")
+    class EnsureSpaceLimitNotReached {
+
+        @Test
+        @DisplayName("An organization below the limit may add a space")
+        void belowLimit_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureSpaceLimitNotReached(organizationId,
+                    ChatConstant.MAX_SPACES_PER_ORGANIZATION - 1)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An organization at the limit is refused another space")
+        void atLimit_isRefused() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureSpaceLimitNotReached(organizationId,
+                    ChatConstant.MAX_SPACES_PER_ORGANIZATION))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_LIMIT_REACHED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceEmpty: a space with channels is not deleted")
+    class EnsureSpaceEmpty {
+
+        @Test
+        @DisplayName("A space without channels passes")
+        void emptySpace_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureSpaceEmpty(UUID.randomUUID(), false)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A space that holds a channel is a conflict")
+        void spaceWithChannels_isConflict() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureSpaceEmpty(UUID.randomUUID(), true))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_NOT_EMPTY.getCode());
         }
     }
 
