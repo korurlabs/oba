@@ -14,6 +14,7 @@ import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyLinkProps, type SkyNavItem } from "@oba/ui/sky/app-shell";
 import { useIsOrganizationMember } from "@/hooks/use-is-organization-admin";
 import { OrganizationIdProvider } from "@/hooks/use-organization-id";
+import { OrganizationIdProvider as SharedOrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { RECENT_HREF, TRASH_HREF } from "@/lib/routes";
 import { AccountSessionSync } from "./account-session-sync";
@@ -51,7 +52,11 @@ export function KalkanAppShell({
 }) {
   return (
     <OrganizationIdProvider organizationId={organizationId}>
-      <KalkanFrame>{children}</KalkanFrame>
+      {/* The shared components (the "Mentioned in" panel) read the shared
+          context, so their first render keys on the same organization. */}
+      <SharedOrganizationIdProvider organizationId={organizationId}>
+        <KalkanFrame>{children}</KalkanFrame>
+      </SharedOrganizationIdProvider>
     </OrganizationIdProvider>
   );
 }
