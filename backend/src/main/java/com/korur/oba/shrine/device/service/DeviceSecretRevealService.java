@@ -34,22 +34,26 @@ public interface DeviceSecretRevealService {
      *
      * Bigger picture:
      * Takes the organization's reveal lock, then the device-row lock, counts the reveals of the last hour
-     * and refuses above the budget; then opens the key, records the reveal, writes the audit row (serial
-     * and reason, never the key) and queues one email per active OWNER.
+     * and refuses above the budget; then opens the key, records the reveal, asks a managed Mac to replace
+     * the key with one RotateFileVaultKey unless one already waits, writes the audit row (serial, reason
+     * and whether rotation was requested, never the key) and queues one email per active OWNER. A Mac
+     * that is no longer managed still reveals its key, without a rotation.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      * @param actor          the OWNER who asks
      * @param organizationId the organization of the request
      * @param deviceId       the device ID
      * @param reason         why the key is needed, never blank
-     * @return the key with the device and its escrow time
+     * @return the key with the device, its escrow time and whether rotation was requested
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
      *         organization has no live device with the ID, DEV_NOT_003 when it escrowed no key
      * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException GEN_API_004 when the
      *         organization's reveal budget is spent
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException APL_INT_001 when
+     *         the stored key or the escrow certificate cannot be read
      */
     DeviceFileVaultKeyRevealResponse revealFileVaultKey(User actor, UUID organizationId, UUID deviceId,
             String reason);

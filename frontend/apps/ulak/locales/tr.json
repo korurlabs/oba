@@ -1042,6 +1042,8 @@
       "messageTooLong": "En fazla 200 karakter kullanın",
       "noEnrollment": "Bu Mac'in etkin kaydı yok",
       "alreadyRetiring": "Bu Mac zaten kullanımdan kaldırılıyor",
+      "noRecoveryKey": "Bu Mac bir kurtarma anahtarı emanet etmedi",
+      "noAppleConnection": "Kuruluşun Apple bağlantısı yok",
       "budgetSpent": "Bu saat içinde çok fazla işlem yapıldı. Daha sonra tekrar deneyin.",
       "error": "İşlem gönderilemedi",
       "lock": {
@@ -1064,6 +1066,15 @@
         "description": "Ulak, {serial} Mac'indeki profillerini kaldırır ve sahip bağlantısını sonlandırır. Mac, Apple Business'ta atanmış olarak kalır. Onaylamak için seri numarasını yazın.",
         "confirm": "Mac'i kullanımdan kaldır",
         "success": "Kullanımdan kaldırma sıraya alındı"
+      },
+      "reveal": {
+        "button": "FileVault anahtarını göster",
+        "title": "FileVault kurtarma anahtarını göster",
+        "description": "{serial} Mac'inin kurtarma anahtarı bir kez gösterilir. Gösterim gerekçenizle birlikte kaydedilir ve her sahibe e-posta gönderilir.",
+        "confirm": "Anahtarı göster",
+        "recoveryKey": "Kurtarma anahtarı",
+        "escrowedAt": "{date} tarihinde emanet edildi",
+        "close": "Kapat"
       }
     }
   }

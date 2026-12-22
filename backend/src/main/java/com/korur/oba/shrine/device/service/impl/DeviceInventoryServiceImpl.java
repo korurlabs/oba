@@ -23,6 +23,7 @@ import java.util.UUID;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceInventoryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
@@ -33,7 +34,6 @@ import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
-import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
@@ -62,9 +62,6 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
 public class DeviceInventoryServiceImpl implements DeviceInventoryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceInventoryServiceImpl.class);
-    // A command still waiting for the Mac's answer.
-    private static final List<DeviceCommandStatus> OPEN_COMMAND_STATUSES =
-            List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
 
     private final DeviceRepository deviceRepository;
     private final DeviceEnrollmentRepository deviceEnrollmentRepository;
@@ -303,7 +300,7 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
         int queuedCommands = 0;
         for (DeviceCommandRequestType requestType : DeviceInventoryConstant.INVENTORY_REQUEST_TYPES) {
             boolean commandWaiting = deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndStatusIn(
-                    enrollmentId, requestType, OPEN_COMMAND_STATUSES);
+                    enrollmentId, requestType, DeviceConstant.OPEN_COMMAND_STATUSES);
             if (!commandWaiting) {
                 deviceCommandService.enqueue(organizationId, deviceId, requestType,
                         DeviceInventoryConstant.INVENTORY_COMMANDS.get(requestType));

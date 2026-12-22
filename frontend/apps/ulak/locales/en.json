@@ -1042,6 +1042,8 @@
       "messageTooLong": "Use at most 200 characters",
       "noEnrollment": "This Mac has no active enrollment",
       "alreadyRetiring": "This Mac is already being retired",
+      "noRecoveryKey": "This Mac has not escrowed a recovery key",
+      "noAppleConnection": "The organization has no Apple connection",
       "budgetSpent": "Too many actions this hour. Try again later.",
       "error": "The action could not be sent",
       "lock": {
@@ -1064,6 +1066,15 @@
         "description": "Ulak removes its profiles from the Mac {serial} and ends its owner link. The Mac stays assigned in Apple Business. Type its serial number to confirm.",
         "confirm": "Retire Mac",
         "success": "Retirement queued"
+      },
+      "reveal": {
+        "button": "Reveal FileVault key",
+        "title": "Reveal the FileVault recovery key",
+        "description": "The recovery key of the Mac {serial} is shown once. The reveal is recorded with your reason and every owner gets an email.",
+        "confirm": "Reveal key",
+        "recoveryKey": "Recovery key",
+        "escrowedAt": "Escrowed {date}",
+        "close": "Close"
       }
     }
   }

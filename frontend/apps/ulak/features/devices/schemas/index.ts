@@ -178,6 +178,15 @@ export const DeviceActionResultSchema = z.object({
 });
 export type DeviceActionResult = z.infer<typeof DeviceActionResultSchema>;
 
+/** A Mac's FileVault recovery key; held only while the reveal dialog is open. */
+export const DeviceFileVaultKeySchema = z.object({
+  deviceId: z.string(),
+  serialNumber: z.string(),
+  recoveryKey: z.string(),
+  escrowedAt: instantSchema,
+});
+export type DeviceFileVaultKey = z.infer<typeof DeviceFileVaultKeySchema>;
+
 // ── Request Schemas ─────────────────────────────────────────────────
 
 /** The query of GET /devices; an empty filter is left out. */
@@ -220,6 +229,12 @@ export const DeviceLockRequestSchema = DeviceActionRequestSchema.extend({
 });
 export type DeviceLockRequest = z.infer<typeof DeviceLockRequestSchema>;
 
+/** The body of POST /devices/{deviceId}/filevault-key/reveal. */
+export const DeviceSecretRevealRequestSchema = z.object({
+  reason: z.string().max(DEVICE_ACTION_REASON_MAX_LENGTH),
+});
+export type DeviceSecretRevealRequest = z.infer<typeof DeviceSecretRevealRequestSchema>;
+
 // ── Form Schemas ────────────────────────────────────────────────────
 
 /**
@@ -253,3 +268,14 @@ export const deviceActionFormSchema = (t: (key: string) => string, serialNumber:
     message: z.string().trim().max(DEVICE_LOCK_MESSAGE_MAX_LENGTH, t("actions.messageTooLong")),
   });
 export type DeviceActionFormValues = z.infer<ReturnType<typeof deviceActionFormSchema>>;
+
+/** The reason asked before a FileVault recovery key is shown; it is audited. */
+export const deviceRevealFormSchema = (t: (key: string) => string) =>
+  z.object({
+    reason: z
+      .string()
+      .trim()
+      .min(1, t("actions.reasonRequired"))
+      .max(DEVICE_ACTION_REASON_MAX_LENGTH, t("actions.reasonTooLong")),
+  });
+export type DeviceRevealFormValues = z.infer<ReturnType<typeof deviceRevealFormSchema>>;
