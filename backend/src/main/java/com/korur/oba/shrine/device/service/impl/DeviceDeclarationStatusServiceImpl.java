@@ -12,6 +12,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -65,6 +66,7 @@ public class DeviceDeclarationStatusServiceImpl implements DeviceDeclarationStat
     private final DeviceDeclarationStatusRepository deviceDeclarationStatusRepository;
     private final ObjectMapper objectMapper;
     private final LoggingService loggingService;
+    private final Clock clock;
 
     @Override
     @Transactional
@@ -83,7 +85,7 @@ public class DeviceDeclarationStatusServiceImpl implements DeviceDeclarationStat
                 deviceDeclarationRepository.findByOrganizationIdOrderByIdentifierAsc(organizationId);
         // Keep the reported status of each declaration the organization has.
         List<DeviceDeclarationStatus> statuses = selectDeclarationStatuses(organizationId, deviceId,
-                reportedDeclarations, declarations, Instant.now());
+                reportedDeclarations, declarations, Instant.now(clock));
         // The reported list replaces the device's earlier one; a report without it changes nothing.
         boolean replaced = replaceDeclarationStatuses(organizationId, deviceId, reportedDeclarations, statuses);
         // Record the outcome by ids and counts only.

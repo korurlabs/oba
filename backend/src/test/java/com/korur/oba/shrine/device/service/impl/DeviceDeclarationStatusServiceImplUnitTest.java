@@ -24,6 +24,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -51,6 +54,8 @@ import com.korur.oba.shrine.device.repository.DeviceDeclarationStatusRepository;
 @DisplayName("Storing declaration status reports")
 class DeviceDeclarationStatusServiceImplUnitTest {
 
+    private static final Instant NOW = Instant.parse("2026-12-22T10:00:00Z");
+
     private final UUID organizationId = UUID.randomUUID();
     private final UUID deviceId = UUID.randomUUID();
 
@@ -70,7 +75,8 @@ class DeviceDeclarationStatusServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new DeviceDeclarationStatusServiceImpl(deviceDeclarationRepository,
-                deviceDeclarationStatusRepository, new ObjectMapper(), loggingService);
+                deviceDeclarationStatusRepository, new ObjectMapper(), loggingService,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         activation = declaration("com.korur.ulak.activation", "com.apple.activation.simple");
         update = declaration("com.korur.ulak.update", "com.apple.configuration.softwareupdate.enforcement.specific");
     }
@@ -127,7 +133,7 @@ class DeviceDeclarationStatusServiceImplUnitTest {
             assertEquals(true, activationStatus.isActive());
             assertEquals(DeviceDeclarationValidity.VALID, activationStatus.getValidity());
             assertEquals(null, activationStatus.getReasons());
-            assertThat(activationStatus.getReportedAt()).isNotNull();
+            assertEquals(NOW, activationStatus.getReportedAt());
             DeviceDeclarationStatus updateStatus = statuses.get(1);
             assertEquals(update.getId(), updateStatus.getDeclarationId());
             assertEquals(false, updateStatus.isActive());
