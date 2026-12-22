@@ -46,7 +46,7 @@ const TILE = cn(
 export interface AppSwitcherProps {
   /**
    * The app rendering the switcher; its tile is marked as current and not
-   * linked. Account has no tile, so inside Account no tile is current.
+   * linked. Account and Mail have no tile, so inside them no tile is current.
    */
   currentAppId: ObaAppId;
   /** Applied to the trigger. */
