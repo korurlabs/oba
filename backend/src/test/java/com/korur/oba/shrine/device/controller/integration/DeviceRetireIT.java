@@ -22,13 +22,17 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
 import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.device.service.DeviceCheckInService;
 import com.korur.oba.shrine.device.service.DeviceRetireService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
@@ -65,6 +69,9 @@ class DeviceRetireIT extends ObaIntegrationTest {
 
     @Autowired
     private DeviceRetireService deviceRetireService;
+
+    @Autowired
+    private DeviceCheckInService deviceCheckInService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -129,6 +136,18 @@ class DeviceRetireIT extends ObaIntegrationTest {
             locked.setStatus(DeviceStatus.UNENROLLED);
             return deviceRetireService.finishRetirement(locked, enrollmentId);
         });
+    }
+
+    /**
+     * Sends the Mac's answer to its retirement's removal, as the Mac reports it after the command was sent.
+     */
+    private void answerRemoval(DeviceConnectStatus answer) {
+        UUID commandUuid = jdbcTemplate.queryForObject("SELECT command_uuid FROM shrine.device_commands "
+                + "WHERE device_id = ? AND deadline_at IS NOT NULL", UUID.class, device.getId());
+        jdbcTemplate.update("UPDATE shrine.device_commands SET status = 'SENT', sent_at = now() "
+                + "WHERE command_uuid = ?", commandUuid);
+        deviceCheckInService.connect(new UlakDevicePrincipal(organization.getId(), UUID.randomUUID(), device.getId(),
+                enrollment.getId()), new DeviceConnectMessage(answer, commandUuid, "<plist/>", "<plist/>"));
     }
 
     @Nested
@@ -244,7 +263,7 @@ class DeviceRetireIT extends ObaIntegrationTest {
             // Arrange: the OWNER retired the Mac.
             retire(owner, device, device.getSerialNumber()).andExpect(status().isAccepted());
 
-            // Act
+            // Act: the Mac checks out.
             boolean retired = checkOut(device, enrollment.getId());
 
             // Assert: the row stays, deleted and UNENROLLED, and is no longer found.
@@ -261,7 +280,7 @@ class DeviceRetireIT extends ObaIntegrationTest {
             jdbcTemplate.update("UPDATE shrine.device_commands SET status = 'CANCELED', completed_at = now() "
                     + "WHERE device_id = ?", device.getId());
 
-            // Act
+            // Act: the Mac checks out.
             boolean retired = checkOut(device, enrollment.getId());
 
             // Assert: the device is soft deleted.
@@ -277,6 +296,45 @@ class DeviceRetireIT extends ObaIntegrationTest {
 
             // Assert: the device is not deleted.
             assertFalse(retired);
+            assertEquals(0L, count(DELETED_DEVICE, device.getId()));
+            assertFalse(deviceRepository.findByIdAndOrganizationId(device.getId(), organization.getId()).isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("Finishing a retirement when the Mac acknowledges its removal")
+    class FinishRetirementOnAcknowledgement {
+
+        @Test
+        @DisplayName("An acknowledged removal ends the enrollment as REMOVED and soft deletes the device")
+        void acknowledgedRemoval_endsEnrollmentAndDeletesDevice() throws Exception {
+            // Arrange: the OWNER retired the Mac.
+            retire(owner, device, device.getSerialNumber()).andExpect(status().isAccepted());
+
+            // Act: the Mac acknowledges the removal of its enrollment profile.
+            answerRemoval(DeviceConnectStatus.ACKNOWLEDGED);
+
+            // Assert: the enrollment ended as REMOVED and the device left the list, deleted and UNENROLLED.
+            assertEquals(1L, count("SELECT count(*) FROM shrine.device_enrollments WHERE id = ? "
+                    + "AND status::text = 'INACTIVE' AND deactivation_reason::text = 'REMOVED' "
+                    + "AND deactivated_at IS NOT NULL", enrollment.getId()));
+            assertEquals(1L, count(DELETED_DEVICE, device.getId()));
+            assertEquals(1L, count("SELECT count(*) FROM shrine.device_commands WHERE device_id = ? "
+                    + "AND status::text = 'ACKNOWLEDGED'", device.getId()));
+        }
+
+        @Test
+        @DisplayName("An error answer to the removal leaves the enrollment ACTIVE and the device listed")
+        void failedRemoval_keepsEnrollmentAndDevice() throws Exception {
+            // Arrange: the OWNER retired the Mac.
+            retire(owner, device, device.getSerialNumber()).andExpect(status().isAccepted());
+
+            // Act: the Mac answers the removal with an error.
+            answerRemoval(DeviceConnectStatus.ERROR);
+
+            // Assert: the enrollment stays ACTIVE and the device stays listed.
+            assertEquals(1L, count("SELECT count(*) FROM shrine.device_enrollments WHERE id = ? "
+                    + "AND status::text = 'ACTIVE'", enrollment.getId()));
             assertEquals(0L, count(DELETED_DEVICE, device.getId()));
             assertFalse(deviceRepository.findByIdAndOrganizationId(device.getId(), organization.getId()).isEmpty());
         }

@@ -51,15 +51,16 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * Retires a Mac for an OWNER and finishes the retirement when the Mac checks out; see
+ * Retires a Mac for an OWNER and finishes the retirement when the Mac leaves management; see
  * {@link DeviceRetireService}.
  *
  * Bigger picture:
  * A retirement takes the same locks in the same order as a lock or an erase: the organization's
  * destructive-action lock, then the device-row lock, then the budget count, then the writes, so parallel
  * requests of one organization count one after another. Its removal is the only RemoveProfile with a
- * deadline, which is how the budget and the CheckOut tell it from the removal of a baseline profile. The
- * audit row and the OWNER emails join the transaction, so a rolled-back request leaves neither.
+ * deadline, which is how the budget, the CheckOut and the acknowledgement tell it from the removal of a
+ * baseline profile. The audit row and the OWNER emails join the transaction, so a rolled-back request
+ * leaves neither.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -145,10 +146,10 @@ public class DeviceRetireServiceImpl implements DeviceRetireService {
     @Override
     @Transactional
     public boolean finishRetirement(Device device, UUID enrollmentId) {
-        // Record which CheckOut is checked for a retirement.
+        // Record which ended enrollment is checked for a retirement.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceRetireServiceLogConstant.RETIREMENT_FINISHING,
                 device.getId(), enrollmentId);
-        // Whether the OWNER asked to retire the Mac under the enrollment that checked out.
+        // Whether the OWNER asked to retire the Mac under the enrollment whose management ended.
         boolean retirementAsked = deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndDeadlineAtIsNotNullAndStatusIn(
                 enrollmentId, DeviceCommandRequestType.REMOVE_PROFILE, DeviceRetireConstant.RETIREMENT_ASKED_STATUSES);
         // A retired Mac leaves the device list; any other Mac stays listed as UNENROLLED.
@@ -188,7 +189,7 @@ public class DeviceRetireServiceImpl implements DeviceRetireService {
      * written first, because the soft delete only marks the row deleted and a deleted entity takes no
      * further change, so the record the organization keeps shows how management ended.
      *
-     * @param device          the locked device, already marked UNENROLLED by the CheckOut
+     * @param device          the locked device, already marked UNENROLLED as its management ended
      * @param retirementAsked whether the OWNER asked to retire the Mac
      * @return true when the device was deleted
      */

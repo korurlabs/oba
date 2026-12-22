@@ -67,7 +67,8 @@ import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
  * renewal may skip Authenticate: its first message promotes it when the enrollment it renews is still
  * ACTIVE and names the same Mac. CheckOut ends the ACTIVE enrollment, voids every enrollment that never
  * became ACTIVE and cancels the enrollment's open commands, so nothing acts on the Mac afterwards. A
- * connect records the Mac's answer on the command it reports on and hands out the next one.
+ * connect records the Mac's answer on the command it reports on and hands out the next one; the
+ * acknowledgement of a retirement's RemoveProfile ends the management like a CheckOut, as REMOVED.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -251,33 +252,9 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         moveCommandsToPromotedEnrollment(enrollment, enrollmentToEnd, now);
         // Make the renewal ACTIVE, unless the enrollment already is.
         activateEnrollment(device, enrollment, enrollmentToEnd, promotionOldValues, now);
-        // Keep the enrollment as it was, for the audit row of the CheckOut.
-        Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(enrollment);
         // The enrollment ends because the Mac removed its management profile.
-        enrollment.setStatus(DeviceEnrollmentStatus.INACTIVE);
-        enrollment.setDeactivationReason(DeviceDeactivationReason.CHECKED_OUT);
-        enrollment.setDeactivatedAt(now);
-        // Nothing may promote after management ended, so every unpromoted enrollment is voided.
-        List<DeviceEnrollment> unpromoted = deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatusIn(
-                device.getId(), device.getOrganizationId(), UNPROMOTED_STATUSES);
-        voidUnpromotedEnrollments(unpromoted, now);
-        // An open enrollment request of the Mac could start a new enrollment, so it ends too.
-        deviceEnrollmentRequestRepository.expireOpenRequests(device.getOrganizationId(), device.getSerialNumber(),
-                now);
-        // Commands of the ended enrollment can never be answered.
-        int canceled = deviceCommandRepository.cancelOpenCommands(enrollment.getId(), OPEN_COMMAND_STATUSES,
-                DeviceCommandStatus.CANCELED, now);
-        // The device keeps its row and history, no longer managed.
-        device.setStatus(DeviceStatus.UNENROLLED);
-        device.setLastCheckInAt(now);
-        // A Mac an OWNER retired leaves the device list now that it left management.
-        deviceRetireService.finishRetirement(device, enrollment.getId());
-        // A Mac has no user, so the audit row has no actor; it is written in the check-in's transaction.
-        auditService.logInCurrentTransaction(auditLogMapper.toRequest(enrollment.getOrganizationId(), null,
-                DeviceCheckInConstant.AUDIT_ACTION_CHECKED_OUT, DeviceCheckInConstant.AUDIT_ENTITY_TYPE,
-                enrollment.getId(), oldValues, deviceEnrollmentMapper.toAuditValues(enrollment)));
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.ENROLLMENT_CHECKED_OUT,
-                enrollment.getId(), unpromoted.size(), canceled);
+        endManagement(true, device, enrollment, DeviceDeactivationReason.CHECKED_OUT,
+                DeviceCheckInConstant.AUDIT_ACTION_CHECKED_OUT, now);
         // Record the outcome by ids and the new status only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_HANDLED,
                 enrollment.getId(), message.messageType(), enrollment.getStatus());
@@ -373,6 +350,10 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         recordInventoryAnswer(reportedCommand, message, device);
         // A profile command's answer also decides where that profile stands on the Mac.
         recordProfileAnswer(reportedCommand, message);
+        // The Mac that acknowledges the removal its retirement asked for has left management, as on a CheckOut.
+        boolean retirementAcknowledged = isRetirementAcknowledged(reportedCommand, message);
+        endManagement(retirementAcknowledged, device, enrollment, DeviceDeactivationReason.REMOVED,
+                DeviceCheckInConstant.AUDIT_ACTION_REMOVED, now);
         // Which commands the Mac may be handed depends on what it reported.
         List<DeviceCommandStatus> deliverableStatuses = selectDeliverableStatuses(message);
         // Hand out the oldest command the Mac may run next, now SENT, as the body the Mac receives.
@@ -676,23 +657,76 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         return delivery;
     }
 
-    /** Sets every enrollment that never became ACTIVE INACTIVE as VOIDED. */
-    private void voidUnpromotedEnrollments(List<DeviceEnrollment> unpromoted, Instant now) {
+    /**
+     * Whether the reported command is the retirement's RemoveProfile, the only one with a deadline, and the
+     * Mac acknowledged it; an error or a NotNow leaves the Mac managed.
+     */
+    private boolean isRetirementAcknowledged(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
-                "voidUnpromotedEnrollments", unpromoted.size());
-        // Void each unpromoted enrollment of the Mac.
-        for (DeviceEnrollment voided : unpromoted) {
-            Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(voided);
-            voided.setStatus(DeviceEnrollmentStatus.INACTIVE);
-            voided.setDeactivationReason(DeviceDeactivationReason.VOIDED);
-            voided.setDeactivatedAt(now);
-            // The audit trail shows that the identity was ended by the check-out, never used.
-            auditService.logInCurrentTransaction(auditLogMapper.toRequest(voided.getOrganizationId(), null,
-                    DeviceCheckInConstant.AUDIT_ACTION_VOIDED, DeviceCheckInConstant.AUDIT_ENTITY_TYPE,
-                    voided.getId(), oldValues, deviceEnrollmentMapper.toAuditValues(voided)));
+                "isRetirementAcknowledged", message.commandUuid());
+        boolean retirementAcknowledged = false;
+        // Idle names no command, so it acknowledges nothing.
+        if (reportedCommand.isPresent()) {
+            DeviceCommand command = reportedCommand.get();
+            retirementAcknowledged = command.getRequestType() == DeviceCommandRequestType.REMOVE_PROFILE
+                    && command.getDeadlineAt() != null
+                    && command.getStatus() == DeviceCommandStatus.ACKNOWLEDGED;
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
-                "voidUnpromotedEnrollments", unpromoted.size());
+                "isRetirementAcknowledged", message.commandUuid());
+        return retirementAcknowledged;
+    }
+
+    /**
+     * Ends the Mac's management under the enrollment when it has ended: the enrollment becomes INACTIVE for
+     * the reason, every enrollment that never became ACTIVE is voided, the Mac's open enrollment requests
+     * expire, the enrollment's open commands are canceled, the device is marked UNENROLLED and a Mac an
+     * OWNER retired leaves the device list. A Mac has no user, so the audit rows have no actor.
+     */
+    private void endManagement(boolean managementEnded, Device device, DeviceEnrollment enrollment,
+            DeviceDeactivationReason reason, String auditAction, Instant now) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "endManagement", enrollment.getId());
+        // A Mac whose management goes on keeps its enrollment, commands and row.
+        if (managementEnded) {
+            Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(enrollment);
+            enrollment.setStatus(DeviceEnrollmentStatus.INACTIVE);
+            enrollment.setDeactivationReason(reason);
+            enrollment.setDeactivatedAt(now);
+            // Nothing may promote after management ended, so every unpromoted enrollment is voided.
+            List<DeviceEnrollment> unpromoted = deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatusIn(
+                    device.getId(), device.getOrganizationId(), UNPROMOTED_STATUSES);
+            // Void each unpromoted enrollment of the Mac, each with its own audit row.
+            for (DeviceEnrollment voided : unpromoted) {
+                Map<String, Object> voidedOldValues = deviceEnrollmentMapper.toAuditValues(voided);
+                voided.setStatus(DeviceEnrollmentStatus.INACTIVE);
+                voided.setDeactivationReason(DeviceDeactivationReason.VOIDED);
+                voided.setDeactivatedAt(now);
+                // The audit trail shows that the identity was ended with the management, never used.
+                auditService.logInCurrentTransaction(auditLogMapper.toRequest(voided.getOrganizationId(), null,
+                        DeviceCheckInConstant.AUDIT_ACTION_VOIDED, DeviceCheckInConstant.AUDIT_ENTITY_TYPE,
+                        voided.getId(), voidedOldValues, deviceEnrollmentMapper.toAuditValues(voided)));
+            }
+            // An open enrollment request of the Mac could start a new enrollment, so it ends too.
+            deviceEnrollmentRequestRepository.expireOpenRequests(device.getOrganizationId(),
+                    device.getSerialNumber(), now);
+            // Commands of the ended enrollment can never be answered.
+            int canceled = deviceCommandRepository.cancelOpenCommands(enrollment.getId(), OPEN_COMMAND_STATUSES,
+                    DeviceCommandStatus.CANCELED, now);
+            // The device keeps its row and history, no longer managed.
+            device.setStatus(DeviceStatus.UNENROLLED);
+            device.setLastCheckInAt(now);
+            // A Mac an OWNER retired leaves the device list now that it left management.
+            deviceRetireService.finishRetirement(device, enrollment.getId());
+            // The audit row is written in the check-in's transaction.
+            auditService.logInCurrentTransaction(auditLogMapper.toRequest(enrollment.getOrganizationId(), null,
+                    auditAction, DeviceCheckInConstant.AUDIT_ENTITY_TYPE, enrollment.getId(), oldValues,
+                    deviceEnrollmentMapper.toAuditValues(enrollment)));
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.MANAGEMENT_ENDED,
+                    enrollment.getId(), reason, unpromoted.size(), canceled);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "endManagement", enrollment.getId());
     }
 
     /** Records the model, macOS version and name an Authenticate reports, where the Mac sent them. */

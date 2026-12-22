@@ -524,6 +524,20 @@ class DeviceCheckInServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A CheckOut after the acknowledged retirement answers 401 and changes nothing")
+        void enrollmentEndedByRetirement_throwsUnauthorized() {
+            // Arrange: the acknowledgement already ended the enrollment as REMOVED.
+            DeviceEnrollment removed = enrollment(DeviceEnrollmentStatus.INACTIVE, null);
+            removed.setDeactivationReason(DeviceDeactivationReason.REMOVED);
+
+            // Act and Assert: the late CheckOut is refused and finishes nothing a second time.
+            assertThrows(UnauthorizedException.class, () -> service.checkOut(principal(removed), checkOut()));
+            assertEquals(DeviceDeactivationReason.REMOVED, removed.getDeactivationReason());
+            verify(deviceRetireService, never()).finishRetirement(any(), any());
+            verify(deviceCommandRepository, never()).cancelOpenCommands(any(), anyCollection(), any(), any());
+        }
+
+        @Test
         @DisplayName("CheckOut on an AUTHENTICATED first enrollment answers 401")
         void authenticatedFirstEnrollment_throwsUnauthorized() {
             // Arrange
@@ -1143,5 +1157,82 @@ class DeviceCheckInServiceImplUnitTest {
                     .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(any(), any(),
                             anyCollection());
         }
+
+        @Test
+        @DisplayName("An acknowledged retirement removal ends the enrollment as REMOVED and finishes the retirement")
+        void acknowledgedRetirementRemoval_endsManagement() {
+            // Arrange: the Mac was sent its retirement's RemoveProfile, and has an unpromoted renewal.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceEnrollment unpromoted = enrollment(DeviceEnrollmentStatus.PENDING, null);
+            DeviceCommand removal = retirementRemoval(active);
+            when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatusIn(eq(DEVICE_ID),
+                    eq(ORGANIZATION_ID), anyCollection())).thenReturn(List.of(unpromoted));
+            nextCommandIs(active, null);
+
+            // Act: the Mac acknowledges the removal.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, removal));
+
+            // Assert: management ends as on a CheckOut, as REMOVED, and the retirement is finished.
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, removal.getStatus());
+            assertEquals(DeviceEnrollmentStatus.INACTIVE, active.getStatus());
+            assertEquals(DeviceDeactivationReason.REMOVED, active.getDeactivationReason());
+            assertNotNull(active.getDeactivatedAt());
+            assertEquals(DeviceDeactivationReason.VOIDED, unpromoted.getDeactivationReason());
+            verify(deviceCommandRepository).cancelOpenCommands(eq(active.getId()), anyCollection(),
+                    eq(DeviceCommandStatus.CANCELED), any());
+            verify(deviceEnrollmentRequestRepository).expireOpenRequests(eq(ORGANIZATION_ID), eq(SERIAL),
+                    any(Instant.class));
+            assertEquals(DeviceStatus.UNENROLLED, device.getStatus());
+            verify(deviceRetireService).finishRetirement(device, active.getId());
+            verify(auditLogMapper).toRequest(eq(ORGANIZATION_ID), eq(null),
+                    eq(DeviceCheckInConstant.AUDIT_ACTION_REMOVED), eq(DeviceCheckInConstant.AUDIT_ENTITY_TYPE),
+                    eq(active.getId()), any(), any());
+        }
+
+        @Test
+        @DisplayName("An error answer to a retirement removal leaves the Mac managed")
+        void failedRetirementRemoval_keepsManagement() {
+            // Arrange: the Mac was sent its retirement's RemoveProfile.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand removal = retirementRemoval(active);
+            nextCommandIs(active, null);
+
+            // Act: the Mac answers with an error.
+            service.connect(principal(active), report(DeviceConnectStatus.ERROR, removal));
+
+            // Assert: the error is stored and nothing of the management ends.
+            assertEquals(DeviceCommandStatus.ERROR, removal.getStatus());
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
+            assertEquals(DeviceStatus.PENDING, device.getStatus());
+            verify(deviceCommandRepository, never()).cancelOpenCommands(any(), anyCollection(), any(), any());
+            verify(deviceRetireService, never()).finishRetirement(any(), any());
+        }
+
+        @Test
+        @DisplayName("An acknowledged removal of a baseline profile leaves the Mac managed")
+        void acknowledgedBaselineRemoval_keepsManagement() {
+            // Arrange: a RemoveProfile without a deadline, as the baseline sends it.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand removal = retirementRemoval(active);
+            removal.setDeadlineAt(null);
+            nextCommandIs(active, null);
+
+            // Act: the Mac acknowledges the removal.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, removal));
+
+            // Assert: the answer is stored and the enrollment stays ACTIVE.
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, removal.getStatus());
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
+            verify(deviceRetireService, never()).finishRetirement(any(), any());
+        }
+    }
+
+    /** A SENT RemoveProfile of the enrollment profile with a deadline, as a retirement queues it. */
+    private DeviceCommand retirementRemoval(DeviceEnrollment owner) {
+        DeviceCommand removal = command(owner, DeviceCommandStatus.SENT, Instant.now());
+        removal.setRequestType(DeviceCommandRequestType.REMOVE_PROFILE);
+        removal.setProfileIdentifier("com.korur.ulak.enrollment");
+        removal.setDeadlineAt(Instant.now().plusSeconds(604800));
+        return removal;
     }
 }

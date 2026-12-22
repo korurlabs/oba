@@ -66,11 +66,13 @@ public interface DeviceRetireService {
 
     /**
      * Purpose:
-     * Soft deletes a device whose enrollment checks out while it is being retired.
+     * Soft deletes a device whose management ends while it is being retired.
      *
      * Bigger picture:
-     * Called by the CheckOut of the Mac, in its transaction and under its device-row lock, after the
-     * enrollment ended and the device was marked UNENROLLED. A Mac that checks out without a retirement
+     * Called when the Mac leaves management, by its CheckOut or by its acknowledgement of the retirement's
+     * RemoveProfile, in that transaction and under its device-row lock, after the enrollment ended and the
+     * device was marked UNENROLLED. Whichever arrives first finishes the retirement; the enrollment is then
+     * INACTIVE, so the other one is refused and changes nothing. A Mac that checks out without a retirement
      * keeps its row in the device list as UNENROLLED.
      *
      * @docType STANDARD
@@ -78,7 +80,7 @@ public interface DeviceRetireService {
      * @since 2026-12-22
      * @updated 2026-12-22
      * @param device       the locked device
-     * @param enrollmentId the enrollment that checked out
+     * @param enrollmentId the enrollment whose management ended
      * @return true when the device was being retired and is now deleted
      */
     boolean finishRetirement(Device device, UUID enrollmentId);

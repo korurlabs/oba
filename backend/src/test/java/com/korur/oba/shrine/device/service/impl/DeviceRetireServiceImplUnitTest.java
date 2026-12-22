@@ -383,7 +383,7 @@ class DeviceRetireServiceImplUnitTest {
             // Arrange: the enrollment that checked out has a retirement.
             retirementAlreadyAsked(true);
 
-            // Act
+            // Act: the ended management is checked for a retirement.
             boolean retired = service.finishRetirement(device, enrollmentId);
 
             // Assert: the device's state is written before the soft delete marks the row deleted.
@@ -399,7 +399,7 @@ class DeviceRetireServiceImplUnitTest {
             // Arrange: the enrollment that checked out has no retirement.
             retirementAlreadyAsked(false);
 
-            // Act
+            // Act: the ended management is checked for a retirement.
             boolean retired = service.finishRetirement(device, enrollmentId);
 
             // Assert: nothing is deleted.
