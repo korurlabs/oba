@@ -79,8 +79,9 @@ public class DevicePackageController {
     @PutMapping(DevicePackageConstant.COMPANY_PORTAL_PATH)
     @RequiredUserAccess(OrganizationMemberRole.OWNER)
     @Operation(summary = "Register Company Portal", description = "Registers or replaces the Company Portal "
-            + "package by its HTTPS address, SHA-256 and size, with the manifest a Mac receives, so a Mac refuses "
-            + "a downloaded file with another hash; audited; organization owners only")
+            + "package by its HTTPS address, SHA-256 and size; every enrolled Mac not yet sent this file installs "
+            + "it within minutes, and a Mac refuses a downloaded file with another hash; audited; organization "
+            + "owners only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
