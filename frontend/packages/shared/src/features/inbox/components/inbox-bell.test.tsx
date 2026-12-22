@@ -333,6 +333,18 @@ describe("the rows", () => {
     expect(screen.text()).not.toContain("Fix the login");
   });
 
+  test("name the full date and time on the relative time", async () => {
+    listAnswer = listed(notification({ createdAt: READ_AT }));
+
+    const screen = await mountOpen();
+
+    // The order of the parts follows the region of the browser, so none is assumed.
+    const title = only(screen.byTag("time")).attribute("title");
+    expect(title).toContain("Jan");
+    expect(title).toContain("2026");
+    expect(title).toContain("12:00");
+  });
+
   test("show markup and placeholders in a subject literally", async () => {
     listAnswer = listed(notification({ subject: "<b>x</b> {y}" }));
 
@@ -416,6 +428,21 @@ describe("opening a notification", () => {
     await press(screen, rowLink(screen));
     expect(marks()).toEqual(["mark org-a n1", "mark org-a n1"]);
     expect(opened).toEqual([ROW_URL, ROW_URL]);
+  });
+
+  test("keeps to the first clicked row while it is opening", async () => {
+    listAnswer = listed(notification(), notification({ id: "n2", path: "/tickets/2" }));
+    const release = holdMark();
+    const screen = await mountOpen();
+
+    await press(screen, rowLink(screen));
+    const otherUrl = "https://kazan.example.test/tickets/2";
+    await press(screen, only(screen.byAttribute("href", otherUrl)));
+    release(4);
+    await screen.settle();
+
+    expect(marks()).toEqual(["mark org-a n1"]);
+    expect(opened).toEqual([ROW_URL]);
   });
 
   test("continues when the popover is closed meanwhile", async () => {
