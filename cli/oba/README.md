@@ -1154,6 +1154,7 @@ oba kazan ticket create --asset KAST-03 <<'EOF'
 EOF
 echo '{"expiration": {"renewalMonths": null}}' | oba kazan ticket update OPS-42   # one-off from now on
 oba kazan ticket all --type EXPIRATION --status TODO,IN_PROGRESS
+oba kazan ticket reminders OPS-42                          # sent and planned reminders
 ```
 
 - An `EXPIRATION` ticket plans a renewal ahead of an expiry (a certificate, domain, credential, subscription, licence, contract or warranty); a failure that has already happened is an `INCIDENT`. Its assignees and reviewers get reminder emails from `firstReminderDays` before the expiry, then 30, 7 and 1 days before and once it has expired. Finishing a ticket with `renewalMonths` opens the next one, that many months after the expiry.
@@ -1161,6 +1162,7 @@ oba kazan ticket all --type EXPIRATION --status TODO,IN_PROGRESS
 - `update` lays the keys of `expiration` over the stored expiration: `"renewalMonths": null` makes it one-off and `"assetId": null` unlinks the asset. A change of `type` into or out of `EXPIRATION` is refused before the update is sent.
 - `get` prints `Expiration Type`, `Expires` (local time with its UTC offset, ` (expired)` once past), `First Reminder` (`90 days before`), `Renewal` (`every 12 months` or `one-off`), `Asset` (key and name, else the id), and `Previous Expiration` and `Next Expiration` when the series has them. `--json` prints `expiration` as the API sends it.
 - `list`, `all` and `mine` with `--type EXPIRATION` alone and no `--sort-by` sort by `expiration.expiresAt`, soonest first (`--sort-dir` still applies), and add an `EXPIRES` column with the local date of each expiry, ` (expired)` once past.
+- `reminders <ticket>` prints `Sent` (`SENT AT`, `STEP` such as `30 days before` or `expired`, `RECIPIENT`, `FOR EXPIRY`, newest first, or `No reminders sent yet.`) and `Planned` (`DUE`, `STEP`, `RECIPIENTS`, the people each step would go to now, soonest first, or `Nothing planned.`), in local time; a planned step whose due moment has passed reads `next run`, as the next daily run sends it. A ticket of another type is refused: by key before the call, by id with the API's `KAZ_VAL_119` explained. `--json` prints the API's `sent` and `planned`.
 
 ## Kazan backups
 
