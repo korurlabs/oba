@@ -28,6 +28,8 @@ public final class DevicePackageServiceLogConstant {
             "The stored manifest of device package {} is not a property list dictionary";
     public static final String COMPANY_PORTAL_SAVING = "Registering Company Portal: bundleVersion={}";
     public static final String COMPANY_PORTAL_SAVED = "Registered Company Portal: packageId={}, bundleVersion={}";
+    public static final String MISSING_LISTING = "Listing Macs missing a package: identifier={}, limit={}";
+    public static final String MISSING_LISTED = "Listed Macs missing a package: identifier={}, count={}";
     public static final String STEP_STARTING = "Starting a device package step: step={}";
     public static final String STEP_FINISHED = "Finished a device package step: step={}";
 }

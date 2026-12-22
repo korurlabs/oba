@@ -68,4 +68,9 @@ public final class DevicePackageConstant {
     public static final String PACKAGE_URL_FORMAT_MESSAGE = "Package URL must be an HTTPS address of at most 2048 characters";
     public static final String PACKAGE_SHA256_FORMAT_MESSAGE = "Package SHA-256 must be 64 lowercase hex characters";
     public static final String PACKAGE_SIZE_MESSAGE = "Package size must be a positive number of bytes";
+
+    // The rollout runs every ten minutes, so a newly enrolled Mac gets Company Portal soon after enrollment;
+    // the batch bounds one run and a Mac left out is found again in the next.
+    public static final String ROLLOUT_CRON = "${scheduling.ulak-company-portal.cron:0 */10 * * * *}";
+    public static final int ROLLOUT_BATCH_SIZE = 200;
 }

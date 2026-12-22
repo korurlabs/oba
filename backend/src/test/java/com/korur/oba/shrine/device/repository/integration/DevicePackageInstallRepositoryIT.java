@@ -3,24 +3,29 @@ package com.korur.oba.shrine.device.repository.integration;
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.device.dto.DevicePackageTarget;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DevicePackage;
 import com.korur.oba.shrine.device.entity.DevicePackageInstall;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
@@ -30,6 +35,7 @@ import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.support.ObaIntegrationTest;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -197,5 +203,126 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
 
         // Assert: the composite organization key refuses it.
         assertTrue(refusalReason(refusal).contains(PACKAGE_FOREIGN_KEY));
+    }
+
+    @Nested
+    @DisplayName("Listing the Macs missing a package")
+    class FindMacsMissingPackage {
+
+        private static final Limit BATCH = Limit.of(200);
+
+        private List<DevicePackageTarget> findMacsMissing() {
+            return devicePackageInstallRepository.findMacsMissingPackage(DeviceEnrollmentStatus.ACTIVE,
+                    devicePackage.getIdentifier(), BATCH);
+        }
+
+        private DeviceEnrollment enrollAgain(UUID renewsEnrollmentId) {
+            enrollment.setStatus(DeviceEnrollmentStatus.INACTIVE);
+            enrollment.setDeactivatedAt(Instant.parse("2026-12-21T08:00:00Z"));
+            enrollment.setDeactivationReason(DeviceDeactivationReason.RENEWED);
+            deviceEnrollmentRepository.saveAndFlush(enrollment);
+            return deviceEnrollmentRepository.saveAndFlush(DeviceEnrollment.builder()
+                    .organizationId(organization.getId())
+                    .deviceId(device.getId())
+                    .status(DeviceEnrollmentStatus.ACTIVE)
+                    .renewsEnrollmentId(renewsEnrollmentId)
+                    .identityCertificateSha256(UUID.randomUUID().toString().replace("-", "")
+                            + UUID.randomUUID().toString().replace("-", ""))
+                    .identityCertificateNotAfter(Instant.parse("2027-12-21T00:00:00Z"))
+                    .attestedSerialNumber(device.getSerialNumber())
+                    .attestedUdid(UUID.randomUUID().toString().toUpperCase())
+                    .enrolledAt(Instant.parse("2026-12-21T08:00:00Z"))
+                    .build());
+        }
+
+        @Test
+        @DisplayName("An enrolled Mac never sent the package is listed with its organization's package")
+        void neverSent_isListed() {
+            // Act: the Macs missing the package are listed.
+            List<DevicePackageTarget> macsMissing = findMacsMissing();
+
+            // Assert: the Mac is listed once, with the package of its own organization.
+            assertThat(macsMissing).containsExactly(
+                    new DevicePackageTarget(organization.getId(), device.getId(), devicePackage.getId()));
+        }
+
+        @Test
+        @DisplayName("A Mac sent the current file under its enrollment is not listed, even before it answers")
+        void sentCurrentFile_isNotListed() {
+            // Arrange: the current file was queued for the Mac under its ACTIVE enrollment.
+            devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, saveCommand().getId()));
+
+            // Act and Assert: the Mac is not listed.
+            assertThat(findMacsMissing()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac sent an older file is listed again after a new file is registered")
+        void sentOlderFile_isListed() {
+            // Arrange: the Mac was sent the older file, then a new file was registered.
+            devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, saveCommand().getId()));
+            devicePackage.setPackageSha256("b".repeat(64));
+            devicePackageRepository.saveAndFlush(devicePackage);
+
+            // Act and Assert: the Mac is listed again.
+            assertThat(findMacsMissing()).extracting(DevicePackageTarget::deviceId).containsExactly(device.getId());
+        }
+
+        @Test
+        @DisplayName("A Mac enrolled again after a wipe is listed again")
+        void enrolledAgain_isListed() {
+            // Arrange: the Mac was sent the file under its first enrollment, then wiped and enrolled anew.
+            devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, saveCommand().getId()));
+            enrollAgain(null);
+
+            // Act and Assert: the Mac is listed again.
+            assertThat(findMacsMissing()).extracting(DevicePackageTarget::deviceId).containsExactly(device.getId());
+        }
+
+        @Test
+        @DisplayName("A Mac whose identity was renewed keeps the file sent under the enrollment it renews")
+        void renewedIdentity_isNotListed() {
+            // Arrange: the Mac was sent the file, then renewed its identity.
+            devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, saveCommand().getId()));
+            enrollAgain(enrollment.getId());
+
+            // Act and Assert: the Mac is not listed.
+            assertThat(findMacsMissing()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A deleted Mac is not listed")
+        void deletedMac_isNotListed() {
+            // Arrange: the organization deleted the Mac.
+            deviceRepository.delete(device);
+            deviceRepository.flush();
+
+            // Act and Assert: the Mac is not listed.
+            assertThat(findMacsMissing()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac of an organization without the package is not listed")
+        void organizationWithoutPackage_isNotListed() {
+            // Arrange: another organization enrolled a Mac but registered no such package.
+            Device otherDevice = deviceRepository.saveAndFlush(Device.builder()
+                    .organizationId(otherOrganization.getId())
+                    .serialNumber("C02" + uniqueSuffix().toUpperCase())
+                    .build());
+            deviceEnrollmentRepository.saveAndFlush(DeviceEnrollment.builder()
+                    .organizationId(otherOrganization.getId())
+                    .deviceId(otherDevice.getId())
+                    .status(DeviceEnrollmentStatus.ACTIVE)
+                    .identityCertificateSha256(UUID.randomUUID().toString().replace("-", "")
+                            + UUID.randomUUID().toString().replace("-", ""))
+                    .identityCertificateNotAfter(Instant.parse("2027-12-20T00:00:00Z"))
+                    .attestedSerialNumber(otherDevice.getSerialNumber())
+                    .attestedUdid(UUID.randomUUID().toString().toUpperCase())
+                    .enrolledAt(Instant.parse("2026-12-20T08:00:00Z"))
+                    .build());
+
+            // Act and Assert: only the Mac of the organization that registered the package is listed.
+            assertThat(findMacsMissing()).extracting(DevicePackageTarget::deviceId).containsExactly(device.getId());
+        }
     }
 }
