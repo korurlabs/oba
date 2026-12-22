@@ -64,8 +64,9 @@ public class DeviceSecretRevealValidator {
 
     /**
      * Returns the device's current escrowed FileVault key, or refuses with 404. A key escrowed before the
-     * Mac's ACTIVE enrollment chain began counts as missing: the Mac enrolled anew, maybe after a wipe, so
-     * the key may no longer unlock its disk, and the device page flags it by the same rule.
+     * Mac's latest enrollment chain began counts as missing, whatever that enrollment's status now: the Mac
+     * enrolled anew, maybe after a wipe, so the key may no longer unlock its disk, and the device page flags it
+     * by the same rule. A Mac that checked out keeps the key escrowed under its last enrollment.
      *
      * @param organizationId the organization of the request
      * @param deviceId       the device ID
@@ -76,7 +77,7 @@ public class DeviceSecretRevealValidator {
         // The key the Mac escrowed last, if any.
         Optional<DeviceFileVaultKey> currentKey = deviceFileVaultKeyRepository
                 .findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId, organizationId);
-        // Only a key escrowed under the Mac's present enrollment can be revealed.
+        // Only a key escrowed under the Mac's latest enrollment chain can be revealed.
         boolean keyCounts = isCurrentKeyUsable(currentKey.isPresent(), organizationId, deviceId);
         if (keyCounts) {
             return currentKey.get();

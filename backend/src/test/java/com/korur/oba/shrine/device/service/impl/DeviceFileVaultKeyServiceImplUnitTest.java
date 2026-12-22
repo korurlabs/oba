@@ -305,8 +305,8 @@ class DeviceFileVaultKeyServiceImplUnitTest {
 
         /**
          * Purpose:
-         * A Mac reports its key at every security check, so the same key stores nothing and needs no
-         * read of the device's superseded keys.
+         * A Mac reports its key at every security check, so the same key stores nothing while it still counts
+         * and needs no read of the device's superseded keys.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -314,9 +314,9 @@ class DeviceFileVaultKeyServiceImplUnitTest {
          * @updated 2026-12-22
          */
         @Test
-        @DisplayName("The same key reported again stores nothing and reads no superseded keys")
+        @DisplayName("The same key reported again while it counts stores nothing and reads no superseded keys")
         void sameKeyReportedAgain_storesNothing() {
-            // Arrange: the Mac escrowed this key under its current enrollment.
+            // Arrange: the Mac escrowed this key under its latest enrollment chain.
             DeviceFileVaultKey currentKey = aStoredKey(REPORTED_CMS);
             aMacWithCurrentKey(Optional.of(currentKey));
             when(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId)))
@@ -347,7 +347,7 @@ class DeviceFileVaultKeyServiceImplUnitTest {
         @Test
         @DisplayName("The current key reported again after a fresh enrollment is stored again")
         void staleKeyReportedAgain_isStoredAgain() {
-            // Arrange: the current key predates the Mac's ACTIVE enrollment chain, so it does not count.
+            // Arrange: the current key predates the Mac's latest enrollment chain, so it does not count.
             DeviceFileVaultKey staleKey = aStoredKey(REPORTED_CMS);
             aMacWithCurrentKey(Optional.of(staleKey));
             when(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId)))

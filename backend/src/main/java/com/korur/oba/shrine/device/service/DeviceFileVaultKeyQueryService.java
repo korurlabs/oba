@@ -26,8 +26,8 @@ public interface DeviceFileVaultKeyQueryService {
 
     /**
      * Purpose:
-     * Finds which of the given devices of the organization have a current key escrowed under their ACTIVE
-     * enrollment chain, or have no ACTIVE enrollment and keep their last key.
+     * Finds which of the given devices of the organization have a current key escrowed under the enrollment
+     * chain of their latest enrollment that ever became ACTIVE, whatever its status now, or have never enrolled.
      *
      * Bigger picture:
      * A Mac enrolled anew without being retired may have a wiped disk that no stored key unlocks, so its old

@@ -79,12 +79,14 @@ public interface DeviceFileVaultKeyRepository
      * A Mac whose FileVault is on without such a key was encrypted before Ulak could escrow it, so nobody can
      * unlock its disk through Ulak. A Mac enrolled anew without being retired keeps its device row, so the key
      * it escrowed before may be from a disk that was wiped since. A current key counts only when it was
-     * escrowed after the Mac's ACTIVE enrollment chain began: the recursive renewal_chain walks
-     * renews_enrollment_id back from the ACTIVE enrollment to the one that started the chain, so a renewed
-     * identity keeps its key and a fresh enrollment does not. A Mac without an ACTIVE enrollment keeps its last
-     * key, since nothing newer is known. The device list judges a page of Macs and the device page one Mac, each
-     * in one query; the device rules, the key reveal and the escrow itself judge a key by this same query, and
-     * the keys themselves are not read.
+     * escrowed after the Mac's latest enrollment chain began. That chain starts from the device's latest
+     * enrollment that ever became ACTIVE (the greatest enrolled_at, whatever its status now), and the recursive
+     * renewal_chain walks renews_enrollment_id back to the enrollment that started it, so a renewed identity
+     * keeps its key and a fresh enrollment does not. A Mac that checked out keeps the key escrowed under its
+     * last enrollment, so a reveal still works after it left management, but never regains a key a fresh
+     * enrollment already made stale. A Mac that never enrolled keeps its key. The device list judges a page of
+     * Macs and the device page one Mac, each in one query; the device rules, the key reveal and the escrow
+     * itself judge a key by this same query, and the keys themselves are not read.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -95,10 +97,16 @@ public interface DeviceFileVaultKeyRepository
      * @return the device IDs whose current key counts; a device of another organization is never in it
      */
     @Query(value = """
-            WITH RECURSIVE renewal_chain AS (
-                SELECT e.device_id, e.id, e.renews_enrollment_id, e.enrolled_at
+            WITH RECURSIVE latest_enrollment AS (
+                SELECT DISTINCT ON (e.device_id) e.device_id, e.id, e.renews_enrollment_id, e.enrolled_at
                 FROM shrine.device_enrollments e
-                WHERE e.organization_id = :organizationId AND e.device_id IN (:deviceIds) AND e.status = 'ACTIVE'
+                WHERE e.organization_id = :organizationId AND e.device_id IN (:deviceIds)
+                  AND e.enrolled_at IS NOT NULL
+                ORDER BY e.device_id, e.enrolled_at DESC
+            ),
+            renewal_chain AS (
+                SELECT le.device_id, le.id, le.renews_enrollment_id, le.enrolled_at
+                FROM latest_enrollment le
                 UNION
                 SELECT rc.device_id, r.id, r.renews_enrollment_id, r.enrolled_at
                 FROM shrine.device_enrollments r

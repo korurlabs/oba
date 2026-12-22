@@ -145,6 +145,24 @@ class DeviceFileVaultKeyRepositoryIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
+     * Ends an ACTIVE enrollment of the test's Mac as the Mac does when its management profile is removed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param enrollment the ACTIVE enrollment that ends
+     * @param checkedOutAt when the Mac checked out
+     */
+    private void checkOut(DeviceEnrollment enrollment, Instant checkedOutAt) {
+        enrollment.setStatus(DeviceEnrollmentStatus.INACTIVE);
+        enrollment.setDeactivatedAt(checkedOutAt);
+        enrollment.setDeactivationReason(DeviceDeactivationReason.CHECKED_OUT);
+        deviceEnrollmentRepository.saveAndFlush(enrollment);
+    }
+
+    /**
+     * Purpose:
      * A new enrollment of a Mac of the organization; an INACTIVE one was replaced by a renewal.
      *
      * @docType STANDARD
@@ -388,7 +406,7 @@ class DeviceFileVaultKeyRepositoryIT extends ObaIntegrationTest {
 
         /**
          * Purpose:
-         * A current key counts when the Mac has no ACTIVE enrollment; a device with only a superseded key, a
+         * A current key counts when the Mac never enrolled; a device with only a superseded key, a
          * device without a key and another organization's device do not come back.
          *
          * @docType STANDARD
@@ -443,6 +461,61 @@ class DeviceFileVaultKeyRepositoryIT extends ObaIntegrationTest {
 
             // Assert: the old key does not count.
             assertTrue(devicesWithKey.isEmpty());
+        }
+
+        /**
+         * Purpose:
+         * A key made stale by a fresh enrollment stays stale after that enrollment checks out: the Mac may
+         * have been wiped before it enrolled anew, and the check-out tells nothing newer about its disk.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A key from before a fresh enrollment that has since checked out does not count")
+        void keyFromBeforeFreshEnrollmentThatCheckedOut_doesNotCount() {
+            // Arrange: the key was escrowed, the Mac enrolled anew without renewing its identity and then
+            // checked out without reporting a key.
+            deviceFileVaultKeyRepository.saveAndFlush(aCurrentKey(organization, device));
+            DeviceEnrollment freshEnrollment = saveEnrollment(DeviceEnrollmentStatus.ACTIVE,
+                    ESCROWED_AT.plus(1, ChronoUnit.DAYS), null);
+            checkOut(freshEnrollment, ESCROWED_AT.plus(2, ChronoUnit.DAYS));
+
+            // Act: the organization asks about the Mac.
+            List<UUID> devicesWithKey = deviceFileVaultKeyRepository.findDevicesWithUsableKey(organization.getId(),
+                    List.of(device.getId()));
+
+            // Assert: the old key still does not count.
+            assertTrue(devicesWithKey.isEmpty());
+        }
+
+        /**
+         * Purpose:
+         * A Mac that checked out keeps the key it escrowed under its last enrollment, so it can still be
+         * revealed after the Mac left management.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A key escrowed under an enrollment that has since checked out counts")
+        void keyUnderEnrollmentThatCheckedOut_counts() {
+            // Arrange: the Mac enrolled, escrowed its key and then checked out.
+            DeviceEnrollment enrollment = saveEnrollment(DeviceEnrollmentStatus.ACTIVE,
+                    ESCROWED_AT.minus(1, ChronoUnit.DAYS), null);
+            deviceFileVaultKeyRepository.saveAndFlush(aCurrentKey(organization, device));
+            checkOut(enrollment, ESCROWED_AT.plus(1, ChronoUnit.DAYS));
+
+            // Act: the organization asks about the Mac.
+            List<UUID> devicesWithKey = deviceFileVaultKeyRepository.findDevicesWithUsableKey(organization.getId(),
+                    List.of(device.getId()));
+
+            // Assert: the key counts.
+            assertEquals(List.of(device.getId()), devicesWithKey);
         }
 
         /**

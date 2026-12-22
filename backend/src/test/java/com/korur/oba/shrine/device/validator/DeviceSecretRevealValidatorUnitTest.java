@@ -102,7 +102,7 @@ class DeviceSecretRevealValidatorUnitTest {
         @Test
         @DisplayName("A current key escrowed before the Mac enrolled anew answers 404 DEV_NOT_003")
         void keyFromBeforeFreshEnrollment_answersNotFound() {
-            // Arrange: the Mac has a current key, but it predates the Mac's ACTIVE enrollment chain.
+            // Arrange: the Mac has a current key, but it predates the Mac's latest enrollment chain.
             when(deviceFileVaultKeyRepository.findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId,
                     organizationId)).thenReturn(Optional.of(DeviceFileVaultKey.builder().deviceId(deviceId).build()));
             when(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId)))
