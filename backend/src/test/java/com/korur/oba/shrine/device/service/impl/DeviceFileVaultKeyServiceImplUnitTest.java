@@ -34,6 +34,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.service.AESEncryptionService;
@@ -50,8 +51,8 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
 /**
  * Purpose:
  * Pins how a Mac's escrowed FileVault recovery key is stored: as received, wrapped again, never
- * logged, one current key per device, a rotated key kept as history, and a superseded key never
- * current again.
+ * logged, one current key per device, a rotated key kept as history, a superseded key never
+ * current again, and a key the escrow pair cannot open refused.
  *
  * Bigger picture:
  * The recovery key unlocks the Mac's disk. A key stored in clear, filed under another tenant's device
@@ -96,6 +97,10 @@ class DeviceFileVaultKeyServiceImplUnitTest {
     @Mock
     private DeviceFileVaultKeyRepository deviceFileVaultKeyRepository;
 
+    // Answers whether a reported key opens with the organization's escrow pair.
+    @Mock
+    private AppleConnectionQueryService appleConnectionQueryService;
+
     // Takes the logs; one test checks that the key never reaches them.
     @Mock
     private LoggingService loggingService;
@@ -121,7 +126,8 @@ class DeviceFileVaultKeyServiceImplUnitTest {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
                 deviceEnrollmentRequestRepository, mock(DeviceProfileRepository.class), loggingService);
         service = new DeviceFileVaultKeyServiceImpl(deviceFileVaultKeyRepository, deviceValidator,
-                aesEncryptionService, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
+                aesEncryptionService, appleConnectionQueryService,
+                loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     /**
@@ -219,7 +225,7 @@ class DeviceFileVaultKeyServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      */
     @Nested
     @DisplayName("Escrowing a reported recovery key")
@@ -241,6 +247,8 @@ class DeviceFileVaultKeyServiceImplUnitTest {
             aMacWithCurrentKey(Optional.empty());
             when(deviceFileVaultKeyRepository.save(any(DeviceFileVaultKey.class)))
                     .thenAnswer(AdditionalAnswers.returnsFirstArg());
+            when(appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId, REPORTED_CMS))
+                    .thenReturn(true);
 
             // Act: the Mac reports its key.
             service.escrow(organizationId, deviceId, REPORTED_CMS);
@@ -276,6 +284,8 @@ class DeviceFileVaultKeyServiceImplUnitTest {
             aMacWithCurrentKey(Optional.of(previousKey));
             when(deviceFileVaultKeyRepository.save(any(DeviceFileVaultKey.class)))
                     .thenAnswer(AdditionalAnswers.returnsFirstArg());
+            when(appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId, ROTATED_CMS))
+                    .thenReturn(true);
 
             // Act: the Mac reports a rotated key.
             service.escrow(organizationId, deviceId, ROTATED_CMS);
@@ -314,6 +324,7 @@ class DeviceFileVaultKeyServiceImplUnitTest {
             service.escrow(organizationId, deviceId, REPORTED_CMS);
 
             // Assert: the current key stays current, nothing is written and the history is not read.
+            verifyNoInteractions(appleConnectionQueryService);
             assertThat(currentKey.getSupersededAt()).isNull();
             verify(deviceFileVaultKeyRepository, never()).save(any(DeviceFileVaultKey.class));
             verify(deviceFileVaultKeyRepository, never()).saveAndFlush(any(DeviceFileVaultKey.class));
@@ -338,6 +349,8 @@ class DeviceFileVaultKeyServiceImplUnitTest {
             aMacWithCurrentKey(Optional.empty());
             when(deviceFileVaultKeyRepository.save(any(DeviceFileVaultKey.class)))
                     .thenAnswer(AdditionalAnswers.returnsFirstArg());
+            when(appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId, REPORTED_CMS))
+                    .thenReturn(true);
 
             // Act: the Mac reports its key.
             service.escrow(organizationId, deviceId, REPORTED_CMS);
@@ -390,6 +403,8 @@ class DeviceFileVaultKeyServiceImplUnitTest {
             aMacWithCurrentKey(Optional.of(previousKey));
             when(deviceFileVaultKeyRepository.save(any(DeviceFileVaultKey.class)))
                     .thenAnswer(AdditionalAnswers.returnsFirstArg());
+            when(appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId, ROTATED_CMS))
+                    .thenReturn(true);
 
             // Act: the Mac reports a rotated key.
             service.escrow(organizationId, deviceId, ROTATED_CMS);
@@ -426,6 +441,7 @@ class DeviceFileVaultKeyServiceImplUnitTest {
             service.escrow(organizationId, deviceId, REPORTED_CMS);
 
             // Assert: the rotated key stays current and nothing is written.
+            verifyNoInteractions(appleConnectionQueryService);
             assertThat(rotatedKey.getSupersededAt()).isNull();
             verify(deviceFileVaultKeyRepository, never()).save(any(DeviceFileVaultKey.class));
             verify(deviceFileVaultKeyRepository, never()).saveAndFlush(any(DeviceFileVaultKey.class));
@@ -449,6 +465,8 @@ class DeviceFileVaultKeyServiceImplUnitTest {
             aMacWithSupersededKeys(List.of(aSupersededKey(REPORTED_CMS)));
             when(deviceFileVaultKeyRepository.save(any(DeviceFileVaultKey.class)))
                     .thenAnswer(AdditionalAnswers.returnsFirstArg());
+            when(appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId, NEXT_ROTATED_CMS))
+                    .thenReturn(true);
 
             // Act: the Mac reports a key from a second rotation.
             service.escrow(organizationId, deviceId, NEXT_ROTATED_CMS);
@@ -460,6 +478,57 @@ class DeviceFileVaultKeyServiceImplUnitTest {
             assertThat(stored.getSupersededAt()).isNull();
             assertThat(aesEncryptionService.decrypt(stored.getRecoveryKeyCmsEncrypted()))
                     .isEqualTo(NEXT_ROTATED_CMS);
+        }
+
+        /**
+         * Purpose:
+         * A changed key the escrow pair cannot open leaves the current key current.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A changed key the escrow pair cannot open is refused and the current key stays current")
+        void changedKeyThatDoesNotOpen_keepsTheCurrentKey() {
+            // Arrange: the Mac escrowed a key before and now reports one made for another server's certificate.
+            DeviceFileVaultKey currentKey = aStoredKey(REPORTED_CMS);
+            aMacWithCurrentKey(Optional.of(currentKey));
+            when(appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId, ROTATED_CMS))
+                    .thenReturn(false);
+
+            // Act: the Mac reports the other key.
+            service.escrow(organizationId, deviceId, ROTATED_CMS);
+
+            // Assert: the current key is not superseded and nothing is written.
+            assertThat(currentKey.getSupersededAt()).isNull();
+            verify(deviceFileVaultKeyRepository, never()).save(any(DeviceFileVaultKey.class));
+            verify(deviceFileVaultKeyRepository, never()).saveAndFlush(any(DeviceFileVaultKey.class));
+        }
+
+        /**
+         * Purpose:
+         * A first key the escrow pair cannot open is not stored.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A first key the escrow pair cannot open is not stored")
+        void firstKeyThatDoesNotOpen_isNotStored() {
+            // Arrange: the Mac has no key yet and reports one made for another server's certificate.
+            aMacWithCurrentKey(Optional.empty());
+            when(appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId, REPORTED_CMS))
+                    .thenReturn(false);
+
+            // Act: the Mac reports its key.
+            service.escrow(organizationId, deviceId, REPORTED_CMS);
+
+            // Assert: nothing is written, so no key that could never be revealed counts as escrowed.
+            verify(deviceFileVaultKeyRepository, never()).save(any(DeviceFileVaultKey.class));
         }
     }
 
