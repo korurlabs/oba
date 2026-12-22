@@ -11,7 +11,12 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.ticket.constant.TicketExpirationConstant;
+import com.korur.oba.apps.kazan.ticket.dto.internal.TicketExpirationPlannedReminderInternal;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.TicketExpirationReminder;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
+import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -90,6 +95,87 @@ public class TicketExpirationReminderPlanner {
     public long daysLeft(TicketExpiration expiration, Instant now) {
         // Count whole days only; a lapsed expiry has none left.
         return Math.max(0L, Duration.between(now, expiration.getExpiresAt()).toDays());
+    }
+
+    /**
+     * Purpose:
+     * The reminder steps still ahead of an open expiration ticket, soonest first, each with the current recipients
+     * it has not reached for the current expiry.
+     *
+     * Bigger picture:
+     * Before the first reminder every step lies ahead. Once a step is
+     * due, the steps further out were skipped by the job and drop out, while the due step stays for a recipient
+     * added after it was sent. A DONE ticket has none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param ticket        the expiration ticket, with its expiration details
+     * @param now           the moment of the read
+     * @param recipients    the people the ticket's reminders go to now
+     * @param sentReminders every reminder sent for the ticket, for any expiry
+     * @return the planned steps, soonest first; empty for a DONE ticket
+     */
+    public List<TicketExpirationPlannedReminderInternal> planned(Ticket ticket, Instant now, List<User> recipients,
+                                                                 List<TicketExpirationReminder> sentReminders) {
+        TicketExpiration expiration = ticket.getExpiration();
+        // The ticket's steps, furthest first, which is also the order they fall due.
+        List<Integer> steps = steps(expiration);
+        // The step due now, if the expiry already falls within the first reminder.
+        Integer dueStep = dueStep(expiration, now);
+        // The steps the job may still send: none for a finished renewal, the due one and those closer otherwise.
+        List<Integer> candidateSteps = selectCandidateSteps(ticket.getStatus(), steps, dueStep);
+        // Each candidate with the recipients it has not reached for the current expiry.
+        return buildPlannedSteps(expiration, candidateSteps, recipients, sentReminders);
+    }
+
+    private static List<Integer> selectCandidateSteps(TicketStatus status, List<Integer> steps, Integer dueStep) {
+        List<Integer> candidateSteps = new ArrayList<>();
+        // A finished renewal is reminded no more.
+        if (status == TicketStatus.DONE) {
+            return candidateSteps;
+        }
+        // Only the step due now and the ones closer to the expiry are still ahead; before the first, all are.
+        for (Integer step : steps) {
+            if (dueStep == null || step <= dueStep) {
+                candidateSteps.add(step);
+            }
+        }
+        return candidateSteps;
+    }
+
+    private static List<TicketExpirationPlannedReminderInternal> buildPlannedSteps(
+            TicketExpiration expiration, List<Integer> candidateSteps, List<User> recipients,
+            List<TicketExpirationReminder> sentReminders) {
+        List<TicketExpirationPlannedReminderInternal> plannedSteps = new ArrayList<>();
+        Instant expiresAt = expiration.getExpiresAt();
+        // Each step ahead lists the people it has not reached yet.
+        for (Integer step : candidateSteps) {
+            List<User> stepRecipients = new ArrayList<>();
+            // Each current recipient is checked against the reminders sent.
+            for (User recipient : recipients) {
+                // A reminder of this step about the current expiry already reached this person.
+                boolean reached = false;
+                // A sent reminder counts only for the same step, expiry and person.
+                for (TicketExpirationReminder sentReminder : sentReminders) {
+                    if (sentReminder.getLeadDays() == step && sentReminder.getExpiresAt().equals(expiresAt)
+                            && sentReminder.getRecipientId().equals(recipient.getId())) {
+                        reached = true;
+                    }
+                }
+                // A person not reached yet is still to be reminded at this step.
+                if (!reached) {
+                    stepRecipients.add(recipient);
+                }
+            }
+            // A step that has reached everyone is not planned any more.
+            if (!stepRecipients.isEmpty()) {
+                plannedSteps.add(new TicketExpirationPlannedReminderInternal(step,
+                        expiresAt.minus(Duration.ofDays(step)), stepRecipients));
+            }
+        }
+        return plannedSteps;
     }
 
     private static List<Integer> selectSteps(int firstReminderDays) {
