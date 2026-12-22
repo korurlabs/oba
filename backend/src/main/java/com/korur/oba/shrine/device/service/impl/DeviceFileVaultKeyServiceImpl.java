@@ -68,8 +68,9 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
         // The current key reported again after the Mac enrolled anew is stored again, so it counts under the new
         // enrollment: the Mac still holds it, so its disk was not encrypted again since.
         boolean recoveryKeyToStore = isRecoveryKeyToStore(recoveryKeyChanged, organizationId, deviceId);
-        // A late report of a key the Mac had before a rotation must not replace the rotated key.
-        boolean supersededKeyReported = isSupersededKeyReported(recoveryKeyToStore, organizationId, deviceId,
+        // A late report of a key the Mac had before a rotation must not replace the rotated key. Only a changed key
+        // can be one: the current key reported again may also sit in a superseded row after an earlier re-store.
+        boolean supersededKeyReported = isSupersededKeyReported(recoveryKeyChanged, organizationId, deviceId,
                 recoveryKeyCms);
         // Only a key the organization's escrow pair opens can ever be revealed, so no other key replaces it.
         boolean recoveryKeyOpens = isNewRecoveryKeyOpenable(recoveryKeyToStore, supersededKeyReported,
@@ -146,14 +147,15 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
      *
      * Bigger picture:
      * After a rotation the Mac may still send its pre-rotation key; taken as new, it would supersede
-     * the rotated key. Compared like the current key: storage wrapping removed, constant time.
+     * the rotated key. Compared like the current key: storage wrapping removed, constant time. The current key
+     * reported again is never checked: once stored again after a fresh enrollment, its earlier row is superseded
+     * with the same CMS, and a match there would ignore the key for good.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-22
-     * @param recoveryKeyChanged whether the reported key differs from the current one, or is the current key
-     *                           reported again after the Mac enrolled anew
+     * @param recoveryKeyChanged whether the reported key differs from the current one
      * @param organizationId     the organization that manages the Mac
      * @param deviceId           the device ID
      * @param recoveryKeyCms     the CMS the Mac reported
