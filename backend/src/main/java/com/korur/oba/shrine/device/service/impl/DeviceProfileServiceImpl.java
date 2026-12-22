@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.mdm.helper.DeviceActionCommandBuilder;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -28,7 +29,6 @@ import com.korur.oba.shrine.device.entity.DeviceProfile;
 import com.korur.oba.shrine.device.entity.DeviceProfileInstall;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceProfileInstallStatus;
-import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.device.repository.DeviceProfileInstallRepository;
 import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
@@ -61,7 +61,7 @@ public class DeviceProfileServiceImpl implements DeviceProfileService {
     private final DeviceCommandService deviceCommandService;
     private final AppleConnectionQueryService appleConnectionQueryService;
     private final DeviceValidator deviceValidator;
-    private final DeviceHelper deviceHelper;
+    private final DeviceActionCommandBuilder deviceActionCommandBuilder;
     private final LoggingService loggingService;
 
     @Override
@@ -118,7 +118,7 @@ public class DeviceProfileServiceImpl implements DeviceProfileService {
         // Only a profile of the organization can be removed.
         DeviceProfile profile = deviceValidator.ensureProfileExists(organizationId, profileId);
         // The Mac finds the profile to remove by its PayloadIdentifier.
-        String commandPlist = deviceHelper.buildRemoveProfile(profile.getIdentifier());
+        String commandPlist = deviceActionCommandBuilder.buildRemoveProfile(profile.getIdentifier());
         // Queueing locks the device row, so the device's row for the profile is written under the same lock.
         DeviceCommand queuedCommand = deviceCommandService.enqueueProfileCommand(organizationId, deviceId,
                 DeviceCommandRequestType.REMOVE_PROFILE, commandPlist, profile.getIdentifier());

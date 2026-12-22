@@ -37,6 +37,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.mdm.helper.DeviceActionCommandBuilder;
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
@@ -114,7 +115,7 @@ class DeviceRetireServiceImplUnitTest {
         service = new DeviceRetireServiceImpl(deviceCommandRepository, deviceEnrollmentRepository,
                 deviceCommandService, deviceValidator, new DeviceActionValidator(loggingService),
                 new DeviceRetireValidator(loggingService), new DeviceActionMapper(new DeviceHelper()),
-                new DeviceHelper(), auditService, auditLogMapper, loggingService,
+                new DeviceActionCommandBuilder(loggingService), auditService, auditLogMapper, loggingService,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         device = Device.builder().id(deviceId).organizationId(organizationId).serialNumber(SERIAL_NUMBER)
                 .ownerUserId(leaverId).build();

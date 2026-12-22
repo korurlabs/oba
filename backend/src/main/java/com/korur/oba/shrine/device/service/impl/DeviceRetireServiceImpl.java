@@ -15,6 +15,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.mdm.constant.EnrollmentProfileConstant;
+import com.korur.oba.connect.apple.mdm.helper.DeviceActionCommandBuilder;
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -31,7 +32,6 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
-import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.device.mapper.DeviceActionMapper;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
@@ -71,7 +71,7 @@ public class DeviceRetireServiceImpl implements DeviceRetireService {
     private final DeviceActionValidator deviceActionValidator;
     private final DeviceRetireValidator deviceRetireValidator;
     private final DeviceActionMapper deviceActionMapper;
-    private final DeviceHelper deviceHelper;
+    private final DeviceActionCommandBuilder deviceActionCommandBuilder;
     private final AuditService auditService;
     private final AuditLogMapper auditLogMapper;
     private final LoggingService loggingService;
@@ -106,7 +106,7 @@ public class DeviceRetireServiceImpl implements DeviceRetireService {
                 organizationId, DeviceDeactivationReason.FORCED, windowStart);
         deviceRetireValidator.ensureRetireBudgetLeft(retirementsInWindow + forcedInWindow);
         // The Mac removes the enrollment profile, and with it every profile Ulak installed.
-        String commandPlist = deviceHelper.buildRemoveProfile(EnrollmentProfileConstant.PROFILE_IDENTIFIER);
+        String commandPlist = deviceActionCommandBuilder.buildRemoveProfile(EnrollmentProfileConstant.PROFILE_IDENTIFIER);
         // The command is stored with who asked and the deadline that marks it as a retirement.
         DeviceCommand command = deviceCommandService.enqueueRequestedProfileCommand(organizationId, deviceId,
                 DeviceCommandRequestType.REMOVE_PROFILE, commandPlist, EnrollmentProfileConstant.PROFILE_IDENTIFIER,

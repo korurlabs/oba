@@ -15,11 +15,12 @@ import com.korur.oba.connect.apple.mdm.constant.helper.DeviceActionCommandBuilde
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DeviceProfileConstant;
 
 /**
  * Purpose:
  * Builds the Command dictionaries of the DeviceLock and EraseDevice MDM commands, and the six-digit PIN
- * the Mac receives with them.
+ * the Mac receives with them. It also builds the one RemoveProfile that a profile removal and a retirement send.
  *
  * Bigger picture:
  * The PIN unlocks a locked Mac, and on an Intel Mac without a T2 chip it also unlocks the Mac after an
@@ -31,7 +32,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -98,6 +99,23 @@ public class DeviceActionCommandBuilder {
         command.put(KEY_REQUEST_TYPE, REQUEST_TYPE_ERASE_DEVICE);
         String commandPlist = command.toXMLPropertyList();
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceActionCommandBuilderLogConstant.ERASE_DEVICE_BUILT);
+        return commandPlist;
+    }
+
+    /**
+     * Builds the Command dictionary of a RemoveProfile for the profile the Mac finds by its PayloadIdentifier.
+     *
+     * @param profileIdentifier the PayloadIdentifier of the profile to remove
+     * @return the Command dictionary as an XML property list
+     */
+    public String buildRemoveProfile(String profileIdentifier) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                DeviceActionCommandBuilderLogConstant.BUILDING_REMOVE_PROFILE, profileIdentifier);
+        NSDictionary command = new NSDictionary();
+        command.put(KEY_REQUEST_TYPE, DeviceProfileConstant.REQUEST_TYPE_REMOVE_PROFILE);
+        command.put(DeviceProfileConstant.KEY_IDENTIFIER, profileIdentifier);
+        String commandPlist = command.toXMLPropertyList();
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceActionCommandBuilderLogConstant.REMOVE_PROFILE_BUILT);
         return commandPlist;
     }
 
