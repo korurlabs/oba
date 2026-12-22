@@ -141,4 +141,63 @@ class FileVaultRecoveryKeyDecryptorUnitTest {
                     .isInstanceOf(InternalServerErrorException.class);
         }
     }
+
+    @Nested
+    @DisplayName("opens")
+    class Opens {
+
+        @Test
+        @DisplayName("A key escrowed to the connection's certificate opens")
+        void ownCertificate_opens() {
+            // Arrange: the Mac escrowed its key in a property list to this connection's certificate.
+            String recoveryKeyCms = escrowed(RECOVERY_KEY_PLIST, ESCROW);
+
+            // Act
+            boolean opens = decryptor.opens(recoveryKeyCms, escrowCertificate, escrowKey);
+
+            // Assert
+            assertThat(opens).isTrue();
+        }
+
+        @Test
+        @DisplayName("A key escrowed to another certificate does not open, without an error and without logging the key")
+        void otherCertificate_doesNotOpen() {
+            // Arrange: an envelope made for another server's certificate.
+            String recoveryKeyCms = escrowed(RECOVERY_KEY_PLIST, OTHER_ESCROW);
+
+            // Act
+            boolean opens = decryptor.opens(recoveryKeyCms, escrowCertificate, escrowKey);
+
+            // Assert: a plain no, and the key never reached a log line.
+            assertThat(opens).isFalse();
+            for (Invocation invocation : mockingDetails(loggingService).getInvocations()) {
+                for (Object argument : invocation.getArguments()) {
+                    assertThat(String.valueOf(argument)).doesNotContain(RECOVERY_KEY);
+                }
+            }
+        }
+
+        @Test
+        @DisplayName("A reported value that is no envelope does not open")
+        void noEnvelope_doesNotOpen() {
+            // Act
+            boolean opens = decryptor.opens("not-an-envelope", escrowCertificate, escrowKey);
+
+            // Assert
+            assertThat(opens).isFalse();
+        }
+
+        @Test
+        @DisplayName("An envelope whose property list holds no key does not open")
+        void plistWithoutKey_doesNotOpen() {
+            // Arrange: a property list that names no key.
+            String recoveryKeyCms = escrowed("<plist version=\"1.0\"><dict></dict></plist>", ESCROW);
+
+            // Act
+            boolean opens = decryptor.opens(recoveryKeyCms, escrowCertificate, escrowKey);
+
+            // Assert
+            assertThat(opens).isFalse();
+        }
+    }
 }

@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -47,6 +48,7 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
     private final DeviceFileVaultKeyRepository deviceFileVaultKeyRepository;
     private final DeviceValidator deviceValidator;
     private final AESEncryptionService aesEncryptionService;
+    private final AppleConnectionQueryService appleConnectionQueryService;
     private final LoggingService loggingService;
     private final Clock clock;
 
@@ -66,9 +68,12 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
         // A late report of a key the Mac had before a rotation must not replace the rotated key.
         boolean supersededKeyReported = isSupersededKeyReported(recoveryKeyChanged, organizationId, deviceId,
                 recoveryKeyCms);
-        // A new key becomes the current one, and the previous key is kept as history.
-        storeChangedRecoveryKey(recoveryKeyChanged, supersededKeyReported, currentKey, organizationId, deviceId,
-                recoveryKeyCms);
+        // Only a key the organization's escrow pair opens can ever be revealed, so no other key replaces it.
+        boolean recoveryKeyOpens = isNewRecoveryKeyOpenable(recoveryKeyChanged && !supersededKeyReported,
+                organizationId, recoveryKeyCms);
+        // A new key that opens becomes the current one, and the previous key is kept as history.
+        storeChangedRecoveryKey(recoveryKeyChanged, supersededKeyReported, recoveryKeyOpens, currentKey,
+                organizationId, deviceId, recoveryKeyCms);
     }
 
     /**
@@ -145,12 +150,40 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
 
     /**
      * Purpose:
+     * Answers whether a new key opens with the organization's escrow pair.
+     *
+     * Bigger picture:
+     * A Mac that escrowed its key to another server's certificate before it enrolled reports a key Ulak can
+     * never open; storing it would replace a key that opens with one that does not. The opened key is
+     * dropped at once. A key already stored, current or superseded, was checked when it arrived, so it is
+     * not opened again at every security report.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param newKeyReported whether the reported key is neither the current key nor a superseded one
+     * @param organizationId the organization that manages the Mac
+     * @param recoveryKeyCms the CMS the Mac reported
+     * @return true when the key is new and opens with the escrow pair
+     */
+    private boolean isNewRecoveryKeyOpenable(boolean newKeyReported, UUID organizationId, String recoveryKeyCms) {
+        // A key that is not new is not stored, so it needs no check.
+        if (!newKeyReported) {
+            return false;
+        }
+        return appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId, recoveryKeyCms);
+    }
+
+    /**
+     * Purpose:
      * Stores a changed key as the device's current key and marks the previous key superseded.
      *
      * Bigger picture:
      * The previous key is written first, because one device may have only one current key at a time
      * and the database holds that rule. The new CMS is stored only wrapped with the application
-     * encryption key. A key the device had before a rotation is ignored.
+     * encryption key. A key the device had before a rotation is ignored, and so is a key the escrow pair
+     * cannot open, which is logged as a warning so the Mac can be looked at.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -158,13 +191,15 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
      * @updated 2026-12-22
      * @param recoveryKeyChanged    whether the reported key differs from the current one
      * @param supersededKeyReported whether the reported key is one a newer key already replaced
+     * @param recoveryKeyOpens      whether a new key opens with the organization's escrow pair
      * @param currentKey            the device's current key, if it has one
      * @param organizationId        the organization that manages the Mac
      * @param deviceId              the device ID
      * @param recoveryKeyCms        the CMS the Mac reported
      */
     private void storeChangedRecoveryKey(boolean recoveryKeyChanged, boolean supersededKeyReported,
-            Optional<DeviceFileVaultKey> currentKey, UUID organizationId, UUID deviceId, String recoveryKeyCms) {
+            boolean recoveryKeyOpens, Optional<DeviceFileVaultKey> currentKey, UUID organizationId, UUID deviceId,
+            String recoveryKeyCms) {
         // The same key reported again changes nothing.
         if (!recoveryKeyChanged) {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
@@ -175,6 +210,12 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
         if (supersededKeyReported) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                     DeviceFileVaultKeyServiceLogConstant.SUPERSEDED_RECOVERY_KEY_IGNORED, deviceId);
+            return;
+        }
+        // A key Ulak could never reveal changes nothing; the key it holds stays current.
+        if (!recoveryKeyOpens) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceFileVaultKeyServiceLogConstant.RECOVERY_KEY_NOT_OPENABLE, deviceId);
             return;
         }
         Instant escrowedAt = Instant.now(clock);

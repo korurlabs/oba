@@ -18,6 +18,8 @@ public final class DeviceFileVaultKeyServiceLogConstant {
     public static final String RECOVERY_KEY_ESCROWING = "Escrowing FileVault recovery key: deviceId={}";
     public static final String RECOVERY_KEY_UNCHANGED =
             "FileVault recovery key unchanged, nothing stored: deviceId={}, keyId={}";
+    public static final String RECOVERY_KEY_NOT_OPENABLE =
+            "FileVault recovery key does not open with the escrow pair, nothing stored: deviceId={}";
     public static final String RECOVERY_KEY_ESCROWED =
             "Escrowed FileVault recovery key: deviceId={}, keyId={}, supersededKeyId={}";
     public static final String SUPERSEDED_RECOVERY_KEY_IGNORED =

@@ -43,7 +43,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -80,6 +80,35 @@ public class FileVaultRecoveryKeyDecryptor {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 FileVaultRecoveryKeyDecryptorLogConstant.RECOVERY_KEY_DECRYPTED);
         return recoveryKey;
+    }
+
+    /**
+     * Purpose:
+     * Answers whether an envelope a Mac reported opens with the connection's escrow pair and holds a key.
+     *
+     * Bigger picture:
+     * A Mac's report comes from outside, so a failure here is an answer, not a server fault. The opened key
+     * is dropped at once; neither the envelope nor the key reaches a log line.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param reportedEnvelope  the base64 CMS the Mac reported
+     * @param escrowCertificate the connection's FileVault escrow certificate
+     * @param escrowPrivateKey  the connection's FileVault escrow private key
+     * @return true when the envelope opens and holds a recovery key
+     */
+    public boolean opens(String reportedEnvelope, X509Certificate escrowCertificate, PrivateKey escrowPrivateKey) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                FileVaultRecoveryKeyDecryptorLogConstant.RECOVERY_KEY_CHECKING);
+        // Open the envelope with the escrow key; an envelope made for another certificate does not open.
+        byte[] openedEnvelope = findOpenedEnvelope(reportedEnvelope, escrowCertificate, escrowPrivateKey);
+        // An opened envelope must still hold a key, as a property list or as the key alone.
+        boolean opens = openedEnvelope != null && findRecoveryKey(openedEnvelope) != null;
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                FileVaultRecoveryKeyDecryptorLogConstant.RECOVERY_KEY_CHECKED, opens);
+        return opens;
     }
 
     private byte[] findOpenedEnvelope(String escrowedEnvelope, X509Certificate escrowCertificate,

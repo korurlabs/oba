@@ -120,6 +120,29 @@ public interface AppleConnectionQueryService {
 
     /**
      * Purpose:
+     * Answers whether a FileVault recovery key a Mac reported opens with the organization's escrow pair.
+     *
+     * Bigger picture:
+     * Only a key that opens can ever be revealed, so a Mac's report is checked before it replaces the key
+     * Ulak holds; a Mac that escrowed to another server's certificate before it enrolled reports a key that
+     * does not open. The opened key is dropped at once and nothing is logged but the answer.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization that manages the Mac
+     * @param recoveryKeyCms the base64 CMS the Mac reported
+     * @return true when the envelope opens with the escrow pair and holds a key
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException APL_NOT_001 when the
+     *         organization has no Apple connection
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException APL_INT_001 when
+     *         the stored escrow pair cannot be read
+     */
+    boolean canOpenFileVaultRecoveryKey(UUID organizationId, String recoveryKeyCms);
+
+    /**
+     * Purpose:
      * Returns the FileVault escrow certificate of the organization's Apple connection as DER.
      *
      * Bigger picture:
