@@ -3,6 +3,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 
 import type { MentionKey } from "../features/mentions/schemas";
 import { matchMentionTokenAt, type MentionTokenTarget } from "../lib/mention-tokens";
+import type { NodeSerializer } from "./markdown-editor-serializers";
 
 const ENTITY_MENTION_NAME = "entityMention";
 
@@ -12,23 +13,8 @@ const ENTITY_MENTION_NAME = "entityMention";
  */
 const CHIP_TEXT = "\uFFFC";
 
-export interface EntityMentionAttributes {
-  /** `user`, or the type name as a token writes it, such as `kalkan_page`. */
-  type: string | null;
-  id: string | null;
-  /** The name the author picked. Never stored, read from content or shown. */
-  label: string | null;
-}
-
 /** What a chip can stand for: a member or an item, never `@everyone` or `@here`. */
 export type EntityMentionTarget = Exclude<MentionTokenTarget, { kind: "broadcast" }>;
-
-/** The part of tiptap-markdown's serializer state that the chip uses. */
-interface MentionMarkdownSerializerState {
-  write(content: string): void;
-  /** The emphasis marks written so far; one without an `end` is still open. */
-  inlines?: { start: number; end?: number }[];
-}
 
 /** The parts of markdown-it that the chip uses. */
 interface MarkdownInlineState {
@@ -103,46 +89,42 @@ function setupMentionParser(parser: MarkdownParserInstance): void {
   parser.renderer.rules[ENTITY_MENTION_NAME] = renderMentionSpan;
 }
 
-function serializeMention(state: MentionMarkdownSerializerState, node: ProseMirrorNode): void {
+const serializeMention: NodeSerializer = (state, node) => {
   const target = entityMentionTarget(node.attrs.type, node.attrs.id);
   if (!target) return;
   // When emphasis closes, tiptap-markdown moves its delimiters until they are
   // valid Markdown, also into a token. It skips emphasis that starts at 0.
-  for (const inline of state.inlines ?? []) {
+  for (const inline of state.inlines) {
     if (inline.end === undefined) inline.start = 0;
   }
   state.write(entityMentionToken(target));
-}
+};
 
 /**
  * Without its own `parseHTML`, Tiptap reads the plain HTML attribute of the same
  * name, and a plain `id` or `type` would then replace the validated value.
  */
-const UNPARSED_ATTRIBUTE = { default: null, rendered: false, parseHTML: () => null };
+const UNPARSED = { default: null, rendered: false, parseHTML: () => null };
 
 /**
  * A mention token as a chip. Stored content is Markdown with raw HTML that
  * anyone can write, so a chip exists only for a target the token grammar
- * accepts, and it is saved as that token alone.
+ * accepts. Its picked `label` is never stored, read from content or shown.
  */
 export const EntityMention = Mention.extend({
   name: ENTITY_MENTION_NAME,
 
-  addAttributes() {
-    return { type: UNPARSED_ATTRIBUTE, id: UNPARSED_ATTRIBUTE, label: UNPARSED_ATTRIBUTE };
-  },
+  addAttributes: () => ({ type: UNPARSED, id: UNPARSED, label: UNPARSED }),
 
-  parseHTML() {
-    return [
-      {
-        tag: `span[data-type="${ENTITY_MENTION_NAME}"]`,
-        getAttrs: ({ dataset }) => {
-          const target = entityMentionTarget(dataset.entityType, dataset.id);
-          return target ? { type: targetTypeName(target), id: target.id } : false;
-        },
+  parseHTML: () => [
+    {
+      tag: `span[data-type="${ENTITY_MENTION_NAME}"]`,
+      getAttrs: ({ dataset }) => {
+        const target = entityMentionTarget(dataset.entityType, dataset.id);
+        return target ? { type: targetTypeName(target), id: target.id } : false;
       },
-    ];
-  },
+    },
+  ],
 
   renderHTML({ node }) {
     const target = entityMentionTarget(node.attrs.type, node.attrs.id);

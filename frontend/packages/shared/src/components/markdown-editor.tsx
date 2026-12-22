@@ -215,9 +215,7 @@ const mentionStarterKit = markdownStarterKit.extend({
 });
 
 const mentionChipExtension = EntityMention.extend({
-  addNodeView() {
-    return ReactNodeViewRenderer(MentionChipNodeView, { as: "span" });
-  },
+  addNodeView: () => ReactNodeViewRenderer(MentionChipNodeView, { as: "span" }),
 });
 
 // ── Lowlight setup ───────────────────────────────────────────────

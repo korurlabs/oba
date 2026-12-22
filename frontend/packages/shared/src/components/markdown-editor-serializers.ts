@@ -1,6 +1,6 @@
 import { getHTMLFromFragment } from "@tiptap/core";
 import { Table } from "@tiptap/extension-table";
-import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { Fragment, Mark, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { defaultMarkdownSerializer } from "prosemirror-markdown";
 
 import { entityMentionTarget, entityMentionToken } from "./markdown-editor-mention";
@@ -12,10 +12,13 @@ import { entityMentionTarget, entityMentionToken } from "./markdown-editor-menti
 
 /** The parts of tiptap-markdown's serializer state that these serializers use. */
 interface MarkdownSerializerState {
+  /** The emphasis marks written so far; one without an `end` is still open. */
+  inlines: { start: number; end?: number }[];
   inTable: boolean;
   inTightList: boolean;
+  inAutolink?: boolean;
   write(content?: string): void;
-  text(text: string, escape: boolean): void;
+  text(text: string, escape?: boolean): void;
   renderInline(node: ProseMirrorNode): void;
   ensureNewLine(): void;
   closeBlock(node: ProseMirrorNode): void;
@@ -32,7 +35,7 @@ export type NodeSerializer<State = MarkdownSerializerState> = (
 ) => void;
 
 export function toEntities(text: string, characters: RegExp): string {
-  return text.replace(characters, (character) => `&#${character.charCodeAt(0)};`);
+  return text.replace(characters, (character) => `&#${character.codePointAt(0)};`);
 }
 
 /**
@@ -172,6 +175,10 @@ export const markdownTable = Table.extend({
   },
 });
 
+const isEmphasis = ({ type }: Mark) => /^(bold|italic|strike)$/.test(type.name);
+const FIRST_LETTER = /^[\p{L}\p{M}\p{N}\p{Cf}]/u;
+const LAST_LETTER = /[\p{L}\p{M}\p{N}\p{Cf}]$/u;
+
 /**
  * Serializers that replace those of tiptap-markdown, by node name. The library puts
  * emphasis before the `> ` that a new line in a quote still needs, and `~~` then
@@ -195,5 +202,23 @@ export const LINE_SERIALIZERS: Record<string, NodeSerializer> = {
     const isHeading = "type" in parent && parent.type.name === "heading";
     state.write(state.inTable || isHeading ? "<br>" : "\\\n");
     state.write();
+  },
+  text(state, node, parent, index) {
+    // Written as it is, a line break could start a code block or a table row.
+    let text = node.text!.replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? " " : space));
+    for (const letter of [FIRST_LETTER, LAST_LETTER]) {
+      const step = letter === FIRST_LETTER ? -1 : 1;
+      const chip = parent.maybeChild(index + step);
+      if (chip?.type.name !== "entityMention" || state.inAutolink) continue;
+      // Emphasis that only starts after the chip can open before a letter.
+      const touches = (mark: Mark) => isEmphasis(mark) && (step > 0 || !mark.isInSet(node.marks));
+      if (!chip.marks.some(touches) || Mark.sameSet(chip.marks, node.marks)) continue;
+      // Emphasis fails between a letter and a token, and works between an entity and a token.
+      // On a single letter it would then fail at a letter on the other side of that letter.
+      const isAlone = node.marks.some(isEmphasis) && /^.$/u.test(parent.child(index).text!);
+      if (isAlone && letter.test(parent.maybeChild(index - step)?.text ?? "")) continue;
+      if (letter.test(parent.child(index).text!)) text = toEntities(text, letter);
+    }
+    state.text(text.replace(/</g, "&lt;").replace(/>/g, "&gt;"));
   },
 };

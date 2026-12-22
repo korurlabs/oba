@@ -58,9 +58,7 @@ afterAll(() => {
   mock.module("../features/mentions/api", () => actualApi);
 });
 
-function idAt(index: number): string {
-  return `00000000-0000-0000-0000-${String(index).padStart(12, "0")}`;
-}
+const idAt = (index: number) => `00000000-0000-0000-0000-${String(index).padStart(12, "0")}`;
 
 /** Every item asked for, with a label from its id unless `fields` replaces it. */
 const answerWith =
@@ -128,9 +126,8 @@ async function edit(screen: Screen, change: () => void): Promise<void> {
   await screen.settle();
 }
 
-function labels(screen: Screen): string[] {
-  return screen.byAttribute("data-node-view-wrapper", "").map((wrapper) => wrapper.text);
-}
+const labels = (screen: Screen) =>
+  screen.byAttribute("data-node-view-wrapper", "").map((wrapper) => wrapper.text);
 
 /** How many elements around the whole text of the only chip cancel a press. */
 async function cancelledBy(screen: Screen, button: number): Promise<number> {
@@ -227,8 +224,7 @@ describe("the limit of targets", () => {
   });
 
   test("counts a repeated target once", async () => {
-    const repeated = [ids[0]!, ids[0]!, ...ids.slice(0, 500)];
-    const screen = await show(...repeated.map((id) => chip(id)));
+    const screen = await show(...[ids[0]!, ids[0]!, ...ids.slice(0, 500)].map((id) => chip(id)));
 
     expect(sent.map(({ items }) => items.length)).toEqual([100, 100, 100, 100, 100]);
     expect(labels(screen)).not.toContain(RESTRICTED);
@@ -249,8 +245,7 @@ describe("the answers while the text or the reader changes", () => {
     await edit(screen, addSecond);
     expect(labels(screen)).toEqual(["No 1", RESTRICTED]);
 
-    await screen.act(() => release());
-    await screen.settle();
+    await edit(screen, () => release());
     expect(labels(screen)).toEqual(["No 1", "No 2"]);
   });
 
@@ -274,8 +269,7 @@ describe("the answers while the text or the reader changes", () => {
   test("no old label after the same chips fail to load again", async () => {
     const screen = await show(chip(idAt(1)));
     answer = failWith(500);
-    await screen.act(() => client.invalidateQueries());
-    await screen.settle();
+    await edit(screen, () => void client.invalidateQueries());
     expect(sent).toHaveLength(2);
     expect(labels(screen)).toEqual([RESTRICTED]);
   });

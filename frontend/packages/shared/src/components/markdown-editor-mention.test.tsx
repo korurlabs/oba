@@ -116,32 +116,31 @@ function openEditor(content: Content, mentions = true): Editor {
   return editor;
 }
 
-function markdownStorage({ storage }: Editor): MarkdownStorage {
-  return (storage as unknown as { markdown: MarkdownStorage }).markdown;
-}
+const markdownStorage = ({ storage }: Editor) =>
+  (storage as unknown as { markdown: MarkdownStorage }).markdown;
 
-/** What the editor makes of a content, with its chips as tokens. */
+/** What the editor makes of a content, with its chips as tokens and each inline node's marks. */
 function load(content: Content, mentions = true) {
   const editor = openEditor(content, mentions);
   const chips: string[] = [];
   const code: string[] = [];
-  editor.state.doc.descendants(({ type, attrs, textContent }) => {
+  const inline: string[][] = [];
+  editor.state.doc.descendants(({ type, attrs, textContent, marks, isInline }) => {
+    if (isInline) inline.push([textContent, ...marks.map((mark) => mark.type.name)]);
     if (type.name === "codeBlock") code.push(textContent);
     if (type.name !== "entityMention") return;
     chips.push(attrs.type === "user" ? `<@${attrs.id}>` : `<#${attrs.type}:${attrs.id}>`);
   });
-  return { chips, code, html: editor.getHTML(), markdown: markdownStorage(editor).getMarkdown() };
+  const markdown = markdownStorage(editor).getMarkdown();
+  return { chips, code, inline, html: editor.getHTML(), markdown };
 }
 
 /** What the editor saves for a stored text that is opened and not changed. */
-function roundTrip(content: Content, mentions = false): string {
-  return load(content, mentions).markdown;
-}
+const roundTrip = (content: Content, mentions = false) => load(content, mentions).markdown;
 
 /** The tokens in which the backend finds a mention. */
-function liveTokens(markdown: string): string[] {
-  return tokenizeMentions(markdown).map(({ start, end }) => markdown.slice(start, end));
-}
+const liveTokens = (markdown: string) =>
+  tokenizeMentions(markdown).map(({ start, end }) => markdown.slice(start, end));
 
 /**
  * Saves a content three times. Every time it must hold these chips, and what is
@@ -182,33 +181,22 @@ function tightList(...items: JSONContent[][]): JSONContent {
 
 const IMAGE = { type: "image", attrs: { src: "https://x.test/a.png", alt: "i" } };
 const IMAGE_TAG = '<img src="https://x.test/a.png" alt="i" loading="lazy" decoding="async">';
-/** Stored tables without a header row, which pipes cannot hold. */
+/** Stored tables without a header row, which pipes cannot hold, and how text in one is saved. */
 const htmlTable = (html: string) => `<table><tbody><tr><td>${html}</td></tr></tbody></table>`;
+const savedTable = (html: string) =>
+  `<table style="min-width: 25px;">\n<colgroup><col style="min-width: 25px;"></colgroup><tbody><tr><td><p>${html}</p></td></tr></tbody>\n</table>`;
+const BACKTICK_IMAGE = '<img src="https://x.test/a.png" alt="a`b">';
+const BACKTICK_LINK = '<a href="https://x.test/a`b" title="t`u">x</a>';
+const LIST_IMAGE = '- a <img src="https://x.test/a.png" alt="i">\n  - b';
 
 describe("without mentions, the saved Markdown stays as it is", () => {
   test.each([
     ["code with three backticks", "~~~js\na\n```\nb\n~~~", "```js\na\n```\nb\n```"],
     ["a code language with a backtick", "~~~a`b\nx\n~~~", "```a`b\nx\n```"],
-    [
-      "an HTML table without a header row",
-      "<table><tbody><tr><td>a`b</td></tr></tbody></table>",
-      '<table style="min-width: 25px;">\n<colgroup><col style="min-width: 25px;"></colgroup><tbody><tr><td><p>a`b</p></td></tr></tbody>\n</table>',
-    ],
-    [
-      "an image attribute with a backtick",
-      '<img src="https://x.test/a.png" alt="a`b">',
-      '<img src="https://x.test/a.png" alt="a`b" loading="lazy" decoding="async">',
-    ],
-    [
-      "an image in a tight list item, before a nested list",
-      '- a <img src="https://x.test/a.png" alt="i">\n  - b',
-      '- a\n\n  <img src="https://x.test/a.png" alt="i" loading="lazy" decoding="async">\n  - b',
-    ],
-    [
-      "a link with a backtick in its address and title",
-      '<a href="https://x.test/a`b" title="t`u">x</a>',
-      '[x](https://x.test/a`b "t`u")',
-    ],
+    ["an HTML table without a header row", htmlTable("a`b"), savedTable("a`b")],
+    ["an image with a backtick", BACKTICK_IMAGE, IMAGE_TAG.replace('"i"', '"a`b"')],
+    ["an image in a tight list, before a nested list", LIST_IMAGE, `- a\n\n  ${IMAGE_TAG}\n  - b`],
+    ["a link with backticks", BACKTICK_LINK, '[x](https://x.test/a`b "t`u")'],
   ])("%s", (_name, stored, saved) => {
     expect(roundTrip(stored)).toBe(saved);
   });
@@ -222,13 +210,10 @@ test.each([
     doc(codeBlock(FENCE, 'x" onclick="y')),
     `<pre><code class="language-x&#34; onclick=&#34;y">${BT3}</code></pre>`,
   ],
-  [
-    htmlTable("a`b"),
-    '<table style="min-width: 25px;">\n<colgroup><col style="min-width: 25px;"></colgroup><tbody><tr><td><p>a&#96;b</p></td></tr></tbody>\n</table>',
-  ],
-  ['<img src="https://x.test/a.png" alt="a`b">', IMAGE_TAG.replace('"i"', '"a&#96;b"')],
-  ['- a <img src="https://x.test/a.png" alt="i">\n  - b', `- a\n\n  ${IMAGE_TAG}\n\n  - b`],
-  ['<a href="https://x.test/a`b" title="t`u">x</a>', '[x](https://x.test/a%60b "t&#96;u")'],
+  [htmlTable("a`b"), savedTable("a&#96;b")],
+  [BACKTICK_IMAGE, IMAGE_TAG.replace('"i"', '"a&#96;b"')],
+  [LIST_IMAGE, `- a\n\n  ${IMAGE_TAG}\n\n  - b`],
+  [BACKTICK_LINK, '[x](https://x.test/a%60b "t&#96;u")'],
 ])("with mentions, %j is saved in a safe form", (stored, saved) => {
   expect(roundTrip(stored, true)).toBe(saved);
 });
@@ -292,15 +277,36 @@ describe("chips and their tokens", () => {
 // `#` stands for the chip, or for the emphasis that holds it.
 describe.each(["bold", "italic", "strike", "bold italic"])("a chip in %s", (names) => {
   const marks = names.split(" ");
-  test.each(["#", "a#", "#b", "a#b", "a # b"])("placed as %s keeps its token", (place) => {
-    const [before = "", after = ""] = place.split("#");
-    for (const emphasized of ["#", "x #", "# y", "x#y"]) {
-      const [left = "", right = ""] = emphasized.split("#");
-      const parts = [text(before), text(left, marks), chip(TICKET, marks)];
-      parts.push(text(right, marks), text(after));
-      expectSurvival(doc(paragraph(...parts.filter((part) => part.text))), [TICKET]);
+  test.each(["#", "a#", "#b", "a#b", "a # b"])(
+    "placed as %s keeps its token and marks",
+    (place) => {
+      const [before = "", after = ""] = place.split("#");
+      for (const emphasized of ["#", "x #", "# y", "x#y"]) {
+        const [left = "", right = ""] = emphasized.split("#");
+        const parts = [text(before), text(left, marks), chip(TICKET, marks)];
+        parts.push(text(right, marks), text(after));
+        const content = doc(paragraph(...parts.filter((part) => part.text)));
+        expect(expectSurvival(content, [TICKET]).inline).toEqual(load(content).inline);
+      }
     }
-  });
+  );
+});
+
+// `@` stands for the chip. Only a letter that would break its emphasis is an entity.
+test.each([
+  "&#119808;**@**&#50;",
+  "e&#769;~~@~~😀 a.*@*, b",
+  "**@**\\\nb **@** b",
+  "**b**@**b** **@***@**a***",
+  "***@*&#98;** **@***&#105;t*",
+  "***&#105;****@*",
+  "~~@~~*1*ab ~~@~~*&#98;* c",
+  "<https://x.test/a>**@**",
+  "[&#97;**@**](https://x.test) *@[@](https://x.test)*&#98;",
+  "| &#97;**@** |\n| --- |\n| ~~@~~&#98; |\n",
+])("emphasis is saved as %s", (form) => {
+  const stored = form.replaceAll("@", TICKET);
+  expect(expectSurvival(stored, liveTokens(stored)).saved).toBe(stored);
 });
 
 describe.each([true, false])("links, with mentions %p", (mentions) => {
@@ -339,14 +345,11 @@ test.each([
   ["struck text after a quoted line", `> a\n>\n> ~~b~~ ${TICKET}`, ">\n> ~~b~~"],
   ["struck text after a break in a quote", `> a\\\n> ~~b~~ ${TICKET}`, "\\\n> ~~b~~"],
   ["leading spaces", doc(paragraph(text("    "), chip())), `&#32;&#32;&#32;&#32;${TICKET}`],
+  ["a blank line in text", doc(paragraph(text("a\n\n    "), chip())), `a ${TICKET}`],
   ["a tab in a list", doc(tightList([paragraph(text("\ta"), chip())])), `- &#9;a${TICKET}`],
   ["a heading", doc(node("heading", text("a"), node("hardBreak"), text("    "), chip())), "a<br>"],
   ["a line break in a title", `[x](/a "b&#10;~~~")\n\n${TICKET}`, "b&#10;~~~"],
-  [
-    "a line break in an image",
-    `<img src="/a" alt="b&#10;&#10;~~~">\n\n${TICKET}`,
-    "b&#10;&#10;~~~",
-  ],
+  ["breaks in an image", `<img src="/a" alt="b&#10;&#10;~~~">\n\n${TICKET}`, "b&#10;&#10;~~~"],
 ])("%s leaves a chip outside code", (_name, stored, saved) => {
   expect(expectSurvival(stored, [TICKET]).saved).toContain(saved);
 });
@@ -366,10 +369,8 @@ describe("tables that pipes cannot hold", () => {
   const header = (colspan: number, ...content: JSONContent[]) =>
     row({ ...node("tableHeader", paragraph(...content)), attrs: { colspan } });
   const [ticket, user, a] = [paragraph(chip()), paragraph(chip(USER)), paragraph(text("a"))];
-  const pipeLink = {
-    ...a.content![0]!,
-    marks: [{ type: "link", attrs: { href: "/", title: "|" } }],
-  };
+  const pipeMark = { type: "link", attrs: { href: "/", title: "|" } };
+  const pipeLink = { ...text("a"), marks: [pipeMark] };
   const tall = { ...node("tableHeader", ticket), attrs: { rowspan: 2 } };
   test.each([
     ["no header row", [row(cell(paragraph(chip(), chip(USER))))]],
