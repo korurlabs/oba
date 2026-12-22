@@ -184,7 +184,7 @@ class RealtimeStompChannelIT {
         remaining.awaitMark("before");
 
         when(chatChannelQueryService.canRead(eq(organizationId), eq(readerId), eq(channelId))).thenReturn(false);
-        int revoked = realtimeSessionRegistry.revalidateSubscriptions(List.of(readerId, otherReaderId));
+        int revoked = realtimeSessionRegistry.revalidateSubscriptions(List.of(readerId, otherReaderId), channelTopic());
         realtimeSignalBus.publishToTopic(channelTopic(), TestSignal.of("after"));
 
         assertThat(revoked).isEqualTo(1);
@@ -210,7 +210,7 @@ class RealtimeStompChannelIT {
         member.awaitMark("public");
 
         when(chatChannelQueryService.canRead(eq(organizationId), eq(outsiderId), eq(channelId))).thenReturn(false);
-        int revoked = realtimeSessionRegistry.revalidateSubscriptions(List.of(outsiderId));
+        int revoked = realtimeSessionRegistry.revalidateSubscriptions(List.of(outsiderId), channelTopic());
         realtimeSignalBus.publishToTopic(channelTopic(), TestSignal.of("private"));
 
         assertThat(revoked).isEqualTo(1);

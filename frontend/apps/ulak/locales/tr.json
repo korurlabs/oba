@@ -969,6 +969,37 @@
       "ownerNotFound": "Bu kişi kuruluşun etkin bir üyesi değil",
       "ownerError": "Sahip atanamadı"
     },
+    "profiles": {
+      "title": "Profiller",
+      "loading": "Profiller yükleniyor",
+      "emptyTitle": "Henüz profil yok",
+      "emptyDescription": "Kuruluşunuzun Mac'lere gönderdiği profiller burada görünür.",
+      "versionCurrent": "v{version}",
+      "versionInstalled": "v{version} içinden v{installed}",
+      "versionNotInstalled": "v{version}, yüklü değil",
+      "versionNotConfirmed": "v{version}, doğrulanmadı",
+      "columns": {
+        "displayName": "Profil",
+        "state": "Durum",
+        "version": "Sürüm",
+        "installStatus": "Son işlem",
+        "reportedAt": "Bildirildi"
+      },
+      "states": {
+        "CURRENT": "Güncel",
+        "OUTDATED": "Eski",
+        "MISSING": "Eksik",
+        "NOT_REPORTED": "Bildirilmedi"
+      },
+      "installStatuses": {
+        "INSTALL_PENDING": "Yükleme kuyrukta",
+        "INSTALLED": "Yüklendi",
+        "INSTALL_FAILED": "Yükleme başarısız",
+        "REMOVE_PENDING": "Kaldırma kuyrukta",
+        "REMOVED": "Kaldırıldı",
+        "REMOVE_FAILED": "Kaldırma başarısız"
+      }
+    },
     "commands": {
       "title": "Komut geçmişi",
       "loading": "Komutlar yükleniyor",
@@ -1042,6 +1073,8 @@
       "messageTooLong": "En fazla 200 karakter kullanın",
       "noEnrollment": "Bu Mac'in etkin kaydı yok",
       "alreadyRetiring": "Bu Mac zaten kullanımdan kaldırılıyor",
+      "noRecoveryKey": "Bu Mac bir kurtarma anahtarı emanet etmedi",
+      "noAppleConnection": "Kuruluşun Apple bağlantısı yok",
       "budgetSpent": "Bu saat içinde çok fazla işlem yapıldı. Daha sonra tekrar deneyin.",
       "error": "İşlem gönderilemedi",
       "lock": {
@@ -1064,6 +1097,25 @@
         "description": "Ulak, {serial} Mac'indeki profillerini kaldırır ve sahip bağlantısını sonlandırır. Mac, Apple Business'ta atanmış olarak kalır. Onaylamak için seri numarasını yazın.",
         "confirm": "Mac'i kullanımdan kaldır",
         "success": "Kullanımdan kaldırma sıraya alındı"
+      },
+      "reveal": {
+        "button": "FileVault anahtarını göster",
+        "title": "FileVault kurtarma anahtarını göster",
+        "description": "{serial} Mac'inin kurtarma anahtarı bir kez gösterilir. Gösterim gerekçenizle birlikte kaydedilir ve her sahibe e-posta gönderilir.",
+        "confirm": "Anahtarı göster",
+        "recoveryKey": "Kurtarma anahtarı",
+        "escrowedAt": "{date} tarihinde emanet edildi",
+        "close": "Kapat"
+      },
+      "sync": {
+        "button": "Şimdi eşitle",
+        "title": "Bu Mac'i eşitle",
+        "description": "{serial} Mac'inden cihaz bilgileri, güvenlik durumu, yüklü uygulamalar ve profiller istenir. Mac'in her isteği ne zaman yanıtladığı geçmişte görünür.",
+        "confirm": "Şimdi eşitle",
+        "sending": "Eşitleniyor...",
+        "success": "Mac'ten envanter istendi",
+        "alreadyWaiting": "Mac için bekleyen bir envanter isteği zaten var",
+        "needsEnrollment": "Eşitleme için etkin bir kayıt gerekir."
       }
     }
   }

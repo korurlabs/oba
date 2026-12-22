@@ -113,6 +113,7 @@
     "./features/document-templates/lib/*": "./src/features/document-templates/lib/*.ts",
     "./features/inbox": "./src/features/inbox/index.ts",
     "./features/mentions": "./src/features/mentions/index.ts",
+    "./features/mentions/api/prefetch-mentioned-in": "./src/features/mentions/api/prefetch-mentioned-in.ts",
     "./features/organizations/lib/*": "./src/features/organizations/lib/*.ts",
     "./features/organizations/hooks/*": "./src/features/organizations/hooks/*.tsx",
     "./features/organizations/schemas": "./src/features/organizations/schemas/index.ts",
