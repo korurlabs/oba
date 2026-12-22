@@ -21,10 +21,12 @@ import com.korur.oba.shrine.device.constant.DeviceExceptionLogConstant;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceEnrollmentRequest;
+import com.korur.oba.shrine.device.entity.DeviceProfile;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
+import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
@@ -53,6 +55,7 @@ public class DeviceValidator {
     private final DeviceRepository deviceRepository;
     private final DeviceEnrollmentRepository deviceEnrollmentRepository;
     private final DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+    private final DeviceProfileRepository deviceProfileRepository;
     private final LoggingService loggingService;
 
     /**
@@ -76,6 +79,27 @@ public class DeviceValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DeviceExceptionLogConstant.DEVICE_NOT_FOUND,
                     deviceId, organizationId);
             return new NotFoundException(ExceptionDomainDeviceError.NOT_DEVICE_FOUND);
+        });
+    }
+
+    /**
+     * Purpose:
+     * Returns the device profile of the organization, or refuses with 404.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization of the request
+     * @param profileId      the device profile ID
+     * @return the profile
+     * @throws NotFoundException DEV_NOT_004 when the organization has no profile with the ID
+     */
+    public DeviceProfile ensureProfileExists(UUID organizationId, UUID profileId) {
+        return deviceProfileRepository.findByIdAndOrganizationId(profileId, organizationId).orElseThrow(() -> {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DeviceExceptionLogConstant.DEVICE_PROFILE_NOT_FOUND,
+                    profileId, organizationId);
+            return new NotFoundException(ExceptionDomainDeviceError.NOT_DEVICE_PROFILE_FOUND);
         });
     }
 

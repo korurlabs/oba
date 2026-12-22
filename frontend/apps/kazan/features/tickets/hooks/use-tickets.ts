@@ -13,6 +13,7 @@ import {
   listTickets,
   getTicketById,
   getTicketComments,
+  getTicketExpirationReminders,
   createTicket,
   updateTicket,
   updateTicketStatus,
@@ -212,6 +213,14 @@ export function useTicketComments(boardId: string, ticketId: string) {
   return useQuery({
     queryKey: KEYS.comments(boardId, ticketId),
     queryFn: () => getTicketComments(boardId, ticketId),
+    enabled: !!boardId && !!ticketId,
+  });
+}
+
+export function useTicketExpirationReminders(boardId: string, ticketId: string) {
+  return useQuery({
+    queryKey: KEYS.expirationReminders(boardId, ticketId),
+    queryFn: () => getTicketExpirationReminders(boardId, ticketId),
     enabled: !!boardId && !!ticketId,
   });
 }

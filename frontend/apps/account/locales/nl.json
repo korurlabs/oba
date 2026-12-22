@@ -140,6 +140,11 @@
       "role": "Rol",
       "invitedBy": "Uitgenodigd door",
       "expiresAt": "Verloopt"
+    },
+    "emailPolicyRefusals": {
+      "ORG_VAL_004": "Deze organisatie accepteert nu alleen leden met een adres op haar toegestane domeinen.",
+      "ORG_VAL_005": "Deze organisatie accepteert nu alleen gasten met een adres op haar toegestane domeinen.",
+      "ORG_VAL_006": "Deze organisatie accepteert geen gasten meer."
     }
   },
   "onboarding": {

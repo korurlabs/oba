@@ -41,6 +41,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * names the organization. Without a mapped or default board the report is refused with
  * {@link ExceptionDomainKazanError#NOT_BOARD_FOUND}, so the caller can log the gap and try again
  * once a board is set.
+ *
+ * The incident key can name a person's device, such as a Mac's serial number, so it is written only at debug level;
+ * the lines at info, warn and error name the organization, the system and the board instead.
  */
 @Component
 @RequiredArgsConstructor
@@ -63,12 +66,15 @@ public class ObaIncidentReporter {
      */
     @Transactional
     public IncidentOutcome report(UUID organizationId, String system, IncidentReport report) {
-        SystemActor actor = resolveActor(report);
-        AlertRouteTarget route = resolveRoute(organizationId, system, report);
+        // Ties the key to the organization and system the other lines of this report name, at debug only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ObaIncidentServiceLogConstant.REPORTING_INCIDENT,
+                report.key(), organizationId, system);
+        SystemActor actor = resolveActor(organizationId, system);
+        AlertRouteTarget route = resolveRoute(organizationId, system);
         IncidentOutcome outcome = ticketService.reportIncident(actor, organizationId, route.boardId(),
                 route.playbookId(), report, true);
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, ObaIncidentServiceLogConstant.INCIDENT_REPORTED,
-                report.key(), system, route.boardId(), outcome);
+                organizationId, system, route.boardId(), outcome);
         return outcome;
     }
 
@@ -76,11 +82,11 @@ public class ObaIncidentReporter {
      * Finds the OBA system actor that names oba as the ticket's creator. A seed migration creates
      * it, so its absence is a broken deployment, not a state to work around.
      */
-    private SystemActor resolveActor(IncidentReport report) {
+    private SystemActor resolveActor(UUID organizationId, String system) {
         Optional<SystemActor> actor = systemActorQueryService.findByType(SystemActorType.OBA);
         if (actor.isEmpty()) {
             loggingService.error(LOG_PREFIX, LogLayer.HELPER, ObaIncidentServiceLogConstant.SYSTEM_ACTOR_MISSING,
-                    report.key(), SystemActorType.OBA);
+                    organizationId, system, SystemActorType.OBA);
             throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
         }
         return actor.get();
@@ -91,7 +97,7 @@ public class ObaIncidentReporter {
      * default route. Without either the incident has nowhere to go, and the report is refused so
      * the gap is visible.
      */
-    private AlertRouteTarget resolveRoute(UUID organizationId, String system, IncidentReport report) {
+    private AlertRouteTarget resolveRoute(UUID organizationId, String system) {
         Map<String, AlertRouteTarget> routesBySystem = alertRouteQueryService.getRoutesBySystem(organizationId);
         if (routesBySystem.containsKey(system)) {
             return routesBySystem.get(system);
@@ -100,12 +106,12 @@ public class ObaIncidentReporter {
         Optional<AlertRouteTarget> defaultRoute = alertRouteQueryService.getDefaultRoute(organizationId);
         if (defaultRoute.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.HELPER, ObaIncidentServiceLogConstant.SYSTEM_NOT_ROUTED,
-                    report.key(), system);
+                    organizationId, system);
             return defaultRoute.get();
         }
 
         loggingService.warn(LOG_PREFIX, LogLayer.HELPER, ObaIncidentServiceLogConstant.BOARD_NOT_CONFIGURED,
-                report.key(), system);
+                organizationId, system);
         throw new NotFoundException(ExceptionDomainKazanError.NOT_BOARD_FOUND);
     }
 }

@@ -31,8 +31,8 @@ import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessageTicketRef;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.entity.ChatThreadMember;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.pullrequest.constant.PullRequestShareConstant;
@@ -42,6 +42,8 @@ import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -70,7 +72,8 @@ public class ChatThreadMapperHelper {
 
     private final ChatThreadMapper chatThreadMapper;
     private final ChatMessageMapperHelper chatMessageMapperHelper;
-    private final ChatTokenParser chatTokenParser;
+    private final MentionParser mentionParser;
+    private final ChatTextHelper chatTextHelper;
     private final ChatThreadStatusResolver chatThreadStatusResolver;
     private final ChatValidator chatValidator;
     private final ChatThreadMemberRepository chatThreadMemberRepository;
@@ -262,17 +265,24 @@ public class ChatThreadMapperHelper {
     }
 
     private String renderTitleText(ChatMessage root, UUID organizationId) {
-        ChatTokenParser.ChatTokens tokens = chatTokenParser.parse(root.getContent());
-        Map<UUID, ChatUserResponse> users = tokens.userIds().isEmpty()
-                ? Map.of()
-                : chatMessageMapperHelper.resolveUsers(organizationId, tokens.userIds());
-        Map<UUID, ChatMessageTicketRef> ticketRefs = new HashMap<>();
+        ParsedMentions mentions = mentionParser.parse(root.getContent());
+        Map<UUID, ChatUserResponse> users;
+        // A text that names nobody needs no user lookup.
+        if (mentions.userIds().isEmpty()) {
+            users = Map.of();
+        } else {
+            users = chatMessageMapperHelper.resolveUsers(organizationId, mentions.userIds());
+        }
+        // Labels come only from the references stored with the message: the title is shown to every
+        // reader, so a ticket is never looked up with the rights of the person who starts the thread.
+        Map<UUID, String> ticketLabels = new HashMap<>();
         for (ChatMessageTicketRef ticketRef : root.getTicketRefs()) {
             if (ticketRef.getTicketId() != null) {
-                ticketRefs.put(ticketRef.getTicketId(), ticketRef);
+                ticketLabels.put(ticketRef.getTicketId(), ticketRef.getTicketKey()
+                        + ChatConstant.RENDERED_TICKET_SEPARATOR + ticketRef.getTicketTitle());
             }
         }
-        String rendered = chatTokenParser.renderPlain(root.getContent(), users, ticketRefs);
+        String rendered = chatTextHelper.renderPlain(root.getContent(), users, ticketLabels);
         return ChatConstant.WHITESPACE_RUN_PATTERN.matcher(rendered).replaceAll(ChatConstant.TITLE_WHITESPACE).trim();
     }
 
@@ -301,7 +311,7 @@ public class ChatThreadMapperHelper {
                 ChatConstant.DAILY_UPDATE_THREAD_TITLE_FORMAT, firstName, lastName,
                 DAILY_UPDATE_TITLE_DATE_FORMATTER.format(root.getCreatedAt()));
         String folded = ChatConstant.WHITESPACE_RUN_PATTERN.matcher(title).replaceAll(ChatConstant.TITLE_WHITESPACE);
-        return chatTokenParser.truncate(folded,
+        return chatTextHelper.truncate(folded,
                 ChatConstant.MAX_THREAD_TITLE_LENGTH - ChatConstant.THREAD_TITLE_ELLIPSIS.length(),
                 ChatConstant.THREAD_TITLE_ELLIPSIS);
     }
@@ -328,7 +338,7 @@ public class ChatThreadMapperHelper {
     }
 
     private String shorten(String text) {
-        return chatTokenParser.truncate(text, ChatConstant.DEFAULT_THREAD_TITLE_LENGTH,
+        return chatTextHelper.truncate(text, ChatConstant.DEFAULT_THREAD_TITLE_LENGTH,
                 ChatConstant.THREAD_TITLE_ELLIPSIS);
     }
 

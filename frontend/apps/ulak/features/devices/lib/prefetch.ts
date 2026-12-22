@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { getDevice, listDeviceCommands, listDevices } from "../api";
+import { getDevice, listDeviceCommands, listDeviceProfiles, listDevices } from "../api";
 import { DEVICE_KEYS } from "../hooks/query-keys";
 import type { DeviceCommandQueryRequest, DeviceQueryRequest } from "../schemas";
 
@@ -24,9 +24,10 @@ export async function prefetchDevices(
 }
 
 /**
- * Server-side prefetch of one Mac and the page of its command history the URL
- * asks for, under the keys the client hooks use. Best effort, like the list:
- * a 404 is left to the client, which shows the not-found state.
+ * Server-side prefetch of one Mac, the page of its command history the URL
+ * asks for and where each profile stands on it, under the keys the client
+ * hooks use. Best effort, like the list: a failed request is logged and left
+ * to the client, and a 404 shows the client's not-found state.
  */
 export async function prefetchDevicePage(
   queryClient: QueryClient,
@@ -34,9 +35,10 @@ export async function prefetchDevicePage(
   deviceId: string,
   commandQuery: DeviceCommandQueryRequest
 ): Promise<void> {
-  const [device, commands] = await Promise.allSettled([
+  const [device, commands, profiles] = await Promise.allSettled([
     getDevice(organizationId, deviceId),
     listDeviceCommands(organizationId, deviceId, commandQuery),
+    listDeviceProfiles(organizationId, deviceId),
   ]);
   if (device.status === "fulfilled") {
     queryClient.setQueryData(DEVICE_KEYS.detail(organizationId, deviceId), device.value);
@@ -50,5 +52,10 @@ export async function prefetchDevicePage(
     );
   } else {
     console.error("[device-page] commands prefetch failed, client will refetch:", commands.reason);
+  }
+  if (profiles.status === "fulfilled") {
+    queryClient.setQueryData(DEVICE_KEYS.profiles(organizationId, deviceId), profiles.value);
+  } else {
+    console.error("[device-page] profiles prefetch failed, client will refetch:", profiles.reason);
   }
 }

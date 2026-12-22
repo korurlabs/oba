@@ -7,11 +7,13 @@ import type { DocumentFolder } from "@/features/document-folders/schemas";
 import type { DocumentDetail } from "@oba/shared/features/documents/schemas";
 
 // The detail page with the real breadcrumb and messages. The queries, the
-// router and the edit and files dialogs are stand-ins.
+// router, the mentions panel and the edit and files dialogs are stand-ins.
 let stored: DocumentDetail;
 let folders: DocumentFolder[] | undefined;
 /** Whether the user holds Otak, where the relation's page lives. */
 let canReadRelations = true;
+// Gives the mentions stand-in a place in the page's text, to read its position.
+const MENTIONS_TEXT = "[mentions]";
 
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualDocuments = { ...(await import("@oba/shared/features/documents/hooks/use-documents")) };
@@ -21,6 +23,7 @@ const actualFolders = {
 const actualTemplates = {
   ...(await import("@oba/shared/features/document-templates/hooks/use-document-templates")),
 };
+const actualMentions = { ...(await import("@oba/shared/features/mentions")) };
 const actualEditDialog = { ...(await import("./document-edit-dialog")) };
 const actualFilesDialog = { ...(await import("./document-files-dialog")) };
 const actualRelationAccess = {
@@ -48,6 +51,12 @@ mock.module("@oba/shared/features/document-templates/hooks/use-document-template
   ...actualTemplates,
   useDocumentTemplate: () => ({ data: undefined, isError: false }),
 }));
+mock.module("@oba/shared/features/mentions", () => ({
+  ...actualMentions,
+  MentionedInPanel: ({ type, id }: { type: string; id: string }) => (
+    <div data-mentioned-in={`${type}:${id}`}>{MENTIONS_TEXT}</div>
+  ),
+}));
 mock.module("./document-edit-dialog", () => ({
   ...actualEditDialog,
   DocumentEditDialog: () => null,
@@ -74,6 +83,7 @@ afterAll(() => {
     "@oba/shared/features/document-templates/hooks/use-document-templates",
     () => actualTemplates
   );
+  mock.module("@oba/shared/features/mentions", () => actualMentions);
   mock.module("./document-edit-dialog", () => actualEditDialog);
   mock.module("./document-files-dialog", () => actualFilesDialog);
   mock.module("@/features/relations/hooks/use-can-read-relations", () => actualRelationAccess);
@@ -266,5 +276,25 @@ describe("DocumentDetailView of a stored file", () => {
     expect(screen.byText(tr.detail.delete)).not.toBeNull();
     expect(screen.text()).not.toContain(tr.noRelation);
     expect(screen.text()).not.toContain(tr.detail.noFiles);
+  });
+
+  test("shows what mentions the document below its snapshots", async () => {
+    const screen = await render();
+
+    expect(screen.byAttribute("data-mentioned-in", "DOCUMENT:d-1")).toHaveLength(1);
+    const snapshots = screen.text().indexOf(tr.detail.noSnapshots);
+    expect(snapshots).toBeGreaterThan(-1);
+    expect(screen.text().indexOf(MENTIONS_TEXT)).toBeGreaterThan(snapshots);
+  });
+});
+
+describe("DocumentDetailView mentions", () => {
+  test("shows what mentions the document below its snapshots", async () => {
+    const screen = await render();
+
+    expect(screen.byAttribute("data-mentioned-in", "DOCUMENT:d-1")).toHaveLength(1);
+    const snapshots = screen.text().indexOf(tr.detail.noSnapshots);
+    expect(snapshots).toBeGreaterThan(-1);
+    expect(screen.text().indexOf(MENTIONS_TEXT)).toBeGreaterThan(snapshots);
   });
 });

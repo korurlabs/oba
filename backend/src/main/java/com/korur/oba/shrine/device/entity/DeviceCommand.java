@@ -94,7 +94,7 @@ public class DeviceCommand extends BaseEntity {
     @Column(name = "error_chain", columnDefinition = "TEXT", nullable = true)
     private String errorChain;
 
-    /** Unlock PIN of a DeviceLock, encrypted; null for every other command. */
+    /** PIN of a DeviceLock or EraseDevice, encrypted; null for every other command. */
     @Column(name = "lock_pin_encrypted", columnDefinition = "TEXT", nullable = true)
     private String lockPinEncrypted;
 

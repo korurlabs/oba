@@ -116,12 +116,57 @@
       "name": "Aru",
       "description": "Bestanden, mappen en documentsjablonen"
     },
+    "chat": {
+      "name": "Chat"
+    },
     "ulak": {
       "name": "Ulak",
       "description": "Agents, mensen en rechten"
     },
     "account": {
       "name": "Account"
+    }
+  },
+  "inbox": {
+    "title": "Meldingen",
+    "bellUnread": "Meldingen, {count, number} ongelezen",
+    "markAllRead": "Alles als gelezen markeren",
+    "viewAll": "Alles bekijken",
+    "loading": "Meldingen laden...",
+    "loadError": "De meldingen konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "empty": "Je hebt geen meldingen.",
+    "unread": "Ongelezen",
+    "someone": "Iemand",
+    "kinds": {
+      "TICKET_ASSIGNED": "{actor} heeft {subject} aan je toegewezen",
+      "CHAT_MENTION": "{actor} heeft je genoemd in {subject}",
+      "REVIEW_REQUESTED": "{actor} heeft je om een review gevraagd in {subject}",
+      "MENTIONED": "{actor} heeft je genoemd in {subject}",
+      "OTHER": "{actor} heeft je een melding gestuurd: {subject}"
+    },
+    "direct": {
+      "CHAT_MENTION": "{actor} heeft je genoemd in een direct bericht",
+      "REVIEW_REQUESTED": "{actor} heeft je om een review gevraagd in een direct bericht"
+    },
+    "errors": {
+      "markRead": "De melding kon niet als gelezen worden gemarkeerd.",
+      "markAllRead": "De meldingen konden niet als gelezen worden gemarkeerd."
+    }
+  },
+  "mentions": {
+    "title": "Vermeld in",
+    "empty": "Geen vermeldingen om te tonen.",
+    "loadError": "De vermeldingen konden niet worden geladen. Probeer het opnieuw.",
+    "retry": "Opnieuw proberen",
+    "types": {
+      "USER": "Lid",
+      "TICKET": "Ticket",
+      "COMPLIANCE_POLICY": "Beleid",
+      "RELATION": "Relatie",
+      "DOCUMENT": "Document",
+      "KALKAN_PAGE": "Pagina",
+      "OTHER": "Item"
     }
   },
   "markdownEditor": {

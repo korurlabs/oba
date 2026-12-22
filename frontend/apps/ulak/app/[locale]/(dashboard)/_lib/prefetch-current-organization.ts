@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { auth } from "@oba/shared/libs/auth";
 import {
+  getEmailPolicy,
   getOrganization,
   listAppGrants,
   listInvitations,
@@ -11,6 +12,7 @@ import {
 } from "@/features/organizations/api";
 import {
   APP_ACCESS_KEYS,
+  EMAIL_POLICY_KEYS,
   GROUP_KEYS,
   INVITATION_KEYS,
   LEGAL_ENTITY_KEYS,
@@ -55,6 +57,18 @@ function appleConnectionsQuery(organizationId: string): OrganizationQuery {
   return {
     queryKey: APPLE_CONNECTION_KEYS.list(organizationId),
     queryFn: () => listAppleConnections(organizationId),
+  };
+}
+
+/**
+ * Only an OWNER or ADMIN may read the e-mail policy. The prefetch does not
+ * know the role, so for anyone else the API refuses it and the failure is
+ * logged and left out, like any other refused prefetch.
+ */
+function emailPolicyQuery(organizationId: string): OrganizationQuery {
+  return {
+    queryKey: EMAIL_POLICY_KEYS.detail(organizationId),
+    queryFn: () => getEmailPolicy(organizationId),
   };
 }
 
@@ -108,6 +122,7 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
           queryKey: INVITATION_KEYS.list(organizationId),
           queryFn: () => listInvitations(organizationId),
         },
+        emailPolicyQuery(organizationId),
       ];
     // The provider index shows each provider's connections, so it reads the
     // lists that the provider pages read.
@@ -127,7 +142,7 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
     case "device":
       return [membersQuery(organizationId)];
     case "settings":
-      return [];
+      return [emailPolicyQuery(organizationId)];
     case "appSettings":
       return [
         {

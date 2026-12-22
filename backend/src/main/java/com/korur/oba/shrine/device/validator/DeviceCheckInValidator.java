@@ -238,6 +238,30 @@ public class DeviceCheckInValidator {
 
     /**
      * Purpose:
+     * Refuses with 401 a DeclarativeManagement check-in on an enrollment that is neither ACTIVE nor a
+     * renewal.
+     *
+     * Bigger picture:
+     * Ulak turns declarative management on only for a managed Mac. A renewal reaches ACTIVE on its first
+     * signed message of any kind, because macOS may switch to the new certificate without sending
+     * Authenticate; a first enrollment that never sent its TokenUpdate is not managed yet.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param enrollment the signer's enrollment, re-read
+     * @throws UnauthorizedException when the enrollment's state does not allow declarative management
+     */
+    public void ensureDeclarativeManagementAllowed(DeviceEnrollment enrollment) {
+        if (enrollment.getStatus() != DeviceEnrollmentStatus.ACTIVE && enrollment.getRenewsEnrollmentId() == null) {
+            throw refuse(enrollment.getId(), DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT,
+                    DeviceCheckInValidatorLogConstant.RULE_STATUS);
+        }
+    }
+
+    /**
+     * Purpose:
      * Refuses with 401 a status report on a command the Mac was not given.
      *
      * Bigger picture:
