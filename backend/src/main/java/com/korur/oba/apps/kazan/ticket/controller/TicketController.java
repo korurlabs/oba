@@ -40,7 +40,7 @@ import com.korur.oba.apps.kazan.ticket.dto.response.TicketBulkMoveResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketExpirationRemindersResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketListResponse;
-import com.korur.oba.apps.kazan.ticket.service.TicketExpirationService;
+import com.korur.oba.apps.kazan.ticket.service.TicketExpirationQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -67,7 +67,7 @@ public class TicketController {
 
     private final TicketService ticketService;
     private final TicketQueryService ticketQueryService;
-    private final TicketExpirationService ticketExpirationService;
+    private final TicketExpirationQueryService ticketExpirationQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -207,7 +207,7 @@ public class TicketController {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-21
+     * @updated 2026-12-22
      * @param user the signed-in caller, who must be able to view the board
      * @param organizationId the organization the board belongs to, from the X-Organization-ID header
      * @param boardId the board that holds the ticket
@@ -238,7 +238,7 @@ public class TicketController {
                 TicketControllerLogConstant.TICKET_EXPIRATION_REMINDERS_GET_REQUEST, ticketId);
 
         // Query the sent and planned reminders.
-        TicketExpirationRemindersResponse response = ticketExpirationService.getReminders(user, organizationId,
+        TicketExpirationRemindersResponse response = ticketExpirationQueryService.getReminders(user, organizationId,
                 boardId, ticketId);
 
         // Log the completed reminders request.

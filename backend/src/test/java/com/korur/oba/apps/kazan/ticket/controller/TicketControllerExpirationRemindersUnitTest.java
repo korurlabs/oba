@@ -35,7 +35,7 @@ import com.korur.oba.apps.kazan.ticket.dto.response.TicketExpirationPlannedRemin
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketExpirationRecipientResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketExpirationReminderResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketExpirationRemindersResponse;
-import com.korur.oba.apps.kazan.ticket.service.TicketExpirationService;
+import com.korur.oba.apps.kazan.ticket.service.TicketExpirationQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -68,7 +68,7 @@ class TicketControllerExpirationRemindersUnitTest {
     private TicketQueryService ticketQueryService;
 
     @Mock
-    private TicketExpirationService ticketExpirationService;
+    private TicketExpirationQueryService ticketExpirationQueryService;
 
     private User user;
     private MockMvc mockMvc;
@@ -79,7 +79,7 @@ class TicketControllerExpirationRemindersUnitTest {
         user.setId(UUID.randomUUID());
         LoggingService loggingService = new LoggingService();
         TicketController controller = new TicketController(ticketService, ticketQueryService,
-                ticketExpirationService, loggingService);
+                ticketExpirationQueryService, loggingService);
         HandlerMethodArgumentResolver userResolver = new HandlerMethodArgumentResolver() {
             @Override
             public boolean supportsParameter(MethodParameter parameter) {
@@ -103,7 +103,7 @@ class TicketControllerExpirationRemindersUnitTest {
     }
 
     @Nested
-    @DisplayName("getExpirationReminders")
+    @DisplayName("Reading who was and will be reminded of an expiry")
     class GetExpirationReminders {
 
         @Test
@@ -112,31 +112,33 @@ class TicketControllerExpirationRemindersUnitTest {
             // Arrange
             UUID recipientId = UUID.randomUUID();
             TicketExpirationRemindersResponse reminders = new TicketExpirationRemindersResponse(
-                    List.of(new TicketExpirationReminderResponse(recipientId, "Ayse Kaya", 30,
+                    List.of(new TicketExpirationReminderResponse(recipientId, "Ayse", "Kaya", 30,
                             Instant.parse("2027-01-09T21:59:59Z"), Instant.parse("2026-12-20T07:00:02Z"))),
                     List.of(new TicketExpirationPlannedReminderResponse(7, Instant.parse("2027-01-02T21:59:59Z"),
                             List.of(new TicketExpirationRecipientResponse(recipientId, "Ayse", "Kaya")))));
-            when(ticketExpirationService.getReminders(user, organizationId, boardId, ticketId)).thenReturn(reminders);
+            when(ticketExpirationQueryService.getReminders(user, organizationId, boardId, ticketId))
+                    .thenReturn(reminders);
 
             // Act and Assert
             mockMvc.perform(get(path()).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true))
                     .andExpect(jsonPath("$.data.sent[0].recipientId").value(recipientId.toString()))
-                    .andExpect(jsonPath("$.data.sent[0].recipientName").value("Ayse Kaya"))
+                    .andExpect(jsonPath("$.data.sent[0].recipientFirstName").value("Ayse"))
+                    .andExpect(jsonPath("$.data.sent[0].recipientLastName").value("Kaya"))
                     .andExpect(jsonPath("$.data.sent[0].leadDays").value(30))
                     .andExpect(jsonPath("$.data.sent[0].email").doesNotExist())
                     .andExpect(jsonPath("$.data.planned[0].leadDays").value(7))
                     .andExpect(jsonPath("$.data.planned[0].recipients[0].firstName").value("Ayse"))
                     .andExpect(jsonPath("$.data.planned[0].recipients[0].email").doesNotExist());
-            verify(ticketExpirationService).getReminders(user, organizationId, boardId, ticketId);
+            verify(ticketExpirationQueryService).getReminders(user, organizationId, boardId, ticketId);
         }
 
         @Test
         @DisplayName("Another ticket type answers 422 KAZ_VAL_119")
         void otherType_answers422() throws Exception {
             // Arrange
-            when(ticketExpirationService.getReminders(user, organizationId, boardId, ticketId))
+            when(ticketExpirationQueryService.getReminders(user, organizationId, boardId, ticketId))
                     .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_TICKET_NOT_EXPIRATION));
 
             // Act and Assert
@@ -149,7 +151,7 @@ class TicketControllerExpirationRemindersUnitTest {
         @DisplayName("A board the caller does not reach answers 404, as a missing board does")
         void otherBoard_answers404() throws Exception {
             // Arrange
-            when(ticketExpirationService.getReminders(user, organizationId, boardId, ticketId))
+            when(ticketExpirationQueryService.getReminders(user, organizationId, boardId, ticketId))
                     .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_BOARD_FOUND));
 
             // Act and Assert
