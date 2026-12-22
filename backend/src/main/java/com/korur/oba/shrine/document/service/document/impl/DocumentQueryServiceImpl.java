@@ -202,7 +202,22 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
         // Record where documents are searched and how many are wanted, never what is typed
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, SEARCHING_DOCUMENTS, organizationId, amount);
         // Read the first page of the organization's documents whose title holds the text
-        List<Document> matchingDocuments = findDocumentsMatchingTheSearch(organizationId, search, amount);
+        List<Document> matchingDocuments = findDocumentsMatchingTheSearch(search, amount, buildTitleSearch(organizationId, search));
+        // Record how many documents matched
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DOCUMENTS_SEARCHED, organizationId, matchingDocuments.size());
+        return matchingDocuments;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<Document> searchLibraryEntities(UUID organizationId, String search, int amount) {
+        // Record where library documents are searched and how many are wanted, never what is typed
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, SEARCHING_DOCUMENTS, organizationId, amount);
+        // Read the first page of the documents without an owner whose title holds the text
+        List<Document> matchingDocuments = findDocumentsMatchingTheSearch(search, amount,
+                buildTitleSearch(organizationId, search).and(DocumentSpecification.withoutOwner()));
         // Record how many documents matched
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DOCUMENTS_SEARCHED, organizationId, matchingDocuments.size());
         return matchingDocuments;
@@ -367,26 +382,27 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
 
     /**
      * Purpose:
-     * Reads the first page of the organization's documents whose title contains the search text,
-     * by title and then id.
+     * Reads the first page of the documents the search condition matches, by title and then id.
      *
      * Bigger picture:
-     * Feeds {@link #searchEntities}. An amount below 1 wants nothing, and a search longer than the
-     * list's limit could never pass the list's own request check, so both answer without a query.
-     * Mention suggestions use a fixed alphabetical order, not a user-chosen list order, so the order
-     * is set here and the list keeps its own fixed default order. The id breaks ties
-     * between equal titles, so the same search always gives the same page.
+     * Feeds {@link #searchEntities} and {@link #searchLibraryEntities}; the library search narrows
+     * the condition to documents without an owner, so the page is still full. An amount below 1
+     * wants nothing, and a search longer than the list's limit could never pass the list's own
+     * request check, so both answer without a query. Mention suggestions use a fixed alphabetical
+     * order, not a user-chosen list order, so the order is set here and the list keeps its own fixed
+     * default order. The id breaks ties between equal titles, so the same search always gives the
+     * same page.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param organizationId the organization
-     * @param search         the text to find in the title; null or blank matches every document
-     * @param amount         the most documents to return
+     * @updated 2026-12-22
+     * @param search          the text the condition looks for in the title, checked against the limit
+     * @param amount          the most documents to return
+     * @param searchCondition the organization, title and any narrowing every returned document meets
      * @return the matching documents, by title and then id; empty when nothing may be read
      */
-    private List<Document> findDocumentsMatchingTheSearch(UUID organizationId, String search, int amount) {
+    private List<Document> findDocumentsMatchingTheSearch(String search, int amount, Specification<Document> searchCondition) {
         // Asking for no documents reads nothing
         if (amount < 1) {
             return List.of();
@@ -395,12 +411,31 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
         if (search != null && search.length() > DocumentConstant.SEARCH_MAX_LENGTH) {
             return List.of();
         }
-        DocumentQueryRequest searchRequest = new DocumentQueryRequest();
-        searchRequest.setSearch(search);
         Sort byTitle = Sort.by(Sort.Direction.ASC, DocumentConstant.FIELD_TITLE)
                 .and(Sort.by(Sort.Direction.ASC, DocumentConstant.FIELD_ID));
-        return documentRepository.findAll(DocumentSpecification.filterBy(organizationId, searchRequest),
-                PageRequest.of(0, amount, byTitle)).getContent();
+        return documentRepository.findAll(searchCondition, PageRequest.of(0, amount, byTitle)).getContent();
+    }
+
+    /**
+     * Purpose:
+     * Builds the condition for the organization's documents whose title contains the search text.
+     *
+     * Bigger picture:
+     * Goes through the list's own filter, so the title is matched literally and ignoring case
+     * exactly as the document list matches it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization
+     * @param search         the text to find in the title; null or blank matches every document
+     * @return the condition
+     */
+    private Specification<Document> buildTitleSearch(UUID organizationId, String search) {
+        DocumentQueryRequest searchRequest = new DocumentQueryRequest();
+        searchRequest.setSearch(search);
+        return DocumentSpecification.filterBy(organizationId, searchRequest);
     }
 
     /**
