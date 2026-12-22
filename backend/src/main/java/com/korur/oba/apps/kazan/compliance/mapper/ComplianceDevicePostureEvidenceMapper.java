@@ -124,8 +124,10 @@ public class ComplianceDevicePostureEvidenceMapper {
         // Record which snapshot evidence is put together for.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ComplianceDevicePostureServiceLogConstant.EVIDENCE_BUILDING,
                 snapshot.getId());
-        // The description lists every rule with its outcome and observed value, then the baseline.
-        String description = buildDescription(snapshot);
+        // One table row per rule with its outcome and observed value, each value made safe for its cell.
+        List<String> tableRows = buildTableRows(snapshot.getResults());
+        // The description shows the Mac and the check time, the rule table, then the baseline.
+        String description = buildDescription(snapshot, tableRows);
         ComplianceEvidence evidence = ComplianceEvidence.builder()
                 .organizationId(snapshot.getOrganizationId())
                 .type(ComplianceEvidenceType.DEVICE_POSTURE)
@@ -189,35 +191,65 @@ public class ComplianceDevicePostureEvidenceMapper {
 
     /**
      * Purpose:
-     * Builds the evidence description: the Mac and the check time, a table of the rules, and the baseline.
+     * Builds one Markdown table row per rule entry: the rule, its outcome and the value the Mac reported.
      *
      * Bigger picture:
-     * Written in Markdown like every evidence description. A value the Mac did not report reads "not reported", and
-     * a reported value is made safe for its table cell by {@link #toTableCell}.
+     * A value the Mac did not report reads "not reported". The Mac controls the reported values, so a pipe would end
+     * the cell and a line break would end the row, and either would let a reported value reshape the table an auditor
+     * reads: pipes are escaped and every line break (CRLF, CR or LF) becomes a space.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-22
-     * @param snapshot the stored snapshot
+     * @param entries the rule entries of the snapshot
+     * @return the rows, in the order of the entries
+     */
+    private static List<String> buildTableRows(List<ComplianceDevicePostureRuleEntry> entries) {
+        List<String> rows = new ArrayList<>();
+        // One table row per rule, in the order of the snapshot.
+        for (ComplianceDevicePostureRuleEntry entry : entries) {
+            String observed = NOT_REPORTED;
+            // A reported value is shown as it was reported, made safe for its table cell.
+            if (entry.observed() != null) {
+                observed = entry.observed()
+                        .replace(PIPE, ESCAPED_PIPE)
+                        .replace(CARRIAGE_RETURN_LINE_FEED, LINE_BREAK_REPLACEMENT)
+                        .replace(CARRIAGE_RETURN, LINE_BREAK_REPLACEMENT)
+                        .replace(LINE_FEED, LINE_BREAK_REPLACEMENT);
+            }
+            rows.add(ROW_START + entry.ruleKey().name()
+                    + CELL_SEPARATOR + entry.outcome().name()
+                    + CELL_SEPARATOR + observed
+                    + ROW_END);
+        }
+        return rows;
+    }
+
+    /**
+     * Purpose:
+     * Builds the evidence description: the Mac and the check time, the table of the rules, and the baseline.
+     *
+     * Bigger picture:
+     * Written in Markdown like every evidence description. The rows arrive already safe for the table, so the
+     * description only places them under the header.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param snapshot  the stored snapshot
+     * @param tableRows one table row per rule, in the order of the snapshot
      * @return the description
      */
-    private static String buildDescription(ComplianceDevicePostureSnapshot snapshot) {
+    private static String buildDescription(ComplianceDevicePostureSnapshot snapshot, List<String> tableRows) {
         StringBuilder description = new StringBuilder()
                 .append(TITLE_PREFIX).append(snapshot.getSerialNumber())
                 .append(CHECKED_AT).append(snapshot.getCheckedAt()).append(SENTENCE_END)
                 .append(TABLE_HEADER);
-        // One table row per rule, in the order of the snapshot.
-        for (ComplianceDevicePostureRuleEntry entry : snapshot.getResults()) {
-            String observed = NOT_REPORTED;
-            // A reported value is shown as it was reported, made safe for its table cell.
-            if (entry.observed() != null) {
-                observed = toTableCell(entry.observed());
-            }
-            description.append(ROW_START).append(entry.ruleKey().name())
-                    .append(CELL_SEPARATOR).append(entry.outcome().name())
-                    .append(CELL_SEPARATOR).append(observed)
-                    .append(ROW_END);
+        // The rows follow the header in the order of the snapshot.
+        for (String row : tableRows) {
+            description.append(row);
         }
         ComplianceDevicePostureBaselineEntry baseline = snapshot.getBaseline();
         return description
@@ -229,29 +261,5 @@ public class ComplianceDevicePostureEvidenceMapper {
                 .append(BASELINE_MINIMUM_MACOS).append(baseline.minimumMacosVersion())
                 .append(SENTENCE_END)
                 .toString();
-    }
-
-    /**
-     * Purpose:
-     * Makes a value the Mac reported safe for one Markdown table cell: pipes are escaped and every line break
-     * (CRLF, CR or LF) becomes a space.
-     *
-     * Bigger picture:
-     * The Mac controls these values, so a pipe would end the cell and a line break would end the row, and either
-     * would let a reported value reshape the table an auditor reads.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-22
-     * @updated 2026-12-22
-     * @param reported the value as the Mac reported it
-     * @return the value with its pipes escaped and its line breaks replaced
-     */
-    private static String toTableCell(String reported) {
-        return reported
-                .replace(PIPE, ESCAPED_PIPE)
-                .replace(CARRIAGE_RETURN_LINE_FEED, LINE_BREAK_REPLACEMENT)
-                .replace(CARRIAGE_RETURN, LINE_BREAK_REPLACEMENT)
-                .replace(LINE_FEED, LINE_BREAK_REPLACEMENT);
     }
 }

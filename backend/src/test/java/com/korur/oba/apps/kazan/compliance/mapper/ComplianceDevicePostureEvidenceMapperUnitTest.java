@@ -46,11 +46,12 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 @DisplayName("Putting together the snapshot and the evidence of a device check")
 class ComplianceDevicePostureEvidenceMapperUnitTest {
 
-    // The moment of the check, late in the UTC day so the business day is the zone's, not a fixed date.
-    private static final Instant CHECKED_AT = Instant.parse("2026-12-21T09:00:00Z");
+    // The moment of the check, after 21:00 UTC: already 22 December in Istanbul while still 21 December in UTC, so
+    // the collection day proves the business day is taken in the team's zone.
+    private static final Instant CHECKED_AT = Instant.parse("2026-12-21T22:00:00Z");
 
     // The Mac's last check-in, an hour before the check.
-    private static final Instant LAST_CHECK_IN = Instant.parse("2026-12-21T08:00:00Z");
+    private static final Instant LAST_CHECK_IN = Instant.parse("2026-12-21T21:00:00Z");
 
     // A weakened baseline: FileVault not required, firewall off.
     private static final DeviceBaselineEntry BASELINE = new DeviceBaselineEntry(false, false, 600, 10, 7, "15.0",
@@ -156,7 +157,7 @@ class ComplianceDevicePostureEvidenceMapperUnitTest {
             assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.OS_MINIMUM)).isEqualTo("15.2");
             assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.SIP)).isEqualTo("true");
             assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.GATEKEEPER)).isNull();
-            assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.CHECK_IN)).isEqualTo("2026-12-21T08:00:00Z");
+            assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.CHECK_IN)).isEqualTo("2026-12-21T21:00:00Z");
             assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.BASELINE_PROFILES))
                     .isEqualTo("com.korur.baseline, com.korur.wifi");
         }
@@ -188,7 +189,7 @@ class ComplianceDevicePostureEvidenceMapperUnitTest {
     class ToEvidence {
 
         @Test
-        @DisplayName("The evidence cites the snapshot, names the Mac and was collected on the day of the check")
+        @DisplayName("The evidence cites the snapshot, names the Mac and was collected on the business day of the check")
         void storedSnapshot_isCitedByDevicePostureEvidence() {
             // Arrange: the stored snapshot of a check.
             ComplianceDevicePostureSnapshot snapshot = mapper.toSnapshot(organizationId,
@@ -206,7 +207,7 @@ class ComplianceDevicePostureEvidenceMapperUnitTest {
             assertThat(evidence.getTicketId()).isNull();
             assertThat(evidence.getBackupRunId()).isNull();
             assertThat(evidence.getTitle()).isEqualTo("Device posture of Mac C02TEST0001");
-            assertThat(evidence.getCollectedAt()).isEqualTo(LocalDate.of(2026, 12, 21));
+            assertThat(evidence.getCollectedAt()).isEqualTo(LocalDate.of(2026, 12, 22));
             assertThat(evidence.getValidUntil()).isNull();
             assertThat(evidence.getCollectedById()).isNull();
             assertThat(evidence.getCreatedById()).isNull();
@@ -225,11 +226,11 @@ class ComplianceDevicePostureEvidenceMapperUnitTest {
 
             // Assert
             assertThat(evidence.getDescription())
-                    .startsWith("Device posture of Mac C02TEST0001, checked at 2026-12-21T09:00:00Z.")
+                    .startsWith("Device posture of Mac C02TEST0001, checked at 2026-12-21T22:00:00Z.")
                     .contains("| Rule | Outcome | Observed |")
                     .contains("| FILEVAULT | FAIL | false |")
                     .contains("| GATEKEEPER | UNKNOWN | not reported |")
-                    .contains("| CHECK_IN | PASS | 2026-12-21T08:00:00Z |")
+                    .contains("| CHECK_IN | PASS | 2026-12-21T21:00:00Z |")
                     .endsWith("Checked against the baseline: FileVault required false, firewall enabled false, "
                             + "screen lock after 600 seconds, password length at least 10, update deadline 7 days, "
                             + "minimum macOS 15.0.");
