@@ -225,7 +225,7 @@ class DeviceFileVaultKeyServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      */
     @Nested
     @DisplayName("Escrowing a reported recovery key")
@@ -479,20 +479,6 @@ class DeviceFileVaultKeyServiceImplUnitTest {
             assertThat(aesEncryptionService.decrypt(stored.getRecoveryKeyCmsEncrypted()))
                     .isEqualTo(NEXT_ROTATED_CMS);
         }
-    }
-
-    /**
-     * Purpose:
-     * A key the escrow pair cannot open never counts as escrowed and never replaces the key Ulak can reveal.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-22
-     * @updated 2026-12-22
-     */
-    @Nested
-    @DisplayName("Reporting a key the escrow pair cannot open")
-    class KeyNotOpenable {
 
         /**
          * Purpose:

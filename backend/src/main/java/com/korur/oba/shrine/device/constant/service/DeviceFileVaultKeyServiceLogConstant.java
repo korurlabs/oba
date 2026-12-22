@@ -28,4 +28,8 @@ public final class DeviceFileVaultKeyServiceLogConstant {
             "Checking for a superseded FileVault recovery key: deviceId={}";
     public static final String SUPERSEDED_KEY_CHECKED =
             "Checked for a superseded FileVault recovery key: deviceId={}, superseded={}";
+    public static final String RECOVERY_KEY_OPENING_CHECKING =
+            "Checking whether a new FileVault recovery key opens with the escrow pair: deviceId={}";
+    public static final String RECOVERY_KEY_OPENING_CHECKED =
+            "Checked whether a new FileVault recovery key opens with the escrow pair: deviceId={}, opens={}";
 }

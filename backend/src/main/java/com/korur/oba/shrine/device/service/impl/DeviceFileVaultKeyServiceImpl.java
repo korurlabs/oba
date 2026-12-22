@@ -70,7 +70,7 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
                 recoveryKeyCms);
         // Only a key the organization's escrow pair opens can ever be revealed, so no other key replaces it.
         boolean recoveryKeyOpens = isNewRecoveryKeyOpenable(recoveryKeyChanged && !supersededKeyReported,
-                organizationId, recoveryKeyCms);
+                organizationId, deviceId, recoveryKeyCms);
         // A new key that opens becomes the current one, and the previous key is kept as history.
         storeChangedRecoveryKey(recoveryKeyChanged, supersededKeyReported, recoveryKeyOpens, currentKey,
                 organizationId, deviceId, recoveryKeyCms);
@@ -164,15 +164,23 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
      * @updated 2026-12-22
      * @param newKeyReported whether the reported key is neither the current key nor a superseded one
      * @param organizationId the organization that manages the Mac
+     * @param deviceId       the device ID
      * @param recoveryKeyCms the CMS the Mac reported
      * @return true when the key is new and opens with the escrow pair
      */
-    private boolean isNewRecoveryKeyOpenable(boolean newKeyReported, UUID organizationId, String recoveryKeyCms) {
+    private boolean isNewRecoveryKeyOpenable(boolean newKeyReported, UUID organizationId, UUID deviceId,
+            String recoveryKeyCms) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceFileVaultKeyServiceLogConstant.RECOVERY_KEY_OPENING_CHECKING, deviceId);
+        boolean recoveryKeyOpens = false;
         // A key that is not new is not stored, so it needs no check.
-        if (!newKeyReported) {
-            return false;
+        if (newKeyReported) {
+            recoveryKeyOpens = appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId,
+                    recoveryKeyCms);
         }
-        return appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId, recoveryKeyCms);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceFileVaultKeyServiceLogConstant.RECOVERY_KEY_OPENING_CHECKED, deviceId, recoveryKeyOpens);
+        return recoveryKeyOpens;
     }
 
     /**
