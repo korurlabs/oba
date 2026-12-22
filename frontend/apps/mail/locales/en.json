@@ -18,5 +18,25 @@
       "action": "Sign in again",
       "code": "Error code: {code}"
     }
+  },
+  "menu": {
+    "newMail": "New mail",
+    "folders": {
+      "inbox": "Inbox",
+      "later": "Later",
+      "drafts": "Drafts",
+      "sent": "Sent",
+      "archive": "Archive",
+      "blocked": "Blocked"
+    },
+    "shared": "Shared mailboxes",
+    "planning": "Planning",
+    "calendar": "Calendar",
+    "language": "Language"
+  },
+  "organizationGate": {
+    "title": "No organization yet",
+    "description": "Mail shows the mailboxes of an organization. Create or join one in your account first.",
+    "action": "Open your account"
   }
 }
