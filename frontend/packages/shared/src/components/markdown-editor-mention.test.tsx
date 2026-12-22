@@ -283,7 +283,7 @@ describe("chips and their tokens", () => {
 
   test("other attributes of a valid span change nothing", () => {
     const extra = ' id="x" type="user" label="Secret" data-label="Secret">';
-    const editor = openEditor(`a ${CHIP_SPAN.replace(">", extra)}z</span> b`);
+    const editor = openEditor(`a ${CHIP_SPAN.slice(0, -1)}${extra}z</span> b`);
     expect(editor.state.doc.nodeAt(3)?.attrs).toEqual({ type: "ticket", id: ID, label: null });
     expect(markdownStorage(editor).getMarkdown()).toBe(`a ${TICKET} b`);
   });
