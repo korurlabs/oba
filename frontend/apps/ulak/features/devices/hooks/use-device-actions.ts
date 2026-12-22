@@ -59,21 +59,16 @@ export function useDeviceAction(organizationId: string, deviceId: string, action
 /**
  * Reveals the Mac's FileVault recovery key. The key lives only in this
  * mutation's state: `gcTime: 0` drops it as soon as the dialog that holds it
- * unmounts, and the dialog resets it when it closes. The history refetches,
- * as a reveal queues a rotation of the key.
+ * unmounts, and the dialog resets it when it closes. A reveal changes no
+ * cached data, so nothing refetches and the key shows as soon as the API answers.
  */
 export function useRevealFileVaultKey(organizationId: string, deviceId: string) {
-  const queryClient = useQueryClient();
   const onError = useActionErrorHandler(organizationId, deviceId);
 
   return useMutation({
     mutationFn: (data: DeviceSecretRevealRequest) =>
       revealFileVaultKey(organizationId, deviceId, data),
     gcTime: 0,
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: DEVICE_KEYS.deviceCommands(organizationId, deviceId),
-      }),
     onError,
   });
 }

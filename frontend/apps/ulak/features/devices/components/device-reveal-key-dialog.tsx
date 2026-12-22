@@ -63,7 +63,15 @@ export function DeviceRevealKeyDialog({
 
   return (
     <Dialog open onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent
+        className="sm:max-w-[480px]"
+        onInteractOutside={(event) => {
+          // A click beside the dialog must not throw away the shown key: seeing it
+          // again takes a new reveal, which spends one of the five reveals per
+          // hour, writes another audit row and emails every owner again.
+          if (revealed) event.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("reveal.title")}</DialogTitle>
           <DialogDescription>
