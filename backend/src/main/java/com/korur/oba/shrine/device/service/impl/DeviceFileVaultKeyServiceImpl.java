@@ -120,21 +120,26 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
      */
     private boolean isSupersededKeyReported(boolean recoveryKeyChanged, UUID organizationId, UUID deviceId,
             String recoveryKeyCms) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceFileVaultKeyServiceLogConstant.SUPERSEDED_KEY_CHECKING, deviceId);
+        boolean supersededKeyReported = false;
         // The current key reported again is no superseded key, and needs no history read.
-        if (!recoveryKeyChanged) {
-            return false;
-        }
-        byte[] reportedCms = recoveryKeyCms.getBytes(StandardCharsets.UTF_8);
-        List<DeviceFileVaultKey> supersededKeys = deviceFileVaultKeyRepository
-                .findByDeviceIdAndOrganizationIdAndSupersededAtIsNotNull(deviceId, organizationId);
-        // Compare the reported CMS with every key the device had before, as received from the Mac.
-        for (DeviceFileVaultKey supersededKey : supersededKeys) {
-            String storedCms = aesEncryptionService.decrypt(supersededKey.getRecoveryKeyCmsEncrypted());
-            if (MessageDigest.isEqual(storedCms.getBytes(StandardCharsets.UTF_8), reportedCms)) {
-                return true;
+        if (recoveryKeyChanged) {
+            byte[] reportedCms = recoveryKeyCms.getBytes(StandardCharsets.UTF_8);
+            List<DeviceFileVaultKey> supersededKeys = deviceFileVaultKeyRepository
+                    .findByDeviceIdAndOrganizationIdAndSupersededAtIsNotNull(deviceId, organizationId);
+            // Compare the reported CMS with every key the device had before, as received from the Mac.
+            for (DeviceFileVaultKey supersededKey : supersededKeys) {
+                String storedCms = aesEncryptionService.decrypt(supersededKey.getRecoveryKeyCmsEncrypted());
+                if (MessageDigest.isEqual(storedCms.getBytes(StandardCharsets.UTF_8), reportedCms)) {
+                    supersededKeyReported = true;
+                    break;
+                }
             }
         }
-        return false;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceFileVaultKeyServiceLogConstant.SUPERSEDED_KEY_CHECKED, deviceId, supersededKeyReported);
+        return supersededKeyReported;
     }
 
     /**
