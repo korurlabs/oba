@@ -22,7 +22,7 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Builder
 @Schema(description = "A Mac's FileVault recovery key; shown once, never cached")
@@ -42,11 +42,17 @@ public record DeviceFileVaultKeyRevealResponse(
 
         @Schema(description = "When the Mac escrowed the key", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "2026-12-20T09:30:00Z")
-        Instant escrowedAt
+        Instant escrowedAt,
+
+        @Schema(description = "Whether the Mac has been asked to replace the key, so the revealed key stops "
+                + "working once the Mac runs the request; false only for a Mac that is no longer managed",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "true")
+        boolean rotationRequested
 ) {
 
     @Override
     public String toString() {
-        return "DeviceFileVaultKeyRevealResponse[deviceId=" + deviceId + ", escrowedAt=" + escrowedAt + "]";
+        return "DeviceFileVaultKeyRevealResponse[deviceId=" + deviceId + ", escrowedAt=" + escrowedAt
+                + ", rotationRequested=" + rotationRequested + "]";
     }
 }

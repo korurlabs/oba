@@ -17,4 +17,8 @@ public final class AppleCredentialHelperLogConstant {
     public static final String PRIVATE_KEY_READ = "Read the {}: {} key";
     public static final String CHECKING_KEY_MATCH = "Checking that the {} belongs to the {}";
     public static final String KEY_MATCH_CHECKED = "The {} belongs to the {}";
+    public static final String WRITING_CERTIFICATE_DER = "Writing the {} as DER";
+    public static final String CERTIFICATE_DER_WRITTEN = "Wrote the {} as DER: bytes={}";
+    public static final String ENCODING_CERTIFICATE_DER = "Encoding a certificate as DER";
+    public static final String CERTIFICATE_DER_ENCODED = "Encoded a certificate as DER: encoded={}";
 }

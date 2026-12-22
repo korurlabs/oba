@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -15,16 +17,21 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceBaselineConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceBaselineQueryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
+import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 import com.korur.oba.shrine.device.entity.DeviceBaseline;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
  * Builds the effective device baseline other domains read: from the organization's row, or from the defaults.
+ * Also builds the admin API response.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -32,6 +39,7 @@ public class DeviceBaselineMapper {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceBaselineMapper.class);
 
+    private final UserQueryService userQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -67,5 +75,81 @@ public class DeviceBaselineMapper {
                 DeviceBaselineConstant.DEFAULT_MINIMUM_MACOS_VERSION, true);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineQueryServiceLogConstant.BASELINE_MAPPED);
         return entry;
+    }
+
+    /**
+     * Purpose:
+     * Maps the organization's own baseline to the admin API response, field by field, with who changed it last
+     * and when. The editor is looked up with their name, a person who left included, so the Policy tab shows
+     * who made the change without a second request.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param baseline the organization's baseline row
+     * @return the response
+     */
+    public DeviceBaselineResponse toResponse(DeviceBaseline baseline) {
+        // The person who changed the baseline last, kept after they left the organization
+        UserProfile editorProfile = findEditorProfile(baseline);
+
+        return DeviceBaselineResponse.builder()
+                .fileVaultRequired(baseline.isFileVaultRequired())
+                .firewallEnabled(baseline.isFirewallEnabled())
+                .screenLockSeconds(baseline.getScreenLockSeconds())
+                .minimumPasswordLength(baseline.getMinimumPasswordLength())
+                .updateDeadlineDays(baseline.getUpdateDeadlineDays())
+                .minimumMacosVersion(baseline.getMinimumMacosVersion())
+                .updatedAt(baseline.getUpdatedAt())
+                .updatedById(baseline.getUpdatedByUserId())
+                .updatedByFirstName(editorProfile.getFirstName())
+                .updatedByLastName(editorProfile.getLastName())
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps the defaults to the admin API response, for an organization that has not set its own baseline. The
+     * defaults were never changed by anyone, so the change time and the editor stay null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @return the response of the defaults
+     */
+    public DeviceBaselineResponse toDefaultResponse() {
+        return DeviceBaselineResponse.builder()
+                .fileVaultRequired(DeviceBaselineConstant.DEFAULT_FILEVAULT_REQUIRED)
+                .firewallEnabled(DeviceBaselineConstant.DEFAULT_FIREWALL_ENABLED)
+                .screenLockSeconds(DeviceBaselineConstant.DEFAULT_SCREEN_LOCK_SECONDS)
+                .minimumPasswordLength(DeviceBaselineConstant.DEFAULT_MINIMUM_PASSWORD_LENGTH)
+                .updateDeadlineDays(DeviceBaselineConstant.DEFAULT_UPDATE_DEADLINE_DAYS)
+                .minimumMacosVersion(DeviceBaselineConstant.DEFAULT_MINIMUM_MACOS_VERSION)
+                .updatedAt(null)
+                .updatedById(null)
+                .updatedByFirstName(null)
+                .updatedByLastName(null)
+                .build();
+    }
+
+    // Only a baseline with a recorded editor is looked up. With no editor recorded, an editor not found, or one
+    // without a profile, an empty profile comes back, so the response carries null names.
+    private UserProfile findEditorProfile(DeviceBaseline baseline) {
+        UUID editorId = baseline.getUpdatedByUserId();
+        if (editorId == null) {
+            return new UserProfile();
+        }
+        List<User> editors = userQueryService.getUserEntitiesByIdsIncludingDeleted(baseline.getOrganizationId(),
+                List.of(editorId));
+        if (editors.isEmpty()) {
+            return new UserProfile();
+        }
+        UserProfile profile = editors.get(0).getProfile();
+        if (profile == null) {
+            return new UserProfile();
+        }
+        return profile;
     }
 }

@@ -20,8 +20,10 @@ const actualSharedForm = { ...(await import("@oba/shared/features/form/component
 const actualFormFields = { ...(await import("@/components/ui/form-fields")) };
 const actualEditor = { ...(await import("@oba/shared/components/markdown-editor-lazy")) };
 const actualAttachments = { ...(await import("@oba/shared/features/attachments")) };
+const actualMentions = { ...(await import("@oba/shared/features/mentions")) };
 const actualBoardRole = { ...(await import("@/features/boards/hooks/use-board-role")) };
 const actualPageTab = { ...(await import("../hooks/use-ticket-page-tab")) };
+const actualComments = { ...(await import("./ticket-comments")) };
 const actualDrillSection = { ...(await import("./ticket-drill-section")) };
 const actualVulnerabilityField = { ...(await import("./ticket-vulnerability-field")) };
 
@@ -72,6 +74,12 @@ mock.module("@oba/shared/features/attachments", () => ({
   ...actualAttachments,
   AttachmentSection: () => <div />,
 }));
+mock.module("@oba/shared/features/mentions", () => ({
+  ...actualMentions,
+  MentionedInPanel: ({ type, id }: { type: string; id: string }) => (
+    <div data-mentioned-in={`${type}:${id}`} />
+  ),
+}));
 mock.module("@/features/boards/hooks/use-board-role", () => ({
   ...actualBoardRole,
   useBoardRole: () => ({ currentUserRole: "MEMBER", canEdit: true, isLoading: false }),
@@ -79,6 +87,10 @@ mock.module("@/features/boards/hooks/use-board-role", () => ({
 mock.module("../hooks/use-ticket-page-tab", () => ({
   ...actualPageTab,
   useTicketPageTab: () => ["details", () => undefined],
+}));
+mock.module("./ticket-comments", () => ({
+  ...actualComments,
+  TicketComments: () => <div data-comments="" />,
 }));
 mock.module("./ticket-drill-section", () => ({
   ...actualDrillSection,
@@ -97,8 +109,10 @@ afterAll(() => {
   mock.module("@/components/ui/form-fields", () => actualFormFields);
   mock.module("@oba/shared/components/markdown-editor-lazy", () => actualEditor);
   mock.module("@oba/shared/features/attachments", () => actualAttachments);
+  mock.module("@oba/shared/features/mentions", () => actualMentions);
   mock.module("@/features/boards/hooks/use-board-role", () => actualBoardRole);
   mock.module("../hooks/use-ticket-page-tab", () => actualPageTab);
+  mock.module("./ticket-comments", () => actualComments);
   mock.module("./ticket-drill-section", () => actualDrillSection);
   mock.module("./ticket-vulnerability-field", () => actualVulnerabilityField);
 });
@@ -123,11 +137,13 @@ function Harness({
   kind,
   values,
   ticket,
+  withTabs,
 }: {
   mode: "create" | "edit";
   kind: TicketKind | null;
   values: Partial<TicketFormValues>;
   ticket: TicketDetailResponse | null;
+  withTabs?: boolean;
 }) {
   const form = useForm<TicketFormValues>({ defaultValues: { ...NEW_TICKET, ...values } });
   return (
@@ -135,6 +151,7 @@ function Harness({
       <TicketFormFields
         mode={mode}
         kind={kind}
+        withTabs={withTabs}
         activeTicketId={ticket?.id ?? null}
         ticket={ticket}
         isTicketLoading={false}
@@ -180,12 +197,13 @@ function render(
   mode: "create" | "edit",
   kind: TicketKind | null,
   values: Partial<TicketFormValues> = {},
-  ticket: TicketDetailResponse | null = null
+  ticket: TicketDetailResponse | null = null,
+  withTabs = false
 ): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-        <Harness mode={mode} kind={kind} values={values} ticket={ticket} />
+        <Harness mode={mode} kind={kind} values={values} ticket={ticket} withTabs={withTabs} />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -337,5 +355,45 @@ describe("TicketFormFields of an incident", () => {
         "vulnerabilityId",
       ].sort()
     );
+  });
+});
+
+describe("TicketFormFields mentions", () => {
+  const PANEL = 'data-mentioned-in="TICKET:t-1"';
+
+  /** How many panels sit inside the Comments tab, not merely after it in the markup. */
+  function panelsInCommentsTab(html: string): number {
+    let found = 0;
+    new HTMLRewriter()
+      .on(`[role="tabpanel"][id$="-content-comments"] [data-mentioned-in]`, {
+        element: () => {
+          found += 1;
+        },
+      })
+      .transform(html);
+    return found;
+  }
+
+  test("the full page shows them in the Comments tab, below the comments", () => {
+    const html = render("edit", null, {}, savedTicket({}), true);
+    expect(html.split(PANEL)).toHaveLength(2);
+    expect(panelsInCommentsTab(html)).toBe(1);
+    expect(html.indexOf("data-comments")).toBeGreaterThan(-1);
+    expect(html.indexOf(PANEL)).toBeGreaterThan(html.indexOf("data-comments"));
+  });
+
+  test("the dialog, which has no comments, shows them above the danger zone", () => {
+    const html = render("edit", null, {}, savedTicket({}));
+    expect(html.split(PANEL)).toHaveLength(2);
+    expect(html).not.toContain("data-comments");
+    expect(html.indexOf(en.ticket.subTickets.title)).toBeLessThan(html.indexOf(PANEL));
+    expect(html.indexOf(PANEL)).toBeLessThan(html.indexOf(en.ticket.dangerZone));
+  });
+
+  test.each([
+    ["dialog", false],
+    ["full page", true],
+  ])("a new ticket in the %s shows none", (_layout, withTabs) => {
+    expect(render("create", null, {}, null, withTabs)).not.toContain("data-mentioned-in");
   });
 });
