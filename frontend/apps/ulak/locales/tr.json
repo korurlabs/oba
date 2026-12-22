@@ -736,7 +736,7 @@
       "noMembers": "Aktif üye bulunamadı",
       "membersLoadError": "Üyeler yüklenemedi",
       "groupsLoadError": "Gruplar yüklenemedi",
-      "ownerNote": "Sahip, erişim verilmeden tüm uygulamaları kullanır. Kaya ve Otak için Üye veya daha yüksek bir rol gerekir.",
+      "ownerNote": "Sahip, erişim verilmeden tüm uygulamaları kullanır. Kaya, Otak ve Aru için Üye veya daha yüksek bir rol gerekir.",
       "grantSuccess": "Erişim verildi",
       "grantError": "Erişim verilemedi. Lütfen tekrar deneyin.",
       "revokeSuccess": "Erişim geri alındı",

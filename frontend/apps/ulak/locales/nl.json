@@ -736,7 +736,7 @@
       "noMembers": "Geen actieve leden gevonden",
       "membersLoadError": "De leden konden niet worden geladen",
       "groupsLoadError": "De groepen konden niet worden geladen",
-      "ownerNote": "Een eigenaar heeft elke app zonder toekenning. Kaya en Otak vereisen de rol Lid of hoger.",
+      "ownerNote": "Een eigenaar heeft elke app zonder toekenning. Kaya, Otak en Aru vereisen de rol Lid of hoger.",
       "grantSuccess": "Toegang gegeven",
       "grantError": "Toegang geven mislukt. Probeer het opnieuw.",
       "revokeSuccess": "Toegang ingetrokken",

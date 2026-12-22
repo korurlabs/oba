@@ -736,7 +736,7 @@
       "noMembers": "No active members found",
       "membersLoadError": "The members could not be loaded",
       "groupsLoadError": "The groups could not be loaded",
-      "ownerNote": "An owner has every app without a grant. Kaya and Otak need the Member role or higher.",
+      "ownerNote": "An owner has every app without a grant. Kaya, Otak and Aru need the Member role or higher.",
       "grantSuccess": "Access granted",
       "grantError": "Failed to grant access. Please try again.",
       "revokeSuccess": "Access revoked",
