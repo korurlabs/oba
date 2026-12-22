@@ -10,8 +10,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
-import com.korur.oba.shrine.document.enums.common.DocumentType;
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.aru.core.enums.DocumentType;
 
 /**
  * Every field of one document template, answered by the detail and by every write of

@@ -22,13 +22,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError;
 import com.korur.oba.connect.eurooffice.properties.EuroOfficeProperties;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.enums.document.DocumentKind;
-import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;

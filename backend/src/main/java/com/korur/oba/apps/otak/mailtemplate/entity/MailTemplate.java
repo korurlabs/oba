@@ -20,8 +20,8 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
 import com.korur.oba.dojo.entity.BaseEntity;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 
 /**
  * Entity representing a mail template, a row of otak.mail_templates: a reusable mail of an

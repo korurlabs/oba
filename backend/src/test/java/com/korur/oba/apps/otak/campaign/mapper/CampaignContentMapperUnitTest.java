@@ -10,12 +10,12 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
 import com.korur.oba.apps.otak.campaign.dto.request.CampaignContentRequest;
 import com.korur.oba.apps.otak.campaign.dto.response.CampaignContentResponse;
 import com.korur.oba.apps.otak.campaign.entity.CampaignContent;
 import com.korur.oba.apps.otak.campaign.enums.CampaignChannel;
 import com.korur.oba.apps.otak.campaign.enums.CampaignStatus;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 
 class CampaignContentMapperUnitTest {
 

@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.constant.DocumentFileConstant;
 import com.korur.oba.apps.aru.template.constant.controller.DocumentTemplateControllerLogConstant;
 import com.korur.oba.apps.aru.template.constant.controller.DocumentTemplateControllerResponseConstant;
 import com.korur.oba.apps.aru.template.dto.request.DocumentTemplateCreateRequest;
@@ -50,15 +51,15 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.annotation.GetUser;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.util.ResponseUtil;
-import com.korur.oba.shrine.document.constant.common.DocumentFileConstant;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * REST controller under /document-templates for the document templates of an
  * organization: reusable proposals, NDAs, contracts and other documents, each an HTML file
- * and the PDF rendered from it. Templates are organization-wide, so they live in shrine and
- * not under an app path. Reusable mails are Otak's mail templates, under /otak/mail-templates.
+ * and the PDF rendered from it. Templates belong to Aru, next to the documents created from
+ * them, and are served from /document-templates rather than an app path. Reusable mails are
+ * Otak's mail templates, under /otak/mail-templates.
  *
  * Access. Every endpoint carries {@link RequiredUserAccess} with its minimum
  * {@link OrganizationMemberRole}, and
@@ -153,7 +154,7 @@ public class DocumentTemplateController {
      * @param request        the type, name, language and optional legal entity
      * @return 201 with the created {@link DocumentTemplateDetailResponse}
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
      *         (DOC_STA_001) when another template of the organization has the name in the language
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.shrine.legalentity.exception.ExceptionDomainLegalEntityError#NOT_LEGAL_ENTITY_FOUND}
@@ -204,7 +205,7 @@ public class DocumentTemplateController {
      * @param templateId     the template to read
      * @return 200 with the {@link DocumentTemplateDetailResponse}
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      */
     @GetMapping("/{templateId}")
@@ -250,13 +251,13 @@ public class DocumentTemplateController {
      * @param request        the new type, name, language and legal entity
      * @return 200 with the updated {@link DocumentTemplateDetailResponse}
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
      *         (DOC_STA_001) when another template of the organization has the name in the language
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_TYPE_LOCKED}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_TYPE_LOCKED}
      *         (DOC_STA_002) when the template has files and the type would change into or out of SIGNATURE
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.shrine.legalentity.exception.ExceptionDomainLegalEntityError#NOT_LEGAL_ENTITY_FOUND}
@@ -318,12 +319,12 @@ public class DocumentTemplateController {
      * @param pdf            the PDF part, declared as application/pdf; may be left out for a SIGNATURE template
      * @return 200 with the updated {@link DocumentTemplateDetailResponse} and signed URLs of the new files
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF}
      *         (DOC_VAL_001) when a part is empty or not an HTML or PDF file, or
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_SIGNATURE_HTML_REFUSED}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_SIGNATURE_HTML_REFUSED}
      *         (DOC_VAL_005) when the HTML of a SIGNATURE template has no signature table
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException
      *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD}
@@ -382,7 +383,7 @@ public class DocumentTemplateController {
      * @param templateId     the template to delete
      * @return 200 with no data
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      */
     @DeleteMapping("/{templateId}")

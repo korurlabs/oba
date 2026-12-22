@@ -22,15 +22,15 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.aru.core.enums.DocumentType;
+import com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError;
 import com.korur.oba.apps.aru.template.entity.DocumentTemplate;
 import com.korur.oba.apps.aru.template.repository.DocumentTemplateRepository;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
-import com.korur.oba.shrine.document.enums.common.DocumentType;
-import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 
 @ExtendWith(MockitoExtension.class)
 class DocumentTemplateValidatorUnitTest {

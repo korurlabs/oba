@@ -19,14 +19,14 @@ import java.util.Map;
 import java.util.regex.Matcher;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.constant.DocumentFileConstant;
+import com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError;
 import com.korur.oba.apps.aru.template.constant.DocumentTemplateExceptionLogConstant;
 import com.korur.oba.apps.aru.template.constant.SignatureHtmlConstant;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.constant.common.DocumentFileConstant;
-import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 
 /**
  * Reduces the uploaded HTML of a SIGNATURE document template to its signature table and cleans

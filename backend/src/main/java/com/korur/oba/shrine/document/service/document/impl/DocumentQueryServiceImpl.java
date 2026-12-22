@@ -26,6 +26,8 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.shrine.document.constant.service.document.DocumentServiceLogConstant.*;
 
+import com.korur.oba.apps.aru.core.helper.DocumentFileStorage;
+import com.korur.oba.apps.aru.folder.service.DocumentFolderQueryService;
 import com.korur.oba.connect.eurooffice.properties.EuroOfficeProperties;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -42,13 +44,11 @@ import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.enums.document.DocumentEditorMode;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
-import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.helper.document.DocumentEditorConfigHelper;
 import com.korur.oba.shrine.document.mapper.document.DocumentMapperHelper;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
-import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.specification.document.DocumentSpecification;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.identity.entity.User;

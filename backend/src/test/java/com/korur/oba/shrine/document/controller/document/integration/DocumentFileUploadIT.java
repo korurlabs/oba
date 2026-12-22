@@ -37,10 +37,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.support.AbstractDocumentFolderIT;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
 import com.korur.oba.connect.azure.service.AzureBlobStorageService;
 import com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException;
-import com.korur.oba.shrine.document.support.AbstractDocumentFolderIT;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**

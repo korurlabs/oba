@@ -29,6 +29,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.dto.internal.StoredDocumentFilesInternal;
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.aru.core.enums.DocumentType;
+import com.korur.oba.apps.aru.core.helper.DocumentFileStorage;
+import com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError;
 import com.korur.oba.apps.aru.template.dto.request.DocumentTemplateCreateRequest;
 import com.korur.oba.apps.aru.template.dto.request.DocumentTemplateUpdateRequest;
 import com.korur.oba.apps.aru.template.dto.response.DocumentTemplateDetailResponse;
@@ -43,11 +48,6 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.dto.internal.StoredDocumentFilesInternal;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
-import com.korur.oba.shrine.document.enums.common.DocumentType;
-import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
-import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.legalentity.entity.LegalEntity;
 import com.korur.oba.shrine.legalentity.exception.ExceptionDomainLegalEntityError;
