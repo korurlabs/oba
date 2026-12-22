@@ -94,7 +94,7 @@ public class DeviceBaselineMapper {
         // The person who changed the baseline last, kept after they left the organization
         UserProfile editorProfile = findEditorProfile(baseline);
 
-        DeviceBaselineResponse.DeviceBaselineResponseBuilder response = DeviceBaselineResponse.builder()
+        return DeviceBaselineResponse.builder()
                 .fileVaultRequired(baseline.isFileVaultRequired())
                 .firewallEnabled(baseline.isFirewallEnabled())
                 .screenLockSeconds(baseline.getScreenLockSeconds())
@@ -102,12 +102,10 @@ public class DeviceBaselineMapper {
                 .updateDeadlineDays(baseline.getUpdateDeadlineDays())
                 .minimumMacosVersion(baseline.getMinimumMacosVersion())
                 .updatedAt(baseline.getUpdatedAt())
-                .updatedById(baseline.getUpdatedByUserId());
-        if (editorProfile != null) {
-            response.updatedByFirstName(editorProfile.getFirstName());
-            response.updatedByLastName(editorProfile.getLastName());
-        }
-        return response.build();
+                .updatedById(baseline.getUpdatedByUserId())
+                .updatedByFirstName(editorProfile.getFirstName())
+                .updatedByLastName(editorProfile.getLastName())
+                .build();
     }
 
     /**
@@ -136,17 +134,22 @@ public class DeviceBaselineMapper {
                 .build();
     }
 
-    // Only a baseline with a recorded editor is looked up; an editor not found, or without a profile, has no name.
+    // Only a baseline with a recorded editor is looked up. With no editor recorded, an editor not found, or one
+    // without a profile, an empty profile comes back, so the response carries null names.
     private UserProfile findEditorProfile(DeviceBaseline baseline) {
         UUID editorId = baseline.getUpdatedByUserId();
         if (editorId == null) {
-            return null;
+            return new UserProfile();
         }
         List<User> editors = userQueryService.getUserEntitiesByIdsIncludingDeleted(baseline.getOrganizationId(),
                 List.of(editorId));
         if (editors.isEmpty()) {
-            return null;
+            return new UserProfile();
         }
-        return editors.get(0).getProfile();
+        UserProfile profile = editors.get(0).getProfile();
+        if (profile == null) {
+            return new UserProfile();
+        }
+        return profile;
     }
 }

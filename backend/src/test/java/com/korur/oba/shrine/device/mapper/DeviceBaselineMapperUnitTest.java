@@ -154,6 +154,35 @@ class DeviceBaselineMapperUnitTest {
                     new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", changedAt, null, null, null));
             verifyNoInteractions(userQueryService);
         }
+
+        @Test
+        @DisplayName("An editor who cannot be found keeps the id with null names")
+        void editorNotFound_keepsIdWithoutNames() {
+            // Arrange: an organization's own baseline whose recorded editor the user lookup does not return.
+            UUID organizationId = UUID.randomUUID();
+            UUID editorId = UUID.randomUUID();
+            Instant changedAt = Instant.parse("2026-12-22T09:30:00Z");
+            DeviceBaseline row = DeviceBaseline.builder()
+                    .organizationId(organizationId)
+                    .fileVaultRequired(true)
+                    .firewallEnabled(true)
+                    .screenLockSeconds(300)
+                    .minimumPasswordLength(12)
+                    .updateDeadlineDays(14)
+                    .minimumMacosVersion("14.0")
+                    .updatedByUserId(editorId)
+                    .updatedAt(changedAt)
+                    .build();
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(editorId)))
+                    .thenReturn(List.of());
+
+            // Act: the row is mapped.
+            DeviceBaselineResponse baseline = mapper.toResponse(row);
+
+            // Assert: the editor id is kept and both names are null.
+            assertThat(baseline).isEqualTo(
+                    new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", changedAt, editorId, null, null));
+        }
     }
 
     @Nested

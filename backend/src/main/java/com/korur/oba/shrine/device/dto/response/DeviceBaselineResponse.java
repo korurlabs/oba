@@ -34,14 +34,17 @@ public record DeviceBaselineResponse(
         @Schema(description = "When the organization last changed its baseline (ISO 8601, UTC); null for the "
                 + "defaults", example = "2026-12-22T09:30:00Z", nullable = true)
         Instant updatedAt,
-        @Schema(description = "ID of the user who last changed the baseline; null for the defaults",
+        @Schema(description = "ID of the user who last changed the baseline; null for the defaults, or for the "
+                + "organization's own baseline once that user is gone",
                 example = "6f1c2b7e-3d4a-4f5b-9c8d-1e2f3a4b5c6d", nullable = true)
         UUID updatedById,
         @Schema(description = "First name of the user who last changed the baseline, also after they left; null "
-                + "for the defaults or a user without one", example = "Merthan", nullable = true)
+                + "for the defaults, when no editor is recorded or the editor cannot be found, or for a user "
+                + "without one", example = "Merthan", nullable = true)
         String updatedByFirstName,
         @Schema(description = "Last name of the user who last changed the baseline, also after they left; null "
-                + "for the defaults or a user without one", example = "Tukus", nullable = true)
+                + "for the defaults, when no editor is recorded or the editor cannot be found, or for a user "
+                + "without one", example = "Tukus", nullable = true)
         String updatedByLastName
 ) {
 }
