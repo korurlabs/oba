@@ -189,6 +189,23 @@ describe("useMentionTargets", () => {
     expect(targets.data as unknown).toEqual([row("org-a abcd")]);
   });
 
+  test("waits for the pause again when typing goes on after an answer", async () => {
+    const screen = await mount(search({ search: "abcd" }));
+
+    await screen.rerender(tree(search({ search: "abcde" })));
+    await screen.rerender(tree(search({ search: "abcdef" })));
+    await screen.settle();
+    expect(targetsSent).toHaveLength(1);
+    expect(targets.data as unknown).toEqual([row("org-a abcd")]);
+
+    await passDebounce(screen);
+    expect(targetsSent.map((sent) => sent.body)).toEqual([
+      { search: "abcd" },
+      { search: "abcdef" },
+    ]);
+    expect(targets.data as unknown).toEqual([row("org-a abcdef")]);
+  });
+
   test.each([
     { name: "one character", text: "a" },
     { name: "one character between spaces", text: " a " },
@@ -276,8 +293,11 @@ describe("useMentionTargets", () => {
 });
 
 describe("useResolveMentions", () => {
-  test("sends no request for no items", async () => {
-    await mount(<ResolveProbe organizationId="org-a" items={[]} />);
+  test.each<{ name: string; items: MentionKey[] }>([
+    { name: "no items", items: [] },
+    { name: "only items that cannot be sent", items: [{ type: "TICKET", id: "OBA-1" }] },
+  ])("sends no request for $name", async ({ items }) => {
+    await mount(<ResolveProbe organizationId="org-a" items={items} />);
 
     expect(resolveSent).toEqual([]);
     expect(resolved.fetchStatus).toBe("idle");
@@ -316,12 +336,18 @@ describe("useResolveMentions", () => {
     expect(resolved.data as unknown).toEqual(items);
   });
 
-  test("is an error when one of the requests fails", async () => {
+  test.each<{ name: string; lastAnswer: () => Answer }>([
+    {
+      name: "fails",
+      lastAnswer: () => {
+        throw new Error("The server refused.");
+      },
+    },
+    { name: "holds no data", lastAnswer: () => ({ success: true }) },
+  ])("is an error when the answer to one of the requests $name", async ({ lastAnswer }) => {
     const items = Array.from({ length: 101 }, (_, index) => keyAt(index));
-    resolveAnswer = async (part) => {
-      if (part.length === 1) throw new Error("The server refused.");
-      return { success: true, data: part };
-    };
+    resolveAnswer = async (part) =>
+      part.length === 1 ? lastAnswer() : { success: true, data: part };
 
     await mount(<ResolveProbe organizationId="org-a" items={items} />);
 
