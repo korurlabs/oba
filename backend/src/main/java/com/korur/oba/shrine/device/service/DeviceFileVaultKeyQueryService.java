@@ -26,11 +26,12 @@ public interface DeviceFileVaultKeyQueryService {
 
     /**
      * Purpose:
-     * Finds which of the given devices of the organization have a current escrowed key.
+     * Finds which of the given devices of the organization have a current key escrowed under the enrollment
+     * chain of their latest enrollment that ever became ACTIVE, whatever its status now, or have never enrolled.
      *
      * Bigger picture:
-     * A Mac whose FileVault is on without such a key cannot be unlocked through Ulak. One query answers for all
-     * the devices.
+     * A Mac enrolled anew without being retired may have a wiped disk that no stored key unlocks, so its old
+     * key does not count until the Mac reports a key again. One query answers for all the devices.
      *
      * @docType STANDARD
      * @author Merthan Tukus

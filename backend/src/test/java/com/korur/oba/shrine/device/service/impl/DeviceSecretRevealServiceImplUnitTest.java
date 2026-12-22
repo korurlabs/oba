@@ -181,6 +181,8 @@ class DeviceSecretRevealServiceImplUnitTest {
         givenTheDeviceWithRevealsInTheLastHour(0);
         when(deviceFileVaultKeyRepository.findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId,
                 organizationId)).thenReturn(Optional.of(anEscrowedKey()));
+        when(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId)))
+                .thenReturn(List.of(deviceId));
         when(appleConnectionQueryService.openFileVaultRecoveryKey(organizationId, ESCROWED_CMS))
                 .thenReturn(RECOVERY_KEY);
         when(deviceSecretRevealRepository.save(any())).then(AdditionalAnswers.returnsFirstArg());
@@ -221,6 +223,8 @@ class DeviceSecretRevealServiceImplUnitTest {
             DeviceFileVaultKey escrowedKey = anEscrowedKey();
             when(deviceFileVaultKeyRepository.findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId,
                     organizationId)).thenReturn(Optional.of(escrowedKey));
+            when(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId)))
+                    .thenReturn(List.of(deviceId));
             when(appleConnectionQueryService.openFileVaultRecoveryKey(organizationId, ESCROWED_CMS))
                     .thenReturn(RECOVERY_KEY);
             when(deviceSecretRevealRepository.save(any())).then(AdditionalAnswers.returnsFirstArg());
@@ -319,6 +323,8 @@ class DeviceSecretRevealServiceImplUnitTest {
             DeviceFileVaultKey escrowedKey = anEscrowedKey();
             when(deviceFileVaultKeyRepository.findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId,
                     organizationId)).thenReturn(Optional.of(escrowedKey));
+            when(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId)))
+                    .thenReturn(List.of(deviceId));
             when(appleConnectionQueryService.openFileVaultRecoveryKey(organizationId, ESCROWED_CMS))
                     .thenReturn("text-that-is-not-a-recovery-key");
 
