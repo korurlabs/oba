@@ -699,6 +699,74 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
         }
     }
 
+    private DeviceCommand saveProfileCommand(DeviceCommandRequestType requestType, String profileIdentifier,
+            DeviceCommandStatus status) {
+        DeviceCommand command = aCommand(organization, device, enrollment);
+        command.setRequestType(requestType);
+        command.setProfileIdentifier(profileIdentifier);
+        command.setStatus(status);
+        return deviceCommandRepository.saveAndFlush(command);
+    }
+
+    @Nested
+    @DisplayName("Cancelling the waiting commands a newer baseline command supersedes")
+    class CancelWaitingBaselineCommands {
+
+        private static final String PASSCODE = "com.korur.ulak.baseline.passcode";
+        private static final List<DeviceCommandStatus> WAITING = List.of(DeviceCommandStatus.QUEUED,
+                DeviceCommandStatus.NOT_NOW);
+
+        @Test
+        @DisplayName("Cancels a waiting install of the same profile only, never a sent one or another profile's")
+        void waitingInstallOfTheProfile_isTheOnlyOneCancelled() {
+            // Arrange: two waiting installs of the profile, a sent one, and a waiting install of another profile.
+            DeviceCommand queued = saveProfileCommand(DeviceCommandRequestType.INSTALL_PROFILE, PASSCODE,
+                    DeviceCommandStatus.QUEUED);
+            DeviceCommand notNow = saveProfileCommand(DeviceCommandRequestType.INSTALL_PROFILE, PASSCODE,
+                    DeviceCommandStatus.NOT_NOW);
+            DeviceCommand sent = saveProfileCommand(DeviceCommandRequestType.INSTALL_PROFILE, PASSCODE,
+                    DeviceCommandStatus.SENT);
+            DeviceCommand otherProfile = saveProfileCommand(DeviceCommandRequestType.INSTALL_PROFILE,
+                    "com.korur.ulak.company-portal", DeviceCommandStatus.QUEUED);
+
+            // Act
+            Integer canceled = transactionTemplate.execute(status -> deviceCommandRepository
+                    .cancelWaitingProfileCommands(enrollment.getId(), DeviceCommandRequestType.INSTALL_PROFILE,
+                            PASSCODE, WAITING, DeviceCommandStatus.CANCELED, CHECKED_IN_AT));
+
+            // Assert
+            assertEquals(2, canceled);
+            assertEquals(DeviceCommandStatus.CANCELED, reload(queued).getStatus());
+            assertEquals(CHECKED_IN_AT, reload(queued).getCompletedAt());
+            assertEquals(DeviceCommandStatus.CANCELED, reload(notNow).getStatus());
+            assertEquals(DeviceCommandStatus.SENT, reload(sent).getStatus());
+            assertEquals(DeviceCommandStatus.QUEUED, reload(otherProfile).getStatus());
+        }
+
+        @Test
+        @DisplayName("Cancels a waiting DeclarativeManagement, never a sent one or a command of another kind")
+        void waitingDeclarativeManagement_isTheOnlyOneCancelled() {
+            // Arrange: a waiting and a sent DeclarativeManagement, and a waiting command of another kind.
+            DeviceCommand queued = saveProfileCommand(DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, null,
+                    DeviceCommandStatus.QUEUED);
+            DeviceCommand sent = saveProfileCommand(DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, null,
+                    DeviceCommandStatus.SENT);
+            DeviceCommand otherKind = saveProfileCommand(DeviceCommandRequestType.SECURITY_INFO, null,
+                    DeviceCommandStatus.QUEUED);
+
+            // Act
+            Integer canceled = transactionTemplate.execute(status -> deviceCommandRepository.cancelWaitingCommands(
+                    enrollment.getId(), DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, WAITING,
+                    DeviceCommandStatus.CANCELED, CHECKED_IN_AT));
+
+            // Assert
+            assertEquals(1, canceled);
+            assertEquals(DeviceCommandStatus.CANCELED, reload(queued).getStatus());
+            assertEquals(DeviceCommandStatus.SENT, reload(sent).getStatus());
+            assertEquals(DeviceCommandStatus.QUEUED, reload(otherKind).getStatus());
+        }
+    }
+
     /**
      * Purpose:
      * Moving the open commands of chosen types to the enrollment that replaces the current one.

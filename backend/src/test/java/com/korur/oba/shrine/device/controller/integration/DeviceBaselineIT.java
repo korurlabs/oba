@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.device.controller.integration;
 
 // 1. Framework-level
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -15,8 +16,24 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+// 3. Java SDK
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+
 // 4. Internal
+import com.korur.oba.connect.apple.entity.AppleConnection;
+import com.korur.oba.connect.apple.fixture.AppleCredentialTestData;
+import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
+import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.dojo.security.service.AESEncryptionService;
+import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -27,8 +44,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * Purpose:
  * Reads and replaces the device baseline through the API against the Flyway-migrated schema: who may read and
- * change it, the bounds, the version a change is based on, and the row, audit row and OWNER emails a change
- * writes.
+ * change it, the bounds, the version a change is based on, the row, audit row and OWNER emails a change writes,
+ * and the commands it queues on the organization's managed Macs.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -42,6 +59,32 @@ class DeviceBaselineIT extends ObaIntegrationTest {
             + "AND action = 'DEVICE_BASELINE_CHANGED'";
     private static final String OWNER_EMAILS = "SELECT count(*) FROM shrine.outbox_events "
             + "WHERE event_type = 'ULAK_DEVICE_OWNER_EMAIL' AND payload LIKE ?";
+
+    private static final Instant TEN_YEARS_ON = Instant.now().plus(3650, ChronoUnit.DAYS);
+    private static final Credential PROFILE_SIGNER = AppleCredentialTestData.rsa("Ulak Profile Signing",
+            TEN_YEARS_ON);
+    private static final String INSTALLS_OF_DEVICE = "SELECT count(*) FROM shrine.device_commands "
+            + "WHERE device_id = ? AND request_type = 'INSTALL_PROFILE'";
+    private static final String QUEUED_INSTALLS_OF_PROFILE = "SELECT count(*) FROM shrine.device_commands "
+            + "WHERE device_id = ? AND request_type = 'INSTALL_PROFILE' AND profile_identifier = ? "
+            + "AND status = 'QUEUED'";
+    private static final String CANCELED_INSTALLS_OF_PROFILE = "SELECT count(*) FROM shrine.device_commands "
+            + "WHERE device_id = ? AND request_type = 'INSTALL_PROFILE' AND profile_identifier = ? "
+            + "AND status = 'CANCELED'";
+    private static final String FIREWALL_PROFILE = "com.korur.ulak.baseline.firewall";
+    private static final String PASSCODE_PROFILE = "com.korur.ulak.baseline.passcode";
+
+    @Autowired
+    private AppleConnectionRepository appleConnectionRepository;
+
+    @Autowired
+    private DeviceRepository deviceRepository;
+
+    @Autowired
+    private DeviceEnrollmentRepository deviceEnrollmentRepository;
+
+    @Autowired
+    private AESEncryptionService aesEncryptionService;
 
     private Organization organization;
     private String domain;
@@ -233,6 +276,109 @@ class DeviceBaselineIT extends ObaIntegrationTest {
             putBaseline(owner, aBody(59, 7)).andExpect(status().isUnprocessableEntity());
             assertEquals(0L, count(BASELINES, organization.getId()));
             assertEquals(0L, count(BASELINE_AUDITS, organization.getId()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Delivering a change to the Macs")
+    class DeliverToMacs {
+
+        private Device managedMac;
+        private Device secondManagedMac;
+        private Device retiredMac;
+
+        @BeforeEach
+        void setUpMacs() {
+            // The organization's Apple connection holds a real profile signer, generated at test time.
+            appleConnectionRepository.saveAndFlush(AppleConnection.builder()
+                    .organizationId(organization.getId())
+                    .deviceCaCertificate("device-ca-certificate")
+                    .deviceCaKeyEncrypted("device-ca-key")
+                    .deviceCaNotAfter(TEN_YEARS_ON)
+                    .profileSigningCertificate(PROFILE_SIGNER.certificatePem())
+                    .profileSigningKeyEncrypted(aesEncryptionService.encrypt(PROFILE_SIGNER.pkcs8KeyPem()))
+                    .profileSigningNotAfter(TEN_YEARS_ON)
+                    .filevaultEscrowCertificate("filevault-escrow-certificate")
+                    .filevaultEscrowKeyEncrypted("filevault-escrow-key")
+                    .filevaultEscrowNotAfter(TEN_YEARS_ON)
+                    .abmCertificate("abm-certificate")
+                    .abmKeyEncrypted("abm-key")
+                    .abmNotAfter(TEN_YEARS_ON)
+                    .build());
+            managedMac = aMac();
+            secondManagedMac = aMac();
+            retiredMac = aMac();
+            anEnrollment(managedMac, DeviceEnrollmentStatus.ACTIVE);
+            anEnrollment(secondManagedMac, DeviceEnrollmentStatus.ACTIVE);
+            anEnrollment(retiredMac, DeviceEnrollmentStatus.INACTIVE);
+        }
+
+        private Device aMac() {
+            return deviceRepository.saveAndFlush(Device.builder()
+                    .organizationId(organization.getId())
+                    .serialNumber("C02" + uniqueSuffix().toUpperCase())
+                    .build());
+        }
+
+        // An INACTIVE enrollment carries its deactivation, as device_enrollments_inactive_ck requires.
+        private void anEnrollment(Device mac, DeviceEnrollmentStatus status) {
+            DeviceEnrollment.DeviceEnrollmentBuilder<?, ?> enrollment = DeviceEnrollment.builder()
+                    .organizationId(organization.getId())
+                    .deviceId(mac.getId())
+                    .status(status)
+                    .identityCertificateSha256(UUID.randomUUID().toString().replace("-", "")
+                            + UUID.randomUUID().toString().replace("-", ""))
+                    .identityCertificateNotAfter(TEN_YEARS_ON)
+                    .attestedSerialNumber(mac.getSerialNumber())
+                    .attestedUdid(UUID.randomUUID().toString().toUpperCase())
+                    .enrolledAt(Instant.now());
+            if (status == DeviceEnrollmentStatus.INACTIVE) {
+                enrollment.deactivatedAt(Instant.now()).deactivationReason(DeviceDeactivationReason.REPLACED);
+            }
+            deviceEnrollmentRepository.saveAndFlush(enrollment.build());
+        }
+
+        @Test
+        @DisplayName("A change queues one install per baseline profile on every ACTIVE Mac and none on a retired one")
+        void change_queuesOneInstallPerProfilePerActiveMac() throws Exception {
+            // Act
+            putBaseline(owner, aBody(600, 7)).andExpect(status().isOk());
+
+            // Assert: each managed Mac waits for both profiles; the retired Mac gets no command at all.
+            for (Device mac : new Device[] {managedMac, secondManagedMac}) {
+                assertEquals(1L, count(QUEUED_INSTALLS_OF_PROFILE, mac.getId(), FIREWALL_PROFILE));
+                assertEquals(1L, count(QUEUED_INSTALLS_OF_PROFILE, mac.getId(), PASSCODE_PROFILE));
+                assertEquals(2L, count(INSTALLS_OF_DEVICE, mac.getId()));
+            }
+            assertEquals(0L, count("SELECT count(*) FROM shrine.device_commands WHERE device_id = ?",
+                    retiredMac.getId()));
+        }
+
+        @Test
+        @DisplayName("A request equal to the baseline in force queues nothing on any Mac")
+        void unchangedRequest_queuesNothing() throws Exception {
+            // Act: the OWNER repeats the defaults.
+            putBaseline(owner, aBody(300, 14)).andExpect(status().isOk());
+
+            // Assert
+            assertEquals(0L, count("SELECT count(*) FROM shrine.device_commands WHERE organization_id = ?",
+                    organization.getId()));
+        }
+
+        @Test
+        @DisplayName("A second change cancels the waiting install it supersedes and leaves one queued per profile")
+        void secondChange_replacesTheWaitingInstall() throws Exception {
+            // Arrange: a first change queues both profiles.
+            putBaseline(owner, aBody(600, 7)).andExpect(status().isOk());
+
+            // Act: a second change, based on the stored version 1, alters only the screen lock.
+            putBaseline(owner, aBody(900, 7, 1L)).andExpect(status().isOk());
+
+            // Assert: the passcode install was replaced, the unchanged firewall install stays as it was.
+            assertEquals(1L, count(QUEUED_INSTALLS_OF_PROFILE, managedMac.getId(), PASSCODE_PROFILE));
+            assertEquals(1L, count(CANCELED_INSTALLS_OF_PROFILE, managedMac.getId(), PASSCODE_PROFILE));
+            assertEquals(1L, count(QUEUED_INSTALLS_OF_PROFILE, managedMac.getId(), FIREWALL_PROFILE));
+            assertEquals(0L, count(CANCELED_INSTALLS_OF_PROFILE, managedMac.getId(), FIREWALL_PROFILE));
         }
     }
 }

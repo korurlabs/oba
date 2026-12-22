@@ -80,8 +80,8 @@ public final class DeviceConstant {
     // The escrow payload has its own profile, so a baseline without FileVault never removes it from a Mac.
     public static final String BASELINE_FILEVAULT_ESCROW_PROFILE_IDENTIFIER =
             "com.korur.ulak.baseline.filevault-escrow";
-    // Every profile Ulak builds from the baseline. Kazan's baseline profile rule checks this set once the profiles
-    // are delivered to the Macs; until then a Mac that never received them would fail the rule.
+    // Every profile Ulak builds from the baseline and delivers to each managed Mac. Kazan's baseline profile rule
+    // requires every one of them on a Mac.
     public static final Set<String> BASELINE_PROFILE_IDENTIFIERS = Set.of(BASELINE_FIREWALL_PROFILE_IDENTIFIER,
             BASELINE_PASSCODE_PROFILE_IDENTIFIER, BASELINE_FILEVAULT_PROFILE_IDENTIFIER,
             BASELINE_FILEVAULT_ESCROW_PROFILE_IDENTIFIER);

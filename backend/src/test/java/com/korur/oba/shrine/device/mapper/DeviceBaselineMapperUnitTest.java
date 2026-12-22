@@ -304,10 +304,11 @@ class DeviceBaselineMapperUnitTest {
             String html = processor.process(templateName, emailRequest.variables());
 
             // Assert: the editor is named instead of the sample text, the minimum macOS version is listed with the
-            // other settings, and every variable the template reads is either passed by the mapper or added by the
-            // processor, so none renders empty.
+            // other settings and named as the one setting never pushed, and every variable the template reads is
+            // either passed by the mapper or added by the processor, so none renders empty.
             assertThat(html).contains("Device baseline changed")
                     .contains("the minimum macOS version")
+                    .contains("when they next connect, except the minimum macOS version, which Kazan only checks")
                     .contains("<strong>changer@example.com</strong>")
                     .doesNotContain("owner@example.com</strong>");
             Set<String> passedVariables = new HashSet<>(emailRequest.variables().keySet());

@@ -35,6 +35,7 @@ import com.korur.oba.connect.apple.security.dto.AppleSecurityReleaseEntry;
 import com.korur.oba.connect.apple.security.service.AppleSecurityReleaseQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
+import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
@@ -100,7 +101,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
     class CheckDevices {
 
         @Test
-        @DisplayName("A protected, current Mac passes every rule it has data for; Gatekeeper and profiles are UNKNOWN")
+        @DisplayName("A protected, current Mac passes every rule it has data for; unreported Gatekeeper and profiles are UNKNOWN")
         void protectedCurrentMac_passesWhatCanBeJudged() {
             // Arrange: a Mac on the latest release of macOS 15 with every reported protection on.
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
@@ -121,6 +122,38 @@ class ComplianceDevicePostureServiceImplUnitTest {
                     ComplianceDeviceRuleOutcome.PASS, ComplianceDeviceRuleOutcome.PASS,
                     ComplianceDeviceRuleOutcome.PASS, ComplianceDeviceRuleOutcome.UNKNOWN,
                     ComplianceDeviceRuleOutcome.PASS, ComplianceDeviceRuleOutcome.UNKNOWN);
+        }
+
+        @Test
+        @DisplayName("A Mac reporting every delivered baseline profile passes the baseline profile rule")
+        void macWithEveryBaselineProfile_passesTheProfileRule() {
+            // Arrange: a Mac that reported every profile Ulak delivers from the baseline.
+            when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
+                    UUID.randomUUID(), "C02TEST0001", "15.2", NOW, true, true, true, true,
+                    DeviceConstant.BASELINE_PROFILE_IDENTIFIERS)));
+            when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of());
+
+            // Act
+            List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
+
+            // Assert: the last rule, the baseline profiles, passes.
+            assertThat(outcomesOf(postures.getFirst()).getLast()).isEqualTo(ComplianceDeviceRuleOutcome.PASS);
+        }
+
+        @Test
+        @DisplayName("A Mac missing a delivered baseline profile fails the baseline profile rule")
+        void macMissingABaselineProfile_failsTheProfileRule() {
+            // Arrange: a Mac that reported only the firewall profile.
+            when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
+                    UUID.randomUUID(), "C02TEST0001", "15.2", NOW, true, true, true, true,
+                    Set.of(DeviceConstant.BASELINE_FIREWALL_PROFILE_IDENTIFIER))));
+            when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of());
+
+            // Act
+            List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
+
+            // Assert: the missing profiles fail the rule.
+            assertThat(outcomesOf(postures.getFirst()).getLast()).isEqualTo(ComplianceDeviceRuleOutcome.FAIL);
         }
 
         @Test
