@@ -16,6 +16,14 @@ public final class DeviceControllerLogConstant {
     public static final String DETAIL_COMPLETED = "Get device {} request completed";
     public static final String COMMANDS_REQUEST = "Received request to list the commands of device {}";
     public static final String COMMANDS_COMPLETED = "List the commands of device {} request completed: count={}";
+    public static final String INSTALLED_APPS_REQUEST = "Received request to list the installed apps of device {}";
+    public static final String INSTALLED_APPS_COMPLETED =
+            "List the installed apps of device {} request completed: count={}";
+    public static final String PROFILES_REQUEST = "Received request to list the profile statuses of device {}";
+    public static final String PROFILES_COMPLETED =
+            "List the profile statuses of device {} request completed: count={}";
     public static final String OWNER_ASSIGN_REQUEST = "Received request to assign the owner of device {}";
     public static final String OWNER_ASSIGN_COMPLETED = "Assign the owner of device {} request completed";
+    public static final String REFRESH_REQUEST = "Received request to refresh the inventory of device {}";
+    public static final String REFRESH_COMPLETED = "Refresh the inventory of device {} request completed, queued={}";
 }

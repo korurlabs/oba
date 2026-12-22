@@ -238,7 +238,7 @@ public final class DailyUpdateConstant {
     public static final String AGENT_NOTICE_PEOPLE_AND_TICKET_LINES = "%s: %s\n%s: ";
 
     /**
-     * Stands in for every {@link com.korur.oba.apps.kazan.chat.constant.ChatConstant#TOKEN_START} in an agent's
+     * Stands in for every {@link com.korur.oba.apps.chat.constant.ChatConstant#TOKEN_START} in an agent's
      * notice text and ticket key (U+2039, one character like the one it replaces), so both read the same but start
      * no chat token.
      */

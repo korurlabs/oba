@@ -51,6 +51,7 @@ import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationEr
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
 import com.korur.oba.shrine.organization.service.OrganizationMemberService;
 import com.korur.oba.shrine.organization.service.OrganizationQueryService;
+import com.korur.oba.shrine.organization.validator.OrganizationEmailPolicyValidator;
 
 /**
  * Write operations for organization invitations.
@@ -72,6 +73,7 @@ public class InvitationServiceImpl implements InvitationService {
     private final UserService userService;
     private final EmailNotificationService emailNotificationService;
     private final AgentValidator agentValidator;
+    private final OrganizationEmailPolicyValidator organizationEmailPolicyValidator;
     private final LoggingService loggingService;
 
     @Override
@@ -83,6 +85,8 @@ public class InvitationServiceImpl implements InvitationService {
         // Validate business rules
         invitationValidator.ensureCannotInviteSelf(currentUser, request.email());
         invitationValidator.ensureRoleNotOwner(request.role());
+        // The organization's e-mail policy must admit the address for the invited role.
+        organizationEmailPolicyValidator.ensureEmailAllowedForRole(organizationId, request.email(), request.role());
 
         // If user exists, check they are not already a member
         Optional<User> existingUser = userQueryService.findUserByEmail(request.email());
@@ -174,6 +178,9 @@ public class InvitationServiceImpl implements InvitationService {
         }
 
         if (request.decision() == InvitationDecision.ACCEPT) {
+            // The policy may have tightened since the invitation was sent; a refusal leaves it PENDING.
+            organizationEmailPolicyValidator.ensureEmailAllowedForRole(invitation.getOrganization().getId(),
+                    invitation.getEmail(), invitation.getRole());
             return acceptInvitation(invitation, user);
         } else {
             return declineInvitation(invitation);

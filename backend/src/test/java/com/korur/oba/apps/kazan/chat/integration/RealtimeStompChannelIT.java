@@ -50,10 +50,10 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
-import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
-import com.korur.oba.connect.realtime.dto.RealtimeSignal;
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.integration.RealtimeStompTestApplication.TestSignal;
+import com.korur.oba.connect.realtime.dto.RealtimeSignal;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
 import com.korur.oba.connect.realtime.service.RealtimeSignalBus;
 import com.korur.oba.connect.realtime.service.RealtimeTicketService;
@@ -184,7 +184,7 @@ class RealtimeStompChannelIT {
         remaining.awaitMark("before");
 
         when(chatChannelQueryService.canRead(eq(organizationId), eq(readerId), eq(channelId))).thenReturn(false);
-        int revoked = realtimeSessionRegistry.revalidateSubscriptions(List.of(readerId, otherReaderId));
+        int revoked = realtimeSessionRegistry.revalidateSubscriptions(List.of(readerId, otherReaderId), channelTopic());
         realtimeSignalBus.publishToTopic(channelTopic(), TestSignal.of("after"));
 
         assertThat(revoked).isEqualTo(1);
@@ -210,7 +210,7 @@ class RealtimeStompChannelIT {
         member.awaitMark("public");
 
         when(chatChannelQueryService.canRead(eq(organizationId), eq(outsiderId), eq(channelId))).thenReturn(false);
-        int revoked = realtimeSessionRegistry.revalidateSubscriptions(List.of(outsiderId));
+        int revoked = realtimeSessionRegistry.revalidateSubscriptions(List.of(outsiderId), channelTopic());
         realtimeSignalBus.publishToTopic(channelTopic(), TestSignal.of("private"));
 
         assertThat(revoked).isEqualTo(1);

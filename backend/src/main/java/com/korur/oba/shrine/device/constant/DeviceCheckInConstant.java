@@ -15,6 +15,7 @@ public final class DeviceCheckInConstant {
     public static final String AUDIT_ACTION_AUTHENTICATED = "DEVICE_ENROLLMENT_AUTHENTICATED";
     public static final String AUDIT_ACTION_ACTIVATED = "DEVICE_ENROLLMENT_ACTIVATED";
     public static final String AUDIT_ACTION_CHECKED_OUT = "DEVICE_ENROLLMENT_CHECKED_OUT";
+    public static final String AUDIT_ACTION_REMOVED = "DEVICE_ENROLLMENT_REMOVED";
     public static final String AUDIT_ACTION_ENDED = "DEVICE_ENROLLMENT_ENDED";
     public static final String AUDIT_ACTION_VOIDED = "DEVICE_ENROLLMENT_VOIDED";
 

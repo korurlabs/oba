@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.repository.ChatVoiceParticipantRepository;
+import com.korur.oba.apps.chat.repository.ChatVoiceParticipantRepository;
 import com.korur.oba.support.AbstractTenantIT;
 
 /**

@@ -8,6 +8,7 @@ import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import type { OrganizationDetail } from "@oba/shared/features/organizations/schemas";
 import { useGetOrganization } from "@/features/organizations/hooks/use-organizations";
 import { OrganizationDetailForm } from "@/features/organizations/components/organization-detail-form";
+import { OrganizationEmailPolicyCard } from "@/features/organizations/components/organization-email-policy-card";
 import { MembersTab } from "@/features/organizations/components/organization-members-tab";
 import { InvitationsTab } from "@/features/organizations/components/organization-invitations-tab";
 import { LegalEntitiesTab } from "@/features/organizations/components/organization-legal-entities-tab";
@@ -212,6 +213,7 @@ export function CurrentOrganizationPage({
           section={section}
           organizationId={organizationId}
           canEdit={canEdit}
+          isOwner={currentRole === "OWNER"}
           organization={organization}
           deviceId={deviceId}
         />
@@ -224,12 +226,14 @@ function SectionBody({
   section,
   organizationId,
   canEdit,
+  isOwner,
   organization,
   deviceId,
 }: {
   section: OrganizationSection;
   organizationId: string;
   canEdit: boolean;
+  isOwner: boolean;
   organization: OrganizationDetail;
   deviceId?: string;
 }) {
@@ -246,7 +250,7 @@ function SectionBody({
       return <DevicesTab organizationId={organizationId} />;
     case "device":
       return deviceId ? (
-        <DeviceDetailView organizationId={organizationId} deviceId={deviceId} />
+        <DeviceDetailView organizationId={organizationId} deviceId={deviceId} isOwner={isOwner} />
       ) : null;
     case "access":
       return <AccessTab organizationId={organizationId} />;
@@ -262,11 +266,14 @@ function SectionBody({
       return <AppleConnectionTab organizationId={organizationId} />;
     case "settings":
       return (
-        <OrganizationDetailForm
-          organizationId={organizationId}
-          orgData={organization}
-          canEdit={canEdit}
-        />
+        <div className="flex flex-col gap-6">
+          <OrganizationDetailForm
+            organizationId={organizationId}
+            orgData={organization}
+            canEdit={canEdit}
+          />
+          {canEdit && <OrganizationEmailPolicyCard organizationId={organizationId} />}
+        </div>
       );
     case "appSettings":
       return <AppSettingsOverview organizationId={organizationId} />;

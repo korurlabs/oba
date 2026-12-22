@@ -13,7 +13,7 @@ package com.korur.oba.apps.kazan.compliance.enums;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-08
+ * @updated 2026-12-22
  */
 public enum ComplianceEvidenceType {
 
@@ -28,6 +28,10 @@ public enum ComplianceEvidenceType {
 
     // A backup run of the organization, referenced by the backup_run_id column.
     BACKUP_RUN,
+
+    // A device posture snapshot of one check of a managed Mac, referenced by the device_posture_snapshot_id column.
+    // Kazan records it itself after each check; a member can neither create nor edit it.
+    DEVICE_POSTURE,
 
     // One or more files, attached as shrine attachments with entity type EVIDENCE.
     FILE

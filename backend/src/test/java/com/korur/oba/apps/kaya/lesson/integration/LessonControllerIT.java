@@ -4,13 +4,9 @@ package com.korur.oba.apps.kaya.lesson.integration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 
 // 3. Java SDK
 import java.util.Map;
@@ -21,6 +17,7 @@ import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.support.RequestStatements;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -34,9 +31,6 @@ class LessonControllerIT extends AbstractLessonIT {
 
     private static final String LESSONS = "/kaya/lessons";
     private static final String ERROR_CODE = "$.error.code";
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     private long lessonRows(String lessonId) {
         return count("SELECT count(*) FROM kaya.lessons WHERE id = ?::uuid", lessonId);
@@ -714,20 +708,12 @@ class LessonControllerIT extends AbstractLessonIT {
      * the listing ran.
      */
     private long countStatementsOfListing(Fixture fixture, int amount) throws Exception {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
-        try {
-            // Statistics are on for the listing only, so the setup statements are not counted.
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
             mockMvc.perform(in(fixture.tenant(), get(LESSONS).param("amount", String.valueOf(amount))
                             .param("page", "1"), fixture.adminJwt(), null))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.length()").value(amount));
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(statisticsWereEnabled);
-        }
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
     }
 
     @Nested

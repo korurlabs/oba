@@ -27,10 +27,10 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.dto.request.ChatTypingRequest;
+import com.korur.oba.apps.chat.service.ChatMessageService;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerLogConstant;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatTypingRequest;
-import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.connect.realtime.dto.RealtimePrincipal;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;

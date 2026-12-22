@@ -296,7 +296,7 @@
       "delete": {
         "title": "{name} klasörünü sil",
         "description": "Klasör boş ve herkes için silinir. Bu işlem geri alınamaz.",
-        "notEmpty": "Bu klasörde hâlâ {folders, plural, =0 {klasör yok} other {# klasör}} ve {documents, plural, =0 {belge yok} other {# belge}} var. Önce bunları taşıyın veya silin.",
+        "notEmpty": "Bu klasörde hâlâ {folders, plural, =0 {{documents, plural, other {# belge}}} other {# klasör{documents, plural, =0 {} other { ve # belge}}}} var. Önce bunları taşıyın veya silin.",
         "confirm": "Klasörü sil"
       }
     },

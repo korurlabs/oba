@@ -736,7 +736,7 @@
       "noMembers": "No active members found",
       "membersLoadError": "The members could not be loaded",
       "groupsLoadError": "The groups could not be loaded",
-      "ownerNote": "An owner has every app without a grant. Kaya and Otak need the Member role or higher.",
+      "ownerNote": "An owner has every app without a grant. Kaya, Otak and Aru need the Member role or higher.",
       "grantSuccess": "Access granted",
       "grantError": "Failed to grant access. Please try again.",
       "revokeSuccess": "Access revoked",
@@ -753,6 +753,37 @@
       "searchMembersLabel": "Search members",
       "grantsFilteredTitle": "No grants match this search",
       "membersFilteredTitle": "No members match this search"
+    },
+    "emailPolicy": {
+      "title": "Member e-mail domains",
+      "description": "Only addresses on these domains can join as members. Existing members keep their role. A pending invitation to an address this rule refuses can no longer be accepted.",
+      "domains": "Allowed domains",
+      "domainsHint": "For example korur.com. Without domains, every address can join.",
+      "domainPlaceholder": "korur.com",
+      "addDomain": "Add",
+      "removeDomain": "Remove {domain}",
+      "noDomains": "No domains listed: every e-mail address can join.",
+      "guestPolicy": "Guests",
+      "guestPolicies": {
+        "ANY_DOMAIN": "Guests from any domain",
+        "ALLOWED_DOMAINS": "Guests only from the allowed domains",
+        "NO_GUESTS": "No guests"
+      },
+      "needsDomains": "add a domain first",
+      "domainFormat": "Enter a domain such as korur.com, without the @",
+      "domainDuplicate": "This domain is already listed",
+      "domainsMax": "List at most 20 domains",
+      "guestPolicyNeedsDomains": "Add at least one domain before restricting guests",
+      "loading": "Loading the e-mail domains",
+      "loadError": "The e-mail domains could not be loaded. Reload the page to try again.",
+      "updateSuccess": "E-mail domains saved",
+      "updateError": "Failed to save the e-mail domains. Please try again.",
+      "inviteHint": "Allowed domains: {domains}",
+      "refusals": {
+        "memberDomain": "Members need an address on one of the allowed domains",
+        "guestDomain": "Guests need an address on one of the allowed domains",
+        "noGuests": "This organization does not accept guests"
+      }
     }
   },
   "onboarding": {
@@ -938,6 +969,37 @@
       "ownerNotFound": "This person is not an active member of the organization",
       "ownerError": "The owner could not be assigned"
     },
+    "profiles": {
+      "title": "Profiles",
+      "loading": "Loading profiles",
+      "emptyTitle": "No profiles yet",
+      "emptyDescription": "The profiles your organization sends to its Macs appear here.",
+      "versionCurrent": "v{version}",
+      "versionInstalled": "v{installed} of v{version}",
+      "versionNotInstalled": "v{version}, not installed",
+      "versionNotConfirmed": "v{version}, not confirmed",
+      "columns": {
+        "displayName": "Profile",
+        "state": "State",
+        "version": "Version",
+        "installStatus": "Last action",
+        "reportedAt": "Reported"
+      },
+      "states": {
+        "CURRENT": "Current",
+        "OUTDATED": "Outdated",
+        "MISSING": "Missing",
+        "NOT_REPORTED": "Not reported"
+      },
+      "installStatuses": {
+        "INSTALL_PENDING": "Install queued",
+        "INSTALLED": "Installed",
+        "INSTALL_FAILED": "Install failed",
+        "REMOVE_PENDING": "Removal queued",
+        "REMOVED": "Removed",
+        "REMOVE_FAILED": "Removal failed"
+      }
+    },
     "commands": {
       "title": "Command history",
       "loading": "Loading commands",
@@ -967,6 +1029,7 @@
         "DEVICE_INFORMATION": "Device information",
         "SECURITY_INFO": "Security information",
         "INSTALLED_APPLICATION_LIST": "Installed apps",
+        "PROFILE_LIST": "Installed profiles",
         "INSTALL_PROFILE": "Install profile",
         "REMOVE_PROFILE": "Remove profile",
         "INSTALL_ENTERPRISE_APPLICATION": "Install app",
@@ -994,6 +1057,65 @@
         "deviceCaNotAfter": "Device CA",
         "profileSigningNotAfter": "Profile signing certificate",
         "filevaultEscrowNotAfter": "FileVault escrow certificate"
+      }
+    },
+    "actions": {
+      "title": "Actions",
+      "needsEnrollment": "Lock, erase and retire need an active enrollment.",
+      "serialNumber": "Serial number",
+      "reason": "Reason",
+      "message": "Message on the locked screen",
+      "cancel": "Cancel",
+      "sending": "Sending...",
+      "serialMismatch": "Type the serial number of this Mac",
+      "reasonRequired": "Give a reason",
+      "reasonTooLong": "Use at most 500 characters",
+      "messageTooLong": "Use at most 200 characters",
+      "noEnrollment": "This Mac has no active enrollment",
+      "alreadyRetiring": "This Mac is already being retired",
+      "noRecoveryKey": "This Mac has not escrowed a recovery key",
+      "noAppleConnection": "The organization has no Apple connection",
+      "budgetSpent": "Too many actions this hour. Try again later.",
+      "error": "The action could not be sent",
+      "lock": {
+        "button": "Lock",
+        "title": "Lock this Mac",
+        "description": "The Mac {serial} locks behind a six-digit PIN that Ulak generates. Type its serial number to confirm.",
+        "confirm": "Lock Mac",
+        "success": "Lock queued"
+      },
+      "erase": {
+        "button": "Erase",
+        "title": "Erase this Mac",
+        "description": "Every file on the Mac {serial} is erased. This cannot be cancelled or undone. Type its serial number to confirm.",
+        "confirm": "Erase Mac",
+        "success": "Erase queued"
+      },
+      "retire": {
+        "button": "Retire",
+        "title": "Retire this Mac",
+        "description": "Ulak removes its profiles from the Mac {serial} and ends its owner link. The Mac stays assigned in Apple Business. Type its serial number to confirm.",
+        "confirm": "Retire Mac",
+        "success": "Retirement queued"
+      },
+      "reveal": {
+        "button": "Reveal FileVault key",
+        "title": "Reveal the FileVault recovery key",
+        "description": "The recovery key of the Mac {serial} is shown once. The reveal is recorded with your reason and every owner gets an email.",
+        "confirm": "Reveal key",
+        "recoveryKey": "Recovery key",
+        "escrowedAt": "Escrowed {date}",
+        "close": "Close"
+      },
+      "sync": {
+        "button": "Sync now",
+        "title": "Sync this Mac",
+        "description": "The Mac {serial} is asked for its device information, security state, installed apps and profiles. The history shows when the Mac has answered each request.",
+        "confirm": "Sync now",
+        "sending": "Syncing...",
+        "success": "Inventory requested from the Mac",
+        "alreadyWaiting": "The Mac already has an inventory request waiting",
+        "needsEnrollment": "Sync needs an active enrollment."
       }
     }
   }

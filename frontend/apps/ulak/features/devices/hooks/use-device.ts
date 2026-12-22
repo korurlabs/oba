@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { isApiError } from "@oba/shared/api/axios";
-import { assignDeviceOwner, getDevice, listDeviceCommands } from "../api";
+import { assignDeviceOwner, getDevice, listDeviceCommands, listDeviceProfiles } from "../api";
 import { DEVICE_NOT_FOUND, OWNER_NOT_FOUND } from "../lib/device-errors";
 import type { DeviceCommandQueryRequest, DeviceOwnerUpdateRequest } from "../schemas";
 import { DEVICE_KEYS } from "./query-keys";
@@ -32,6 +32,15 @@ export function useDeviceCommands(
     enabled: !!organizationId,
     // A new page or sort keeps the current rows until its answer arrives.
     placeholderData: (previous) => previous,
+  });
+}
+
+/** Where each of the organization's profiles stands on a Mac; waits for the organization. */
+export function useDeviceProfiles(organizationId: string | null | undefined, deviceId: string) {
+  return useQuery({
+    queryKey: DEVICE_KEYS.profiles(organizationId ?? "", deviceId),
+    queryFn: () => listDeviceProfiles(organizationId!, deviceId),
+    enabled: !!organizationId,
   });
 }
 

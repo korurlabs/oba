@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.session.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -17,6 +18,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.session.constant.SessionConstant;
 import com.korur.oba.apps.kaya.support.AbstractSessionIT;
 import com.korur.oba.apps.kaya.support.SseTestClient;
 import com.korur.oba.apps.kaya.support.SseTestClient.Frame;
@@ -49,6 +51,10 @@ class SessionStreamIT extends AbstractSessionIT {
     @Autowired
     @Qualifier(ScheduledAnnotationBeanPostProcessor.DEFAULT_TASK_SCHEDULER_BEAN_NAME)
     private ThreadPoolTaskScheduler defaultScheduler;
+
+    @Autowired
+    @Qualifier(SessionConstant.STREAM_HEARTBEAT_SCHEDULER_BEAN_NAME)
+    private ThreadPoolTaskScheduler heartbeatScheduler;
 
     private SseTestClient open(Tenant tenant, Person person) {
         return SseTestClient.open(port, "/kaya/stream", Map.of(
@@ -103,18 +109,41 @@ class SessionStreamIT extends AbstractSessionIT {
         }
     }
 
-    // A slow job holds the one thread of the default scheduler; the heartbeat must not wait behind it,
-    // or a proxy could close an idle stream.
+    /**
+     * Purpose:
+     * A slow job holds the one thread of the default scheduler; the heartbeat must not wait behind it, or a
+     * proxy could close an idle stream.
+     *
+     * Bigger picture:
+     * Until the release, the blocker or a job ahead of it holds the one default thread, so it does not matter
+     * whether the blocker has started. The blocker's own limit is twice the only wait that follows, so it
+     * cannot give the thread back while the heartbeats are still being counted.
+     *
+     * Overdue heartbeats on the default thread could still run ahead of the blocker, so frames alone prove
+     * nothing: the heartbeat's own scheduler must have run them. The assertions run inside the wait, so a
+     * time-out reports the frames and the scheduler's count.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-20
+     * @updated 2026-12-22
+     */
     @Test
+    @DisplayName("An open stream keeps receiving heartbeats while a slow job holds the default scheduler")
     void heartbeat_continuesWhileTheDefaultSchedulerIsBusy() throws Exception {
+        // Arrange
+        // A member of an organization is signed in, and a latch decides when the slow job ends.
         Tenant tenant = newTenant();
         Person ada = signIn(tenant, "ada");
-        CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
 
         try (SseTestClient stream = open(tenant, ada)) {
+            // The heartbeat sent on subscribing comes from the request, so it must arrive before the count starts.
+            awaitOpen(stream);
+
+            // Act
+            // Hold the one default thread until the release, for at most twice the wait below.
             defaultScheduler.submit(() -> {
-                started.countDown();
                 try {
                     release.await(WAIT.multipliedBy(2).toMillis(), TimeUnit.MILLISECONDS);
                 } catch (InterruptedException interrupted) {
@@ -123,13 +152,24 @@ class SessionStreamIT extends AbstractSessionIT {
                 }
             });
             try {
-                assertTrue(started.await(WAIT.toMillis(), TimeUnit.MILLISECONDS), "the default scheduler never ran the blocker");
+                // Heartbeats received and heartbeat runs completed so far; only growth from here on counts.
                 int heartbeatsAtStart = stream.framesNamed("heartbeat").size();
+                long runsAtStart = heartbeatScheduler.getScheduledThreadPoolExecutor().getCompletedTaskCount();
 
-                await().atMost(WAIT).until(() -> stream.framesNamed("heartbeat").size() >= heartbeatsAtStart + 3);
+                // Assert
+                // The heartbeat's own scheduler must have run the new heartbeats, not the default thread.
+                await().atMost(WAIT).untilAsserted(() -> {
+                    int heartbeats = stream.framesNamed("heartbeat").size();
+                    long runs = heartbeatScheduler.getScheduledThreadPoolExecutor().getCompletedTaskCount();
+                    String observed = "heartbeats received: " + heartbeatsAtStart + " at the start, " + heartbeats
+                            + " now; runs completed by the heartbeat scheduler: " + runsAtStart + " at the start, "
+                            + runs + " now; frames: " + stream.frames();
 
-                assertTrue(stream.framesNamed("heartbeat").size() >= heartbeatsAtStart + 3, stream.frames().toString());
+                    assertTrue(heartbeats >= heartbeatsAtStart + 3, observed);
+                    assertTrue(runs >= runsAtStart + 3, observed);
+                });
             } finally {
+                // Give the default thread back to the jobs of the shared application, also after a failure.
                 release.countDown();
             }
         }

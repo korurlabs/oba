@@ -50,8 +50,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
-import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.integration.RealtimeStompTestApplication.ScopedAuthorizer;
 import com.korur.oba.apps.kazan.chat.integration.RealtimeStompTestApplication.TestSignal;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
@@ -374,7 +374,7 @@ class RealtimeStompIT {
         client.awaitSignal("scoped-before");
 
         scopedAuthorizer.deny(userId);
-        int revoked = realtimeSessionRegistry.revalidateSubscriptions(List.of(userId));
+        int revoked = realtimeSessionRegistry.revalidateSubscriptions(List.of(userId), scopedTopic(organizationId));
         realtimeSignalBus.publishToTopic(scopedTopic(organizationId), TestSignal.of("scoped-after"));
         realtimeSignalBus.publishToTopic(chatTopic(organizationId), TestSignal.of("chat-after"));
 

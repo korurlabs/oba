@@ -16,9 +16,9 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatLinkedTicketResponse;
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatLinkedTicketResponse;
 import com.korur.oba.apps.kazan.pullrequest.constant.PullRequestShareConstant;
 import com.korur.oba.apps.kazan.pullrequest.dto.request.GithubPullRequestQueryRequest;
 import com.korur.oba.apps.kazan.pullrequest.dto.request.PullRequestShareCreateRequest;

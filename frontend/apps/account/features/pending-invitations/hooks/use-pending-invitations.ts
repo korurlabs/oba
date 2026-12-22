@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { isApiError } from "@oba/shared/api/axios";
 import { USERS_KEYS } from "@oba/shared/features/users/hooks/use-get-me";
 import { invalidateAllOrganizationQueries } from "@oba/shared/hooks/use-invalidate-org-queries";
 import { decideInvitation } from "../api";
@@ -14,6 +15,20 @@ import {
 import { forgetSessionReadInFlight } from "@oba/shared/libs/auth/client-session";
 
 const REMIND_LATER_DURATION_MS = 60 * 60 * 1000; // 1 hour
+
+/**
+ * The refusals of an acceptance under the organization's e-mail policy, which
+ * is checked again when the person joins. Each code names a message under
+ * `pendingInvitations.emailPolicyRefusals`; the invitation stays pending.
+ */
+const EMAIL_POLICY_REFUSAL_CODES: readonly string[] = ["ORG_VAL_004", "ORG_VAL_005", "ORG_VAL_006"];
+
+function decisionErrorMessage(error: Error, t: (key: string) => string): string {
+  if (isApiError(error) && error.code && EMAIL_POLICY_REFUSAL_CODES.includes(error.code)) {
+    return t(`emailPolicyRefusals.${error.code}`);
+  }
+  return error.message || t("decisionError");
+}
 
 export function useDecideInvitation() {
   const t = useTranslations("pendingInvitations");
@@ -54,7 +69,7 @@ export function useDecideInvitation() {
       }
     },
     onError: (error: Error) => {
-      toast.error(error.message || t("decisionError"));
+      toast.error(decisionErrorMessage(error, t));
     },
   });
 }

@@ -33,7 +33,10 @@ import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceFileVaultKey;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceFileVaultKeyRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.identity.entity.User;
@@ -42,11 +45,12 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Reveals a FileVault recovery key through the API against the Flyway-migrated schema: the escrow pair
  * is generated at test time, stored as the connection stores it, and the key escrowed to it as a Mac
- * escrows it.
+ * escrows it. A managed Mac is asked to rotate the revealed key.
  */
 class DeviceFileVaultKeyRevealIT extends ObaIntegrationTest {
 
@@ -58,6 +62,8 @@ class DeviceFileVaultKeyRevealIT extends ObaIntegrationTest {
             "SELECT count(*) FROM shrine.device_secret_reveals WHERE organization_id = ?";
     private static final String AUDITS_OF_DEVICE = "SELECT count(*) FROM dojo.audit_logs WHERE entity_id = ? "
             + "AND action = 'DEVICE_FILEVAULT_KEY_REVEALED'";
+    private static final String ROTATIONS_OF_DEVICE = "SELECT count(*) FROM shrine.device_commands "
+            + "WHERE device_id = ? AND request_type = 'ROTATE_FILEVAULT_KEY'";
     private static final String OWNER_EMAILS_OF_DEVICE = "SELECT count(*) FROM shrine.outbox_events "
             + "WHERE event_type = 'ULAK_DEVICE_OWNER_EMAIL' AND payload LIKE ?";
 
@@ -69,6 +75,9 @@ class DeviceFileVaultKeyRevealIT extends ObaIntegrationTest {
 
     @Autowired
     private DeviceFileVaultKeyRepository deviceFileVaultKeyRepository;
+
+    @Autowired
+    private DeviceEnrollmentRepository deviceEnrollmentRepository;
 
     @Autowired
     private AESEncryptionService aesEncryptionService;
@@ -115,6 +124,21 @@ class DeviceFileVaultKeyRevealIT extends ObaIntegrationTest {
                 .build());
     }
 
+    /** The Mac is managed through an ACTIVE enrollment, so it can be asked to rotate its key. */
+    private DeviceEnrollment anActiveEnrollment() {
+        return deviceEnrollmentRepository.saveAndFlush(DeviceEnrollment.builder()
+                .organizationId(organization.getId())
+                .deviceId(device.getId())
+                .status(DeviceEnrollmentStatus.ACTIVE)
+                .identityCertificateSha256(UUID.randomUUID().toString().replace("-", "")
+                        + UUID.randomUUID().toString().replace("-", ""))
+                .identityCertificateNotAfter(Instant.now().plus(365, ChronoUnit.DAYS))
+                .attestedSerialNumber(device.getSerialNumber())
+                .attestedUdid(UUID.randomUUID().toString().toUpperCase())
+                .enrolledAt(Instant.now())
+                .build());
+    }
+
     private ResultActions reveal(User user, UUID deviceId, String body) throws Exception {
         return mockMvc.perform(post("/devices/" + deviceId + "/filevault-key/reveal")
                 .with(jwtOf(user))
@@ -143,6 +167,53 @@ class DeviceFileVaultKeyRevealIT extends ObaIntegrationTest {
                     + "AND new_values::text LIKE ?", device.getId(), "%" + RECOVERY_KEY + "%"));
             assertEquals(2L, count(OWNER_EMAILS_OF_DEVICE, "%" + device.getSerialNumber() + "%"));
             assertEquals(0L, count(OWNER_EMAILS_OF_DEVICE, "%" + RECOVERY_KEY + "%"));
+        }
+
+        @Test
+        @DisplayName("A Mac that is no longer managed reveals its key without a rotation, and says so")
+        void unmanagedMac_revealsWithoutRotation() throws Exception {
+            // Act and Assert: the key comes back, and no rotation was requested.
+            reveal(owner, device.getId(), REASON_BODY)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.rotationRequested").value(false));
+
+            // Assert: no command was queued, and the audit row says no rotation was requested.
+            assertEquals(0L, count(ROTATIONS_OF_DEVICE, device.getId()));
+            assertEquals(1L, count(AUDITS_OF_DEVICE + " AND new_values ->> 'rotationRequested' = 'false'",
+                    device.getId()));
+        }
+
+        @Test
+        @DisplayName("A managed Mac gets one RotateFileVaultKey per open rotation, requested by the OWNER, stored "
+                + "encrypted, and the response and audit say rotation was requested")
+        void managedMac_queuesOneRotation() throws Exception {
+            // Arrange: the Mac is managed.
+            DeviceEnrollment enrollment = anActiveEnrollment();
+
+            // Act: the OWNER reveals the key twice while the first rotation still waits for the Mac.
+            reveal(owner, device.getId(), REASON_BODY)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.rotationRequested").value(true));
+            reveal(owner, device.getId(), REASON_BODY)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.rotationRequested").value(true));
+
+            // Assert: one queued rotation for the ACTIVE enrollment, naming the OWNER who asked.
+            assertEquals(1L, count(ROTATIONS_OF_DEVICE + " AND status = 'QUEUED' AND enrollment_id = ? "
+                    + "AND requested_by_user_id = ?", device.getId(), enrollment.getId(), owner.getId()));
+            // Assert: its payload holds the revealed key and the escrow certificate, and only encrypted.
+            String storedPayload = jdbcTemplate.queryForObject("SELECT payload_plist_encrypted FROM "
+                    + "shrine.device_commands WHERE device_id = ? AND request_type = 'ROTATE_FILEVAULT_KEY'",
+                    String.class, device.getId());
+            assertTrue(!storedPayload.contains(RECOVERY_KEY));
+            String payload = aesEncryptionService.decrypt(storedPayload);
+            assertTrue(payload.contains(RECOVERY_KEY));
+            assertTrue(payload.contains("ReplyEncryptionCertificate"));
+            // Assert: both audit rows say rotation was requested, and neither holds the key.
+            assertEquals(2L, count(AUDITS_OF_DEVICE + " AND new_values ->> 'rotationRequested' = 'true'",
+                    device.getId()));
+            assertEquals(0L, count("SELECT count(*) FROM dojo.audit_logs WHERE entity_id = ? "
+                    + "AND new_values::text LIKE ?", device.getId(), "%" + RECOVERY_KEY + "%"));
         }
 
         @Test

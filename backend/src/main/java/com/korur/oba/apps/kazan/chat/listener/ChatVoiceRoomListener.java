@@ -12,9 +12,9 @@ import lombok.RequiredArgsConstructor;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
-import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
-import com.korur.oba.apps.kazan.chat.event.ChatVoiceChangedEvent;
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
+import com.korur.oba.apps.chat.event.ChatVoiceChangedEvent;
 import com.korur.oba.connect.livekit.client.LiveKitRoomClient;
 import com.korur.oba.connect.livekit.properties.LiveKitProperties;
 import com.korur.oba.dojo.logging.enums.LogLayer;

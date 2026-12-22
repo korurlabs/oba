@@ -16,10 +16,10 @@ import org.springframework.stereotype.Controller;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.dto.request.ChatTypingRequest;
+import com.korur.oba.apps.chat.service.ChatMessageService;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerLogConstant;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatTypingRequest;
-import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
 import com.korur.oba.connect.realtime.dto.RealtimePrincipal;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
@@ -43,7 +43,7 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
  * other send windows, so it ends with the session. The organization role,
  * MEMBER or higher as for sending, is checked here; access to Kazan is
  * checked before the frame reaches this controller, by
- * {@link com.korur.oba.apps.kazan.chat.helper.ChatRealtimeDestinationAuthorizer#authorizeSend};
+ * {@link com.korur.oba.apps.chat.helper.ChatRealtimeDestinationAuthorizer#authorizeSend};
  * the channel and thread rules live in {@link ChatMessageService#signalTyping}.
  *
  * A refused frame (a GUEST session, a channel the user cannot read, a thread

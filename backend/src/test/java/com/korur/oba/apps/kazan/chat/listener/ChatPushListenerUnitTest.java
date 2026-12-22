@@ -25,11 +25,11 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
-import com.korur.oba.apps.kazan.chat.event.ChatPushRequestedEvent;
-import com.korur.oba.apps.kazan.chat.event.ChatReadStateChangedEvent;
-import com.korur.oba.apps.kazan.chat.service.ChatReadStateQueryService;
+import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
+import com.korur.oba.apps.chat.dto.response.ChatUnreadResponse;
+import com.korur.oba.apps.chat.event.ChatPushRequestedEvent;
+import com.korur.oba.apps.chat.event.ChatReadStateChangedEvent;
+import com.korur.oba.apps.chat.service.ChatReadStateQueryService;
 import com.korur.oba.connect.push.dto.PushRequest;
 import com.korur.oba.connect.push.enums.PushKind;
 import com.korur.oba.connect.push.service.PushDispatchService;

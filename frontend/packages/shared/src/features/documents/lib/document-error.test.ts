@@ -24,12 +24,26 @@ describe("documentErrorText", () => {
     ["OTK_NOT_001", "t:errors.relationNotFound"],
     ["AZR_UPS_001", "t:errors.uploadFailed"],
     ["GEN_API_008", "t:errors.fileTooLarge"],
-    ["APP_SEC_001", "t:errors.noAruAccess"],
     ["APP_SEC_002", "t:errors.forbidden"],
     ["ORG_SEC_003", "t:errors.forbidden"],
     ["GEN_VAL_001", "t:errors.validation"],
   ])("%s shows its translated text", (code, text) => {
     expect(documentErrorText(apiError(code), t, "toast.saveError")).toBe(text);
+  });
+
+  test.each([
+    ["ARU", "t:errors.noAruAccess"],
+    ["OTAK", "t:errors.noOtakAccess"],
+  ])("APP_SEC_001 for %s names the missing app", (app, text) => {
+    expect(documentErrorText(apiError("APP_SEC_001", { App: app }), t, "toast.saveError")).toBe(
+      text
+    );
+  });
+
+  test("APP_SEC_001 without an app falls back to the Aru text", () => {
+    expect(documentErrorText(apiError("APP_SEC_001"), t, "toast.saveError")).toBe(
+      "t:errors.noAruAccess"
+    );
   });
 
   test("an unmapped code shows the server's message", () => {

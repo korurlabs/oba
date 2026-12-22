@@ -6,11 +6,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,18 +21,21 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.otak.relation.constant.RelationConstant;
 import com.korur.oba.apps.otak.relation.dto.projection.RelationMainContactProjection;
 import com.korur.oba.apps.otak.relation.dto.projection.RelationNameProjection;
 import com.korur.oba.apps.otak.relation.dto.request.RelationQueryRequest;
@@ -409,6 +414,72 @@ class RelationQueryServiceImplUnitTest {
             when(row.getId()).thenReturn(id);
             when(row.getName()).thenReturn(name);
             return row;
+        }
+    }
+
+    @Nested
+    @DisplayName("Searching the relations of the organization by name")
+    class SearchByName {
+
+        @Test
+        @DisplayName("An amount below one reads nothing")
+        void amountZero_readsNothing() {
+            // Arrange: no relation is wanted.
+
+            // Act: the relations are searched with an amount of zero.
+            List<Relation> relations = service.searchByName(organizationId, "fab", 0);
+
+            // Assert: the answer is empty and the repository was not asked.
+            assertThat(relations).isEmpty();
+            verifyNoInteractions(relationRepository);
+        }
+
+        @Test
+        @DisplayName("The first page is read in name order ignoring case, then id order")
+        void amountGiven_readsFirstPageOrderedByNameIgnoringCaseThenId() {
+            // Arrange: the repository answers an empty page for any query.
+            when(relationRepository.findAll(anySpecification(), any(Pageable.class)))
+                    .thenReturn(new PageImpl<Relation>(List.of()));
+
+            // Act: the first seven relations matching a text are searched.
+            service.searchByName(organizationId, "fab", 7);
+
+            // Assert: the page is the first one, of the given size, ordered by lower-cased name, then id.
+            ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+            verify(relationRepository).findAll(anySpecification(), pageable.capture());
+            assertThat(pageable.getValue().getPageNumber()).isZero();
+            assertThat(pageable.getValue().getPageSize()).isEqualTo(7);
+            Sort.Order nameOrder = pageable.getValue().getSort().getOrderFor(RelationConstant.FIELD_NAME);
+            Sort.Order idOrder = pageable.getValue().getSort().getOrderFor(RelationConstant.FIELD_ID);
+            assertThat(nameOrder).isNotNull();
+            assertThat(nameOrder.getDirection()).isEqualTo(Sort.Direction.ASC);
+            assertThat(nameOrder.isIgnoreCase()).isTrue();
+            assertThat(idOrder).isNotNull();
+            assertThat(idOrder.getDirection()).isEqualTo(Sort.Direction.ASC);
+            assertThat(new ArrayList<Sort.Order>(pageable.getValue().getSort().toList()))
+                    .extracting(Sort.Order::getProperty)
+                    .containsExactly(RelationConstant.FIELD_NAME, RelationConstant.FIELD_ID);
+        }
+
+        @Test
+        @DisplayName("The rows found come back in the order of the repository")
+        void rowsFound_returnsThemInRepositoryOrder() {
+            // Arrange: the repository answers two relations.
+            Relation first = Relation.builder().id(UUID.randomUUID()).name("Acme").build();
+            Relation second = Relation.builder().id(UUID.randomUUID()).name("acme two").build();
+            when(relationRepository.findAll(anySpecification(), any(Pageable.class)))
+                    .thenReturn(new PageImpl<Relation>(List.of(first, second)));
+
+            // Act: the relations are searched.
+            List<Relation> relations = service.searchByName(organizationId, "acme", 5);
+
+            // Assert: both rows come back in the same order.
+            assertThat(relations).containsExactly(first, second);
+        }
+
+        @SuppressWarnings("unchecked")
+        private Specification<Relation> anySpecification() {
+            return any(Specification.class);
         }
     }
 }

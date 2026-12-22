@@ -22,12 +22,12 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.response.ChatVoiceChannelStateResponse;
+import com.korur.oba.apps.chat.dto.response.ChatVoiceTokenResponse;
+import com.korur.oba.apps.chat.service.ChatVoiceQueryService;
+import com.korur.oba.apps.chat.service.ChatVoiceService;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerResponseConstant;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceChannelStateResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceTokenResponse;
-import com.korur.oba.apps.kazan.chat.service.ChatVoiceQueryService;
-import com.korur.oba.apps.kazan.chat.service.ChatVoiceService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;

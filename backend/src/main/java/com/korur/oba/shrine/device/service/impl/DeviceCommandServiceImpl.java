@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
@@ -38,7 +39,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -57,6 +58,33 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
     @Transactional
     public DeviceCommand enqueue(UUID organizationId, UUID deviceId, DeviceCommandRequestType requestType,
             String payloadPlist) {
+        // Every command takes the one queue path; only a profile command names the profile it acts on.
+        return enqueueProfileCommand(organizationId, deviceId, requestType, payloadPlist, null);
+    }
+
+    @Override
+    @Transactional
+    public DeviceCommand enqueueProfileCommand(UUID organizationId, UUID deviceId,
+            DeviceCommandRequestType requestType, String payloadPlist, String profileIdentifier) {
+        // A profile command Ulak queues on its own has no requester and no deadline.
+        return enqueueRequestedProfileCommand(organizationId, deviceId, requestType, payloadPlist, profileIdentifier,
+                null, null);
+    }
+
+    @Override
+    @Transactional
+    public DeviceCommand enqueueRequestedCommand(UUID organizationId, UUID deviceId,
+            DeviceCommandRequestType requestType, String payloadPlist, UUID requestedByUserId) {
+        // Every command takes the one queue path; this one names who asked and has no deadline.
+        return enqueueRequestedProfileCommand(organizationId, deviceId, requestType, payloadPlist, null,
+                requestedByUserId, null);
+    }
+
+    @Override
+    @Transactional
+    public DeviceCommand enqueueRequestedProfileCommand(UUID organizationId, UUID deviceId,
+            DeviceCommandRequestType requestType, String payloadPlist, String profileIdentifier,
+            UUID requestedByUserId, Instant deadlineAt) {
         // Record what was asked; the payload is never logged, as it can carry secrets of the Mac.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUEING,
                 deviceId, requestType);
@@ -67,9 +95,42 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
         // The plist is stored only encrypted, so a read of the database reveals no secret of the Mac.
         String encryptedPayload = aesEncryptionService.encrypt(payloadPlist);
         // The command waits in the queue until the Mac fetches it.
-        DeviceCommand queuedCommand = buildQueuedCommand(activeEnrollment, requestType, encryptedPayload);
+        DeviceCommand queuedCommand = buildQueuedCommand(activeEnrollment, requestType, encryptedPayload,
+                profileIdentifier);
+        // Who asked and the deadline are set before the save, as the requester can never change afterwards.
+        queuedCommand.setRequestedByUserId(requestedByUserId);
+        queuedCommand.setDeadlineAt(deadlineAt);
         DeviceCommand savedCommand = deviceCommandRepository.save(queuedCommand);
         // Record the queued command by its ids, so the Mac's later answer can be traced to it.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUED,
+                savedCommand.getCommandUuid(), deviceId, activeEnrollment.getId(), requestType);
+        // Wake the Mac once the command is committed; the event carries only ids, never the token or magic.
+        UlakDevicePushPayload pushPayload = new UlakDevicePushPayload(organizationId, activeEnrollment.getId());
+        outboxEventService.create(new OutboxCreateDTO(pushPayload, OutboxEventType.ULAK_DEVICE_PUSH,
+                ConnectOutboxSystem.APPLE));
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.PUSH_REQUESTED,
+                activeEnrollment.getId());
+        return savedCommand;
+    }
+
+    @Override
+    @Transactional
+    public DeviceCommand enqueueDeviceAction(UUID organizationId, UUID deviceId, DeviceCommandRequestType requestType,
+            String payloadPlist, String lockPin, UUID requestedByUserId, Instant deadlineAt) {
+        // Record what was asked; the payload and the PIN are never logged.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUEING,
+                deviceId, requestType);
+        // Lock the device first, so no parallel change ends its enrollment before the command is stored.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        // A lock or erase goes to the Mac's current management identity; without one it is refused.
+        DeviceEnrollment activeEnrollment = deviceValidator.ensureActiveEnrollment(organizationId, deviceId);
+        // The command waits in the queue until the Mac fetches it; the plist and the PIN are stored encrypted.
+        DeviceCommand queuedCommand = buildQueuedCommand(activeEnrollment, requestType,
+                aesEncryptionService.encrypt(payloadPlist), null);
+        queuedCommand.setLockPinEncrypted(aesEncryptionService.encrypt(lockPin));
+        queuedCommand.setRequestedByUserId(requestedByUserId);
+        queuedCommand.setDeadlineAt(deadlineAt);
+        DeviceCommand savedCommand = deviceCommandRepository.save(queuedCommand);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUED,
                 savedCommand.getCommandUuid(), deviceId, activeEnrollment.getId(), requestType);
         // Wake the Mac once the command is committed; the event carries only ids, never the token or magic.
@@ -110,10 +171,11 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
      * @param activeEnrollment the enrollment the command is for
      * @param requestType      the kind of command
      * @param encryptedPayload the command plist, already encrypted
+     * @param profileIdentifier the profile a profile command acts on; null for other commands
      * @return the unsaved command
      */
     private DeviceCommand buildQueuedCommand(DeviceEnrollment activeEnrollment, DeviceCommandRequestType requestType,
-            String encryptedPayload) {
+            String encryptedPayload, String profileIdentifier) {
         return DeviceCommand.builder()
                 .organizationId(activeEnrollment.getOrganizationId())
                 .deviceId(activeEnrollment.getDeviceId())
@@ -121,6 +183,7 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
                 .commandUuid(UUID.randomUUID())
                 .requestType(requestType)
                 .payloadPlistEncrypted(encryptedPayload)
+                .profileIdentifier(profileIdentifier)
                 .build();
     }
 }

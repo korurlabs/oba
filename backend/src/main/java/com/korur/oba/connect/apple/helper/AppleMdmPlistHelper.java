@@ -27,10 +27,13 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Deque;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,7 +56,9 @@ import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
+import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 
@@ -72,7 +77,7 @@ import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -95,6 +100,10 @@ public class AppleMdmPlistHelper {
     private static final int MAX_MODEL_LENGTH = 100;
     private static final int MAX_VERSION_LENGTH = 32;
     private static final int MAX_NAME_LENGTH = 255;
+    // declaration/{class}/ in front of an identifier as long as its column.
+    private static final int MAX_ENDPOINT_LENGTH = 512;
+    // A status report can be no larger than the body that carries it.
+    private static final int MAX_STATUS_REPORT_BYTES = 1024 * 1024;
     // The push token column holds 255 hex characters; an APNs token is 32 bytes today.
     private static final int MAX_PUSH_TOKEN_BYTES = 127;
     private static final String KEY_MESSAGE_TYPE = "MessageType";
@@ -110,14 +119,30 @@ public class AppleMdmPlistHelper {
     private static final String KEY_AWAITING_CONFIGURATION = "AwaitingConfiguration";
     private static final String KEY_USER_ID = "UserID";
     private static final String KEY_USER_SHORT_NAME = "UserShortName";
+    private static final String KEY_ENDPOINT = "Endpoint";
+    private static final String KEY_DATA = "Data";
     private static final String KEY_STATUS = "Status";
     private static final String KEY_COMMAND_UUID = "CommandUUID";
     private static final String KEY_ERROR_CHAIN = "ErrorChain";
     private static final String KEY_COMMAND = "Command";
+    private static final String KEY_PIN = "PIN";
     // The dictionaries an inventory answer carries, and the recovery key that travels apart from the state.
     private static final String KEY_QUERY_RESPONSES = "QueryResponses";
     private static final String KEY_SECURITY_INFO = "SecurityInfo";
     private static final String KEY_RECOVERY_KEY_CMS = "FDE_PersonalRecoveryKeyCMS";
+    private static final String KEY_ROTATE_RESULT = "RotateResult";
+    private static final String KEY_ENCRYPTED_NEW_RECOVERY_KEY = "EncryptedNewRecoveryKey";
+    private static final String KEY_ERROR_DOMAIN = "ErrorDomain";
+    private static final String KEY_ERROR_CODE = "ErrorCode";
+    // The list an InstalledApplicationList answer carries, and the fields of each app the inventory keeps.
+    private static final String KEY_INSTALLED_APPLICATION_LIST = "InstalledApplicationList";
+    private static final String KEY_APP_IDENTIFIER = "Identifier";
+    private static final String KEY_APP_NAME = "Name";
+    private static final String KEY_APP_SHORT_VERSION = "ShortVersion";
+    private static final String KEY_APP_VERSION = "Version";
+    // The keys of a ProfileList answer that the inventory reads.
+    private static final String KEY_PROFILE_LIST = "ProfileList";
+    private static final String KEY_PAYLOAD_IDENTIFIER = "PayloadIdentifier";
     // A real ErrorChain is a few entries of under 1 KiB each; 64 KiB keeps a crafted one out of the
     // unencrypted column.
     private static final int MAX_ERROR_CHAIN_LENGTH = 64 * 1024;
@@ -177,7 +202,7 @@ public class AppleMdmPlistHelper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      * @param body the raw request body
      * @return the check-in message
      * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException APL_API_017 when the body
@@ -197,8 +222,12 @@ public class AppleMdmPlistHelper {
         String udid = readString(message, KEY_UDID, MAX_IDENTIFIER_LENGTH);
         String pushToken = readHexData(message, KEY_TOKEN, MAX_PUSH_TOKEN_BYTES);
         String pushMagic = readString(message, KEY_PUSH_MAGIC, MAX_IDENTIFIER_LENGTH);
+        String endpoint = readString(message, KEY_ENDPOINT, MAX_ENDPOINT_LENGTH);
+        String statusReport = readText(message, KEY_DATA, MAX_STATUS_REPORT_BYTES);
         // Each type needs its own keys; a message without them is refused before the device domain runs.
         appleMdmRequestValidator.ensureCheckInComplete(messageType, topic, serialNumber, udid, pushToken, pushMagic);
+        // A declarative management endpoint Ulak does not answer is refused the same way.
+        appleMdmRequestValidator.ensureDeclarativeEndpointSupported(messageType, endpoint, statusReport);
         // A user ID or short name marks a message of a user channel.
         boolean userChannel = message.containsKey(KEY_USER_ID) || message.containsKey(KEY_USER_SHORT_NAME);
         DeviceCheckInMessage checkIn = new DeviceCheckInMessage(messageType, topic, serialNumber, udid,
@@ -206,7 +235,7 @@ public class AppleMdmPlistHelper {
                 readString(message, KEY_OS_VERSION, MAX_VERSION_LENGTH),
                 readString(message, KEY_BUILD_VERSION, MAX_VERSION_LENGTH),
                 readString(message, KEY_DEVICE_NAME, MAX_NAME_LENGTH), pushToken, pushMagic,
-                readBoolean(message, KEY_AWAITING_CONFIGURATION), userChannel);
+                readBoolean(message, KEY_AWAITING_CONFIGURATION), userChannel, endpoint, statusReport);
         // Record the outcome by type only.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.CHECK_IN_READ,
                 messageType);
@@ -258,13 +287,14 @@ public class AppleMdmPlistHelper {
      *
      * Bigger picture:
      * The Command dictionary was stored at queueing, before its CommandUUID existed, so the two are put
-     * together here. It is read with the same locked-down parser as a Mac's body. A stored payload that is
-     * not a dictionary gives no body, so the caller can end that command; it is never quoted in the log.
+     * together here, with the PIN of a lock or erase, which is stored apart from the payload. It is read
+     * with the same locked-down parser as a Mac's body. A stored payload that is not a dictionary gives
+     * no body, so the caller can end that command; it is never quoted in the log.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-21
      * @param delivery the command to hand out
      * @return the response body, or empty when the stored Command dictionary cannot be read
      */
@@ -278,6 +308,8 @@ public class AppleMdmPlistHelper {
         if (command == null) {
             return Optional.empty();
         }
+        // A lock or erase PIN is stored apart from the payload and joins the command only here.
+        addCommandPin(command, delivery.pin());
         // The Mac answers with the CommandUUID, so it travels beside the Command dictionary.
         NSDictionary root = new NSDictionary();
         root.put(KEY_COMMAND_UUID, delivery.commandUuid().toString());
@@ -357,6 +389,191 @@ public class AppleMdmPlistHelper {
 
     /**
      * Purpose:
+     * Reads the new recovery key of an acknowledged RotateFileVaultKey answer, as the escrow stores it.
+     *
+     * Bigger picture:
+     * The Mac encrypts the new key to the escrow certificate the command named, so it arrives as CMS
+     * and travels on as base64, never opened here and never logged. The answer was already read whole
+     * when the Mac sent it, so it is not refused here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param resultPlist the acknowledged connect message as XML
+     * @return the EncryptedNewRecoveryKey of the RotateResult as base64 CMS; empty when the answer has none
+     */
+    public Optional<String> readRotatedRecoveryKey(String resultPlist) {
+        // Record what was asked, by size only: the answer carries the new recovery key.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READING,
+                KEY_ROTATE_RESULT, resultPlist.length());
+        NSDictionary rotateResult = readAnswerDictionary(resultPlist, KEY_ROTATE_RESULT);
+        // Only a non-empty data value is a key the escrow can store.
+        Optional<String> rotatedRecoveryKey = findRotatedRecoveryKey(rotateResult);
+        // Record the outcome by key count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READ,
+                KEY_ROTATE_RESULT, rotateResult.count());
+        return rotatedRecoveryKey;
+    }
+
+    /**
+     * Purpose:
+     * The EncryptedNewRecoveryKey of a RotateResult as base64; empty when it is absent, of another type or
+     * empty.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param rotateResult the RotateResult dictionary of the answer
+     * @return the new key as base64 CMS, or empty
+     */
+    private Optional<String> findRotatedRecoveryKey(NSDictionary rotateResult) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ROTATED_KEY_FINDING);
+        Optional<String> rotatedRecoveryKey = Optional.empty();
+        // A Mac that sent no data, or empty data, gave Ulak no key to store.
+        if (rotateResult.objectForKey(KEY_ENCRYPTED_NEW_RECOVERY_KEY) instanceof NSData encryptedKey
+                && encryptedKey.bytes().length > 0) {
+            rotatedRecoveryKey = Optional.of(Base64.getEncoder().encodeToString(encryptedKey.bytes()));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ROTATED_KEY_FOUND,
+                rotatedRecoveryKey.isPresent());
+        return rotatedRecoveryKey;
+    }
+
+    /**
+     * Purpose:
+     * Reads the InstalledApplicationList of an acknowledged InstalledApplicationList answer as the apps
+     * the inventory stores.
+     *
+     * Bigger picture:
+     * Each app keeps its Identifier, its Name and its ShortVersion, or its Version when it has no
+     * ShortVersion. An entry that is not a dictionary or has no Name is left out rather than refusing the
+     * answer, and a value of another type is passed on as null. The answer was already read whole when the
+     * Mac sent it, so it is not refused here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param resultPlist the acknowledged connect message as XML
+     * @return the listed apps in the Mac's order; empty when the answer has no list
+     */
+    public List<DeviceInstalledAppReport> readInstalledApplications(String resultPlist) {
+        // Record what was asked, by size only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READING,
+                KEY_INSTALLED_APPLICATION_LIST, resultPlist.length());
+        NSDictionary message = readMessage(resultPlist.getBytes(StandardCharsets.UTF_8));
+        // Keep each listed app that has a Name, in the Mac's order.
+        List<DeviceInstalledAppReport> apps = selectInstalledApps(message);
+        // Record the outcome by app count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READ,
+                KEY_INSTALLED_APPLICATION_LIST, apps.size());
+        return apps;
+    }
+
+    /**
+     * Purpose:
+     * The apps of the answer's list that are dictionaries with a Name. Each keeps its Identifier, its Name
+     * and its ShortVersion, or its Version when the ShortVersion is missing or blank; a value of another
+     * type reads as null.
+     *
+     * @param message the acknowledged connect message
+     * @return the listed apps in the Mac's order; empty when the answer has no list
+     */
+    private static List<DeviceInstalledAppReport> selectInstalledApps(NSDictionary message) {
+        List<DeviceInstalledAppReport> apps = new ArrayList<>();
+        if (!(message.objectForKey(KEY_INSTALLED_APPLICATION_LIST) instanceof NSArray listedApps)) {
+            return apps;
+        }
+        for (NSObject listedApp : listedApps.getArray()) {
+            // An entry that is not a dictionary carries no app.
+            if (!(listedApp instanceof NSDictionary app)) {
+                continue;
+            }
+            // An app without a Name cannot be shown, so it is left out.
+            if (!(app.objectForKey(KEY_APP_NAME) instanceof NSString name) || name.getContent().isBlank()) {
+                continue;
+            }
+            // The build Version stands in when the Mac reports no ShortVersion or a blank one.
+            String version = null;
+            if (app.objectForKey(KEY_APP_SHORT_VERSION) instanceof NSString shortVersion
+                    && !shortVersion.getContent().isBlank()) {
+                version = shortVersion.getContent();
+            } else if (app.objectForKey(KEY_APP_VERSION) instanceof NSString buildVersion) {
+                version = buildVersion.getContent();
+            }
+            String bundleId = null;
+            if (app.objectForKey(KEY_APP_IDENTIFIER) instanceof NSString identifier) {
+                bundleId = identifier.getContent();
+            }
+            apps.add(new DeviceInstalledAppReport(bundleId, name.getContent(), version));
+        }
+        return apps;
+    }
+
+    /**
+     * Purpose:
+     * Reads the ProfileList of an acknowledged ProfileList answer as the identifiers of the profiles
+     * installed on the Mac.
+     *
+     * Bigger picture:
+     * Only the PayloadIdentifier of each profile is passed on: the comparison with the organization's
+     * profiles needs nothing else, and the signer certificates and payload content of the answer stay
+     * here. An entry that is not a dictionary or has no identifier is left out rather than refusing the
+     * answer. The answer was already read whole when the Mac sent it, so it is not refused here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param resultPlist the acknowledged connect message as XML
+     * @return the listed identifiers in the Mac's order; empty when the answer has no list
+     */
+    public List<String> readProfileList(String resultPlist) {
+        // Record what was asked, by size only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READING,
+                KEY_PROFILE_LIST, resultPlist.length());
+        NSDictionary message = readMessage(resultPlist.getBytes(StandardCharsets.UTF_8));
+        // Keep the identifier of each listed profile, in the Mac's order.
+        List<String> profileIdentifiers = selectListedProfileIdentifiers(message);
+        // Record the outcome by count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READ,
+                KEY_PROFILE_LIST, profileIdentifiers.size());
+        return profileIdentifiers;
+    }
+
+    /**
+     * Purpose:
+     * The PayloadIdentifier of each profile of the answer's list that is a dictionary with a non-blank
+     * identifier.
+     *
+     * @param message the acknowledged connect message
+     * @return the identifiers in the Mac's order; empty when the answer has no list
+     */
+    private List<String> selectListedProfileIdentifiers(NSDictionary message) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.STEP_STARTING,
+                "selectListedProfileIdentifiers");
+        List<String> profileIdentifiers = new ArrayList<>();
+        // An answer without a list names no profile, so the Mac reads as having none.
+        if (message.objectForKey(KEY_PROFILE_LIST) instanceof NSArray listedProfiles) {
+            // Look at every listed profile, in the Mac's order.
+            for (NSObject listedProfile : listedProfiles.getArray()) {
+                // Keep a profile that is a dictionary with an identifier; anything else names no profile.
+                if (listedProfile instanceof NSDictionary profile
+                        && profile.objectForKey(KEY_PAYLOAD_IDENTIFIER) instanceof NSString identifier
+                        && !identifier.getContent().isBlank()) {
+                    profileIdentifiers.add(identifier.getContent());
+                }
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.STEP_FINISHED,
+                "selectListedProfileIdentifiers");
+        return profileIdentifiers;
+    }
+
+    /**
+     * Purpose:
      * The dictionary an answer carries under the key; empty when the key is absent or holds another type.
      *
      * @param resultPlist the acknowledged connect message as XML
@@ -424,6 +641,107 @@ public class AppleMdmPlistHelper {
             return number.longValue();
         }
         return number.doubleValue();
+    }
+
+    /**
+     * Purpose:
+     * Reads the error domain and code of each entry of a stored ErrorChain, for the command history.
+     *
+     * Bigger picture:
+     * The ErrorChain was stored as an XML property list array when the Mac reported the error. It is
+     * read again with the same locked-down parser, and only the domain and code of each entry are
+     * taken; the descriptions are the Mac's own text. An entry without both is skipped. A stored value
+     * that is no readable array gives no entries and is logged, so the history still shows that the Mac
+     * reported an error, only without codes.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param errorChain the stored ErrorChain as an XML property list
+     * @return the domain and code of each readable entry, in the Mac's order; empty when none is readable
+     */
+    public List<DeviceErrorChainEntry> readErrorChain(String errorChain) {
+        // Record what was asked, by length only: the descriptions are the Mac's own text.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ERROR_CHAIN_READING,
+                errorChain.length());
+        // Parse with the same locked-down parser as a Mac's body.
+        Document document = parseDocument(errorChain.getBytes(StandardCharsets.UTF_8));
+        // A document type may only reference Apple's DTD; one that declares anything could declare entities.
+        boolean documentTypeBare = isDocumentTypeBare(document);
+        // Keep a crafted value from building a deep tree.
+        boolean nestingBounded = isNestingBounded(document);
+        // A stored ErrorChain is an array at the top; a value that fails a check above is not read.
+        NSArray chain = convertToArray(document, documentTypeBare, nestingBounded);
+        // Keep the domain and the code of each entry that carries both.
+        List<DeviceErrorChainEntry> entries = selectErrorChainEntries(chain);
+        // Record the outcome by entry count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ERROR_CHAIN_READ,
+                entries.size());
+        return entries;
+    }
+
+    /**
+     * Purpose:
+     * Selects the domain and code of each ErrorChain entry that carries both.
+     *
+     * Bigger picture:
+     * An entry that is no dictionary, or lacks a short domain or an integer code, is skipped. A chain that
+     * could not be read gives no entries and is logged, so the history still shows that the Mac reported
+     * an error, only without codes.
+     *
+     * @param chain the ErrorChain array, or null when it could not be read
+     * @return the domain and code of each readable entry, in the Mac's order
+     */
+    private List<DeviceErrorChainEntry> selectErrorChainEntries(NSArray chain) {
+        List<DeviceErrorChainEntry> entries = new ArrayList<>();
+        // An unreadable chain gives no codes; the warning tells an operator a stored value is damaged.
+        if (chain == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ERROR_CHAIN_UNREADABLE);
+            return entries;
+        }
+        // Keep each entry whose domain is short text and whose code is an integer.
+        for (NSObject item : chain.getArray()) {
+            if (item instanceof NSDictionary entry
+                    && entry.objectForKey(KEY_ERROR_DOMAIN) instanceof NSString domain
+                    && !domain.getContent().isBlank()
+                    && domain.getContent().length() <= MAX_NAME_LENGTH
+                    && entry.objectForKey(KEY_ERROR_CODE) instanceof NSNumber code
+                    && code.type() == NSNumber.INTEGER) {
+                entries.add(new DeviceErrorChainEntry(domain.getContent(), code.longValue()));
+            }
+        }
+        return entries;
+    }
+
+    /**
+     * Purpose:
+     * Turns a stored document into the property list array at its top, once it passed the document type
+     * and nesting checks.
+     *
+     * @param document         the parsed document, or null when it was not well-formed
+     * @param documentTypeBare whether the document type declares nothing of its own
+     * @param nestingBounded   whether no element lies deeper than the cap
+     * @return the array, or null when the document is missing, failed a check or is not a property list
+     *         array
+     */
+    private NSArray convertToArray(Document document, boolean documentTypeBare, boolean nestingBounded) {
+        // A missing document or one that failed a check is never handed to the plist library.
+        if (document == null || !documentTypeBare || !nestingBounded) {
+            return null;
+        }
+        try {
+            NSObject root = XMLPropertyListParser.parse(document);
+            if (root instanceof NSArray array) {
+                return array;
+            }
+            return null;
+        } catch (PropertyListFormatException | IOException | RuntimeException e) {
+            // The library's message can quote a stored value, so only the class is logged.
+            loggingService.info(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.MESSAGE_UNPARSABLE,
+                    e.getClass().getSimpleName());
+            return null;
+        }
     }
 
     /**
@@ -553,6 +871,30 @@ public class AppleMdmPlistHelper {
 
     /**
      * Purpose:
+     * Reads an optional data value as UTF-8 text, refusing one of another type or too long.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param message  the message dictionary
+     * @param key      the key
+     * @param maxBytes the most bytes accepted
+     * @return the text, or null when the key is absent
+     */
+    private String readText(NSDictionary message, String key, int maxBytes) {
+        NSObject value = message.objectForKey(key);
+        // An absent value is not an error here; the validator refuses a status endpoint without its report.
+        if (value == null) {
+            return null;
+        }
+        boolean readable = value instanceof NSData data && data.length() <= maxBytes;
+        appleMdmRequestValidator.ensureMessageReadable(readable, AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE);
+        return new String(((NSData) value).bytes(), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Purpose:
      * Reads an optional boolean value, refusing one of another type.
      *
      * @param message the message dictionary
@@ -629,10 +971,14 @@ public class AppleMdmPlistHelper {
      * Purpose:
      * Tells whether the document has no document type, or one without declarations of its own.
      *
-     * @param document the parsed document
-     * @return false when the document type carries an internal subset
+     * @param document the parsed document, or null when it was not well-formed
+     * @return false when the document is missing or its document type carries an internal subset
      */
     private static boolean isDocumentTypeBare(Document document) {
+        // A document that was not well-formed has nothing to confirm as bare.
+        if (document == null) {
+            return false;
+        }
         DocumentType documentType = document.getDoctype();
         if (documentType == null) {
             return true;
@@ -645,10 +991,15 @@ public class AppleMdmPlistHelper {
      * Purpose:
      * Tells whether no element of the document lies deeper than the cap.
      *
-     * @param document the parsed document
-     * @return false when an element is nested deeper than {@link #MAX_NESTING_DEPTH}
+     * @param document the parsed document, or null when it was not well-formed
+     * @return false when the document is missing or an element is nested deeper than
+     *         {@link #MAX_NESTING_DEPTH}
      */
     private static boolean isNestingBounded(Document document) {
+        // A document that was not well-formed has no tree to bound.
+        if (document == null) {
+            return false;
+        }
         Deque<Node> pendingNodes = new ArrayDeque<>();
         Deque<Integer> pendingDepths = new ArrayDeque<>();
         pendingNodes.push(document.getDocumentElement());
@@ -669,6 +1020,19 @@ public class AppleMdmPlistHelper {
             }
         }
         return true;
+    }
+
+    /** Puts the PIN of a lock or erase into the Command dictionary; every other command has none. */
+    private void addCommandPin(NSDictionary command, String pin) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.COMMAND_PIN_ADDING,
+                pin != null);
+        boolean pinAdded = false;
+        if (pin != null) {
+            command.put(KEY_PIN, pin);
+            pinAdded = true;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.COMMAND_PIN_ADDED,
+                pinAdded);
     }
 
     /**

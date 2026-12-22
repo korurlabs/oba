@@ -519,6 +519,7 @@
       "relationNotFound": "Bu ilişki artık mevcut değil.",
       "uploadFailed": "Dosyalar saklanamadı. Daha sonra tekrar deneyin.",
       "noAruAccess": "Belgelerle çalışmak için Aru erişiminiz olmalı. Aru erişimini kuruluşun sahibi veya yöneticisi Ulak'tan verir.",
+      "noOtakAccess": "Otak erişiminiz yok.",
       "forbidden": "Bunu yapma yetkiniz yok.",
       "validation": "İşaretli alanları kontrol edin.",
       "loadHint": "Bağlantınızı kontrol edip tekrar deneyin.",
@@ -943,6 +944,7 @@
         "mailSent": "Bu e-posta gönderildi ya da gönderiliyor; ekleri artık değiştirilemez.",
         "duplicate": "Bu PDF e-postaya zaten ekli.",
         "noAruAccess": "Belgelerle çalışmak için Aru erişiminiz olmalı. Aru erişimini kuruluşun sahibi veya yöneticisi Ulak'tan verir.",
+        "noOtakAccess": "Otak erişiminiz yok.",
         "forbidden": "Bunu yapma yetkiniz yok."
       }
     }

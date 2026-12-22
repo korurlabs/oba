@@ -82,7 +82,10 @@ jobs:
     # inputs; always() lets it run while `changes` is skipped outside pull requests.
     if: always() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.relevant == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The suite takes 15 to 18 minutes on a normal hosted runner and over 30 on a slow one,
+    # with no single test hanging. 45 leaves room for a slow runner, so the merge queue
+    # does not drop an approved pull request whose tests were still passing.
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: backend
