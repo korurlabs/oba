@@ -91,7 +91,8 @@ class ChatReadStateQueryServiceImplUnitTest {
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
                 dailyUpdateQueryService, null, appAccessValidator, loggingService);
         service = new ChatReadStateQueryServiceImpl(chatMessageRepository, chatReadStateRepository,
-                chatChannelQueryService, validator, new ChatReadStateMapperImpl(), appAccessQueryService);
+                chatChannelQueryService, validator, new ChatReadStateMapperImpl(), appAccessQueryService,
+                loggingService);
         // Every user may open both apps unless a test says otherwise.
         lenient().when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), any(), anyCollection()))
                 .thenAnswer(invocation -> new HashSet<UUID>(invocation.getArgument(2)));
