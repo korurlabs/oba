@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.chat.listener;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -939,8 +940,22 @@ class ChatRealtimeListenerUnitTest {
                     ChatChannelVisibility.PRIVATE, List.of()))).doesNotThrowAnyException();
             verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
         }
+    }
+
+    @Nested
+    @DisplayName("Checking the live subscriptions after a channel change")
+    class ChannelAccessChanged {
+
+        private final UUID memberId = UUID.randomUUID();
+        private final UUID removedId = UUID.randomUUID();
+
+        private ChatChannelChangedEvent channelEvent(ChatChannelChangedEvent.Type type,
+                                                     ChatChannelVisibility visibility, List<UUID> affected) {
+            return new ChatChannelChangedEvent(type, organizationId, channelId, visibility, affected);
+        }
 
         @Test
+        @DisplayName("The access check runs only after the change is committed, on the committing thread, so it sees the final access")
         void accessCheck_runsAfterTheCommitOnTheCommittingThread() throws NoSuchMethodException {
             // Arrange
             Method handler = ChatRealtimeListener.class.getMethod("onChannelAccessChanged",
@@ -955,6 +970,7 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
+        @DisplayName("Removed members lose their live subscription to the channel, and nobody else is checked")
         void membersRemoved_checksTheSubscriptionsOfTheRemovedUsersOnly() {
             // Act
             listener.onChannelAccessChanged(channelEvent(ChatChannelChangedEvent.Type.MEMBERS_REMOVED,
@@ -966,6 +982,7 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
+        @DisplayName("A deleted channel ends the live subscriptions of every online user of the organization")
         void channelDeleted_checksTheSubscriptionsOfEveryOnlineUser() {
             // Arrange
             Set<UUID> online = Set.of(memberId, readerId);
@@ -980,6 +997,7 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
+        @DisplayName("A channel turned private ends the live subscriptions of users who are no longer allowed to see it")
         void switchedToPrivate_checksTheSubscriptionsOfEveryOnlineUser() {
             // Arrange
             Set<UUID> online = Set.of(memberId, readerId);
@@ -995,6 +1013,7 @@ class ChatRealtimeListenerUnitTest {
 
         @ParameterizedTest
         @EnumSource(value = ChatChannelChangedEvent.Type.class, names = {"CREATED", "UPDATED", "MEMBERS_ADDED"})
+        @DisplayName("A change that takes no access away leaves every live subscription alone")
         void changeThatEndsNoRight_checksNothing(ChatChannelChangedEvent.Type type) {
             // Act
             listener.onChannelAccessChanged(channelEvent(type, ChatChannelVisibility.PRIVATE, List.of(memberId)));
@@ -1004,6 +1023,7 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
+        @DisplayName("A channel turned public takes no access away, so no subscription is checked")
         void switchedToPublic_checksNothing() {
             // Act
             listener.onChannelAccessChanged(channelEvent(ChatChannelChangedEvent.Type.VISIBILITY_CHANGED,
@@ -1014,6 +1034,7 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
+        @DisplayName("A failing access check is logged and does not break the change that triggered it")
         void failingAccessCheck_isLoggedAndSwallowed() {
             // Arrange
             LoggingService loggingService = spy(new LoggingService());

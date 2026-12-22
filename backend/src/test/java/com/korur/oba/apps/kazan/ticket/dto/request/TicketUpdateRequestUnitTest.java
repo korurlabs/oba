@@ -177,6 +177,20 @@ class TicketUpdateRequestUnitTest {
         }
 
         @Test
+        @DisplayName("As many reviewers as a ticket takes are accepted")
+        void reviewersAtTheLimit_returnsNoViolations() {
+            // Arrange
+            TicketUpdateRequest request = resendingATicket()
+                    .reviewerIds(idsOf(TicketConstant.REVIEWER_IDS_MAX_SIZE)).build();
+
+            // Act
+            Set<ConstraintViolation<TicketUpdateRequest>> violations = validator.validate(request);
+
+            // Assert
+            assertTrue(violations.isEmpty());
+        }
+
+        @Test
         @DisplayName("More labels than a ticket takes are refused, because each one is checked in the request")
         void moreLabelsThanTheLimit_returnsLabelIdsViolation() {
             // Arrange: one label more than a ticket takes.
@@ -191,6 +205,20 @@ class TicketUpdateRequestUnitTest {
             ConstraintViolation<TicketUpdateRequest> violation = violations.iterator().next();
             assertEquals("labelIds", violation.getPropertyPath().toString());
             assertEquals(TicketConstant.LABEL_IDS_SIZE_MESSAGE, violation.getMessage());
+        }
+
+        @Test
+        @DisplayName("As many labels as a ticket takes are accepted")
+        void labelsAtTheLimit_returnsNoViolations() {
+            // Arrange
+            TicketUpdateRequest request = resendingATicket()
+                    .labelIds(idsOf(TicketConstant.LABEL_IDS_MAX_SIZE)).build();
+
+            // Act
+            Set<ConstraintViolation<TicketUpdateRequest>> violations = validator.validate(request);
+
+            // Assert
+            assertTrue(violations.isEmpty());
         }
     }
 }

@@ -3,6 +3,8 @@ package com.korur.oba.apps.kazan.ticket.dto.request;
 // 1. Framework-level
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -93,76 +95,149 @@ class TicketCreateRequestUnitTest {
                 reviewerIds, labelIds, null, null);
     }
 
-    @Test
-    void validate_moreAssigneesThanTheLimit_returnsAssigneeIdsViolation() {
-        // Arrange: one assignee more than a ticket takes.
-        TicketCreateRequest request = requestWithIds(idsOf(TicketConstant.ASSIGNEE_IDS_MAX_SIZE + 1), null, null);
+    @Nested
+    @DisplayName("Validating the assignees of a ticket create request")
+    class Assignees {
 
-        // Act
-        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+        @Test
+        @DisplayName("More assignees than a ticket takes are refused, because each one is checked in the request")
+        void moreAssigneesThanTheLimit_returnsAssigneeIdsViolation() {
+            // Arrange: one assignee more than a ticket takes.
+            TicketCreateRequest request = requestWithIds(idsOf(TicketConstant.ASSIGNEE_IDS_MAX_SIZE + 1), null, null);
 
-        // Assert
-        assertEquals(1, violations.size());
-        ConstraintViolation<TicketCreateRequest> violation = violations.iterator().next();
-        assertEquals("assigneeIds", violation.getPropertyPath().toString());
-        assertEquals(TicketConstant.ASSIGNEE_IDS_SIZE_MESSAGE, violation.getMessage());
+            // Act
+            Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+            // Assert
+            assertEquals(1, violations.size());
+            ConstraintViolation<TicketCreateRequest> violation = violations.iterator().next();
+            assertEquals("assigneeIds", violation.getPropertyPath().toString());
+            assertEquals(TicketConstant.ASSIGNEE_IDS_SIZE_MESSAGE, violation.getMessage());
+        }
+
+        @Test
+        @DisplayName("As many assignees as a ticket takes are accepted")
+        void assigneesAtTheLimit_returnsNoViolations() {
+            // Arrange
+            TicketCreateRequest request = requestWithIds(idsOf(TicketConstant.ASSIGNEE_IDS_MAX_SIZE), null, null);
+
+            // Act
+            Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+            // Assert
+            assertTrue(violations.isEmpty());
+        }
+
+        @Test
+        @DisplayName("A null assignee id is refused, because it would otherwise fail later in the membership check")
+        void nullAssigneeId_returnsViolation() {
+            // Arrange: a list holding a single null id.
+            List<UUID> assigneeIds = new ArrayList<>();
+            assigneeIds.add(null);
+            TicketCreateRequest request = requestWithIds(assigneeIds, null, null);
+
+            // Act
+            Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+            // Assert
+            assertEquals(1, violations.size());
+            assertEquals("Assignee id must not be null", violations.iterator().next().getMessage());
+        }
     }
 
-    @Test
-    void validate_assigneesAtTheLimit_returnsNoViolations() {
-        // Arrange
-        TicketCreateRequest request = requestWithIds(idsOf(TicketConstant.ASSIGNEE_IDS_MAX_SIZE), null, null);
+    @Nested
+    @DisplayName("Validating the reviewers and labels of a ticket create request")
+    class ReviewersAndLabels {
 
-        // Act
-        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+        @Test
+        @DisplayName("More reviewers than a ticket takes are refused, because each one is checked in the request")
+        void moreReviewersThanTheLimit_returnsReviewerIdsViolation() {
+            // Arrange: one reviewer more than a ticket takes.
+            TicketCreateRequest request = requestWithIds(null, idsOf(TicketConstant.REVIEWER_IDS_MAX_SIZE + 1), null);
 
-        // Assert
-        assertTrue(violations.isEmpty());
-    }
+            // Act
+            Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
 
-    @Test
-    void validate_moreReviewersThanTheLimit_returnsReviewerIdsViolation() {
-        // Arrange: one reviewer more than a ticket takes.
-        TicketCreateRequest request = requestWithIds(null, idsOf(TicketConstant.REVIEWER_IDS_MAX_SIZE + 1), null);
+            // Assert
+            assertEquals(1, violations.size());
+            ConstraintViolation<TicketCreateRequest> violation = violations.iterator().next();
+            assertEquals("reviewerIds", violation.getPropertyPath().toString());
+            assertEquals(TicketConstant.REVIEWER_IDS_SIZE_MESSAGE, violation.getMessage());
+        }
 
-        // Act
-        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+        @Test
+        @DisplayName("As many reviewers as a ticket takes are accepted")
+        void reviewersAtTheLimit_returnsNoViolations() {
+            // Arrange
+            TicketCreateRequest request = requestWithIds(null, idsOf(TicketConstant.REVIEWER_IDS_MAX_SIZE), null);
 
-        // Assert
-        assertEquals(1, violations.size());
-        ConstraintViolation<TicketCreateRequest> violation = violations.iterator().next();
-        assertEquals("reviewerIds", violation.getPropertyPath().toString());
-        assertEquals(TicketConstant.REVIEWER_IDS_SIZE_MESSAGE, violation.getMessage());
-    }
+            // Act
+            Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
 
-    @Test
-    void validate_moreLabelsThanTheLimit_returnsLabelIdsViolation() {
-        // Arrange: one label more than a ticket takes.
-        TicketCreateRequest request = requestWithIds(null, null, idsOf(TicketConstant.LABEL_IDS_MAX_SIZE + 1));
+            // Assert
+            assertTrue(violations.isEmpty());
+        }
 
-        // Act
-        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+        @Test
+        @DisplayName("A null reviewer id is refused, because it would otherwise fail later in the membership check")
+        void nullReviewerId_returnsViolation() {
+            // Arrange: a list holding a single null id.
+            List<UUID> reviewerIds = new ArrayList<>();
+            reviewerIds.add(null);
+            TicketCreateRequest request = requestWithIds(null, reviewerIds, null);
 
-        // Assert
-        assertEquals(1, violations.size());
-        ConstraintViolation<TicketCreateRequest> violation = violations.iterator().next();
-        assertEquals("labelIds", violation.getPropertyPath().toString());
-        assertEquals(TicketConstant.LABEL_IDS_SIZE_MESSAGE, violation.getMessage());
-    }
+            // Act
+            Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
 
-    @Test
-    void validate_nullAssigneeId_returnsViolation() {
-        // Arrange: a null id would otherwise reach the membership check and fail there.
-        List<UUID> assigneeIds = new ArrayList<>();
-        assigneeIds.add(null);
-        TicketCreateRequest request = requestWithIds(assigneeIds, null, null);
+            // Assert
+            assertEquals(1, violations.size());
+            assertEquals("Reviewer id must not be null", violations.iterator().next().getMessage());
+        }
 
-        // Act
-        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+        @Test
+        @DisplayName("More labels than a ticket takes are refused, because each one is checked in the request")
+        void moreLabelsThanTheLimit_returnsLabelIdsViolation() {
+            // Arrange: one label more than a ticket takes.
+            TicketCreateRequest request = requestWithIds(null, null, idsOf(TicketConstant.LABEL_IDS_MAX_SIZE + 1));
 
-        // Assert
-        assertEquals(1, violations.size());
-        assertEquals("Assignee id must not be null", violations.iterator().next().getMessage());
+            // Act
+            Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+            // Assert
+            assertEquals(1, violations.size());
+            ConstraintViolation<TicketCreateRequest> violation = violations.iterator().next();
+            assertEquals("labelIds", violation.getPropertyPath().toString());
+            assertEquals(TicketConstant.LABEL_IDS_SIZE_MESSAGE, violation.getMessage());
+        }
+
+        @Test
+        @DisplayName("As many labels as a ticket takes are accepted")
+        void labelsAtTheLimit_returnsNoViolations() {
+            // Arrange
+            TicketCreateRequest request = requestWithIds(null, null, idsOf(TicketConstant.LABEL_IDS_MAX_SIZE));
+
+            // Act
+            Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+            // Assert
+            assertTrue(violations.isEmpty());
+        }
+
+        @Test
+        @DisplayName("A null label id is refused, because it would otherwise fail later in the membership check")
+        void nullLabelId_returnsViolation() {
+            // Arrange: a list holding a single null id.
+            List<UUID> labelIds = new ArrayList<>();
+            labelIds.add(null);
+            TicketCreateRequest request = requestWithIds(null, null, labelIds);
+
+            // Act
+            Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+            // Assert
+            assertEquals(1, violations.size());
+            assertEquals("Label id must not be null", violations.iterator().next().getMessage());
+        }
     }
 
     private TicketCreateRequest drillRequest(Integer intervalMonths) {

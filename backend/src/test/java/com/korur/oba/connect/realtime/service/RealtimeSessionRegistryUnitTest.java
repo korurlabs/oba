@@ -2,6 +2,7 @@ package com.korur.oba.connect.realtime.service;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -202,21 +203,27 @@ class RealtimeSessionRegistryUnitTest {
         verify(realtimeDestinationAuthorizerRegistry, never()).authorizeSubscribe(principal, SECOND_DESTINATION);
     }
 
-    @Test
-    void revalidateSubscriptions_subscriptionOutsideThePrefix_isNotChecked() {
-        // Arrange
-        subscribe("sub-1", FIRST_DESTINATION);
-        subscribe("sub-2", SECOND_DESTINATION);
-        when(realtimeDestinationAuthorizerRegistry.authorizeSubscribe(principal, FIRST_DESTINATION))
-                .thenReturn(RealtimeFrameDecision.pass());
+    @Nested
+    @DisplayName("Revalidating the live subscriptions of users")
+    class RevalidateSubscriptions {
 
-        // Act
-        int revoked = registry.revalidateSubscriptions(List.of(principal.userId()), FIRST_DESTINATION);
+        @Test
+        @DisplayName("A subscription outside the given destination prefix is left unchecked and stays open")
+        void subscriptionOutsideThePrefix_isNotChecked() {
+            // Arrange
+            subscribe("sub-1", FIRST_DESTINATION);
+            subscribe("sub-2", SECOND_DESTINATION);
+            when(realtimeDestinationAuthorizerRegistry.authorizeSubscribe(principal, FIRST_DESTINATION))
+                    .thenReturn(RealtimeFrameDecision.pass());
 
-        // Assert
-        assertThat(revoked).isZero();
-        assertThat(registry.subscriptionCount(SESSION_ID)).isEqualTo(2);
-        verify(realtimeDestinationAuthorizerRegistry, never()).authorizeSubscribe(principal, SECOND_DESTINATION);
+            // Act
+            int revoked = registry.revalidateSubscriptions(List.of(principal.userId()), FIRST_DESTINATION);
+
+            // Assert
+            assertThat(revoked).isZero();
+            assertThat(registry.subscriptionCount(SESSION_ID)).isEqualTo(2);
+            verify(realtimeDestinationAuthorizerRegistry, never()).authorizeSubscribe(principal, SECOND_DESTINATION);
+        }
     }
 
     @Test
