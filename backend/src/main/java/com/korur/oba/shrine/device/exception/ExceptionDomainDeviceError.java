@@ -39,6 +39,8 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     NOT_DEVICE_PROFILE_FOUND("DEV_NOT_004", "Device profile not found.", ExceptionCategory.NOT),
     // A Mac asked for a declaration its organization does not have, or under another class.
     NOT_DECLARATION_FOUND("DEV_NOT_005", "Declaration not found.", ExceptionCategory.NOT),
+    // Also the answer for a package of another organization, so an id reveals nothing to another tenant.
+    NOT_DEVICE_PACKAGE_FOUND("DEV_NOT_006", "Device package not found.", ExceptionCategory.NOT),
 
     // ── Validation (DEV_VAL) ────────────────────────────────────────────────
     // A Mac lists declarations only under the four classes, so a type of another class is never stored.

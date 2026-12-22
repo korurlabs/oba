@@ -1,0 +1,28 @@
+package com.korur.oba.shrine.device.constant.service;
+
+/**
+ * Purpose:
+ * Log messages of device package storage and installation. They name ids, bundle identifiers, versions and
+ * hashes only, never the manifest.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-22
+ */
+public final class DevicePackageServiceLogConstant {
+
+    private DevicePackageServiceLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String PACKAGE_SAVING = "Saving device package: identifier={}, bundleVersion={}";
+    public static final String PACKAGE_SAVED =
+            "Saved device package: packageId={}, identifier={}, bundleVersion={}, packageSha256={}";
+    public static final String PACKAGE_SAVE_FINISHED = "Finished saving device package: packageId={}";
+    public static final String PACKAGE_INSTALLING = "Queueing InstallEnterpriseApplication: deviceId={}, packageId={}";
+    public static final String PACKAGE_COMMAND_QUEUED =
+            "Queued package install: deviceId={}, packageId={}, commandId={}, packageSha256={}";
+    public static final String STEP_STARTING = "Starting a device package step: step={}";
+    public static final String STEP_FINISHED = "Finished a device package step: step={}";
+}
