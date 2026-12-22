@@ -45,7 +45,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.kazan.chat.event.ChatPushRequestedEvent;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.connect.inbox.constant.InboxConstant;
 import com.korur.oba.connect.inbox.dto.InboxNotifyCommand;
 import com.korur.oba.connect.inbox.enums.InboxNotificationKind;
@@ -57,6 +57,7 @@ import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 
 /**
  * Purpose:
@@ -65,14 +66,14 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
  *
  * Bigger picture:
  * Who may open Kazan has its own test at the access service, and leaving out the author and agents at
- * the inbox service; both are mocks here. The token parser is real, because the length of the subject
+ * the inbox service; both are mocks here. The text helper is real, because the length of the subject
  * depends on how it cuts. The listener runs on the test thread, so the logging context is cleared
  * around every test.
  *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 class ChatInboxListenerUnitTest {
@@ -91,7 +92,8 @@ class ChatInboxListenerUnitTest {
     private AppAccessQueryService appAccessQueryService;
 
     @Spy
-    private ChatTokenParser chatTokenParser = new ChatTokenParser();
+    private ChatTextHelper chatTextHelper = new ChatTextHelper(new MentionParser(new LoggingService()),
+            new LoggingService());
 
     @Mock
     private InboxService inboxService;

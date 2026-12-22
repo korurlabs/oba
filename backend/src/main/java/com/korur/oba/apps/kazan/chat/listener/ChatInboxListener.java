@@ -20,7 +20,7 @@ import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.listener.ChatListenerLogConstant;
 import com.korur.oba.apps.kazan.chat.event.ChatPushRequestedEvent;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.connect.inbox.constant.InboxConstant;
 import com.korur.oba.connect.inbox.dto.InboxNotifyCommand;
 import com.korur.oba.connect.inbox.enums.InboxNotificationKind;
@@ -53,7 +53,7 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -61,11 +61,11 @@ public class ChatInboxListener {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatInboxListener.class);
 
-    // The parser adds a suffix on top of the maximum, and the inbox refuses a subject over the maximum.
+    // The helper adds a suffix on top of the maximum, and the inbox refuses a subject over the maximum.
     private static final String NO_SUBJECT_SUFFIX = "";
 
     private final AppAccessQueryService appAccessQueryService;
-    private final ChatTokenParser chatTokenParser;
+    private final ChatTextHelper chatTextHelper;
     private final InboxService inboxService;
     private final LoggingService loggingService;
 
@@ -106,7 +106,7 @@ public class ChatInboxListener {
             // The reviewers are told that their review is asked for.
             Set<UUID> reviewers = selectPeopleWithKazan(event, peopleWithKazan, PushKind.REVIEW);
             // The notification is called after the conversation, as short as the inbox accepts.
-            String subject = chatTokenParser.truncate(event.conversation(), InboxConstant.SUBJECT_MAX_LENGTH,
+            String subject = chatTextHelper.truncate(event.conversation(), InboxConstant.SUBJECT_MAX_LENGTH,
                     NO_SUBJECT_SUFFIX);
             // The link opens the message where it was written, in the channel or in the thread.
             String path = buildPath(event);

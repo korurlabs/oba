@@ -48,7 +48,6 @@ import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
@@ -95,6 +94,7 @@ import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationEr
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
 
 @ExtendWith(MockitoExtension.class)
 class DailyUpdateServiceImplUnitTest {
@@ -876,7 +876,7 @@ class DailyUpdateServiceImplUnitTest {
         }
 
         /** The chat's own parser, which reads the tokens of a stored message. */
-        private final ChatTokenParser chatParser = new ChatTokenParser();
+        private final MentionParser chatParser = new MentionParser(new LoggingService());
 
         /** The organization has an Updates channel. */
         private void givenUpdatesChannel() {
@@ -1016,7 +1016,7 @@ class DailyUpdateServiceImplUnitTest {
             verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     any());
             assertThat(chatParser.parse(content.getValue()))
-                    .isEqualTo(new ChatTokenParser.ChatTokens(List.of(reviewerId), false, false, List.of()));
+                    .isEqualTo(new ParsedMentions(List.of(reviewerId), false, false, List.of()));
         }
 
         /**
@@ -1050,7 +1050,7 @@ class DailyUpdateServiceImplUnitTest {
             assertThat(content.getValue()).endsWith("x…");
             // The chat reads the reviewer's mention and nothing else in the reply.
             assertThat(chatParser.parse(content.getValue()))
-                    .isEqualTo(new ChatTokenParser.ChatTokens(List.of(reviewerId), false, false, List.of()));
+                    .isEqualTo(new ParsedMentions(List.of(reviewerId), false, false, List.of()));
         }
 
         /**
@@ -1081,7 +1081,7 @@ class DailyUpdateServiceImplUnitTest {
             assertThat(content.getValue()).contains("\n‹@here>-7: " + NOTICE);
             // The chat reads the reviewer's mention and nothing else in the reply.
             assertThat(chatParser.parse(content.getValue()))
-                    .isEqualTo(new ChatTokenParser.ChatTokens(List.of(reviewerId), false, false, List.of()));
+                    .isEqualTo(new ParsedMentions(List.of(reviewerId), false, false, List.of()));
         }
 
         /**
@@ -1481,7 +1481,7 @@ class DailyUpdateServiceImplUnitTest {
         private final UUID ownerId = UUID.randomUUID();
 
         /** The chat's own parser, which reads the tokens of a stored message. */
-        private final ChatTokenParser chatParser = new ChatTokenParser();
+        private final MentionParser chatParser = new MentionParser(new LoggingService());
 
         /** The chat stores the plain message of the day and every reply under it. */
         private void givenDayMessageAndReplyStored() {
