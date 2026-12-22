@@ -1568,16 +1568,18 @@ class ChatMessageServiceImplUnitTest {
         @DisplayName("A referenced ticket stays while a ticket from a member name becomes unknown")
         @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
         void referencedTicketBesideOneInName_staysAlone(String ticketForm) {
-            // Arrange: the source refers to one ticket and mentions a member whose name holds another.
+            // Arrange: the source refers to one ticket, only names another, and a member's name holds that other one.
             User eve = aMemberNamed("Eve " + ticketForm.formatted(foreignTicket.getId()));
             String sharedToken = ticketForm.formatted(sharedTicket.getId());
 
             // Act: someone who can open both tickets forwards the message.
-            ChatMessage copy = forwardAndReadCopy(sharedToken + " " + ChatMocks.userToken(eve.getId()),
-                    List.of(sharedTicket), List.of(sharedTicket, foreignTicket));
+            String content = sharedToken + " " + ticketForm.formatted(foreignTicket.getId()) + " "
+                    + ChatMocks.userToken(eve.getId());
+            ChatMessage copy = forwardAndReadCopy(content, List.of(sharedTicket),
+                    List.of(sharedTicket, foreignTicket));
 
-            // Assert: only the ticket of the source is live and referred to.
-            assertThat(copy.getContent()).isEqualTo(sharedToken + " @Eve #unknown ticket Moss");
+            // Assert: only the ticket the source refers to is live and referred to.
+            assertThat(copy.getContent()).isEqualTo(sharedToken + " #unknown ticket @Eve #unknown ticket Moss");
             assertThat(copy.getTicketRefs()).extracting(ChatMessageTicketRef::getTicketId)
                     .containsExactly(sharedTicket.getId());
             assertForeignTicketStaysOut(copy);
