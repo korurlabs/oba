@@ -23,6 +23,7 @@ import { useEditedText } from "../hooks/use-edited-text";
 import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
 import { formatFileSize, isEditableInOffice } from "../lib/document-file";
 import { isFileDocument, type DocumentDetail } from "@oba/shared/features/documents/schemas";
+import { MentionedInPanel } from "@oba/shared/features/mentions";
 import { DocumentEditDialog } from "./document-edit-dialog";
 import { FileTypeIcon } from "./file-type-icon";
 import { DocumentFilesDialog } from "./document-files-dialog";
@@ -35,7 +36,8 @@ export function documentDownloadCommand(documentId: string): string {
 /**
  * One document, below the way to it through the folders: its PDF large, and beside it the relation, the legal entity,
  * the type, the language, the source template and the last change; the CLI
- * command to edit its content; and the mails a PDF copy of it went out with.
+ * command to edit its content; the mails a PDF copy of it went out with; and
+ * what mentions the document.
  * Every member with Otak access edits, replaces the files of and deletes a
  * document. A stored file shows its file to download in place of the PDF,
  * and offers no edit or replacement, which the server refuses for it.
@@ -178,6 +180,7 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
       </div>
 
       <DocumentSnapshotsCard document={document} />
+      <MentionedInPanel type="DOCUMENT" id={document.id} />
 
       {!isFile && (
         <>
