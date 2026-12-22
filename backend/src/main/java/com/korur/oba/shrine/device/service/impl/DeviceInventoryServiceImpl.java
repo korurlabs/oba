@@ -29,13 +29,16 @@ import com.korur.oba.shrine.device.constant.service.DeviceInventoryServiceLogCon
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
 import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
+import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
+import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceInstalledAppRepository;
@@ -45,6 +48,7 @@ import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DeviceFileVaultKeyService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -71,6 +75,7 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
     private final DeviceInstalledAppRepository deviceInstalledAppRepository;
     private final DeviceValidator deviceValidator;
     private final DeviceFileVaultKeyService deviceFileVaultKeyService;
+    private final DeviceMapper deviceMapper;
     private final LoggingService loggingService;
     private final Clock clock;
 
@@ -84,9 +89,31 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
         Optional<Device> lockedDevice = deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
         // A Mac deleted or out of management since it was listed has no enrollment to ask.
         Optional<DeviceEnrollment> activeEnrollment = findActiveEnrollment(lockedDevice, organizationId, deviceId);
-        // Each inventory command is queued unless one of its kind is still waiting for the Mac.
-        int queuedCommands = queueMissingCommands(activeEnrollment, organizationId, deviceId);
-        return queuedCommands;
+        // Each inventory command is queued unless one of its kind is still waiting for the Mac; Ulak asks on
+        // its own, so no one is named as the requester.
+        List<DeviceCommand> queuedCommands = queueMissingCommands(activeEnrollment, organizationId, deviceId, null);
+        return queuedCommands.size();
+    }
+
+    @Override
+    @Transactional
+    public List<DeviceCommandResponse> refreshInventory(User user, UUID organizationId, UUID deviceId) {
+        // Record what was asked by the device id only.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_REFRESHING,
+                deviceId);
+        // Lock the device first, so a refresh and a scheduler run never both queue the same command; a device of
+        // another organization answers like a missing one.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        // Only the Mac's current management identity can be asked; without one the admin is told why.
+        DeviceEnrollment activeEnrollment = deviceValidator.ensureActiveEnrollment(organizationId, deviceId);
+        // Each inventory command is queued unless one of its kind is still waiting, with the admin as requester.
+        List<DeviceCommand> queuedCommands = queueMissingCommands(Optional.of(activeEnrollment), organizationId,
+                deviceId, user.getId());
+        // Answer with what was queued, as the command history shows it.
+        List<DeviceCommandResponse> response = deviceMapper.toCommandResponses(queuedCommands);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_REFRESHED,
+                deviceId, queuedCommands.size());
+        return response;
     }
 
     @Override
@@ -287,28 +314,28 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
 
     /**
      * Queues each inventory command the enrollment has none of waiting, so an offline Mac keeps one
-     * command of each kind instead of one more every day.
+     * command of each kind instead of one more every day or one more per click. The requester is the
+     * admin who asked, or null when Ulak asks on its own.
      */
-    private int queueMissingCommands(Optional<DeviceEnrollment> activeEnrollment, UUID organizationId,
-            UUID deviceId) {
+    private List<DeviceCommand> queueMissingCommands(Optional<DeviceEnrollment> activeEnrollment,
+            UUID organizationId, UUID deviceId, UUID requestedByUserId) {
+        List<DeviceCommand> queuedCommands = new ArrayList<>();
         if (activeEnrollment.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_SKIPPED,
                     deviceId);
-            return 0;
+            return queuedCommands;
         }
         UUID enrollmentId = activeEnrollment.get().getId();
-        int queuedCommands = 0;
         for (DeviceCommandRequestType requestType : DeviceInventoryConstant.INVENTORY_REQUEST_TYPES) {
             boolean commandWaiting = deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndStatusIn(
                     enrollmentId, requestType, DeviceConstant.OPEN_COMMAND_STATUSES);
             if (!commandWaiting) {
-                deviceCommandService.enqueue(organizationId, deviceId, requestType,
-                        DeviceInventoryConstant.INVENTORY_COMMANDS.get(requestType));
-                queuedCommands++;
+                queuedCommands.add(deviceCommandService.enqueueRequestedCommand(organizationId, deviceId,
+                        requestType, DeviceInventoryConstant.INVENTORY_COMMANDS.get(requestType), requestedByUserId));
             }
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_QUEUED,
-                deviceId, enrollmentId, queuedCommands);
+                deviceId, enrollmentId, queuedCommands.size());
         return queuedCommands;
     }
 

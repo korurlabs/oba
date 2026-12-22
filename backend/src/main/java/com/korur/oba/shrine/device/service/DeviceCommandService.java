@@ -115,9 +115,13 @@ public interface DeviceCommandService {
 
     /**
      * Purpose:
-     * Queues a command an OWNER's request caused, like
+     * Queues a command for the ACTIVE enrollment of a device of the organization, like
      * {@link #enqueue(UUID, UUID, DeviceCommandRequestType, String)}, with who asked set before the first
      * save, since the requester can never change once the command is stored.
+     *
+     * Bigger picture:
+     * The requester is the OWNER or ADMIN whose request caused the command, or null when Ulak queues the
+     * command on its own, so the command history tells whether a person or Ulak itself asked.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -127,7 +131,8 @@ public interface DeviceCommandService {
      * @param deviceId          the device ID
      * @param requestType       the kind of command
      * @param payloadPlist      the Command dictionary as an XML property list, in clear
-     * @param requestedByUserId the OWNER whose request caused the command
+     * @param requestedByUserId the OWNER or ADMIN whose request caused the command, or null when Ulak queues
+     *                          the command on its own
      * @return the stored QUEUED command
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
      *         organization has no live device with the ID
