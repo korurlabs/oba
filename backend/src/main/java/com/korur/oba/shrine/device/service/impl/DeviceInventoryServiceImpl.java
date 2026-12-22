@@ -195,6 +195,53 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
         return new ArrayList<>(profilesToKeep);
     }
 
+    @Override
+    @Transactional
+    public void recordSoftwareUpdateState(UUID organizationId, UUID deviceId, Map<String, Object> reportedState) {
+        // Record what was asked by ids only; the reported values stay out of the log.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_RECORDING,
+                deviceId, DeviceInventoryKind.SOFTWARE_UPDATE);
+        // Lock the device first, so two reports of one Mac are stored one after the other.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        Instant collectedAt = Instant.now(clock);
+        // The reported values replace the stored ones; the values the report leaves out stay.
+        Map<String, Object> updateFields = buildCurrentUpdateState(organizationId, deviceId, reportedState);
+        storeInventory(organizationId, deviceId, DeviceInventoryKind.SOFTWARE_UPDATE, updateFields, collectedAt);
+        // Record the outcome by ids and a count only.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_RECORDED,
+                deviceId, DeviceInventoryKind.SOFTWARE_UPDATE, updateFields.size());
+    }
+
+    /**
+     * The stored update state with the reported values laid over it: a reported value replaces the stored one,
+     * a value reported as gone is removed, and a value the report leaves out stays.
+     */
+    private Map<String, Object> buildCurrentUpdateState(UUID organizationId, UUID deviceId,
+            Map<String, Object> reportedState) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceInventoryServiceLogConstant.UPDATE_STATE_STEP_STARTING, "buildCurrentUpdateState", deviceId);
+        Optional<DeviceInventory> storedInventory = deviceInventoryRepository.findByDeviceIdAndOrganizationIdAndKind(
+                deviceId, organizationId, DeviceInventoryKind.SOFTWARE_UPDATE);
+        Map<String, Object> updateFields = new HashMap<>();
+        // Start from what the Mac reported before, if anything.
+        if (storedInventory.isPresent()) {
+            updateFields.putAll(storedInventory.get().getData());
+        }
+        // Lay each reported value over the stored one.
+        for (Map.Entry<String, Object> reportedField : reportedState.entrySet()) {
+            // A value the Mac reported as gone, such as the pending version after the install, is removed.
+            if (reportedField.getValue() == null) {
+                updateFields.remove(reportedField.getKey());
+            } else {
+                updateFields.put(reportedField.getKey(), reportedField.getValue());
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceInventoryServiceLogConstant.UPDATE_STATE_STEP_FINISHED, "buildCurrentUpdateState", deviceId,
+                updateFields.size());
+        return updateFields;
+    }
+
     /** The listed apps whose every value fits its column, in the Mac's order. */
     private List<DeviceInstalledAppReport> selectAppsThatFitTheColumns(List<DeviceInstalledAppReport> apps) {
         List<DeviceInstalledAppReport> appsThatFit = new ArrayList<>();

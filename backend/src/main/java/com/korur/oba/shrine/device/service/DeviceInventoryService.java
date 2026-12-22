@@ -6,6 +6,7 @@ package com.korur.oba.shrine.device.service;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -26,7 +27,7 @@ import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  * @see com.korur.oba.shrine.device.service.impl.DeviceInventoryServiceImpl
  */
 public interface DeviceInventoryService {
@@ -138,4 +139,25 @@ public interface DeviceInventoryService {
      *         organization has no live device with the ID
      */
     void recordProfileList(UUID organizationId, UUID deviceId, List<String> profileIdentifiers);
+
+    /**
+     * Purpose:
+     * Stores the update state a Mac reported in its declarative management status report as its
+     * SOFTWARE_UPDATE inventory.
+     *
+     * Bigger picture:
+     * A Mac reports only the status items that changed, so each value it names replaces the stored one, a
+     * value it names as gone removes the stored one, and every value it does not name stays.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization that manages the Mac
+     * @param deviceId       the device ID
+     * @param reportedState  the reported values by their status path; a null value means the Mac reported it gone
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
+     *         organization has no live device with the ID
+     */
+    void recordSoftwareUpdateState(UUID organizationId, UUID deviceId, Map<String, Object> reportedState);
 }

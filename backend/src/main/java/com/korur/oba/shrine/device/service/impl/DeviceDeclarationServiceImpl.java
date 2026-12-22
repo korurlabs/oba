@@ -10,6 +10,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,7 +32,7 @@ import com.korur.oba.shrine.device.validator.DeviceDeclarationValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -48,6 +49,14 @@ public class DeviceDeclarationServiceImpl implements DeviceDeclarationService {
     @Transactional
     public boolean saveDeclaration(UUID organizationId, String identifier, String type,
             Map<String, Object> payload) {
+        // A declaration other than an update enforcement has no deadline.
+        return saveDeclaration(organizationId, identifier, type, payload, null);
+    }
+
+    @Override
+    @Transactional
+    public boolean saveDeclaration(UUID organizationId, String identifier, String type,
+            Map<String, Object> payload, LocalDate deadlineStartDay) {
         // Record which declaration is saved.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.DECLARATION_SAVING,
                 identifier);
@@ -59,7 +68,7 @@ public class DeviceDeclarationServiceImpl implements DeviceDeclarationService {
         // A repeated save of the same content keeps the server token, so no Mac fetches it again.
         boolean changed = isChanged(stored, type, payload);
         // Only a new or changed declaration is written, with a new server token.
-        saveChangedDeclaration(stored, changed, organizationId, identifier, type, payload);
+        saveChangedDeclaration(stored, changed, organizationId, identifier, type, payload, deadlineStartDay);
         // Record whether the save changed the declaration.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.DECLARATION_SAVED,
                 identifier, changed);
@@ -71,7 +80,7 @@ public class DeviceDeclarationServiceImpl implements DeviceDeclarationService {
      * declaration starts as a row of the organization, a stored one is updated in place.
      */
     private void saveChangedDeclaration(Optional<DeviceDeclaration> stored, boolean changed, UUID organizationId,
-            String identifier, String type, Map<String, Object> payload) {
+            String identifier, String type, Map<String, Object> payload, LocalDate deadlineStartDay) {
         // An unchanged declaration keeps its row and token.
         if (!changed) {
             return;
@@ -89,6 +98,7 @@ public class DeviceDeclarationServiceImpl implements DeviceDeclarationService {
         }
         declaration.setType(type);
         declaration.setPayload(payload);
+        declaration.setDeadlineStartDay(deadlineStartDay);
         // A new server token is what makes a Mac fetch the declaration again.
         declaration.setServerToken(UUID.randomUUID().toString());
         deviceDeclarationRepository.save(declaration);
