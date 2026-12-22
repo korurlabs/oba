@@ -170,6 +170,12 @@
       "DOCUMENT": "Document",
       "KALKAN_PAGE": "Pagina",
       "OTHER": "Item"
+    },
+    "suggestions": {
+      "users": "Leden",
+      "items": "Items",
+      "hint": "Typ 2 tot 100 tekens om te zoeken.",
+      "error": "De resultaten konden niet worden geladen."
     }
   },
   "markdownEditor": {
