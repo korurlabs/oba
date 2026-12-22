@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -211,9 +212,12 @@ class MentionInboxListenerUnitTest {
         @EnumSource(value = UserStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
         @DisplayName("When the author's account is no longer active, nobody is told and the source is not read")
         void actorIsNotActive_notifiesNobody(UserStatus status) {
-            // Arrange: the author's account is not active.
+            // Arrange: the author's account is not active, although their access to Kazan is still there.
             actor.setStatus(status);
             when(userQueryService.getUserEntityById(actor.getId())).thenReturn(actor);
+            // Lenient, because the status alone must stop the run before access is asked.
+            lenient().when(appAccessQueryService.hasAppAccess(organizationId, actor.getId(), App.KAZAN))
+                    .thenReturn(true);
 
             // Act: the save has committed.
             listener.onMentionsAdded(aSaveOf(MentionEntityType.TICKET));
@@ -247,7 +251,9 @@ class MentionInboxListenerUnitTest {
             // Act: the save has committed.
             listener.onMentionsAdded(aSaveOf(MentionEntityType.TICKET));
 
-            // Assert: nobody is told, and no error is raised for an expected situation.
+            // Assert: nobody is checked or told, and no error is raised for an expected situation.
+            verify(mentionProvider).resolveReadable(actor, organizationId, List.of(sourceId));
+            verifyNoMoreInteractions(mentionProvider);
             verifyNoInteractions(inboxService);
             assertNoFailureWasLogged();
         }

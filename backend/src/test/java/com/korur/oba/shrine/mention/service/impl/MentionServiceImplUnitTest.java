@@ -402,6 +402,9 @@ class MentionServiceImplUnitTest {
             verify(entityMentionRepository).saveAll(addedMentions.capture());
             assertThat(addedMentions.getValue()).extracting(EntityMention::getTargetId).containsExactly(added);
             verify(entityMentionRepository).deleteAll(List.of(unwantedMention));
+            // Only the new user is announced, not the one who stays.
+            verify(applicationEventPublisher).publishEvent(new MentionsAddedEvent(organizationId,
+                    MentionEntityType.TICKET, sourceId, actor.getId(), List.of(added)));
         }
 
         @Test
