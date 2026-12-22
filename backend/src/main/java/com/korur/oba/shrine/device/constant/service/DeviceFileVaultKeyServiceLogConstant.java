@@ -24,8 +24,10 @@ public final class DeviceFileVaultKeyServiceLogConstant {
             "Escrowed FileVault recovery key: deviceId={}, keyId={}, supersededKeyId={}";
     public static final String SUPERSEDED_RECOVERY_KEY_IGNORED =
             "Superseded FileVault recovery key reported again, ignored: deviceId={}";
+    public static final String CURRENT_KEY_STALE_CHECKING =
+            "Checking whether the reported FileVault recovery key is to be stored: deviceId={}";
     public static final String CURRENT_KEY_STALE_CHECKED =
-            "Checked whether the current FileVault recovery key predates the enrollment: deviceId={}, stale={}";
+            "Checked whether the reported FileVault recovery key is to be stored: deviceId={}, store={}";
     public static final String SUPERSEDED_KEY_CHECKING =
             "Checking for a superseded FileVault recovery key: deviceId={}";
     public static final String SUPERSEDED_KEY_CHECKED =

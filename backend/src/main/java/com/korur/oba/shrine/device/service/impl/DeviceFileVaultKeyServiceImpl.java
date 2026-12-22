@@ -129,16 +129,18 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
      * @return true when the reported key changed, or is the current one and it does not count
      */
     private boolean isRecoveryKeyToStore(boolean recoveryKeyChanged, UUID organizationId, UUID deviceId) {
-        // A changed key is stored anyway, so only an unchanged one needs the check.
-        if (recoveryKeyChanged) {
-            return true;
-        }
-        // The unchanged current key is stored again when it does not count under the Mac's present enrollment.
-        boolean currentKeyStale = !deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId,
-                List.of(deviceId)).contains(deviceId);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                DeviceFileVaultKeyServiceLogConstant.CURRENT_KEY_STALE_CHECKED, deviceId, currentKeyStale);
-        return currentKeyStale;
+                DeviceFileVaultKeyServiceLogConstant.CURRENT_KEY_STALE_CHECKING, deviceId);
+        boolean recoveryKeyToStore = true;
+        // A changed key is stored anyway, so only an unchanged one needs the check: it is stored again when it
+        // does not count under the Mac's present enrollment.
+        if (!recoveryKeyChanged) {
+            recoveryKeyToStore = !deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId,
+                    List.of(deviceId)).contains(deviceId);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceFileVaultKeyServiceLogConstant.CURRENT_KEY_STALE_CHECKED, deviceId, recoveryKeyToStore);
+        return recoveryKeyToStore;
     }
 
     /**

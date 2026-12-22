@@ -109,12 +109,17 @@ public class DeviceSecretRevealValidator {
      * enrollment chain is read only for a device that has one.
      */
     private boolean isCurrentKeyUsable(boolean currentKeyEscrowed, UUID organizationId, UUID deviceId) {
-        // A device without a current key has none that counts.
-        if (!currentKeyEscrowed) {
-            return false;
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
+                DeviceSecretRevealValidatorLogConstant.CURRENT_KEY_USABLE_CHECKING, deviceId);
+        boolean currentKeyUsable = false;
+        // A device without a current key has none that counts; otherwise the key counts unless the Mac enrolled
+        // anew after it was escrowed.
+        if (currentKeyEscrowed) {
+            currentKeyUsable = deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId,
+                    List.of(deviceId)).contains(deviceId);
         }
-        // The key counts unless the Mac enrolled anew after it was escrowed.
-        return deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId))
-                .contains(deviceId);
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
+                DeviceSecretRevealValidatorLogConstant.CURRENT_KEY_USABLE_CHECKED, deviceId, currentKeyUsable);
+        return currentKeyUsable;
     }
 }
