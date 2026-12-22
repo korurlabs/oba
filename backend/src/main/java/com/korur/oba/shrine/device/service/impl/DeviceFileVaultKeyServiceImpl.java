@@ -69,7 +69,7 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
         boolean supersededKeyReported = isSupersededKeyReported(recoveryKeyChanged, organizationId, deviceId,
                 recoveryKeyCms);
         // Only a key the organization's escrow pair opens can ever be revealed, so no other key replaces it.
-        boolean recoveryKeyOpens = isNewRecoveryKeyOpenable(recoveryKeyChanged && !supersededKeyReported,
+        boolean recoveryKeyOpens = isNewRecoveryKeyOpenable(recoveryKeyChanged, supersededKeyReported,
                 organizationId, deviceId, recoveryKeyCms);
         // A new key that opens becomes the current one, and the previous key is kept as history.
         storeChangedRecoveryKey(recoveryKeyChanged, supersededKeyReported, recoveryKeyOpens, currentKey,
@@ -150,7 +150,7 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
 
     /**
      * Purpose:
-     * Answers whether a new key opens with the organization's escrow pair.
+     * Answers whether a new key opens with the organization's escrow pair and holds a key a reveal shows.
      *
      * Bigger picture:
      * A Mac that escrowed its key to another server's certificate before it enrolled reports a key Ulak can
@@ -162,19 +162,20 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-22
-     * @param newKeyReported whether the reported key is neither the current key nor a superseded one
-     * @param organizationId the organization that manages the Mac
-     * @param deviceId       the device ID
-     * @param recoveryKeyCms the CMS the Mac reported
-     * @return true when the key is new and opens with the escrow pair
+     * @param recoveryKeyChanged    whether the reported key differs from the current one
+     * @param supersededKeyReported whether the reported key is one a newer key already replaced
+     * @param organizationId        the organization that manages the Mac
+     * @param deviceId              the device ID
+     * @param recoveryKeyCms        the CMS the Mac reported
+     * @return true when the key is new and opens with the escrow pair to a well-formed key
      */
-    private boolean isNewRecoveryKeyOpenable(boolean newKeyReported, UUID organizationId, UUID deviceId,
-            String recoveryKeyCms) {
+    private boolean isNewRecoveryKeyOpenable(boolean recoveryKeyChanged, boolean supersededKeyReported,
+            UUID organizationId, UUID deviceId, String recoveryKeyCms) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceFileVaultKeyServiceLogConstant.RECOVERY_KEY_OPENING_CHECKING, deviceId);
         boolean recoveryKeyOpens = false;
-        // A key that is not new is not stored, so it needs no check.
-        if (newKeyReported) {
+        // A key that is not new, the current one or a superseded one, is not stored, so it needs no check.
+        if (recoveryKeyChanged && !supersededKeyReported) {
             recoveryKeyOpens = appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId,
                     recoveryKeyCms);
         }

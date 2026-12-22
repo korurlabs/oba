@@ -356,7 +356,7 @@ class AppleConnectionQueryServiceImplUnitTest {
     @DisplayName("openFileVaultRecoveryKey")
     class OpenFileVaultRecoveryKey {
 
-        private static final String RECOVERY_KEY = "plain-recovery-key-that-must-never-be-printed";
+        private static final String RECOVERY_KEY = "TEST-ONLY-0000-0000-0000-0001";
         private static final String STORED_ESCROW_KEY = "stored-escrow-key-that-must-never-be-printed";
 
         @Test
@@ -398,7 +398,7 @@ class AppleConnectionQueryServiceImplUnitTest {
     @DisplayName("canOpenFileVaultRecoveryKey")
     class CanOpenFileVaultRecoveryKey {
 
-        private static final String RECOVERY_KEY = "plain-recovery-key-that-must-never-be-printed";
+        private static final String RECOVERY_KEY = "TEST-ONLY-0000-0000-0000-0001";
         private static final String STORED_ESCROW_KEY = "stored-escrow-key-that-must-never-be-printed";
 
         private final Credential escrow = AppleCredentialTestData.rsa("Ulak FileVault Escrow",

@@ -35,11 +35,11 @@ public interface DeviceFileVaultKeyService {
      * key is never kept. A key equal to the current one stores nothing, as the Mac reports its key at
      * every security check. A key the device had before, one of its superseded keys, is ignored and the
      * current key stays current, so a stale report never undoes a rotation. Any other different key is
-     * first opened with the organization's escrow pair: one that opens replaces the current one, which is
-     * kept with its superseded time, and one that does not is refused, so a key Ulak could never reveal
-     * never replaces one it can. Takes the device-row lock and joins the caller's transaction, so the
-     * check-in that carried the key stores it with the rest of the answer or not at all. The key is never
-     * logged.
+     * first opened with the organization's escrow pair: one that opens to a well-formed recovery key
+     * replaces the current one, which is kept with its superseded time, and any other is refused, so a
+     * key Ulak could never reveal never replaces one it can. Takes the device-row lock and joins the
+     * caller's transaction, so the check-in that carried the key stores it with the rest of the answer or
+     * not at all. The key is never logged.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -51,6 +51,8 @@ public interface DeviceFileVaultKeyService {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
      *         organization has no live device with the ID, APL_NOT_001 when a changed key arrives and the
      *         organization has no Apple connection
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException APL_INT_001 when
+     *         a changed key arrives and the stored escrow pair cannot be read
      */
     void escrow(UUID organizationId, UUID deviceId, String recoveryKeyCms);
 }

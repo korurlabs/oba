@@ -133,7 +133,7 @@ public interface AppleConnectionQueryService {
      * @updated 2026-12-22
      * @param organizationId the organization that manages the Mac
      * @param recoveryKeyCms the base64 CMS the Mac reported
-     * @return true when the envelope opens with the escrow pair and holds a key
+     * @return true when the envelope opens with the escrow pair and holds a well-formed recovery key
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException APL_NOT_001 when the
      *         organization has no Apple connection
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException APL_INT_001 when

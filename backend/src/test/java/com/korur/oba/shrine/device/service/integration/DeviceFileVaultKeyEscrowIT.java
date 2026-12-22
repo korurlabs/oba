@@ -55,8 +55,8 @@ class DeviceFileVaultKeyEscrowIT extends ObaIntegrationTest {
     private static final Credential ESCROW = AppleCredentialTestData.rsa("Ulak FileVault Escrow", TEN_YEARS_ON);
     private static final Credential OTHER_ESCROW = AppleCredentialTestData.rsa("Other Escrow", TEN_YEARS_ON);
     // Each envelope has its own content key, so the two CMS values differ.
-    private static final String FIRST_CMS = escrowedTo(ESCROW, "first-recovery-key-that-must-never-be-printed");
-    private static final String ROTATED_CMS = escrowedTo(ESCROW, "rotated-recovery-key-that-must-never-be-printed");
+    private static final String FIRST_CMS = escrowedTo(ESCROW, "TEST-ONLY-0000-0000-0000-0001");
+    private static final String ROTATED_CMS = escrowedTo(ESCROW, "TEST-ONLY-0000-0000-0000-0002");
     private static final String KEYS_OF_DEVICE = "SELECT recovery_key_cms_encrypted, superseded_at "
             + "FROM shrine.device_filevault_keys WHERE device_id = ? ORDER BY escrowed_at, superseded_at NULLS LAST";
 
@@ -155,15 +155,6 @@ class DeviceFileVaultKeyEscrowIT extends ObaIntegrationTest {
 
         /**
          * Purpose:
-         * The same key reported at every security check is stored once.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-20
-         * @updated 2026-12-20
-         */
-        /**
-         * Purpose:
          * A key a Mac escrowed to another server's certificate never replaces the key Ulak can reveal.
          *
          * @docType STANDARD
@@ -179,7 +170,7 @@ class DeviceFileVaultKeyEscrowIT extends ObaIntegrationTest {
 
             // Act: the Mac reports a key encrypted to another server's certificate.
             deviceFileVaultKeyService.escrow(organization.getId(), device.getId(),
-                    escrowedTo(OTHER_ESCROW, "foreign-recovery-key-that-must-never-be-printed"));
+                    escrowedTo(OTHER_ESCROW, "TEST-ONLY-0000-0000-0000-0003"));
 
             // Assert: the first key is the only one and still current.
             List<Map<String, Object>> keys = jdbcTemplate.queryForList(KEYS_OF_DEVICE, device.getId());
@@ -189,6 +180,42 @@ class DeviceFileVaultKeyEscrowIT extends ObaIntegrationTest {
             assertEquals(FIRST_CMS, aesEncryptionService.decrypt(storedFirst));
         }
 
+        /**
+         * Purpose:
+         * A key for the organization's certificate that a reveal would refuse never replaces one it shows.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A malformed key escrowed to the organization's certificate is not stored and the first key stays current")
+        void malformedKeyForTheEscrowCertificate_keepsTheFirstKey() {
+            // Arrange: the Mac escrowed its first key to the organization's certificate.
+            deviceFileVaultKeyService.escrow(organization.getId(), device.getId(), FIRST_CMS);
+
+            // Act: the Mac reports an envelope for the same certificate whose text is no recovery key.
+            deviceFileVaultKeyService.escrow(organization.getId(), device.getId(),
+                    escrowedTo(ESCROW, "not-a-recovery-key"));
+
+            // Assert: the first key is the only one and still current.
+            List<Map<String, Object>> keys = jdbcTemplate.queryForList(KEYS_OF_DEVICE, device.getId());
+            assertEquals(1, keys.size());
+            assertNull(keys.get(0).get("superseded_at"));
+            String storedFirst = (String) keys.get(0).get("recovery_key_cms_encrypted");
+            assertEquals(FIRST_CMS, aesEncryptionService.decrypt(storedFirst));
+        }
+
+        /**
+         * Purpose:
+         * The same key reported at every security check is stored once.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-20
+         * @updated 2026-12-20
+         */
         @Test
         @DisplayName("The same key reported twice is stored once")
         void sameKeyReportedTwice_isStoredOnce() {

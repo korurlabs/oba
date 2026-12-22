@@ -45,7 +45,7 @@ class FileVaultRecoveryKeyDecryptorUnitTest {
     private static final Instant NOT_AFTER = Instant.now().plus(3650, ChronoUnit.DAYS);
     private static final Credential ESCROW = AppleCredentialTestData.rsa("Ulak FileVault Escrow", NOT_AFTER);
     private static final Credential OTHER_ESCROW = AppleCredentialTestData.rsa("Other Escrow", NOT_AFTER);
-    private static final String RECOVERY_KEY = "plain-recovery-key-that-must-never-be-printed";
+    private static final String RECOVERY_KEY = "TEST-ONLY-0000-0000-0000-0001";
     private static final String RECOVERY_KEY_PLIST = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
             + "<plist version=\"1.0\">\n<dict>\n\t<key>RecoveryKey</key>\n\t<string>" + RECOVERY_KEY
             + "</string>\n</dict>\n</plist>\n";
@@ -182,6 +182,33 @@ class FileVaultRecoveryKeyDecryptorUnitTest {
         void noEnvelope_doesNotOpen() {
             // Act
             boolean opens = decryptor.opens("not-an-envelope", escrowCertificate, escrowKey);
+
+            // Assert
+            assertThat(opens).isFalse();
+        }
+
+        @Test
+        @DisplayName("An envelope for the connection's certificate whose key is malformed does not open")
+        void malformedKey_doesNotOpen() {
+            // Arrange: the envelope opens, but its text is not in the form the user types at the Mac.
+            String recoveryKeyCms = escrowed("not-a-recovery-key", ESCROW);
+
+            // Act
+            boolean opens = decryptor.opens(recoveryKeyCms, escrowCertificate, escrowKey);
+
+            // Assert
+            assertThat(opens).isFalse();
+        }
+
+        @Test
+        @DisplayName("An envelope for the connection's certificate whose property list holds a blank key does not open")
+        void blankKeyInPlist_doesNotOpen() {
+            // Arrange: a property list whose RecoveryKey holds only spaces.
+            String recoveryKeyCms = escrowed(
+                    "<plist version=\"1.0\"><dict><key>RecoveryKey</key><string>   </string></dict></plist>", ESCROW);
+
+            // Act
+            boolean opens = decryptor.opens(recoveryKeyCms, escrowCertificate, escrowKey);
 
             // Assert
             assertThat(opens).isFalse();
