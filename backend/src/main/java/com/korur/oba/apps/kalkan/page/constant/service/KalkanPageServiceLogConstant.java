@@ -9,7 +9,8 @@ package com.korur.oba.apps.kalkan.page.constant.service;
 // 4. Internal
 
 /**
- * Log messages of the page services and the page attachment policy, including the refusal lines.
+ * Log messages of the page services, the page mapper helper and the page attachment policy,
+ * including the refusal lines.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -54,6 +55,12 @@ public final class KalkanPageServiceLogConstant {
     public static final String PAGE_DELETED = "Deleted page {} in organization {} by user {}: {} pages, {} translations";
     public static final String PAGE_RESTORED = "Restored page {} in organization {} by user {}: {} pages, {} translations";
     public static final String PAGE_UPSERTED = "Upserted path {} in organization {} by user {}: {}, dry run {}";
+    public static final String MENTIONS_STORING = "Storing the mentions of page {}";
+    public static final String MENTIONS_STORED = "Stored the mentions of page {}: {} translations read";
+    public static final String BODIES_JOINING = "Joining the bodies of {} translations";
+    public static final String BODIES_JOINED = "Joined {} bodies: {} characters";
+    public static final String CLOSED_BODIES_BUILDING = "Building the bodies of {} translations with closed code blocks";
+    public static final String CLOSED_BODIES_BUILT = "Built {} bodies with closed code blocks: {} got a closing fence";
 
     // --- Refusals ---
     public static final String VERSION_OUTDATED = "Refused a change of page {} in organization {}: version {} sent, {} stored";
