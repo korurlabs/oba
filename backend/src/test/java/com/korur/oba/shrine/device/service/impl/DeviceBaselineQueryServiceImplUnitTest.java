@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -20,6 +21,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
+import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 import com.korur.oba.shrine.device.entity.DeviceBaseline;
 import com.korur.oba.shrine.device.mapper.DeviceBaselineMapper;
 import com.korur.oba.shrine.device.repository.DeviceBaselineRepository;
@@ -31,7 +33,7 @@ import com.korur.oba.shrine.device.repository.DeviceBaselineRepository;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading the device baseline")
@@ -91,6 +93,48 @@ class DeviceBaselineQueryServiceImplUnitTest {
 
             // Assert: every field is the organization's.
             assertThat(baseline).isEqualTo(new DeviceBaselineEntry(false, false, 900, 8, 7, "15.1", false));
+        }
+    }
+
+    @Nested
+    @DisplayName("Getting the device baseline for the Policy tab")
+    class GetBaseline {
+
+        @Test
+        @DisplayName("An organization without a baseline sees the defaults, marked as such, and no row is written")
+        void noRow_answersDefaults() {
+            // Arrange: the organization never set a baseline.
+            when(deviceBaselineRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
+
+            // Act: an admin opens the Policy tab.
+            DeviceBaselineResponse baseline = service.getBaseline(organizationId);
+
+            // Assert: the defaults come back flagged, and the only repository call is the read.
+            assertThat(baseline).isEqualTo(new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", true));
+            verify(deviceBaselineRepository).findByOrganizationId(organizationId);
+            verifyNoMoreInteractions(deviceBaselineRepository);
+        }
+
+        @Test
+        @DisplayName("An organization's own baseline is shown with every field and not flagged as the defaults")
+        void ownRow_answersRow() {
+            // Arrange: the organization set its own baseline.
+            DeviceBaseline row = DeviceBaseline.builder()
+                    .organizationId(organizationId)
+                    .fileVaultRequired(true)
+                    .firewallEnabled(false)
+                    .screenLockSeconds(600)
+                    .minimumPasswordLength(16)
+                    .updateDeadlineDays(5)
+                    .minimumMacosVersion("15.2")
+                    .build();
+            when(deviceBaselineRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(row));
+
+            // Act: an admin opens the Policy tab.
+            DeviceBaselineResponse baseline = service.getBaseline(organizationId);
+
+            // Assert: every field is the organization's.
+            assertThat(baseline).isEqualTo(new DeviceBaselineResponse(true, false, 600, 16, 5, "15.2", false));
         }
     }
 }

@@ -9,15 +9,16 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
+import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 
 /**
  * Purpose:
- * Read side of the device baseline, for other domains such as Kazan's device rules.
+ * Read side of the device baseline, for other domains such as Kazan's device rules and for the admin API.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  * @see com.korur.oba.shrine.device.service.impl.DeviceBaselineQueryServiceImpl
  */
 public interface DeviceBaselineQueryService {
@@ -34,4 +35,21 @@ public interface DeviceBaselineQueryService {
      * @return the effective baseline
      */
     DeviceBaselineEntry getEffectiveBaseline(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Reads the organization's effective device baseline for the admin API.
+     *
+     * Bigger picture:
+     * Like {@link #getEffectiveBaseline(UUID)}, it writes no row, so viewing the Policy tab never pins an
+     * organization to today's defaults.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization
+     * @return the effective baseline, saying whether the defaults apply
+     */
+    DeviceBaselineResponse getBaseline(UUID organizationId);
 }

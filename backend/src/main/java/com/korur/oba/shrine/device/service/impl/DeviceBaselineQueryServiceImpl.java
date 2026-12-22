@@ -17,6 +17,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.service.DeviceBaselineQueryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
+import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 import com.korur.oba.shrine.device.entity.DeviceBaseline;
 import com.korur.oba.shrine.device.mapper.DeviceBaselineMapper;
 import com.korur.oba.shrine.device.repository.DeviceBaselineRepository;
@@ -29,7 +30,7 @@ import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -55,6 +56,18 @@ public class DeviceBaselineQueryServiceImpl implements DeviceBaselineQueryServic
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceBaselineQueryServiceLogConstant.EFFECTIVE_BASELINE_READ, effectiveBaseline.defaults());
         return effectiveBaseline;
+    }
+
+    @Override
+    public DeviceBaselineResponse getBaseline(UUID organizationId) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineQueryServiceLogConstant.BASELINE_GETTING);
+        // The row when there is one, the defaults otherwise; nothing is written.
+        DeviceBaselineEntry effectiveBaseline = getEffectiveBaseline(organizationId);
+        // Record whether the defaults apply.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineQueryServiceLogConstant.BASELINE_GOT,
+                effectiveBaseline.defaults());
+        return deviceBaselineMapper.toResponse(effectiveBaseline);
     }
 
     // The organization's own baseline wins; an organization that never set one follows the defaults.

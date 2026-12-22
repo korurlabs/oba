@@ -15,16 +15,18 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceBaselineConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceBaselineQueryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
+import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 import com.korur.oba.shrine.device.entity.DeviceBaseline;
 
 /**
  * Purpose:
  * Builds the effective device baseline other domains read: from the organization's row, or from the defaults.
+ * Also builds the admin API response.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -67,5 +69,28 @@ public class DeviceBaselineMapper {
                 DeviceBaselineConstant.DEFAULT_MINIMUM_MACOS_VERSION, true);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineQueryServiceLogConstant.BASELINE_MAPPED);
         return entry;
+    }
+
+    /**
+     * Purpose:
+     * Maps the effective baseline to the admin API response, field by field.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param baseline the effective baseline
+     * @return the response, saying whether the defaults apply
+     */
+    public DeviceBaselineResponse toResponse(DeviceBaselineEntry baseline) {
+        return DeviceBaselineResponse.builder()
+                .fileVaultRequired(baseline.fileVaultRequired())
+                .firewallEnabled(baseline.firewallEnabled())
+                .screenLockSeconds(baseline.screenLockSeconds())
+                .minimumPasswordLength(baseline.minimumPasswordLength())
+                .updateDeadlineDays(baseline.updateDeadlineDays())
+                .minimumMacosVersion(baseline.minimumMacosVersion())
+                .defaults(baseline.defaults())
+                .build();
     }
 }
