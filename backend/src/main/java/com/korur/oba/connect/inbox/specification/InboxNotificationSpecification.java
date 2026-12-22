@@ -52,6 +52,11 @@ public final class InboxNotificationSpecification {
         };
     }
 
+    // Keeps the one notification with this id.
+    private static Specification<InboxNotification> byId(UUID notificationId) {
+        return (root, query, cb) -> cb.equal(root.get(InboxConstant.FIELD_ID), notificationId);
+    }
+
     // Keeps the notifications the recipient has not read yet.
     private static Specification<InboxNotification> byUnread() {
         return (root, query, cb) -> cb.isNull(root.get(InboxConstant.FIELD_READ_AT));
@@ -62,5 +67,12 @@ public final class InboxNotificationSpecification {
             UUID organizationId, UUID recipientId, List<App> accessibleApps) {
         return visibleTo(organizationId, recipientId, accessibleApps)
                 .and(byUnread());
+    }
+
+    // Keeps the notification with this id only when the recipient may see it.
+    public static Specification<InboxNotification> visibleById(
+            UUID notificationId, UUID organizationId, UUID recipientId, List<App> accessibleApps) {
+        return visibleTo(organizationId, recipientId, accessibleApps)
+                .and(byId(notificationId));
     }
 }

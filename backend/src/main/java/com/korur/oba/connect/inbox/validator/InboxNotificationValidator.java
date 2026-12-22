@@ -7,24 +7,34 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.inbox.constant.InboxConstant;
 import com.korur.oba.connect.inbox.constant.validator.InboxNotificationValidatorLogConstant;
 import com.korur.oba.connect.inbox.dto.InboxNotifyCommand;
+import com.korur.oba.connect.inbox.entity.InboxNotification;
+import com.korur.oba.connect.inbox.exception.ExceptionDomainInboxError;
+import com.korur.oba.connect.inbox.repository.InboxNotificationRepository;
+import com.korur.oba.connect.inbox.specification.InboxNotificationSpecification;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
 
 /**
  * Purpose:
  * Refuses a notification that the inbox cannot store, or whose path a browser could turn into
- * another host.
+ * another host, and refuses access to a notification that the user may not see.
  *
  * Bigger picture:
  * The database checks the subject and the path as well, but its error can quote the refused row.
- * This check runs first and names only the field that is wrong, so the text that only the
- * recipients may read stays out of the logs and the exception.
+ * The check before storing runs first and names only the field that is wrong, so the text that only
+ * the recipients may read stays out of the logs and the exception. A notification the user may not
+ * see is refused as if it did not exist, so nobody learns of the notifications of others.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -38,6 +48,7 @@ public class InboxNotificationValidator {
     private static final LogPrefix LOG_PREFIX =
             LogPrefix.fromClass(InboxNotificationValidator.class);
 
+    private final InboxNotificationRepository inboxNotificationRepository;
     private final LoggingService loggingService;
 
     /**
@@ -76,6 +87,60 @@ public class InboxNotificationValidator {
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
                 InboxNotificationValidatorLogConstant.NOTIFICATION_CHECKED,
                 command.organizationId(), command.app(), command.kind());
+    }
+
+    /**
+     * Purpose:
+     * Returns the notification when the user may see it, or refuses with 404.
+     *
+     * Bigger picture:
+     * A notification of another person, another organization or an app the user cannot open gets the
+     * same answer as one that does not exist.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization of the request
+     * @param userId         the user who has to be the recipient
+     * @param notificationId the notification to find
+     * @param accessibleApps the apps the user can open now; an empty list matches nothing
+     * @return the notification
+     * @throws NotFoundException INB_NOT_001 when the user can see no notification with the ID
+     */
+    public InboxNotification ensureNotificationIsVisible(
+            UUID organizationId, UUID userId, UUID notificationId, List<App> accessibleApps) {
+        // Record which notification is looked for.
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
+                InboxNotificationValidatorLogConstant.CHECKING_VISIBILITY, notificationId);
+
+        // Look only among the notifications the user may see, by the same rule as the unread count.
+        Optional<InboxNotification> visibleNotification = inboxNotificationRepository.findOne(
+                InboxNotificationSpecification.visibleById(
+                        notificationId, organizationId, userId, accessibleApps));
+
+        // A notification the user may not see is answered as if it did not exist.
+        ensureNotificationWasFound(notificationId, visibleNotification);
+
+        // Record that the user may see the notification.
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
+                InboxNotificationValidatorLogConstant.VISIBILITY_CHECKED, notificationId);
+        return visibleNotification.get();
+    }
+
+    private void ensureNotificationWasFound(
+            UUID notificationId, Optional<InboxNotification> visibleNotification) {
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
+                InboxNotificationValidatorLogConstant.CHECKING_NOTIFICATION_FOUND, notificationId);
+
+        // The log keeps the ID, because the answer does not tell why nothing was found.
+        if (visibleNotification.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    InboxNotificationValidatorLogConstant.NOTIFICATION_NOT_FOUND, notificationId);
+            throw new NotFoundException(ExceptionDomainInboxError.NOT_INBOX_NOTIFICATION_FOUND);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
+                InboxNotificationValidatorLogConstant.NOTIFICATION_FOUND, notificationId);
     }
 
     private void ensureRequiredFieldsArePresent(InboxNotifyCommand command) {

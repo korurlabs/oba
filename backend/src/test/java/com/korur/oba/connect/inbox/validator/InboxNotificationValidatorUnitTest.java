@@ -9,27 +9,35 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.data.jpa.domain.Specification;
 
 // 2. Third-party
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.inbox.dto.InboxNotifyCommand;
+import com.korur.oba.connect.inbox.entity.InboxNotification;
 import com.korur.oba.connect.inbox.enums.InboxNotificationKind;
+import com.korur.oba.connect.inbox.repository.InboxNotificationRepository;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 
 /**
  * Purpose:
- * Proves which notifications the inbox accepts and which it refuses before anything is stored.
+ * Proves which notifications the inbox accepts and which it refuses before anything is stored, and
+ * that a notification the user may not see is not found.
  *
  * Bigger picture:
  * The lengths are written out instead of read from the constants, so a changed limit fails here
@@ -51,13 +59,16 @@ class InboxNotificationValidatorUnitTest {
     private final List<UUID> recipients = List.of(UUID.randomUUID(), UUID.randomUUID());
 
     @Mock
+    private InboxNotificationRepository inboxNotificationRepository;
+    @Mock
     private LoggingService loggingService;
 
     private InboxNotificationValidator inboxNotificationValidator;
 
     @BeforeEach
     void setUp() {
-        inboxNotificationValidator = new InboxNotificationValidator(loggingService);
+        inboxNotificationValidator = new InboxNotificationValidator(
+                inboxNotificationRepository, loggingService);
     }
 
     private InboxNotifyCommand aNotificationWithSubject(String subject) {
@@ -322,6 +333,50 @@ class InboxNotificationValidatorUnitTest {
             // Assert: the notification is refused without that text.
             assertThat(refusal).isExactlyInstanceOf(IllegalArgumentException.class)
                     .hasMessageNotContaining(confidentialText);
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding a notification the user may see")
+    class EnsureNotificationIsVisible {
+
+        private final UUID notificationId = UUID.randomUUID();
+        private final UUID userId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("A notification the user may see is returned")
+        void visible_isReturned() {
+            // Arrange: the notification is among those the user may see.
+            InboxNotification notification = InboxNotification.builder().build();
+            when(inboxNotificationRepository.findOne(
+                    ArgumentMatchers.<Specification<InboxNotification>>any()))
+                    .thenReturn(Optional.of(notification));
+
+            // Act: the user asks for the notification.
+            InboxNotification visibleNotification =
+                    inboxNotificationValidator.ensureNotificationIsVisible(
+                            organizationId, userId, notificationId, List.of(App.KAZAN));
+
+            // Assert: the user gets that notification.
+            assertThat(visibleNotification).isSameAs(notification);
+        }
+
+        @Test
+        @DisplayName("A notification the user may not see is refused as not found")
+        void notVisible_isNotFound() {
+            // Arrange: the notification is not among those the user may see.
+            when(inboxNotificationRepository.findOne(
+                    ArgumentMatchers.<Specification<InboxNotification>>any()))
+                    .thenReturn(Optional.empty());
+
+            // Act: the user asks for the notification.
+            Throwable refusal = catchThrowable(() ->
+                    inboxNotificationValidator.ensureNotificationIsVisible(
+                            organizationId, userId, notificationId, List.of(App.KAZAN)));
+
+            // Assert: the answer is the same as for a notification that does not exist.
+            assertThat(refusal).isExactlyInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "INB_NOT_001");
         }
     }
 }

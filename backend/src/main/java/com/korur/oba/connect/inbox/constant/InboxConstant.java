@@ -24,6 +24,7 @@ public final class InboxConstant {
 
     // --- Entity fields ---
     // Property names of InboxNotification, not column names: a query names the entity's properties.
+    public static final String FIELD_ID = "id";
     public static final String FIELD_ORGANIZATION_ID = "organizationId";
     public static final String FIELD_RECIPIENT_ID = "recipientId";
     public static final String FIELD_APP = "app";
