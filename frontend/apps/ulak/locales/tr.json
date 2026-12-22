@@ -1117,6 +1117,41 @@
         "alreadyWaiting": "Mac için bekleyen bir envanter isteği zaten var",
         "needsEnrollment": "Eşitleme için etkin bir kayıt gerekir."
       }
+    },
+    "tabs": {
+      "label": "Cihaz sayfaları",
+      "devices": "Cihazlar",
+      "policy": "Politika"
+    },
+    "policy": {
+      "loading": "Cihaz politikası yükleniyor...",
+      "empty": "Bu organizasyon için cihaz politikası okunamadı.",
+      "settingsTitle": "Cihaz temel ayarları",
+      "settingsDescription": "Bu organizasyonun yönetilen her Mac'inin karşılaması gereken güvenlik ayarları.",
+      "fileVaultRequired": "FileVault zorunlu",
+      "fileVaultRequiredHint": "Mac'ler başlangıç disklerini şifrelemelidir.",
+      "firewallEnabled": "Güvenlik duvarını aç",
+      "firewallEnabledHint": "Mac'ler uygulama güvenlik duvarını açık tutmalıdır.",
+      "screenLockSeconds": "Ekran kilidi (boşta geçen saniye)",
+      "minimumPasswordLength": "En kısa parola uzunluğu",
+      "updateDeadlineDays": "Güvenlik güncellemesini kurma süresi (gün)",
+      "minimumMacosVersion": "En düşük macOS sürümü",
+      "minimumMacosVersionHint": "Örneğin 14.0 veya 15.1.2.",
+      "range": "{min} ile {max} arası.",
+      "macosVersionFormat": "14.0 veya 15.1.2 gibi bir sürüm girin.",
+      "save": "Temel ayarları kaydet",
+      "saving": "Kaydediliyor...",
+      "saveSuccess": "Cihaz temel ayarları kaydedildi",
+      "saveError": "Cihaz temel ayarları kaydedilemedi",
+      "versionOutdated": "Başka bir sahip bu arada temel ayarları değiştirdi. Onun ayarları şimdi gösteriliyor; kontrol edip yeniden kaydedin.",
+      "readOnly": "Cihaz temel ayarlarını yalnızca bir sahip değiştirebilir.",
+      "effectTitle": "Bir değişiklik ne yapar",
+      "effectDelivery": "Ulak değişen ayarları yeniden imzalar ve yönetilen her Mac'e bir sonraki bağlantısında gönderir.",
+      "effectMacosVersion": "En düşük macOS sürümü Mac'lere gönderilmez. Kazan yalnızca bunu denetler.",
+      "effectEmail": "Organizasyonun her sahibi değişiklikle ilgili bir e-posta alır.",
+      "defaults": "Bu organizasyon varsayılan temel ayarları kullanıyor; henüz hiçbir sahip değiştirmedi.",
+      "changedBy": "Son değişiklik {date}, {name}.",
+      "changedAt": "Son değişiklik {date}."
     }
   }
 }

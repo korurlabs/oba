@@ -1117,6 +1117,41 @@
         "alreadyWaiting": "Er wacht al een inventarisverzoek op de Mac",
         "needsEnrollment": "Synchroniseren vereist een actieve inschrijving."
       }
+    },
+    "tabs": {
+      "label": "Apparaatpagina's",
+      "devices": "Apparaten",
+      "policy": "Beleid"
+    },
+    "policy": {
+      "loading": "Apparaatbeleid laden...",
+      "empty": "Er kon geen apparaatbeleid voor deze organisatie worden gelezen.",
+      "settingsTitle": "Apparaatbasislijn",
+      "settingsDescription": "De beveiligingsinstellingen waaraan elke beheerde Mac van deze organisatie moet voldoen.",
+      "fileVaultRequired": "FileVault verplichten",
+      "fileVaultRequiredHint": "De Macs moeten hun opstartschijf versleutelen.",
+      "firewallEnabled": "Firewall inschakelen",
+      "firewallEnabledHint": "De Macs moeten de applicatiefirewall aan laten staan.",
+      "screenLockSeconds": "Scherm vergrendelen na (seconden inactief)",
+      "minimumPasswordLength": "Minimale wachtwoordlengte",
+      "updateDeadlineDays": "Dagen om een beveiligingsupdate te installeren",
+      "minimumMacosVersion": "Minimale macOS-versie",
+      "minimumMacosVersionHint": "Bijvoorbeeld 14.0 of 15.1.2.",
+      "range": "Van {min} tot {max}.",
+      "macosVersionFormat": "Vul een versie in zoals 14.0 of 15.1.2.",
+      "save": "Basislijn opslaan",
+      "saving": "Opslaan...",
+      "saveSuccess": "Apparaatbasislijn opgeslagen",
+      "saveError": "De apparaatbasislijn kon niet worden opgeslagen",
+      "versionOutdated": "Een andere eigenaar heeft de basislijn intussen gewijzigd. Diens instellingen staan nu in het formulier; controleer ze en sla opnieuw op.",
+      "readOnly": "Alleen een eigenaar kan de apparaatbasislijn wijzigen.",
+      "effectTitle": "Wat een wijziging doet",
+      "effectDelivery": "Ulak ondertekent de gewijzigde instellingen opnieuw en stuurt ze naar elke beheerde Mac zodra die weer verbinding maakt.",
+      "effectMacosVersion": "De minimale macOS-versie wordt niet naar de Macs gestuurd. Kazan controleert die alleen.",
+      "effectEmail": "Elke eigenaar van de organisatie krijgt een e-mail over de wijziging.",
+      "defaults": "Deze organisatie volgt de standaardbasislijn; nog geen eigenaar heeft die gewijzigd.",
+      "changedBy": "Laatst gewijzigd op {date} door {name}.",
+      "changedAt": "Laatst gewijzigd op {date}."
     }
   }
 }
