@@ -42,8 +42,8 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.response.ChatLinkedTicketResponse;
 import com.korur.oba.apps.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatLinkedTicketResponse;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;

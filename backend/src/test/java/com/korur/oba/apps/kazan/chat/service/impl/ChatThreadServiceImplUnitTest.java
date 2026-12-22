@@ -32,6 +32,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatThreadCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatThreadStatusUpdateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatThreadUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.chat.dto.response.ChatThreadResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
 import com.korur.oba.apps.chat.entity.ChatThread;
@@ -42,14 +49,7 @@ import com.korur.oba.apps.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.chat.repository.ChatReadStateRepository;
 import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatThreadRepository;
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadStatusUpdateRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadUpdateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadResponse;
 import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver;
 import com.korur.oba.apps.kazan.chat.mapper.ChatThreadMapperHelper;

@@ -14,11 +14,11 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.projection.ChatVoiceParticipantRefProjection;
+import com.korur.oba.apps.chat.dto.response.ChatVoiceChannelStateResponse;
 import com.korur.oba.apps.chat.entity.ChatVoiceParticipant;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatVoiceParticipantRepository;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceChannelStateResponse;
 import com.korur.oba.apps.kazan.chat.mapper.ChatVoiceParticipantMapper;
 import com.korur.oba.apps.kazan.chat.service.ChatVoiceQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;

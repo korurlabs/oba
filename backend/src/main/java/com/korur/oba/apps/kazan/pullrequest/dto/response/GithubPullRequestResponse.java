@@ -9,7 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.response.ChatLinkedTicketResponse;
+import com.korur.oba.apps.chat.dto.response.ChatLinkedTicketResponse;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 
 /**

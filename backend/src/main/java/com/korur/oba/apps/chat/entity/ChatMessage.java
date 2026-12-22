@@ -31,8 +31,8 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.enums.ChatSystemEvent;
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 import com.korur.oba.shrine.identity.entity.User;
 

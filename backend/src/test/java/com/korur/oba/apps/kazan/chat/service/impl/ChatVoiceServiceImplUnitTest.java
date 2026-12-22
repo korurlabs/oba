@@ -37,6 +37,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.response.ChatVoiceTokenResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatVoiceParticipant;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
@@ -44,7 +45,6 @@ import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatVoiceParticipantRepository;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceTokenResponse;
 import com.korur.oba.apps.kazan.chat.event.ChatVoiceChangedEvent;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;

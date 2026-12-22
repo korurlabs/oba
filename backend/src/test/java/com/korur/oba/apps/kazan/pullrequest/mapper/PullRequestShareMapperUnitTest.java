@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatMessageCreateRequest;
 import com.korur.oba.apps.kazan.board.entity.Board;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
 import com.korur.oba.apps.kazan.pullrequest.dto.request.GithubPullRequestQueryRequest;
 import com.korur.oba.apps.kazan.pullrequest.dto.request.PullRequestShareUpdateRequest;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.GithubContributorResponse;
