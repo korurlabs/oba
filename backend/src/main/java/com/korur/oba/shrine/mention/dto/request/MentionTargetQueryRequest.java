@@ -54,10 +54,19 @@ public class MentionTargetQueryRequest extends QueryRequest {
     private String search;
 
     /**
-     * A set and not a list, because every empty entry of a comma-separated value binds to null and each null
-     * in a list is a violation of its own. One request with thousands of commas would then keep a processor
-     * busy for seconds. In a set the nulls become one before validation, so they cost one violation. A size
-     * limit on a list does not help, since each element is still validated.
+     * Purpose:
+     * The types to search. A set and not a list, because every empty entry of a comma-separated value binds to
+     * null and each null in a list is a violation of its own. In a set the nulls become one before validation,
+     * so they cost one violation.
+     *
+     * Bigger picture:
+     * Keeps one request with thousands of commas from holding a processor busy for seconds. A size limit on a
+     * list does not help, since each element is still validated.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
      */
     @Schema(description = "Only these types; left out or empty means every type, and a repeated type counts once",
             nullable = true, example = "[\"USER\", \"TICKET\"]")
@@ -69,10 +78,17 @@ public class MentionTargetQueryRequest extends QueryRequest {
     private int amount = MentionConstant.TARGETS_DEFAULT_AMOUNT;
 
     /**
-     * Removes the spaces around the text, so validation and the search see the same text. It uses strip() and
-     * not trim(), which keeps Unicode spaces: a text of only those is blank to the search, which would then
-     * drop its filter and match everything.
+     * Purpose:
+     * Removes the spaces around the text, so validation and the search see the same text.
      *
+     * Bigger picture:
+     * It uses {@link String#strip()} and not {@link String#trim()}, which keeps Unicode spaces: a text of only
+     * those is blank to the search, which would then drop its filter and match everything.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
      * @param search the text as sent, or null when it was left out
      */
     public void setSearch(String search) {
@@ -99,7 +115,16 @@ public class MentionTargetQueryRequest extends QueryRequest {
     }
 
     /**
-     * The results keep one fixed order, so every sortBy falls back to defaultSort().
+     * Purpose:
+     * Accepts no sortBy, so every value falls back to {@link #defaultSort()}.
+     *
+     * Bigger picture:
+     * The results keep one fixed order, whatever the caller asks for.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
      */
     @Override
     protected String toSortProperty(String requestedSortBy) {

@@ -64,7 +64,7 @@ class MentionTargetListIT extends AbstractTenantIT {
     // A signed-in MEMBER, so a board they create has neither the organization's OWNER nor anyone else on it.
     private Person author;
 
-    /** A board with the sprint that holds its tickets. */
+    // A board with the sprint that holds its tickets.
     private record Board(String id, String sprintId) {
     }
 
