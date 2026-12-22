@@ -1110,7 +1110,7 @@
       "sync": {
         "button": "Şimdi eşitle",
         "title": "Bu Mac'i eşitle",
-        "description": "{serial} Mac'inden cihaz bilgileri, güvenlik durumu, yüklü uygulamalar ve profiller istenir. Yanıtlar, Mac bağlandığında geçmişte görünür.",
+        "description": "{serial} Mac'inden cihaz bilgileri, güvenlik durumu, yüklü uygulamalar ve profiller istenir. Mac'in her isteği ne zaman yanıtladığı geçmişte görünür.",
         "confirm": "Şimdi eşitle",
         "sending": "Eşitleniyor...",
         "success": "Mac'ten envanter istendi",

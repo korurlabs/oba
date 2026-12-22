@@ -29,7 +29,7 @@ export function DeviceSyncDialog({ organizationId, device, onClose }: DeviceSync
   const isPending = sync.isPending;
 
   // A refused request is shown by the toast of useSyncDevice, and the dialog
-  // stays open so the owner can try again or cancel.
+  // stays open so the admin can try again or cancel.
   const confirm = () => sync.mutate(undefined, { onSuccess: onClose });
 
   const handleOpenChange = (isOpen: boolean) => {
