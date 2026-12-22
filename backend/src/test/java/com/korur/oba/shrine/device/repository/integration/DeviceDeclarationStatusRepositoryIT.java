@@ -35,9 +35,9 @@ import com.korur.oba.support.ObaIntegrationTest;
  * schema.
  *
  * Bigger picture:
- * One row per device and declaration, the composite foreign key keeps a status on a device of its own
- * organization, removing a declaration removes its statuses, and the replacement removes only the device's
- * own statuses. Each test makes its own organizations, devices and declarations.
+ * One row per device and declaration, the composite foreign keys keep a status on a device and a
+ * declaration of its own organization, removing a declaration removes its statuses, and the replacement
+ * removes only the device's own statuses. Each test makes its own organizations, devices and declarations.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -47,6 +47,8 @@ import com.korur.oba.support.ObaIntegrationTest;
 class DeviceDeclarationStatusRepositoryIT extends ObaIntegrationTest {
 
     private static final String DEVICE_FOREIGN_KEY = "device_declaration_statuses_device_id_organization_id_fk";
+    private static final String DECLARATION_FOREIGN_KEY =
+            "device_declaration_statuses_declaration_id_organization_id_fk";
     private static final String UNIQUE_KEY = "device_declaration_statuses_device_id_declaration_id_uk";
     private static final Instant REPORTED_AT = Instant.parse("2026-12-22T10:00:00Z");
 
@@ -83,8 +85,20 @@ class DeviceDeclarationStatusRepositoryIT extends ObaIntegrationTest {
         otherOrganization = createOrganization();
         device = aDevice();
         otherDevice = aDevice();
-        declaration = deviceDeclarationRepository.saveAndFlush(DeviceDeclaration.builder()
-                .organizationId(organization.getId())
+        declaration = aDeclaration(organization);
+    }
+
+    /**
+     * A saved declaration of the given organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    private DeviceDeclaration aDeclaration(Organization owningOrganization) {
+        return deviceDeclarationRepository.saveAndFlush(DeviceDeclaration.builder()
+                .organizationId(owningOrganization.getId())
                 .identifier("com.korur.ulak.update." + uniqueSuffix())
                 .type("com.apple.configuration.softwareupdate.enforcement.specific")
                 .payload(Map.of("TargetOSVersion", "15.2"))
@@ -116,10 +130,23 @@ class DeviceDeclarationStatusRepositoryIT extends ObaIntegrationTest {
      * @updated 2026-12-22
      */
     private DeviceDeclarationStatus aStatus(Device reportingDevice, Organization owningOrganization) {
+        return aStatus(reportingDevice, owningOrganization, declaration);
+    }
+
+    /**
+     * A new status of the given declaration on the Mac, filed under the given organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    private DeviceDeclarationStatus aStatus(Device reportingDevice, Organization owningOrganization,
+            DeviceDeclaration reportedDeclaration) {
         return DeviceDeclarationStatus.builder()
                 .organizationId(owningOrganization.getId())
                 .deviceId(reportingDevice.getId())
-                .declarationId(declaration.getId())
+                .declarationId(reportedDeclaration.getId())
                 .serverToken("token-a")
                 .active(false)
                 .validity(DeviceDeclarationValidity.INVALID)
@@ -178,12 +205,31 @@ class DeviceDeclarationStatusRepositoryIT extends ObaIntegrationTest {
     @Test
     @DisplayName("A status filed under another organization than its device's is refused")
     void statusOfOtherOrganization_isRefused() {
+        // Arrange: the declaration belongs to the other organization, so only the device key is broken.
+        DeviceDeclaration otherDeclaration = aDeclaration(otherOrganization);
+
         // Act
         DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
-                () -> deviceDeclarationStatusRepository.saveAndFlush(aStatus(device, otherOrganization)));
+                () -> deviceDeclarationStatusRepository.saveAndFlush(
+                        aStatus(device, otherOrganization, otherDeclaration)));
 
         // Assert
         assertThat(refusal.getMostSpecificCause().getMessage()).contains(DEVICE_FOREIGN_KEY);
+    }
+
+    @Test
+    @DisplayName("A status naming a declaration of another organization is refused")
+    void statusOfOtherOrganizationDeclaration_isRefused() {
+        // Arrange
+        DeviceDeclaration otherDeclaration = aDeclaration(otherOrganization);
+
+        // Act
+        DataIntegrityViolationException refusal = assertThrows(DataIntegrityViolationException.class,
+                () -> deviceDeclarationStatusRepository.saveAndFlush(
+                        aStatus(device, organization, otherDeclaration)));
+
+        // Assert
+        assertThat(refusal.getMostSpecificCause().getMessage()).contains(DECLARATION_FOREIGN_KEY);
     }
 
     @Test

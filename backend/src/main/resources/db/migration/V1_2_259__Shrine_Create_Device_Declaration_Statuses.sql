@@ -14,9 +14,11 @@
 --   reasons  the reasons the Mac gave, as it sent them.
 --
 -- Delete rules, all ON DELETE CASCADE: a status means nothing without its
--- organization, device or declaration. The composite key (device_id,
--- organization_id) makes it impossible to file a status under a device of
--- another organization.
+-- organization, device or declaration. The composite keys (device_id,
+-- organization_id) and (declaration_id, organization_id) make it impossible to
+-- file a status under a device or a declaration of another organization.
+-- device_declarations_id_organization_id_uk adds nothing to the primary key of
+-- device_declarations; it exists only as the target of the second key.
 --
 -- Indexes: the unique key keeps one row per device and declaration; the three
 -- *_idx serve the foreign keys, their cascades and the replacement of a list.
@@ -28,7 +30,14 @@
 CREATE TYPE shrine_device_declaration_validity_enum AS ENUM ('VALID', 'INVALID', 'UNKNOWN');
 
 -- =====================================================
--- 2. Create tables
+-- 2. Alter tables
+-- =====================================================
+
+ALTER TABLE shrine.device_declarations
+    ADD CONSTRAINT device_declarations_id_organization_id_uk UNIQUE (id, organization_id);
+
+-- =====================================================
+-- 3. Create tables
 -- =====================================================
 
 CREATE TABLE shrine.device_declaration_statuses (
@@ -48,13 +57,14 @@ CREATE TABLE shrine.device_declaration_statuses (
         REFERENCES shrine.organizations (id) ON DELETE CASCADE,
     CONSTRAINT device_declaration_statuses_device_id_organization_id_fk FOREIGN KEY (device_id, organization_id)
         REFERENCES shrine.devices (id, organization_id) ON DELETE CASCADE,
-    CONSTRAINT device_declaration_statuses_declaration_id_fk FOREIGN KEY (declaration_id)
-        REFERENCES shrine.device_declarations (id) ON DELETE CASCADE,
+    CONSTRAINT device_declaration_statuses_declaration_id_organization_id_fk
+        FOREIGN KEY (declaration_id, organization_id)
+        REFERENCES shrine.device_declarations (id, organization_id) ON DELETE CASCADE,
     CONSTRAINT device_declaration_statuses_device_id_declaration_id_uk UNIQUE (device_id, declaration_id)
 );
 
 -- =====================================================
--- 3. Create indexes
+-- 4. Create indexes
 -- =====================================================
 
 CREATE INDEX device_declaration_statuses_organization_id_idx
@@ -63,5 +73,5 @@ CREATE INDEX device_declaration_statuses_organization_id_idx
 CREATE INDEX device_declaration_statuses_device_id_organization_id_idx
     ON shrine.device_declaration_statuses USING btree (device_id, organization_id);
 
-CREATE INDEX device_declaration_statuses_declaration_id_idx
-    ON shrine.device_declaration_statuses USING btree (declaration_id);
+CREATE INDEX device_declaration_statuses_declaration_id_organization_id_idx
+    ON shrine.device_declaration_statuses USING btree (declaration_id, organization_id);
