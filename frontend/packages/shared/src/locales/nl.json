@@ -159,6 +159,9 @@
     "empty": "Geen vermeldingen om te tonen.",
     "loadError": "De vermeldingen konden niet worden geladen. Probeer het opnieuw.",
     "retry": "Opnieuw proberen",
+    "restricted": "Afgeschermd item",
+    "loading": "Laden…",
+    "notLoaded": "Niet geladen",
     "types": {
       "USER": "Lid",
       "TICKET": "Ticket",

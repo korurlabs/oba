@@ -159,6 +159,9 @@
     "empty": "No mentions to show.",
     "loadError": "The mentions could not be loaded. Please try again.",
     "retry": "Try again",
+    "restricted": "Restricted item",
+    "loading": "Loading…",
+    "notLoaded": "Not loaded",
     "types": {
       "USER": "Member",
       "TICKET": "Ticket",

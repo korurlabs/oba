@@ -431,6 +431,7 @@
         "@tiptap/extension-code-block-lowlight": "^3.35.2",
         "@tiptap/extension-image": "^3.35.2",
         "@tiptap/extension-link": "^3.35.0",
+        "@tiptap/extension-mention": "3.35.2",
         "@tiptap/extension-placeholder": "^3.35.2",
         "@tiptap/extension-table": "3.35.2",
         "@tiptap/extension-task-item": "^3.35.2",
@@ -450,6 +451,7 @@
         "next-intl": "catalog:",
         "next-themes": "catalog:",
         "nuqs": "catalog:",
+        "prosemirror-markdown": "1.13.4",
         "react": "catalog:",
         "react-dom": "catalog:",
         "react-hook-form": "catalog:",
@@ -460,6 +462,7 @@
         "zod": "catalog:",
       },
       "devDependencies": {
+        "@happy-dom/global-registrator": "21.0.4",
         "@oba/eslint-config": "workspace:*",
         "@oba/prettier-config": "workspace:*",
         "@oba/typescript-config": "workspace:*",
