@@ -6,9 +6,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.korur.oba.apps.kalkan.core.exception.enums.ExceptionDomainKalkanError;
 import com.korur.oba.apps.kazan.dailyupdate.exception.ExceptionDomainDailyUpdateError;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kalkan.core.exception.enums.ExceptionDomainKalkanError;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;

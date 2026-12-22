@@ -12,7 +12,7 @@ package com.korur.oba.shrine.document.enums.common;
  * template with files never changes into or out of SIGNATURE. A mail is not a document
  * type: mails and mail templates are their own entities.
  *
- * Used by {@link com.korur.oba.shrine.document.entity.template.DocumentTemplate} and its list
+ * Used by {@link com.korur.oba.apps.aru.template.entity.DocumentTemplate} and its list
  * filter.
  *
  * @see DocumentLanguage

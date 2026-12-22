@@ -63,7 +63,7 @@ import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
  * only after the row no longer points at them. This class cleans up its own partial
  * uploads; the callers clean up after a failed row write.
  *
- * Called by {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateServiceImpl}:
+ * Called by {@link com.korur.oba.apps.aru.template.service.impl.DocumentTemplateServiceImpl}:
  * {@link #store} and {@link #deleteQuietly} when a template's files are replaced,
  * {@link #deleteQuietly} when a template is deleted, and {@link #readPdf} when a template's
  * PDF is copied onto a mail or a relation as an attachment. A SIGNATURE template goes through
@@ -109,7 +109,7 @@ public class DocumentFileStorage {
      * first and then calls {@link #deleteQuietly} with the old ones.
      *
      * Called by
-     * {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateServiceImpl#replaceFiles}.
+     * {@link com.korur.oba.apps.aru.template.service.impl.DocumentTemplateServiceImpl#replaceFiles}.
      * A template is always created without files; they arrive through this replacement.
      *
      * @param html the HTML part, which must be a non-empty text/html file
@@ -266,7 +266,7 @@ public class DocumentFileStorage {
      * text and stores the result through {@link #storeSignature}.
      *
      * Called by
-     * {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateServiceImpl#replaceFiles}
+     * {@link com.korur.oba.apps.aru.template.service.impl.DocumentTemplateServiceImpl#replaceFiles}
      * for a SIGNATURE template, whose HTML is reduced to its signature table before it is stored.
      *
      * @param html the HTML part
@@ -289,7 +289,7 @@ public class DocumentFileStorage {
      * deleted again when the PDF upload fails, so a failed call leaves no blob behind.
      *
      * Called by
-     * {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateServiceImpl#replaceFiles}
+     * {@link com.korur.oba.apps.aru.template.service.impl.DocumentTemplateServiceImpl#replaceFiles}
      * for a SIGNATURE template.
      *
      * @param html the signature HTML, already reduced and cleaned
@@ -362,7 +362,7 @@ public class DocumentFileStorage {
      * under a new name, so the copy and the template never share a blob.
      *
      * Called by
-     * {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateServiceImpl#copyToAttachment}
+     * {@link com.korur.oba.apps.aru.template.service.impl.DocumentTemplateServiceImpl#copyToAttachment}
      * with the PDF URL of a template read within the organization.
      *
      * @param url the unsigned URL of the PDF blob
@@ -403,7 +403,7 @@ public class DocumentFileStorage {
      * filtered before it was stored.
      *
      * Called by Otak's outreach send, through
-     * {@link com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService#getSignatureHtml},
+     * {@link com.korur.oba.apps.aru.template.service.DocumentTemplateQueryService#getSignatureHtml},
      * to place a signature in a mail.
      *
      * @param url the unsigned URL of the HTML blob
@@ -449,7 +449,7 @@ public class DocumentFileStorage {
      * as they are.
      *
      * Called by {@link #store} to undo a half-finished upload, and by
-     * {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateServiceImpl}
+     * {@link com.korur.oba.apps.aru.template.service.impl.DocumentTemplateServiceImpl}
      * after a file replacement (old blobs), after a delete (the row's blobs, once the row is flushed
      * away) and after a failed row write (the new blobs no row will point at).
      *

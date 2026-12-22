@@ -19,6 +19,7 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.otak.outreach.constant.service.OutreachServiceLogConstant.*;
 
+import com.korur.oba.apps.aru.template.service.DocumentTemplateService;
 import com.korur.oba.apps.otak.campaign.service.CampaignQueryService;
 import com.korur.oba.apps.otak.contact.entity.Contact;
 import com.korur.oba.apps.otak.contact.validator.ContactValidator;
@@ -32,9 +33,9 @@ import com.korur.oba.apps.otak.outreach.dto.request.OutreachSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachUpdateRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachDetailResponse;
 import com.korur.oba.apps.otak.outreach.entity.Outreach;
-import com.korur.oba.apps.otak.outreach.helper.OutreachMailComposer;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
+import com.korur.oba.apps.otak.outreach.helper.OutreachMailComposer;
 import com.korur.oba.apps.otak.outreach.mapper.OutreachMapper;
 import com.korur.oba.apps.otak.outreach.repository.OutreachRepository;
 import com.korur.oba.apps.otak.outreach.service.OutreachQueryService;
@@ -47,7 +48,6 @@ import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.service.template.DocumentTemplateService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 

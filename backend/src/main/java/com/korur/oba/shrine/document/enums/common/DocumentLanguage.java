@@ -8,9 +8,9 @@ package com.korur.oba.shrine.document.enums.common;
  *
  * Together with the name it identifies a template within an organization: the same name
  * may exist once per language, which is how one template is kept in several translations
- * (see {@link com.korur.oba.shrine.document.validator.template.DocumentTemplateValidator#ensureNameFree}).
+ * (see {@link com.korur.oba.apps.aru.template.validator.DocumentTemplateValidator#ensureNameFree}).
  *
- * Used by {@link com.korur.oba.shrine.document.entity.template.DocumentTemplate}, its list
+ * Used by {@link com.korur.oba.apps.aru.template.entity.DocumentTemplate}, its list
  * filter, and Otak's mails and mail templates. A mail written by hand always carries its
  * language, which the client must send; the server has no default for it, so a client that
  * offers one applies it itself.
