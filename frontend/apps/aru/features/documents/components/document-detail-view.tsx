@@ -12,7 +12,7 @@ import { Button } from "@oba/ui/sky/button";
 import { Card, CardContent, CardHeader } from "@oba/ui/sky/card";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ConfirmDialog } from "@oba/ui/sky/confirm-dialog";
 import { FolderBreadcrumb } from "@/features/document-folders/components/folder-breadcrumb";
 import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
@@ -97,10 +97,9 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const isFile = isFileDocument(document);
 
-  const handleDelete = () => {
-    deleteDocument.mutate(document.id, {
-      onSuccess: () => router.replace(documentFolderHref(document.folderId)),
-    });
+  const handleDelete = async () => {
+    await deleteDocument.mutateAsync(document.id);
+    router.replace(documentFolderHref(document.folderId));
   };
 
   return (
@@ -202,10 +201,8 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
         confirmLabel={t("deleteAction")}
         cancelLabel={t("form.cancel")}
         destructive
-        onConfirm={() => {
-          handleDelete();
-          setConfirmOpen(false);
-        }}
+        onConfirm={handleDelete}
+        describeError={(error) => documentErrorText(error, t, "toast.deleteError")}
       />
     </div>
   );

@@ -41,7 +41,7 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
 mock.module("@oba/shared/features/documents/hooks/use-documents", () => ({
   ...actualDocuments,
   useDocument: () => ({ data: { data: stored }, isError: false, error: null }),
-  useDeleteDocument: () => ({ isPending: false, mutate: () => undefined }),
+  useDeleteDocument: () => ({ isPending: false, mutateAsync: async () => undefined }),
 }));
 mock.module("@/features/document-folders/hooks/use-document-folders", () => ({
   ...actualFolders,

@@ -8,13 +8,14 @@ import type { DocumentFolder } from "../schemas";
 // The dialog shell needs a browser, so it renders in place while open. The
 // texts and the button state are real; the folder list is a stand-in and the
 // delete mutation records the id it is sent and answers as `outcome` says.
-type Handlers = { onSuccess: () => void };
 
 let folders: DocumentFolder[];
 let deleted: string[];
 let outcome: "success" | "refused";
 let pending: boolean;
 let closed: number;
+// The server's message of a refusal that has no text of its own, which the dialog shows as sent.
+const REFUSAL = "The folder holds a document now";
 
 const actualHooks = { ...(await import("../hooks/use-document-folders")) };
 const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
@@ -25,9 +26,9 @@ mock.module("../hooks/use-document-folders", () => ({
   useDocumentFolders: () => ({ data: { data: folders }, isError: false, error: null }),
   useDeleteDocumentFolder: () => ({
     isPending: pending,
-    mutate: (folderId: string, handlers: Handlers) => {
+    mutateAsync: async (folderId: string) => {
       deleted.push(folderId);
-      if (outcome === "success") handlers.onSuccess();
+      if (outcome === "refused") throw new Error(REFUSAL);
     },
   }),
 }));
@@ -118,14 +119,16 @@ describe("FolderDeleteDialog", () => {
     expect(button(screen, tr.folders.delete.confirm)?.disabled).toBe(true);
   });
 
-  test("a refusal from the server leaves the dialog open", async () => {
+  test("a refusal from the server leaves the dialog open with the reason shown", async () => {
     outcome = "refused";
     const screen = await open(ARCHIVE);
 
     await button(screen, tr.folders.delete.confirm)?.click();
+    await screen.settle();
 
     expect(deleted).toEqual(["f-archive"]);
     expect(closed).toBe(0);
+    expect(screen.text()).toContain(REFUSAL);
   });
 
   test("while the delete runs the button waits and Cancel cannot close", async () => {
