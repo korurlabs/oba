@@ -214,6 +214,8 @@ class InboxCommandIT extends AbstractTenantIT {
             // Both notifications have a read time.
             assertThat(findReadTime(ofKazan)).isNotNull();
             assertThat(findReadTime(ofKaya)).isNotNull();
+            // The bulk change bypasses auditing, so it has to record the time of the change itself.
+            assertThat(findUpdateTime(ofKazan)).isEqualTo(findReadTime(ofKazan));
             // Two notifications are one change of the inbox, so it is announced once, for this member.
             assertThat(applicationEvents.stream(InboxChangedEvent.class).toList()).containsExactly(
                     new InboxChangedEvent(tenant.organization().getId(), List.of(member.getId())));
@@ -323,6 +325,12 @@ class InboxCommandIT extends AbstractTenantIT {
     // The stored time the notification was read; null while it is unread.
     private Timestamp findReadTime(UUID notificationId) {
         return jdbcTemplate.queryForObject("SELECT read_at FROM shrine.inbox_notifications WHERE id = ?",
+                Timestamp.class, notificationId);
+    }
+
+    // The stored time the notification was last changed.
+    private Timestamp findUpdateTime(UUID notificationId) {
+        return jdbcTemplate.queryForObject("SELECT updated_at FROM shrine.inbox_notifications WHERE id = ?",
                 Timestamp.class, notificationId);
     }
 }

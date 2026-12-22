@@ -25,6 +25,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -453,6 +454,8 @@ class InboxServiceImplUnitTest {
             order.verify(applicationEventPublisher).publishEvent(
                     new InboxChangedEvent(organizationId, List.of(anna)));
             order.verify(inboxQueryService).countUnread(organizationId, anna);
+            // No second change is announced, whatever it would name.
+            verifyNoMoreInteractions(applicationEventPublisher);
         }
 
         @Test
@@ -532,6 +535,8 @@ class InboxServiceImplUnitTest {
             order.verify(applicationEventPublisher).publishEvent(
                     new InboxChangedEvent(organizationId, List.of(anna)));
             order.verify(inboxQueryService).countUnread(organizationId, anna);
+            // No second change is announced, whatever it would name.
+            verifyNoMoreInteractions(applicationEventPublisher);
         }
 
         @Test
