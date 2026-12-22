@@ -124,6 +124,12 @@
       "name": "Account"
     }
   },
+  "inbox": {
+    "errors": {
+      "markRead": "De melding kon niet als gelezen worden gemarkeerd.",
+      "markAllRead": "De meldingen konden niet als gelezen worden gemarkeerd."
+    }
+  },
   "markdownEditor": {
     "bold": "Vet",
     "italic": "Cursief",

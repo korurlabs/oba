@@ -4,7 +4,7 @@ package com.korur.oba.apps.aru.template.constant;
  * Field names, limits and validation messages of the document template domain. The name
  * limit repeats the column size of shrine.document_templates, so a request that passes
  * validation always fits the table. The file rules shared with documents are in
- * {@link com.korur.oba.shrine.document.constant.common.DocumentFileConstant}.
+ * {@link com.korur.oba.apps.aru.core.constant.DocumentFileConstant}.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class DocumentTemplateConstant {

@@ -10,9 +10,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
 import com.korur.oba.apps.otak.campaign.enums.CampaignChannel;
 import com.korur.oba.apps.otak.campaign.enums.CampaignStatus;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 
 /**
  * One content of a campaign with the short name of the legal entity that publishes it.

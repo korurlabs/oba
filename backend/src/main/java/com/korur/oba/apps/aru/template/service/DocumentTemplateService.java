@@ -54,7 +54,7 @@ import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
  * - Authors. Create records the caller as creator and last editor; update and file
  *   replacement record the caller as last editor.
  * - Blob lifecycle. The files live in the private blob container, handled by
- *   {@link com.korur.oba.shrine.document.helper.common.DocumentFileStorage}. Blob Storage
+ *   {@link com.korur.oba.apps.aru.core.helper.DocumentFileStorage}. Blob Storage
  *   takes no part in the database transaction, so new blobs are uploaded before the row
  *   points at them and old blobs are deleted only after the row stopped pointing at them.
  *   A failure therefore never leaves a row pointing at a missing blob; at worst a blob is
@@ -86,7 +86,7 @@ public interface DocumentTemplateService {
      * @param request        the type, name, language and optional legal entity
      * @return the created template; its file URLs are null
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
      *         (DOC_STA_001) when another template of the organization has the name in the language
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.shrine.legalentity.exception.ExceptionDomainLegalEntityError#NOT_LEGAL_ENTITY_FOUND}
@@ -117,10 +117,10 @@ public interface DocumentTemplateService {
      * @param request        the new type, name, language and legal entity
      * @return the updated template, with its new last-change time and signed file URLs
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
      *         (DOC_STA_001) when another template of the organization has the name in the language
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.shrine.legalentity.exception.ExceptionDomainLegalEntityError#NOT_LEGAL_ENTITY_FOUND}
@@ -145,12 +145,12 @@ public interface DocumentTemplateService {
      *
      * The order follows from Blob Storage being outside the database transaction:
      * - upload the new blobs through
-     *   {@link com.korur.oba.shrine.document.helper.common.DocumentFileStorage#store},
+     *   {@link com.korur.oba.apps.aru.core.helper.DocumentFileStorage#store},
      *   which checks both parts first and leaves no blob behind when it fails;
      * - point the row at the new blobs and flush it; when that write fails, delete the new
      *   blobs again, because no row will ever point at them;
      * - only then delete the old blobs through
-     *   {@link com.korur.oba.shrine.document.helper.common.DocumentFileStorage#deleteQuietly},
+     *   {@link com.korur.oba.apps.aru.core.helper.DocumentFileStorage#deleteQuietly},
      *   best effort, so a failed delete leaves a logged orphan and never fails the request.
      * Deleting the old blobs first would leave the row pointing at missing files if the
      * upload or the write then failed.
@@ -169,12 +169,12 @@ public interface DocumentTemplateService {
      *                       empty is allowed for a SIGNATURE template
      * @return the updated template, with signed URLs of the new files
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF}
      *         (DOC_VAL_001) when a part is missing, empty or not an HTML or PDF file, or
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_SIGNATURE_HTML_REFUSED}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_SIGNATURE_HTML_REFUSED}
      *         (DOC_VAL_005) when the HTML of a SIGNATURE template has no signature table
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException
      *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD}
@@ -201,7 +201,7 @@ public interface DocumentTemplateService {
      * @param organizationId the organization the caller acts in, which owns the template
      * @param templateId     the template to delete
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      * @see com.korur.oba.apps.aru.template.service.impl.DocumentTemplateServiceImpl#delete
      */
@@ -232,12 +232,12 @@ public interface DocumentTemplateService {
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         {@link com.korur.oba.dojo.exception.enums.ExceptionValidationError#VALIDATION} with the field
      *         entityType when it is neither MAIL nor RELATION,
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE}
      *         (DOC_VAL_002) when the template is a SIGNATURE template or has no PDF, or
      *         {@link com.korur.oba.shrine.storage.exception.ExceptionDomainStorageError#VAL_FILE_ALREADY_EXISTS}
      *         (STG_VAL_005) when the parent already holds the same PDF
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001), {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_MAIL_FOUND}
      *         (OTK_NOT_011) or {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_RELATION_FOUND}
      *         (OTK_NOT_001) when the template or the parent does not exist

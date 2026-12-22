@@ -9,11 +9,11 @@ import org.springframework.data.jpa.domain.Specification;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.aru.core.enums.DocumentType;
 import com.korur.oba.apps.aru.template.constant.DocumentTemplateConstant;
 import com.korur.oba.apps.aru.template.dto.request.DocumentTemplateQueryRequest;
 import com.korur.oba.apps.aru.template.entity.DocumentTemplate;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
-import com.korur.oba.shrine.document.enums.common.DocumentType;
 
 /**
  * JPA Specification builder for the {@link DocumentTemplate} list.

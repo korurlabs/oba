@@ -39,6 +39,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError;
 import com.korur.oba.apps.aru.template.service.DocumentTemplateQueryService;
 import com.korur.oba.apps.aru.template.service.DocumentTemplateService;
 import com.korur.oba.apps.otak.campaign.service.CampaignQueryService;
@@ -78,8 +80,6 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
-import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentContent;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;

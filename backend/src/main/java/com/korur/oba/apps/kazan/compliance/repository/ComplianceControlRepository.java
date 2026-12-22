@@ -19,6 +19,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlCategory;
 
 /**
  * Purpose:
@@ -107,6 +108,24 @@ public interface ComplianceControlRepository
      * @return the organization's controls
      */
     List<ComplianceControl> findByOrganizationIdOrderByCategoryAscNumberAsc(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the controls of one category of the organization, by number.
+     *
+     * Bigger picture:
+     * Each device posture check is evidence for every DEVICES control, so the check reads them once per organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId ID of the organization
+     * @param category       the control category
+     * @return the organization's controls of the category
+     */
+    List<ComplianceControl> findByOrganizationIdAndCategoryOrderByNumberAsc(UUID organizationId,
+                                                                           ComplianceControlCategory category);
 
     /**
      * Purpose:

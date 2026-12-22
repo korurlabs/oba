@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 // 4. Internal
 import static com.korur.oba.apps.aru.template.constant.service.DocumentTemplateServiceLogConstant.*;
 
+import com.korur.oba.apps.aru.core.helper.DocumentFileStorage;
 import com.korur.oba.apps.aru.template.dto.request.DocumentTemplateQueryRequest;
 import com.korur.oba.apps.aru.template.dto.response.DocumentTemplateDetailResponse;
 import com.korur.oba.apps.aru.template.dto.response.DocumentTemplateListResponse;
@@ -30,7 +31,6 @@ import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.legalentity.dto.response.LegalEntityListResponse;
 import com.korur.oba.shrine.legalentity.service.LegalEntityQueryService;
 

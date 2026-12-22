@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.helper.DocumentFileStorage;
 import com.korur.oba.apps.otak.relation.service.RelationQueryService;
 import com.korur.oba.shrine.document.constant.document.DocumentConstant;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
@@ -23,7 +24,6 @@ import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
 import com.korur.oba.shrine.document.dto.response.document.embedded.DocumentSnapshotEmbeddedResponse;
 import com.korur.oba.shrine.document.dto.response.document.embedded.DocumentUserEmbeddedResponse;
 import com.korur.oba.shrine.document.entity.document.Document;
-import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.service.UserQueryService;

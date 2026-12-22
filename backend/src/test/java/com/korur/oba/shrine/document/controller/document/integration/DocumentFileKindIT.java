@@ -27,8 +27,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.support.AbstractDocumentFolderIT;
 import com.korur.oba.connect.azure.service.AzureBlobStorageService;
-import com.korur.oba.shrine.document.support.AbstractDocumentFolderIT;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
