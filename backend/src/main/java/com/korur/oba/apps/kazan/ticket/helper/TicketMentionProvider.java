@@ -19,6 +19,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
+import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.helper.TicketMentionProviderLogConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
@@ -68,12 +69,6 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 public class TicketMentionProvider implements MentionProvider {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(TicketMentionProvider.class);
-
-    // The ticket page inside Kazan; the ticket key follows it.
-    private static final String TICKET_PATH_PREFIX = "/ticket/";
-
-    // Ticket keys hold no space, so one space keeps the key and the title apart.
-    private static final String LABEL_SEPARATOR = " ";
 
     // The lowest organization role that may mention a ticket; reading a ticket mention has no role rule.
     private static final OrganizationMemberRole MINIMUM_MENTIONER_ROLE = OrganizationMemberRole.MEMBER;
@@ -303,8 +298,10 @@ public class TicketMentionProvider implements MentionProvider {
         List<MentionTargetSummary> ticketTargets = new ArrayList<>();
         // Describe every ticket, keeping the order of the query.
         for (Ticket ticket : tickets) {
-            String label = ticket.getKey() + LABEL_SEPARATOR + ticket.getTitle();
-            String path = TICKET_PATH_PREFIX + ticket.getKey();
+            String label = ticket.getKey() + TicketConstant.TICKET_LABEL_SEPARATOR + ticket.getTitle();
+            // The key is still linked as it is here. An ordinary key needs no encoding, but a board prefix
+            // with unusual characters can therefore break the link of a mention or lead it to another page.
+            String path = TicketConstant.TICKET_PATH_PREFIX + ticket.getKey();
             ticketTargets.add(new MentionTargetSummary(MentionEntityType.TICKET, ticket.getId(), label, path));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, TicketMentionProviderLogConstant.TICKET_TARGETS_BUILT,

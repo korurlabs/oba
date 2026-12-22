@@ -68,8 +68,9 @@ public class UlakMdmController {
     @PutMapping("/{connectionId}/checkin")
     @Operation(summary = "Receive Mac check-in",
             description = "Handles Authenticate, TokenUpdate and CheckOut of an enrolled Mac and answers 200 with "
-                    + "an empty body; answers DeclarativeManagement for the tokens and declaration-items endpoints "
-                    + "with Apple's JSON body. Authorized by the Mdm-Signature header, a detached CMS signature "
+                    + "an empty body; answers DeclarativeManagement for the tokens, declaration-items and "
+                    + "declaration/{class}/{identifier} endpoints with Apple's JSON body. Authorized by the "
+                    + "Mdm-Signature header, a detached CMS signature "
                     + "over the body by the Mac's identity certificate, not a JWT")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Message handled; a JSON body for DeclarativeManagement"),
@@ -77,6 +78,8 @@ public class UlakMdmController {
                     + "handles (APL_API_017)"),
             @ApiResponse(responseCode = "401", description = "Missing or wrong signature, an unknown connection, or "
                     + "a message the enrollment's state, identity or push topic does not allow"),
+            @ApiResponse(responseCode = "404", description = "A declaration the organization does not have "
+                    + "(DEV_NOT_005)"),
             @ApiResponse(responseCode = "410", description = "A user channel message (DEV_STA_003)"),
             @ApiResponse(responseCode = "413", description = "The body is larger than 1 MiB (APL_API_016)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

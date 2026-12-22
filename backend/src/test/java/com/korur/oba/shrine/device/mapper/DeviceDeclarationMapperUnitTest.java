@@ -17,18 +17,19 @@ import java.util.UUID;
 import com.korur.oba.shrine.device.dto.DeviceDeclarationSet;
 import com.korur.oba.shrine.device.dto.DeviceSyncTokens;
 import com.korur.oba.shrine.device.dto.response.DeviceDeclarationItemsResponse;
+import com.korur.oba.shrine.device.dto.response.DeviceDeclarationResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDeclarationTokensResponse;
 import com.korur.oba.shrine.device.entity.DeviceDeclaration;
 
 /**
  * Purpose:
  * Pins the answers of the declarative management endpoints: every field of the tokens and declaration-items
- * bodies, with each declaration in the list of its own class.
+ * bodies, with each declaration in the list of its own class, and the body of one declaration.
  *
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @DisplayName("Building the declarative management answers")
 class DeviceDeclarationMapperUnitTest {
@@ -110,6 +111,29 @@ class DeviceDeclarationMapperUnitTest {
             assertThat(response.declarations().assets()).isEmpty();
             assertThat(response.declarations().configurations()).isEmpty();
             assertThat(response.declarations().management()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("toDeclarationResponse")
+    class ToDeclarationResponse {
+
+        @Test
+        @DisplayName("One declaration carries its type, identifier, server token and payload as stored")
+        void declaration_givesEveryField() {
+            // Arrange
+            DeviceDeclaration update = declaration("com.korur.ulak.update",
+                    "com.apple.configuration.softwareupdate.enforcement.specific", "token-b");
+            update.setPayload(Map.of("TargetOSVersion", "15.2"));
+
+            // Act
+            DeviceDeclarationResponse response = mapper.toDeclarationResponse(update);
+
+            // Assert
+            assertThat(response.type()).isEqualTo("com.apple.configuration.softwareupdate.enforcement.specific");
+            assertThat(response.identifier()).isEqualTo("com.korur.ulak.update");
+            assertThat(response.serverToken()).isEqualTo("token-b");
+            assertThat(response.payload()).containsEntry("TargetOSVersion", "15.2");
         }
     }
 }

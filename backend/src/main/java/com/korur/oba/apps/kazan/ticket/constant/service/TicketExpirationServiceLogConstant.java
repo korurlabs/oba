@@ -44,4 +44,15 @@ public final class TicketExpirationServiceLogConstant {
     // Logged after the reminders of the due step were recorded: at info when an email was queued, else at debug.
     public static final String TICKET_REMINDED = "Reminded expiration ticket {} at step {}: recipients={}, "
             + "emailsQueued={}";
+
+    public static final String DUE_TICKETS_FINDING = "Finding expiration tickets due for a reminder at {}";
+    public static final String DUE_TICKETS_FOUND = "Found {} expiration tickets due for a reminder at {}";
+    public static final String EXPIRATION_TICKET_COMPLETING = "Completing expiration ticket {} of organization {}, "
+            + "moved by {}";
+    public static final String EXPIRATION_TICKET_COMPLETED = "Completed expiration ticket {}: nextTicketOpened={}, "
+            + "nextExpiresAt={}";
+    public static final String NEXT_EXPIRATION_TICKET_OPENING = "Opening the expiration ticket after ticket {}, "
+            + "expiring at {}";
+    public static final String NEXT_EXPIRATION_TICKET_OPENED = "Opened next expiration ticket {} on board {} after "
+            + "ticket {}: people={}, peopleWithAccess={}";
 }

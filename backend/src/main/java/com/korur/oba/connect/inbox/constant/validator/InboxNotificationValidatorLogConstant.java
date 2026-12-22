@@ -2,12 +2,13 @@ package com.korur.oba.connect.inbox.constant.validator;
 
 /**
  * Purpose:
- * Log and exception messages of checking an inbox notification before it is stored.
+ * Log and exception messages of checking an inbox notification before it is stored, and of checking
+ * that a user may see it.
  *
  * Bigger picture:
- * A refusal names the field that is wrong and, for a length, the actual and the allowed length, so
- * the producing app can be corrected. No message carries the subject or the path itself, because
- * they can hold text that only the recipients may read.
+ * A refusal before storing names the field that is wrong and, for a length, the actual and the
+ * allowed length, so the producing app can be corrected. No message carries the subject or the path
+ * itself, because they can hold text that only the recipients may read.
  * Kept final with a private constructor to prevent instantiation or extension.
  *
  * @docType STANDARD
@@ -38,6 +39,15 @@ public final class InboxNotificationValidatorLogConstant {
             "Checked the path of the inbox notification: length={}";
     public static final String NOTIFICATION_REFUSED =
             "Inbox notification refused: organizationId={}, app={}, kind={}, reason={}";
+    public static final String CHECKING_VISIBILITY =
+            "Checking that inbox notification {} is visible to the user";
+    public static final String VISIBILITY_CHECKED =
+            "Checked that inbox notification {} is visible to the user";
+    public static final String CHECKING_NOTIFICATION_FOUND =
+            "Checking that inbox notification {} was found";
+    public static final String NOTIFICATION_FOUND = "Found inbox notification {}";
+    public static final String NOTIFICATION_NOT_FOUND =
+            "Inbox notification {} not found among those the user may see";
 
     // --- Exception messages ---
     public static final String MESSAGE_MISSING = "Inbox notification field %s is missing";

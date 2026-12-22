@@ -100,6 +100,8 @@ public class AppleMdmPlistHelper {
     private static final int MAX_MODEL_LENGTH = 100;
     private static final int MAX_VERSION_LENGTH = 32;
     private static final int MAX_NAME_LENGTH = 255;
+    // declaration/{class}/ in front of an identifier as long as its column.
+    private static final int MAX_ENDPOINT_LENGTH = 512;
     // The push token column holds 255 hex characters; an APNs token is 32 bytes today.
     private static final int MAX_PUSH_TOKEN_BYTES = 127;
     private static final String KEY_MESSAGE_TYPE = "MessageType";
@@ -212,7 +214,7 @@ public class AppleMdmPlistHelper {
         String udid = readString(message, KEY_UDID, MAX_IDENTIFIER_LENGTH);
         String pushToken = readHexData(message, KEY_TOKEN, MAX_PUSH_TOKEN_BYTES);
         String pushMagic = readString(message, KEY_PUSH_MAGIC, MAX_IDENTIFIER_LENGTH);
-        String endpoint = readString(message, KEY_ENDPOINT, MAX_NAME_LENGTH);
+        String endpoint = readString(message, KEY_ENDPOINT, MAX_ENDPOINT_LENGTH);
         // Each type needs its own keys; a message without them is refused before the device domain runs.
         appleMdmRequestValidator.ensureCheckInComplete(messageType, topic, serialNumber, udid, pushToken, pushMagic);
         // A declarative management endpoint Ulak does not answer is refused the same way.

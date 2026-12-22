@@ -3,6 +3,9 @@ package com.korur.oba.apps.kazan.ticket.mapper;
 // 1. Framework-level
 import org.springframework.stereotype.Component;
 
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
 // 3. Java SDK
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -15,6 +18,7 @@ import java.util.Map;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExpirationConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
+import com.korur.oba.apps.kazan.ticket.properties.KazanWebProperties;
 import com.korur.oba.connect.notification.dto.EmailRequest;
 import com.korur.oba.connect.notification.enums.EmailTemplateType;
 import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
@@ -35,7 +39,10 @@ import com.korur.oba.connect.outbox.enums.OutboxEventType;
  * @updated 2026-12-20
  */
 @Component
+@RequiredArgsConstructor
 public class TicketExpirationReminderMapper {
+
+    private final KazanWebProperties kazanWebProperties;
 
     /**
      * Purpose:
@@ -73,12 +80,22 @@ public class TicketExpirationReminderMapper {
         variables.put(TicketExpirationConstant.EMAIL_VARIABLE_EXPIRY_DATE, expiryDate);
         variables.put(TicketExpirationConstant.EMAIL_VARIABLE_DAYS_LEFT, String.valueOf(daysLeft));
         variables.put(TicketExpirationConstant.EMAIL_VARIABLE_ACTION, selectAction(expired));
-        variables.put(TicketExpirationConstant.EMAIL_VARIABLE_LINK,
-                TicketExpirationConstant.KAZAN_TICKET_URL + ticket.getKey());
+        variables.put(TicketExpirationConstant.EMAIL_VARIABLE_LINK, ticketPageUrl(ticket));
         EmailRequest emailRequest = new EmailRequest(null, List.of(recipientEmail),
                 EmailTemplateType.TICKET_EXPIRATION_REMINDER, variables, null);
         return new OutboxCreateDTO(emailRequest, OutboxEventType.KAZAN_TICKET_EXPIRATION_EMAIL,
                 ConnectOutboxSystem.NOTIFICATION);
+    }
+
+    private String ticketPageUrl(Ticket ticket) {
+        String webUrl = kazanWebProperties.webUrl();
+        String origin = webUrl;
+        // A configured origin with a trailing slash would give the ticket path a double slash.
+        if (webUrl.endsWith(TicketExpirationConstant.URL_PATH_SEPARATOR)) {
+            origin = webUrl.substring(0, webUrl.length() - TicketExpirationConstant.URL_PATH_SEPARATOR.length());
+        }
+        return origin + String.format(TicketExpirationConstant.TICKET_PAGE_PATH, ticket.getBoard().getSlug(),
+                ticket.getKey());
     }
 
     private static String selectState(boolean expired) {

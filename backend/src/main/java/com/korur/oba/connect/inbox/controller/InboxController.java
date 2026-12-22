@@ -3,6 +3,8 @@ package com.korur.oba.connect.inbox.controller;
 // 1. Framework-level
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,6 +25,7 @@ import com.korur.oba.connect.inbox.constant.controller.InboxControllerLogConstan
 import com.korur.oba.connect.inbox.constant.controller.InboxControllerResponseConstant;
 import com.korur.oba.connect.inbox.dto.response.InboxUnreadCountResponse;
 import com.korur.oba.connect.inbox.service.InboxQueryService;
+import com.korur.oba.connect.inbox.service.InboxService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -36,17 +39,18 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
- * Serves the signed-in member's own inbox in the organization of the request.
+ * Serves the signed-in member's own inbox in the organization of the request and marks its notifications as read.
  *
  * Bigger picture:
- * Every member has an inbox, so a GUEST may read it too. The organization comes from the header that
+ * Every member has an inbox, so a GUEST may use it too. The organization comes from the header that
  * {@link RequiredUserAccess} checks and the recipient is always the signed-in user, so no request can name
- * another member's inbox. Which apps count is decided by {@link InboxQueryService}.
+ * another member's inbox. Which apps count is decided by {@link InboxQueryService}, and which notifications can
+ * be marked as read by {@link InboxService}.
  *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @RestController
 @RequiredArgsConstructor
@@ -57,6 +61,7 @@ public class InboxController {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(InboxController.class);
 
     private final InboxQueryService inboxQueryService;
+    private final InboxService inboxService;
     private final LoggingService loggingService;
 
     @GetMapping("/unread-count")
@@ -85,5 +90,63 @@ public class InboxController {
                 unreadCount);
         return ResponseUtil.ok(InboxControllerResponseConstant.RESPONSE_UNREAD_COUNT_RETRIEVED,
                 new InboxUnreadCountResponse(unreadCount));
+    }
+
+    @PutMapping("/{notificationId}/read")
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "Mark a notification as read", description = "Marks one of the caller's notifications as "
+            + "read and returns the unread count after it. A notification that was already read keeps its read time")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Malformed notification id (GEN_API_001), or missing "
+                    + "(GEN_API_007) or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "401", description = "Not signed in"),
+            @ApiResponse(responseCode = "403", description = "Account unknown or not active (GEN_SEC_002), no active "
+                    + "membership or organization disabled (ORG_SEC_001, ORG_SEC_005), or an API token of another "
+                    + "organization (GEN_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "No notification with this id that the caller can see "
+                    + "in the organization (INB_NOT_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<InboxUnreadCountResponse>> markRead(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID notificationId) {
+        // Record the start; the log line already says who asks and in which organization.
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, InboxControllerLogConstant.MARK_READ_REQUEST);
+        // Mark the caller's own notification as read and count what is left.
+        InboxUnreadCountResponse remaining = inboxService.markRead(organizationId, user.getId(), notificationId);
+        // Record the number the caller gets.
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, InboxControllerLogConstant.MARK_READ_COMPLETED,
+                remaining.unreadCount());
+        return ResponseUtil.ok(InboxControllerResponseConstant.RESPONSE_NOTIFICATION_READ, remaining);
+    }
+
+    @PutMapping("/read-all")
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "Mark all notifications as read", description = "Marks every unread notification of the "
+            + "caller in the organization as read, over every app the caller can open, and returns the unread count "
+            + "after it")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing (GEN_API_007) or malformed X-Organization-ID "
+                    + "header"),
+            @ApiResponse(responseCode = "401", description = "Not signed in"),
+            @ApiResponse(responseCode = "403", description = "Account unknown or not active (GEN_SEC_002), no active "
+                    + "membership or organization disabled (ORG_SEC_001, ORG_SEC_005), or an API token of another "
+                    + "organization (GEN_SEC_005)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<InboxUnreadCountResponse>> markAllRead(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
+        // Record the start; the log line already says who asks and in which organization.
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, InboxControllerLogConstant.MARK_ALL_READ_REQUEST);
+        // Mark all the caller's own notifications as read and count what is left.
+        InboxUnreadCountResponse remaining = inboxService.markAllRead(organizationId, user.getId());
+        // Record the number the caller gets.
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, InboxControllerLogConstant.MARK_ALL_READ_COMPLETED,
+                remaining.unreadCount());
+        return ResponseUtil.ok(InboxControllerResponseConstant.RESPONSE_ALL_NOTIFICATIONS_READ, remaining);
     }
 }

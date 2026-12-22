@@ -25,7 +25,10 @@ import com.korur.oba.connect.push.enums.PushKind;
  * is never among them.
  *
  * {@link com.korur.oba.apps.kazan.chat.listener.ChatPushListener} sends the
- * pushes. {@link com.korur.oba.apps.kazan.dailyupdate.listener.AgentChatInputListener}
+ * pushes. {@link com.korur.oba.apps.kazan.chat.listener.ChatInboxListener}
+ * puts a notification in the inbox of the MENTION and REVIEW recipients, with
+ * the conversation as its subject.
+ * {@link com.korur.oba.apps.kazan.dailyupdate.listener.AgentChatInputListener}
  * reads the same event for a mention in a thread, because an agent mentioned
  * in its own thread in the Updates channel is a MENTION recipient like a
  * person, and keeps the reply as input for the agent's next plan.

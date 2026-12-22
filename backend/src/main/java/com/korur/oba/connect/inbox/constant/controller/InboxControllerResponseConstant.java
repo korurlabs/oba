@@ -10,7 +10,7 @@ package com.korur.oba.connect.inbox.constant.controller;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 public final class InboxControllerResponseConstant {
 
@@ -19,4 +19,6 @@ public final class InboxControllerResponseConstant {
     }
 
     public static final String RESPONSE_UNREAD_COUNT_RETRIEVED = "Unread notification count retrieved successfully";
+    public static final String RESPONSE_NOTIFICATION_READ = "Notification marked as read successfully";
+    public static final String RESPONSE_ALL_NOTIFICATIONS_READ = "All notifications marked as read successfully";
 }

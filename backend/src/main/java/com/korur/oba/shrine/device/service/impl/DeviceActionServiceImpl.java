@@ -10,10 +10,13 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.mdm.helper.DeviceActionCommandBuilder;
+import com.korur.oba.connect.notification.enums.EmailTemplateType;
+import com.korur.oba.connect.outbox.service.OutboxEventService;
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -35,6 +38,9 @@ import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.validator.DeviceActionValidator;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -45,6 +51,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * writes, so parallel requests of one organization count one after another and at most the budget is
  * queued. The audit row joins the transaction through {@link AuditService#logInCurrentTransaction}, so
  * no second pooled connection is needed while the lock is held and a rolled-back request leaves no row.
+ * The email to every OWNER is an outbox event of the same transaction: with no cancel, it is the other
+ * OWNERs' only warning that a stolen session queued a lock or a wipe, and a refused or rolled-back
+ * request sends none.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -65,6 +74,9 @@ public class DeviceActionServiceImpl implements DeviceActionService {
     private final DeviceActionCommandBuilder deviceActionCommandBuilder;
     private final AuditService auditService;
     private final AuditLogMapper auditLogMapper;
+    private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final UserQueryService userQueryService;
+    private final OutboxEventService outboxEventService;
     private final LoggingService loggingService;
     private final Clock clock;
 
@@ -97,9 +109,14 @@ public class DeviceActionServiceImpl implements DeviceActionService {
         auditService.logInCurrentTransaction(auditLogMapper.toRequest(organizationId, actor.getId(),
                 DeviceActionConstant.AUDIT_ACTION_DEVICE_LOCKED, DeviceConstant.AUDIT_ENTITY_TYPE, deviceId, null,
                 deviceActionMapper.toAuditValues(device, command, request.reason())));
+        // Every active OWNER, the requester included, so a stolen session is seen by the person it belongs to.
+        Set<UUID> ownersToWarn = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+                Set.of(OrganizationMemberRole.OWNER));
+        // One email per OWNER, written in this transaction so it is sent only when the lock commits.
+        int ownerEmailCount = queueOwnerEmails(ownersToWarn, actor, device, EmailTemplateType.DEVICE_LOCK_REQUESTED);
         // Record the business event with ids only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceActionServiceLogConstant.LOCKED, deviceId,
-                command.getCommandUuid());
+                command.getCommandUuid(), ownerEmailCount);
         return deviceActionMapper.toResponse(device, command);
     }
 
@@ -132,9 +149,40 @@ public class DeviceActionServiceImpl implements DeviceActionService {
         auditService.logInCurrentTransaction(auditLogMapper.toRequest(organizationId, actor.getId(),
                 DeviceActionConstant.AUDIT_ACTION_DEVICE_ERASED, DeviceConstant.AUDIT_ENTITY_TYPE, deviceId, null,
                 deviceActionMapper.toAuditValues(device, command, request.reason())));
+        // Every active OWNER, the requester included, so a stolen session is seen by the person it belongs to.
+        Set<UUID> ownersToWarn = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+                Set.of(OrganizationMemberRole.OWNER));
+        // One email per OWNER, written in this transaction so it is sent only when the erase commits.
+        int ownerEmailCount = queueOwnerEmails(ownersToWarn, actor, device, EmailTemplateType.DEVICE_ERASE_REQUESTED);
         // Record the business event with ids only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceActionServiceLogConstant.ERASED, deviceId,
-                command.getCommandUuid());
+                command.getCommandUuid(), ownerEmailCount);
         return deviceActionMapper.toResponse(device, command);
+    }
+
+    /**
+     * Queues the email of each OWNER as an outbox event of the current transaction; it never names the
+     * PIN or the reason.
+     *
+     * @param ownersToWarn the active OWNERs of the organization
+     * @param actor        the OWNER who asked for the lock or erase
+     * @param device       the device
+     * @param templateType DEVICE_LOCK_REQUESTED or DEVICE_ERASE_REQUESTED
+     * @return how many emails were queued
+     */
+    private int queueOwnerEmails(Set<UUID> ownersToWarn, User actor, Device device, EmailTemplateType templateType) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceActionServiceLogConstant.OWNER_EMAILS_QUEUEING,
+                device.getId(), templateType, ownersToWarn.size());
+        int queuedEmails = 0;
+        // Every OWNER gets their own email, so each can tell whether the lock or erase was theirs to expect.
+        for (UUID ownerId : ownersToWarn) {
+            User owner = userQueryService.getUserEntityById(ownerId);
+            outboxEventService.create(deviceActionMapper.toActionRequestedEmail(owner.getEmail(), actor, device,
+                    templateType));
+            queuedEmails++;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceActionServiceLogConstant.OWNER_EMAILS_QUEUED,
+                device.getId(), templateType, queuedEmails);
+        return queuedEmails;
     }
 }

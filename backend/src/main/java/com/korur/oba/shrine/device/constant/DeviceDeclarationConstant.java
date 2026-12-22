@@ -11,7 +11,7 @@ package com.korur.oba.shrine.device.constant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 public final class DeviceDeclarationConstant {
 
@@ -22,6 +22,13 @@ public final class DeviceDeclarationConstant {
     // The endpoints of a DeclarativeManagement check-in that Ulak answers.
     public static final String ENDPOINT_TOKENS = "tokens";
     public static final String ENDPOINT_DECLARATION_ITEMS = "declaration-items";
+    // A declaration is asked for as declaration/{class}/{identifier}, such as declaration/configuration/x.
+    public static final String ENDPOINT_DECLARATION_PREFIX = "declaration/";
+    public static final String ENDPOINT_SEPARATOR = "/";
+
+    // Every declaration type starts with this, followed by its class and a dot.
+    public static final String TYPE_PREFIX_APPLE = "com.apple.";
+    public static final String TYPE_CLASS_SEPARATOR = ".";
 
     // The type prefixes of the four declaration classes; the table's type check allows no other.
     public static final String TYPE_PREFIX_ACTIVATION = "com.apple.activation.";

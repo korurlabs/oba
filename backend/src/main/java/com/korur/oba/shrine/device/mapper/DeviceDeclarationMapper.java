@@ -13,6 +13,7 @@ import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
 import com.korur.oba.shrine.device.dto.DeviceDeclarationSet;
 import com.korur.oba.shrine.device.dto.DeviceSyncTokens;
 import com.korur.oba.shrine.device.dto.response.DeviceDeclarationItemsResponse;
+import com.korur.oba.shrine.device.dto.response.DeviceDeclarationResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDeclarationTokensResponse;
 import com.korur.oba.shrine.device.entity.DeviceDeclaration;
 
@@ -23,7 +24,7 @@ import com.korur.oba.shrine.device.entity.DeviceDeclaration;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Component
 public class DeviceDeclarationMapper {
@@ -89,6 +90,26 @@ public class DeviceDeclarationMapper {
         return DeviceDeclarationItemsResponse.builder()
                 .declarations(lists)
                 .declarationsToken(declarationSet.syncTokens().declarationsToken())
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Builds the answer to the declaration/{class}/{identifier} endpoint: the declaration as stored.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param declaration the declaration the Mac asked for
+     * @return the declaration body
+     */
+    public DeviceDeclarationResponse toDeclarationResponse(DeviceDeclaration declaration) {
+        return DeviceDeclarationResponse.builder()
+                .type(declaration.getType())
+                .identifier(declaration.getIdentifier())
+                .serverToken(declaration.getServerToken())
+                .payload(declaration.getPayload())
                 .build();
     }
 

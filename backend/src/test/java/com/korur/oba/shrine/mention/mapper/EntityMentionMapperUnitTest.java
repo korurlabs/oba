@@ -17,6 +17,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
 import com.korur.oba.shrine.mention.dto.response.MentionSourceResponse;
 import com.korur.oba.shrine.mention.dto.response.MentionTargetResponse;
@@ -70,6 +71,26 @@ class EntityMentionMapperUnitTest {
             assertThat(response.label()).isEqualTo("Ada Lovelace");
             assertThat(response.app()).isNull();
             assertThat(response.path()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A compliance policy summary keeps its type, id, label and path and belongs to Kazan")
+        void compliancePolicySummary_copiesEveryFieldWithAppKazan() {
+            // Arrange
+            // A policy belongs to an app, unlike a user, and its provider gave it a page to open.
+            UUID id = UUID.randomUUID();
+            MentionTargetSummary summary = new MentionTargetSummary(MentionEntityType.COMPLIANCE_POLICY, id,
+                    "Data retention", "/policies/data-retention");
+
+            // Act: the policy is mapped to what the caller sees.
+            MentionTargetResponse response = mapper.toTargetResponse(summary);
+
+            // Assert: nothing the provider gave is lost, and the app comes from the type.
+            assertThat(response.type()).isEqualTo(MentionEntityType.COMPLIANCE_POLICY);
+            assertThat(response.id()).isEqualTo(id);
+            assertThat(response.label()).isEqualTo("Data retention");
+            assertThat(response.app()).isEqualTo(App.KAZAN);
+            assertThat(response.path()).isEqualTo("/policies/data-retention");
         }
     }
 
