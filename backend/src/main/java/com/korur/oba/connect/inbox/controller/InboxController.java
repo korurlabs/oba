@@ -1,8 +1,10 @@
 package com.korur.oba.connect.inbox.controller;
 
 // 1. Framework-level
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -15,14 +17,19 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.inbox.constant.controller.InboxControllerLogConstant;
 import com.korur.oba.connect.inbox.constant.controller.InboxControllerResponseConstant;
+import com.korur.oba.connect.inbox.dto.request.InboxNotificationQueryRequest;
+import com.korur.oba.connect.inbox.dto.response.InboxNotificationResponse;
 import com.korur.oba.connect.inbox.dto.response.InboxUnreadCountResponse;
 import com.korur.oba.connect.inbox.service.InboxQueryService;
 import com.korur.oba.connect.inbox.service.InboxService;
@@ -44,8 +51,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Bigger picture:
  * Every member has an inbox, so a GUEST may use it too. The organization comes from the header that
  * {@link RequiredUserAccess} checks and the recipient is always the signed-in user, so no request can name
- * another member's inbox. Which apps count is decided by {@link InboxQueryService}, and which notifications can
- * be marked as read by {@link InboxService}.
+ * another member's inbox. Which apps are shown and counted is decided by {@link InboxQueryService}, and which
+ * notifications can be marked as read by {@link InboxService}.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -63,6 +70,37 @@ public class InboxController {
     private final InboxQueryService inboxQueryService;
     private final InboxService inboxService;
     private final LoggingService loggingService;
+
+    @GetMapping
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "List notifications", description = "One page of the caller's notifications in the "
+            + "organization, over every app the caller can open. The order is fixed, newest first, so sortBy and "
+            + "sortDirection have no effect. An app the caller cannot open gives an empty page")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing (GEN_API_007) or malformed (ORG_API_001) "
+                    + "X-Organization-ID header"),
+            @ApiResponse(responseCode = "401", description = "Not signed in"),
+            @ApiResponse(responseCode = "403", description = "Account unknown or not active (GEN_SEC_002), no active "
+                    + "membership or organization disabled (ORG_SEC_001, ORG_SEC_005), or an API token of another "
+                    + "organization (GEN_SEC_005)"),
+            @ApiResponse(responseCode = "422", description = "Invalid paging, filter or sort direction (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<InboxNotificationResponse>>> listNotifications(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Valid @ModelAttribute @ParameterObject InboxNotificationQueryRequest request) {
+        // Record the start; the log line already says who asks and in which organization.
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, InboxControllerLogConstant.LIST_REQUEST);
+        // Read the page of the caller's own notifications in this organization.
+        Page<InboxNotificationResponse> notificationPage =
+                inboxQueryService.listNotifications(organizationId, user.getId(), request);
+        // Record how many notifications the caller gets and how many there are.
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, InboxControllerLogConstant.LIST_COMPLETED,
+                notificationPage.getNumberOfElements(), notificationPage.getTotalElements());
+        return ResponseUtil.ok(InboxControllerResponseConstant.RESPONSE_NOTIFICATIONS_RETRIEVED, notificationPage);
+    }
 
     @GetMapping("/unread-count")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)

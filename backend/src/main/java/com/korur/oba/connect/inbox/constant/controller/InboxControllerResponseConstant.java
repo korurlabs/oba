@@ -18,6 +18,7 @@ public final class InboxControllerResponseConstant {
         // Private constructor to prevent instantiation
     }
 
+    public static final String RESPONSE_NOTIFICATIONS_RETRIEVED = "Notifications retrieved successfully";
     public static final String RESPONSE_UNREAD_COUNT_RETRIEVED = "Unread notification count retrieved successfully";
     public static final String RESPONSE_NOTIFICATION_READ = "Notification marked as read successfully";
     public static final String RESPONSE_ALL_NOTIFICATIONS_READ = "All notifications marked as read successfully";

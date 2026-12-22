@@ -7,7 +7,7 @@ import { Eye, Pencil, Trash2 } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
-import type { DocumentTemplateListItem } from "../schemas";
+import type { DocumentTemplateListItem } from "@oba/shared/features/document-templates/schemas";
 
 interface DocumentTemplateColumnsOptions {
   /** Opens the read-only view with the PDF; every member may. */

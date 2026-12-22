@@ -10,6 +10,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.shrine.device.dto.request.DeviceRetireRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceActionResponse;
+import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -19,12 +20,13 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * Retiring queues the removal of the Ulak enrollment profile. macOS removes every profile Ulak installed
- * together with it, and then checks out, which ends the enrollment. The enrollment stays ACTIVE until then,
- * so the Mac can still fetch the removal. The owner link ends at once, because the person no longer uses
- * the Mac. Apple Business keeps the Mac assigned to the organization's MDM server, so a wiped Mac enrolls
- * again as a new device for its next user; releasing it from the organization is done in Apple Business. A
- * retirement counts against a budget per organization per hour apart from the lock and erase budget, so a
- * fleet retirement never blocks the lock of a lost Mac.
+ * together with it, acknowledges the removal and checks out; whichever of the two arrives first ends the
+ * enrollment and soft deletes the device. The enrollment stays ACTIVE until then, so the Mac can still
+ * fetch the removal. The owner link ends at once, because the person no longer uses the Mac. Apple Business
+ * keeps the Mac assigned to the organization's MDM server, so a wiped Mac enrolls again as a new device for
+ * its next user; releasing it from the organization is done in Apple Business. A retirement counts against
+ * a budget per organization per hour apart from the lock and erase budget, so a fleet retirement never
+ * blocks the lock of a lost Mac.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -37,10 +39,10 @@ public interface DeviceRetireService {
     /**
      * Purpose:
      * Queues the removal of the Mac's enrollment profile for an OWNER, ends the owner link and writes one
-     * audit row in the same transaction.
+     * audit row and an email to every OWNER in the same transaction.
      *
      * Bigger picture:
-     * A refused request queues and audits nothing.
+     * A refused request queues, audits and emails nothing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -61,4 +63,25 @@ public interface DeviceRetireService {
      *         organization's retirement budget for the hour is spent
      */
     DeviceActionResponse retire(User actor, UUID organizationId, UUID deviceId, DeviceRetireRequest request);
+
+    /**
+     * Purpose:
+     * Soft deletes a device whose management ends while it is being retired.
+     *
+     * Bigger picture:
+     * Called when the Mac leaves management, by its CheckOut or by its acknowledgement of the retirement's
+     * RemoveProfile, in that transaction and under its device-row lock, after the enrollment ended and the
+     * device was marked UNENROLLED. Whichever arrives first finishes the retirement; the enrollment is then
+     * INACTIVE, so the other one is refused and changes nothing. A Mac that checks out without a retirement
+     * keeps its row in the device list as UNENROLLED.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param device       the locked device
+     * @param enrollmentId the enrollment whose management ended
+     * @return true when the device was being retired and is now deleted
+     */
+    boolean finishRetirement(Device device, UUID enrollmentId);
 }

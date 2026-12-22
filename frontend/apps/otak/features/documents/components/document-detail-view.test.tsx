@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 import type { DocumentFolder } from "@/features/document-folders/schemas";
-import type { DocumentDetail } from "../schemas";
+import type { DocumentDetail } from "@oba/shared/features/documents/schemas";
 
 // The detail page with the real breadcrumb and messages. The queries, the
 // router and the edit and files dialogs are stand-ins.
@@ -12,12 +12,12 @@ let stored: DocumentDetail;
 let folders: DocumentFolder[] | undefined;
 
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
-const actualDocuments = { ...(await import("../hooks/use-documents")) };
+const actualDocuments = { ...(await import("@oba/shared/features/documents/hooks/use-documents")) };
 const actualFolders = {
   ...(await import("@/features/document-folders/hooks/use-document-folders")),
 };
 const actualTemplates = {
-  ...(await import("@/features/document-templates/hooks/use-document-templates")),
+  ...(await import("@oba/shared/features/document-templates/hooks/use-document-templates")),
 };
 const actualEditDialog = { ...(await import("./document-edit-dialog")) };
 const actualFilesDialog = { ...(await import("./document-files-dialog")) };
@@ -29,7 +29,7 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ),
   useRouter: () => ({ push: () => undefined, replace: () => undefined }),
 }));
-mock.module("../hooks/use-documents", () => ({
+mock.module("@oba/shared/features/documents/hooks/use-documents", () => ({
   ...actualDocuments,
   useDocument: () => ({ data: { data: stored }, isError: false, error: null }),
   useDeleteDocument: () => ({ isPending: false, mutate: () => undefined }),
@@ -38,7 +38,7 @@ mock.module("@/features/document-folders/hooks/use-document-folders", () => ({
   ...actualFolders,
   useDocumentFolders: () => ({ data: folders === undefined ? undefined : { data: folders } }),
 }));
-mock.module("@/features/document-templates/hooks/use-document-templates", () => ({
+mock.module("@oba/shared/features/document-templates/hooks/use-document-templates", () => ({
   ...actualTemplates,
   useDocumentTemplate: () => ({ data: undefined, isError: false }),
 }));
@@ -53,9 +53,9 @@ mock.module("./document-files-dialog", () => ({
 
 afterAll(() => {
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
-  mock.module("../hooks/use-documents", () => actualDocuments);
+  mock.module("@oba/shared/features/documents/hooks/use-documents", () => actualDocuments);
   mock.module("@/features/document-folders/hooks/use-document-folders", () => actualFolders);
-  mock.module("@/features/document-templates/hooks/use-document-templates", () => actualTemplates);
+  mock.module("@oba/shared/features/document-templates/hooks/use-document-templates", () => actualTemplates);
   mock.module("./document-edit-dialog", () => actualEditDialog);
   mock.module("./document-files-dialog", () => actualFilesDialog);
 });

@@ -5,11 +5,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { DOCUMENT_FOLDER_KEYS } from "@/features/document-folders/hooks/query-keys";
-import { useOrganizationId } from "@/hooks/use-organization-id";
-import { uploadDocumentFile } from "../api";
-import { documentErrorText } from "../lib/document-error";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
+import { uploadDocumentFile } from "@oba/shared/features/documents/api";
+import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
 import { runUploadQueue, type UploadState } from "../lib/upload-queue";
-import { DOCUMENT_KEYS } from "./query-keys";
+import { DOCUMENT_KEYS } from "@oba/shared/features/documents/hooks/query-keys";
 
 /** One file of the current upload, as the progress list shows it. */
 export type UploadItem = { key: string; name: string; state: UploadState };

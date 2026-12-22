@@ -24,7 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { EntityAttachments } from "@/features/attachments/components/entity-attachments";
 import { useCampaignOptions } from "@/features/campaigns/hooks/use-campaigns";
 import { useContacts } from "@/features/contacts/hooks/use-contacts";
-import { DocumentLanguageSchema } from "@/features/document-templates/schemas";
+import { DocumentLanguageSchema } from "@oba/shared/features/document-templates/schemas";
 import { useIsOrganizationAdmin } from "@/hooks/use-is-organization-admin";
 import { useOutreach, useUpdateOutreach } from "../hooks/use-outreaches";
 import { useSignatureOptions } from "../hooks/use-signature-options";

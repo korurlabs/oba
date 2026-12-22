@@ -1,10 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useOrganizationId } from "@/hooks/use-organization-id";
-import { getDocumentEditor } from "../api";
-import { DocumentEditorMode } from "../schemas";
-import { DOCUMENT_EDITOR_KEYS } from "./query-keys";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
+import { getDocumentEditor } from "@oba/shared/features/documents/api";
+import { DocumentEditorMode } from "@oba/shared/features/documents/schemas";
+import { DOCUMENT_EDITOR_KEYS } from "@oba/shared/features/documents/hooks/query-keys";
 
 /**
  * The signed config that opens a document in the office editor; waits for

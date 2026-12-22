@@ -16,8 +16,11 @@ import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -27,6 +30,7 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -39,6 +43,7 @@ import com.korur.oba.shrine.device.entity.DeviceDeclarationStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeclarationValidity;
 import com.korur.oba.shrine.device.repository.DeviceDeclarationRepository;
 import com.korur.oba.shrine.device.repository.DeviceDeclarationStatusRepository;
+import com.korur.oba.shrine.device.service.DeviceInventoryService;
 
 /**
  * Purpose:
@@ -64,9 +69,13 @@ class DeviceDeclarationStatusServiceImplUnitTest {
     @Mock
     private DeviceDeclarationStatusRepository deviceDeclarationStatusRepository;
     @Mock
+    private DeviceInventoryService deviceInventoryService;
+    @Mock
     private LoggingService loggingService;
     @Captor
     private ArgumentCaptor<List<DeviceDeclarationStatus>> savedStatuses;
+    @Captor
+    private ArgumentCaptor<Map<String, Object>> recordedUpdateState;
 
     private DeviceDeclarationStatusServiceImpl service;
     private DeviceDeclaration activation;
@@ -75,7 +84,7 @@ class DeviceDeclarationStatusServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new DeviceDeclarationStatusServiceImpl(deviceDeclarationRepository,
-                deviceDeclarationStatusRepository, new ObjectMapper(), loggingService,
+                deviceDeclarationStatusRepository, deviceInventoryService, new ObjectMapper(), loggingService,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         activation = declaration("com.korur.ulak.activation", "com.apple.activation.simple");
         update = declaration("com.korur.ulak.update", "com.apple.configuration.softwareupdate.enforcement.specific");
@@ -261,6 +270,134 @@ class DeviceDeclarationStatusServiceImplUnitTest {
             assertEquals("DEV_API_002", refusal.getErrorCode());
             verify(deviceDeclarationStatusRepository, never()).deleteByDeviceIdAndOrganizationId(any(), any());
             verify(deviceDeclarationStatusRepository, never()).saveAll(anyList());
+        }
+
+        @Test
+        @DisplayName("The update state and macOS version a Mac reports are stored as its update inventory")
+        void reportedUpdateState_isRecorded() {
+            // Arrange: the Mac's first full report names its install state, the pending and the running version.
+            organizationHasDeclarations();
+            String fullReport = "{\"StatusItems\":{\"softwareupdate\":{\"install-state\":\"downloading\","
+                    + "\"pending-version\":{\"os-version\":\"15.2\",\"build-version\":\"24C101\"}},"
+                    + "\"device\":{\"operating-system\":{\"version\":\"14.6\",\"build-version\":\"23G80\"}}}}";
+
+            // Act: the report is saved.
+            service.saveStatusReport(organizationId, deviceId, fullReport);
+
+            // Assert: every value is handed to the inventory by its status path.
+            verify(deviceInventoryService).recordSoftwareUpdateState(eq(organizationId), eq(deviceId),
+                    recordedUpdateState.capture());
+            assertEquals(Map.of("softwareupdate.install-state", "downloading",
+                    "softwareupdate.pending-version.os-version", "15.2",
+                    "softwareupdate.pending-version.build-version", "24C101",
+                    "device.operating-system.version", "14.6",
+                    "device.operating-system.build-version", "23G80"), recordedUpdateState.getValue());
+        }
+
+        @Test
+        @DisplayName("A value missing under its reported item is handed on as gone, and an unreported item not at all")
+        void pendingVersionGone_isRecordedAsGone() {
+            // Arrange: after the install the Mac reports its update item with no pending version, and no device item.
+            organizationHasDeclarations();
+            String changeReport = "{\"StatusItems\":{\"softwareupdate\":{\"install-state\":\"none\","
+                    + "\"pending-version\":null}}}";
+
+            // Act: the report is saved.
+            service.saveStatusReport(organizationId, deviceId, changeReport);
+
+            // Assert: the pending version is gone and the running version is not named.
+            verify(deviceInventoryService).recordSoftwareUpdateState(eq(organizationId), eq(deviceId),
+                    recordedUpdateState.capture());
+            Map<String, Object> expected = new HashMap<>();
+            expected.put("softwareupdate.install-state", "none");
+            expected.put("softwareupdate.pending-version.os-version", null);
+            expected.put("softwareupdate.pending-version.build-version", null);
+            assertEquals(expected, recordedUpdateState.getValue());
+        }
+
+        @Test
+        @DisplayName("A reported value that is not short text is handed on as gone, never stored")
+        void oddValue_isRecordedAsGone() {
+            // Arrange: the Mac sends a number as its install state and an overlong version.
+            organizationHasDeclarations();
+            String oddReport = "{\"StatusItems\":{\"softwareupdate\":{\"install-state\":7},"
+                    + "\"device\":{\"operating-system\":{\"version\":\"" + "9".repeat(65) + "\"}}}}";
+
+            // Act: the report is saved.
+            service.saveStatusReport(organizationId, deviceId, oddReport);
+
+            // Assert: neither value is kept.
+            verify(deviceInventoryService).recordSoftwareUpdateState(eq(organizationId), eq(deviceId),
+                    recordedUpdateState.capture());
+            assertEquals(null, recordedUpdateState.getValue().get("softwareupdate.install-state"));
+            assertEquals(null, recordedUpdateState.getValue().get("device.operating-system.version"));
+            assertTrue(recordedUpdateState.getValue().containsKey("softwareupdate.install-state"));
+            assertTrue(recordedUpdateState.getValue().containsKey("device.operating-system.version"));
+        }
+
+        @Test
+        @DisplayName("A report of only the pending version keeps the stored install state and macOS version")
+        void onlyPendingVersion_keepsOtherItems() {
+            // Arrange: the Mac reports only its changed pending version.
+            organizationHasDeclarations();
+            String changeReport = "{\"StatusItems\":{\"softwareupdate\":{\"pending-version\":"
+                    + "{\"os-version\":\"15.3\",\"build-version\":\"24D60\"}}}}";
+
+            // Act: the report is saved.
+            service.saveStatusReport(organizationId, deviceId, changeReport);
+
+            // Assert: only the pending version is handed on, so the other stored values stay.
+            verify(deviceInventoryService).recordSoftwareUpdateState(eq(organizationId), eq(deviceId),
+                    recordedUpdateState.capture());
+            assertEquals(Map.of("softwareupdate.pending-version.os-version", "15.3",
+                    "softwareupdate.pending-version.build-version", "24D60"), recordedUpdateState.getValue());
+        }
+
+        @Test
+        @DisplayName("A report of only the install state keeps the stored pending version and macOS version")
+        void onlyInstallState_keepsOtherItems() {
+            // Arrange: the Mac reports only its changed install state.
+            organizationHasDeclarations();
+            String changeReport = "{\"StatusItems\":{\"softwareupdate\":{\"install-state\":\"installing\"}}}";
+
+            // Act: the report is saved.
+            service.saveStatusReport(organizationId, deviceId, changeReport);
+
+            // Assert: only the install state is handed on.
+            verify(deviceInventoryService).recordSoftwareUpdateState(eq(organizationId), eq(deviceId),
+                    recordedUpdateState.capture());
+            assertEquals(Map.of("softwareupdate.install-state", "installing"), recordedUpdateState.getValue());
+        }
+
+        @Test
+        @DisplayName("A report of only the macOS version and build keeps the stored update state")
+        void onlyOperatingSystem_keepsUpdateItems() {
+            // Arrange: after the install the Mac reports only its running version and build.
+            organizationHasDeclarations();
+            String changeReport = "{\"StatusItems\":{\"device\":{\"operating-system\":"
+                    + "{\"version\":\"15.3\",\"build-version\":\"24D60\"}}}}";
+
+            // Act: the report is saved.
+            service.saveStatusReport(organizationId, deviceId, changeReport);
+
+            // Assert: only the running version and build are handed on.
+            verify(deviceInventoryService).recordSoftwareUpdateState(eq(organizationId), eq(deviceId),
+                    recordedUpdateState.capture());
+            assertEquals(Map.of("device.operating-system.version", "15.3",
+                    "device.operating-system.build-version", "24D60"), recordedUpdateState.getValue());
+        }
+
+        @Test
+        @DisplayName("A report that names no update value leaves the update inventory as it is")
+        void reportWithoutUpdateState_recordsNothing() {
+            // Arrange: the report carries only the declarations item.
+            organizationHasDeclarations();
+
+            // Act: the report is saved.
+            service.saveStatusReport(organizationId, deviceId, report("{\"configurations\":[]}"));
+
+            // Assert: the inventory is not touched.
+            verify(deviceInventoryService, never()).recordSoftwareUpdateState(any(), any(), anyMap());
         }
     }
 }

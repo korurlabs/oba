@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 
 // 4. Internal
@@ -120,5 +121,26 @@ class DeviceProfileRepositoryIT extends ObaIntegrationTest {
                 () -> deviceProfileRepository.saveAndFlush(profile));
 
         assertTrue(refusalReason(refusal).contains(SHA256_CHECK));
+    }
+
+    @Test
+    @DisplayName("The organization's profiles are listed by display name, without another organization's")
+    void organizationProfiles_areListedByDisplayNameInTheirOrganizationOnly() {
+        // Arrange: two profiles of the organization, saved out of name order, and one of another organization.
+        DeviceProfile passcode = aProfile(organization, "com.korur.ulak." + uniqueSuffix());
+        deviceProfileRepository.saveAndFlush(passcode);
+        DeviceProfile firewall = aProfile(organization, "com.korur.ulak." + uniqueSuffix());
+        firewall.setDisplayName("Firewall");
+        deviceProfileRepository.saveAndFlush(firewall);
+        deviceProfileRepository.saveAndFlush(aProfile(otherOrganization, "com.korur.ulak." + uniqueSuffix()));
+
+        // Act: the organization's profiles are read.
+        List<DeviceProfile> organizationProfiles =
+                deviceProfileRepository.findByOrganizationIdOrderByDisplayNameAscIdAsc(organization.getId());
+
+        // Assert: both of its profiles come back, the firewall first.
+        assertEquals(List.of(firewall.getId(), passcode.getId()),
+                List.of(organizationProfiles.get(0).getId(), organizationProfiles.get(1).getId()));
+        assertEquals(2, organizationProfiles.size());
     }
 }
