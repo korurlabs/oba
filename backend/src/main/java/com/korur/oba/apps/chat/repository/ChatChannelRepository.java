@@ -19,6 +19,7 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.dto.projection.ChatDirectConversationProjection;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
@@ -100,6 +101,15 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
      * @return true while a live channel is in the space
      */
     boolean existsBySpaceId(UUID spaceId);
+
+    /**
+     * Finds the live channels of one type in a space.
+     *
+     * @param spaceId ID of the space
+     * @param type    the channel type
+     * @return the channels, in no fixed order
+     */
+    List<ChatChannel> findBySpaceIdAndType(UUID spaceId, ChatChannelType type);
 
     /**
      * Finds the IDs of the live channels of an organization a user can read,

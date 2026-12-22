@@ -8,6 +8,7 @@ package com.korur.oba.apps.chat.service;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
@@ -68,4 +69,32 @@ public interface ChatSpaceService {
      * @throws ConflictException STA_CHAT_SPACE_NOT_EMPTY while the space holds a live channel
      */
     void deleteSpace(UUID organizationId, UUID spaceId);
+
+    /**
+     * Names users on a space; users named already stay as they are.
+     *
+     * @param user           the caller, an owner or admin
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space
+     * @param request        the users to name
+     * @return the space
+     * @throws NotFoundException   NOT_CHAT_SPACE_FOUND for a missing space or one of another organization
+     * @throws ValidationException VAL_CHAT_SPACE_MEMBER_INVALID, or APP_VAL_002 for a user who may not open Chat
+     */
+    ChatSpaceResponse addMembers(User user, UUID organizationId, UUID spaceId, ChatChannelMembersRequest request);
+
+    /**
+     * Takes a user off a space's list: an owner or admin removes anyone, any
+     * other member only themselves. A user reached through an organization
+     * group keeps reading the space. The user leaves the space's voice calls
+     * once no longer a reader.
+     *
+     * @param user           the caller
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space
+     * @param userId         the user to take off the list
+     * @throws NotFoundException  NOT_CHAT_SPACE_FOUND for a missing space or one the caller does not see
+     * @throws ForbiddenException SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED when a member or guest removes someone else
+     */
+    void removeMember(User user, UUID organizationId, UUID spaceId, UUID userId);
 }

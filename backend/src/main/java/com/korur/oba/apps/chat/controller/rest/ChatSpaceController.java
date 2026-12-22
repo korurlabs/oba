@@ -27,6 +27,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.chat.constant.controller.ChatControllerResponseConstant;
+import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
@@ -168,5 +169,67 @@ public class ChatSpaceController {
                 spaceId);
 
         return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_DELETED);
+    }
+
+    /**
+     * Names users on a space.
+     */
+    @PutMapping(CHAT_SPACES_PATH + "/{spaceId}/members")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Add chat space members",
+            description = "OWNER or ADMIN only; users named already stay; at most 200 users per request")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or invalid body"),
+            @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
+            @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
+            @ApiResponse(responseCode = "422", description = "Member not active (KAZ_VAL_122) or without Chat (APP_VAL_002)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ChatSpaceResponse>> addMembers(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID spaceId,
+            @Valid @RequestBody ChatChannelMembersRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_SPACE_MEMBERS_ADD_REQUEST, spaceId);
+
+        ChatSpaceResponse response = chatSpaceService.addMembers(user, organizationId, spaceId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_SPACE_MEMBERS_ADD_COMPLETED, spaceId);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_MEMBERS_ADDED, response);
+    }
+
+    /**
+     * Takes a user off a space's list: an owner or admin removes anyone, a member leaves.
+     */
+    @DeleteMapping(CHAT_SPACES_PATH + "/{spaceId}/members/{userId}")
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "Remove chat space member",
+            description = "OWNER or ADMIN remove anyone; any other member only themselves. A user reached through "
+                    + "an organization group keeps reading the space")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Removing someone else without OWNER or ADMIN (KAZ_SEC_016), membership or organization disabled (ORG_SEC_003)"),
+            @ApiResponse(responseCode = "404", description = "Space not found or not seen (KAZ_NOT_034)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<Void>> removeMember(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID spaceId,
+            @PathVariable UUID userId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_SPACE_MEMBER_REMOVE_REQUEST, userId, spaceId);
+
+        chatSpaceService.removeMember(user, organizationId, spaceId, userId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_SPACE_MEMBER_REMOVE_COMPLETED, userId, spaceId);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_MEMBER_REMOVED);
     }
 }

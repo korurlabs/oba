@@ -178,4 +178,20 @@ public interface ChatSpaceMemberRepository extends JpaRepository<ChatSpaceMember
             ON CONFLICT ON CONSTRAINT chat_space_members_space_id_user_id_uk DO NOTHING
             """, nativeQuery = true)
     int insertIfAbsent(@Param("spaceId") UUID spaceId, @Param("userId") UUID userId);
+
+    /**
+     * Takes a user off a space's list. A user who reads the space through an
+     * organization group keeps reading it.
+     *
+     * @param spaceId ID of the space
+     * @param userId  ID of the user
+     * @return 1 when the user was taken off, 0 when the user was not named
+     */
+    @Modifying
+    @Query(value = """
+            DELETE FROM kazan.chat_space_members
+            WHERE space_id = :spaceId
+              AND user_id = :userId
+            """, nativeQuery = true)
+    int deleteBySpaceIdAndUserId(@Param("spaceId") UUID spaceId, @Param("userId") UUID userId);
 }

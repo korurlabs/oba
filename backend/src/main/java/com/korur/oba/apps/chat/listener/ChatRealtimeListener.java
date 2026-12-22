@@ -265,18 +265,24 @@ public class ChatRealtimeListener {
     }
 
     /**
-     * Signals a created, renamed or deleted space, so the clients that show
-     * it reload their spaces and channels. It goes to the user queues of the
-     * space's readers, the users the change concerns (for a deletion the
-     * readers it had) and the online owners and admins, who see every space;
-     * nobody else learns of the space. A deleted space held no channel, so no
-     * subscription needs checking again.
+     * Signals a created, renamed or deleted space, or a changed member list,
+     * so the clients that show it reload their spaces and channels. It goes
+     * to the user queues of the space's readers, the users the change
+     * concerns (for a deletion the readers it had) and the online owners and
+     * admins, who see every space; nobody else learns of the space.
+     *
+     * A removal can end a user's right to read the space's channels while
+     * subscribed to their topics, so the removed users' open subscriptions
+     * are checked again. A deleted space held no channel, so a deletion needs
+     * no such check.
      *
      * @param event the committed change
      */
     @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSpaceChanged(ChatSpaceChangedEvent event) {
+        // A removal can end a subscriber's right to read the space's channels.
+        revalidateRemovedSpaceMembers(event);
         // The space's readers, the users the change concerns and the online owners and admins.
         Set<UUID> recipients = findSpaceChangeRecipients(event);
         publishToUsers(recipients, event.organizationId(), ChatSpaceSignal.of(event),
@@ -573,6 +579,22 @@ public class ChatRealtimeListener {
             return Set.of();
         }
         return recipients;
+    }
+
+    /**
+     * Checks again the open subscriptions of the users taken off a space's
+     * list, so a user who no longer reads its channels stops receiving them.
+     */
+    private void revalidateRemovedSpaceMembers(ChatSpaceChangedEvent event) {
+        if (event.type() != ChatSpaceChangedEvent.Type.MEMBERS_REMOVED || event.affectedUserIds().isEmpty()) {
+            return;
+        }
+        try {
+            realtimeSessionRegistry.revalidateSubscriptions(event.affectedUserIds());
+        } catch (RuntimeException failure) {
+            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_SPACE_REVALIDATION_FAILED,
+                    failure, event.organizationId(), event.spaceId(), event.affectedUserIds());
+        }
     }
 
     private void publishMembership(ChatThreadChangedEvent event, boolean member) {

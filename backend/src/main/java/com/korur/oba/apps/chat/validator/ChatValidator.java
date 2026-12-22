@@ -833,6 +833,24 @@ public class ChatValidator {
     }
 
     /**
+     * Ensures a user may take someone off a space's list: owners and admins
+     * remove anyone, every other member only themselves, which is leaving.
+     *
+     * @param spaceId      the space
+     * @param callerId     the caller
+     * @param ownerOrAdmin true when the caller owns or administers the organization
+     * @param userId       the user to take off the list
+     * @throws ForbiddenException SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED when a member or guest removes someone else
+     */
+    public void ensureCanRemoveSpaceMember(UUID spaceId, UUID callerId, boolean ownerOrAdmin, UUID userId) {
+        if (!ownerOrAdmin && !callerId.equals(userId)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_SPACE_MEMBER_REMOVE_REFUSED, spaceId, userId);
+            throw new ForbiddenException(ExceptionDomainKazanError.SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED);
+        }
+    }
+
+    /**
      * Ensures a message may stand for a daily update: the update is live and
      * belongs to the request's organization, the sender wrote it, the channel
      * is the daily updates channel, and the update has no chat entry yet, a

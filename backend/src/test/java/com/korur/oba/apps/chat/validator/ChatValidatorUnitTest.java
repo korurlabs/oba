@@ -1010,6 +1010,38 @@ class ChatValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("ensureCanRemoveSpaceMember: who may take a user off a space's list")
+    class EnsureCanRemoveSpaceMember {
+
+        @Test
+        @DisplayName("An owner or admin removes someone else")
+        void ownerOrAdmin_removesAnyone() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureCanRemoveSpaceMember(UUID.randomUUID(), author.getId(), true,
+                    other.getId())).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A member leaves a space")
+        void member_leaves() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureCanRemoveSpaceMember(UUID.randomUUID(), author.getId(), false,
+                    author.getId())).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A member who removes someone else is refused")
+        void memberRemovesOther_isForbidden() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureCanRemoveSpaceMember(UUID.randomUUID(), author.getId(), false,
+                    other.getId()))
+                    .isInstanceOf(ForbiddenException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED.getCode());
+        }
+    }
+
+    @Nested
     class EnsureChannelMembersActive {
 
         @Test

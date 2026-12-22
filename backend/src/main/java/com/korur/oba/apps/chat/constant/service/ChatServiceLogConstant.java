@@ -75,6 +75,10 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_UPDATED = "Chat space renamed: space {}";
     public static final String CHAT_SPACE_DELETING = "Chat space delete requested: space {}";
     public static final String CHAT_SPACE_DELETED = "Chat space deleted: space {}, readers told: {}";
+    public static final String CHAT_SPACE_MEMBERS_ADDING = "Chat space members add requested: space {}, users: {}";
+    public static final String CHAT_SPACE_MEMBERS_ADDED = "Chat space members added: space {}, added: {}";
+    public static final String CHAT_SPACE_MEMBER_REMOVING = "Chat space member removal requested: space {}, user {}";
+    public static final String CHAT_SPACE_MEMBER_REMOVED = "Chat space member removed: space {}, user {}, rows: {}, voice channels checked: {}";
     public static final String CHAT_CHANNEL_SPACE_SELECTING = "Chat channel space requested: organization {}, purpose {}, space {}";
     public static final String CHAT_CHANNEL_SPACE_SELECTED = "Chat channel space selected: organization {}, purpose {}, space {}";
 

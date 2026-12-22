@@ -1153,6 +1153,43 @@ class ChatRealtimeListenerUnitTest {
             verify(realtimeSignalBus, never()).publishToUser(eq(offlineAdminId), any(), any(), any());
             verify(realtimeSignalBus, never()).publishToUser(eq(offlineId), any(), any(), any());
             verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+            verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection());
+        }
+
+        @Test
+        @DisplayName("A removed member's open subscriptions are checked again and the member is told")
+        void memberRemoved_revalidatesAndTellsTheMember() {
+            // Arrange
+            UUID removedId = UUID.randomUUID();
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId));
+
+            // Act
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.MEMBERS_REMOVED,
+                    organizationId, spaceId, List.of(removedId)));
+
+            // Assert
+            ChatSpaceSignal signal = new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId);
+            verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(removedId));
+            verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+        }
+
+        @Test
+        @DisplayName("A failed revalidation still tells the readers and the removed member")
+        void revalidationFails_stillSignals() {
+            // Arrange
+            UUID removedId = UUID.randomUUID();
+            when(realtimeSessionRegistry.revalidateSubscriptions(List.of(removedId)))
+                    .thenThrow(new IllegalStateException("registry down"));
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId));
+
+            // Act
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.MEMBERS_REMOVED,
+                    organizationId, spaceId, List.of(removedId)));
+
+            // Assert
+            ChatSpaceSignal signal = new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId);
+            verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
         }
 
         @Test

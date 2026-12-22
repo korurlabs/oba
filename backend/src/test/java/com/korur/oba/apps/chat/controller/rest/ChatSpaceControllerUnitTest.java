@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
@@ -130,6 +131,50 @@ class ChatSpaceControllerUnitTest {
             // Assert
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             verify(chatSpaceService).deleteSpace(organizationId, spaceId);
+        }
+    }
+
+    @Nested
+    @DisplayName("addMembers: naming users on a space")
+    class AddMembers {
+
+        @Test
+        @DisplayName("The space is answered with 200 after its members are added")
+        void addedMembers_returnSpaceWith200() {
+            // Arrange
+            UUID spaceId = UUID.randomUUID();
+            ChatChannelMembersRequest request = new ChatChannelMembersRequest(List.of(UUID.randomUUID()));
+            ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Board").build();
+            when(chatSpaceService.addMembers(user, organizationId, spaceId, request)).thenReturn(space);
+
+            // Act
+            ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
+                    controller.addMembers(user, organizationId, spaceId, request);
+
+            // Assert
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody().data()).isSameAs(space);
+        }
+    }
+
+    @Nested
+    @DisplayName("removeMember: taking a user off a space's list")
+    class RemoveMember {
+
+        @Test
+        @DisplayName("The user is taken off and 200 is answered")
+        void member_isRemovedWith200() {
+            // Arrange
+            UUID spaceId = UUID.randomUUID();
+            UUID userId = UUID.randomUUID();
+
+            // Act
+            ResponseEntity<CustomResponse<Void>> response =
+                    controller.removeMember(user, organizationId, spaceId, userId);
+
+            // Assert
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            verify(chatSpaceService).removeMember(user, organizationId, spaceId, userId);
         }
     }
 }

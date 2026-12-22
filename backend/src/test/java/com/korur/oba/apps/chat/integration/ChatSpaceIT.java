@@ -29,6 +29,8 @@ import com.korur.oba.support.AbstractTenantIT;
  * a member never sees those names, and the member list of a space the caller does not read answers 404.
  * Proves the writes: an admin creates a space that a named member then lists, renames it, and deletes it
  * only once it holds no channel, after which the member no longer lists it; a member may not create one.
+ * Proves the member list: a member an admin adds lists the space, a member an admin removes or who leaves
+ * no longer lists it, and a member may not remove someone else.
  *
  * Bigger picture:
  * The space rail of the Chat client is built from this list, so a space must never reach a user who
@@ -165,5 +167,52 @@ class ChatSpaceIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].id").value(not(hasItem(spaceId))));
+    }
+
+    @Test
+    @DisplayName("A member an admin adds to a space lists it")
+    void addedMember_gainsTheSpace() throws Exception {
+        // Act
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId + "/members"), jwtOf(tenant.admin().getUser()),
+                        "{\"userIds\":[\"" + tenant.member().getUser().getId() + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(boardSpaceId.toString()));
+
+        // Assert
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(hasItem(boardSpaceId.toString())));
+    }
+
+    @Test
+    @DisplayName("A member an admin removes from a space no longer lists it")
+    void removedMember_losesTheSpace() throws Exception {
+        // Act
+        mockMvc.perform(in(tenant, delete("/chat/spaces/" + teamSpaceId + "/members/"
+                        + tenant.member().getUser().getId()), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk());
+
+        // Assert
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(not(hasItem(teamSpaceId.toString()))));
+    }
+
+    @Test
+    @DisplayName("A member leaves a space but may not remove someone else from it")
+    void member_leavesButMayNotRemoveOthers() throws Exception {
+        // Act and Assert: removing the admin is refused
+        mockMvc.perform(in(tenant, delete("/chat/spaces/" + teamSpaceId + "/members/"
+                        + tenant.admin().getUser().getId()), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("KAZ_SEC_016"));
+
+        // Act and Assert: leaving is allowed, and the space is gone from the member's list
+        mockMvc.perform(in(tenant, delete("/chat/spaces/" + teamSpaceId + "/members/"
+                        + tenant.member().getUser().getId()), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(not(hasItem(teamSpaceId.toString()))));
     }
 }

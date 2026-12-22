@@ -30,11 +30,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
+import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
 import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
@@ -43,9 +46,12 @@ import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
+import com.korur.oba.apps.chat.service.ChatVoiceService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
@@ -82,6 +88,8 @@ class ChatSpaceServiceImplUnitTest {
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
     private AppAccessValidator appAccessValidator;
+    @Mock
+    private ChatVoiceService chatVoiceService;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
     @Mock
@@ -406,6 +414,138 @@ class ChatSpaceServiceImplUnitTest {
                     .isInstanceOf(ConflictException.class);
             verify(chatSpaceRepository, never()).delete(any(ChatSpace.class));
             verifyNoInteractions(applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    @DisplayName("addMembers: naming users on a space")
+    class AddMembers {
+
+        @Test
+        @DisplayName("Active members with Chat are named and the newly named ones are told")
+        void activeMembers_areNamedAndAnnounced() {
+            // Arrange
+            ChatSpace space = space(0);
+            UUID newcomerId = UUID.randomUUID();
+            UUID alreadyNamedId = UUID.randomUUID();
+            ChatChannelMembersRequest request = new ChatChannelMembersRequest(List.of(newcomerId, alreadyNamedId));
+            Map<UUID, OrganizationMemberStatus> statuses = Map.of(newcomerId, OrganizationMemberStatus.ACTIVE,
+                    alreadyNamedId, OrganizationMemberStatus.ACTIVE);
+            ChatSpaceResponse answer = ChatSpaceResponse.builder().name(space.getName()).build();
+            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
+            when(organizationMemberQueryService.findStatusesByUserIds(organizationId, request.userIds()))
+                    .thenReturn(statuses);
+            when(chatSpaceMemberRepository.insertIfAbsent(space.getId(), newcomerId)).thenReturn(1);
+            when(chatSpaceMemberRepository.insertIfAbsent(space.getId(), alreadyNamedId)).thenReturn(0);
+            when(chatSpaceQueryService.readsEverySpace(organizationId, admin.getId())).thenReturn(true);
+            when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(answer);
+
+            // Act
+            ChatSpaceResponse response = service.addMembers(admin, organizationId, space.getId(), request);
+
+            // Assert
+            assertThat(response).isSameAs(answer);
+            verify(chatValidator).ensureSpaceMembersActive(organizationId, request.userIds(), statuses);
+            verify(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.CHAT, request.userIds());
+            ChatSpaceChangedEvent event = publishedEvent();
+            assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.MEMBERS_ADDED);
+            assertThat(event.spaceId()).isEqualTo(space.getId());
+            assertThat(event.affectedUserIds()).containsExactly(newcomerId);
+        }
+
+        @Test
+        @DisplayName("A user who is no active member names nobody and tells nobody")
+        void inactiveMember_namesNobody() {
+            // Arrange
+            ChatSpace space = space(0);
+            ChatChannelMembersRequest request = new ChatChannelMembersRequest(List.of(UUID.randomUUID()));
+            when(chatSpaceQueryService.getEntityById(organizationId, space.getId())).thenReturn(space);
+            when(organizationMemberQueryService.findStatusesByUserIds(organizationId, request.userIds()))
+                    .thenReturn(Map.of());
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID))
+                    .when(chatValidator).ensureSpaceMembersActive(organizationId, request.userIds(), Map.of());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.addMembers(admin, organizationId, space.getId(), request))
+                    .isInstanceOf(ValidationException.class);
+            verify(chatSpaceMemberRepository, never()).insertIfAbsent(any(), any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("A space of another organization names nobody")
+        void unknownSpace_namesNobody() {
+            // Arrange
+            UUID spaceId = UUID.randomUUID();
+            ChatChannelMembersRequest request = new ChatChannelMembersRequest(List.of(UUID.randomUUID()));
+            when(chatSpaceQueryService.getEntityById(organizationId, spaceId))
+                    .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND));
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.addMembers(admin, organizationId, spaceId, request))
+                    .isInstanceOf(NotFoundException.class);
+            verifyNoInteractions(chatSpaceMemberRepository, applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    @DisplayName("removeMember: taking a user off a space's list")
+    class RemoveMember {
+
+        @Test
+        @DisplayName("The user is taken off, leaves the space's voice calls and is told with the readers")
+        void allowedRemoval_removesAndAnnounces() {
+            // Arrange
+            ChatSpace space = space(0);
+            UUID userId = UUID.randomUUID();
+            ChatChannel voice = ChatChannel.builder().name("Huddle").type(ChatChannelType.VOICE).build();
+            voice.setId(UUID.randomUUID());
+            when(chatSpaceQueryService.readsEverySpace(organizationId, admin.getId())).thenReturn(true);
+            when(chatSpaceMemberRepository.deleteBySpaceIdAndUserId(space.getId(), userId)).thenReturn(1);
+            when(chatChannelRepository.findBySpaceIdAndType(space.getId(), ChatChannelType.VOICE))
+                    .thenReturn(List.of(voice));
+
+            // Act
+            service.removeMember(admin, organizationId, space.getId(), userId);
+
+            // Assert
+            verify(chatSpaceQueryService).verifySpaceAccess(organizationId, admin.getId(), space.getId());
+            verify(chatValidator).ensureCanRemoveSpaceMember(space.getId(), admin.getId(), true, userId);
+            verify(chatVoiceService).removeLostReaders(organizationId, voice.getId());
+            ChatSpaceChangedEvent event = publishedEvent();
+            assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.MEMBERS_REMOVED);
+            assertThat(event.affectedUserIds()).containsExactly(userId);
+        }
+
+        @Test
+        @DisplayName("A member who removes someone else removes nobody")
+        void refusedRemoval_removesNobody() {
+            // Arrange
+            ChatSpace space = space(0);
+            UUID otherId = UUID.randomUUID();
+            when(chatSpaceQueryService.readsEverySpace(organizationId, admin.getId())).thenReturn(false);
+            doThrow(new ForbiddenException(ExceptionDomainKazanError.SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED))
+                    .when(chatValidator).ensureCanRemoveSpaceMember(space.getId(), admin.getId(), false, otherId);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.removeMember(admin, organizationId, space.getId(), otherId))
+                    .isInstanceOf(ForbiddenException.class);
+            verify(chatSpaceMemberRepository, never()).deleteBySpaceIdAndUserId(any(), any());
+            verifyNoInteractions(chatVoiceService, applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("A space the caller does not see is reported missing before any permission check")
+        void unseenSpace_isNotFound() {
+            // Arrange
+            UUID spaceId = UUID.randomUUID();
+            when(chatSpaceQueryService.verifySpaceAccess(organizationId, admin.getId(), spaceId))
+                    .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND));
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.removeMember(admin, organizationId, spaceId, admin.getId()))
+                    .isInstanceOf(NotFoundException.class);
+            verifyNoInteractions(chatValidator, chatSpaceMemberRepository, applicationEventPublisher);
         }
     }
 }

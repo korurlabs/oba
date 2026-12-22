@@ -20,11 +20,14 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
+import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
+import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
 import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
@@ -33,6 +36,7 @@ import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
+import com.korur.oba.apps.chat.service.ChatVoiceService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -73,6 +77,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     private final ChatValidator chatValidator;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final AppAccessValidator appAccessValidator;
+    private final ChatVoiceService chatVoiceService;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final LoggingService loggingService;
 
@@ -164,6 +169,61 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
 
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_DELETED, spaceId,
                 readerIds.size());
+    }
+
+    @Override
+    @Transactional
+    public ChatSpaceResponse addMembers(User user, UUID organizationId, UUID spaceId,
+                                        ChatChannelMembersRequest request) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDING,
+                spaceId, request.userIds().size());
+
+        // The space must be a live space of the organization.
+        ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
+        // Every user is an active member of the organization who may open Chat.
+        chatValidator.ensureSpaceMembersActive(organizationId, request.userIds(),
+                organizationMemberQueryService.findStatusesByUserIds(organizationId, request.userIds()));
+        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, request.userIds());
+        // Users named already stay as they are.
+        List<UUID> named = nameMembers(spaceId, new LinkedHashSet<>(request.userIds()));
+        // The readers, the newly named users among them, hear of it.
+        applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.MEMBERS_ADDED,
+                organizationId, spaceId, named));
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDED,
+                spaceId, named.size());
+        return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
+                user.getId()), space);
+    }
+
+    @Override
+    @Transactional
+    public void removeMember(User user, UUID organizationId, UUID spaceId, UUID userId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBER_REMOVING,
+                spaceId, userId);
+
+        // A space the caller does not see is reported as missing, before any permission check.
+        chatSpaceQueryService.verifySpaceAccess(organizationId, user.getId(), spaceId);
+        // Owners and admins remove anyone, everyone else only themselves.
+        chatValidator.ensureCanRemoveSpaceMember(spaceId, user.getId(),
+                chatSpaceQueryService.readsEverySpace(organizationId, user.getId()), userId);
+        int removed = chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, userId);
+        // A user who no longer reads the space leaves its voice calls.
+        List<ChatChannel> voiceChannels = chatChannelRepository.findBySpaceIdAndType(spaceId, ChatChannelType.VOICE);
+        removeLostVoiceReaders(organizationId, voiceChannels);
+        // The readers and the removed user hear of it; the removed user's open subscriptions are checked again.
+        applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(
+                ChatSpaceChangedEvent.Type.MEMBERS_REMOVED, organizationId, spaceId, List.of(userId)));
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBER_REMOVED,
+                spaceId, userId, removed, voiceChannels.size());
+    }
+
+    /** Removes from each voice channel the participants who can no longer read it. */
+    private void removeLostVoiceReaders(UUID organizationId, List<ChatChannel> voiceChannels) {
+        for (ChatChannel voiceChannel : voiceChannels) {
+            chatVoiceService.removeLostReaders(organizationId, voiceChannel.getId());
+        }
     }
 
     /** The position after the last live space, or the top for an organization without one. */
