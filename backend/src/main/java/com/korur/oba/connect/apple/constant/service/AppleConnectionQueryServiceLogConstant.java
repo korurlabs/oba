@@ -27,6 +27,9 @@ public final class AppleConnectionQueryServiceLogConstant {
     public static final String RECOVERY_KEY_OPENING = "Opening an escrowed FileVault recovery key";
     public static final String RECOVERY_KEY_OPENED =
             "Opened an escrowed FileVault recovery key with Apple connection: connectionId={}";
+    public static final String ESCROW_CERTIFICATE_READING = "Reading the FileVault escrow certificate";
+    public static final String ESCROW_CERTIFICATE_READ =
+            "Read the FileVault escrow certificate of Apple connection: connectionId={}";
     public static final String ABM_SYNC_CONNECTIONS_LISTING = "Listing Apple connections to sync with Apple Business";
     public static final String ABM_SYNC_CONNECTIONS_LISTED =
             "Listed Apple connections to sync with Apple Business: count={}";
