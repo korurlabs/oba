@@ -26,6 +26,7 @@ import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceSecurity
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceDeviceRule;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDeviceFindingService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceDevicePostureEvidenceService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDevicePostureService;
 import com.korur.oba.apps.kazan.compliance.util.ComplianceDeviceVersionUtil;
 import com.korur.oba.connect.apple.security.dto.AppleSecurityReleaseEntry;
@@ -47,8 +48,9 @@ import com.korur.oba.shrine.device.service.DeviceQueryService;
  * Bigger picture:
  * The device data, the baseline and Apple's releases belong to other domains and are read only through their query
  * services, each in its own read-only transaction; the service opens none, so it holds no connection while it
- * judges. The baseline does not name its profiles yet, so the baseline profile rule stays UNKNOWN. The failed rules
- * are reported last, through a service that runs each report in a transaction of its own, so a refused report never
+ * judges. The baseline does not name its profiles yet, so the baseline profile rule stays UNKNOWN. Each check is
+ * recorded as evidence on the DEVICES controls before the failed rules are reported. The failed rules are reported
+ * last, through a service that runs each report in a transaction of its own, so a refused report never
  * undoes what the check stored.
  *
  * @docType STANDARD
@@ -78,6 +80,9 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
     // Judges one Mac against every device rule.
     private final ComplianceDeviceRule deviceRule;
 
+    // Records each Mac's check as a snapshot and its evidence on the DEVICES controls.
+    private final ComplianceDevicePostureEvidenceService devicePostureEvidenceService;
+
     // Opens an incident ticket for every rule a Mac fails.
     private final ComplianceDeviceFindingService deviceFindingService;
 
@@ -102,7 +107,11 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
      * Step 3 - Judge each Mac:
      * Each Mac gets one result per rule; a Mac whose major version was read but has no known release is logged.
      *
-     * Step 4 - Report the findings:
+     * Step 4 - Record the evidence:
+     * Each Mac's check is stored as a snapshot and cited by DEVICE_POSTURE evidence on every DEVICES control, before
+     * any ticket is opened, so a refused report never costs the evidence.
+     *
+     * Step 5 - Report the findings:
      * Each failed rule opens a P1 ticket, one open ticket per rule and Mac; a refused report is logged and changes
      * no result.
      *
@@ -131,6 +140,8 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
         // Judge each Mac with the same inputs and record how it did.
         List<ComplianceDevicePostureInternal> postures = buildPostureForEachMac(organizationId, enrolledMacs, baseline,
                 securityReleases, majorVersionsWithKnownReleases, today, now);
+        // Keep each check as evidence on the controls that state the device policy.
+        devicePostureEvidenceService.recordPostures(organizationId, postures);
         // Open a ticket for every rule a Mac fails, so someone fixes the Mac.
         deviceFindingService.reportFailedRules(organizationId, postures);
         // Record how many Macs were checked.
@@ -215,7 +226,7 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-21
+     * @updated 2026-12-22
      * @param organizationId                 the organization
      * @param enrolledMacs                   the Macs under management
      * @param baseline                       the effective baseline
@@ -259,6 +270,9 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
                     .deviceId(mac.deviceId())
                     .serialNumber(mac.serialNumber())
                     .results(results)
+                    .observation(observation)
+                    .baseline(baseline)
+                    .checkedAt(now)
                     .build());
         }
         return postures;
