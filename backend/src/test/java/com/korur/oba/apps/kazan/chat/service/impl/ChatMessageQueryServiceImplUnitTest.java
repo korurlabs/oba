@@ -43,7 +43,6 @@ import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperHelper;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperImpl;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
@@ -119,7 +118,7 @@ class ChatMessageQueryServiceImplUnitTest {
         ChatMessageMapperImpl mapper = new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl());
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
                 dailyUpdateQueryService, null, appAccessValidator, loggingService);
-        ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, new ChatTokenParser(),
+        ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, new MentionParser(loggingService),
                 new ChatTextHelper(new MentionParser(loggingService), loggingService),
                 resourceAccessQueryService, chatMessageRepository, chatMessageMentionRepository,
                 chatThreadMemberRepository, ticketQueryService, userQueryService, organizationMemberQueryService,

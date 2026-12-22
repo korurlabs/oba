@@ -189,7 +189,7 @@ public final class ChatConstant {
     public static final int MAX_USER_MENTIONS = 20;
 
     /**
-     * Most distinct tickets one message may reference.
+     * Most distinct entities, tickets included, one message may reference.
      */
     public static final int MAX_TICKET_REFS = 10;
 

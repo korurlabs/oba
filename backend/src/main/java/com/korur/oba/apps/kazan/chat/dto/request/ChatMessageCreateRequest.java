@@ -23,7 +23,8 @@ import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 public record ChatMessageCreateRequest(
 
         // Markdown text with mention and ticket tokens; null or blank only with files or a daily update.
-        @Schema(description = "Markdown text with <@userId>, <@everyone>, <@here> and <#ticketId> tokens",
+        @Schema(description = "Markdown text with <@userId>, <@everyone>, <@here> and <#ticketId> or "
+                + "<#ticket:ticketId> tokens",
                 nullable = true, example = "Release is out, thanks <@3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f>!")
         @Size(max = ChatConstant.MAX_CONTENT_LENGTH, message = "A message can hold at most 2000 characters")
         String content,

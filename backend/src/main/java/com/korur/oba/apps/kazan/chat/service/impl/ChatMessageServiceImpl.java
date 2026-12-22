@@ -53,8 +53,6 @@ import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.kazan.chat.helper.ChatSendRateLimiter;
 import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser.ChatTokens;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapper;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperHelper;
 import com.korur.oba.apps.kazan.chat.repository.ChatChannelMemberRepository;
@@ -82,6 +80,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -143,7 +144,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final ChatValidator chatValidator;
     private final ChatMessageMapper chatMessageMapper;
     private final ChatMessageMapperHelper chatMessageMapperHelper;
-    private final ChatTokenParser chatTokenParser;
+    private final MentionParser mentionParser;
     private final ChatTextHelper chatTextHelper;
     private final ChatThreadStatusResolver chatThreadStatusResolver;
     private final ChatSendRateLimiter chatSendRateLimiter;
@@ -231,7 +232,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         chatSendRateLimiter.acquire(user.getId());
 
         List<MultipartFile> attachedFiles = files == null ? List.of() : files;
-        ChatTokens tokens = chatTokenParser.parse(request.content());
+        ParsedMentions tokens = mentionParser.parse(request.content());
         chatValidator.ensureWithinLimits(user.getId(), request.content(), attachedFiles.size(), tokens,
                 request.dailyUpdateId(), request.pullRequestShareId());
         if (request.pullRequestShareId() != null) {
@@ -332,7 +333,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             targets.add(target);
         }
         String content = forwardedContent(user, organizationId, source);
-        ChatTokens tokens = chatTokenParser.parse(content);
+        ParsedMentions tokens = mentionParser.parse(content);
         Map<UUID, Ticket> ticketsById = resolveTickets(user, organizationId, tokens);
         // The source was read under the caller's channel access, so its files are theirs to copy.
         // Every copy counts as a send; all of them are taken at once, before anything is read or written.
@@ -369,16 +370,17 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * does not refer to a ticket its author cannot reach.
      */
     private String forwardedContent(User user, UUID organizationId, ChatMessage source) {
-        ChatTokens sourceTokens = chatTokenParser.parse(source.getContent());
+        ParsedMentions sourceTokens = mentionParser.parse(source.getContent());
         Map<UUID, ChatUserResponse> users = chatMessageMapperHelper.resolveUsers(organizationId,
                 sourceTokens.userIds());
         String content = chatTextHelper.renderUsersPlain(source.getContent(), users);
-        if (sourceTokens.ticketIds().isEmpty()) {
+        List<UUID> sourceTicketIds = sourceTokens.entityIdsOf(MentionEntityType.TICKET);
+        if (sourceTicketIds.isEmpty()) {
             return content;
         }
         Set<UUID> reachable = new HashSet<>();
         for (Ticket ticket : ticketQueryService.getAccessibleTickets(user.getId(), organizationId,
-                sourceTokens.ticketIds())) {
+                sourceTicketIds)) {
             reachable.add(ticket.getId());
         }
         for (ChatMessageTicketRef ref : source.getTicketRefs()) {
@@ -405,7 +407,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             chatValidator.ensureThreadOpen(message.getThread());
         }
 
-        ChatTokens tokens = chatTokenParser.parse(request.content());
+        ParsedMentions tokens = mentionParser.parse(request.content());
         chatValidator.ensureWithinLimits(user.getId(), request.content(),
                 countStoredFiles(user, message, request.content()), tokens, null, null);
         ensureMentionsAreReaders(organizationId, channel, tokens);
@@ -612,7 +614,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * Ensures every user mentioned directly can read the channel; the readers
      * are read only when someone is mentioned.
      */
-    private void ensureMentionsAreReaders(UUID organizationId, ChatChannel channel, ChatTokens tokens) {
+    private void ensureMentionsAreReaders(UUID organizationId, ChatChannel channel, ParsedMentions tokens) {
         if (tokens.userIds().isEmpty()) {
             return;
         }
@@ -674,12 +676,13 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * the chat's organization; a ticket the author cannot reach there is
      * reported as not found.
      */
-    private Map<UUID, Ticket> resolveTickets(User user, UUID organizationId, ChatTokens tokens) {
-        if (tokens.ticketIds().isEmpty()) {
+    private Map<UUID, Ticket> resolveTickets(User user, UUID organizationId, ParsedMentions tokens) {
+        List<UUID> ticketIds = tokens.entityIdsOf(MentionEntityType.TICKET);
+        if (ticketIds.isEmpty()) {
             return Map.of();
         }
-        List<Ticket> tickets = ticketQueryService.getAccessibleTickets(user.getId(), organizationId, tokens.ticketIds());
-        chatValidator.ensureTicketsAccessible(tokens.ticketIds(), tickets);
+        List<Ticket> tickets = ticketQueryService.getAccessibleTickets(user.getId(), organizationId, ticketIds);
+        chatValidator.ensureTicketsAccessible(ticketIds, tickets);
         Map<UUID, Ticket> ticketsById = new HashMap<>();
         for (Ticket ticket : tickets) {
             ticketsById.put(ticket.getId(), ticket);
@@ -734,7 +737,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * message, and for an author who can no longer read the channel.
      */
     private Optional<UUID> quotedAuthorToJoin(UUID organizationId, ChatChannel channel, User sender,
-                                              ChatTokens tokens, ChatMessage replyTarget) {
+                                              ParsedMentions tokens, ChatMessage replyTarget) {
         if (replyTarget == null) {
             return Optional.empty();
         }
@@ -811,7 +814,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * their entry, so they are never marked.
      */
     private void publishPushRequest(User user, UUID organizationId, ChatChannel channel, ChatThread thread,
-                                    ChatMessage message, ChatTokens tokens, ChatMessage replyTarget,
+                                    ChatMessage message, ParsedMentions tokens, ChatMessage replyTarget,
                                     PullRequestShare pullRequestShare, boolean hasFiles) {
         Set<UUID> threadMemberIds = thread == null
                 ? null

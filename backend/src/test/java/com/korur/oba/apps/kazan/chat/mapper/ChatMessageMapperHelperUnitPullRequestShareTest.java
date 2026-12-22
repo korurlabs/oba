@@ -34,7 +34,6 @@ import java.util.function.Supplier;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.chat.repository.ChatMessageMentionRepository;
 import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
@@ -103,7 +102,8 @@ class ChatMessageMapperHelperUnitPullRequestShareTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         helper = new ChatMessageMapperHelper(new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl()),
-                new ChatTokenParser(), new ChatTextHelper(new MentionParser(loggingService), loggingService),
+                new MentionParser(loggingService),
+                new ChatTextHelper(new MentionParser(loggingService), loggingService),
                 resourceAccessQueryService, chatMessageRepository,
                 chatMessageMentionRepository, chatThreadMemberRepository, ticketQueryService, userQueryService,
                 organizationMemberQueryService, attachmentQueryService, dailyUpdateQueryService,

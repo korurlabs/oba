@@ -52,7 +52,6 @@ import com.korur.oba.connect.push.enums.PushKind;
 import com.korur.oba.apps.kazan.chat.helper.ChatSendRateLimiter;
 import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperHelper;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperImpl;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
@@ -146,17 +145,17 @@ class ChatMessageServiceImplUnitPullRequestShareTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         ChatMessageMapperImpl mapper = new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl());
-        ChatTokenParser tokenParser = new ChatTokenParser();
-        ChatTextHelper textHelper = new ChatTextHelper(new MentionParser(loggingService), loggingService);
+        MentionParser mentionParser = new MentionParser(loggingService);
+        ChatTextHelper textHelper = new ChatTextHelper(mentionParser, loggingService);
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
                 dailyUpdateQueryService, pullRequestShareQueryService, appAccessValidator, loggingService);
-        ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, tokenParser, textHelper,
+        ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, mentionParser, textHelper,
                 resourceAccessQueryService, chatMessageRepository, chatMessageMentionRepository,
                 chatThreadMemberRepository, ticketQueryService, userQueryService, organizationMemberQueryService,
                 attachmentQueryService, dailyUpdateQueryService, pullRequestShareQueryService);
         ChatSendRateLimiter rateLimiter = new ChatSendRateLimiter(new ChatSendRateProperties(), loggingService);
         service = new ChatMessageServiceImpl(chatMessageRepository, chatThreadRepository, chatThreadMemberRepository,
-                chatChannelMemberRepository, validator, mapper, mapperHelper, tokenParser, textHelper,
+                chatChannelMemberRepository, validator, mapper, mapperHelper, mentionParser, textHelper,
                 new ChatThreadStatusResolver(), rateLimiter,
                 chatChannelQueryService, organizationMemberQueryService, ticketQueryService, attachmentService,
                 attachmentQueryService, resourceAccessQueryService, realtimeSessionRegistry, realtimeSignalBus, applicationEventPublisher,

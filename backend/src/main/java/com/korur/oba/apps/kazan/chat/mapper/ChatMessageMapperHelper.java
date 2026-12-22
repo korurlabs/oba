@@ -40,8 +40,6 @@ import com.korur.oba.apps.kazan.chat.entity.ChatMessageMention;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessageTicketRef;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser.ChatTokens;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapper.ChatMessageParts;
 import com.korur.oba.apps.kazan.chat.repository.ChatMessageMentionRepository;
 import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
@@ -57,6 +55,9 @@ import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
@@ -93,7 +94,7 @@ import com.korur.oba.shrine.storage.service.attachment.AttachmentQueryService;
 public class ChatMessageMapperHelper {
 
     private final ChatMessageMapper chatMessageMapper;
-    private final ChatTokenParser chatTokenParser;
+    private final MentionParser mentionParser;
     private final ChatTextHelper chatTextHelper;
     private final ResourceAccessQueryService resourceAccessQueryService;
     private final ChatMessageRepository chatMessageRepository;
@@ -119,11 +120,11 @@ public class ChatMessageMapperHelper {
      * @param organizationId the channel's organization
      * @param thread         the thread; null for a channel message
      * @param tokens         the tokens of the message's text
-     * @param ticketsById    the referenced tickets, all of tokens.ticketIds()
+     * @param ticketsById    the referenced tickets, all of tokens.entityIdsOf(TICKET)
      * @param hereUserIds    members online at send time; read only when the message mentions here
      */
     public void setCreateRelations(ChatMessage message, User author, UUID organizationId, ChatThread thread,
-                                   ChatTokens tokens, Map<UUID, Ticket> ticketsById, Collection<UUID> hereUserIds) {
+                                   ParsedMentions tokens, Map<UUID, Ticket> ticketsById, Collection<UUID> hereUserIds) {
         message.setOrganizationId(organizationId);
         message.setAuthor(author);
         message.setThread(thread);
@@ -148,10 +149,10 @@ public class ChatMessageMapperHelper {
      *
      * @param message     the stored message, text already replaced
      * @param tokens      the tokens of the new text
-     * @param ticketsById the referenced tickets, all of tokens.ticketIds()
+     * @param ticketsById the referenced tickets, all of tokens.entityIdsOf(TICKET)
      * @param hereUserIds members online now; read only when the edit adds a here mention
      */
-    public void setUpdateRelations(ChatMessage message, ChatTokens tokens, Map<UUID, Ticket> ticketsById,
+    public void setUpdateRelations(ChatMessage message, ParsedMentions tokens, Map<UUID, Ticket> ticketsById,
                                    Collection<UUID> hereUserIds) {
         Set<UUID> hereIds;
         if (!tokens.mentionsHere()) {
@@ -337,10 +338,10 @@ public class ChatMessageMapperHelper {
         for (ChatMessage message : messages) {
             pageById.put(message.getId(), message);
         }
-        Map<UUID, ChatTokens> tokensById = new HashMap<>();
+        Map<UUID, ParsedMentions> tokensById = new HashMap<>();
         Map<UUID, List<String>> typedKeysById = new HashMap<>();
         for (ChatMessage message : live) {
-            tokensById.put(message.getId(), chatTokenParser.parse(message.getContent()));
+            tokensById.put(message.getId(), mentionParser.parse(message.getContent()));
             typedKeysById.put(message.getId(), chatTextHelper.extractTicketKeys(message.getContent()));
         }
 
@@ -348,10 +349,10 @@ public class ChatMessageMapperHelper {
         if (reader == null && quotesDailyUpdate(live, previews)) {
             return Map.of();
         }
-        Map<UUID, ChatTokens> quotedTokens = new HashMap<>();
+        Map<UUID, ParsedMentions> quotedTokens = new HashMap<>();
         for (ChatReplyPreviewProjection preview : previews.values()) {
             if (isLiveTextMessage(preview)) {
-                quotedTokens.put(preview.getId(), chatTokenParser.parse(preview.getContent()));
+                quotedTokens.put(preview.getId(), mentionParser.parse(preview.getContent()));
             }
         }
         Map<UUID, ChatMessage> quotedWithTickets = loadQuotedMessagesWithTickets(quotedTokens, pageById);
@@ -386,7 +387,7 @@ public class ChatMessageMapperHelper {
                 userIds.add(preview.getAuthorId());
             }
         }
-        for (ChatTokens tokens : quotedTokens.values()) {
+        for (ParsedMentions tokens : quotedTokens.values()) {
             userIds.addAll(tokens.userIds());
         }
         for (List<ChatReactionSummaryResponse> reactions : reactionsById.values()) {
@@ -408,7 +409,7 @@ public class ChatMessageMapperHelper {
                 continue;
             }
             UUID messageId = message.getId();
-            ChatTokens tokens = tokensById.get(messageId);
+            ParsedMentions tokens = tokensById.get(messageId);
             ChatReplyPreviewResponse replyTo = toReplyPreview(message.getReplyToMessageId(), previews, quotedTokens,
                     pageById, quotedWithTickets, dailyUpdates, pullRequestShares, attachmentsById, users);
             ChatThreadSummaryResponse thread = summariesByRootId.get(messageId);
@@ -479,7 +480,7 @@ public class ChatMessageMapperHelper {
      * the author, so their own everyone, here or self-mention is not
      * highlighted for them. A reader-neutral copy mentions nobody.
      */
-    private static boolean mentionsReader(ChatMessage message, ChatTokens tokens, UUID readerId,
+    private static boolean mentionsReader(ChatMessage message, ParsedMentions tokens, UUID readerId,
                                           Set<UUID> hereMentioningReader, Set<UUID> readerThreadIds,
                                           PullRequestShareResponse pullRequestShare) {
         if (readerId == null || message.getAuthor().getId().equals(readerId)) {
@@ -525,7 +526,7 @@ public class ChatMessageMapperHelper {
      */
     private ChatReplyPreviewResponse toReplyPreview(UUID replyToMessageId,
                                                     Map<UUID, ChatReplyPreviewProjection> previews,
-                                                    Map<UUID, ChatTokens> quotedTokens,
+                                                    Map<UUID, ParsedMentions> quotedTokens,
                                                     Map<UUID, ChatMessage> pageById,
                                                     Map<UUID, ChatMessage> quotedWithTickets,
                                                     Map<UUID, DailyUpdateResponse> dailyUpdates,
@@ -605,11 +606,12 @@ public class ChatMessageMapperHelper {
      * ticket, for the ticket snapshots their snippet renders. Most quotes
      * reference none or are on the page, so this query rarely runs.
      */
-    private Map<UUID, ChatMessage> loadQuotedMessagesWithTickets(Map<UUID, ChatTokens> quotedTokens,
+    private Map<UUID, ChatMessage> loadQuotedMessagesWithTickets(Map<UUID, ParsedMentions> quotedTokens,
                                                                  Map<UUID, ChatMessage> pageById) {
         Set<UUID> ids = new LinkedHashSet<>();
-        for (Map.Entry<UUID, ChatTokens> entry : quotedTokens.entrySet()) {
-            if (!entry.getValue().ticketIds().isEmpty() && !pageById.containsKey(entry.getKey())) {
+        for (Map.Entry<UUID, ParsedMentions> entry : quotedTokens.entrySet()) {
+            if (!entry.getValue().entityIdsOf(MentionEntityType.TICKET).isEmpty()
+                    && !pageById.containsKey(entry.getKey())) {
                 ids.add(entry.getKey());
             }
         }
@@ -926,7 +928,7 @@ public class ChatMessageMapperHelper {
      * Collects the users a here mention reaches: the members online, without
      * the users mentioned directly and without the author.
      */
-    private static Set<UUID> collectHereUserIds(ChatTokens tokens, Collection<UUID> hereUserIds, UUID authorId) {
+    private static Set<UUID> collectHereUserIds(ParsedMentions tokens, Collection<UUID> hereUserIds, UUID authorId) {
         Set<UUID> hereIds = new LinkedHashSet<>();
         for (UUID userId : hereUserIds) {
             if (!userId.equals(authorId) && !tokens.userIds().contains(userId)) {
@@ -940,7 +942,7 @@ public class ChatMessageMapperHelper {
      * Replaces the mention rows: direct mentions in token order, then the
      * here users. A user who keeps a mention keeps the row.
      */
-    private void applyMentions(ChatMessage message, ChatTokens tokens, Set<UUID> hereIds) {
+    private void applyMentions(ChatMessage message, ParsedMentions tokens, Set<UUID> hereIds) {
         Map<UUID, ChatMessageMention> stored = new HashMap<>();
         for (ChatMessageMention mention : message.getMentions()) {
             stored.put(mention.getUserId(), mention);
@@ -973,7 +975,7 @@ public class ChatMessageMapperHelper {
      * Replaces the ticket references in token order. A ticket that stays
      * keeps its row with a new snapshot and position.
      */
-    private void applyTicketRefs(ChatMessage message, ChatTokens tokens, Map<UUID, Ticket> ticketsById) {
+    private void applyTicketRefs(ChatMessage message, ParsedMentions tokens, Map<UUID, Ticket> ticketsById) {
         Map<UUID, ChatMessageTicketRef> stored = new HashMap<>();
         for (ChatMessageTicketRef ticketRef : message.getTicketRefs()) {
             if (ticketRef.getTicketId() != null) {
@@ -981,7 +983,7 @@ public class ChatMessageMapperHelper {
             }
         }
         List<ChatMessageTicketRef> ticketRefs = new ArrayList<>();
-        List<UUID> ticketIds = tokens.ticketIds();
+        List<UUID> ticketIds = tokens.entityIdsOf(MentionEntityType.TICKET);
         for (int position = 0; position < ticketIds.size(); position++) {
             Ticket ticket = Objects.requireNonNull(ticketsById.get(ticketIds.get(position)));
             ChatMessageTicketRef ticketRef = stored.get(ticket.getId());
@@ -1024,7 +1026,7 @@ public class ChatMessageMapperHelper {
                 || message.getDailyUpdateId() != null
                 || message.getPullRequestShareId() != null
                 || !message.getTicketRefs().isEmpty()
-                || !chatTokenParser.parse(message.getContent()).ticketIds().isEmpty()
+                || !mentionParser.parse(message.getContent()).entityIdsOf(MentionEntityType.TICKET).isEmpty()
                 || !chatTextHelper.extractTicketKeys(message.getContent()).isEmpty();
     }
 
