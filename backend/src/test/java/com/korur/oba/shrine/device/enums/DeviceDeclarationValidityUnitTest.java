@@ -2,6 +2,7 @@ package com.korur.oba.shrine.device.enums;
 
 // 1. Framework-level
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,43 +29,48 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Declaration validity a Mac reports")
 class DeviceDeclarationValidityUnitTest {
 
-    @Test
-    @DisplayName("valid reads as VALID")
-    void valid_readsAsValid() {
-        // Act and Assert: the value Apple sends for an accepted declaration is VALID.
-        assertThat(DeviceDeclarationValidity.fromReportedValue("valid")).isEqualTo(DeviceDeclarationValidity.VALID);
-    }
+    @Nested
+    @DisplayName("Reading the validity a Mac reports")
+    class FromReportedValue {
 
-    @Test
-    @DisplayName("invalid reads as INVALID")
-    void invalid_readsAsInvalid() {
-        // Act and Assert: the value Apple sends for a rejected declaration is INVALID.
-        assertThat(DeviceDeclarationValidity.fromReportedValue("invalid"))
-                .isEqualTo(DeviceDeclarationValidity.INVALID);
-    }
+        @Test
+        @DisplayName("valid reads as VALID")
+        void valid_readsAsValid() {
+            // Act and Assert: the value Apple sends for an accepted declaration is VALID.
+            assertThat(DeviceDeclarationValidity.fromReportedValue("valid")).isEqualTo(DeviceDeclarationValidity.VALID);
+        }
 
-    @Test
-    @DisplayName("unknown reads as UNKNOWN")
-    void unknown_readsAsUnknown() {
-        // Act and Assert: the value Apple sends for an undecided declaration is UNKNOWN.
-        assertThat(DeviceDeclarationValidity.fromReportedValue("unknown"))
-                .isEqualTo(DeviceDeclarationValidity.UNKNOWN);
-    }
+        @Test
+        @DisplayName("invalid reads as INVALID")
+        void invalid_readsAsInvalid() {
+            // Act and Assert: the value Apple sends for a rejected declaration is INVALID.
+            assertThat(DeviceDeclarationValidity.fromReportedValue("invalid"))
+                    .isEqualTo(DeviceDeclarationValidity.INVALID);
+        }
 
-    @Test
-    @DisplayName("A value Ulak does not know reads as UNKNOWN")
-    void unrecognisedValue_readsAsUnknown() {
-        // Act and Assert: a value Apple may add later, and a constant name in the wrong case, are UNKNOWN.
-        assertThat(DeviceDeclarationValidity.fromReportedValue("pending"))
-                .isEqualTo(DeviceDeclarationValidity.UNKNOWN);
-        assertThat(DeviceDeclarationValidity.fromReportedValue("VALID"))
-                .isEqualTo(DeviceDeclarationValidity.UNKNOWN);
-    }
+        @Test
+        @DisplayName("unknown reads as UNKNOWN")
+        void unknown_readsAsUnknown() {
+            // Act and Assert: the value Apple sends for an undecided declaration is UNKNOWN.
+            assertThat(DeviceDeclarationValidity.fromReportedValue("unknown"))
+                    .isEqualTo(DeviceDeclarationValidity.UNKNOWN);
+        }
 
-    @Test
-    @DisplayName("No value reads as UNKNOWN")
-    void missingValue_readsAsUnknown() {
-        // Act and Assert: a status item without the valid key is UNKNOWN.
-        assertThat(DeviceDeclarationValidity.fromReportedValue(null)).isEqualTo(DeviceDeclarationValidity.UNKNOWN);
+        @Test
+        @DisplayName("A value Ulak does not know reads as UNKNOWN")
+        void unrecognisedValue_readsAsUnknown() {
+            // Act and Assert: a value Apple may add later, and a constant name in the wrong case, are UNKNOWN.
+            assertThat(DeviceDeclarationValidity.fromReportedValue("pending"))
+                    .isEqualTo(DeviceDeclarationValidity.UNKNOWN);
+            assertThat(DeviceDeclarationValidity.fromReportedValue("VALID"))
+                    .isEqualTo(DeviceDeclarationValidity.UNKNOWN);
+        }
+
+        @Test
+        @DisplayName("No value reads as UNKNOWN")
+        void missingValue_readsAsUnknown() {
+            // Act and Assert: a status item without the valid key is UNKNOWN.
+            assertThat(DeviceDeclarationValidity.fromReportedValue(null)).isEqualTo(DeviceDeclarationValidity.UNKNOWN);
+        }
     }
 }
