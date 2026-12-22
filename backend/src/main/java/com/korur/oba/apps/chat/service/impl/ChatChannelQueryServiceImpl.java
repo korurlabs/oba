@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,6 +26,7 @@ import com.korur.oba.apps.chat.dto.projection.ChatChannelMemberCountProjection;
 import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.chat.mapper.ChatChannelMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
@@ -36,6 +38,8 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -62,13 +66,17 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
     private final ChatMessageRepository chatMessageRepository;
     private final ChatChannelMapper chatChannelMapper;
     private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final AppAccessQueryService appAccessQueryService;
     private final LoggingService loggingService;
 
     @Override
     public List<ChatChannelResponse> listChannels(User user, UUID organizationId) {
         boolean admin = isOwnerOrAdmin(organizationId, user.getId());
 
-        List<ChatChannel> channels = chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT);
+        // Only the channels of the apps the reader may open are listed.
+        List<ChatChannel> channels = selectChannelsOfOpenApps(organizationId, user.getId(),
+                chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId,
+                        ChatChannelVisibility.DIRECT));
         List<UUID> privateIds = channels.stream()
                 .filter(channel -> channel.getVisibility() == ChatChannelVisibility.PRIVATE)
                 .map(ChatChannel::getId)
@@ -100,11 +108,13 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
         Optional<ChatChannel> channel = channelId == null
                 ? Optional.empty()
                 : chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId);
-        // A private channel the user is not on is reported exactly like a
-        // missing one, so its existence is not revealed.
+        // A private channel the user is not on, or a channel of an app the
+        // user may not open, is reported exactly like a missing one, so its
+        // existence is not revealed.
         return channel
-                .filter(found -> found.getVisibility() == ChatChannelVisibility.PUBLIC
+                .filter(found -> (found.getVisibility() == ChatChannelVisibility.PUBLIC
                         || chatChannelMemberRepository.existsByChannelIdAndUserId(found.getId(), userId))
+                        && appAccessQueryService.hasAppAccess(organizationId, userId, findReaderApp(found)))
                 .orElseThrow(() -> {
                     loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ChatExceptionLogConstant.CHAT_CHANNEL_NOT_FOUND,
                             channelId, organizationId, userId);
@@ -116,7 +126,38 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
 
     @Override
     public boolean canRead(UUID organizationId, UUID userId, UUID channelId) {
-        return chatChannelRepository.existsReadableChannel(organizationId, userId, channelId);
+        // The channels with a purpose belong to Kazan.
+        boolean includePurpose = appAccessQueryService.hasAppAccess(organizationId, userId, App.KAZAN);
+        // Every other channel belongs to Chat.
+        boolean includeChat = appAccessQueryService.hasAppAccess(organizationId, userId, App.CHAT);
+        return chatChannelRepository.existsReadableChannel(organizationId, userId, channelId, includePurpose,
+                includeChat);
+    }
+
+    @Override
+    public List<UUID> findReadableChannelIds(UUID organizationId, UUID userId) {
+        // The channels with a purpose belong to Kazan.
+        boolean includePurpose = appAccessQueryService.hasAppAccess(organizationId, userId, App.KAZAN);
+        // Every other channel belongs to Chat.
+        boolean includeChat = appAccessQueryService.hasAppAccess(organizationId, userId, App.CHAT);
+        return chatChannelRepository.findReadableChannelIds(organizationId, userId, includePurpose, includeChat);
+    }
+
+    @Override
+    public App findReaderApp(ChatChannel channel) {
+        if (channel.getPurpose() == ChatChannelPurpose.GENERAL) {
+            return App.CHAT;
+        }
+        return App.KAZAN;
+    }
+
+    @Override
+    public App findReaderApp(UUID channelId) {
+        Optional<ChatChannel> channel = chatChannelRepository.findById(channelId);
+        if (channel.isEmpty()) {
+            return App.CHAT;
+        }
+        return findReaderApp(channel.get());
     }
 
     @Override
@@ -162,6 +203,25 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
                 .map(OrganizationMember::getRole)
                 .orElse(null);
         return role == OrganizationMemberRole.OWNER || role == OrganizationMemberRole.ADMIN;
+    }
+
+    /**
+     * Keeps the channels of the apps the user may open: the channels with a
+     * purpose when the user may open Kazan, every other channel when the
+     * user may open Chat. Each app is read once for the whole list.
+     */
+    private List<ChatChannel> selectChannelsOfOpenApps(UUID organizationId, UUID userId,
+                                                       List<ChatChannel> channels) {
+        boolean includePurpose = appAccessQueryService.hasAppAccess(organizationId, userId, App.KAZAN);
+        boolean includeChat = appAccessQueryService.hasAppAccess(organizationId, userId, App.CHAT);
+        List<ChatChannel> readable = new ArrayList<>();
+        for (ChatChannel channel : channels) {
+            boolean general = channel.getPurpose() == ChatChannelPurpose.GENERAL;
+            if ((general && includeChat) || (!general && includePurpose)) {
+                readable.add(channel);
+            }
+        }
+        return readable;
     }
 
     /**

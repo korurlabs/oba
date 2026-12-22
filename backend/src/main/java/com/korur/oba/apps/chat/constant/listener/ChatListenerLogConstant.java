@@ -12,7 +12,7 @@ public final class ChatListenerLogConstant {
         // Private constructor to prevent instantiation
     }
 
-    public static final String CHAT_PUSH_RECIPIENTS_WITHOUT_KAZAN_SKIPPED = "Chat push skipped recipients without Kazan access: organizationId={}, messageId={}, skipped={}, remaining={}";
+    public static final String CHAT_PUSH_RECIPIENTS_WITHOUT_APP_SKIPPED = "Chat push skipped recipients without access to the conversation's app: organizationId={}, messageId={}, skipped={}, remaining={}";
 
     public static final String CHAT_INBOX_NOTIFYING = "Notifying the inboxes of chat message {}: recipients={}";
     public static final String CHAT_INBOX_NOTIFIED =

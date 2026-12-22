@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -46,6 +47,7 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.event.ChatPushRequestedEvent;
 import com.korur.oba.apps.chat.helper.ChatTextHelper;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.connect.inbox.constant.InboxConstant;
 import com.korur.oba.connect.inbox.dto.InboxNotifyCommand;
 import com.korur.oba.connect.inbox.enums.InboxNotificationKind;
@@ -91,6 +93,9 @@ class ChatInboxListenerUnitTest {
     @Mock
     private AppAccessQueryService appAccessQueryService;
 
+    @Mock
+    private ChatChannelQueryService chatChannelQueryService;
+
     @Spy
     private ChatTextHelper chatTextHelper = new ChatTextHelper(new MentionParser(new LoggingService()),
             new LoggingService());
@@ -110,6 +115,8 @@ class ChatInboxListenerUnitTest {
     @BeforeEach
     void setUp() {
         LoggingMdc.clearManagedContext();
+        // The message is in a Kazan purpose channel unless a test says otherwise.
+        lenient().when(chatChannelQueryService.findReaderApp(channelId)).thenReturn(App.KAZAN);
     }
 
     @AfterEach
@@ -149,6 +156,23 @@ class ChatInboxListenerUnitTest {
             assertThat(notification.recipientIds()).containsExactly(anna);
             assertThat(notification.app()).isEqualTo(App.KAZAN);
             assertThat(notification.kind()).isEqualTo(InboxNotificationKind.CHAT_MENTION);
+        }
+
+        @Test
+        @DisplayName("A mention in a Chat channel is a Chat notification for the people who may open Chat")
+        void mentionInAChatChannel_isAChatNotification() {
+            // Arrange: the channel belongs to Chat, and Anna is mentioned and may open Chat.
+            when(chatChannelQueryService.findReaderApp(channelId)).thenReturn(App.CHAT);
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT, Set.of(anna)))
+                    .thenReturn(Set.of(anna));
+
+            // Act: the message has committed.
+            listener.onPushRequested(aChannelMessage(CONVERSATION, Map.of(anna, PushKind.MENTION)));
+
+            // Assert: Anna gets one Chat mention.
+            verify(inboxService).notify(sentNotification.capture());
+            assertThat(sentNotification.getValue().recipientIds()).containsExactly(anna);
+            assertThat(sentNotification.getValue().app()).isEqualTo(App.CHAT);
         }
 
         @Test

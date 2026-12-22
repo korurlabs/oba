@@ -18,8 +18,8 @@ import com.korur.oba.apps.chat.dto.projection.ChatVoiceParticipantRefProjection;
 import com.korur.oba.apps.chat.dto.response.ChatVoiceChannelStateResponse;
 import com.korur.oba.apps.chat.entity.ChatVoiceParticipant;
 import com.korur.oba.apps.chat.mapper.ChatVoiceParticipantMapper;
-import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatVoiceParticipantRepository;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatVoiceQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -39,7 +39,7 @@ public class ChatVoiceQueryServiceImpl implements ChatVoiceQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatVoiceQueryServiceImpl.class);
 
-    private final ChatChannelRepository chatChannelRepository;
+    private final ChatChannelQueryService chatChannelQueryService;
     private final ChatVoiceParticipantRepository chatVoiceParticipantRepository;
     private final ChatVoiceParticipantMapper chatVoiceParticipantMapper;
     private final LoggingService loggingService;
@@ -47,8 +47,10 @@ public class ChatVoiceQueryServiceImpl implements ChatVoiceQueryService {
     @Override
     public List<ChatVoiceChannelStateResponse> listParticipants(User user, UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_VOICE_PARTICIPANTS_LISTING);
-        // The channels the caller can read: the public ones and the private ones the caller is on
-        List<UUID> readableChannelIds = chatChannelRepository.findReadableChannelIds(organizationId, user.getId());
+        // The channels the caller can read: the public ones and the private ones the caller is on, of the
+        // apps the caller may open
+        List<UUID> readableChannelIds = chatChannelQueryService.findReadableChannelIds(organizationId,
+                user.getId());
         // Only the participants of those channels are the caller's to see
         List<ChatVoiceParticipant> participants = findParticipants(readableChannelIds);
         List<ChatVoiceChannelStateResponse> states = chatVoiceParticipantMapper.toChannelStateResponses(participants);

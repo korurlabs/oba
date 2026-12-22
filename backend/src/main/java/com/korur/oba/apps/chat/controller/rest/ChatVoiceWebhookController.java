@@ -36,7 +36,7 @@ import com.korur.oba.dojo.util.ResponseUtil;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/kazan/integrations/livekit")
-@Tag(name = "Kazan | Chat Voice Webhook Management", description = "LiveKit webhook that reports who is in a voice channel")
+@Tag(name = "Chat | Voice Webhook Management", description = "LiveKit webhook that reports who is in a voice channel")
 public class ChatVoiceWebhookController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatVoiceWebhookController.class);

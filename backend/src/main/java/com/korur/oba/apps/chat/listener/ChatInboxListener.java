@@ -21,6 +21,7 @@ import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.constant.listener.ChatListenerLogConstant;
 import com.korur.oba.apps.chat.event.ChatPushRequestedEvent;
 import com.korur.oba.apps.chat.helper.ChatTextHelper;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.connect.inbox.constant.InboxConstant;
 import com.korur.oba.connect.inbox.dto.InboxNotifyCommand;
 import com.korur.oba.connect.inbox.enums.InboxNotificationKind;
@@ -46,8 +47,9 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
  * phones, on an executor of its own.
  *
  * Only a direct mention and a review request ask something of one person, so replies, everyone, here
- * and direct messages that mention nobody stay out of the inbox. Kazan access is read again after the
- * commit, because the notification carries Kazan content. {@link InboxService} leaves out the author and
+ * and direct messages that mention nobody stay out of the inbox. Access to the conversation's app (Kazan
+ * for the daily updates and pull requests channels, Chat for every other conversation) is read again after
+ * the commit, because the notification carries that app's content, and the notification belongs to it. {@link InboxService} leaves out the author and
  * agents.
  *
  * @docType STANDARD
@@ -65,14 +67,15 @@ public class ChatInboxListener {
     private static final String NO_SUBJECT_SUFFIX = "";
 
     private final AppAccessQueryService appAccessQueryService;
+    private final ChatChannelQueryService chatChannelQueryService;
     private final ChatTextHelper chatTextHelper;
     private final InboxService inboxService;
     private final LoggingService loggingService;
 
     /**
      * Purpose:
-     * Puts one notification in the inbox of each mentioned person and each reviewer who may open Kazan,
-     * with the name of the conversation and a link to the message.
+     * Puts one notification in the inbox of each mentioned person and each reviewer who may open the
+     * conversation's app, with the name of the conversation and a link to the message.
      *
      * Bigger picture:
      * The inbox executor brings no logging context, so the run gets a request id of its own that ties
@@ -98,27 +101,29 @@ public class ChatInboxListener {
                     event.messageId(), event.recipients().size());
             // Only a direct mention or a review request belongs in the inbox.
             Set<UUID> mentionedPeopleAndReviewers = selectMentionedPeopleAndReviewers(event);
-            // Only people who may still open Kazan may learn what the conversation is called.
-            Set<UUID> peopleWithKazan = appAccessQueryService.findUserIdsWithAppAccess(event.organizationId(),
-                    App.KAZAN, mentionedPeopleAndReviewers);
+            // The conversation belongs to Kazan when it is a purpose channel, to Chat otherwise.
+            App app = chatChannelQueryService.findReaderApp(event.channelId());
+            // Only people who may still open that app may learn what the conversation is called.
+            Set<UUID> peopleWithApp = appAccessQueryService.findUserIdsWithAppAccess(event.organizationId(), app,
+                    mentionedPeopleAndReviewers);
             // The people who were mentioned get a different notification from the reviewers.
-            Set<UUID> mentionedPeople = selectPeopleWithKazan(event, peopleWithKazan, PushKind.MENTION);
+            Set<UUID> mentionedPeople = selectPeopleWithApp(event, peopleWithApp, PushKind.MENTION);
             // The reviewers are told that their review is asked for.
-            Set<UUID> reviewers = selectPeopleWithKazan(event, peopleWithKazan, PushKind.REVIEW);
+            Set<UUID> reviewers = selectPeopleWithApp(event, peopleWithApp, PushKind.REVIEW);
             // The notification is called after the conversation, as short as the inbox accepts.
             String subject = chatTextHelper.truncate(event.conversation(), InboxConstant.SUBJECT_MAX_LENGTH,
                     NO_SUBJECT_SUFFIX);
             // The link opens the message where it was written, in the channel or in the thread.
             String path = buildPath(event);
             // Tell the mentioned people that somebody named them.
-            notifyPeople(event, InboxNotificationKind.CHAT_MENTION, mentionedPeople, subject, path);
+            notifyPeople(event, app, InboxNotificationKind.CHAT_MENTION, mentionedPeople, subject, path);
             // Tell the reviewers that a pull request waits for them.
-            notifyPeople(event, InboxNotificationKind.REVIEW_REQUESTED, reviewers, subject, path);
+            notifyPeople(event, app, InboxNotificationKind.REVIEW_REQUESTED, reviewers, subject, path);
             // Record how many people were handed to the inbox, to explain a notification somebody misses.
             loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_INBOX_NOTIFIED,
                     event.messageId(), mentionedPeople.size(), reviewers.size());
         } catch (RuntimeException failure) {
-            // rule-10-no-op -- reason: the message has committed and stays visible in its conversation in Kazan,
+            // rule-10-no-op -- reason: the message has committed and stays visible in its conversation,
             // so only the notification is lost, and a re-throw on the inbox executor would reach nobody.
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_INBOX_NOTIFY_FAILED,
                     failure, event.channelId(), event.threadId(), event.messageId());
@@ -144,15 +149,15 @@ public class ChatInboxListener {
         return mentionedPeopleAndReviewers;
     }
 
-    private Set<UUID> selectPeopleWithKazan(ChatPushRequestedEvent event, Set<UUID> peopleWithKazan,
-                                            PushKind kind) {
+    private Set<UUID> selectPeopleWithApp(ChatPushRequestedEvent event, Set<UUID> peopleWithApp,
+                                          PushKind kind) {
         loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_INBOX_KIND_SELECTING,
-                event.messageId(), kind, peopleWithKazan.size());
+                event.messageId(), kind, peopleWithApp.size());
         Set<UUID> people = new LinkedHashSet<>();
         // Look at why the message calls on each recipient.
         for (Map.Entry<UUID, PushKind> recipient : event.recipients().entrySet()) {
-            // Note who is called on for this reason and may open Kazan.
-            if (recipient.getValue() == kind && peopleWithKazan.contains(recipient.getKey())) {
+            // Note who is called on for this reason and may open the conversation's app.
+            if (recipient.getValue() == kind && peopleWithApp.contains(recipient.getKey())) {
                 people.add(recipient.getKey());
             }
         }
@@ -177,8 +182,8 @@ public class ChatInboxListener {
         return path;
     }
 
-    private void notifyPeople(ChatPushRequestedEvent event, InboxNotificationKind kind, Set<UUID> people,
-                              String subject, String path) {
+    private void notifyPeople(ChatPushRequestedEvent event, App app, InboxNotificationKind kind,
+                              Set<UUID> people, String subject, String path) {
         loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_INBOX_KIND_NOTIFYING,
                 event.messageId(), kind, people.size());
         // Without people of this kind there is nobody to tell, so the inbox is not asked.
@@ -186,8 +191,8 @@ public class ChatInboxListener {
             loggingService.debug(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_INBOX_KIND_SKIPPED,
                     event.messageId(), kind);
         } else {
-            inboxService.notify(new InboxNotifyCommand(event.organizationId(), event.authorId(), people, App.KAZAN,
-                    kind, subject, path));
+            inboxService.notify(new InboxNotifyCommand(event.organizationId(), event.authorId(), people, app, kind,
+                    subject, path));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_INBOX_KIND_NOTIFIED,
                 event.messageId(), kind, people.size());
