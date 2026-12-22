@@ -350,9 +350,11 @@ describe("tables that pipes cannot hold", () => {
   const header = (colspan: number, ...content: JSONContent[]) =>
     row({ ...node("tableHeader", paragraph(...content)), attrs: { colspan } });
   const [ticket, user, a] = [paragraph(chip()), paragraph(chip(USER)), paragraph(text("a"))];
+  const tall = { ...node("tableHeader", ticket), attrs: { rowspan: 2 } };
   test.each([
     ["no header row", [row(cell(paragraph(chip(), chip(USER))))]],
     ["merged cells", [header(2, chip()), row(cell(user), cell(a))]],
+    ["merged rows", [row(tall, node("tableHeader", a)), row(cell(user))]],
     ["two blocks in a cell", [header(1, text("a")), row(cell(ticket, user))]],
   ])("%s: chips keep their token and no picked label", (_name, rows) => {
     const { saved } = expectSurvival(doc(node("table", ...rows)), [TICKET, USER]);

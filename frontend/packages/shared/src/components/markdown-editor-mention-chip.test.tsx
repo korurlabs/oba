@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } 
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
-import type { ReactNodeViewProps } from "@tiptap/react";
+import { useEditorState, type ReactNodeViewProps } from "@tiptap/react";
 import type { Session } from "next-auth";
 import { SessionContext } from "next-auth/react";
 import { NextIntlClientProvider } from "next-intl";
@@ -90,6 +90,7 @@ function textOf(...content: JSONContent[]): JSONContent {
 
 /** Draws the chips of the current document, as `EditorContent` does in the app. */
 function Chips() {
+  useEditorState({ editor, selector: ({ transactionNumber }) => transactionNumber });
   const nodes: ReactElement[] = [];
   editor.state.doc.descendants((node, position) => {
     if (node.type.name !== "entityMention") return;
@@ -124,7 +125,6 @@ async function show(...content: JSONContent[]): Promise<Screen> {
 
 async function edit(screen: Screen, change: () => void): Promise<void> {
   await screen.act(change);
-  await screen.rerender(tree("org-a"));
   await screen.settle();
 }
 
@@ -164,7 +164,10 @@ describe("a chip the member may read", () => {
     expect(screen.byTag("svg").map((icon) => icon.attribute("aria-hidden"))).toEqual(["true"]);
     const links = screen.byTag("a");
     expect(links.map((link) => link.attribute("href"))).toEqual(href === null ? [] : [href]);
-    expect(links.every((link) => link.attribute("rel") === "noopener noreferrer")).toBe(true);
+    for (const link of links) {
+      expect(link.attribute("rel")).toBe("noopener noreferrer");
+      expect(link.attribute("target")).toBe("_blank");
+    }
     // The main button gives `click`, the middle one `auxclick`.
     for (const button of [0, 1]) {
       expect(await cancelledBy(screen, button)).toBe(href === null ? 1 : 0);
@@ -188,29 +191,25 @@ describe("a chip without an answer", () => {
   test.each<[string, typeof answer, JSONContent, number]>([
     ["unresolved", resolveNone, chip(idAt(1)), 1],
     ["loading", neverAnswer, chip(idAt(1)), 1],
-    ["failed", failWith(500), chip(idAt(1)), 1],
+    ["failed with 500", failWith(500), chip(idAt(1)), 1],
+    ["refused with 401", failWith(401), chip(idAt(1)), 1],
+    ["refused with 403", failWith(403), chip(idAt(1)), 1],
+    ["failed without a status", failWith(), chip(idAt(1)), 1],
     ["an answer for another type", answerWith({ type: "DOCUMENT" }), chip(idAt(1)), 1],
     ["an unknown type", resolveAll, chip(idAt(1), "constructor"), 0],
     ["a malformed id", resolveAll, chip("1"), 0],
-  ])("%s", async (_name, nextAnswer, content, requests) => {
-    answer = nextAnswer;
-    const screen = await show(content);
-
-    expect(sent).toHaveLength(requests);
-    expect(screen.text()).toBe(RESTRICTED);
-    expect([...screen.byTag("a"), ...screen.byTag("svg")]).toEqual([]);
-    expect(renderToStaticMarkup(tree("org-a"))).not.toContain(PICKED);
-    for (const button of [0, 1]) expect(await cancelledBy(screen, button)).toBe(1);
-  });
-
-  test.each([[500], [401], [403], [undefined]])("a failure %p logs nothing", async (status) => {
+  ])("%s logs nothing", async (_name, nextAnswer, content, requests) => {
     const methods = ["debug", "dir", "error", "info", "log", "table", "trace", "warn"] as const;
     const spies = methods.map((name) => spyOn(console, name));
     try {
-      answer = failWith(status);
-      const screen = await show(chip(idAt(1)));
-      expect(sent).toHaveLength(1);
+      answer = nextAnswer;
+      const screen = await show(content);
+
+      expect(sent).toHaveLength(requests);
       expect(screen.text()).toBe(RESTRICTED);
+      expect([...screen.byTag("a"), ...screen.byTag("svg")]).toEqual([]);
+      expect(renderToStaticMarkup(tree("org-a"))).not.toContain(PICKED);
+      for (const button of [0, 1]) expect(await cancelledBy(screen, button)).toBe(1);
       expect(spies.flatMap((spy) => spy.mock.calls)).toEqual([]);
     } finally {
       for (const spy of spies) spy.mockRestore();
