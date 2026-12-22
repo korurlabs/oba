@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Add Device Retire Email Template Type
--- V1_2_262__Shrine_Add_Device_Retire_Email_Template_Type.sql
+-- V1_2_264__Shrine_Add_Device_Retire_Email_Template_Type.sql
 --
 -- An OWNER's retirement of a Mac emails every OWNER of the organization, like
 -- a lock or an erase, because a retirement cannot be cancelled and the email
