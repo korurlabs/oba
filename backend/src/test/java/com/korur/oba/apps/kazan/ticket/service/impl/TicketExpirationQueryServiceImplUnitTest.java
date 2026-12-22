@@ -140,11 +140,11 @@ class TicketExpirationQueryServiceImplUnitTest {
             when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(assignee.getId())))
                     .thenReturn(List.of(assignee));
 
-            // Act
+            // Act: a board viewer reads the reminders.
             TicketExpirationRemindersResponse response = service.getReminders(caller, organizationId, boardId,
                     ticketId);
 
-            // Assert
+            // Assert: the sent reminder shows, and each step ahead lists only the people it has not reached.
             verify(boardAccessService).verifyBoardAccess(organizationId, boardId, caller.getId(),
                     BoardMemberRole.VIEWER);
             assertThat(response.sent()).hasSize(1);
@@ -159,18 +159,18 @@ class TicketExpirationQueryServiceImplUnitTest {
         @Test
         @DisplayName("A DONE expiration ticket still shows what was sent but has nothing planned")
         void doneTicket_hasNothingPlanned() {
-            // Arrange
+            // Arrange: a DONE expiration ticket with nothing sent.
             Ticket ticket = storedTicket(TicketType.EXPIRATION, TicketStatus.DONE);
             when(ticketExpirationRecipientHelper.findRecipients(ticket))
                     .thenReturn(List.of(person("assignee@example.com")));
             when(ticketExpirationReminderRepository.findByTicketIdOrderByCreatedAtDescIdDesc(ticketId))
                     .thenReturn(List.of());
 
-            // Act
+            // Act: a board viewer reads the reminders.
             TicketExpirationRemindersResponse response = service.getReminders(caller, organizationId, boardId,
                     ticketId);
 
-            // Assert
+            // Assert: nothing sent shows and nothing is planned.
             assertThat(response.sent()).isEmpty();
             assertThat(response.planned()).isEmpty();
         }
@@ -183,7 +183,7 @@ class TicketExpirationQueryServiceImplUnitTest {
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_TICKET_NOT_EXPIRATION))
                     .when(ticketExpirationValidator).ensureExpirationTicket(ticket);
 
-            // Act and Assert
+            // Act and Assert: reading the reminders is refused and no reminder is read.
             assertThatThrownBy(() -> service.getReminders(caller, organizationId, boardId, ticketId))
                     .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
                             .isEqualTo(ExceptionDomainKazanError.VAL_TICKET_NOT_EXPIRATION.getCode()));
@@ -193,11 +193,11 @@ class TicketExpirationQueryServiceImplUnitTest {
         @Test
         @DisplayName("A board the caller does not reach answers not found before the ticket is read")
         void boardOutOfReach_throwsNotFound() {
-            // Arrange
+            // Arrange: the caller does not reach the board.
             when(boardAccessService.verifyBoardAccess(organizationId, boardId, caller.getId(),
                     BoardMemberRole.VIEWER)).thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_BOARD_FOUND));
 
-            // Act and Assert
+            // Act and Assert: reading the reminders answers not found and the ticket is never read.
             assertThatThrownBy(() -> service.getReminders(caller, organizationId, boardId, ticketId))
                     .isInstanceOf(NotFoundException.class);
             verifyNoInteractions(ticketValidator, ticketExpirationReminderRepository,

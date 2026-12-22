@@ -139,8 +139,8 @@ public class TicketExpirationReminderMapper {
         List<TicketExpirationPlannedReminderInternal> plannedSteps = ticketExpirationReminderPlanner.planned(ticket,
                 clock.instant(), currentRecipients, sentReminders);
         return TicketExpirationRemindersResponse.builder()
-                .sent(toSentResponses(sentReminders, sentRecipients))
-                .planned(toPlannedResponses(plannedSteps))
+                .sent(buildSentReminders(sentReminders, sentRecipients))
+                .planned(buildPlannedReminders(plannedSteps))
                 .build();
     }
 
@@ -166,8 +166,8 @@ public class TicketExpirationReminderMapper {
         return recipients;
     }
 
-    private static List<TicketExpirationReminderResponse> toSentResponses(List<TicketExpirationReminder> sentReminders,
-                                                                          Map<UUID, User> sentRecipients) {
+    private static List<TicketExpirationReminderResponse> buildSentReminders(
+            List<TicketExpirationReminder> sentReminders, Map<UUID, User> sentRecipients) {
         List<TicketExpirationReminderResponse> responses = new ArrayList<>();
         // Each sent reminder becomes one row, newest first.
         for (TicketExpirationReminder sentReminder : sentReminders) {
@@ -192,7 +192,7 @@ public class TicketExpirationReminderMapper {
         return responses;
     }
 
-    private static List<TicketExpirationPlannedReminderResponse> toPlannedResponses(
+    private static List<TicketExpirationPlannedReminderResponse> buildPlannedReminders(
             List<TicketExpirationPlannedReminderInternal> plannedSteps) {
         List<TicketExpirationPlannedReminderResponse> responses = new ArrayList<>();
         // Each planned step becomes one row, soonest first.

@@ -85,10 +85,10 @@ class TicketExpirationReminderMapperUnitTest {
         @Test
         @DisplayName("A coming expiry asks to renew, with the day in UTC, the days left and this environment's ticket link")
         void comingExpiry_fillsEveryField() {
-            // Act
+            // Act: the reminder email for a thing that expires in 20 days is built.
             OutboxCreateDTO outboxEvent = mapper.toReminderEmail("assignee@example.com", ticket(), 30, 20L);
 
-            // Assert
+            // Assert: every field asks to renew, with the day in UTC, the days left and the ticket link.
             assertThat(outboxEvent.outboxEventType()).isEqualTo(OutboxEventType.KAZAN_TICKET_EXPIRATION_EMAIL);
             assertThat(outboxEvent.connectOutboxSystem()).isEqualTo(ConnectOutboxSystem.NOTIFICATION);
             EmailRequest email = (EmailRequest) outboxEvent.payload();
@@ -110,8 +110,7 @@ class TicketExpirationReminderMapperUnitTest {
         @Test
         @DisplayName("A web origin without a trailing slash gives the same ticket link")
         void originWithoutTrailingSlash_givesTheSameLink() {
-            // Arrange
-            // An environment whose configured web origin ends without a slash.
+            // Arrange: an environment whose configured web origin ends without a slash.
             TicketExpirationReminderMapper mapperWithPlainOrigin =
                     new TicketExpirationReminderMapper(new KazanWebProperties("https://kazan.test.korur.com"),
                             userQueryService, ticketExpirationRecipientHelper, ticketExpirationReminderPlanner,
@@ -129,10 +128,10 @@ class TicketExpirationReminderMapperUnitTest {
         @Test
         @DisplayName("An expired thing says it expired and to open an INCIDENT if production is affected")
         void expired_saysToOpenAnIncident() {
-            // Act
+            // Act: the reminder email for a thing that has expired is built.
             OutboxCreateDTO outboxEvent = mapper.toReminderEmail("assignee@example.com", ticket(), 0, 0L);
 
-            // Assert
+            // Assert: the email says it expired and to open an INCIDENT if production is affected.
             Map<String, String> variables = ((EmailRequest) outboxEvent.payload()).variables();
             assertThat(variables).containsEntry("state", "expired on");
             assertThat(variables).containsEntry("daysLeft", "0");
@@ -176,10 +175,10 @@ class TicketExpirationReminderMapperUnitTest {
             when(ticketExpirationReminderPlanner.planned(ticket, NOW, List.of(planned), sentReminders))
                     .thenReturn(List.of(new TicketExpirationPlannedReminderInternal(7, dueAt, List.of(planned))));
 
-            // Act
+            // Act: the reminders of the ticket are mapped.
             TicketExpirationRemindersResponse response = mapper.toRemindersResponse(ticket, sentReminders);
 
-            // Assert
+            // Assert: both rows carry every field and name people from their profile only.
             assertThat(response.sent()).hasSize(2);
             TicketExpirationReminderResponse sent = response.sent().get(0);
             assertThat(sent.recipientId()).isEqualTo(reminded.getId());
@@ -210,7 +209,7 @@ class TicketExpirationReminderMapperUnitTest {
             when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(deleted.getId())))
                     .thenReturn(List.of(deleted));
 
-            // Act
+            // Act: the reminder of the ticket is mapped.
             TicketExpirationRemindersResponse response = mapper.toRemindersResponse(ticket(), List.of(reminder));
 
             // Assert: the row keeps the name, and only people of the reminders' organization are looked up
@@ -224,8 +223,7 @@ class TicketExpirationReminderMapperUnitTest {
         @Test
         @DisplayName("A person not found in the organization, or without a profile, shows without a name")
         void personNotFoundOrWithoutProfile_hasNoName() {
-            // Arrange
-            // One person reminded is not found in the organization, another has no profile.
+            // Arrange: one person reminded is not found in the organization, another has no profile.
             UUID organizationId = UUID.randomUUID();
             UUID unknownId = UUID.randomUUID();
             User withoutProfile = User.builder().id(UUID.randomUUID()).email("hidden@example.com").build();
@@ -250,8 +248,7 @@ class TicketExpirationReminderMapperUnitTest {
         @Test
         @DisplayName("A planned recipient without a profile shows without a first and last name")
         void plannedRecipientWithoutProfile_hasNoName() {
-            // Arrange
-            // The person a step is still to reach has no profile.
+            // Arrange: the person a step is still to reach has no profile.
             User withoutProfile = User.builder().id(UUID.randomUUID()).email("hidden@example.com").build();
             TicketExpirationPlannedReminderInternal step = new TicketExpirationPlannedReminderInternal(1,
                     Instant.parse("2027-01-08T21:59:59.999Z"), List.of(withoutProfile));
@@ -273,10 +270,10 @@ class TicketExpirationReminderMapperUnitTest {
         @Test
         @DisplayName("A ticket without sent reminders looks up nobody")
         void nothingSent_looksUpNobody() {
-            // Act
+            // Act: a ticket without sent reminders is mapped.
             TicketExpirationRemindersResponse response = mapper.toRemindersResponse(ticket(), List.of());
 
-            // Assert
+            // Assert: no sent rows show and nobody is looked up.
             assertThat(response.sent()).isEmpty();
             verifyNoInteractions(userQueryService);
         }
