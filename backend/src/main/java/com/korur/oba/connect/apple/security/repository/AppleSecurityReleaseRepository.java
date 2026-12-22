@@ -60,4 +60,13 @@ public interface AppleSecurityReleaseRepository
     List<AppleSecurityRelease> findAllWithNotesToRead(@Param("releasedSince") LocalDate releasedSince,
                                                       @Param("readBefore") Instant readBefore,
                                                       Limit limit);
+
+    /**
+     * Finds every stored release of the given major versions. The table holds a few hundred rows, so no index on
+     * the major version is needed.
+     *
+     * @param majorVersions the major versions, such as 15 and 26
+     * @return the releases of those major versions, in no particular order
+     */
+    List<AppleSecurityRelease> findAllByMajorVersionIn(Collection<Integer> majorVersions);
 }

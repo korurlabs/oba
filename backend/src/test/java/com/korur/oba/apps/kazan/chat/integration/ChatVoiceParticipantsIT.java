@@ -1,13 +1,9 @@
 package com.korur.oba.apps.kazan.chat.integration;
 
 // 1. Framework-level
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,10 +15,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.support.AbstractTenantIT;
+import com.korur.oba.support.RequestStatements;
 
 /**
  * Listing who is in each voice channel against the real schema and the whole request chain: a private
@@ -33,9 +31,6 @@ import com.korur.oba.support.AbstractTenantIT;
 class ChatVoiceParticipantsIT extends AbstractTenantIT {
 
     private static final String PARTICIPANTS_PATH = "/kazan/chat/voice/participants";
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     private Tenant tenant;
     private RequestPostProcessor owner;
@@ -114,17 +109,19 @@ class ChatVoiceParticipantsIT extends AbstractTenantIT {
         insertParticipant(channelId, tenant.owner().getUser().getId(), "PA_1");
         insertParticipant(channelId, tenant.admin().getUser().getId(), "PA_2");
         // The first call warms the plan caches and the connection pool, as a running server has.
-        countStatementsOfListing(2);
-        long statementsForTwo = countStatementsOfListing(2);
+        statementsOfListing(2);
+        List<String> statementsForTwo = statementsOfListing(2);
         insertParticipant(channelId, tenant.member().getUser().getId(), "PA_3");
         insertParticipant(channelId, signIn(tenant, "extra1").user().getId(), "PA_4");
         insertParticipant(channelId, signIn(tenant, "extra2").user().getId(), "PA_5");
 
         // Act
-        long statementsForFive = countStatementsOfListing(5);
+        List<String> statementsForFive = statementsOfListing(5);
 
         // Assert
-        assertThat(statementsForFive).as("statements for 5 vs 2 participants").isEqualTo(statementsForTwo);
+        assertThat(statementsForFive)
+                .as("statements for 5 vs 2 participants; the statements for 2 were %s", statementsForTwo)
+                .hasSameSizeAs(statementsForTwo);
     }
 
     private void assertOnlyChannel(RequestPostProcessor caller, String channelId) throws Exception {
@@ -134,20 +131,12 @@ class ChatVoiceParticipantsIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.data[0].channelId").value(channelId));
     }
 
-    private long countStatementsOfListing(int expectedParticipants) throws Exception {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
-        try {
-            // Statistics are on for the listing only, so the setup statements are not counted.
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
+    private List<String> statementsOfListing(int expectedParticipants) throws Exception {
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
             mockMvc.perform(in(tenant, get(PARTICIPANTS_PATH), member, null))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data[0].participants", hasSize(expectedParticipants)));
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(statisticsWereEnabled);
-        }
+                    .andExpect(jsonPath("$.data[0].participants", hasSize(expectedParticipants))));
     }
 
     private String createChannel(String body) throws Exception {

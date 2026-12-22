@@ -15,6 +15,7 @@ public final class DeviceConstant {
     public static final String DEVICE_PATH = "/{deviceId}";
     public static final String OWNER_PATH = "/{deviceId}/owner";
     public static final String COMMANDS_PATH = "/{deviceId}/commands";
+    public static final String INSTALLED_APPS_PATH = "/{deviceId}/installed-apps";
 
     // ── Entity fields the list filters and sorts by ─────────────────────────
     public static final String FIELD_ID = "id";
@@ -32,6 +33,10 @@ public final class DeviceConstant {
     public static final String FIELD_REQUEST_TYPE = "requestType";
     public static final String FIELD_SENT_AT = "sentAt";
     public static final String FIELD_COMPLETED_AT = "completedAt";
+
+    // ── Installed app fields the app list sorts by ─────────────────────────
+    public static final String FIELD_BUNDLE_ID = "bundleId";
+    public static final String FIELD_VERSION = "version";
 
     // ── List search ─────────────────────────────────────────────────────────
     public static final int SEARCH_MAX_LENGTH = 100;
