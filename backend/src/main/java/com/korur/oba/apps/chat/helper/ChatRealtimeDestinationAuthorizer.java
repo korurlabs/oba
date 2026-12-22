@@ -27,13 +27,15 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
  * read receipt topic ".../chat/channels/{channelId}/read-receipts",
  * the user queue "/user/queue/chat" and the typing destination "/app/chat/typing".
  *
- * Every chat destination, subscribed to or sent to, first needs Chat in the
- * session's organization. The realtime CONNECT checks only the membership, not
- * the app, so without this check a member whose Chat access was never granted
- * or was revoked would still receive the organization's chat.
+ * Every chat destination, subscribed to or sent to, first needs Kazan or Chat
+ * in the session's organization: Kazan's daily updates and pull requests
+ * channels travel on the same destinations as Chat's channels. The realtime
+ * CONNECT checks only the membership, not the app, so without this check a
+ * member who may open neither app would still receive the organization's chat.
  *
  * The organization topic carries presence and the changes of public channels,
- * which every member of the organization with Chat, GUEST included, may see;
+ * which every member of the organization with Kazan or Chat, GUEST included,
+ * may see;
  * the realtime CONNECT already required that membership, and the registry has
  * checked that the topic names the session's own organization. The user queue
  * only ever reaches the session's own user. Both need no check beyond the app.
@@ -41,7 +43,8 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
  * A channel topic carries the messages of one channel, and its read receipt
  * topic how far its readers have read, so both are allowed only to a user who
  * can read that channel: any member for a public channel, the member list for
- * a private one. The registry asks again, through the same
+ * a private one, in both cases only a member who may open the channel's app
+ * (Kazan for a purpose channel, Chat otherwise). The registry asks again, through the same
  * check, when a user loses that right while subscribed.
  */
 @Component
@@ -64,8 +67,8 @@ public class ChatRealtimeDestinationAuthorizer implements RealtimeDestinationAut
     }
 
     /**
-     * Refuses every chat destination when the session's user has no Chat in
-     * the session's organization. Otherwise allows the organization topic and
+     * Refuses every chat destination when the session's user may open neither
+     * Kazan nor Chat in the session's organization. Otherwise allows the organization topic and
      * the user queue, and a channel topic when its channel ID is canonical and
      * the user can read the channel. A channel topic of another organization
      * than the session's is refused here too, so the check does not rest on the
@@ -73,7 +76,7 @@ public class ChatRealtimeDestinationAuthorizer implements RealtimeDestinationAut
      */
     @Override
     public boolean authorizeSubscribe(RealtimePrincipal principal, String destination) {
-        if (!hasChat(principal)) {
+        if (!hasKazanOrChat(principal)) {
             return false;
         }
         Optional<String> channelRemainder = channelTopicRemainder(destination);
@@ -95,21 +98,25 @@ public class ChatRealtimeDestinationAuthorizer implements RealtimeDestinationAut
     }
 
     /**
-     * Allows the typing destination only to a user with Chat in the
+     * Allows the typing destination only to a user with Kazan or Chat in the
      * session's organization; the organization role and the channel rules are
      * checked by the typing receiver.
      */
     @Override
     public boolean authorizeSend(RealtimePrincipal principal, String destination) {
-        return hasChat(principal);
+        return hasKazanOrChat(principal);
     }
 
     /**
-     * Whether the session's user may open Chat in the session's organization.
-     * Reads the grants on each call, so a revoke takes effect on the next frame.
+     * Whether the session's user may open Kazan or Chat in the session's
+     * organization. Reads the grants on each call, so a revoke takes effect on
+     * the next frame.
      */
-    private boolean hasChat(RealtimePrincipal principal) {
-        return appAccessQueryService.hasAppAccess(principal.organizationId(), principal.userId(), App.CHAT);
+    private boolean hasKazanOrChat(RealtimePrincipal principal) {
+        if (appAccessQueryService.hasAppAccess(principal.organizationId(), principal.userId(), App.CHAT)) {
+            return true;
+        }
+        return appAccessQueryService.hasAppAccess(principal.organizationId(), principal.userId(), App.KAZAN);
     }
 
     /**

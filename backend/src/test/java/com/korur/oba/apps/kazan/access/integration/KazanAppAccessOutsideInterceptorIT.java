@@ -30,9 +30,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The Kazan entry points that the HTTP interceptor does not cover (daily updates, ticket and chat
- * attachments) refuse a member whose organization withholds Kazan, chat subscriptions and typing one whose
- * organization withholds Chat, and both keep serving the same member while the grant exists.
+ * The Kazan entry points that the HTTP interceptor does not cover (daily updates, ticket attachments)
+ * refuse a member whose organization withholds Kazan. A chat message and its attachments follow the app of
+ * the message's channel: the general channel used here belongs to Chat. The shared chat subscriptions and
+ * typing take a member who may open Kazan or Chat. Each entry point keeps serving the member while the
+ * grant exists.
  */
 class KazanAppAccessOutsideInterceptorIT extends AbstractTenantIT {
 
@@ -126,7 +128,7 @@ class KazanAppAccessOutsideInterceptorIT extends AbstractTenantIT {
     }
 
     @Test
-    void attachments_withoutKazan_ticketAndChatMessageAnswer403AppAccessDenied() throws Exception {
+    void attachments_withoutKazan_ticketAnswers403AndAGeneralChannelMessageIsServed() throws Exception {
         revokeKazanFromEveryone();
 
         mockMvc.perform(get("/storage/attachments").param("entityType", "TICKET").param("entityId", ticketId)
@@ -134,7 +136,16 @@ class KazanAppAccessOutsideInterceptorIT extends AbstractTenantIT {
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
         mockMvc.perform(get("/storage/attachments").param("entityType", "CHAT_MESSAGE").param("entityId", messageId)
                 .with(person.jwt()).header("X-Organization-ID", tenant.id()))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void attachments_withoutChat_aGeneralChannelMessageAnswers404() throws Exception {
+        revokeChatFromEveryone();
+
+        mockMvc.perform(get("/storage/attachments").param("entityType", "CHAT_MESSAGE").param("entityId", messageId)
+                .with(person.jwt()).header("X-Organization-ID", tenant.id()))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -151,8 +162,23 @@ class KazanAppAccessOutsideInterceptorIT extends AbstractTenantIT {
     }
 
     @Test
-    void chatSubscribeAndTyping_withoutChat_everyDestinationIsRefused() {
+    void chatSubscribeAndTyping_withoutChat_sharedDestinationsStayOpenAndTheGeneralChannelIsRefused() {
         revokeChatFromEveryone();
+        UUID organizationId = tenant.organization().getId();
+        String organizationTopic = RealtimeDestinationUtil.organizationTopic(organizationId, ChatConstant.CHAT_TOPIC_SUFFIX);
+        String channelTopic = RealtimeDestinationUtil.organizationTopic(organizationId,
+                ChatConstant.CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX + channelId);
+
+        assertTrue(chatAuthorizer.authorizeSubscribe(principal(), organizationTopic));
+        assertTrue(chatAuthorizer.authorizeSubscribe(principal(), ChatConstant.CHAT_USER_QUEUE_SUBSCRIPTION));
+        assertFalse(chatAuthorizer.authorizeSubscribe(principal(), channelTopic));
+        assertTrue(chatAuthorizer.authorizeSend(principal(), ChatConstant.CHAT_TYPING_DESTINATION));
+    }
+
+    @Test
+    void chatSubscribeAndTyping_withoutKazanAndChat_everyDestinationIsRefused() {
+        revokeChatFromEveryone();
+        revokeKazanFromEveryone();
         UUID organizationId = tenant.organization().getId();
         String organizationTopic = RealtimeDestinationUtil.organizationTopic(organizationId, ChatConstant.CHAT_TOPIC_SUFFIX);
         String channelTopic = RealtimeDestinationUtil.organizationTopic(organizationId,
@@ -173,8 +199,9 @@ class KazanAppAccessOutsideInterceptorIT extends AbstractTenantIT {
     }
 
     @Test
-    void chatTypingFrame_memberWithoutChat_isRefusedAtTheSendGate() {
+    void chatTypingFrame_memberWithoutKazanAndChat_isRefusedAtTheSendGate() {
         revokeChatFromEveryone();
+        revokeKazanFromEveryone();
 
         RealtimeFrameDecision decision = realtimeAuthorizerRegistry.authorizeSend(
                 principal(), ChatConstant.CHAT_TYPING_DESTINATION);

@@ -360,7 +360,7 @@ public interface ChatMessageMapper {
 
     /**
      * Maps an entry of the channel member list with the member's online state and whether the
-     * member may open Kazan in the organization.
+     * member may open the channel's app in the organization.
      */
     @Mapping(target = "userId", source = "member.userId")
     @Mapping(target = "firstName", source = "member.firstName")

@@ -284,8 +284,9 @@ class ResourceAccessQueryServiceImplUnitTest {
             order.verify(chatChannelQueryService).getMessageEntityById(resourceId);
             order.verify(resourceAccessValidator).verifySameOrganization(user, organizationId,
                     ResourceAccessType.CHAT_MESSAGE, resourceId, organizationId);
+            // A chat message names no app: its channel rule checks Kazan or Chat.
             order.verify(organizationAccessService).verifyOrganizationAccess(organizationId, userId,
-                    OrganizationMemberRole.MEMBER, App.KAZAN);
+                    OrganizationMemberRole.MEMBER);
             order.verify(resourceAccessValidator).verifyChatMessageRules(user, message,
                     ResourceAccessAction.WRITE);
         }
@@ -687,6 +688,17 @@ class ResourceAccessQueryServiceImplUnitTest {
 
             assertEquals("done", result);
             assertEquals(List.of("organization", "read"), events);
+        }
+
+        @Test
+        void withCheckedReadGrant_chatMessage_checksTheRoleWithoutAnApp() {
+            String result = service.withCheckedReadGrant(user, ResourceAccessType.CHAT_MESSAGE, organizationId,
+                    List.of(resourceId), () -> "done");
+
+            assertEquals("done", result);
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, userId,
+                    OrganizationMemberRole.GUEST);
+            verify(organizationAccessService, never()).verifyOrganizationAccess(any(), any(), any(), any());
         }
 
         @Test

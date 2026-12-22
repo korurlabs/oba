@@ -75,7 +75,7 @@ class ChatMemberQueryServiceImplUnitTest {
         when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
                 .thenReturn(List.of(grace, ada, alan));
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(grace.getUserId()));
-        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT,
                 List.of(grace.getUserId(), ada.getUserId(), alan.getUserId())))
                 .thenReturn(Set.of(grace.getUserId(), ada.getUserId()));
 
@@ -183,6 +183,28 @@ class ChatMemberQueryServiceImplUnitTest {
     }
 
     @Test
+    void purposeChannel_marksWhoMayOpenKazan() {
+        // Arrange: a Kazan purpose channel; only Ada may open Kazan.
+        ChatChannel channel = channel(ChatChannelVisibility.PUBLIC);
+        when(chatChannelQueryService.verifyChannelAccess(organizationId, reader.getId(), channel.getId()))
+                .thenReturn(channel);
+        when(chatChannelQueryService.findReaderApp(channel.getId())).thenReturn(App.KAZAN);
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(ada, grace));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                List.of(ada.getUserId(), grace.getUserId()))).thenReturn(Set.of(ada.getUserId()));
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, channel.getId(), false,
+                false);
+
+        // Assert: Ada may be mentioned there, Grace may not.
+        assertThat(members).extracting(ChatMemberResponse::userId, ChatMemberResponse::kazanAccess)
+                .containsExactly(tuple(ada.getUserId(), true), tuple(grace.getUserId(), false));
+    }
+
+    @Test
     void authorsOnly_listsTheAuthorsOfTheChannel() {
         // Arrange
         ChatChannel channel = channel(ChatChannelVisibility.PUBLIC);
@@ -209,7 +231,7 @@ class ChatMemberQueryServiceImplUnitTest {
         when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
                 .thenReturn(List.of(agent, ada));
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(agent.getUserId()));
-        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(ada.getUserId())))
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT, List.of(ada.getUserId())))
                 .thenReturn(Set.of(ada.getUserId()));
 
         // Act
@@ -217,7 +239,7 @@ class ChatMemberQueryServiceImplUnitTest {
 
         // Assert
         assertThat(members).extracting(ChatMemberResponse::userId).containsExactly(ada.getUserId());
-        verify(appAccessQueryService).findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(ada.getUserId()));
+        verify(appAccessQueryService).findUserIdsWithAppAccess(organizationId, App.CHAT, List.of(ada.getUserId()));
     }
 
     /** The mention list offers an agent, with the Kazan access a mention of it is checked against. */
@@ -231,7 +253,7 @@ class ChatMemberQueryServiceImplUnitTest {
         when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
                 .thenReturn(List.of(scout, ada, keeper));
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
-        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT,
                 List.of(scout.getUserId(), ada.getUserId(), keeper.getUserId())))
                 .thenReturn(Set.of(scout.getUserId(), ada.getUserId()));
 

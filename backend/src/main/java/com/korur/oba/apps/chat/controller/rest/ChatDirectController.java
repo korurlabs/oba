@@ -135,7 +135,7 @@ public class ChatDirectController {
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "GUEST role, membership or organization disabled"),
             @ApiResponse(responseCode = "422", description = "The caller themself, or no active person of role MEMBER "
-                    + "or higher (KAZ_VAL_064), or without Kazan (APP_VAL_002)"),
+                    + "or higher (KAZ_VAL_064), or without Chat (APP_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatDirectConversationResponse>> openDirect(
@@ -165,7 +165,7 @@ public class ChatDirectController {
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "GUEST role, membership or organization disabled"),
             @ApiResponse(responseCode = "422", description = "Too few or too many people, or one who may not join "
-                    + "(KAZ_VAL_064), or without Kazan (APP_VAL_002), or a name over 80 characters (GEN_VAL_001)"),
+                    + "(KAZ_VAL_064), or without Chat (APP_VAL_002), or a name over 80 characters (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatDirectConversationResponse>> createGroup(
@@ -227,7 +227,7 @@ public class ChatDirectController {
                     + "membership or organization disabled"),
             @ApiResponse(responseCode = "404", description = "No direct conversation of the caller (KAZ_NOT_015)"),
             @ApiResponse(responseCode = "422", description = "A direct message (KAZ_VAL_065), more than 32 people or "
-                    + "one who may not join (KAZ_VAL_064), or without Kazan (APP_VAL_002)"),
+                    + "one who may not join (KAZ_VAL_064), or without Chat (APP_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatDirectConversationResponse>> addMembers(

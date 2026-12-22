@@ -20,6 +20,7 @@ import com.korur.oba.apps.chat.constant.listener.ChatListenerLogConstant;
 import com.korur.oba.apps.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.apps.chat.event.ChatPushRequestedEvent;
 import com.korur.oba.apps.chat.event.ChatReadStateChangedEvent;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatReadStateQueryService;
 import com.korur.oba.connect.push.constant.PushConstant;
 import com.korur.oba.connect.push.dto.PushRequest;
@@ -39,8 +40,10 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
  * moved read position goes to the reader's own devices as a data-only push,
  * so every phone withdraws the notifications of the conversation just read.
  * Who is called on was decided in the sending transaction; this listener
- * drops each of them who may not open Kazan in the organization when the
- * push goes out, because the push carries Kazan content. The push module
+ * drops each of them who may not open the conversation's app in the
+ * organization when the push goes out (Kazan for the daily updates and pull
+ * requests channels, Chat for every other conversation), because the push
+ * carries that app's content. The push module
  * applies each recipient's switches and previews.
  *
  * Every handler runs after the commit, so a rolled-back write pushes
@@ -48,7 +51,7 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
  * database connection waits for Expo. A failure here is logged at error and
  * not re-thrown: the message or read position has committed and the request
  * succeeded, so there is nothing to roll back, and the unread counts every
- * client reads on its next connect stay the source of truth. When the Kazan
+ * client reads on its next connect stay the source of truth. When the app
  * access read fails, the message push is not sent at all.
  */
 @Component
@@ -59,12 +62,13 @@ public class ChatPushListener {
 
     private final PushDispatchService pushDispatchService;
     private final ChatReadStateQueryService chatReadStateQueryService;
+    private final ChatChannelQueryService chatChannelQueryService;
     private final AppAccessQueryService appAccessQueryService;
     private final LoggingService loggingService;
 
     /**
      * Sends the pushes of a new message to the users it calls on who may
-     * still open Kazan in the organization.
+     * still open the conversation's app in the organization.
      *
      * @param event the committed message and its recipients
      */
@@ -72,7 +76,7 @@ public class ChatPushListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onPushRequested(ChatPushRequestedEvent event) {
         try {
-            Map<UUID, PushKind> recipients = recipientsWithKazan(event);
+            Map<UUID, PushKind> recipients = recipientsWithChannelApp(event);
             if (recipients.isEmpty()) {
                 return;
             }
@@ -90,8 +94,8 @@ public class ChatPushListener {
      * Tells the reader's other devices that a conversation was read, so they
      * withdraw its notifications. Best effort: the operating system may hold
      * back a data-only push, and the unread count stays correct either way.
-     * The reader gets no Kazan access check here: the read position was just
-     * moved through a Kazan endpoint that checked it, and the push carries no
+     * The reader gets no app access check here: the read position was just
+     * moved through a chat endpoint that checked it, and the push carries no
      * content, only the conversation to clear.
      *
      * @param event the committed read position
@@ -110,22 +114,23 @@ public class ChatPushListener {
     }
 
     /**
-     * Keeps the recipients who may open Kazan in the organization when the
-     * push goes out. Access is read after the commit, so a grant revoked
+     * Keeps the recipients who may open the conversation's app in the
+     * organization when the push goes out. Access is read after the commit, so a grant revoked
      * between the message and the push already counts. The access service
      * reads each recipient on its own; a message calls on few users.
      */
-    private Map<UUID, PushKind> recipientsWithKazan(ChatPushRequestedEvent event) {
+    private Map<UUID, PushKind> recipientsWithChannelApp(ChatPushRequestedEvent event) {
+        App app = chatChannelQueryService.findReaderApp(event.channelId());
         Map<UUID, PushKind> recipients = new LinkedHashMap<>();
-        event.recipients().forEach((userId, kind) -> {
-            if (appAccessQueryService.hasAppAccess(event.organizationId(), userId, App.KAZAN)) {
-                recipients.put(userId, kind);
+        for (Map.Entry<UUID, PushKind> recipient : event.recipients().entrySet()) {
+            if (appAccessQueryService.hasAppAccess(event.organizationId(), recipient.getKey(), app)) {
+                recipients.put(recipient.getKey(), recipient.getValue());
             }
-        });
+        }
         int skipped = event.recipients().size() - recipients.size();
         if (skipped > 0) {
             loggingService.debug(LOG_PREFIX, LogLayer.HANDLER,
-                    ChatListenerLogConstant.CHAT_PUSH_RECIPIENTS_WITHOUT_KAZAN_SKIPPED, event.organizationId(),
+                    ChatListenerLogConstant.CHAT_PUSH_RECIPIENTS_WITHOUT_APP_SKIPPED, event.organizationId(),
                     event.messageId(), skipped, recipients.size());
         }
         return recipients;

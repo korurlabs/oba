@@ -45,15 +45,17 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * server would refuse. Agents are left out unless they are asked for: only
  * the mention list asks, so a person can call on an agent in its thread,
  * and every other list holds only the people of the organization. An agent
- * gets its Kazan access from the same read as a person, which is the rule
+ * gets its app access from the same read as a person, which is the rule
  * {@link com.korur.oba.apps.chat.validator.ChatValidator#ensureMentionsAreMembers}
  * checks when the message is sent. Online state is the realtime registry's in-memory
  * snapshot and costs no query. An organization has few enough members that
  * the search and the ordering run in memory. With a channel the list narrows
  * after the channel check: to the member list of a private channel, or to
  * the authors of the channel's live messages when only authors are asked for.
- * Whether each listed member may open Kazan is read for the whole list with
- * one query, so the mention list can show a member it cannot mention.
+ * Whether each listed member may open the channel's app (Kazan for the daily
+ * updates and pull requests channels, Chat for every other channel and for a
+ * list without a channel) is read for the whole list with one query, so the
+ * mention list can show a member it cannot mention.
  */
 @Service
 @RequiredArgsConstructor
@@ -102,15 +104,26 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
             members.add(member);
             memberIds.add(member.getUserId());
         }
-        Set<UUID> kazanUserIds = appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
-                memberIds);
+        Set<UUID> mentionableUserIds = appAccessQueryService.findUserIdsWithAppAccess(organizationId,
+                selectReaderApp(channelId), memberIds);
         List<ChatMemberResponse> responses = new ArrayList<>();
         for (OrganizationMemberKindSummaryProjection member : members) {
             responses.add(chatMessageMapper.toMemberResponse(member, online.contains(member.getUserId()),
-                    kazanUserIds.contains(member.getUserId())));
+                    mentionableUserIds.contains(member.getUserId())));
         }
         responses.sort(MEMBER_ORDER);
         return responses;
+    }
+
+    /**
+     * The app a listed member must be allowed to open to be mentioned: the
+     * named channel's app, or Chat when no channel is named.
+     */
+    private App selectReaderApp(UUID channelId) {
+        if (channelId == null) {
+            return App.CHAT;
+        }
+        return chatChannelQueryService.findReaderApp(channelId);
     }
 
     /**

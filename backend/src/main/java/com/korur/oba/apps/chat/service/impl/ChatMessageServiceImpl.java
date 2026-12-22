@@ -78,6 +78,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.dto.internal.MentionToken;
@@ -150,6 +151,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final ChatThreadStatusResolver chatThreadStatusResolver;
     private final ChatSendRateLimiter chatSendRateLimiter;
     private final ChatChannelQueryService chatChannelQueryService;
+    private final AppAccessQueryService appAccessQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final TicketQueryService ticketQueryService;
     private final AttachmentService attachmentService;
@@ -712,7 +714,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     /**
      * The users who can read a channel: every active member of the
      * organization for a public channel, the active members on the member
-     * list for a private one or a direct conversation.
+     * list for a private one or a direct conversation, in both cases only
+     * those who may open the channel's app.
      */
     private Set<UUID> channelReaderIds(UUID organizationId, ChatChannel channel) {
         Set<UUID> readerIds = new LinkedHashSet<>();
@@ -723,6 +726,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         if (channel.getVisibility() != ChatChannelVisibility.PUBLIC) {
             readerIds.retainAll(new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId())));
         }
+        readerIds.retainAll(appAccessQueryService.findUserIdsWithAppAccess(organizationId,
+                chatChannelQueryService.findReaderApp(channel), readerIds));
         return readerIds;
     }
 
@@ -780,8 +785,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     /**
      * The channel's readers online in the organization, whom a here mention
      * reaches: every online member for a public channel, the online members
-     * on the list for a private one; empty when the message adds no here
-     * mention.
+     * on the list for a private one, in both cases only those who may open
+     * the channel's app; empty when the message adds no here mention.
      */
     private Collection<UUID> onlineReaderIds(UUID organizationId, ChatChannel channel, boolean needed) {
         if (!needed) {
@@ -791,6 +796,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         if (channel.getVisibility() != ChatChannelVisibility.PUBLIC) {
             online.retainAll(new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId())));
         }
+        online.retainAll(appAccessQueryService.findUserIdsWithAppAccess(organizationId,
+                chatChannelQueryService.findReaderApp(channel), online));
         return online;
     }
 

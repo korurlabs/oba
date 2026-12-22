@@ -1,6 +1,8 @@
 package com.korur.oba.apps.chat.listener;
 
 // 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -13,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -29,6 +32,7 @@ import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.apps.chat.event.ChatPushRequestedEvent;
 import com.korur.oba.apps.chat.event.ChatReadStateChangedEvent;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatReadStateQueryService;
 import com.korur.oba.connect.push.dto.PushRequest;
 import com.korur.oba.connect.push.enums.PushKind;
@@ -48,6 +52,8 @@ class ChatPushListenerUnitTest {
     @Mock
     private AppAccessQueryService appAccessQueryService;
     @Mock
+    private ChatChannelQueryService chatChannelQueryService;
+    @Mock
     private LoggingService loggingService;
 
     @InjectMocks
@@ -59,6 +65,12 @@ class ChatPushListenerUnitTest {
     private final UUID messageId = UUID.randomUUID();
     private final UUID authorId = UUID.randomUUID();
     private final UUID recipientId = UUID.randomUUID();
+
+    @BeforeEach
+    void setUp() {
+        // The message is in a Kazan purpose channel unless a test says otherwise.
+        lenient().when(chatChannelQueryService.findReaderApp(channelId)).thenReturn(App.KAZAN);
+    }
 
     private ChatPushRequestedEvent event() {
         return new ChatPushRequestedEvent(organizationId, channelId, threadId, messageId, authorId,
@@ -73,6 +85,23 @@ class ChatPushListenerUnitTest {
         ArgumentCaptor<PushRequest> captor = ArgumentCaptor.forClass(PushRequest.class);
         verify(pushDispatchService).dispatch(captor.capture());
         return captor.getValue();
+    }
+
+    @Test
+    @DisplayName("A message in a Chat channel is pushed to a recipient who may open Chat, whatever Kazan says")
+    void onPushRequested_chatChannel_keepsRecipientsWhoMayOpenChat() {
+        // Arrange: the channel belongs to Chat, and the recipient may open Chat.
+        when(chatChannelQueryService.findReaderApp(channelId)).thenReturn(App.CHAT);
+        when(appAccessQueryService.hasAppAccess(organizationId, recipientId, App.CHAT)).thenReturn(true);
+        when(chatReadStateQueryService.getUnreadByUsers(organizationId, event().recipients().keySet()))
+                .thenReturn(Map.of());
+
+        // Act
+        listener.onPushRequested(event());
+
+        // Assert: the recipient is pushed to, and Kazan was never asked.
+        assertThat(dispatched().recipients()).isEqualTo(Map.of(recipientId, PushKind.MENTION));
+        verify(appAccessQueryService, never()).hasAppAccess(organizationId, recipientId, App.KAZAN);
     }
 
     @Test

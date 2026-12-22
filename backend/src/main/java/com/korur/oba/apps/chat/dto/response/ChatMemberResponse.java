@@ -37,8 +37,9 @@ public record ChatMemberResponse(
                 example = "true")
         boolean online,
 
-        @Schema(description = "True when the member may open Kazan in this organization; a member without it "
-                + "cannot be mentioned or added to a channel", example = "true")
+        @Schema(description = "True when the member may open the channel's app in this organization (Kazan "
+                + "for a purpose channel, Chat otherwise and without a channel); the name is kept for older clients. "
+                + "A member without it cannot be mentioned or added to a channel", example = "true")
         boolean kazanAccess
 ) {
 }

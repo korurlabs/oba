@@ -64,7 +64,6 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
-import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.mention.helper.MentionParser;
@@ -80,8 +79,6 @@ class ChatMessageQueryServiceImplUnitTest {
 
     @Mock
     private ChatMessageRepository chatMessageRepository;
-    @Mock
-    private AppAccessValidator appAccessValidator;
     @Mock
     private ChatThreadRepository chatThreadRepository;
     @Mock
@@ -117,7 +114,7 @@ class ChatMessageQueryServiceImplUnitTest {
         LoggingService loggingService = new LoggingService();
         ChatMessageMapperImpl mapper = new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl());
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
-                dailyUpdateQueryService, null, appAccessValidator, loggingService);
+                dailyUpdateQueryService, null, loggingService);
         ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, new MentionParser(loggingService),
                 new ChatTextHelper(new MentionParser(loggingService), loggingService),
                 resourceAccessQueryService, chatMessageRepository, chatMessageMentionRepository,
@@ -786,7 +783,7 @@ class ChatMessageQueryServiceImplUnitTest {
             request.setAuthorId(author.getId());
             request.setBefore(cursor.getId());
             request.setLimit(1);
-            when(chatChannelRepository.findReadableChannelIds(organizationId, reader.getId()))
+            when(chatChannelQueryService.findReadableChannelIds(organizationId, reader.getId()))
                     .thenReturn(List.of(channelId));
             when(chatMessageRepository.searchMessages(organizationId, List.of(channelId), "release", author.getId(),
                     cursor.getCreatedAt(), cursor.getId(), 2)).thenReturn(List.of(
@@ -806,7 +803,7 @@ class ChatMessageQueryServiceImplUnitTest {
             // Arrange
             ChatSearchRequest request = new ChatSearchRequest();
             request.setQ("release");
-            when(chatChannelRepository.findReadableChannelIds(organizationId, reader.getId()))
+            when(chatChannelQueryService.findReadableChannelIds(organizationId, reader.getId()))
                     .thenReturn(List.of(channelId));
             when(chatMessageRepository.searchMessages(organizationId, List.of(channelId), "release", null, null, null,
                     26))
@@ -837,7 +834,7 @@ class ChatMessageQueryServiceImplUnitTest {
             // Assert
             assertThat(contents(response)).containsExactly("release a");
             verify(chatChannelQueryService).verifyChannelAccess(organizationId, reader.getId(), channelId);
-            verify(chatChannelRepository, never()).findReadableChannelIds(any(), any());
+            verify(chatChannelQueryService, never()).findReadableChannelIds(any(), any());
         }
 
         @Test
@@ -860,7 +857,7 @@ class ChatMessageQueryServiceImplUnitTest {
             // Arrange
             ChatSearchRequest request = new ChatSearchRequest();
             request.setQ("release");
-            when(chatChannelRepository.findReadableChannelIds(organizationId, reader.getId())).thenReturn(List.of());
+            when(chatChannelQueryService.findReadableChannelIds(organizationId, reader.getId())).thenReturn(List.of());
 
             // Act
             ChatMessagePageResponse response = service.searchMessages(reader, organizationId, request);
@@ -984,7 +981,7 @@ class ChatMessageQueryServiceImplUnitTest {
             ChatSearchRequest request = new ChatSearchRequest();
             request.setQ("release");
             request.setLimit(ChatConstant.MIN_PAGE_SIZE);
-            when(chatChannelRepository.findReadableChannelIds(organizationId, reader.getId()))
+            when(chatChannelQueryService.findReadableChannelIds(organizationId, reader.getId()))
                     .thenReturn(List.of(channelId));
             when(chatMessageRepository.searchMessages(organizationId, List.of(channelId), "release", null, null, null,
                     2)).thenReturn(List.of(message("release b", "2026-10-20T07:30:00Z"),

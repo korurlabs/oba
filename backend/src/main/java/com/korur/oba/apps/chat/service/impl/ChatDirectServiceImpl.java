@@ -332,7 +332,7 @@ public class ChatDirectServiceImpl implements ChatDirectService {
                 throw invalid(organizationId, userIds, ChatConstant.REASON_PARTICIPANT);
             }
         }
-        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN, userIds);
+        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.CHAT, userIds);
     }
 
     /**

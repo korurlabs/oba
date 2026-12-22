@@ -100,7 +100,7 @@ class ChatChannelServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         LoggingService loggingService = new LoggingService();
-        ChatValidator validator = new ChatValidator(null, null, null, null, appAccessValidator, loggingService);
+        ChatValidator validator = new ChatValidator(null, null, null, null, loggingService);
         service = new ChatChannelServiceImpl(chatChannelRepository, chatChannelMemberRepository,
                 chatChannelQueryService, chatVoiceService, new ChatChannelMapperImpl(), validator, organizationMemberQueryService, appAccessValidator, applicationEventPublisher, loggingService);
 
@@ -876,12 +876,12 @@ class ChatChannelServiceImplUnitTest {
         }
 
         @Test
-        void colleagueWithoutKazan_isRefusedWithApp002AndAddsNobody() {
+        void colleagueWithoutChat_isRefusedWithApp002AndAddsNobody() {
             // Arrange
             stored(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
             doThrow(new ValidationException(ExceptionDomainAccessError.VAL_MEMBER_WITHOUT_APP_ACCESS))
                     .when(appAccessValidator)
-                    .ensureUsersHaveAppAccess(organizationId, App.KAZAN, List.of(colleague.getId()));
+                    .ensureUsersHaveAppAccess(organizationId, App.CHAT, List.of(colleague.getId()));
 
             // Act and Assert
             assertThatThrownBy(() -> service.addMembers(admin, organizationId, channelId,
