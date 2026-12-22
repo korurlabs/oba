@@ -625,6 +625,57 @@ class AppleMdmPlistHelperUnitTest {
     }
 
     @Nested
+    @DisplayName("readRotatedRecoveryKey")
+    class ReadRotatedRecoveryKey {
+
+        @Test
+        @DisplayName("The new key of a RotateResult travels on as base64 CMS")
+        void rotateResult_returnsTheNewKeyAsBase64() {
+            // Arrange: the Mac returns its new key encrypted to the escrow certificate.
+            byte[] encryptedKey = ("rotated-envelope-" + SECRET_MARKER).getBytes(StandardCharsets.UTF_8);
+            NSDictionary rotateResult = new NSDictionary();
+            rotateResult.put("EncryptedNewRecoveryKey", new NSData(encryptedKey));
+            String answer = acknowledgedAnswer("RotateResult", rotateResult);
+
+            // Act: read the answer.
+            Optional<String> rotatedRecoveryKey = helper.readRotatedRecoveryKey(answer);
+
+            // Assert: the envelope comes back unchanged as base64.
+            assertEquals(Optional.of(Base64.getEncoder().encodeToString(encryptedKey)), rotatedRecoveryKey);
+        }
+
+        @Test
+        @DisplayName("A RotateResult without data, with empty data or with another type gives no key")
+        void unusableRotateResult_returnsNoKey() {
+            // Arrange: three answers that carry no key the escrow can store.
+            NSDictionary withoutKey = new NSDictionary();
+            NSDictionary withEmptyKey = new NSDictionary();
+            withEmptyKey.put("EncryptedNewRecoveryKey", new NSData(new byte[0]));
+            NSDictionary withText = new NSDictionary();
+            withText.put("EncryptedNewRecoveryKey", "not-data");
+
+            // Act and Assert: none of them gives a key.
+            assertEquals(Optional.empty(), helper.readRotatedRecoveryKey(acknowledgedAnswer("RotateResult", withoutKey)));
+            assertEquals(Optional.empty(),
+                    helper.readRotatedRecoveryKey(acknowledgedAnswer("RotateResult", withEmptyKey)));
+            assertEquals(Optional.empty(), helper.readRotatedRecoveryKey(acknowledgedAnswer("RotateResult", withText)));
+        }
+
+        @Test
+        @DisplayName("An answer without a RotateResult gives no key")
+        void noRotateResult_returnsNoKey() {
+            // Arrange: an acknowledgement that carries something else.
+            String answer = acknowledgedAnswer("Other", new NSDictionary());
+
+            // Act: read the answer.
+            Optional<String> rotatedRecoveryKey = helper.readRotatedRecoveryKey(answer);
+
+            // Assert: no key.
+            assertTrue(rotatedRecoveryKey.isEmpty());
+        }
+    }
+
+    @Nested
     @DisplayName("readErrorChain")
     class ReadErrorChain {
 

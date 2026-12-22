@@ -77,7 +77,7 @@ import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -130,6 +130,8 @@ public class AppleMdmPlistHelper {
     private static final String KEY_QUERY_RESPONSES = "QueryResponses";
     private static final String KEY_SECURITY_INFO = "SecurityInfo";
     private static final String KEY_RECOVERY_KEY_CMS = "FDE_PersonalRecoveryKeyCMS";
+    private static final String KEY_ROTATE_RESULT = "RotateResult";
+    private static final String KEY_ENCRYPTED_NEW_RECOVERY_KEY = "EncryptedNewRecoveryKey";
     private static final String KEY_ERROR_DOMAIN = "ErrorDomain";
     private static final String KEY_ERROR_CODE = "ErrorCode";
     // The list an InstalledApplicationList answer carries, and the fields of each app the inventory keeps.
@@ -380,6 +382,56 @@ public class AppleMdmPlistHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READ,
                 KEY_SECURITY_INFO, fields.size());
         return new DeviceSecurityReport(fields, recoveryKeyCms);
+    }
+
+    /**
+     * Purpose:
+     * Reads the new recovery key of an acknowledged RotateFileVaultKey answer, as the escrow stores it.
+     *
+     * Bigger picture:
+     * The Mac encrypts the new key to the escrow certificate the command named, so it arrives as CMS
+     * and travels on as base64, never opened here and never logged. The answer was already read whole
+     * when the Mac sent it, so it is not refused here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param resultPlist the acknowledged connect message as XML
+     * @return the EncryptedNewRecoveryKey of the RotateResult as base64 CMS; empty when the answer has none
+     */
+    public Optional<String> readRotatedRecoveryKey(String resultPlist) {
+        // Record what was asked, by size only: the answer carries the new recovery key.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READING,
+                KEY_ROTATE_RESULT, resultPlist.length());
+        NSDictionary rotateResult = readAnswerDictionary(resultPlist, KEY_ROTATE_RESULT);
+        // Only a non-empty data value is a key the escrow can store.
+        Optional<String> rotatedRecoveryKey = findRotatedRecoveryKey(rotateResult);
+        // Record the outcome by key count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READ,
+                KEY_ROTATE_RESULT, rotateResult.count());
+        return rotatedRecoveryKey;
+    }
+
+    /**
+     * Purpose:
+     * The EncryptedNewRecoveryKey of a RotateResult as base64; empty when it is absent, of another type or
+     * empty.
+     *
+     * @param rotateResult the RotateResult dictionary of the answer
+     * @return the new key as base64 CMS, or empty
+     */
+    private Optional<String> findRotatedRecoveryKey(NSDictionary rotateResult) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ROTATED_KEY_FINDING);
+        Optional<String> rotatedRecoveryKey = Optional.empty();
+        // A Mac that sent no data, or empty data, gave Ulak no key to store.
+        if (rotateResult.objectForKey(KEY_ENCRYPTED_NEW_RECOVERY_KEY) instanceof NSData encryptedKey
+                && encryptedKey.bytes().length > 0) {
+            rotatedRecoveryKey = Optional.of(Base64.getEncoder().encodeToString(encryptedKey.bytes()));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ROTATED_KEY_FOUND,
+                rotatedRecoveryKey.isPresent());
+        return rotatedRecoveryKey;
     }
 
     /**

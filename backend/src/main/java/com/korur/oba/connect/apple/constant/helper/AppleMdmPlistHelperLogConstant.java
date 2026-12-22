@@ -24,6 +24,8 @@ public final class AppleMdmPlistHelperLogConstant {
     public static final String COMMAND_PIN_ADDED = "Command PIN step finished: added={}";
     public static final String ANSWER_READING = "Reading the {} of a device answer of {} characters";
     public static final String ANSWER_READ = "Read the {} of a device answer with {} values";
+    public static final String ROTATED_KEY_FINDING = "Looking for the new recovery key of a rotation answer";
+    public static final String ROTATED_KEY_FOUND = "Looked for the new recovery key of a rotation answer: found={}";
     public static final String ERROR_CHAIN_READING = "Reading a stored ErrorChain of {} characters";
     public static final String ERROR_CHAIN_READ = "Read a stored ErrorChain: entries={}";
     public static final String ERROR_CHAIN_UNREADABLE = "A stored ErrorChain could not be read as an array";

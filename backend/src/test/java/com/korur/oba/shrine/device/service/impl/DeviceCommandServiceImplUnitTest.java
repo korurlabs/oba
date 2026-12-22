@@ -468,6 +468,34 @@ class DeviceCommandServiceImplUnitTest {
         }
     }
 
+    @Nested
+    @DisplayName("Queueing a command an OWNER's request caused")
+    class EnqueueRequestedCommand {
+
+        @Test
+        @DisplayName("The command is stored with who asked, no profile and no deadline, and the Mac is pushed")
+        void managedMac_commandIsStoredWithRequester() {
+            // Arrange: the Mac is managed under an ACTIVE enrollment, and the store keeps what it is given.
+            DeviceEnrollment activeEnrollment = anActiveEnrollment();
+            aManagedMacWith(activeEnrollment);
+            UUID ownerId = UUID.randomUUID();
+
+            // Act: an OWNER's reveal asks the Mac to rotate its FileVault key.
+            service.enqueueRequestedCommand(organizationId, deviceId, DeviceCommandRequestType.ROTATE_FILEVAULT_KEY,
+                    PAYLOAD, ownerId);
+
+            // Assert: the command handed to the store already names the requester, and nothing else is set.
+            ArgumentCaptor<DeviceCommand> saved = ArgumentCaptor.forClass(DeviceCommand.class);
+            verify(deviceCommandRepository).save(saved.capture());
+            assertThat(saved.getValue().getRequestType()).isEqualTo(DeviceCommandRequestType.ROTATE_FILEVAULT_KEY);
+            assertThat(saved.getValue().getRequestedByUserId()).isEqualTo(ownerId);
+            assertThat(saved.getValue().getProfileIdentifier()).isNull();
+            assertThat(saved.getValue().getDeadlineAt()).isNull();
+            assertThat(saved.getValue().getEnrollmentId()).isEqualTo(activeEnrollment.getId());
+            verify(outboxEventService).create(any(OutboxCreateDTO.class));
+        }
+    }
+
     /**
      * Purpose:
      * Queueing an OWNER's lock or erase for a device of the organization.

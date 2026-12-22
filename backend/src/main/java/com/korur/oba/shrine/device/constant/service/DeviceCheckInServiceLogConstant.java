@@ -31,6 +31,11 @@ public final class DeviceCheckInServiceLogConstant {
             "Could not decrypt the stored payload or PIN of a device command: commandUuid={}";
     public static final String COMMAND_PAYLOAD_UNREADABLE = "Ended a device command whose stored payload is "
             + "unreadable: commandUuid={}, requestType={}, enrollmentId={}";
+    public static final String ROTATED_KEY_RECORDING = "Checking a report for a rotated FileVault key: commandUuid={}";
+    public static final String ROTATED_KEY_RECORDED =
+            "Checked a report for a rotated FileVault key: commandUuid={}, escrowed={}";
+    public static final String ROTATED_KEY_MISSING = "An acknowledged FileVault key rotation returned no new key; "
+            + "the escrow keeps the replaced key: commandUuid={}, deviceId={}";
     public static final String STEP_STARTING = "Starting a device check-in step: step={}, enrollmentId={}";
     public static final String STEP_FINISHED = "Finished a device check-in step: step={}, enrollmentId={}";
 }
