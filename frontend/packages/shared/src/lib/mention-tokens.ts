@@ -132,6 +132,61 @@ export function tokenizeMentions(text: string): MentionToken[] {
   return tokens;
 }
 
+/** The targets a text mentions, each one once and in text order. */
+export interface ParsedMentions {
+  userIds: string[];
+  mentionsEveryone: boolean;
+  mentionsHere: boolean;
+  entities: { type: MentionTokenTargetType; id: string }[];
+}
+
+/**
+ * Who and what a text mentions outside code. Both forms of a ticket token count
+ * as one entity, as they do on the server.
+ */
+export function parseMentions(text: string): ParsedMentions {
+  const userIds: Set<string> = new Set();
+  const entities: Map<string, ParsedMentions["entities"][number]> = new Map();
+  let mentionsEveryone: boolean = false;
+  let mentionsHere: boolean = false;
+  for (const { target } of tokenizeMentions(text)) {
+    if (target.kind === "user") {
+      userIds.add(target.id);
+    } else if (target.kind === "entity") {
+      // A Map keeps the place of the first occurrence when a key is set again.
+      entities.set(`${target.type}:${target.id}`, { type: target.type, id: target.id });
+    } else if (target.audience === "everyone") {
+      mentionsEveryone = true;
+    } else {
+      mentionsHere = true;
+    }
+  }
+  return {
+    userIds: [...userIds],
+    mentionsEveryone,
+    mentionsHere,
+    entities: [...entities.values()],
+  };
+}
+
+/**
+ * The text with every mention outside code replaced. `replace` gets the token as
+ * written, and returns it to keep it. Pass a whole text: in a part of one, code
+ * that starts or ends outside the part is not recognised.
+ */
+export function replaceMentions(
+  text: string,
+  replace: (target: MentionTokenTarget, token: string) => string
+): string {
+  let result: string = "";
+  let position: number = 0;
+  for (const { start, end, target } of tokenizeMentions(text)) {
+    result += text.slice(position, start) + replace(target, text.slice(start, end));
+    position = end;
+  }
+  return result + text.slice(position);
+}
+
 /**
  * The token that starts exactly at `position`, or null. For a Markdown inline
  * rule, whose parser has already set code aside.
