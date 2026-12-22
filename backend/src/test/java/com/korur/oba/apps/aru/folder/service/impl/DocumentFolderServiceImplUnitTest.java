@@ -32,6 +32,8 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.document.helper.DocumentAccessHelper;
+import com.korur.oba.apps.aru.document.service.DocumentQueryService;
 import com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError;
 import com.korur.oba.apps.aru.folder.dto.request.DocumentFolderCreateRequest;
 import com.korur.oba.apps.aru.folder.dto.request.DocumentFolderMoveRequest;
@@ -47,8 +49,6 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
-import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
-import com.korur.oba.shrine.document.service.document.DocumentQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**

@@ -54,7 +54,7 @@ import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
  *   on create, update, file replacement, delete and the copy onto an attachment;
  * - {@link com.korur.oba.apps.aru.template.service.impl.DocumentTemplateQueryServiceImpl}
  *   for the detail and for {@link com.korur.oba.apps.aru.template.service.DocumentTemplateQueryService#getEntity};
- * - {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl} when a
+ * - {@link com.korur.oba.apps.aru.document.service.impl.DocumentServiceImpl} when a
  *   document is created from a template.
  *
  * @see DocumentTemplateRepository
@@ -207,7 +207,7 @@ public class DocumentTemplateValidator {
      *
      * Called by
      * {@link com.korur.oba.apps.aru.template.service.impl.DocumentTemplateServiceImpl#copyToAttachment}
-     * and {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl#create}.
+     * and {@link com.korur.oba.apps.aru.document.service.impl.DocumentServiceImpl#create}.
      *
      * @param template the template of the organization
      * @throws ValidationException {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE} (DOC_VAL_002)
@@ -277,7 +277,7 @@ public class DocumentTemplateValidator {
      * issued by another. The template list applies the same rule when it filters by legal entity.
      *
      * Called by
-     * {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl#create}
+     * {@link com.korur.oba.apps.aru.document.service.impl.DocumentServiceImpl#create}
      * before any file of the template is copied.
      *
      * @param template      the template of the organization
