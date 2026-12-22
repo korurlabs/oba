@@ -55,6 +55,16 @@ public final class MentionQueryServiceLogConstant {
     public static final String MATCHING_ROWS_BUILDING = "Building matching mention target rows: targets={}";
     public static final String MATCHING_ROWS_BUILT = "Built matching mention target rows: rows={}";
 
+    public static final String BY_SOURCES_LISTING = "Listing stored mentions by source: source type={}, sources={}";
+    public static final String BY_SOURCES_LISTED =
+            "Listed stored mentions by source: source type={}, rows={}, sources with mentions={}";
+
+    public static final String SOURCE_MENTIONS_FINDING = "Finding mentions of sources: source type={}, sources={}";
+    public static final String SOURCE_MENTIONS_FOUND = "Found mentions of sources: source type={}, rows={}";
+
+    public static final String MENTIONS_GROUPING = "Grouping stored mentions by source: rows={}";
+    public static final String MENTIONS_GROUPED = "Grouped stored mentions by source: sources={}";
+
     public static final String MAPPING_TARGET = "Mapping mention target: type={}, id={}";
     public static final String TARGET_MAPPED = "Mapped mention target: type={}, id={}";
 
