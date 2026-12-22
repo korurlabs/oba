@@ -977,6 +977,7 @@
       "versionCurrent": "v{version}",
       "versionInstalled": "v{version} içinden v{installed}",
       "versionNotInstalled": "v{version}, yüklü değil",
+      "versionNotConfirmed": "v{version}, doğrulanmadı",
       "columns": {
         "displayName": "Profil",
         "state": "Durum",

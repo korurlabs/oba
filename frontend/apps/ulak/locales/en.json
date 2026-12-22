@@ -977,6 +977,7 @@
       "versionCurrent": "v{version}",
       "versionInstalled": "v{installed} of v{version}",
       "versionNotInstalled": "v{version}, not installed",
+      "versionNotConfirmed": "v{version}, not confirmed",
       "columns": {
         "displayName": "Profile",
         "state": "State",

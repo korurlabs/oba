@@ -61,9 +61,20 @@ describe("useDeviceProfileColumns", () => {
     expect(cell("version", { ...profile, installedVersion: 3 })).toContain(
       "profiles.versionCurrent"
     );
-    expect(cell("version", { ...profile, installedVersion: null })).toContain(
+  });
+
+  test("calls a profile not installed only when the Mac's report lacks it", () => {
+    expect(cell("version", { ...profile, state: "MISSING", installedVersion: null })).toContain(
       "profiles.versionNotInstalled"
     );
+  });
+
+  test("reads an unconfirmed version neutrally while the profile may be on the Mac", () => {
+    for (const state of ["OUTDATED", "NOT_REPORTED"] as const) {
+      const label = cell("version", { ...profile, state, installedVersion: null });
+      expect(label).toContain("profiles.versionNotConfirmed");
+      expect(label).not.toContain("profiles.versionNotInstalled");
+    }
   });
 
   test("shows the last install action and the report time, or a dash before either", () => {

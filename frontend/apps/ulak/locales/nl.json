@@ -977,6 +977,7 @@
       "versionCurrent": "v{version}",
       "versionInstalled": "v{installed} van v{version}",
       "versionNotInstalled": "v{version}, niet geïnstalleerd",
+      "versionNotConfirmed": "v{version}, niet bevestigd",
       "columns": {
         "displayName": "Profiel",
         "state": "Status",
