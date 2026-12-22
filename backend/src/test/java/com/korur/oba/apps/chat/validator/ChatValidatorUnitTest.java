@@ -907,6 +907,28 @@ class ChatValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("ensureSpaceSeen: hiding a space from users who do not see it")
+    class EnsureSpaceSeen {
+
+        @Test
+        @DisplayName("A user who sees the space passes")
+        void seen_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureSpaceSeen(UUID.randomUUID(), other.getId(), true))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A user who does not see the space gets the same not found as for a missing space")
+        void unseen_isNotFound() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureSpaceSeen(UUID.randomUUID(), other.getId(), false))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND.getCode());
+        }
+    }
+
+    @Nested
     class EnsureChannelMembersActive {
 
         @Test

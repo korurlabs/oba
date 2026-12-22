@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -26,7 +25,6 @@ import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.chat.mapper.ChatMessageMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatMemberQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
@@ -37,8 +35,6 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSummaryProjection;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
-import com.korur.oba.shrine.organization.entity.OrganizationMember;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
@@ -80,7 +76,6 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
 
     private final ChatChannelMemberRepository chatChannelMemberRepository;
     private final ChatMessageRepository chatMessageRepository;
-    private final ChatSpaceRepository chatSpaceRepository;
     private final ChatChannelQueryService chatChannelQueryService;
     private final ChatSpaceQueryService chatSpaceQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
@@ -168,20 +163,11 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
      * Returns the readers of a space, by name and through organization
      * groups, when the reader may see them: the space is a live space of the
      * organization and the reader reads it or is an owner or admin. Anyone
-     * else gets an empty list, exactly as for a space that does not exist,
-     * so neither the space nor its readers are revealed.
+     * else gets the same 404 as for a space that does not exist, so neither
+     * the space nor its readers are revealed.
      */
     private Set<UUID> resolveSpaceReaderIds(User user, UUID organizationId, UUID spaceId) {
-        if (!chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)) {
-            return Set.of();
-        }
-        Optional<OrganizationMember> member = organizationMemberQueryService.findMember(organizationId, user.getId());
-        boolean ownerOrAdmin = member.isPresent()
-                && (member.get().getRole() == OrganizationMemberRole.OWNER
-                || member.get().getRole() == OrganizationMemberRole.ADMIN);
-        if (!ownerOrAdmin && !chatSpaceQueryService.isMember(spaceId, user.getId())) {
-            return Set.of();
-        }
+        chatSpaceQueryService.verifySpaceAccess(organizationId, user.getId(), spaceId);
         return new HashSet<>(chatSpaceQueryService.findMemberIds(spaceId));
     }
 

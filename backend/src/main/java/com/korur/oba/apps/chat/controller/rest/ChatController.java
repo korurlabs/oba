@@ -498,7 +498,7 @@ public class ChatController {
             @Parameter(description = "Channel whose readers are listed; none lists the organization")
             @RequestParam(required = false) UUID channelId,
             @Parameter(description = "Space whose readers are listed when no channelId is given; a space the caller "
-                    + "does not read lists nobody")
+                    + "does not read answers 404 (KAZ_NOT_034)")
             @RequestParam(required = false) UUID spaceId,
             @Parameter(description = "True to list only the distinct authors of live messages in the channel")
             @RequestParam(defaultValue = "false") boolean authorsOnly,

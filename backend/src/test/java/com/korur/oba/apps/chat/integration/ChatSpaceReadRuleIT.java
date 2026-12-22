@@ -220,15 +220,15 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("The member list of a space shows its readers to a reader and nobody to a non-reader")
+    @DisplayName("The member list of a space shows its readers to a reader and answers 404 to a non-reader")
     void membersOfASpace_areListedOnlyToItsReaders() throws Exception {
         // Arrange
         User member = tenant.member().getUser();
 
-        // Act and Assert: before the member reads the space, the list is empty.
+        // Act and Assert: before the member reads the space, it answers as a missing space.
         mockMvc.perform(in(tenant, get("/chat/members").param("spaceId", spaceId.toString()), jwtOf(member), null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data").isEmpty());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_034"));
 
         // Act: the member joins a group assigned to the space.
         assignCustomGroupWith(member);
