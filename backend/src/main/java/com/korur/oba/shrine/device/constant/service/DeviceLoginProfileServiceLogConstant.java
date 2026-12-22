@@ -25,6 +25,8 @@ public final class DeviceLoginProfileServiceLogConstant {
     public static final String MAC_CLAIMED = "Claimed a Mac for its login profile: deviceId={}, claimed={}";
     public static final String DELIVERING = "Delivering a login profile: deviceId={}";
     public static final String DELIVERED = "Delivered a login profile: deviceId={}, queued={}";
+    public static final String PROFILE_RENEWING = "Asking for a new login profile: deviceId={}";
+    public static final String PROFILE_RENEWED = "A new login profile will be sent: deviceId={}";
     public static final String PROFILE_QUEUEING = "Queueing a login profile: deviceId={}";
     public static final String PROFILE_QUEUED =
             "Queued a login profile: deviceId={}, commandId={}, issuer={}, tokenExpiresAt={}";

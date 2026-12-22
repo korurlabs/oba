@@ -31,6 +31,10 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.connect.keycloak.dto.MacRegistrationToken;
+import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
+import com.korur.oba.dojo.audit.service.AuditService;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.projection.DeviceLoginProfileTargetProjection;
@@ -45,7 +49,9 @@ import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceLoginProfileRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.validator.DeviceLoginProfileValidator;
+import com.korur.oba.shrine.device.validator.DeviceLoginSettingsValidator;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
+import com.korur.oba.shrine.identity.entity.User;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -116,6 +122,15 @@ class DeviceLoginProfileServiceImplUnitTest {
     private DeviceCommandService deviceCommandService;
 
     @Mock
+    private DeviceLoginSettingsValidator deviceLoginSettingsValidator;
+
+    @Mock
+    private AuditService auditService;
+
+    @Mock
+    private AuditLogMapper auditLogMapper;
+
+    @Mock
     private LoggingService loggingService;
 
     private final UUID organizationId = UUID.randomUUID();
@@ -128,7 +143,8 @@ class DeviceLoginProfileServiceImplUnitTest {
         service = new DeviceLoginProfileServiceImpl(deviceLoginProfileRepository, deviceCommandRepository,
                 deviceValidator,
                 deviceLoginProfileValidator, new DeviceLoginProfileHelper(loggingService),
-                appleConnectionQueryService, deviceCommandService, Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
+                appleConnectionQueryService, deviceCommandService, deviceLoginSettingsValidator, auditService,
+                auditLogMapper, Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
     }
 
     /** A Mac of the organization that needs a profile, with the stored settings it is built from. */
@@ -407,6 +423,123 @@ class DeviceLoginProfileServiceImplUnitTest {
             for (Invocation loggingCall : Mockito.mockingDetails(loggingService).getInvocations()) {
                 assertThat(Arrays.deepToString(loggingCall.getArguments())).doesNotContain(TOKEN);
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("Renewing the profile")
+    class RenewLoginProfile {
+
+        private final User admin = User.builder().id(UUID.randomUUID()).build();
+
+        @Test
+        @DisplayName("What was sent is forgotten, so the next run sends the Mac a new profile")
+        void sentProfile_isForgotten() {
+            // Arrange: the Mac was sent a profile a moment ago.
+            DeviceLoginProfile row = DeviceLoginProfile.builder().organizationId(organizationId).deviceId(deviceId)
+                    .requestedAt(NOW).issuer(ISSUER).teamId(TEAM_ID).tokenExpiresAt(TOKEN_EXPIRES_AT)
+                    .lastCommandId(UUID.randomUUID()).build();
+            when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(deviceId, organizationId))
+                    .thenReturn(Optional.of(row));
+
+            // Act: the admin renews it.
+            service.renewLoginProfile(admin, organizationId, deviceId);
+
+            // Assert: neither the claim nor the sent profile holds the next one back.
+            verify(deviceLoginProfileRepository).save(row);
+            assertThat(row.getRequestedAt()).isNull();
+            assertThat(row.getLastCommandId()).isNull();
+            assertThat(row.getIssuer()).isNull();
+            assertThat(row.getTeamId()).isNull();
+            assertThat(row.getTokenExpiresAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("The admin who asked is audited against the Mac")
+        void renewal_isAudited() {
+            // Arrange: the Mac was never sent a profile.
+            when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(deviceId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act: the admin renews it.
+            service.renewLoginProfile(admin, organizationId, deviceId);
+
+            // Assert: one audit row names the admin, the action and the Mac.
+            verify(auditLogMapper).toRequest(organizationId, admin.getId(), "DEVICE_LOGIN_PROFILE_RENEWED", "Device",
+                    deviceId, null, null);
+            verify(auditService).logInCurrentTransaction(any());
+        }
+
+        @Test
+        @DisplayName("A Mac that was never sent a profile is due already, so no row is written")
+        void macWithoutRow_writesNoRow() {
+            // Arrange: the Mac has no row.
+            when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(deviceId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act: the admin renews it.
+            service.renewLoginProfile(admin, organizationId, deviceId);
+
+            // Assert: nothing is saved.
+            verify(deviceLoginProfileRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("The device is locked before its row is read, so a run that is claiming it is waited for")
+        void device_isLockedFirst() {
+            // Arrange: the Mac has no row.
+            when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(deviceId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act: the admin renews it.
+            service.renewLoginProfile(admin, organizationId, deviceId);
+
+            // Assert: the lock comes before the row is read.
+            InOrder order = inOrder(deviceValidator, deviceLoginProfileRepository);
+            order.verify(deviceValidator).ensureDeviceExistsForUpdate(organizationId, deviceId);
+            order.verify(deviceLoginProfileRepository).findByDeviceIdAndOrganizationId(deviceId, organizationId);
+        }
+
+        @Test
+        @DisplayName("A device of another organization is refused and nothing changes")
+        void deviceOfAnotherOrganization_isRefused() {
+            // Arrange: the organization has no device with this ID.
+            when(deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId))
+                    .thenThrow(new NotFoundException(ExceptionDomainDeviceError.NOT_DEVICE_FOUND));
+
+            // Act and Assert: refused before any row or audit.
+            assertThatThrownBy(() -> service.renewLoginProfile(admin, organizationId, deviceId))
+                    .isInstanceOf(NotFoundException.class);
+            verify(deviceLoginProfileRepository, never()).save(any());
+            verifyNoInteractions(auditService);
+        }
+
+        @Test
+        @DisplayName("A Mac without an active enrollment is refused and nothing changes")
+        void unenrolledMac_isRefused() {
+            // Arrange: the Mac left management.
+            when(deviceValidator.ensureActiveEnrollment(organizationId, deviceId))
+                    .thenThrow(new ConflictException(ExceptionDomainDeviceError.STA_DEVICE_NOT_ENROLLED));
+
+            // Act and Assert: refused before any row or audit.
+            assertThatThrownBy(() -> service.renewLoginProfile(admin, organizationId, deviceId))
+                    .isInstanceOf(ConflictException.class);
+            verify(deviceLoginProfileRepository, never()).save(any());
+            verifyNoInteractions(auditService);
+        }
+
+        @Test
+        @DisplayName("An organization without login settings is refused and nothing changes")
+        void organizationWithoutSettings_isRefused() {
+            // Arrange: the organization removed its login settings.
+            when(deviceLoginSettingsValidator.ensureSettingsExist(organizationId))
+                    .thenThrow(new NotFoundException(ExceptionDomainDeviceError.NOT_DEVICE_LOGIN_SETTINGS_FOUND));
+
+            // Act and Assert: refused before any row or audit.
+            assertThatThrownBy(() -> service.renewLoginProfile(admin, organizationId, deviceId))
+                    .isInstanceOf(NotFoundException.class);
+            verify(deviceLoginProfileRepository, never()).save(any());
+            verifyNoInteractions(auditService);
         }
     }
 
