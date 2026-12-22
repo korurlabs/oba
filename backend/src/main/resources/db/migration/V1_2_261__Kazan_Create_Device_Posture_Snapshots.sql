@@ -17,7 +17,7 @@
 -- Delete rules:
 --   compliance_device_posture_snapshots_organization_id_fk ON DELETE CASCADE: deleting an
 --     organization deletes its snapshots.
---   compliance_evidence_device_posture_snapshot_id_organization_id_fk ON DELETE NO ACTION: a
+--   compliance_evidence_device_posture_snapshot_id_org_id_fk ON DELETE NO ACTION: a
 --     snapshot that evidence cites cannot be deleted, and the composite key with the organization
 --     refuses a snapshot of another organization.
 --
@@ -58,7 +58,7 @@ CREATE TABLE kazan.compliance_device_posture_snapshots (
 -- DEVICE_POSTURE evidence cites the snapshot of one check; every other type leaves it null.
 ALTER TABLE kazan.compliance_evidence
     ADD COLUMN device_posture_snapshot_id UUID NULL,
-    ADD CONSTRAINT compliance_evidence_device_posture_snapshot_id_organization_id_fk FOREIGN KEY (device_posture_snapshot_id, organization_id) REFERENCES kazan.compliance_device_posture_snapshots (id, organization_id) ON DELETE NO ACTION,
+    ADD CONSTRAINT compliance_evidence_device_posture_snapshot_id_org_id_fk FOREIGN KEY (device_posture_snapshot_id, organization_id) REFERENCES kazan.compliance_device_posture_snapshots (id, organization_id) ON DELETE NO ACTION,
     DROP CONSTRAINT compliance_evidence_type_ck,
     ADD CONSTRAINT compliance_evidence_type_ck CHECK (
         (type = 'PULL_REQUEST' AND pull_request_id IS NOT NULL AND ticket_id IS NULL AND backup_run_id IS NULL AND device_posture_snapshot_id IS NULL)

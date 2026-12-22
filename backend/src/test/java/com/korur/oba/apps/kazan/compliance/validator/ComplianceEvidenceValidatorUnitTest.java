@@ -1273,13 +1273,13 @@ class ComplianceEvidenceValidatorUnitTest {
                     .type(ComplianceEvidenceType.FILE).build();
 
             // Act and Assert: the edit may go on.
-            assertThatCode(() -> validator.ensureEditableByMember(organizationId, evidence))
+            assertThatCode(() -> validator.ensureEditableByMember(evidence))
                     .doesNotThrowAnyException();
         }
 
         /**
          * Purpose:
-         * Checks that device posture evidence is refused with KAZ_STA_044 naming the evidence item.
+         * Checks that device posture evidence is refused with KAZ_STA_044.
          *
          * Bigger picture:
          * Device posture evidence says what Kazan saw when it checked a Mac; an edit could make it lie.
@@ -1297,13 +1297,10 @@ class ComplianceEvidenceValidatorUnitTest {
             ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId)
                     .type(ComplianceEvidenceType.DEVICE_POSTURE).devicePostureSnapshotId(UUID.randomUUID()).build();
 
-            // Act and Assert: the edit is refused naming the item.
-            assertThatThrownBy(() -> validator.ensureEditableByMember(organizationId, evidence))
-                    .isInstanceOfSatisfying(ConflictException.class, exception -> {
-                        assertThat(exception.getErrorCode()).isEqualTo(
-                                ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN.getCode());
-                        assertThat(exception.getErrorValues()).containsEntry("evidenceId", evidenceId.toString());
-                    });
+            // Act and Assert: the edit is refused as recorded by Kazan.
+            assertThatThrownBy(() -> validator.ensureEditableByMember(evidence))
+                    .isInstanceOfSatisfying(ConflictException.class, exception -> assertThat(exception.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN.getCode()));
         }
     }
 }

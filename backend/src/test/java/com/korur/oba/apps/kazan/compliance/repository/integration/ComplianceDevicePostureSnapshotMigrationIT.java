@@ -165,17 +165,18 @@ class ComplianceDevicePostureSnapshotMigrationIT extends ObaIntegrationTest {
         @Test
         @DisplayName("A snapshot keeps its results and baseline, and DEVICE_POSTURE evidence keeps the snapshot it cites")
         void snapshotAndEvidence_roundTrip() {
-            // Arrange
+            // Arrange: a saved snapshot of the organization with one failed rule and a weakened baseline.
             ComplianceDevicePostureSnapshot snapshot = aSavedSnapshotOf(organizationId);
 
-            // Act
+            // Act: save DEVICE_POSTURE evidence citing it, then load both back.
             ComplianceEvidence evidence = inTransaction(() -> evidenceRepository.saveAndFlush(
                     anUnsavedEvidence(ComplianceEvidenceType.DEVICE_POSTURE, snapshot.getId())));
             ComplianceDevicePostureSnapshot loaded = snapshotRepository.findById(snapshot.getId()).orElseThrow();
             ComplianceEvidence loadedEvidence = evidenceRepository
                     .findByIdAndOrganizationId(evidence.getId(), organizationId).orElseThrow();
 
-            // Assert
+            // Assert: the results, the baseline and the check time survive the JSON columns, and the evidence still
+            // cites the snapshot.
             assertThat(loaded.getResults()).containsExactly(snapshot.getResults().getFirst());
             assertThat(loaded.getBaseline()).isEqualTo(snapshot.getBaseline());
             assertThat(loaded.getCheckedAt()).isEqualTo(Instant.parse("2026-12-21T09:00:00Z"));
@@ -191,7 +192,7 @@ class ComplianceDevicePostureSnapshotMigrationIT extends ObaIntegrationTest {
         @Test
         @DisplayName("DEVICE_POSTURE evidence without a snapshot is refused")
         void devicePostureWithoutSnapshot_isRefusedByTheDatabase() {
-            // Act and Assert
+            // Act and Assert: DEVICE_POSTURE evidence that cites no snapshot is refused by the type check.
             assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                     evidenceRepository.saveAndFlush(anUnsavedEvidence(ComplianceEvidenceType.DEVICE_POSTURE, null))));
         }
@@ -199,10 +200,10 @@ class ComplianceDevicePostureSnapshotMigrationIT extends ObaIntegrationTest {
         @Test
         @DisplayName("A file never claims a source, so file evidence citing a snapshot is refused")
         void fileWithASnapshot_isRefusedByTheDatabase() {
-            // Arrange
+            // Arrange: a snapshot of the organization that file evidence will wrongly cite.
             ComplianceDevicePostureSnapshot snapshot = aSavedSnapshotOf(organizationId);
 
-            // Act and Assert
+            // Act and Assert: file evidence citing the snapshot is refused by the type check.
             assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() ->
                     evidenceRepository.saveAndFlush(anUnsavedEvidence(ComplianceEvidenceType.FILE,
                             snapshot.getId()))));
@@ -211,10 +212,11 @@ class ComplianceDevicePostureSnapshotMigrationIT extends ObaIntegrationTest {
         @Test
         @DisplayName("Evidence cannot cite another organization's snapshot, even when written past every application check")
         void snapshotOfAnotherOrganization_isRefusedByTheDatabase() {
-            // Arrange
+            // Arrange: a snapshot that belongs to the other organization.
             ComplianceDevicePostureSnapshot snapshot = aSavedSnapshotOf(otherOrganizationId);
 
-            // Act and Assert
+            // Act and Assert: evidence of this organization citing it, inserted past the application, is refused by
+            // the composite foreign key.
             assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
                     INSERT INTO kazan.compliance_evidence (organization_id, number, key, title, type,
                         device_posture_snapshot_id, collected_at)
@@ -225,12 +227,12 @@ class ComplianceDevicePostureSnapshotMigrationIT extends ObaIntegrationTest {
         @Test
         @DisplayName("A snapshot that evidence cites cannot be deleted")
         void citedSnapshot_cannotBeDeleted() {
-            // Arrange
+            // Arrange: a snapshot of the organization that DEVICE_POSTURE evidence cites.
             ComplianceDevicePostureSnapshot snapshot = aSavedSnapshotOf(organizationId);
             inTransaction(() -> evidenceRepository.saveAndFlush(
                     anUnsavedEvidence(ComplianceEvidenceType.DEVICE_POSTURE, snapshot.getId())));
 
-            // Act and Assert
+            // Act and Assert: deleting the cited snapshot is refused, so the evidence keeps its source.
             assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
                     "DELETE FROM kazan.compliance_device_posture_snapshots WHERE id = ?", snapshot.getId()));
         }
@@ -238,7 +240,7 @@ class ComplianceDevicePostureSnapshotMigrationIT extends ObaIntegrationTest {
         @Test
         @DisplayName("A blank serial number is refused")
         void blankSerialNumber_isRefusedByTheDatabase() {
-            // Act and Assert
+            // Act and Assert: a snapshot whose serial number is only a space is refused by the serial number check.
             assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
                     INSERT INTO kazan.compliance_device_posture_snapshots (organization_id, device_id, serial_number,
                         checked_at, results, baseline)

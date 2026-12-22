@@ -132,7 +132,6 @@ public class ComplianceEvidenceValidator {
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param organizationId organization of the request, for the log
      * @param evidence the loaded evidence item
      * @param version the version the client sent; a body without it is refused with 422 before this check
      * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED} if
@@ -164,19 +163,16 @@ public class ComplianceEvidenceValidator {
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-22
-     * @param organizationId organization of the request, for the log
      * @param evidence the loaded evidence item
      * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN} if
      *         the evidence is DEVICE_POSTURE evidence
      */
-    public void ensureEditableByMember(UUID organizationId, ComplianceEvidence evidence) {
+    public void ensureEditableByMember(ComplianceEvidence evidence) {
         // Only evidence a member recorded may be changed by a member.
         if (evidence.getType() == ComplianceEvidenceType.DEVICE_POSTURE) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                    ComplianceEvidenceExceptionLogConstant.EVIDENCE_RECORDED_BY_KAZAN, evidence.getId(),
-                    organizationId);
-            throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN,
-                    Map.of(ComplianceEvidenceConstant.FIELD_EVIDENCE_ID, evidence.getId().toString()));
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ComplianceEvidenceExceptionLogConstant.EVIDENCE_RECORDED_BY_KAZAN, evidence.getId());
+            throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN);
         }
     }
 

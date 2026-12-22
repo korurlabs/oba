@@ -203,7 +203,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-22
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param evidenceId     the evidence item
@@ -211,7 +211,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      *                       version they are based on
      * @return the updated evidence
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the evidence changed since
-     *         the client read it
+     *         the client read it, or if it is DEVICE_POSTURE evidence, which Kazan recorded from a device check
      */
     @Override
     @Transactional
@@ -226,7 +226,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         ComplianceEvidence evidence = evidenceValidator.ensureEvidenceExists(organizationId, evidenceId);
         evidenceValidator.ensureVersion(organizationId, evidence, request.version());
         // Evidence Kazan recorded from a device check stays as it was recorded.
-        evidenceValidator.ensureEditableByMember(organizationId, evidence);
+        evidenceValidator.ensureEditableByMember(evidence);
 
         // 2. Check the request by the create rules
         // An edit must leave the item as valid as a create would.

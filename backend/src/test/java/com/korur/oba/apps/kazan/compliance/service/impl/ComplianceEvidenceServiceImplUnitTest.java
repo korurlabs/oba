@@ -551,8 +551,8 @@ class ComplianceEvidenceServiceImplUnitTest {
                     .title("Device posture of Mac C02TEST0001").type(ComplianceEvidenceType.DEVICE_POSTURE)
                     .devicePostureSnapshotId(UUID.randomUUID()).build();
             when(evidenceValidator.ensureEvidenceExists(organizationId, evidenceId)).thenReturn(evidence);
-            doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN,
-                    Map.of())).when(evidenceValidator).ensureEditableByMember(organizationId, evidence);
+            doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN))
+                    .when(evidenceValidator).ensureEditableByMember(evidence);
 
             // Act and Assert: the edit is refused as a conflict.
             assertThatThrownBy(() -> service.updateEvidence(user, organizationId, evidenceId,
