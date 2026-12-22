@@ -131,6 +131,7 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
             // Compare the reported CMS with every key the device had before, as received from the Mac.
             for (DeviceFileVaultKey supersededKey : supersededKeys) {
                 String storedCms = aesEncryptionService.decrypt(supersededKey.getRecoveryKeyCmsEncrypted());
+                // One match is enough to know the Mac sent a key it had before, so the rest are not compared.
                 if (MessageDigest.isEqual(storedCms.getBytes(StandardCharsets.UTF_8), reportedCms)) {
                     supersededKeyReported = true;
                     break;

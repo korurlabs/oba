@@ -295,15 +295,16 @@ class DeviceFileVaultKeyServiceImplUnitTest {
 
         /**
          * Purpose:
-         * A Mac reports its key at every security check, so the same key stores nothing.
+         * A Mac reports its key at every security check, so the same key stores nothing and needs no
+         * read of the device's superseded keys.
          *
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-20
-         * @updated 2026-12-20
+         * @updated 2026-12-22
          */
         @Test
-        @DisplayName("The same key reported again stores nothing")
+        @DisplayName("The same key reported again stores nothing and reads no superseded keys")
         void sameKeyReportedAgain_storesNothing() {
             // Arrange: the Mac escrowed this key before.
             DeviceFileVaultKey currentKey = aStoredKey(REPORTED_CMS);
@@ -312,10 +313,12 @@ class DeviceFileVaultKeyServiceImplUnitTest {
             // Act: the Mac reports the same key.
             service.escrow(organizationId, deviceId, REPORTED_CMS);
 
-            // Assert: the current key stays current and nothing is written.
+            // Assert: the current key stays current, nothing is written and the history is not read.
             assertThat(currentKey.getSupersededAt()).isNull();
             verify(deviceFileVaultKeyRepository, never()).save(any(DeviceFileVaultKey.class));
             verify(deviceFileVaultKeyRepository, never()).saveAndFlush(any(DeviceFileVaultKey.class));
+            verify(deviceFileVaultKeyRepository, never())
+                    .findByDeviceIdAndOrganizationIdAndSupersededAtIsNotNull(deviceId, organizationId);
         }
 
         /**
@@ -401,25 +404,6 @@ class DeviceFileVaultKeyServiceImplUnitTest {
                         .doesNotContain(previousKey.getRecoveryKeyCmsEncrypted());
             }
         }
-    }
-
-    /**
-     * Purpose:
-     * A key the Mac had before a rotation, reported again late, never replaces the rotated key.
-     *
-     * Bigger picture:
-     * The Mac may keep sending its pre-rotation key at security checks after the rotation was
-     * acknowledged. If that key became current again, the key an administrator reveals would no longer
-     * unlock the disk.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-22
-     * @updated 2026-12-22
-     */
-    @Nested
-    @DisplayName("Reporting a key the device had before")
-    class SupersededKeyReported {
 
         /**
          * Purpose:
@@ -476,33 +460,6 @@ class DeviceFileVaultKeyServiceImplUnitTest {
             assertThat(stored.getSupersededAt()).isNull();
             assertThat(aesEncryptionService.decrypt(stored.getRecoveryKeyCmsEncrypted()))
                     .isEqualTo(NEXT_ROTATED_CMS);
-        }
-
-        /**
-         * Purpose:
-         * The current key reported again changes nothing and needs no read of the history.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-22
-         * @updated 2026-12-22
-         */
-        @Test
-        @DisplayName("The current key reported again changes nothing and reads no superseded keys")
-        void currentKeyReportedAgain_changesNothing() {
-            // Arrange: the Mac's current key is its rotated key.
-            DeviceFileVaultKey rotatedKey = aStoredKey(ROTATED_CMS);
-            aMacWithCurrentKey(Optional.of(rotatedKey));
-
-            // Act: the Mac reports its current key.
-            service.escrow(organizationId, deviceId, ROTATED_CMS);
-
-            // Assert: nothing is written and the history is not read.
-            assertThat(rotatedKey.getSupersededAt()).isNull();
-            verify(deviceFileVaultKeyRepository, never()).save(any(DeviceFileVaultKey.class));
-            verify(deviceFileVaultKeyRepository, never()).saveAndFlush(any(DeviceFileVaultKey.class));
-            verify(deviceFileVaultKeyRepository, never())
-                    .findByDeviceIdAndOrganizationIdAndSupersededAtIsNotNull(deviceId, organizationId);
         }
     }
 
