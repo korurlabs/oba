@@ -94,7 +94,10 @@ public class TicketExpirationRecipientHelper {
         return recipients;
     }
 
-    private static List<User> selectActiveHumansOnTicket(Ticket ticket) {
+    private List<User> selectActiveHumansOnTicket(Ticket ticket) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                TicketExpirationRecipientHelperLogConstant.ACTIVE_HUMANS_SELECTING, ticket.getId(),
+                ticket.getAssignees().size(), ticket.getReviewers().size());
         List<User> people = new ArrayList<>();
         // The assignees are reminded first.
         for (TicketAssignee assignee : ticket.getAssignees()) {
@@ -114,19 +117,29 @@ public class TicketExpirationRecipientHelper {
                 activeHumans.add(person);
             }
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                TicketExpirationRecipientHelperLogConstant.ACTIVE_HUMANS_SELECTED, ticket.getId(),
+                activeHumans.size());
         return activeHumans;
     }
 
-    private static List<UUID> selectPeopleToCheckForKazanAccess(List<User> people) {
+    private List<UUID> selectPeopleToCheckForKazanAccess(List<User> people) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                TicketExpirationRecipientHelperLogConstant.KAZAN_ACCESS_CHECKS_SELECTING, people.size());
         List<UUID> peopleToCheck = new ArrayList<>();
         // The ids in the same order as the people.
         for (User person : people) {
             peopleToCheck.add(person.getId());
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                TicketExpirationRecipientHelperLogConstant.KAZAN_ACCESS_CHECKS_SELECTED, peopleToCheck.size());
         return peopleToCheck;
     }
 
-    private static List<User> selectPeopleWithKazanAccess(List<User> people, Set<UUID> peopleWithKazanAccess) {
+    private List<User> selectPeopleWithKazanAccess(List<User> people, Set<UUID> peopleWithKazanAccess) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                TicketExpirationRecipientHelperLogConstant.PEOPLE_WITH_KAZAN_ACCESS_SELECTING, people.size(),
+                peopleWithKazanAccess.size());
         List<User> peopleWhoCanAct = new ArrayList<>();
         // Only a person who can still open the ticket is kept, in the same order.
         for (User person : people) {
@@ -134,19 +147,29 @@ public class TicketExpirationRecipientHelper {
                 peopleWhoCanAct.add(person);
             }
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                TicketExpirationRecipientHelperLogConstant.PEOPLE_WITH_KAZAN_ACCESS_SELECTED, peopleWhoCanAct.size());
         return peopleWhoCanAct;
     }
 
     private List<User> selectAdminsWhenNobodyCanAct(UUID ticketId, UUID organizationId, List<User> peopleWhoCanAct) {
-        // People on the ticket who can act are reminded themselves.
-        if (!peopleWhoCanAct.isEmpty()) {
-            return peopleWhoCanAct;
-        }
-        Set<UUID> organizationAdmins = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
-                Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN));
-        // The switch is traceable, so a reminder an admin received can be explained by the ticket it came from.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
-                TicketExpirationRecipientHelperLogConstant.FALLING_BACK_TO_ADMINS, ticketId, organizationAdmins.size());
-        return userQueryService.getUserEntitiesByIds(new ArrayList<>(organizationAdmins));
+                TicketExpirationRecipientHelperLogConstant.ADMIN_FALLBACK_SELECTING, ticketId,
+                peopleWhoCanAct.size());
+        // People on the ticket who can act are reminded themselves.
+        List<User> recipients = peopleWhoCanAct;
+        // Nobody on the ticket can act, so the roles that run the organization are reminded instead.
+        if (peopleWhoCanAct.isEmpty()) {
+            Set<UUID> organizationAdmins = organizationMemberQueryService.findActiveHumanUserIdsByRoles(
+                    organizationId, Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN));
+            // The switch is traceable, so a reminder an admin received can be explained by the ticket it came from.
+            loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                    TicketExpirationRecipientHelperLogConstant.FALLING_BACK_TO_ADMINS, ticketId,
+                    organizationAdmins.size());
+            recipients = userQueryService.getUserEntitiesByIds(new ArrayList<>(organizationAdmins));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                TicketExpirationRecipientHelperLogConstant.ADMIN_FALLBACK_SELECTED, ticketId, recipients.size());
+        return recipients;
     }
 }

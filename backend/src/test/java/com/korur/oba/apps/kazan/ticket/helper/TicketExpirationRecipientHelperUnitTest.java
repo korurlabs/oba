@@ -39,8 +39,18 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
+ * Purpose:
  * Pins who is reminded of an expiration ticket: the human assignees and reviewers who can act, else the
  * organization's owners and admins.
+ *
+ * Bigger picture:
+ * A reminder sent to someone who cannot open the ticket is lost, and an expiry nobody hears of is missed, so the
+ * reminder run and the read of reminders still to come must name the same people who can act.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Deciding who is reminded of an expiration ticket")
