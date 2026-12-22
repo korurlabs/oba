@@ -2,8 +2,8 @@ package com.korur.oba.shrine.mention.constant.service;
 
 /**
  * Purpose:
- * Log messages of mention reads, the target search and mapping, both of responses and of new rows: types, ids
- * and counts, never a label, a name or the search text.
+ * Log messages of mention reads, the target search and mapping, of responses, new rows and stored rows: types,
+ * ids and counts, never a label, a name or the search text.
  * Kept final with a private constructor to prevent instantiation or extension.
  *
  * @docType STANDARD
@@ -55,6 +55,16 @@ public final class MentionQueryServiceLogConstant {
     public static final String MATCHING_ROWS_BUILDING = "Building matching mention target rows: targets={}";
     public static final String MATCHING_ROWS_BUILT = "Built matching mention target rows: rows={}";
 
+    public static final String BY_SOURCES_LISTING = "Listing stored mentions by source: source type={}, sources={}";
+    public static final String BY_SOURCES_LISTED =
+            "Listed stored mentions by source: source type={}, rows={}, sources with mentions={}";
+
+    public static final String SOURCE_MENTIONS_FINDING = "Finding mentions of sources: source type={}, sources={}";
+    public static final String SOURCE_MENTIONS_FOUND = "Found mentions of sources: source type={}, rows={}";
+
+    public static final String MENTIONS_GROUPING = "Grouping stored mentions by source: rows={}";
+    public static final String MENTIONS_GROUPED = "Grouped stored mentions by source: sources={}";
+
     public static final String MAPPING_TARGET = "Mapping mention target: type={}, id={}";
     public static final String TARGET_MAPPED = "Mapped mention target: type={}, id={}";
 
@@ -63,4 +73,7 @@ public final class MentionQueryServiceLogConstant {
 
     public static final String MAPPING_MENTION = "Mapping new mention row: target type={}, id={}";
     public static final String MENTION_MAPPED = "Mapped new mention row: target type={}, id={}";
+
+    public static final String MAPPING_ROW = "Mapping stored mention: target type={}, id={}";
+    public static final String ROW_MAPPED = "Mapped stored mention: target type={}, id={}";
 }
