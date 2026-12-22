@@ -65,8 +65,8 @@ import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
 /**
  * REST controller under /documents for the living business documents of an organization:
  * proposals, NDAs, reports and contracts of an owner (a relation for now), each issued by a
- * legal entity and held as an HTML file and the PDF rendered from it. Documents are
- * organization-wide records used by apps, so they live in shrine and not under an app path.
+ * legal entity and held as an HTML file and the PDF rendered from it. Documents belong to Aru,
+ * next to their folders and templates, and are served from /documents rather than an app path.
  *
  * Access. Every endpoint needs {@link OrganizationMemberRole#MEMBER} through
  * {@link RequiredUserAccess} and the Aru app, which the interceptor checks for every handler of
