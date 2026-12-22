@@ -17,6 +17,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceBaselineConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceBaselineQueryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
+import com.korur.oba.shrine.device.dto.request.DeviceBaselineUpdateRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 import com.korur.oba.shrine.device.entity.DeviceBaseline;
 import com.korur.oba.shrine.identity.entity.User;
@@ -26,7 +27,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 /**
  * Purpose:
  * Builds the effective device baseline other domains read: from the organization's row, or from the defaults.
- * Also builds the admin API response.
+ * Also builds the admin API response and the row an OWNER's change writes.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -105,6 +106,7 @@ public class DeviceBaselineMapper {
                 .updatedById(baseline.getUpdatedByUserId())
                 .updatedByFirstName(editorProfile.getFirstName())
                 .updatedByLastName(editorProfile.getLastName())
+                .version(baseline.getVersion())
                 .build();
     }
 
@@ -131,7 +133,54 @@ public class DeviceBaselineMapper {
                 .updatedById(null)
                 .updatedByFirstName(null)
                 .updatedByLastName(null)
+                .version(DeviceBaselineConstant.DEFAULTS_VERSION)
                 .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps an organization's first baseline change to its new row, field by field. The service sets who made the
+     * change; the version starts at 1 on its own.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization whose Macs follow the baseline
+     * @param request        the baseline the OWNER set
+     * @return the new row, not yet stored
+     */
+    public DeviceBaseline toEntity(UUID organizationId, DeviceBaselineUpdateRequest request) {
+        return DeviceBaseline.builder()
+                .organizationId(organizationId)
+                .fileVaultRequired(request.fileVaultRequired())
+                .firewallEnabled(request.firewallEnabled())
+                .screenLockSeconds(request.screenLockSeconds())
+                .minimumPasswordLength(request.minimumPasswordLength())
+                .updateDeadlineDays(request.updateDeadlineDays())
+                .minimumMacosVersion(request.minimumMacosVersion())
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Overwrites the organization's stored baseline with the one the OWNER sent, field by field. The service sets
+     * who made the change; the version is checked before and raised by Hibernate on save, never copied.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param baseline the organization's stored row
+     * @param request  the baseline the OWNER set
+     */
+    public void updateEntity(DeviceBaseline baseline, DeviceBaselineUpdateRequest request) {
+        baseline.setFileVaultRequired(request.fileVaultRequired());
+        baseline.setFirewallEnabled(request.firewallEnabled());
+        baseline.setScreenLockSeconds(request.screenLockSeconds());
+        baseline.setMinimumPasswordLength(request.minimumPasswordLength());
+        baseline.setUpdateDeadlineDays(request.updateDeadlineDays());
+        baseline.setMinimumMacosVersion(request.minimumMacosVersion());
     }
 
     // Only a baseline with a recorded editor is looked up. With no editor recorded, an editor not found, or one

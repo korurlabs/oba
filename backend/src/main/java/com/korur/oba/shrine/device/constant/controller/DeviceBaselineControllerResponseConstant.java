@@ -16,4 +16,5 @@ public final class DeviceBaselineControllerResponseConstant {
     }
 
     public static final String RESPONSE_BASELINE_RETRIEVED = "Device baseline retrieved successfully";
+    public static final String RESPONSE_BASELINE_UPDATED = "Device baseline updated successfully";
 }

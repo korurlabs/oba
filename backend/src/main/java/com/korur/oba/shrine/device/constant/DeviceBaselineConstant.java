@@ -28,4 +28,31 @@ public final class DeviceBaselineConstant {
 
     // ── Path ────────────────────────────────────────────────────────────────
     public static final String DEVICE_BASELINE_PATH = "/device-baseline";
+
+    // ── Lock ────────────────────────────────────────────────────────────────
+    // One advisory lock per organization, so parallel changes of its baseline run one after another.
+    public static final String BASELINE_LOCK_KEY = "ulak-baseline:%s";
+
+    // ── Bounds ──────────────────────────────────────────────────────────────
+    // Wider bounds allow a baseline that protects nothing, narrower ones refuse settings some teams use.
+    public static final int SCREEN_LOCK_SECONDS_MIN = 60;
+    public static final int SCREEN_LOCK_SECONDS_MAX = 3600;
+    public static final int MINIMUM_PASSWORD_LENGTH_MIN = 8;
+    public static final int MINIMUM_PASSWORD_LENGTH_MAX = 64;
+    public static final int UPDATE_DEADLINE_DAYS_MIN = 1;
+    public static final int UPDATE_DEADLINE_DAYS_MAX = 30;
+    // A macOS version of two or three numbers, such as 14.0 or 15.1.2, as device_baselines accepts.
+    public static final String MINIMUM_MACOS_VERSION_REGEX = "^[0-9]{1,2}(\\.[0-9]{1,2}){1,2}$";
+    public static final String SCREEN_LOCK_SECONDS_RANGE_MESSAGE = "Screen lock must be between 60 and 3600 seconds";
+    public static final String MINIMUM_PASSWORD_LENGTH_RANGE_MESSAGE =
+            "Minimum password length must be between 8 and 64 characters";
+    public static final String UPDATE_DEADLINE_DAYS_RANGE_MESSAGE = "Update deadline must be between 1 and 30 days";
+    public static final String MINIMUM_MACOS_VERSION_REQUIRED_MESSAGE = "Minimum macOS version can not be empty";
+    public static final String MINIMUM_MACOS_VERSION_FORMAT_MESSAGE =
+            "Minimum macOS version must be two or three numbers separated by dots, such as 14.0";
+
+    // ── Version ─────────────────────────────────────────────────────────────
+    // The defaults have no row, so they carry version 0; a stored row starts at 1, so a change made from the
+    // defaults after another owner stored the first row is refused.
+    public static final long DEFAULTS_VERSION = 0L;
 }
