@@ -63,6 +63,7 @@ import com.korur.oba.shrine.mention.enums.MentionEntityType;
 import com.korur.oba.shrine.mention.service.MentionService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -990,6 +991,45 @@ class KalkanPageServiceImplUnitTest {
             verify(mentionService).syncMentions(new MentionSyncCommand(organizationId, MentionEntityType.KALKAN_PAGE,
                     pageId, user.getId(), "Welcome", List.of(), Set.of()));
         }
+
+        @Test
+        @DisplayName("The mentions of a new page are read and stored only after the page and its text are flushed")
+        void newPage_storesTheMentionsAfterTheFlush() {
+            // Arrange: a new root page is stored with one English text.
+            UUID pageId = UUID.randomUUID();
+            aNewPageIsStoredAs(pageId, "Welcome");
+
+            // Act: the user creates the page.
+            service.createPage(user, organizationId, new KalkanPageCreateRequest(null, "docs", 0, false,
+                    List.of(text(KalkanLocale.EN, "T", "Welcome"))));
+
+            // Assert: page and text are flushed first, then the text is read back and its mentions are stored.
+            InOrder order = inOrder(kalkanPageRepository, kalkanPageTranslationRepository, mentionService);
+            order.verify(kalkanPageRepository).saveAndFlush(any(KalkanPage.class));
+            order.verify(kalkanPageTranslationRepository).saveAllAndFlush(any());
+            order.verify(kalkanPageTranslationRepository).findByPage_IdOrderByLocaleAsc(pageId);
+            order.verify(mentionService).syncMentions(any());
+        }
+
+        @Test
+        @DisplayName("A new page whose mentions cannot be stored fails as a whole, so the save is rolled back")
+        void failedMentions_failTheSave() {
+            // Arrange
+            // A new root page is stored with one English text.
+            aNewPageIsStoredAs(UUID.randomUUID(), "Welcome");
+            // Storing the mentions fails.
+            IllegalStateException failure = new IllegalStateException("mentions not stored");
+            doThrow(failure).when(mentionService).syncMentions(any());
+            KalkanPageCreateRequest request = new KalkanPageCreateRequest(null, "docs", 0, false,
+                    List.of(text(KalkanLocale.EN, "T", "Welcome")));
+
+            // Act: the user creates the page.
+            IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                    () -> service.createPage(user, organizationId, request));
+
+            // Assert: the failure reaches the caller unchanged.
+            assertSame(failure, thrown);
+        }
     }
 
     @Nested
@@ -1061,6 +1101,50 @@ class KalkanPageServiceImplUnitTest {
             MentionSyncCommand mentions = storedMentions();
             assertTrue(mentions.text().contains("Merhaba"));
             assertTrue(mentions.text().contains("Welcome"));
+        }
+
+        @Test
+        @DisplayName("The mentions of new text are read and stored only after the page is flushed")
+        void changedText_storesTheMentionsAfterTheFlush() {
+            // Arrange
+            // The page is stored with an English text.
+            when(kalkanPageTranslationRepository.findByPage_IdOrderByLocaleAsc(page.getId()))
+                    .thenReturn(List.of(english));
+            // The save writes the new English body.
+            theMapperWritesTheNewBodyOnto(english);
+
+            // Act: the user saves a new English text.
+            service.updatePage(user, organizationId, page.getId(), new KalkanPageUpdateRequest(null, null, 0L,
+                    List.of(text(KalkanLocale.EN, "T", "Goodbye"))));
+
+            // Assert: the page is flushed first, then the text is read back and its mentions are stored.
+            InOrder order = inOrder(kalkanPageRepository, kalkanPageTranslationRepository, mentionService);
+            order.verify(kalkanPageRepository).saveAndFlush(page);
+            order.verify(kalkanPageTranslationRepository).findByPage_IdOrderByLocaleAsc(page.getId());
+            order.verify(mentionService).syncMentions(any());
+        }
+
+        @Test
+        @DisplayName("A save whose mentions cannot be stored fails as a whole, so it is rolled back")
+        void failedMentions_failTheSave() {
+            // Arrange
+            // The page is stored with an English text.
+            when(kalkanPageTranslationRepository.findByPage_IdOrderByLocaleAsc(page.getId()))
+                    .thenReturn(List.of(english));
+            // The save writes the new English body.
+            theMapperWritesTheNewBodyOnto(english);
+            // Storing the mentions fails.
+            IllegalStateException failure = new IllegalStateException("mentions not stored");
+            doThrow(failure).when(mentionService).syncMentions(any());
+            KalkanPageUpdateRequest request = new KalkanPageUpdateRequest(null, null, 0L,
+                    List.of(text(KalkanLocale.EN, "T", "Goodbye")));
+
+            // Act: the user saves a new English text.
+            IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                    () -> service.updatePage(user, organizationId, page.getId(), request));
+
+            // Assert: the failure reaches the caller unchanged.
+            assertSame(failure, thrown);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -1162,6 +1246,27 @@ class KalkanPageServiceImplUnitTest {
             order.verify(mentionService).syncMentions(new MentionSyncCommand(organizationId,
                     MentionEntityType.KALKAN_PAGE, page.getId(), user.getId(), "Goodbye", List.of(), Set.of()));
             order.verify(kalkanPageRepository).markPushed(page.getId());
+        }
+
+        @Test
+        @DisplayName("A push whose mentions cannot be stored fails and is not marked as pushed")
+        void failedMentions_failThePushBeforeItIsMarked() {
+            // Arrange
+            // Nobody changed the page since the last push.
+            aStoredPageLastPushedInVersion(3);
+            // The push writes the new English body.
+            theMapperWritesTheNewBodyOnto(english);
+            // Storing the mentions fails.
+            IllegalStateException failure = new IllegalStateException("mentions not stored");
+            doThrow(failure).when(mentionService).syncMentions(any());
+
+            // Act: a new text is pushed.
+            IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                    () -> service.upsertByPath(user, organizationId, aPushOf("Goodbye"), false));
+
+            // Assert: the failure reaches the caller, and the push mark is never set.
+            assertSame(failure, thrown);
+            verify(kalkanPageRepository, never()).markPushed(any());
         }
 
         @Test

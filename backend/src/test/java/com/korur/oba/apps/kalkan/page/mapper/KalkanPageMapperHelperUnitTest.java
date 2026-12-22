@@ -95,6 +95,20 @@ class KalkanPageMapperHelperUnitTest {
         }
 
         @Test
+        @DisplayName("A translation without a body reads as an empty text")
+        void nullBody_readsAsAnEmptyText() {
+            // Arrange: the Turkish translation has no body.
+            KalkanPageTranslation turkish = aTranslation(KalkanLocale.TR, null);
+            KalkanPageTranslation english = aTranslation(KalkanLocale.EN, "Welcome");
+
+            // Act: the bodies are joined.
+            String joinedText = helper.joinBodies(List.of(turkish, english));
+
+            // Assert: the missing body is an empty line, not the word "null".
+            assertThat(joinedText).isEqualTo("\nWelcome");
+        }
+
+        @Test
         @DisplayName("A code block left open in one body is closed before the next body starts")
         void openCodeBlock_isClosedBeforeTheNextBody() {
             // Arrange: the Turkish body opens a code block and never closes it.
@@ -120,6 +134,20 @@ class KalkanPageMapperHelperUnitTest {
 
             // Assert: no fence was added.
             assertThat(joinedText).isEqualTo(body);
+        }
+
+        @Test
+        @DisplayName("Four backticks in a row open one code block, which is closed before the next body starts")
+        void fourBackticks_countAsOneFence() {
+            // Arrange: the fourth backtick belongs to no second fence, so the block stays open.
+            KalkanPageTranslation turkish = aTranslation(KalkanLocale.TR, "````\nmvn test");
+            KalkanPageTranslation english = aTranslation(KalkanLocale.EN, "Setup");
+
+            // Act: the bodies are joined.
+            String joinedText = helper.joinBodies(List.of(turkish, english));
+
+            // Assert: a closing fence stands between the two bodies.
+            assertThat(joinedText).isEqualTo("````\nmvn test\n```\nSetup");
         }
 
         @Test
