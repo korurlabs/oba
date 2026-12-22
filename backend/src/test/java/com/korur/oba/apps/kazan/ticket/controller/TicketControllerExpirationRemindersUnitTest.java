@@ -109,7 +109,7 @@ class TicketControllerExpirationRemindersUnitTest {
         @Test
         @DisplayName("The reminders answer 200 with the sent reminders and the planned steps, without email addresses")
         void expirationTicket_answersSentAndPlanned() throws Exception {
-            // Arrange
+            // Arrange: the expiration ticket has one reminder sent to Ayse and the 7-day step still planned for her.
             UUID recipientId = UUID.randomUUID();
             TicketExpirationRemindersResponse reminders = new TicketExpirationRemindersResponse(
                     List.of(new TicketExpirationReminderResponse(recipientId, "Ayse", "Kaya", 30,
@@ -119,7 +119,7 @@ class TicketControllerExpirationRemindersUnitTest {
             when(ticketExpirationQueryService.getReminders(user, organizationId, boardId, ticketId))
                     .thenReturn(reminders);
 
-            // Act and Assert
+            // Act and Assert: the answer carries both lists with names and steps, and no email address.
             mockMvc.perform(get(path()).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true))
@@ -137,11 +137,11 @@ class TicketControllerExpirationRemindersUnitTest {
         @Test
         @DisplayName("Another ticket type answers 422 KAZ_VAL_119")
         void otherType_answers422() throws Exception {
-            // Arrange
+            // Arrange: the ticket is not an expiration ticket, so the read refuses it.
             when(ticketExpirationQueryService.getReminders(user, organizationId, boardId, ticketId))
                     .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_TICKET_NOT_EXPIRATION));
 
-            // Act and Assert
+            // Act and Assert: the refusal answers 422 with its own code.
             mockMvc.perform(get(path()).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KAZ_VAL_119"));
@@ -150,11 +150,11 @@ class TicketControllerExpirationRemindersUnitTest {
         @Test
         @DisplayName("A board the caller does not reach answers 404, as a missing board does")
         void otherBoard_answers404() throws Exception {
-            // Arrange
+            // Arrange: the caller does not reach the board, so the read answers as for a missing board.
             when(ticketExpirationQueryService.getReminders(user, organizationId, boardId, ticketId))
                     .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_BOARD_FOUND));
 
-            // Act and Assert
+            // Act and Assert: the answer is 404 with the missing-board code.
             mockMvc.perform(get(path()).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("KAZ_NOT_001"));
@@ -163,11 +163,11 @@ class TicketControllerExpirationRemindersUnitTest {
         @Test
         @DisplayName("The reminders are open to a guest of the organization, as the ticket detail is")
         void handler_requiresGuestAccess() throws Exception {
-            // Act
+            // Act: the reminders handler is looked up on the controller.
             Method handler = TicketController.class.getMethod("getExpirationReminders", User.class, UUID.class,
                     UUID.class, UUID.class);
 
-            // Assert
+            // Assert: it requires no more than the GUEST role.
             RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
             assertThat(access).isNotNull();
             assertThat(access.value()).isEqualTo(OrganizationMemberRole.GUEST);
