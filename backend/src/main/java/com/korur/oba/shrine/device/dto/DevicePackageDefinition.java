@@ -3,6 +3,7 @@ package com.korur.oba.shrine.device.dto;
 // 1. Framework-level
 
 // 2. Third-party
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 
 // 3. Java SDK
@@ -22,14 +23,26 @@ import lombok.Builder;
  * @author Merthan Tukus
  * @since 2026-12-22
  * @updated 2026-12-22
- * @param identifier       the bundle identifier of the app the package installs
- * @param displayName      the name the app is shown under
- * @param bundleVersion    the version of the app the package installs
- * @param packageUrl       the HTTPS address the Mac downloads the package from
- * @param packageSha256    the lowercase hex SHA-256 of the whole package
- * @param packageSizeBytes the size of the package in bytes
  */
 @Builder
-public record DevicePackageDefinition(String identifier, String displayName, String bundleVersion,
-                                      String packageUrl, String packageSha256, long packageSizeBytes) {
+public record DevicePackageDefinition(
+
+        @Schema(description = "Bundle identifier of the app the package installs")
+        String identifier,
+
+        @Schema(description = "Name the app is shown under")
+        String displayName,
+
+        @Schema(description = "Version of the app the package installs")
+        String bundleVersion,
+
+        @Schema(description = "HTTPS address the Mac downloads the package from")
+        String packageUrl,
+
+        @Schema(description = "Lowercase hex SHA-256 of the whole package")
+        String packageSha256,
+
+        @Schema(description = "Size of the package in bytes")
+        long packageSizeBytes
+) {
 }
