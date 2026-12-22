@@ -24,8 +24,8 @@ import com.korur.oba.connect.push.enums.PushKind;
  * that applies of MENTION, REPLY, REVIEW, EVERYONE and HERE, and the author
  * is never among them.
  *
- * {@link com.korur.oba.apps.kazan.chat.listener.ChatPushListener} sends the
- * pushes. {@link com.korur.oba.apps.kazan.chat.listener.ChatInboxListener}
+ * {@link com.korur.oba.apps.chat.listener.ChatPushListener} sends the
+ * pushes. {@link com.korur.oba.apps.chat.listener.ChatInboxListener}
  * puts a notification in the inbox of the MENTION and REVIEW recipients, with
  * the conversation as its subject.
  * {@link com.korur.oba.apps.kazan.dailyupdate.listener.AgentChatInputListener}

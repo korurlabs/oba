@@ -44,7 +44,7 @@ class ChatRealtimeDestinationAuthorizerUnitTest {
     @BeforeEach
     void setUp() {
         authorizer = new ChatRealtimeDestinationAuthorizer(chatChannelQueryService, appAccessQueryService);
-        lenient().when(appAccessQueryService.hasAppAccess(organizationId, principal.userId(), App.KAZAN))
+        lenient().when(appAccessQueryService.hasAppAccess(organizationId, principal.userId(), App.CHAT))
                 .thenReturn(true);
     }
 
@@ -183,9 +183,9 @@ class ChatRealtimeDestinationAuthorizerUnitTest {
     }
 
     @Test
-    void everyChatDestination_userWithoutKazan_isRefusedBeforeTheChannelQuery() {
+    void everyChatDestination_userWithoutChat_isRefusedBeforeTheChannelQuery() {
         // Arrange
-        when(appAccessQueryService.hasAppAccess(organizationId, principal.userId(), App.KAZAN)).thenReturn(false);
+        when(appAccessQueryService.hasAppAccess(organizationId, principal.userId(), App.CHAT)).thenReturn(false);
         String chatTopic = RealtimeDestinationUtil.organizationTopic(organizationId, ChatConstant.CHAT_TOPIC_SUFFIX);
         String topic = channelTopic(organizationId, channelId.toString());
 

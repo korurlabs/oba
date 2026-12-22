@@ -219,7 +219,9 @@ class AgentKayaAccessIT extends AbstractAgentIT {
                 get("/kazan/chat/messages"),
                 post("/kazan/chat/messages").contentType(MediaType.MULTIPART_FORM_DATA),
                 post("/kazan/chat/threads").contentType(MediaType.APPLICATION_JSON).content("{}"),
-                post("/kazan/chat/direct").contentType(MediaType.APPLICATION_JSON).content("{}"));
+                post("/kazan/chat/direct").contentType(MediaType.APPLICATION_JSON).content("{}"),
+                get("/chat/channels"),
+                post("/chat/messages").contentType(MediaType.MULTIPART_FORM_DATA));
 
         for (MockHttpServletRequestBuilder request : requests) {
             mockMvc.perform(bearer(request, token).header("X-Organization-ID", tenant.id()))
@@ -254,6 +256,8 @@ class AgentKayaAccessIT extends AbstractAgentIT {
         Tenant tenant = newTenant();
 
         mockMvc.perform(in(tenant, get("/kazan/chat/channels"), ownerJwt(tenant), null))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, get("/chat/channels"), ownerJwt(tenant), null))
                 .andExpect(status().isOk());
         mockMvc.perform(in(tenant, get("/kazan/updates/suggested-tickets"), ownerJwt(tenant), null))
                 .andExpect(status().isOk());

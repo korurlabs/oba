@@ -453,6 +453,16 @@ class RealtimeSessionRegistryUnitTest {
         }
 
         @Test
+        void chatLost_closesOnlyThatUsersSessionsInThatOrganization() {
+            // Act
+            registry.onAppAccessRevoked(
+                    new AppAccessRevokedEvent(principal.userId(), principal.organizationId(), App.CHAT));
+
+            // Assert
+            assertThat(sessionsSentForbidden()).containsExactly(SESSION_ID);
+        }
+
+        @Test
         void appWithoutRealtimeLost_closesNothing() {
             // Act
             registry.onAppAccessRevoked(

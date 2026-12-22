@@ -55,7 +55,8 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * the same GitHub read, and the list and get show every pull request shared in the organization, so an agent
  * token can neither read, create, edit nor delete a share. The server itself shares the pull request of an
  * agent's BUILD run, in {@link com.korur.oba.apps.kazan.pullrequest.listener.AgentPullRequestShareListener}.
- * Kazan chat ({@link SecurityConstant#AGENT_TOKEN_REFUSED_KAZAN_CHAT_PATH}) and daily updates
+ * Chat ({@link SecurityConstant#AGENT_TOKEN_REFUSED_KAZAN_CHAT_PATH} and
+ * {@link SecurityConstant#AGENT_TOKEN_REFUSED_CHAT_PATH}) and daily updates
  * ({@link SecurityConstant#AGENT_TOKEN_REFUSED_KAZAN_UPDATES_PATH}) are refused too: a run steered by text it
  * read could post the ticket, plan feedback or repository code where every member reads it. The server posts
  * the agent's notices, replies and daily update card through
@@ -88,7 +89,8 @@ public class AgentTokenKindHandler implements ApiTokenKindHandler {
             new ApiTokenRefusedPaths(List.of(SecurityConstant.AGENT_TOKEN_REFUSED_KAZAN_PULL_REQUEST_SHARES_PATH),
                     ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED,
                     Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAZAN_PULL_REQUEST_SHARE_ACCESS)),
-            new ApiTokenRefusedPaths(List.of(SecurityConstant.AGENT_TOKEN_REFUSED_KAZAN_CHAT_PATH),
+            new ApiTokenRefusedPaths(List.of(SecurityConstant.AGENT_TOKEN_REFUSED_KAZAN_CHAT_PATH,
+                    SecurityConstant.AGENT_TOKEN_REFUSED_CHAT_PATH),
                     ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED,
                     Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAZAN_CHAT_ACCESS)),
             new ApiTokenRefusedPaths(List.of(SecurityConstant.AGENT_TOKEN_REFUSED_KAZAN_UPDATES_PATH),

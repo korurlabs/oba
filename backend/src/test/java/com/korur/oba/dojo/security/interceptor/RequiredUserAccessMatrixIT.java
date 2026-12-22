@@ -410,12 +410,6 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
         }
 
         for (App app : App.values()) {
-            if (app == App.CHAT) {
-                // The chat handlers still live in the Kazan package and count for KAZAN. Once they move to
-                // com.korur.oba.apps.chat this check fails and is removed, so CHAT gets the same check as every app.
-                assertEquals(0, checked.getOrDefault(app, 0), "Chat handlers moved into their own package");
-                continue;
-            }
             assertTrue(checked.getOrDefault(app, 0) > 0, "No annotated handler found for " + app);
         }
         assertTrue(failures.isEmpty(), "Members without a grant that were not refused per app:\n" + String.join("\n", failures));
