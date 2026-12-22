@@ -95,7 +95,7 @@ class DeviceBaselineServiceImplUnitTest {
     }
 
     // An organization on the defaults whose first change is stored under the given id.
-    private void anOrganizationOnTheDefaultsWhoseRowIsSavedAs(UUID baselineId, DeviceBaselineUpdateRequest request) {
+    private void anOrganizationOnTheDefaultsWhoseRowIsSavedAs(UUID baselineId) {
         when(deviceBaselineQueryService.getEffectiveBaseline(organizationId)).thenReturn(DEFAULTS);
         when(deviceBaselineRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
         when(deviceBaselineRepository.save(any(DeviceBaseline.class))).thenAnswer(invocation -> {
@@ -114,7 +114,7 @@ class DeviceBaselineServiceImplUnitTest {
         void firstChange_startsTheRow() {
             // Arrange: the organization follows the defaults and has no row.
             DeviceBaselineUpdateRequest request = aStricterRequest();
-            anOrganizationOnTheDefaultsWhoseRowIsSavedAs(UUID.randomUUID(), request);
+            anOrganizationOnTheDefaultsWhoseRowIsSavedAs(UUID.randomUUID());
 
             // Act: the OWNER saves a stricter baseline.
             service.updateBaseline(actor, organizationId, request);
@@ -241,7 +241,7 @@ class DeviceBaselineServiceImplUnitTest {
         void change_answersTheNewBaseline() {
             // Arrange: the organization follows the defaults; once stored, the change is read back with its editor.
             DeviceBaselineUpdateRequest request = aStricterRequest();
-            anOrganizationOnTheDefaultsWhoseRowIsSavedAs(UUID.randomUUID(), request);
+            anOrganizationOnTheDefaultsWhoseRowIsSavedAs(UUID.randomUUID());
             DeviceBaselineResponse stored = new DeviceBaselineResponse(true, true, 600, 12, 7, "14.0",
                     Instant.parse("2026-12-22T09:30:00Z"), actor.getId(), "Ayse", "Yilmaz", 1L);
             when(deviceBaselineQueryService.getBaseline(organizationId)).thenReturn(stored);
