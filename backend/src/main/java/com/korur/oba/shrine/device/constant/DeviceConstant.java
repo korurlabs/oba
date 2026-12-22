@@ -26,6 +26,7 @@ public final class DeviceConstant {
     public static final String DEVICE_PATH = "/{deviceId}";
     public static final String OWNER_PATH = "/{deviceId}/owner";
     public static final String COMMANDS_PATH = "/{deviceId}/commands";
+    public static final String COMMANDS_REFRESH_PATH = "/{deviceId}/commands/refresh";
     public static final String INSTALLED_APPS_PATH = "/{deviceId}/installed-apps";
     public static final String PROFILES_PATH = "/{deviceId}/profiles";
 

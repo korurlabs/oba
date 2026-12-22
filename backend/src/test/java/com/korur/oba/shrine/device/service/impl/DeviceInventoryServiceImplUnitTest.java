@@ -34,6 +34,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
@@ -41,13 +42,17 @@ import com.korur.oba.shrine.device.constant.service.DeviceInventoryServiceLogCon
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
 import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
+import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
+import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
+import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceInstalledAppRepository;
@@ -58,6 +63,7 @@ import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DeviceFileVaultKeyService;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -125,6 +131,10 @@ class DeviceInventoryServiceImplUnitTest {
     @Mock
     private DeviceFileVaultKeyService deviceFileVaultKeyService;
 
+    // Maps the queued commands to history rows.
+    @Mock
+    private DeviceMapper deviceMapper;
+
     // Takes the logs.
     @Mock
     private LoggingService loggingService;
@@ -150,8 +160,8 @@ class DeviceInventoryServiceImplUnitTest {
                 deviceEnrollmentRequestRepository, mock(DeviceProfileRepository.class), loggingService);
         service = new DeviceInventoryServiceImpl(deviceRepository, deviceEnrollmentRepository,
                 deviceCommandRepository, deviceCommandService, deviceInventoryRepository, deviceInstalledAppRepository,
-                deviceValidator,
-                deviceFileVaultKeyService, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
+                deviceValidator, deviceFileVaultKeyService, deviceMapper, loggingService,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         device = Device.builder().id(deviceId).organizationId(organizationId).serialNumber(ENROLLED_SERIAL)
                 .model("Mac13,1").osVersion("14.6").osBuild("23G80").name("Old name").build();
     }
@@ -248,15 +258,18 @@ class DeviceInventoryServiceImplUnitTest {
             order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
             order.verify(deviceCommandRepository).existsByEnrollmentIdAndRequestTypeAndStatusIn(
                     eq(activeEnrollment.getId()), eq(DeviceCommandRequestType.DEVICE_INFORMATION), any());
-            order.verify(deviceCommandService).enqueue(organizationId, deviceId,
-                    DeviceCommandRequestType.DEVICE_INFORMATION, DeviceInventoryConstant.DEVICE_INFORMATION_COMMAND);
-            order.verify(deviceCommandService).enqueue(organizationId, deviceId,
-                    DeviceCommandRequestType.SECURITY_INFO, DeviceInventoryConstant.SECURITY_INFO_COMMAND);
-            order.verify(deviceCommandService).enqueue(organizationId, deviceId,
+            order.verify(deviceCommandService).enqueueRequestedProfileCommand(organizationId, deviceId,
+                    DeviceCommandRequestType.DEVICE_INFORMATION, DeviceInventoryConstant.DEVICE_INFORMATION_COMMAND,
+                    null, null, null);
+            order.verify(deviceCommandService).enqueueRequestedProfileCommand(organizationId, deviceId,
+                    DeviceCommandRequestType.SECURITY_INFO, DeviceInventoryConstant.SECURITY_INFO_COMMAND, null, null,
+                    null);
+            order.verify(deviceCommandService).enqueueRequestedProfileCommand(organizationId, deviceId,
                     DeviceCommandRequestType.INSTALLED_APPLICATION_LIST,
-                    DeviceInventoryConstant.INSTALLED_APPLICATION_LIST_COMMAND);
-            order.verify(deviceCommandService).enqueue(organizationId, deviceId, DeviceCommandRequestType.PROFILE_LIST,
-                    DeviceInventoryConstant.PROFILE_LIST_COMMAND);
+                    DeviceInventoryConstant.INSTALLED_APPLICATION_LIST_COMMAND, null, null, null);
+            order.verify(deviceCommandService).enqueueRequestedProfileCommand(organizationId, deviceId,
+                    DeviceCommandRequestType.PROFILE_LIST, DeviceInventoryConstant.PROFILE_LIST_COMMAND, null, null,
+                    null);
         }
 
         /**
@@ -281,10 +294,11 @@ class DeviceInventoryServiceImplUnitTest {
 
             // Assert
             assertThat(queued).isEqualTo(3);
-            verify(deviceCommandService, never()).enqueue(any(), any(),
-                    eq(DeviceCommandRequestType.DEVICE_INFORMATION), anyString());
-            verify(deviceCommandService).enqueue(organizationId, deviceId, DeviceCommandRequestType.SECURITY_INFO,
-                    DeviceInventoryConstant.SECURITY_INFO_COMMAND);
+            verify(deviceCommandService, never()).enqueueRequestedProfileCommand(any(), any(),
+                    eq(DeviceCommandRequestType.DEVICE_INFORMATION), anyString(), any(), any(), any());
+            verify(deviceCommandService).enqueueRequestedProfileCommand(organizationId, deviceId,
+                    DeviceCommandRequestType.SECURITY_INFO, DeviceInventoryConstant.SECURITY_INFO_COMMAND, null, null,
+                    null);
         }
 
         /**
@@ -309,7 +323,8 @@ class DeviceInventoryServiceImplUnitTest {
             // Assert
             assertThat(queued).isZero();
             verify(deviceEnrollmentRepository, never()).findByDeviceIdAndOrganizationIdAndStatus(any(), any(), any());
-            verify(deviceCommandService, never()).enqueue(any(), any(), any(), anyString());
+            verify(deviceCommandService, never()).enqueueRequestedProfileCommand(any(), any(), any(), anyString(),
+                    any(), any(), any());
         }
 
         /**
@@ -335,7 +350,161 @@ class DeviceInventoryServiceImplUnitTest {
 
             // Assert
             assertThat(queued).isZero();
-            verify(deviceCommandService, never()).enqueue(any(), any(), any(), anyString());
+            verify(deviceCommandService, never()).enqueueRequestedProfileCommand(any(), any(), any(), anyString(),
+                    any(), any(), any());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Queueing the inventory commands on an admin's request.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    @Nested
+    @DisplayName("refreshInventory")
+    class RefreshInventory {
+
+        // The admin who asks.
+        private final User admin = User.builder().id(UUID.randomUUID()).build();
+
+        // The Mac's current enrollment.
+        private final DeviceEnrollment activeEnrollment = DeviceEnrollment.builder().id(UUID.randomUUID())
+                .organizationId(organizationId).deviceId(deviceId).status(DeviceEnrollmentStatus.ACTIVE).build();
+
+        /**
+         * Purpose:
+         * Arranges the locked Mac and its ACTIVE enrollment.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        private void aManagedMac() {
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.of(device));
+            when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId,
+                    DeviceEnrollmentStatus.ACTIVE)).thenReturn(Optional.of(activeEnrollment));
+        }
+
+        /**
+         * Purpose:
+         * Every inventory command is queued with the admin as requester and mapped as history rows.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A Mac with nothing waiting gets every inventory command, each naming the admin, after the "
+                + "device lock")
+        void nothingWaiting_queuesEveryCommandForAdmin() {
+            // Arrange
+            aManagedMac();
+            List<DeviceCommand> queuedCommands = new ArrayList<>();
+            for (DeviceCommandRequestType requestType : DeviceInventoryConstant.INVENTORY_REQUEST_TYPES) {
+                DeviceCommand command = DeviceCommand.builder().id(UUID.randomUUID()).requestType(requestType)
+                        .build();
+                queuedCommands.add(command);
+                when(deviceCommandService.enqueueRequestedProfileCommand(organizationId, deviceId, requestType,
+                        DeviceInventoryConstant.INVENTORY_COMMANDS.get(requestType), null, admin.getId(), null))
+                        .thenReturn(command);
+            }
+            List<DeviceCommandResponse> rows = List.of(DeviceCommandResponse.builder().build());
+            when(deviceMapper.toCommandResponses(queuedCommands)).thenReturn(rows);
+
+            // Act
+            List<DeviceCommandResponse> response = service.refreshInventory(admin, organizationId, deviceId);
+
+            // Assert
+            assertThat(response).isSameAs(rows);
+            InOrder order = inOrder(deviceRepository, deviceCommandService);
+            order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
+            order.verify(deviceCommandService).enqueueRequestedProfileCommand(organizationId, deviceId,
+                    DeviceCommandRequestType.DEVICE_INFORMATION, DeviceInventoryConstant.DEVICE_INFORMATION_COMMAND,
+                    null, admin.getId(), null);
+        }
+
+        /**
+         * Purpose:
+         * A command still waiting is not queued again, so repeated clicks add nothing.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A kind of command still waiting is not queued again on a refresh")
+        void waitingCommand_isNotQueuedAgain() {
+            // Arrange: every inventory command still waits.
+            aManagedMac();
+            when(deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndStatusIn(eq(activeEnrollment.getId()),
+                    any(), any())).thenReturn(true);
+            when(deviceMapper.toCommandResponses(List.of())).thenReturn(List.of());
+
+            // Act
+            List<DeviceCommandResponse> response = service.refreshInventory(admin, organizationId, deviceId);
+
+            // Assert
+            assertThat(response).isEmpty();
+            verify(deviceCommandService, never()).enqueueRequestedProfileCommand(any(), any(), any(), anyString(),
+                    any(), any(), any());
+        }
+
+        /**
+         * Purpose:
+         * A device of another organization, or a missing one, answers 404.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A device missing in the organization is refused with DEV_NOT_001 and nothing is queued")
+        void unknownDevice_throwsNotFound() {
+            // Arrange
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.refreshInventory(admin, organizationId, deviceId))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode").isEqualTo("DEV_NOT_001");
+            verify(deviceCommandService, never()).enqueueRequestedProfileCommand(any(), any(), any(), anyString(),
+                    any(), any(), any());
+        }
+
+        /**
+         * Purpose:
+         * A device without an ACTIVE enrollment answers 409.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A device without an ACTIVE enrollment is refused with DEV_STA_001 and nothing is queued")
+        void noActiveEnrollment_throwsConflict() {
+            // Arrange
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.of(device));
+            when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId,
+                    DeviceEnrollmentStatus.ACTIVE)).thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.refreshInventory(admin, organizationId, deviceId))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainDeviceError.STA_DEVICE_NOT_ENROLLED.getCode());
+            verify(deviceCommandService, never()).enqueueRequestedProfileCommand(any(), any(), any(), anyString(),
+                    any(), any(), any());
         }
     }
 

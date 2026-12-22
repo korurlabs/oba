@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -51,6 +52,7 @@ import com.korur.oba.shrine.device.dto.response.DeviceProfileStatusResponse;
 import com.korur.oba.shrine.device.service.DeviceCommandQueryService;
 import com.korur.oba.shrine.device.service.DeviceInstalledAppQueryService;
 import com.korur.oba.shrine.device.service.DeviceProfileStatusQueryService;
+import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.service.DeviceQueryService;
 import com.korur.oba.shrine.device.service.DeviceService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -73,6 +75,7 @@ public class DeviceController {
     private final DeviceCommandQueryService deviceCommandQueryService;
     private final DeviceInstalledAppQueryService deviceInstalledAppQueryService;
     private final DeviceProfileStatusQueryService deviceProfileStatusQueryService;
+    private final DeviceInventoryService deviceInventoryService;
     private final LoggingService loggingService;
 
     /**
@@ -164,6 +167,46 @@ public class DeviceController {
                 deviceId, response.getNumberOfElements());
 
         return ResponseUtil.ok(DeviceControllerResponseConstant.RESPONSE_COMMANDS_RETRIEVED, response);
+    }
+
+    /**
+     * Asks a Mac for fresh inventory now.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    @PostMapping(DeviceConstant.COMMANDS_REFRESH_PATH)
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Refresh device inventory", description = "Queues the inventory commands "
+            + "(DeviceInformation, SecurityInfo, InstalledApplicationList) for the Mac and wakes it, each unless "
+            + "one of its kind is still waiting; answers the commands it queued, empty when all were waiting; "
+            + "organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "202", description = "Inventory commands queued"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Device not found or of another organization "
+                    + "(DEV_NOT_001)"),
+            @ApiResponse(responseCode = "409", description = "The device has no active enrollment (DEV_STA_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<DeviceCommandResponse>>> refreshInventory(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID deviceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceControllerLogConstant.REFRESH_REQUEST,
+                deviceId);
+
+        List<DeviceCommandResponse> response = deviceInventoryService.refreshInventory(user, organizationId,
+                deviceId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceControllerLogConstant.REFRESH_COMPLETED,
+                deviceId, response.size());
+
+        return ResponseUtil.accepted(DeviceControllerResponseConstant.RESPONSE_INVENTORY_REFRESH_QUEUED, response);
     }
 
     /**

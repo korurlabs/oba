@@ -13,6 +13,8 @@ import java.util.UUID;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
 import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
+import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -51,6 +53,34 @@ public interface DeviceInventoryService {
      * @return the number of commands queued, 0 to 4
      */
     int queueInventory(UUID organizationId, UUID deviceId);
+
+    /**
+     * Purpose:
+     * Queues the inventory commands for a Mac now, on an admin's request, each unless one of its kind is
+     * still waiting for the Mac, and returns the commands it queued.
+     *
+     * Bigger picture:
+     * An admin asks for fresh inventory when the daily answer is too old to decide on, for example
+     * after a Mac was repaired. Unlike the scheduler, a missing device and a device without an ACTIVE
+     * enrollment are refused, so the admin learns why nothing was asked. A command already waiting is
+     * not queued again, so repeated clicks never pile up commands for an offline Mac. Each queued
+     * command names the admin as its requester and wakes the Mac through the push outbox.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param user           the admin who asked
+     * @param organizationId the organization that manages the Mac
+     * @param deviceId       the device ID
+     * @return the commands queued by this request, in the order the Mac runs them; empty when every one
+     *         was still waiting
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
+     *         organization has no live device with the ID
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_001 when the
+     *         device has no ACTIVE enrollment
+     */
+    List<DeviceCommandResponse> refreshInventory(User user, UUID organizationId, UUID deviceId);
 
     /**
      * Purpose:
