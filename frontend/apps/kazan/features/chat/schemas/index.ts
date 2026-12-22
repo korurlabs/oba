@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { attachmentResponseSchema } from "@oba/shared/features/attachments/schemas";
 import { organizationRoleSchema } from "@oba/shared/features/users/schema";
+import { parseMentions, type ParsedMentions } from "@oba/shared/lib/mention-tokens";
 import { MEMBER_WITHOUT_KAZAN_ACCESS_CODE } from "@/lib/kazan-member-access";
 import { updateAuthorResponseSchema, updateResponseSchema } from "@/features/updates/schemas";
 import { PullRequestShareStatusSchema, pullRequestShareResponseSchema } from "@/features/pull-requests/schemas";
@@ -12,6 +13,7 @@ export const CHAT_MESSAGE_MAX_LENGTH = 2000;
 /** The composer shows its character counter from this length on. */
 export const CHAT_MESSAGE_COUNTER_FROM = 1800;
 export const CHAT_MAX_USER_MENTIONS = 20;
+/** Distinct items of any type one message may reference, tickets among them. */
 export const CHAT_MAX_TICKET_REFS = 10;
 export const CHAT_MAX_FILES = 10;
 /** The server's multipart limit for one send, files and message part together. */
@@ -158,34 +160,20 @@ export function maskChatCode(content: string): string {
   return content.replace(FENCED_CODE_PATTERN, blank).replace(INLINE_CODE_PATTERN, blank);
 }
 
-export interface ChatTokens {
-  /** Users mentioned directly, distinct, in order of first mention. */
-  userIds: string[];
-  mentionsEveryone: boolean;
-  mentionsHere: boolean;
-  /** Tickets referenced, distinct, in order of first reference. */
+export interface ChatTokens extends ParsedMentions {
+  /**
+   * The tickets among `entities`, in text order over both token forms. The
+   * server numbers the ticket snapshots of a message the same way, and a
+   * snapshot whose ticket was removed is found by that position.
+   */
   ticketIds: string[];
 }
 
-/** Reads the tokens outside code; a repeated token counts once, as on the server. */
+/** Reads the tokens outside code; a repeated target counts once, as on the server. */
 export function parseChatTokens(content: string): ChatTokens {
-  const masked = maskChatCode(content);
-  const userIds = new Set<string>();
-  let mentionsEveryone = false;
-  let mentionsHere = false;
-  for (const match of masked.matchAll(CHAT_USER_TOKEN_PATTERN)) {
-    const target = match[1];
-    if (!target) continue;
-    if (target === CHAT_MENTION_EVERYONE) mentionsEveryone = true;
-    else if (target === CHAT_MENTION_HERE) mentionsHere = true;
-    else userIds.add(target.toLowerCase());
-  }
-  const ticketIds = new Set<string>();
-  for (const match of masked.matchAll(CHAT_TICKET_TOKEN_PATTERN)) {
-    const ticketId = match[1];
-    if (ticketId) ticketIds.add(ticketId.toLowerCase());
-  }
-  return { userIds: [...userIds], mentionsEveryone, mentionsHere, ticketIds: [...ticketIds] };
+  const mentions = parseMentions(content);
+  const ticketIds = mentions.entities.filter(({ type }) => type === "TICKET").map(({ id }) => id);
+  return { ...mentions, ticketIds };
 }
 
 // ── Enum Schemas ────────────────────────────────────────────────────
@@ -441,7 +429,7 @@ export const chatComposerSchema = z
     if (tokens.userIds.length > CHAT_MAX_USER_MENTIONS) {
       ctx.addIssue({ code: "custom", path: ["content"], message: "chat.composer.tooManyMentions" });
     }
-    if (tokens.ticketIds.length > CHAT_MAX_TICKET_REFS) {
+    if (tokens.entities.length > CHAT_MAX_TICKET_REFS) {
       ctx.addIssue({ code: "custom", path: ["content"], message: "chat.composer.tooManyTicketRefs" });
     }
     if (value.files.length > CHAT_MAX_FILES) {
