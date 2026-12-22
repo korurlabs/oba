@@ -63,14 +63,20 @@ public final class DeviceConstant {
     public static final String AUDIT_FIELD_OWNER_USER_ID = "ownerUserId";
 
     // ── Baseline profiles ───────────────────────────────────────────────────
-    // Fixed PayloadIdentifiers: a changed baseline replaces the profile already installed on a Mac, and
-    // Kazan's baseline profile rule requires every one of them on every Mac.
+    // Fixed PayloadIdentifiers: a changed baseline replaces the profile already installed on a Mac.
     public static final String BASELINE_FIREWALL_PROFILE_IDENTIFIER = "com.korur.ulak.baseline.firewall";
     public static final String BASELINE_PASSCODE_PROFILE_IDENTIFIER = "com.korur.ulak.baseline.passcode";
+    /**
+     * Every profile Ulak builds from the baseline. Kazan's baseline profile rule checks this set once the profiles
+     * are delivered to the Macs; until then a Mac that never received them would fail the rule.
+     */
     public static final Set<String> BASELINE_PROFILE_IDENTIFIERS = Set.of(BASELINE_FIREWALL_PROFILE_IDENTIFIER,
             BASELINE_PASSCODE_PROFILE_IDENTIFIER);
 
     // ── Limits ──────────────────────────────────────────────────────────────
+    // The longest minLength Apple's password policy payload accepts; a longer baseline length is enforced
+    // through the payload's customRegex instead, which macOS supports from 14.0.
+    public static final int PASSWORD_POLICY_MAX_MIN_LENGTH = 16;
     // The longest address RFC 5321 allows, and the width of devices.suggested_owner_email.
     public static final int SUGGESTED_OWNER_EMAIL_MAX_LENGTH = 254;
 }

@@ -35,7 +35,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
-import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
@@ -49,9 +48,8 @@ import com.korur.oba.shrine.device.service.DeviceQueryService;
  * Bigger picture:
  * The device data, the baseline and Apple's releases belong to other domains and are read only through their query
  * services, each in its own read-only transaction; the service opens none, so it holds no connection while it
- * judges. The baseline profile rule requires the profiles Ulak installs from the baseline, by the fixed
- * identifiers the device domain gives them. Each check is recorded as evidence on the DEVICES controls before the
- * failed rules are reported. The failed rules are reported
+ * judges. The baseline does not name its profiles yet, so the baseline profile rule stays UNKNOWN. Each check is
+ * recorded as evidence on the DEVICES controls before the failed rules are reported. The failed rules are reported
  * last, through a service that runs each report in a transaction of its own, so a refused report never
  * undoes what the check stored.
  *
@@ -66,6 +64,9 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
 
     // Tags every log line of this service with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceDevicePostureServiceImpl.class);
+
+    // The baseline installs no profiles yet, so no profile can be required and the rule answers UNKNOWN.
+    private static final Set<String> NO_BASELINE_PROFILES = Set.of();
 
     // Reads the enrolled Macs and what they last reported.
     private final DeviceQueryService deviceQueryService;
@@ -252,7 +253,7 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
                     mac.fileVaultEnabled(), mac.firewallEnabled(), mac.osVersion(), mac.installedProfileIdentifiers(),
                     mac.systemIntegrityProtectionEnabled(), mac.gatekeeperEnabled(), mac.lastCheckInAt());
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, baseline,
-                    DeviceConstant.BASELINE_PROFILE_IDENTIFIERS, securityReleases, today, now);
+                    NO_BASELINE_PROFILES, securityReleases, today, now);
             int failed = 0;
             int unknown = 0;
             // Count the rules the Mac failed and the ones that could not be judged.

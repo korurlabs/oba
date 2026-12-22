@@ -89,7 +89,8 @@ public class DeviceBaselineProfileHelper {
      * Bigger picture:
      * macOS counts the idle time in whole minutes, so the baseline's seconds are rounded down: the screen
      * locks no later than the baseline asks. The baseline's bounds start at 60 seconds, so the idle time is
-     * never zero.
+     * never zero. Apple's minLength accepts at most 16 characters, while the baseline allows up to 64, so a
+     * longer length is asked for through the policy's regular expression.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -151,6 +152,7 @@ public class DeviceBaselineProfileHelper {
     }
 
     // The password policy: a password is required, with the minimum length and the idle minutes before the lock.
+    // macOS 14 and later enforce a length above Apple's minLength limit through the regular expression.
     private NSDictionary buildPasscodePayload(UUID organizationId, int minimumPasswordLength,
             int screenLockMinutes) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_STARTING,
@@ -169,7 +171,21 @@ public class DeviceBaselineProfileHelper {
         payload.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_DISPLAY_NAME,
                 DeviceBaselineProfileConstant.PASSCODE_PAYLOAD_DISPLAY_NAME);
         payload.put(DeviceBaselineProfileConstant.KEY_FORCE_PIN, true);
-        payload.put(DeviceBaselineProfileConstant.KEY_MIN_LENGTH, minimumPasswordLength);
+        // Apple's minLength stops at its limit, so a longer baseline length sends the limit here.
+        payload.put(DeviceBaselineProfileConstant.KEY_MIN_LENGTH,
+                Math.min(minimumPasswordLength, DeviceConstant.PASSWORD_POLICY_MAX_MIN_LENGTH));
+        // A length above the limit is enforced by a regular expression that asks for the full length.
+        if (minimumPasswordLength > DeviceConstant.PASSWORD_POLICY_MAX_MIN_LENGTH) {
+            NSDictionary description = new NSDictionary();
+            description.put(DeviceBaselineProfileConstant.KEY_DEFAULT_LANGUAGE,
+                    String.format(DeviceBaselineProfileConstant.PASSWORD_LENGTH_DESCRIPTION_FORMAT,
+                            minimumPasswordLength));
+            NSDictionary customRegex = new NSDictionary();
+            customRegex.put(DeviceBaselineProfileConstant.KEY_PASSWORD_CONTENT_REGEX,
+                    String.format(DeviceBaselineProfileConstant.PASSWORD_LENGTH_REGEX_FORMAT, minimumPasswordLength));
+            customRegex.put(DeviceBaselineProfileConstant.KEY_PASSWORD_CONTENT_DESCRIPTION, description);
+            payload.put(DeviceBaselineProfileConstant.KEY_CUSTOM_REGEX, customRegex);
+        }
         payload.put(DeviceBaselineProfileConstant.KEY_MAX_INACTIVITY, screenLockMinutes);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_FINISHED,
                 "buildPasscodePayload");

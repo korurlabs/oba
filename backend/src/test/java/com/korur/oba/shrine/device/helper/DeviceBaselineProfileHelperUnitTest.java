@@ -200,6 +200,59 @@ class DeviceBaselineProfileHelperUnitTest {
         }
 
         @Test
+        @DisplayName("A length of sixteen, Apple's limit, is sent as minLength alone, without a regular expression")
+        void lengthAtAppleLimit_isMinLengthWithoutRegex() throws Exception {
+            // Arrange: the baseline asks for sixteen-character passwords.
+            DeviceBaselineEntry baseline = new DeviceBaselineEntry(true, true, 300, 16, 14, "14.0", false);
+
+            // Act: the profile is built.
+            NSDictionary profile = aParsedProfile(helper.buildPasscodeProfile(organizationId, baseline));
+
+            // Assert: minLength carries the full length and no regular expression is added.
+            NSDictionary passcode = (NSDictionary) payloadsIn(profile).objectAtIndex(0);
+            assertThat(numberIn(passcode, "minLength")).isEqualTo(16);
+            assertThat(passcode.containsKey("customRegex")).isFalse();
+        }
+
+        @Test
+        @DisplayName("A length of seventeen sends minLength at Apple's limit and a regular expression for seventeen")
+        void lengthAboveAppleLimit_addsRegexForTheFullLength() throws Exception {
+            // Arrange: the baseline asks for seventeen-character passwords.
+            DeviceBaselineEntry baseline = new DeviceBaselineEntry(true, true, 300, 17, 14, "14.0", false);
+
+            // Act: the profile is built.
+            NSDictionary profile = aParsedProfile(helper.buildPasscodeProfile(organizationId, baseline));
+
+            // Assert: minLength stays at sixteen and the regular expression asks for seventeen characters.
+            NSDictionary passcode = (NSDictionary) payloadsIn(profile).objectAtIndex(0);
+            assertThat(numberIn(passcode, "minLength")).isEqualTo(16);
+            NSDictionary customRegex = (NSDictionary) passcode.objectForKey("customRegex");
+            assertThat(customRegex.objectForKey("passwordContentRegex").toString()).isEqualTo("^.{17,}$");
+            NSDictionary description = (NSDictionary) customRegex.objectForKey("passwordContentDescription");
+            assertThat(description.objectForKey("default").toString())
+                    .isEqualTo("The password must be at least 17 characters long.");
+        }
+
+        @Test
+        @DisplayName("The baseline's longest length, sixty-four, is asked for through the regular expression")
+        void longestBaselineLength_addsRegexForSixtyFour() throws Exception {
+            // Arrange: the baseline asks for sixty-four-character passwords.
+            DeviceBaselineEntry baseline = new DeviceBaselineEntry(true, true, 300, 64, 14, "14.0", false);
+
+            // Act: the profile is built.
+            NSDictionary profile = aParsedProfile(helper.buildPasscodeProfile(organizationId, baseline));
+
+            // Assert: minLength stays at sixteen and the regular expression asks for sixty-four characters.
+            NSDictionary passcode = (NSDictionary) payloadsIn(profile).objectAtIndex(0);
+            assertThat(numberIn(passcode, "minLength")).isEqualTo(16);
+            NSDictionary customRegex = (NSDictionary) passcode.objectForKey("customRegex");
+            assertThat(customRegex.objectForKey("passwordContentRegex").toString()).isEqualTo("^.{64,}$");
+            NSDictionary description = (NSDictionary) customRegex.objectForKey("passwordContentDescription");
+            assertThat(description.objectForKey("default").toString())
+                    .isEqualTo("The password must be at least 64 characters long.");
+        }
+
+        @Test
         @DisplayName("The same baseline gives the same bytes, so the stored version is kept")
         void sameBaseline_givesSameBytes() {
             // Act: the profile is built twice for the same organization.

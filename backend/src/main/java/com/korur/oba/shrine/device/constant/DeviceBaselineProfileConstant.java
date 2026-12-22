@@ -58,6 +58,15 @@ public final class DeviceBaselineProfileConstant {
     public static final String PASSCODE_PAYLOAD_DISPLAY_NAME = "Screen lock and password";
     public static final String KEY_FORCE_PIN = "forcePIN";
     public static final String KEY_MIN_LENGTH = "minLength";
+    // A length above the policy's minLength limit is enforced by a regular expression with its description.
+    public static final String KEY_CUSTOM_REGEX = "customRegex";
+    public static final String KEY_PASSWORD_CONTENT_REGEX = "passwordContentRegex";
+    public static final String KEY_PASSWORD_CONTENT_DESCRIPTION = "passwordContentDescription";
+    // Apple shows the description under this key for every language the dictionary does not name.
+    public static final String KEY_DEFAULT_LANGUAGE = "default";
+    public static final String PASSWORD_LENGTH_REGEX_FORMAT = "^.{%d,}$";
+    public static final String PASSWORD_LENGTH_DESCRIPTION_FORMAT = "The password must be at least %d characters "
+            + "long.";
     // macOS reads the idle time before the screen locks in whole minutes.
     public static final String KEY_MAX_INACTIVITY = "maxInactivity";
     public static final int SECONDS_PER_MINUTE = 60;

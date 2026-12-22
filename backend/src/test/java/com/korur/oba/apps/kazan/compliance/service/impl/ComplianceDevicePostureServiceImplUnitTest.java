@@ -142,41 +142,6 @@ class ComplianceDevicePostureServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A Mac with every profile of the device baseline installed passes the baseline profile rule")
-        void everyBaselineProfileInstalled_passesTheBaselineProfileRule() {
-            // Arrange: a Mac reports the firewall and passcode profiles beside one of its own.
-            when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    UUID.randomUUID(), "C02TEST0001", "15.2", NOW, true, true, true, true,
-                    Set.of("com.korur.ulak.baseline.firewall", "com.korur.ulak.baseline.passcode",
-                            "com.korur.ulak.enrollment"))));
-            when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of());
-
-            // Act: the organization's Macs are checked.
-            List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
-
-            // Assert: the baseline profile rule passes.
-            assertThat(outcomesOf(postures.get(0)).get(ComplianceDeviceRuleKey.BASELINE_PROFILES.ordinal()))
-                    .isEqualTo(ComplianceDeviceRuleOutcome.PASS);
-        }
-
-        @Test
-        @DisplayName("A Mac without the passcode profile of the device baseline fails the baseline profile rule")
-        void passcodeProfileMissing_failsTheBaselineProfileRule() {
-            // Arrange: a Mac reports only the firewall profile of the baseline.
-            when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    UUID.randomUUID(), "C02TEST0001", "15.2", NOW, true, true, true, true,
-                    Set.of("com.korur.ulak.baseline.firewall"))));
-            when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of());
-
-            // Act: the organization's Macs are checked.
-            List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
-
-            // Assert: the baseline profile rule fails.
-            assertThat(outcomesOf(postures.get(0)).get(ComplianceDeviceRuleKey.BASELINE_PROFILES.ordinal()))
-                    .isEqualTo(ComplianceDeviceRuleOutcome.FAIL);
-        }
-
-        @Test
         @DisplayName("A Mac whose major version has no known release is UNKNOWN on the update rule")
         void unknownRelease_isUnknownOnTheUpdateRule() {
             // Arrange: a Mac on macOS 26, for which no release is stored.
