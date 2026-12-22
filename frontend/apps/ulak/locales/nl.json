@@ -1027,6 +1027,44 @@
         "profileSigningNotAfter": "Certificaat voor profielondertekening",
         "filevaultEscrowNotAfter": "FileVault-escrowcertificaat"
       }
+    },
+    "actions": {
+      "title": "Acties",
+      "needsEnrollment": "Vergrendelen, wissen en uit gebruik nemen vereisen een actieve aanmelding.",
+      "serialNumber": "Serienummer",
+      "reason": "Reden",
+      "message": "Bericht op het vergrendelde scherm",
+      "cancel": "Annuleren",
+      "sending": "Versturen...",
+      "serialMismatch": "Typ het serienummer van deze Mac",
+      "reasonRequired": "Geef een reden",
+      "reasonTooLong": "Gebruik maximaal 500 tekens",
+      "messageTooLong": "Gebruik maximaal 200 tekens",
+      "noEnrollment": "Deze Mac heeft geen actieve aanmelding",
+      "alreadyRetiring": "Deze Mac wordt al uit gebruik genomen",
+      "budgetSpent": "Te veel acties dit uur. Probeer het later opnieuw.",
+      "error": "De actie kon niet worden verstuurd",
+      "lock": {
+        "button": "Vergrendelen",
+        "title": "Deze Mac vergrendelen",
+        "description": "De Mac {serial} wordt vergrendeld met een pincode van zes cijfers die Ulak aanmaakt. Typ het serienummer ter bevestiging.",
+        "confirm": "Mac vergrendelen",
+        "success": "Vergrendeling in de wachtrij gezet"
+      },
+      "erase": {
+        "button": "Wissen",
+        "title": "Deze Mac wissen",
+        "description": "Alle bestanden op de Mac {serial} worden gewist. Dit kan niet worden geannuleerd of ongedaan gemaakt. Typ het serienummer ter bevestiging.",
+        "confirm": "Mac wissen",
+        "success": "Wissen in de wachtrij gezet"
+      },
+      "retire": {
+        "button": "Uit gebruik nemen",
+        "title": "Deze Mac uit gebruik nemen",
+        "description": "Ulak verwijdert zijn profielen van de Mac {serial} en ontkoppelt de eigenaar. De Mac blijft toegewezen in Apple Business. Typ het serienummer ter bevestiging.",
+        "confirm": "Mac uit gebruik nemen",
+        "success": "Uit gebruik nemen in de wachtrij gezet"
+      }
     }
   }
 }

@@ -1027,6 +1027,44 @@
         "profileSigningNotAfter": "Profile signing certificate",
         "filevaultEscrowNotAfter": "FileVault escrow certificate"
       }
+    },
+    "actions": {
+      "title": "Actions",
+      "needsEnrollment": "Lock, erase and retire need an active enrollment.",
+      "serialNumber": "Serial number",
+      "reason": "Reason",
+      "message": "Message on the locked screen",
+      "cancel": "Cancel",
+      "sending": "Sending...",
+      "serialMismatch": "Type the serial number of this Mac",
+      "reasonRequired": "Give a reason",
+      "reasonTooLong": "Use at most 500 characters",
+      "messageTooLong": "Use at most 200 characters",
+      "noEnrollment": "This Mac has no active enrollment",
+      "alreadyRetiring": "This Mac is already being retired",
+      "budgetSpent": "Too many actions this hour. Try again later.",
+      "error": "The action could not be sent",
+      "lock": {
+        "button": "Lock",
+        "title": "Lock this Mac",
+        "description": "The Mac {serial} locks behind a six-digit PIN that Ulak generates. Type its serial number to confirm.",
+        "confirm": "Lock Mac",
+        "success": "Lock queued"
+      },
+      "erase": {
+        "button": "Erase",
+        "title": "Erase this Mac",
+        "description": "Every file on the Mac {serial} is erased. This cannot be cancelled or undone. Type its serial number to confirm.",
+        "confirm": "Erase Mac",
+        "success": "Erase queued"
+      },
+      "retire": {
+        "button": "Retire",
+        "title": "Retire this Mac",
+        "description": "Ulak removes its profiles from the Mac {serial} and ends its owner link. The Mac stays assigned in Apple Business. Type its serial number to confirm.",
+        "confirm": "Retire Mac",
+        "success": "Retirement queued"
+      }
     }
   }
 }

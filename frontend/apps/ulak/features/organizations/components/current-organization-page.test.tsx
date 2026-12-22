@@ -55,6 +55,9 @@ const actualAzure = {
 const actualApple = {
   ...(await import("@/features/integrations/components/apple-connection-tab")),
 };
+const actualDeviceDetail = {
+  ...(await import("@/features/devices/components/device-detail-view")),
+};
 
 function body(name: string) {
   return function Body(props: { canEdit?: boolean; currentUserRole?: string }) {
@@ -122,6 +125,12 @@ mock.module("@/features/integrations/components/apple-connection-tab", () => ({
   ...actualApple,
   AppleConnectionTab: body("appleIntegration"),
 }));
+mock.module("@/features/devices/components/device-detail-view", () => ({
+  ...actualDeviceDetail,
+  DeviceDetailView: (props: { deviceId: string; isOwner?: boolean }) => (
+    <div data-body="device" data-device-id={props.deviceId} data-is-owner={String(props.isOwner)} />
+  ),
+}));
 mock.module("@/features/app-settings/components/app-settings-overview", () => ({
   ...actualOverview,
   AppSettingsOverview: body("appSettings"),
@@ -147,6 +156,7 @@ afterAll(() => {
   mock.module("@/features/integrations/components/integrations-tab", () => actualIntegrations);
   mock.module("@/features/integrations/components/azure-connections-tab", () => actualAzure);
   mock.module("@/features/integrations/components/apple-connection-tab", () => actualApple);
+  mock.module("@/features/devices/components/device-detail-view", () => actualDeviceDetail);
   mock.module("@/features/app-settings/components/app-settings-overview", () => actualOverview);
   mock.module(
     "@/features/app-settings/components/kazan-settings-section",
@@ -171,10 +181,10 @@ const SECTIONS: Array<{ section: OrganizationSection; title: string }> = [
   { section: "kazanSettings", title: en.appSettings.kazan.title },
 ];
 
-function render(section: OrganizationSection): string {
+function render(section: OrganizationSection, deviceId?: string): string {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-      <CurrentOrganizationPage section={section} />
+      <CurrentOrganizationPage section={section} deviceId={deviceId} />
     </NextIntlClientProvider>
   );
 }
@@ -275,6 +285,16 @@ describe("CurrentOrganizationPage sections", () => {
       me = asRole(role);
       expect(render("settings")).not.toContain('data-body="emailPolicy"');
     }
+  });
+
+  test("only an OWNER gets the device actions; an ADMIN sees the Mac without them", () => {
+    const owner = render("device", "device-1");
+    expect(owner).toContain('data-device-id="device-1"');
+    expect(owner).toContain('data-is-owner="true"');
+    me = asRole("ADMIN");
+    const admin = render("device", "device-1");
+    expect(admin).toContain('data-device-id="device-1"');
+    expect(admin).toContain('data-is-owner="false"');
   });
 
   test("an OWNER or ADMIN gets edit controls", () => {
