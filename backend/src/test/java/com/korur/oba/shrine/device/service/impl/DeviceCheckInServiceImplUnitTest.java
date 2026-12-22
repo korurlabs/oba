@@ -999,7 +999,7 @@ class DeviceCheckInServiceImplUnitTest {
         @DisplayName("An unreadable profile command is ended and handed to the profile domain, so its row does "
                 + "not stay pending")
         void unreadableProfileCommand_handsEndedCommandToProfileService() {
-            // Arrange
+            // Arrange: an install waits in the queue, but its stored payload cannot be decrypted.
             DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
             DeviceCommand install = command(active, DeviceCommandStatus.QUEUED, null);
             install.setRequestType(DeviceCommandRequestType.INSTALL_PROFILE);
@@ -1010,10 +1010,10 @@ class DeviceCheckInServiceImplUnitTest {
             when(aesEncryptionService.decrypt("encrypted-with-a-lost-key"))
                     .thenThrow(new RuntimeException("Failed to decrypt data"));
 
-            // Act
+            // Act: the Mac connects and asks for its next command.
             Optional<byte[]> delivery = service.connect(principal(active), idle());
 
-            // Assert
+            // Assert: nothing is delivered and the command is ended.
             assertFalse(delivery.isPresent());
             assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, install.getStatus());
             assertNotNull(install.getCompletedAt());
