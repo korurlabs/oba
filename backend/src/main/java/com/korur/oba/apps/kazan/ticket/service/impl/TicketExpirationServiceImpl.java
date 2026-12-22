@@ -9,18 +9,26 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.backlog.entity.Backlog;
+import com.korur.oba.apps.kazan.backlog.validator.BacklogValidator;
+import com.korur.oba.apps.kazan.board.entity.Board;
+import com.korur.oba.apps.kazan.board.service.BoardQueryService;
+import com.korur.oba.apps.kazan.board.validator.BoardValidator;
 import com.korur.oba.apps.kazan.ticket.constant.service.TicketExpirationServiceLogConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketExpirationReminderPlanner;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketExpirationReminderMapper;
 import com.korur.oba.apps.kazan.ticket.repository.TicketExpirationReminderRepository;
@@ -65,8 +73,26 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final UserQueryService userQueryService;
     private final OutboxEventService outboxEventService;
+    private final BoardValidator boardValidator;
+    private final BacklogValidator backlogValidator;
+    private final BoardQueryService boardQueryService;
     private final AppAccessQueryService appAccessQueryService;
+    private final TicketCreationHelper ticketCreationHelper;
     private final LoggingService loggingService;
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> findTicketIdsDueForReminder(Instant now) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, TicketExpirationServiceLogConstant.DUE_TICKETS_FINDING,
+                now);
+        // The open expiration tickets whose expiry already falls within their first reminder.
+        List<UUID> ticketIds = ticketRepository.findIdsDueForExpirationReminder(now);
+        // Record how many the run looks at.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, TicketExpirationServiceLogConstant.DUE_TICKETS_FOUND,
+                ticketIds.size(), now);
+        return ticketIds;
+    }
 
     @Override
     @Transactional
@@ -198,5 +224,129 @@ public class TicketExpirationServiceImpl implements TicketExpirationService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 TicketExpirationServiceLogConstant.REMINDERS_RECORDED, ticketId, dueStep, emailsQueued);
         return emailsQueued;
+    }
+
+    @Override
+    @Transactional
+    public void completeExpirationTicket(UUID organizationId, UUID ticketId, UUID actorId) {
+        // Record which ticket reached DONE and who moved it.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketExpirationServiceLogConstant.EXPIRATION_TICKET_COMPLETING, ticketId, organizationId, actorId);
+        // The ticket that reached DONE, with its expiration details and people.
+        Ticket ticket = ticketRepository.findById(ticketId).orElse(null);
+        // A recurring expiry expires again the interval after this expiry; a one-off, or another ticket, never.
+        Instant nextExpiresAt = selectNextExpiry(ticket);
+        // A recurring expiry opens one next ticket, unless a live one already follows this ticket.
+        boolean nextTicketIsDue = isNextTicketDue(ticketId, nextExpiresAt);
+        // Open the next expiration ticket in the board's backlog.
+        openNextTicketWhenDue(nextTicketIsDue, organizationId, ticket, nextExpiresAt);
+        // Record what the completion did, to explain a recurring expiry that lacks its next ticket.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                TicketExpirationServiceLogConstant.EXPIRATION_TICKET_COMPLETED, ticketId, nextTicketIsDue,
+                nextExpiresAt);
+    }
+
+    @Override
+    @Transactional
+    public Ticket openNextExpirationTicket(UUID organizationId, Ticket previousTicket, Instant expiresAt) {
+        // Record which finished ticket asks for its successor and its next expiry.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                TicketExpirationServiceLogConstant.NEXT_EXPIRATION_TICKET_OPENING, previousTicket.getId(), expiresAt);
+        UUID boardId = previousTicket.getBoard().getId();
+        // The next ticket lands on the same board, which must still be a board of this organization with a backlog.
+        boardValidator.ensureBoardInOrganization(organizationId, boardId);
+        Backlog backlog = backlogValidator.ensureBacklogExistsByBoardId(boardId);
+        // Serializes ticket creation on the board before the key is taken.
+        Board board = boardQueryService.lockForUpdate(boardId);
+        String ticketKey = ticketCreationHelper.claimNextTicketKey(board);
+        // Only the assignees and reviewers who may still open Kazan move on, so the DONE never fails on stale data.
+        List<UUID> peopleOnThePreviousTicket = findPeopleOnTicket(previousTicket);
+        Set<UUID> peopleWithKazanAccess = appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                peopleOnThePreviousTicket);
+        // Store the next ticket as a TODO backlog ticket with the previous one's text, details and people.
+        Ticket nextTicket = ticketCreationHelper.saveTodoBacklogTicket(board, backlog, previousTicket.getTitle(),
+                previousTicket.getDescription(), ticketKey, TicketType.EXPIRATION, previousTicket.getPriority(),
+                created -> fillNextExpirationTicket(created, previousTicket, expiresAt, peopleWithKazanAccess));
+        // Record the new ticket and how many people it took over.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                TicketExpirationServiceLogConstant.NEXT_EXPIRATION_TICKET_OPENED, nextTicket.getKey(), boardId,
+                previousTicket.getId(), peopleOnThePreviousTicket.size(), peopleWithKazanAccess.size());
+        return nextTicket;
+    }
+
+    private static Instant selectNextExpiry(Ticket ticket) {
+        // Only a live EXPIRATION ticket that renews has a next expiry.
+        if (ticket == null || ticket.getType() != TicketType.EXPIRATION || ticket.getExpiration() == null
+                || ticket.getExpiration().getRenewalMonths() == null) {
+            return null;
+        }
+        TicketExpiration expiration = ticket.getExpiration();
+        return expiration.getExpiresAt().atOffset(ZoneOffset.UTC).plusMonths(expiration.getRenewalMonths())
+                .toInstant();
+    }
+
+    private boolean isNextTicketDue(UUID ticketId, Instant nextExpiresAt) {
+        // A one-off expiry opens no next ticket.
+        if (nextExpiresAt == null) {
+            return false;
+        }
+        return ticketRepository.findFirstByExpiration_PreviousTicketId(ticketId).isEmpty();
+    }
+
+    private void openNextTicketWhenDue(boolean nextTicketIsDue, UUID organizationId, Ticket ticket,
+                                       Instant nextExpiresAt) {
+        // A one-off expiry, or one whose next ticket is already open, opens none.
+        if (!nextTicketIsDue) {
+            return;
+        }
+        openNextExpirationTicket(organizationId, ticket, nextExpiresAt);
+    }
+
+    private static List<UUID> findPeopleOnTicket(Ticket ticket) {
+        List<UUID> people = new ArrayList<>();
+        // Each assignee counts once, also when they review the ticket too; a deleted user reads as null and is
+        // left out, so the DONE never fails on someone who no longer exists.
+        for (TicketAssignee assignee : ticket.getAssignees()) {
+            if (assignee.getUser() != null && !people.contains(assignee.getUser().getId())) {
+                people.add(assignee.getUser().getId());
+            }
+        }
+        // Each reviewer counts once, also when they are assigned as well; a deleted user is left out too.
+        for (TicketReviewer reviewer : ticket.getReviewers()) {
+            if (reviewer.getUser() != null && !people.contains(reviewer.getUser().getId())) {
+                people.add(reviewer.getUser().getId());
+            }
+        }
+        return people;
+    }
+
+    private static void fillNextExpirationTicket(Ticket nextTicket, Ticket previousTicket, Instant expiresAt,
+                                                 Set<UUID> peopleWithKazanAccess) {
+        nextTicket.setCreatedBy(previousTicket.getCreatedBy());
+        nextTicket.setCreatedBySystemActor(previousTicket.getCreatedBySystemActor());
+        TicketExpiration previousExpiration = previousTicket.getExpiration();
+        nextTicket.setExpiration(TicketExpiration.builder()
+                .type(previousExpiration.getType())
+                .expiresAt(expiresAt)
+                .firstReminderDays(previousExpiration.getFirstReminderDays())
+                .renewalMonths(previousExpiration.getRenewalMonths())
+                .assetId(previousExpiration.getAssetId())
+                .previousTicketId(previousTicket.getId())
+                .build());
+        // An assignee who can still open Kazan carries over to the next ticket; a deleted user reads as null and
+        // carries over to nothing.
+        for (TicketAssignee assignee : previousTicket.getAssignees()) {
+            if (assignee.getUser() != null && peopleWithKazanAccess.contains(assignee.getUser().getId())) {
+                nextTicket.getAssignees().add(TicketAssignee.builder().ticket(nextTicket).user(assignee.getUser())
+                        .build());
+            }
+        }
+        // A reviewer who can still open Kazan carries over to the next ticket; a deleted user does not.
+        for (TicketReviewer reviewer : previousTicket.getReviewers()) {
+            if (reviewer.getUser() != null && peopleWithKazanAccess.contains(reviewer.getUser().getId())) {
+                nextTicket.getReviewers().add(TicketReviewer.builder().ticket(nextTicket).user(reviewer.getUser())
+                        .build());
+            }
+        }
     }
 }

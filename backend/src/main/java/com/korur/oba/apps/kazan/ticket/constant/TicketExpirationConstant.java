@@ -83,6 +83,20 @@ public final class TicketExpirationConstant {
      */
     public static final List<Integer> REMINDER_STEP_DAYS = List.of(0, 1, 7, 30);
 
+    /**
+     * Purpose:
+     * When the daily reminder run starts, in the scheduler zone (UTC).
+     *
+     * Bigger picture:
+     * Early in the European working day, so a reminder is read the day it is sent.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String RUN_CRON = "0 0 7 * * *";
+
     // ── Reminder email ──────────────────────────────────────────────────────
     public static final String EMAIL_VARIABLE_TICKET_KEY = "ticketKey";
     public static final String EMAIL_VARIABLE_TICKET_TITLE = "ticketTitle";
@@ -101,6 +115,9 @@ public final class TicketExpirationConstant {
             + "ticket.";
     // The email names the day in UTC, as the stored expiry is in UTC and recipients may sit in any zone.
     public static final String EMAIL_DATE_ZONE_SUFFIX = " (UTC)";
-    // The ticket page in the Kazan web app, opened by its key.
-    public static final String KAZAN_TICKET_URL = "https://kazan.korur.com/ticket/";
+    // The Kazan web app's production origin, used where no environment sets its own.
+    public static final String WEB_URL_DEFAULT = "https://kazan.korur.com";
+    public static final String URL_PATH_SEPARATOR = "/";
+    // The ticket page in the Kazan web app: the board's slug, then the ticket key.
+    public static final String TICKET_PAGE_PATH = "/board/%s/ticket/%s";
 }
