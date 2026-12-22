@@ -18,6 +18,8 @@ public final class DeviceFileVaultKeyServiceLogConstant {
     public static final String RECOVERY_KEY_ESCROWING = "Escrowing FileVault recovery key: deviceId={}";
     public static final String RECOVERY_KEY_UNCHANGED =
             "FileVault recovery key unchanged, nothing stored: deviceId={}, keyId={}";
+    public static final String RECOVERY_KEY_NOT_OPENABLE =
+            "FileVault recovery key does not open with the escrow pair, nothing stored: deviceId={}";
     public static final String RECOVERY_KEY_ESCROWED =
             "Escrowed FileVault recovery key: deviceId={}, keyId={}, supersededKeyId={}";
     public static final String SUPERSEDED_RECOVERY_KEY_IGNORED =
@@ -26,4 +28,8 @@ public final class DeviceFileVaultKeyServiceLogConstant {
             "Checking for a superseded FileVault recovery key: deviceId={}";
     public static final String SUPERSEDED_KEY_CHECKED =
             "Checked for a superseded FileVault recovery key: deviceId={}, superseded={}";
+    public static final String RECOVERY_KEY_OPENING_CHECKING =
+            "Checking whether a new FileVault recovery key opens with the escrow pair: deviceId={}";
+    public static final String RECOVERY_KEY_OPENING_CHECKED =
+            "Checked whether a new FileVault recovery key opens with the escrow pair: deviceId={}, opens={}";
 }
