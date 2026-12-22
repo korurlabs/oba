@@ -3,11 +3,14 @@ package com.korur.oba.shrine.device.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -66,4 +69,26 @@ public interface DeviceFileVaultKeyRepository
      */
     List<DeviceFileVaultKey> findByDeviceIdAndOrganizationIdAndSupersededAtIsNotNull(UUID deviceId,
             UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds which of the given devices of the organization have a current escrowed key.
+     *
+     * Bigger picture:
+     * A Mac whose FileVault is on without such a key was encrypted before Ulak could escrow it, so nobody can
+     * unlock its disk through Ulak. The device list judges a page of Macs and the device page one Mac, each in
+     * one query, and the keys themselves are not read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization of the request
+     * @param deviceIds      the devices to judge; never empty
+     * @return the device IDs with a current key; a device of another organization is never in it
+     */
+    @Query("SELECT k.deviceId FROM DeviceFileVaultKey k WHERE k.organizationId = :organizationId "
+            + "AND k.deviceId IN :deviceIds AND k.supersededAt IS NULL")
+    List<UUID> findDevicesWithUsableKey(@Param("organizationId") UUID organizationId,
+            @Param("deviceIds") Collection<UUID> deviceIds);
 }

@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -46,8 +47,10 @@ import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
+import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
+import com.korur.oba.shrine.device.service.DeviceFileVaultKeyQueryService;
 import com.korur.oba.shrine.device.service.DeviceInventoryQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
@@ -61,7 +64,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Mapping a managed Mac")
@@ -81,6 +84,10 @@ class DeviceMapperUnitTest {
     // Answers the stored inventory of the Mac.
     @Mock
     private DeviceInventoryQueryService deviceInventoryQueryService;
+
+    // Answers which Macs have an escrowed recovery key that counts.
+    @Mock
+    private DeviceFileVaultKeyQueryService deviceFileVaultKeyQueryService;
 
     // Answers the organization's effective baseline.
     @Mock
@@ -104,12 +111,27 @@ class DeviceMapperUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      */
     @BeforeEach
     void setUp() {
         mapper = new DeviceMapper(userQueryService, deviceEnrollmentQueryService, deviceInventoryQueryService,
-                deviceBaselineQueryService, appleMdmPlistHelper, loggingService);
+                deviceFileVaultKeyQueryService, deviceBaselineQueryService, appleMdmPlistHelper, new DeviceHelper(loggingService), loggingService);
+    }
+
+    /**
+     * Purpose:
+     * A SecurityInfo answer that reports only whether FileVault is on.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    private static DeviceInventory aSecurityInfo(boolean fileVaultEnabled) {
+        return DeviceInventory.builder().kind(DeviceInventoryKind.SECURITY_INFO)
+                .data(Map.of(DeviceInventoryConstant.FIELD_FILEVAULT_ENABLED, fileVaultEnabled))
+                .collectedAt(Instant.parse("2026-12-20T09:01:05Z")).build();
     }
 
     /**
@@ -196,6 +218,48 @@ class DeviceMapperUnitTest {
             assertThat(row.owner().firstName()).isEqualTo("Ayse");
             assertThat(row.owner().lastName()).isEqualTo("Yilmaz");
             assertThat(row.owner().email()).isEqualTo("owner@example.com");
+            assertThat(row.fileVaultKeyMissing()).isNull();
+        }
+
+        /**
+         * Purpose:
+         * A row flags an encrypted Mac whose recovery key Ulak does not hold, and only that Mac.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("Flags an encrypted Mac without an escrowed key, not one with a key or with FileVault off")
+        void encryptedMacWithoutKey_isFlagged() {
+            // Arrange: three Macs with FileVault on, on with a key, and off; none has an owner. Only the second
+            // Mac's key counts.
+            UUID organizationId = UUID.randomUUID();
+            Device encryptedWithoutKey = Device.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .serialNumber("C02TEST0001").build();
+            Device encryptedWithKey = Device.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .serialNumber("C02TEST0002").build();
+            Device notEncrypted = Device.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .serialNumber("C02TEST0003").build();
+            List<UUID> pageIds = List.of(encryptedWithoutKey.getId(), encryptedWithKey.getId(), notEncrypted.getId());
+            when(deviceInventoryQueryService.findInventories(organizationId, pageIds,
+                    DeviceInventoryKind.SECURITY_INFO)).thenReturn(Map.of(
+                            encryptedWithoutKey.getId(), aSecurityInfo(true),
+                            encryptedWithKey.getId(), aSecurityInfo(true),
+                            notEncrypted.getId(), aSecurityInfo(false)));
+            when(deviceFileVaultKeyQueryService.findDevicesWithUsableKey(organizationId, pageIds))
+                    .thenReturn(Set.of(encryptedWithKey.getId()));
+
+            // Act: the page is mapped.
+            List<DeviceListResponse> rows = mapper.toListResponses(
+                    List.of(encryptedWithoutKey, encryptedWithKey, notEncrypted));
+
+            // Assert: only the encrypted Mac without a key is flagged, after one lookup of each kind for the page.
+            assertThat(rows).extracting(DeviceListResponse::fileVaultKeyMissing).containsExactly(true, false, false);
+            verify(deviceInventoryQueryService).findInventories(organizationId, pageIds,
+                    DeviceInventoryKind.SECURITY_INFO);
+            verify(deviceFileVaultKeyQueryService).findDevicesWithUsableKey(organizationId, pageIds);
         }
 
         /**
@@ -472,6 +536,7 @@ class DeviceMapperUnitTest {
             assertThat(response.security().systemIntegrityProtectionEnabled()).isTrue();
             assertThat(response.security().collectedAt()).isEqualTo(collected);
             assertThat(response.belowMinimumMacos()).isTrue();
+            assertThat(response.fileVaultKeyMissing()).isTrue();
             assertThat(response.toString()).doesNotContain("push-token-that-must-never-be-shown");
         }
 
@@ -506,6 +571,7 @@ class DeviceMapperUnitTest {
             assertThat(response.activeEnrollment()).isNull();
             assertThat(response.security()).isNull();
             assertThat(response.belowMinimumMacos()).isNull();
+            assertThat(response.fileVaultKeyMissing()).isNull();
             verifyNoInteractions(userQueryService);
         }
     }
@@ -554,9 +620,42 @@ class DeviceMapperUnitTest {
 
             // Assert
             assertThat(response.belowMinimumMacos()).isFalse();
+            assertThat(response.fileVaultKeyMissing()).isNull();
             assertThat(response.security().fileVaultEnabled()).isNull();
             assertThat(response.security().firewallEnabled()).isNull();
             assertThat(response.security().systemIntegrityProtectionEnabled()).isNull();
+        }
+
+        /**
+         * Purpose:
+         * An encrypted Mac whose recovery key Ulak holds is not flagged.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("Does not flag an encrypted Mac whose recovery key Ulak holds")
+        void encryptedMacWithKey_isNotFlagged() {
+            // Arrange: a Mac that reported FileVault on.
+            Device device = Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID())
+                    .serialNumber("C02TEST0004").osVersion("15.2").build();
+            when(deviceEnrollmentQueryService.findActiveEnrollment(device.getOrganizationId(), device.getId()))
+                    .thenReturn(Optional.empty());
+            when(deviceInventoryQueryService.findInventory(device.getOrganizationId(), device.getId(),
+                    DeviceInventoryKind.SECURITY_INFO)).thenReturn(Optional.of(aSecurityInfo(true)));
+            when(deviceBaselineQueryService.getEffectiveBaseline(device.getOrganizationId()))
+                    .thenReturn(aBaseline("14.0"));
+
+            when(deviceFileVaultKeyQueryService.findDevicesWithUsableKey(device.getOrganizationId(),
+                    List.of(device.getId()))).thenReturn(Set.of(device.getId()));
+
+            // Act: the device page is built with its key held by Ulak.
+            DeviceDetailResponse response = mapper.toDetailResponse(device);
+
+            // Assert: the Mac is not flagged.
+            assertThat(response.fileVaultKeyMissing()).isFalse();
         }
     }
 
@@ -694,18 +793,22 @@ class DeviceMapperUnitTest {
         void reportedSwitches_areKeptAndTheRestStayNull() {
             // Arrange: one Mac reported FileVault on, the firewall off, SIP as text; the other reported nothing.
             Instant lastCheckInAt = Instant.parse("2026-12-20T09:00:00Z");
-            Device reporting = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0001").osVersion("15.2")
-                    .lastCheckInAt(lastCheckInAt).build();
-            Device silent = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0002").build();
+            UUID organizationId = UUID.randomUUID();
+            Device reporting = Device.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .serialNumber("C02TEST0001").osVersion("15.2").lastCheckInAt(lastCheckInAt).build();
+            Device silent = Device.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .serialNumber("C02TEST0002").build();
             DeviceInventory securityInfo = DeviceInventory.builder().deviceId(reporting.getId())
                     .kind(DeviceInventoryKind.SECURITY_INFO)
                     .data(Map.of("FDE_Enabled", true, "FirewallSettings.FirewallEnabled", false,
                             "SystemIntegrityProtectionEnabled", "yes"))
                     .build();
+            List<UUID> macIds = List.of(reporting.getId(), silent.getId());
+            when(deviceInventoryQueryService.findInventories(organizationId, macIds,
+                    DeviceInventoryKind.SECURITY_INFO)).thenReturn(Map.of(reporting.getId(), securityInfo));
 
             // Act: the Macs are mapped for the device rules.
-            List<DevicePostureEntry> entries = mapper.toPostureEntries(List.of(reporting, silent),
-                    Map.of(reporting.getId(), securityInfo));
+            List<DevicePostureEntry> entries = mapper.toPostureEntries(List.of(reporting, silent));
 
             // Assert: booleans are kept, the text value and every unreported value are null.
             assertThat(entries).containsExactly(
