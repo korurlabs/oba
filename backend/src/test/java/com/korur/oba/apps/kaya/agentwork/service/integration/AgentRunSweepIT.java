@@ -72,10 +72,12 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
     }
 
     /**
+     * Purpose:
      * A transaction of the test holds the ticket row while a person's move of the ticket to DONE and the
      * sweep's time-out of the ticket's run both come to need it. The run is overdue only once a session waits
      * on the row, so no sweep can queue before that.
      *
+     * Bigger picture:
      * PostgreSQL serves the waiters of a row in the order they queue, so the move normally goes first: it
      * cancels the run, and the time-out then finds the run ended. A background write of the application that
      * references the ticket can still be the first waiter, and the move and the sweep then queue behind it in
@@ -85,6 +87,12 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
      * A time-out that ended the run before it took the ticket would hold the run row the move needs while it
      * waits for the ticket the move holds. PostgreSQL ends one side of such a deadlock, the move with a 500 or
      * the sweep with an error that it logs and swallows, so the test also reads the log.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @author oba-agent-1
+     * @since 2026-12-02
+     * @updated 2026-12-22
      */
     @Test
     @DisplayName("A person's move to DONE and the time-out of the ticket's run both finish, and the run ends once")

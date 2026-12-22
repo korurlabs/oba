@@ -5,6 +5,7 @@ package com.korur.oba.support;
 // 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -83,23 +84,34 @@ class RequestStatementsUnitTest {
         }
 
         @Test
-        @DisplayName("A failing request passes its exception on and leaves nothing behind for the next request")
-        void failingRequest_passesItsExceptionOnAndLeavesNothingBehind() throws Exception {
-            // Arrange
-            // The first request sends a statement and then fails.
+        @DisplayName("A failing request passes its exception on unchanged")
+        void failingRequest_passesItsExceptionOnUnchanged() {
+            // Arrange: the request sends a statement and then fails.
             IOException failure = new IOException("request failed");
 
-            // Act and assert: the caller gets that very exception.
+            // Act, Assert: the caller gets that very exception.
             assertThatThrownBy(() -> RequestStatements.ranBy(() -> {
                 inspector.inspect(SELECT_CHANNELS);
                 throw failure;
             })).isSameAs(failure);
+        }
 
-            // Act: a second request runs on the same thread, after a statement that belongs to neither.
+        @Test
+        @DisplayName("A request after a failed one returns only its own statements")
+        void requestAfterAFailedOne_returnsOnlyItsOwnStatements() throws Exception {
+            // Arrange
+            // An earlier request on this thread sent a statement and failed.
+            catchThrowable(() -> RequestStatements.ranBy(() -> {
+                inspector.inspect(SELECT_CHANNELS);
+                throw new IOException("request failed");
+            }));
+            // A statement that belongs to no counted request follows.
             inspector.inspect(SELECT_OUTBOX);
+
+            // Act
             List<String> statements = RequestStatements.ranBy(() -> inspector.inspect(SELECT_USERS));
 
-            // Assert: the second request returns only its own statement.
+            // Assert: neither the failed request's statement nor the one after it is there.
             assertThat(statements).containsExactly(SELECT_USERS);
         }
 

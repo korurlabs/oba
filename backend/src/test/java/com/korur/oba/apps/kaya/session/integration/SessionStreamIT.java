@@ -109,8 +109,25 @@ class SessionStreamIT extends AbstractSessionIT {
         }
     }
 
-    // A slow job holds the one thread of the default scheduler; the heartbeat must not wait behind it,
-    // or a proxy could close an idle stream.
+    /**
+     * Purpose:
+     * A slow job holds the one thread of the default scheduler; the heartbeat must not wait behind it, or a
+     * proxy could close an idle stream.
+     *
+     * Bigger picture:
+     * Until the release, the blocker or a job ahead of it holds the one default thread, so it does not matter
+     * whether the blocker has started. The blocker's own limit is twice the only wait that follows, so it
+     * cannot give the thread back while the heartbeats are still being counted.
+     *
+     * Overdue heartbeats on the default thread could still run ahead of the blocker, so frames alone prove
+     * nothing: the heartbeat's own scheduler must have run them. The assertions run inside the wait, so a
+     * time-out reports the frames and the scheduler's count.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-20
+     * @updated 2026-12-22
+     */
     @Test
     @DisplayName("An open stream keeps receiving heartbeats while a slow job holds the default scheduler")
     void heartbeat_continuesWhileTheDefaultSchedulerIsBusy() throws Exception {
@@ -125,9 +142,7 @@ class SessionStreamIT extends AbstractSessionIT {
             awaitOpen(stream);
 
             // Act
-            // Until the release, this blocker or a job ahead of it holds the one default thread, so it does
-            // not matter whether the blocker has started. Its own limit is twice the only wait that follows,
-            // so it cannot give the thread back while the heartbeats are still being counted.
+            // Hold the one default thread until the release, for at most twice the wait below.
             defaultScheduler.submit(() -> {
                 try {
                     release.await(WAIT.multipliedBy(2).toMillis(), TimeUnit.MILLISECONDS);
@@ -142,9 +157,7 @@ class SessionStreamIT extends AbstractSessionIT {
                 long runsAtStart = heartbeatScheduler.getScheduledThreadPoolExecutor().getCompletedTaskCount();
 
                 // Assert
-                // Overdue heartbeats on the default thread could still run ahead of the blocker, so frames
-                // alone prove nothing: the heartbeat's own scheduler must have run them. The assertions run
-                // inside the wait, so a time-out reports the frames and the scheduler's count.
+                // The heartbeat's own scheduler must have run the new heartbeats, not the default thread.
                 await().atMost(WAIT).untilAsserted(() -> {
                     int heartbeats = stream.framesNamed("heartbeat").size();
                     long runs = heartbeatScheduler.getScheduledThreadPoolExecutor().getCompletedTaskCount();
