@@ -63,6 +63,7 @@ import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
+import com.korur.oba.shrine.device.service.DeviceRetireService;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
@@ -125,6 +126,8 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private DeviceProfileService deviceProfileService;
     @Mock
+    private DeviceRetireService deviceRetireService;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -138,7 +141,7 @@ class DeviceCheckInServiceImplUnitTest {
                 deviceEnrollmentRequestRepository, new DeviceEnrollmentMapper(),
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
                 aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, deviceDeclarationQueryService,
-                deviceDeclarationStatusService, deviceProfileService, loggingService);
+                deviceDeclarationStatusService, deviceProfileService, deviceRetireService, loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -453,7 +456,8 @@ class DeviceCheckInServiceImplUnitTest {
     class CheckOut {
 
         @Test
-        @DisplayName("Ends the ACTIVE enrollment, voids unpromoted ones, cancels commands and unenrolls the device")
+        @DisplayName("Ends the ACTIVE enrollment, voids unpromoted ones, cancels commands, unenrolls the device "
+                + "and finishes a retirement")
         void activeEnrollment_checksOut() {
             // Arrange
             DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
@@ -474,6 +478,7 @@ class DeviceCheckInServiceImplUnitTest {
             verify(deviceEnrollmentRequestRepository).expireOpenRequests(eq(ORGANIZATION_ID), eq(SERIAL),
                     any(Instant.class));
             assertEquals(DeviceStatus.UNENROLLED, device.getStatus());
+            verify(deviceRetireService).finishRetirement(device, active.getId());
             verify(auditLogMapper).toRequest(eq(ORGANIZATION_ID), eq(null),
                     eq(DeviceCheckInConstant.AUDIT_ACTION_CHECKED_OUT), eq(DeviceCheckInConstant.AUDIT_ENTITY_TYPE),
                     eq(active.getId()), any(), any());
@@ -516,6 +521,20 @@ class DeviceCheckInServiceImplUnitTest {
             // Act and Assert
             assertThrows(UnauthorizedException.class, () -> service.checkOut(principal(active), checkOut()));
             assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
+        }
+
+        @Test
+        @DisplayName("A CheckOut after the acknowledged retirement answers 401 and changes nothing")
+        void enrollmentEndedByRetirement_throwsUnauthorized() {
+            // Arrange: the acknowledgement already ended the enrollment as REMOVED.
+            DeviceEnrollment removed = enrollment(DeviceEnrollmentStatus.INACTIVE, null);
+            removed.setDeactivationReason(DeviceDeactivationReason.REMOVED);
+
+            // Act and Assert: the late CheckOut is refused and finishes nothing a second time.
+            assertThrows(UnauthorizedException.class, () -> service.checkOut(principal(removed), checkOut()));
+            assertEquals(DeviceDeactivationReason.REMOVED, removed.getDeactivationReason());
+            verify(deviceRetireService, never()).finishRetirement(any(), any());
+            verify(deviceCommandRepository, never()).cancelOpenCommands(any(), anyCollection(), any(), any());
         }
 
         @Test
@@ -759,6 +778,25 @@ class DeviceCheckInServiceImplUnitTest {
             // Assert
             verify(deviceInventoryService).recordInstalledApplications(ORGANIZATION_ID, DEVICE_ID, listed);
             verify(deviceInventoryService, never()).recordSecurityInfo(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("An acknowledged ProfileList stores the identifiers of the profiles the Mac listed")
+        void acknowledgedProfileList_recordsProfileIdentifiers() {
+            // Arrange: a ProfileList was sent to the Mac, and its answer lists one profile.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.PROFILE_LIST);
+            nextCommandIs(active, null);
+            List<String> listedProfiles = List.of("com.example.firewall");
+            when(appleMdmPlistHelper.readProfileList("<plist>result</plist>")).thenReturn(listedProfiles);
+
+            // Act: the Mac acknowledges the ProfileList.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert: the identifiers go to the device's inventory, and no other answer is stored.
+            verify(deviceInventoryService).recordProfileList(ORGANIZATION_ID, DEVICE_ID, listedProfiles);
+            verify(deviceInventoryService, never()).recordInstalledApplications(any(), any(), any());
         }
 
         @Test
@@ -1138,5 +1176,82 @@ class DeviceCheckInServiceImplUnitTest {
                     .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(any(), any(),
                             anyCollection());
         }
+
+        @Test
+        @DisplayName("An acknowledged retirement removal ends the enrollment as REMOVED and finishes the retirement")
+        void acknowledgedRetirementRemoval_endsManagement() {
+            // Arrange: the Mac was sent its retirement's RemoveProfile, and has an unpromoted renewal.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceEnrollment unpromoted = enrollment(DeviceEnrollmentStatus.PENDING, null);
+            DeviceCommand removal = retirementRemoval(active);
+            when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatusIn(eq(DEVICE_ID),
+                    eq(ORGANIZATION_ID), anyCollection())).thenReturn(List.of(unpromoted));
+            nextCommandIs(active, null);
+
+            // Act: the Mac acknowledges the removal.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, removal));
+
+            // Assert: management ends as on a CheckOut, as REMOVED, and the retirement is finished.
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, removal.getStatus());
+            assertEquals(DeviceEnrollmentStatus.INACTIVE, active.getStatus());
+            assertEquals(DeviceDeactivationReason.REMOVED, active.getDeactivationReason());
+            assertNotNull(active.getDeactivatedAt());
+            assertEquals(DeviceDeactivationReason.VOIDED, unpromoted.getDeactivationReason());
+            verify(deviceCommandRepository).cancelOpenCommands(eq(active.getId()), anyCollection(),
+                    eq(DeviceCommandStatus.CANCELED), any());
+            verify(deviceEnrollmentRequestRepository).expireOpenRequests(eq(ORGANIZATION_ID), eq(SERIAL),
+                    any(Instant.class));
+            assertEquals(DeviceStatus.UNENROLLED, device.getStatus());
+            verify(deviceRetireService).finishRetirement(device, active.getId());
+            verify(auditLogMapper).toRequest(eq(ORGANIZATION_ID), eq(null),
+                    eq(DeviceCheckInConstant.AUDIT_ACTION_REMOVED), eq(DeviceCheckInConstant.AUDIT_ENTITY_TYPE),
+                    eq(active.getId()), any(), any());
+        }
+
+        @Test
+        @DisplayName("An error answer to a retirement removal leaves the Mac managed")
+        void failedRetirementRemoval_keepsManagement() {
+            // Arrange: the Mac was sent its retirement's RemoveProfile.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand removal = retirementRemoval(active);
+            nextCommandIs(active, null);
+
+            // Act: the Mac answers with an error.
+            service.connect(principal(active), report(DeviceConnectStatus.ERROR, removal));
+
+            // Assert: the error is stored and nothing of the management ends.
+            assertEquals(DeviceCommandStatus.ERROR, removal.getStatus());
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
+            assertEquals(DeviceStatus.PENDING, device.getStatus());
+            verify(deviceCommandRepository, never()).cancelOpenCommands(any(), anyCollection(), any(), any());
+            verify(deviceRetireService, never()).finishRetirement(any(), any());
+        }
+
+        @Test
+        @DisplayName("An acknowledged removal of a baseline profile leaves the Mac managed")
+        void acknowledgedBaselineRemoval_keepsManagement() {
+            // Arrange: a RemoveProfile without a deadline, as the baseline sends it.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand removal = retirementRemoval(active);
+            removal.setDeadlineAt(null);
+            nextCommandIs(active, null);
+
+            // Act: the Mac acknowledges the removal.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, removal));
+
+            // Assert: the answer is stored and the enrollment stays ACTIVE.
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, removal.getStatus());
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
+            verify(deviceRetireService, never()).finishRetirement(any(), any());
+        }
+    }
+
+    /** A SENT RemoveProfile of the enrollment profile with a deadline, as a retirement queues it. */
+    private DeviceCommand retirementRemoval(DeviceEnrollment owner) {
+        DeviceCommand removal = command(owner, DeviceCommandStatus.SENT, Instant.now());
+        removal.setRequestType(DeviceCommandRequestType.REMOVE_PROFILE);
+        removal.setProfileIdentifier("com.korur.ulak.enrollment");
+        removal.setDeadlineAt(Instant.now().plusSeconds(604800));
+        return removal;
     }
 }

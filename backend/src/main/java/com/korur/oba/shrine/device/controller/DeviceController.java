@@ -47,8 +47,10 @@ import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
+import com.korur.oba.shrine.device.dto.response.DeviceProfileStatusResponse;
 import com.korur.oba.shrine.device.service.DeviceCommandQueryService;
 import com.korur.oba.shrine.device.service.DeviceInstalledAppQueryService;
+import com.korur.oba.shrine.device.service.DeviceProfileStatusQueryService;
 import com.korur.oba.shrine.device.service.DeviceQueryService;
 import com.korur.oba.shrine.device.service.DeviceService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -70,6 +72,7 @@ public class DeviceController {
     private final DeviceQueryService deviceQueryService;
     private final DeviceCommandQueryService deviceCommandQueryService;
     private final DeviceInstalledAppQueryService deviceInstalledAppQueryService;
+    private final DeviceProfileStatusQueryService deviceProfileStatusQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -199,6 +202,43 @@ public class DeviceController {
                 deviceId, response.getNumberOfElements());
 
         return ResponseUtil.ok(DeviceControllerResponseConstant.RESPONSE_INSTALLED_APPS_RETRIEVED, response);
+    }
+
+    /**
+     * Lists each profile of the organization expected on a Mac, with whether the Mac has its current version.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    @GetMapping(DeviceConstant.PROFILES_PATH)
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "List device profile statuses", description = "Each device profile of the organization "
+            + "expected on the Mac, by name, as CURRENT, OUTDATED, MISSING or NOT_REPORTED against the Mac's latest "
+            + "ProfileList answer; organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Device not found or of another organization "
+                    + "(DEV_NOT_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<DeviceProfileStatusResponse>>> listProfileStatuses(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID deviceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceControllerLogConstant.PROFILES_REQUEST,
+                deviceId);
+
+        List<DeviceProfileStatusResponse> response = deviceProfileStatusQueryService.listProfileStatuses(
+                organizationId, deviceId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceControllerLogConstant.PROFILES_COMPLETED,
+                deviceId, response.size());
+
+        return ResponseUtil.ok(DeviceControllerResponseConstant.RESPONSE_PROFILES_RETRIEVED, response);
     }
 
     /**

@@ -27,7 +27,7 @@ import { useCampaignOptions } from "@/features/campaigns/hooks/use-campaigns";
 import { useContacts } from "@/features/contacts/hooks/use-contacts";
 import { contactErrorText } from "@/features/contacts/lib/contact-error";
 import type { ContactListItem } from "@/features/contacts/schemas";
-import { DocumentLanguageSchema } from "@/features/document-templates/schemas";
+import { DocumentLanguageSchema } from "@oba/shared/features/document-templates/schemas";
 import {
   useMailTemplate,
   useMailTemplates,

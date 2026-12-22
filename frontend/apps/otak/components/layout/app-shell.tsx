@@ -21,7 +21,7 @@ import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyLinkProps, type SkyNavSection } from "@oba/ui/sky/app-shell";
-import { OrganizationIdProvider } from "@/hooks/use-organization-id";
+import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
 import { OrganizationGate } from "./organization-gate";

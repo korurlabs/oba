@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.document.helper.DocumentAccessHelper;
 import com.korur.oba.apps.aru.folder.constant.service.DocumentFolderServiceLogConstant;
 import com.korur.oba.apps.aru.folder.dto.projection.DocumentFolderCountProjection;
 import com.korur.oba.apps.aru.folder.dto.response.DocumentFolderResponse;
@@ -26,7 +27,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
-import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**

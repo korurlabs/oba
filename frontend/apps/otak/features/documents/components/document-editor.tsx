@@ -8,11 +8,11 @@ import { ArrowLeft, RotateCw } from "lucide-react";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
 import { EmptyState, TableLoading } from "@oba/ui/sky/page-states";
-import { useOrganizationId } from "@/hooks/use-organization-id";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { useDocumentEditor } from "../hooks/use-document-editor";
-import { DOCUMENT_KEYS, useDocument } from "../hooks/use-documents";
-import { documentErrorText } from "../lib/document-error";
-import { DocumentEditorMode } from "../schemas";
+import { DOCUMENT_KEYS, useDocument } from "@oba/shared/features/documents/hooks/use-documents";
+import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
+import { DocumentEditorMode } from "@oba/shared/features/documents/schemas";
 
 /** The part of the editor's script API this page uses. */
 interface DocsEditorInstance {

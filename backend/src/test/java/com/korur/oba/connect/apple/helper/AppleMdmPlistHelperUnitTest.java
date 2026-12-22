@@ -745,4 +745,72 @@ class AppleMdmPlistHelperUnitTest {
             assertTrue(reports.isEmpty());
         }
     }
+
+    /** A listed profile with the given PayloadIdentifier, or without one when it is null. */
+    private static NSDictionary listedProfile(String identifier) {
+        NSDictionary profile = new NSDictionary();
+        profile.put("PayloadDisplayName", "Listed profile");
+        profile.put("PayloadUUID", UUID.randomUUID().toString());
+        // A profile without an identifier leaves the key out, as a malformed answer would.
+        if (identifier != null) {
+            profile.put("PayloadIdentifier", identifier);
+        }
+        return profile;
+    }
+
+    /** An acknowledged ProfileList answer with the given list. */
+    private static String profileListAnswer(NSArray profiles) {
+        NSDictionary message = new NSDictionary();
+        message.put("Status", "Acknowledged");
+        message.put("CommandUUID", UUID.randomUUID().toString());
+        message.put("UDID", "UDID-OF-THE-TEST-MAC");
+        message.put("ProfileList", profiles);
+        return message.toXMLPropertyList();
+    }
+
+    @Nested
+    @DisplayName("Reading the profiles a Mac lists")
+    class ReadProfileList {
+
+        @Test
+        @DisplayName("Each listed profile gives its PayloadIdentifier, in the Mac's order")
+        void listedProfiles_returnsIdentifiersInOrder() {
+            // Arrange: the Mac lists two profiles.
+            String answer = profileListAnswer(new NSArray(listedProfile("com.example.passcode"),
+                    listedProfile("com.example.firewall")));
+
+            // Act: the answer is read.
+            List<String> profileIdentifiers = helper.readProfileList(answer);
+
+            // Assert: both identifiers come back in the listed order.
+            assertEquals(List.of("com.example.passcode", "com.example.firewall"), profileIdentifiers);
+        }
+
+        @Test
+        @DisplayName("An entry without an identifier, with a blank one, or that is not a dictionary is left out")
+        void malformedEntry_isLeftOut() {
+            // Arrange: only the last of four entries names a profile.
+            String answer = profileListAnswer(new NSArray(listedProfile(null), listedProfile(" "),
+                    new NSString("not-a-profile"), listedProfile("com.example.firewall")));
+
+            // Act: the answer is read.
+            List<String> profileIdentifiers = helper.readProfileList(answer);
+
+            // Assert: only the well-formed entry is kept.
+            assertEquals(List.of("com.example.firewall"), profileIdentifiers);
+        }
+
+        @Test
+        @DisplayName("An answer without a list gives no profiles")
+        void noList_returnsEmpty() {
+            // Arrange: an acknowledged answer that carries no ProfileList.
+            String answer = acknowledgedAnswer("Other", new NSDictionary());
+
+            // Act: the answer is read.
+            List<String> profileIdentifiers = helper.readProfileList(answer);
+
+            // Assert: the Mac reads as listing nothing.
+            assertTrue(profileIdentifiers.isEmpty());
+        }
+    }
 }

@@ -6,7 +6,7 @@ import {
   DocumentLanguageSchema,
   DocumentTypeSchema,
   type DocumentTemplateQueryRequest,
-} from "../schemas";
+} from "@oba/shared/features/document-templates/schemas";
 
 /**
  * The template list's search, type, language, legal entity and page in the URL, so a

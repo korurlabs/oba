@@ -18,6 +18,9 @@ public final class InboxControllerLogConstant {
         // Private constructor to prevent instantiation
     }
 
+    public static final String LIST_REQUEST = "Received request to list inbox notifications";
+    public static final String LIST_COMPLETED = "List inbox notifications request completed: returned={}, total={}";
+
     public static final String UNREAD_COUNT_REQUEST = "Received request to count unread inbox notifications";
     public static final String UNREAD_COUNT_COMPLETED = "Count unread inbox notifications request completed: count={}";
 

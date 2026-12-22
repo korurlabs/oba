@@ -38,6 +38,7 @@ import com.korur.oba.shrine.mention.constant.MentionConstant;
 import com.korur.oba.shrine.mention.constant.controller.MentionControllerLogConstant;
 import com.korur.oba.shrine.mention.constant.controller.MentionControllerResponseConstant;
 import com.korur.oba.shrine.mention.dto.request.MentionResolveRequest;
+import com.korur.oba.shrine.mention.dto.request.MentionTargetQueryRequest;
 import com.korur.oba.shrine.mention.dto.request.MentionedInQueryRequest;
 import com.korur.oba.shrine.mention.dto.response.MentionSourceResponse;
 import com.korur.oba.shrine.mention.dto.response.MentionTargetResponse;
@@ -46,7 +47,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
- * Shows a member where an object is mentioned and turns mentioned items into their current label and link.
+ * Shows a member where an object is mentioned, finds items to mention by text, and turns mentioned items into their
+ * current label and link.
  *
  * Bigger picture:
  * Every member may ask, a GUEST too, because {@link MentionQueryService} limits each answer to what the caller may
@@ -61,7 +63,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/mentions")
-@Tag(name = "Mention | Mention Management", description = "Where objects are mentioned and what mentions point to")
+@Tag(name = "Mention | Mention Management", description = "Where objects are mentioned, what can be "
+        + "mentioned and what mentions point to")
 public class MentionController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MentionController.class);
@@ -103,6 +106,43 @@ public class MentionController {
                 request.getType(), sources.size());
         // Answer with the mentioning objects, newest mention first.
         return ResponseUtil.ok(MentionControllerResponseConstant.RESPONSE_MENTIONED_IN_RETRIEVED, sources);
+    }
+
+    @GetMapping("/targets")
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "Search items to mention", description = "The items whose text matches the search and that "
+            + "the caller can read, grouped by type, at most the given amount per type ("
+            + MentionConstant.TARGETS_DEFAULT_AMOUNT + " by default). A type whose app is closed to the caller is "
+            + "left out. Not paged")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing (GEN_API_007) or malformed (ORG_API_001) "
+                    + "X-Organization-ID header"),
+            @ApiResponse(responseCode = "401", description = "Not signed in"),
+            @ApiResponse(responseCode = "403", description = "Account unknown or not active (GEN_SEC_002), no active "
+                    + "membership or organization disabled (ORG_SEC_001, ORG_SEC_005), or an API token of another "
+                    + "organization (GEN_SEC_005)"),
+            @ApiResponse(responseCode = "422", description = "Search missing, blank, not "
+                    + MentionConstant.TARGETS_SEARCH_MIN_LENGTH + " to " + MentionConstant.TARGETS_SEARCH_MAX_LENGTH
+                    + " characters or with a control character, an amount outside 1 to "
+                    + MentionConstant.TARGETS_MAX_AMOUNT + ", an unknown or empty type, or an invalid page or "
+                    + "sortDirection (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<MentionTargetResponse>>> listMentionTargets(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Valid @ModelAttribute @ParameterObject MentionTargetQueryRequest request) {
+        // Record the start with the types and amount only, never the search text, because it may hold a name.
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MentionControllerLogConstant.TARGETS_REQUEST,
+                request.getTypes(), request.getAmount());
+        // Find the items that match the text and that the caller may read.
+        List<MentionTargetResponse> targets = mentionQueryService.listMentionTargets(organizationId, user, request);
+        // Record how many items the caller gets.
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MentionControllerLogConstant.TARGETS_COMPLETED,
+                request.getTypes(), request.getAmount(), targets.size());
+        // Answer with the matching items, grouped by type.
+        return ResponseUtil.ok(MentionControllerResponseConstant.RESPONSE_MENTION_TARGETS_RETRIEVED, targets);
     }
 
     @PostMapping("/resolve")

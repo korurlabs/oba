@@ -1,7 +1,10 @@
 import { z } from "zod";
 import type { ApiResponse } from "@oba/shared/schema";
 import { instantSchema } from "@oba/shared/lib/date-schemas";
-import { DocumentLanguage, DocumentLanguageSchema } from "@/features/document-templates/schemas";
+import {
+  DocumentLanguage,
+  DocumentLanguageSchema,
+} from "@oba/shared/features/document-templates/schemas";
 import { relationPaginationSchema } from "@/features/relations/schemas";
 
 // An outreach is one reach-out to one contact of a relation, on one channel.

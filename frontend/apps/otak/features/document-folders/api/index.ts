@@ -1,7 +1,8 @@
 import { api } from "@/lib/api/client";
 import { API_ROUTES } from "@/lib/api-routes";
 import type { ApiResponse } from "@oba/shared/schema";
-import type { DocumentDetail } from "@/features/documents/schemas";
+import { DOCUMENT_ROUTES } from "@oba/shared/features/documents/constants/api-routes";
+import type { DocumentDetail } from "@oba/shared/features/documents/schemas";
 import type {
   DocumentFolder,
   DocumentFolderAssignRequest,
@@ -58,7 +59,7 @@ export async function deleteDocumentFolder(folderId: string): Promise<void> {
  */
 export async function assignDocumentFolder(documentId: string, data: DocumentFolderAssignRequest) {
   const res = await api.patch<ApiResponse<DocumentDetail>>(
-    API_ROUTES.documents.folder(documentId),
+    DOCUMENT_ROUTES.documents.folder(documentId),
     data
   );
   return res.data;

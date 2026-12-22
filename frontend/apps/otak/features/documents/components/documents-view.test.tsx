@@ -15,7 +15,7 @@ import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-rende
 import en from "@/locales/en.json";
 import type { DocumentFolder } from "@/features/document-folders/schemas";
 import type { DocumentFilterParams } from "../lib/document-filters";
-import type { DocumentListItem } from "../schemas";
+import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 
 // The library page with real columns, table, breadcrumb, menus and messages.
 // The queries, the URL state, the router and the dialogs are stand-ins; the
@@ -33,12 +33,12 @@ const downloaded: string[] = [];
 let createDialog: { open: boolean; folderId: string | null } | null = null;
 
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
-const actualDocuments = { ...(await import("../hooks/use-documents")) };
+const actualDocuments = { ...(await import("@oba/shared/features/documents/hooks/use-documents")) };
 const actualFolders = {
   ...(await import("@/features/document-folders/hooks/use-document-folders")),
 };
 const actualFilterParams = { ...(await import("../hooks/use-document-filter-params")) };
-const actualLegalEntities = { ...(await import("../hooks/use-legal-entities")) };
+const actualLegalEntities = { ...(await import("@oba/shared/features/documents/hooks/use-legal-entities")) };
 const actualRelationOptions = { ...(await import("../hooks/use-relation-options")) };
 const actualUpload = { ...(await import("../hooks/use-upload-document-files")) };
 const actualCreateDialog = { ...(await import("./document-create-dialog")) };
@@ -69,7 +69,7 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ),
   useRouter: () => ({ push: (href: string) => pushed.push(href), replace: () => undefined }),
 }));
-mock.module("../hooks/use-documents", () => ({
+mock.module("@oba/shared/features/documents/hooks/use-documents", () => ({
   ...actualDocuments,
   useDocuments: () => query(documents),
   useDownloadDocumentFile: () => (documentId: string) => {
@@ -94,7 +94,7 @@ mock.module("../hooks/use-document-filter-params", () => ({
     },
   ],
 }));
-mock.module("../hooks/use-legal-entities", () => ({
+mock.module("@oba/shared/features/documents/hooks/use-legal-entities", () => ({
   ...actualLegalEntities,
   useLegalEntities: () => ({ data: { data: [] }, isPending: false, isError: false }),
 }));
@@ -147,10 +147,10 @@ mock.module("@oba/ui/sky/dropdown-menu", () => ({
 
 afterAll(() => {
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
-  mock.module("../hooks/use-documents", () => actualDocuments);
+  mock.module("@oba/shared/features/documents/hooks/use-documents", () => actualDocuments);
   mock.module("@/features/document-folders/hooks/use-document-folders", () => actualFolders);
   mock.module("../hooks/use-document-filter-params", () => actualFilterParams);
-  mock.module("../hooks/use-legal-entities", () => actualLegalEntities);
+  mock.module("@oba/shared/features/documents/hooks/use-legal-entities", () => actualLegalEntities);
   mock.module("../hooks/use-relation-options", () => actualRelationOptions);
   mock.module("../hooks/use-upload-document-files", () => actualUpload);
   mock.module("./document-create-dialog", () => actualCreateDialog);
