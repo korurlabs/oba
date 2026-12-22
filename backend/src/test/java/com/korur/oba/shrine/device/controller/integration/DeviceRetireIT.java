@@ -4,6 +4,8 @@ package com.korur.oba.shrine.device.controller.integration;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -27,16 +29,20 @@ import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.device.service.DeviceRetireService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Retires a Mac through the API against the Flyway-migrated schema: the queued removal, its push, the
- * ended owner link, its audit row and the refusals that write nothing.
+ * ended owner link, its audit row and email, the refusals that write nothing, and the soft delete when the
+ * Mac checks out.
  */
 class DeviceRetireIT extends ObaIntegrationTest {
 
@@ -46,12 +52,22 @@ class DeviceRetireIT extends ObaIntegrationTest {
             + "AND action = 'DEVICE_RETIRED'";
     private static final String PUSHES = "SELECT count(*) FROM shrine.outbox_events "
             + "WHERE event_type = 'ULAK_DEVICE_PUSH' AND payload LIKE ?";
+    private static final String OWNER_EMAILS = "SELECT count(*) FROM shrine.outbox_events "
+            + "WHERE event_type = 'ULAK_DEVICE_OWNER_EMAIL' AND payload LIKE ?";
+    private static final String DELETED_DEVICE = "SELECT count(*) FROM shrine.devices WHERE id = ? AND deleted = TRUE "
+            + "AND status::text = 'UNENROLLED'";
 
     @Autowired
     private DeviceRepository deviceRepository;
 
     @Autowired
     private DeviceEnrollmentRepository deviceEnrollmentRepository;
+
+    @Autowired
+    private DeviceRetireService deviceRetireService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private Organization organization;
     private User owner;
@@ -101,13 +117,27 @@ class DeviceRetireIT extends ObaIntegrationTest {
                 .content("{\"serialNumber\":\"" + serialNumber + "\",\"reason\":\"Owner left the company\"}"));
     }
 
+    /**
+     * Runs the end of a CheckOut of the Mac: the device marked UNENROLLED under its row lock, then the
+     * retirement finished, in one transaction.
+     */
+    private boolean checkOut(Device target, UUID enrollmentId) {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        return transaction.execute(state -> {
+            Device locked = deviceRepository.findByIdAndOrganizationIdForUpdate(target.getId(),
+                    target.getOrganizationId()).orElseThrow();
+            locked.setStatus(DeviceStatus.UNENROLLED);
+            return deviceRetireService.finishRetirement(locked, enrollmentId);
+        });
+    }
+
     @Nested
     @DisplayName("POST /devices/{deviceId}/retire")
     class Retire {
 
         @Test
         @DisplayName("An OWNER's retirement queues the removal of the enrollment profile, ends the owner link, and is "
-                + "pushed and audited once")
+                + "pushed, audited and emailed once")
         void owner_queuesRetirementWithTrail() throws Exception {
             // Act and Assert: 202 with the queued removal and its deadline.
             retire(owner, device, device.getSerialNumber())
@@ -124,9 +154,10 @@ class DeviceRetireIT extends ObaIntegrationTest {
             // The owner link is ended, while the Mac stays listed until it checks out.
             assertEquals(1L, count("SELECT count(*) FROM shrine.devices WHERE id = ? AND owner_user_id IS NULL "
                     + "AND deleted = FALSE", device.getId()));
-            // One audit row naming the former owner.
+            // One audit row naming the former owner, and one email to the organization's only OWNER.
             assertEquals(1L, count(AUDITS_OF_DEVICE + " AND old_values::text LIKE ?", device.getId(),
                     "%" + admin.getId() + "%"));
+            assertEquals(1L, count(OWNER_EMAILS, "%DEVICE_RETIRE_REQUESTED%" + device.getSerialNumber() + "%"));
         }
 
         @Test
@@ -152,7 +183,7 @@ class DeviceRetireIT extends ObaIntegrationTest {
         }
 
         @Test
-        @DisplayName("A wrong serial answers 400 DEV_API_001 and queues and audits nothing")
+        @DisplayName("A wrong serial answers 400 DEV_API_001 and queues, audits and emails nothing")
         void wrongSerial_isRefused() throws Exception {
             // Act and Assert: the serial typed back names another Mac.
             retire(owner, device, "C02NOTTHISMAC")
@@ -160,6 +191,7 @@ class DeviceRetireIT extends ObaIntegrationTest {
                     .andExpect(jsonPath("$.error.code").value("DEV_API_001"));
             assertEquals(0L, count(RETIREMENTS_OF_DEVICE, device.getId()));
             assertEquals(0L, count(AUDITS_OF_DEVICE, device.getId()));
+            assertEquals(0L, count(OWNER_EMAILS, "%" + device.getSerialNumber() + "%"));
             assertEquals(1L, count("SELECT count(*) FROM shrine.devices WHERE id = ? AND owner_user_id = ?",
                     device.getId(), admin.getId()));
         }
@@ -199,6 +231,54 @@ class DeviceRetireIT extends ObaIntegrationTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"serialNumber\":\"" + device.getSerialNumber() + "\",\"reason\":\"Lost\"}"))
                     .andExpect(status().isAccepted());
+        }
+    }
+
+    @Nested
+    @DisplayName("Finishing a retirement when the Mac checks out")
+    class FinishRetirement {
+
+        @Test
+        @DisplayName("A Mac being retired is soft deleted as UNENROLLED and leaves the device list")
+        void retiringMac_isDeleted() throws Exception {
+            // Arrange: the OWNER retired the Mac.
+            retire(owner, device, device.getSerialNumber()).andExpect(status().isAccepted());
+
+            // Act
+            boolean retired = checkOut(device, enrollment.getId());
+
+            // Assert: the row stays, deleted and UNENROLLED, and is no longer found.
+            assertTrue(retired);
+            assertEquals(1L, count(DELETED_DEVICE, device.getId()));
+            assertTrue(deviceRepository.findByIdAndOrganizationId(device.getId(), organization.getId()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("A retirement whose removal the CheckOut canceled is still finished")
+        void canceledRemoval_isStillFinished() throws Exception {
+            // Arrange: the OWNER retired the Mac and the CheckOut canceled the removal it no longer needs.
+            retire(owner, device, device.getSerialNumber()).andExpect(status().isAccepted());
+            jdbcTemplate.update("UPDATE shrine.device_commands SET status = 'CANCELED', completed_at = now() "
+                    + "WHERE device_id = ?", device.getId());
+
+            // Act
+            boolean retired = checkOut(device, enrollment.getId());
+
+            // Assert: the device is soft deleted.
+            assertTrue(retired);
+            assertEquals(1L, count(DELETED_DEVICE, device.getId()));
+        }
+
+        @Test
+        @DisplayName("A Mac that checks out without a retirement stays listed as UNENROLLED")
+        void macWithoutRetirement_staysListed() {
+            // Act: the Mac checks out with no retirement asked.
+            boolean retired = checkOut(device, enrollment.getId());
+
+            // Assert: the device is not deleted.
+            assertFalse(retired);
+            assertEquals(0L, count(DELETED_DEVICE, device.getId()));
+            assertFalse(deviceRepository.findByIdAndOrganizationId(device.getId(), organization.getId()).isEmpty());
         }
     }
 }

@@ -11,11 +11,14 @@ import lombok.RequiredArgsConstructor;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.mdm.constant.EnrollmentProfileConstant;
 import com.korur.oba.connect.apple.mdm.helper.DeviceActionCommandBuilder;
+import com.korur.oba.connect.notification.enums.EmailTemplateType;
+import com.korur.oba.connect.outbox.service.OutboxEventService;
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -35,23 +38,28 @@ import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
 import com.korur.oba.shrine.device.mapper.DeviceActionMapper;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DeviceRetireService;
 import com.korur.oba.shrine.device.validator.DeviceActionValidator;
 import com.korur.oba.shrine.device.validator.DeviceRetireValidator;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * Retires a Mac for an OWNER; see {@link DeviceRetireService}.
+ * Retires a Mac for an OWNER and finishes the retirement when the Mac checks out; see
+ * {@link DeviceRetireService}.
  *
  * Bigger picture:
  * A retirement takes the same locks in the same order as a lock or an erase: the organization's
  * destructive-action lock, then the device-row lock, then the budget count, then the writes, so parallel
  * requests of one organization count one after another. Its removal is the only RemoveProfile with a
- * deadline, which is how the budget tells it from the removal of a baseline profile. The audit row joins
- * the transaction, so a rolled-back request leaves none.
+ * deadline, which is how the budget and the CheckOut tell it from the removal of a baseline profile. The
+ * audit row and the OWNER emails join the transaction, so a rolled-back request leaves neither.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -64,6 +72,7 @@ public class DeviceRetireServiceImpl implements DeviceRetireService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceRetireServiceImpl.class);
 
+    private final DeviceRepository deviceRepository;
     private final DeviceCommandRepository deviceCommandRepository;
     private final DeviceEnrollmentRepository deviceEnrollmentRepository;
     private final DeviceCommandService deviceCommandService;
@@ -74,6 +83,9 @@ public class DeviceRetireServiceImpl implements DeviceRetireService {
     private final DeviceActionCommandBuilder deviceActionCommandBuilder;
     private final AuditService auditService;
     private final AuditLogMapper auditLogMapper;
+    private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final UserQueryService userQueryService;
+    private final OutboxEventService outboxEventService;
     private final LoggingService loggingService;
     private final Clock clock;
 
@@ -119,9 +131,79 @@ public class DeviceRetireServiceImpl implements DeviceRetireService {
         auditService.logInCurrentTransaction(auditLogMapper.toRequest(organizationId, actor.getId(),
                 DeviceRetireConstant.AUDIT_ACTION_DEVICE_RETIRED, DeviceConstant.AUDIT_ENTITY_TYPE, deviceId,
                 oldValues, deviceActionMapper.toAuditValues(device, command, request.reason())));
+        // Every active OWNER, the requester included, so a stolen session is seen by the person it belongs to.
+        Set<UUID> ownersToWarn = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+                Set.of(OrganizationMemberRole.OWNER));
+        // One email per OWNER, written in this transaction so it is sent only when the retirement commits.
+        int ownerEmailCount = queueOwnerEmails(ownersToWarn, actor, device);
         // Record the business event with ids only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceRetireServiceLogConstant.RETIRE_QUEUED, deviceId,
-                command.getCommandUuid());
+                command.getCommandUuid(), ownerEmailCount);
         return deviceActionMapper.toResponse(device, command);
+    }
+
+    @Override
+    @Transactional
+    public boolean finishRetirement(Device device, UUID enrollmentId) {
+        // Record which CheckOut is checked for a retirement.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceRetireServiceLogConstant.RETIREMENT_FINISHING,
+                device.getId(), enrollmentId);
+        // Whether the OWNER asked to retire the Mac under the enrollment that checked out.
+        boolean retirementAsked = deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndDeadlineAtIsNotNullAndStatusIn(
+                enrollmentId, DeviceCommandRequestType.REMOVE_PROFILE, DeviceRetireConstant.RETIREMENT_ASKED_STATUSES);
+        // A retired Mac leaves the device list; any other Mac stays listed as UNENROLLED.
+        boolean retired = deleteRetiredDevice(device, retirementAsked);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceRetireServiceLogConstant.RETIREMENT_FINISHED,
+                device.getId(), retired);
+        return retired;
+    }
+
+    /**
+     * Queues the email of each OWNER as an outbox event of the current transaction; it never names the
+     * reason.
+     *
+     * @param ownersToWarn the active OWNERs of the organization
+     * @param actor        the OWNER who asked for the retirement
+     * @param device       the device
+     * @return how many emails were queued
+     */
+    private int queueOwnerEmails(Set<UUID> ownersToWarn, User actor, Device device) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceRetireServiceLogConstant.STEP_STARTING,
+                "queueOwnerEmails", device.getId());
+        int queuedEmails = 0;
+        // Every OWNER gets their own email, so each can tell whether the retirement was theirs to expect.
+        for (UUID ownerId : ownersToWarn) {
+            User owner = userQueryService.getUserEntityById(ownerId);
+            outboxEventService.create(deviceActionMapper.toActionRequestedEmail(owner.getEmail(), actor, device,
+                    EmailTemplateType.DEVICE_RETIRE_REQUESTED));
+            queuedEmails++;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceRetireServiceLogConstant.STEP_FINISHED,
+                "queueOwnerEmails", device.getId());
+        return queuedEmails;
+    }
+
+    /**
+     * Soft deletes the device when it was being retired. Its UNENROLLED status and last check-in are
+     * written first, because the soft delete only marks the row deleted and a deleted entity takes no
+     * further change, so the record the organization keeps shows how management ended.
+     *
+     * @param device          the locked device, already marked UNENROLLED by the CheckOut
+     * @param retirementAsked whether the OWNER asked to retire the Mac
+     * @return true when the device was deleted
+     */
+    private boolean deleteRetiredDevice(Device device, boolean retirementAsked) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceRetireServiceLogConstant.STEP_STARTING,
+                "deleteRetiredDevice", device.getId());
+        boolean deleted = false;
+        // Only a Mac the OWNER asked to retire leaves the list.
+        if (retirementAsked) {
+            deviceRepository.saveAndFlush(device);
+            deviceRepository.delete(device);
+            deleted = true;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceRetireServiceLogConstant.STEP_FINISHED,
+                "deleteRetiredDevice", device.getId());
+        return deleted;
     }
 }

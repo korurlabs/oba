@@ -53,6 +53,7 @@ import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.service.DeviceProfileService;
+import com.korur.oba.shrine.device.service.DeviceRetireService;
 import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 
 /**
@@ -111,6 +112,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     private final DeviceDeclarationQueryService deviceDeclarationQueryService;
     private final DeviceDeclarationStatusService deviceDeclarationStatusService;
     private final DeviceProfileService deviceProfileService;
+    private final DeviceRetireService deviceRetireService;
     private final LoggingService loggingService;
 
     @Override
@@ -268,6 +270,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         // The device keeps its row and history, no longer managed.
         device.setStatus(DeviceStatus.UNENROLLED);
         device.setLastCheckInAt(now);
+        // A Mac an OWNER retired leaves the device list now that it left management.
+        deviceRetireService.finishRetirement(device, enrollment.getId());
         // A Mac has no user, so the audit row has no actor; it is written in the check-in's transaction.
         auditService.logInCurrentTransaction(auditLogMapper.toRequest(enrollment.getOrganizationId(), null,
                 DeviceCheckInConstant.AUDIT_ACTION_CHECKED_OUT, DeviceCheckInConstant.AUDIT_ENTITY_TYPE,

@@ -63,6 +63,7 @@ import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
+import com.korur.oba.shrine.device.service.DeviceRetireService;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
@@ -125,6 +126,8 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private DeviceProfileService deviceProfileService;
     @Mock
+    private DeviceRetireService deviceRetireService;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -138,7 +141,7 @@ class DeviceCheckInServiceImplUnitTest {
                 deviceEnrollmentRequestRepository, new DeviceEnrollmentMapper(),
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
                 aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, deviceDeclarationQueryService,
-                deviceDeclarationStatusService, deviceProfileService, loggingService);
+                deviceDeclarationStatusService, deviceProfileService, deviceRetireService, loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -453,7 +456,8 @@ class DeviceCheckInServiceImplUnitTest {
     class CheckOut {
 
         @Test
-        @DisplayName("Ends the ACTIVE enrollment, voids unpromoted ones, cancels commands and unenrolls the device")
+        @DisplayName("Ends the ACTIVE enrollment, voids unpromoted ones, cancels commands, unenrolls the device "
+                + "and finishes a retirement")
         void activeEnrollment_checksOut() {
             // Arrange
             DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
@@ -474,6 +478,7 @@ class DeviceCheckInServiceImplUnitTest {
             verify(deviceEnrollmentRequestRepository).expireOpenRequests(eq(ORGANIZATION_ID), eq(SERIAL),
                     any(Instant.class));
             assertEquals(DeviceStatus.UNENROLLED, device.getStatus());
+            verify(deviceRetireService).finishRetirement(device, active.getId());
             verify(auditLogMapper).toRequest(eq(ORGANIZATION_ID), eq(null),
                     eq(DeviceCheckInConstant.AUDIT_ACTION_CHECKED_OUT), eq(DeviceCheckInConstant.AUDIT_ENTITY_TYPE),
                     eq(active.getId()), any(), any());
