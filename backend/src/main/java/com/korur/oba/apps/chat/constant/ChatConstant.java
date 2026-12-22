@@ -289,6 +289,16 @@ public final class ChatConstant {
     public static final int MAX_SPACES_PER_ORGANIZATION = 50;
 
     /**
+     * Most organization groups one request may assign to a space.
+     */
+    public static final int MAX_SPACE_ORGANIZATION_GROUPS_PER_REQUEST = 200;
+
+    /**
+     * Most organization groups a space may carry, so an admin can still see who reads it.
+     */
+    public static final int MAX_ORGANIZATION_GROUPS_PER_SPACE = 50;
+
+    /**
      * Most reviewers a channel page may be narrowed to at once.
      */
     public static final int MAX_REVIEWER_FILTERS = 50;

@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -22,6 +23,7 @@ import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
@@ -59,6 +61,9 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  *
  * Every other write publishes a space change after commit, which tells the
  * space's readers, the users it concerns and the online owners and admins.
+ * A group write names as concerned the users whose reading it changed,
+ * found by comparing the space's readers before and after it, so a user who
+ * still reads the space by name or through another group does not lose it.
  */
 @Service
 @RequiredArgsConstructor
@@ -217,6 +222,89 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
 
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBER_REMOVED,
                 spaceId, userId, removed, voiceChannels.size());
+    }
+
+    @Override
+    @Transactional
+    public ChatSpaceResponse addOrganizationGroups(User user, UUID organizationId, UUID spaceId,
+                                                   ChatSpaceOrganizationGroupsRequest request) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADDING,
+                spaceId, request.groupIds().size());
+
+        // The space must be a live space of the organization.
+        ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
+        // Every group must be a live group of the same organization.
+        ensureGroupsOfOrganization(organizationId, request.groupIds());
+        // Who reads the space before the groups reach anyone.
+        List<UUID> readersBefore = chatSpaceQueryService.findMemberIds(spaceId);
+        // Groups assigned already stay as they are.
+        int assigned = assignGroups(spaceId, request.groupIds(), user.getId());
+        // A space carries at most 50 live groups, the new ones included.
+        chatValidator.ensureSpaceOrganizationGroupLimitNotExceeded(spaceId,
+                chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(spaceId));
+        // The users the groups brought in hear of the space, with its readers.
+        List<UUID> gained = selectUsersMissingFrom(chatSpaceQueryService.findMemberIds(spaceId), readersBefore);
+        applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(
+                ChatSpaceChangedEvent.Type.ORGANIZATION_GROUPS_ADDED, organizationId, spaceId, gained));
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADDED,
+                spaceId, assigned, gained.size());
+        return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
+                user.getId()), space);
+    }
+
+    @Override
+    @Transactional
+    public void removeOrganizationGroup(UUID organizationId, UUID spaceId, UUID groupId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVING,
+                spaceId, groupId);
+
+        // The space must be a live space of the organization.
+        chatSpaceQueryService.getEntityById(organizationId, spaceId);
+        // Who reads the space while the group still reaches its members.
+        List<UUID> readersBefore = chatSpaceQueryService.findMemberIds(spaceId);
+        // Only a group assigned to the space can be taken off it.
+        int removed = chatSpaceOrganizationGroupRepository.deleteBySpaceIdAndGroupId(spaceId, groupId);
+        chatValidator.ensureSpaceOrganizationGroupAssigned(spaceId, groupId, removed > 0);
+        // Members who read the space by no other path lose it.
+        List<UUID> lost = selectUsersMissingFrom(readersBefore, chatSpaceQueryService.findMemberIds(spaceId));
+        // A user who no longer reads the space leaves its voice calls.
+        List<ChatChannel> voiceChannels = chatChannelRepository.findBySpaceIdAndType(spaceId, ChatChannelType.VOICE);
+        removeLostVoiceReaders(organizationId, voiceChannels);
+        // The readers and the users who lost the space hear of it; their open subscriptions are checked again.
+        applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(
+                ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_REMOVED, organizationId, spaceId, lost));
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVED,
+                spaceId, groupId, lost.size(), voiceChannels.size());
+    }
+
+    /** Loads each group, which refuses one that is missing, deleted or of another organization. */
+    private void ensureGroupsOfOrganization(UUID organizationId, List<UUID> groupIds) {
+        for (UUID groupId : groupIds) {
+            organizationGroupQueryService.getGroupEntity(organizationId, groupId);
+        }
+    }
+
+    /** Assigns each group to the space unless assigned already; returns how many were newly assigned. */
+    private int assignGroups(UUID spaceId, List<UUID> groupIds, UUID assignedById) {
+        int assigned = 0;
+        for (UUID groupId : new LinkedHashSet<>(groupIds)) {
+            assigned = assigned + chatSpaceOrganizationGroupRepository.insertIfAbsent(spaceId, groupId, assignedById);
+        }
+        return assigned;
+    }
+
+    /** The users of one reader list who are not on the other, in the first list's order. */
+    private static List<UUID> selectUsersMissingFrom(List<UUID> readers, List<UUID> otherReaders) {
+        Set<UUID> others = new HashSet<>(otherReaders);
+        List<UUID> missing = new ArrayList<>();
+        for (UUID readerId : readers) {
+            if (!others.contains(readerId)) {
+                missing.add(readerId);
+            }
+        }
+        return missing;
     }
 
     /** Removes from each voice channel the participants who can no longer read it. */

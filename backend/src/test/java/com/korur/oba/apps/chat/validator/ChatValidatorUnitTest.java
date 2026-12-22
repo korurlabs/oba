@@ -1042,6 +1042,53 @@ class ChatValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("ensureSpaceOrganizationGroupLimitNotExceeded: how many organization groups a space carries")
+    class EnsureSpaceOrganizationGroupLimitNotExceeded {
+
+        @Test
+        @DisplayName("A space with 50 groups is within its limit")
+        void fiftyGroups_pass() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(UUID.randomUUID(), 50))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A space with 51 groups is refused")
+        void fiftyOneGroups_areRefused() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupLimitNotExceeded(UUID.randomUUID(), 51))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceOrganizationGroupAssigned: only an assigned group is taken off a space")
+    class EnsureSpaceOrganizationGroupAssigned {
+
+        @Test
+        @DisplayName("An assigned group passes")
+        void assignedGroup_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureSpaceOrganizationGroupAssigned(UUID.randomUUID(), UUID.randomUUID(),
+                    true)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A group not assigned to the space is not found")
+        void unassignedGroup_isNotFound() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureSpaceOrganizationGroupAssigned(UUID.randomUUID(),
+                    UUID.randomUUID(), false))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND.getCode());
+        }
+    }
+
+    @Nested
     class EnsureChannelMembersActive {
 
         @Test

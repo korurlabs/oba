@@ -1175,6 +1175,40 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
+        @DisplayName("The members who lost the space with a group have their subscriptions checked again and are told")
+        void organizationGroupRemoved_revalidatesAndTellsTheLostReaders() {
+            // Arrange
+            UUID lostId = UUID.randomUUID();
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId));
+
+            // Act
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_REMOVED,
+                    organizationId, spaceId, List.of(lostId)));
+
+            // Assert
+            ChatSpaceSignal signal = new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId);
+            verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(lostId));
+            verify(realtimeSignalBus).publishToUser(lostId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+        }
+
+        @Test
+        @DisplayName("The members a new group brings in are told, and nobody's subscriptions are checked")
+        void organizationGroupsAdded_tellsNewReadersWithoutRevalidation() {
+            // Arrange
+            UUID gainedId = UUID.randomUUID();
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId, gainedId));
+
+            // Act
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.ORGANIZATION_GROUPS_ADDED,
+                    organizationId, spaceId, List.of(gainedId)));
+
+            // Assert
+            ChatSpaceSignal signal = new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId);
+            verify(realtimeSignalBus).publishToUser(gainedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection());
+        }
+
+        @Test
         @DisplayName("A failed revalidation still tells the readers and the removed member")
         void revalidationFails_stillSignals() {
             // Arrange

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -31,6 +32,8 @@ import com.korur.oba.support.AbstractTenantIT;
  * only once it holds no channel, after which the member no longer lists it; a member may not create one.
  * Proves the member list: a member an admin adds lists the space, a member an admin removes or who leaves
  * no longer lists it, and a member may not remove someone else.
+ * Proves the organization groups: a group member lists a space once an admin assigns the group and no
+ * longer lists it once the group is taken off, and a group of another organization is not assigned.
  *
  * Bigger picture:
  * The space rail of the Chat client is built from this list, so a space must never reach a user who
@@ -214,5 +217,74 @@ class ChatSpaceIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].id").value(not(hasItem(teamSpaceId.toString()))));
+    }
+
+    private UUID insertCustomGroup(UUID groupOrganizationId, String name, UUID memberId) {
+        UUID groupId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO shrine.organization_groups (id, organization_id, name, type) "
+                + "VALUES (?, ?, ?, 'CUSTOM'::shrine_organization_group_type_enum)", groupId, groupOrganizationId,
+                name);
+        jdbcTemplate.update("INSERT INTO shrine.organization_group_members (group_id, user_id) VALUES (?, ?)",
+                groupId, memberId);
+        return groupId;
+    }
+
+    @Test
+    @DisplayName("A group member lists a space once the group is assigned and no longer once it is taken off")
+    void groupMember_gainsAndLosesTheSpaceWithTheGroup() throws Exception {
+        // Arrange
+        UUID groupId = insertCustomGroup(organizationId, "Directors", tenant.member().getUser().getId());
+
+        // Act and Assert: assigning the group answers the space and the member lists it
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId + "/organization-groups"),
+                        jwtOf(tenant.admin().getUser()), "{\"groupIds\":[\"" + groupId + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(boardSpaceId.toString()))
+                .andExpect(jsonPath("$.data.organizationGroups[*].name").value(contains("Directors")));
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(hasItem(boardSpaceId.toString())));
+
+        // Act and Assert: taking the group off removes the space from the member's list
+        mockMvc.perform(in(tenant, delete("/chat/spaces/" + boardSpaceId + "/organization-groups/" + groupId),
+                        jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(not(hasItem(boardSpaceId.toString()))));
+
+        // Act and Assert: a group no longer assigned is not found
+        mockMvc.perform(in(tenant, delete("/chat/spaces/" + boardSpaceId + "/organization-groups/" + groupId),
+                        jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_035"));
+    }
+
+    @Test
+    @DisplayName("A group of another organization is not assigned")
+    void foreignGroup_isNotAssigned() throws Exception {
+        // Arrange
+        Tenant other = newTenant();
+        UUID foreignGroupId = insertCustomGroup(other.organization().getId(), "Outsiders",
+                other.member().getUser().getId());
+
+        // Act and Assert
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId + "/organization-groups"),
+                        jwtOf(tenant.admin().getUser()), "{\"groupIds\":[\"" + foreignGroupId + "\"]}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("APP_NOT_001"));
+        Integer links = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM kazan.chat_space_organization_groups WHERE space_id = ?", Integer.class,
+                boardSpaceId);
+        assertThat(links).isZero();
+    }
+
+    @Test
+    @DisplayName("A member may not assign an organization group to a space")
+    void member_mayNotAssignAGroup() throws Exception {
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId + "/organization-groups"),
+                        jwtOf(tenant.member().getUser()), "{\"groupIds\":[\"" + UUID.randomUUID() + "\"]}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
     }
 }

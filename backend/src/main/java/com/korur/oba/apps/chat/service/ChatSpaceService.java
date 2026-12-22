@@ -10,6 +10,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.shrine.identity.entity.User;
@@ -97,4 +98,32 @@ public interface ChatSpaceService {
      * @throws ForbiddenException SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED when a member or guest removes someone else
      */
     void removeMember(User user, UUID organizationId, UUID spaceId, UUID userId);
+
+    /**
+     * Assigns organization groups to a space; groups assigned already stay.
+     * Every member a group reaches reads the space from then on.
+     *
+     * @param user           the caller, an owner or admin
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space
+     * @param request        the groups to assign
+     * @return the space
+     * @throws NotFoundException   NOT_CHAT_SPACE_FOUND for a missing space or one of another organization,
+     *                             APP_NOT_001 for a group that is missing, deleted or of another organization
+     * @throws ValidationException VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED above 50 groups on the space
+     */
+    ChatSpaceResponse addOrganizationGroups(User user, UUID organizationId, UUID spaceId,
+                                            ChatSpaceOrganizationGroupsRequest request);
+
+    /**
+     * Takes an organization group off a space. Its members who no longer
+     * read the space by another path lose it and leave its voice calls.
+     *
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space
+     * @param groupId        ID of the organization group
+     * @throws NotFoundException NOT_CHAT_SPACE_FOUND for a missing space or one of another organization,
+     *                           NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND when the group is not assigned to it
+     */
+    void removeOrganizationGroup(UUID organizationId, UUID spaceId, UUID groupId);
 }

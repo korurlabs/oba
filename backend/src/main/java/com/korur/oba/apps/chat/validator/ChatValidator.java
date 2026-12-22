@@ -851,6 +851,38 @@ public class ChatValidator {
     }
 
     /**
+     * Ensures a space stays within its organization group limit once groups
+     * are assigned to it.
+     *
+     * @param spaceId    the space
+     * @param liveGroups the number of live groups assigned to it, the new ones included
+     * @throws ValidationException VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED above the most allowed
+     */
+    public void ensureSpaceOrganizationGroupLimitNotExceeded(UUID spaceId, int liveGroups) {
+        if (liveGroups > ChatConstant.MAX_ORGANIZATION_GROUPS_PER_SPACE) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED, spaceId, liveGroups);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED);
+        }
+    }
+
+    /**
+     * Ensures a group taken off a space was assigned to it.
+     *
+     * @param spaceId  the space
+     * @param groupId  the organization group
+     * @param assigned true when the group was assigned to the space
+     * @throws NotFoundException NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND when it was not
+     */
+    public void ensureSpaceOrganizationGroupAssigned(UUID spaceId, UUID groupId, boolean assigned) {
+        if (!assigned) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_NOT_ASSIGNED, spaceId, groupId);
+            throw new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND);
+        }
+    }
+
+    /**
      * Ensures a message may stand for a daily update: the update is live and
      * belongs to the request's organization, the sender wrote it, the channel
      * is the daily updates channel, and the update has no chat entry yet, a

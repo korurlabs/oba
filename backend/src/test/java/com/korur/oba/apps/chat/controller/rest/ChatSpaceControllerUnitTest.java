@@ -22,6 +22,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
@@ -175,6 +176,51 @@ class ChatSpaceControllerUnitTest {
             // Assert
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             verify(chatSpaceService).removeMember(user, organizationId, spaceId, userId);
+        }
+    }
+
+    @Nested
+    @DisplayName("addOrganizationGroups: assigning organization groups to a space")
+    class AddOrganizationGroups {
+
+        @Test
+        @DisplayName("The space is answered with 200 after its groups are assigned")
+        void assignedGroups_returnSpaceWith200() {
+            // Arrange
+            UUID spaceId = UUID.randomUUID();
+            ChatSpaceOrganizationGroupsRequest request =
+                    new ChatSpaceOrganizationGroupsRequest(List.of(UUID.randomUUID()));
+            ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Board").build();
+            when(chatSpaceService.addOrganizationGroups(user, organizationId, spaceId, request)).thenReturn(space);
+
+            // Act
+            ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
+                    controller.addOrganizationGroups(user, organizationId, spaceId, request);
+
+            // Assert
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody().data()).isSameAs(space);
+        }
+    }
+
+    @Nested
+    @DisplayName("removeOrganizationGroup: taking an organization group off a space")
+    class RemoveOrganizationGroup {
+
+        @Test
+        @DisplayName("The group is taken off and 200 is answered")
+        void group_isRemovedWith200() {
+            // Arrange
+            UUID spaceId = UUID.randomUUID();
+            UUID groupId = UUID.randomUUID();
+
+            // Act
+            ResponseEntity<CustomResponse<Void>> response =
+                    controller.removeOrganizationGroup(organizationId, spaceId, groupId);
+
+            // Assert
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            verify(chatSpaceService).removeOrganizationGroup(organizationId, spaceId, groupId);
         }
     }
 }

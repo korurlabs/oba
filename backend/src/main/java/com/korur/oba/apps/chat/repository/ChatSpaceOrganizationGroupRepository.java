@@ -2,6 +2,7 @@ package com.korur.oba.apps.chat.repository;
 
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -74,4 +75,54 @@ public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<Chat
             """, nativeQuery = true)
     List<ChatSpaceOrganizationGroupProjection> findOrganizationGroupsBySpaceIds(
             @Param("spaceIds") Collection<UUID> spaceIds);
+
+    /**
+     * Counts the live groups assigned to a space. A link to a deleted group
+     * is ignored everywhere, so it does not count toward the space's limit.
+     *
+     * @param spaceId ID of the space
+     * @return the number of live assigned groups
+     */
+    @Query(value = """
+            SELECT count(*)
+            FROM kazan.chat_space_organization_groups sog
+            JOIN shrine.organization_groups g
+              ON g.id = sog.group_id
+             AND g.deleted = false
+            WHERE sog.space_id = :spaceId
+            """, nativeQuery = true)
+    int countLiveGroupsBySpaceId(@Param("spaceId") UUID spaceId);
+
+    /**
+     * Assigns a group to a space unless it is assigned already.
+     *
+     * @param spaceId     ID of the space
+     * @param groupId     ID of the organization group
+     * @param createdById the user who assigns it
+     * @return 1 when the group was assigned, 0 when it was assigned already
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO kazan.chat_space_organization_groups (id, space_id, group_id, created_by_id, created_at,
+                                                              updated_at)
+            VALUES (gen_random_uuid(), :spaceId, :groupId, :createdById, now(), now())
+            ON CONFLICT ON CONSTRAINT chat_space_organization_groups_space_id_group_id_uk DO NOTHING
+            """, nativeQuery = true)
+    int insertIfAbsent(@Param("spaceId") UUID spaceId, @Param("groupId") UUID groupId,
+                       @Param("createdById") UUID createdById);
+
+    /**
+     * Takes a group off a space.
+     *
+     * @param spaceId ID of the space
+     * @param groupId ID of the organization group
+     * @return 1 when the group was taken off, 0 when it was not assigned
+     */
+    @Modifying
+    @Query(value = """
+            DELETE FROM kazan.chat_space_organization_groups
+            WHERE space_id = :spaceId
+              AND group_id = :groupId
+            """, nativeQuery = true)
+    int deleteBySpaceIdAndGroupId(@Param("spaceId") UUID spaceId, @Param("groupId") UUID groupId);
 }
