@@ -148,7 +148,7 @@ public class KalkanPageServiceImpl implements KalkanPageService {
         if (slugChanged || complianceChanged || !changed.isEmpty()) {
             writePage(page, changed, user.getId());
         }
-        // Mentions follow the current editor, so a save that changes no text leaves them as they are.
+        // Mentions follow the current editor, so a save that changes no title and no body leaves them as they are.
         if (!changed.isEmpty()) {
             storeMentions(page, organizationId, user.getId());
         }

@@ -461,6 +461,22 @@ class KalkanPageServiceImplUnitTest {
             assertEquals("KLK_STA_002", thrown.getErrorCode());
             verify(kalkanPageRepository, never()).saveAndFlush(any());
         }
+
+        @Test
+        @DisplayName("Moving a page under another page leaves its stored mentions alone")
+        void movedPage_leavesTheMentionsAlone() {
+            // Arrange: the page and its new parent are in the same space.
+            KalkanPage page = KalkanMocks.child(root, "a");
+            KalkanPage target = KalkanMocks.child(root, "target");
+            found(page, target);
+
+            // Act: the user moves the page.
+            service.movePage(user, organizationId, page.getId(), new KalkanPageMoveRequest(target.getId(), 0, 0L));
+
+            // Assert: the page is written, but its mentions are not touched.
+            verify(kalkanPageRepository).saveAndFlush(page);
+            verifyNoInteractions(mentionService);
+        }
     }
 
     @Nested
@@ -617,6 +633,21 @@ class KalkanPageServiceImplUnitTest {
             // Assert: the refusal reports the taken slug and nothing is saved or merged.
             assertEquals("KLK_STA_001", thrown.getErrorCode());
             assertNothingChanged();
+        }
+
+        @Test
+        @DisplayName("Moving a space under a page of another space leaves its stored mentions alone")
+        void movedSpace_leavesTheMentionsAlone() {
+            // Arrange: the caller manages both the space that moves and the space that receives it.
+            bothFound();
+            allowManage();
+
+            // Act: the user moves the space.
+            moveUnder(target.getId(), 0L);
+
+            // Assert: the former space is written, but its mentions are not touched.
+            verify(kalkanPageRepository).saveAndFlush(moved);
+            verifyNoInteractions(mentionService);
         }
     }
 
@@ -816,6 +847,26 @@ class KalkanPageServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Deleting a page together with the pages below it")
+    class DeletePage {
+
+        @Test
+        @DisplayName("Deleting a page keeps its stored mentions, so a restore finds them again")
+        void deletedPage_leavesTheMentionsAlone() {
+            // Arrange: the page is live.
+            KalkanPage page = KalkanMocks.child(KalkanMocks.root(organizationId, "docs"), "a");
+            when(kalkanPageQueryService.getEntity(organizationId, page.getId())).thenReturn(page);
+
+            // Act: the user deletes the page.
+            service.deletePage(user, organizationId, page.getId());
+
+            // Assert: the page is deleted, but its mentions are not touched.
+            verify(kalkanPageRepository).softDeleteSubtree(eq(page.getId()), eq(user.getId()), any());
+            verifyNoInteractions(mentionService);
+        }
+    }
+
+    @Nested
     class RestorePage {
 
         private KalkanPageStateProjection state(UUID id, UUID parentId, UUID rootId, String slug, boolean deleted,
@@ -946,6 +997,23 @@ class KalkanPageServiceImplUnitTest {
                     com.korur.oba.dojo.exception.internal.business.NotFoundException.class,
                     () -> service.restorePage(user, organizationId, pageId)).getErrorCode());
             verify(kalkanAccessQueryService, never()).verifyLevel(any(), any(UUID.class), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Restoring a page brings it back with the mentions it still has")
+        void restoredPage_leavesTheMentionsAlone() {
+            // Arrange: the space is deleted; without a parent it is a root.
+            UUID rootId = UUID.randomUUID();
+            KalkanPageStateProjection deletedSpace = state(rootId, null, null, "docs", true, false);
+            when(kalkanPageRepository.findStateIncludingDeleted(rootId, organizationId))
+                    .thenReturn(Optional.of(deletedSpace));
+
+            // Act: the user restores the space.
+            service.restorePage(user, organizationId, rootId);
+
+            // Assert: the space is restored, but its mentions are not touched.
+            verify(kalkanPageRepository).restoreSubtree(eq(rootId), eq(user.getId()), any());
+            verifyNoInteractions(mentionService);
         }
     }
 
@@ -1336,80 +1404,6 @@ class KalkanPageServiceImplUnitTest {
 
             // Assert: the page is written, but its mentions are not touched.
             verify(kalkanPageRepository).saveAndFlush(page);
-            verifyNoInteractions(mentionService);
-        }
-    }
-
-    @Nested
-    @DisplayName("Keeping the mentions of a page that is moved, deleted or restored")
-    class MoveDeleteAndRestoreMentions {
-
-        private final KalkanPage root = KalkanMocks.root(organizationId, "docs");
-        private final KalkanPage page = KalkanMocks.child(root, "a");
-
-        @Test
-        @DisplayName("Moving a page under another page leaves its stored mentions alone")
-        void movedPage_leavesTheMentionsAlone() {
-            // Arrange: the page and its new parent are in the same space.
-            KalkanPage target = KalkanMocks.child(root, "target");
-            when(kalkanPageQueryService.getEntity(organizationId, page.getId())).thenReturn(page);
-            when(kalkanPageQueryService.getEntity(organizationId, target.getId())).thenReturn(target);
-
-            // Act: the user moves the page.
-            service.movePage(user, organizationId, page.getId(), new KalkanPageMoveRequest(target.getId(), 0, 0L));
-
-            // Assert: the page is written, but its mentions are not touched.
-            verify(kalkanPageRepository).saveAndFlush(page);
-            verifyNoInteractions(mentionService);
-        }
-
-        @Test
-        @DisplayName("Moving a space under a page of another space leaves its stored mentions alone")
-        void movedSpace_leavesTheMentionsAlone() {
-            // Arrange: the space moves under a page of another space.
-            KalkanPage movedSpace = KalkanMocks.root(organizationId, "laws");
-            when(kalkanPageQueryService.getEntity(organizationId, movedSpace.getId())).thenReturn(movedSpace);
-            when(kalkanPageQueryService.getEntity(organizationId, page.getId())).thenReturn(page);
-
-            // Act: the user moves the space.
-            service.movePage(user, organizationId, movedSpace.getId(), new KalkanPageMoveRequest(page.getId(), 0, 0L));
-
-            // Assert: the former space is written, but its mentions are not touched.
-            verify(kalkanPageRepository).saveAndFlush(movedSpace);
-            verifyNoInteractions(mentionService);
-        }
-
-        @Test
-        @DisplayName("Deleting a page keeps its stored mentions, so a restore finds them again")
-        void deletedPage_leavesTheMentionsAlone() {
-            // Arrange: the page is live.
-            when(kalkanPageQueryService.getEntity(organizationId, page.getId())).thenReturn(page);
-
-            // Act: the user deletes the page.
-            service.deletePage(user, organizationId, page.getId());
-
-            // Assert: the page is deleted, but its mentions are not touched.
-            verify(kalkanPageRepository).softDeleteSubtree(eq(page.getId()), eq(user.getId()), any());
-            verifyNoInteractions(mentionService);
-        }
-
-        @Test
-        @DisplayName("Restoring a page brings it back with the mentions it still has")
-        void restoredPage_leavesTheMentionsAlone() {
-            // Arrange
-            // The space is deleted; without a parent it is a root.
-            KalkanPageStateProjection deletedSpace = mock(KalkanPageStateProjection.class);
-            when(deletedSpace.getId()).thenReturn(root.getId());
-            when(deletedSpace.getSlug()).thenReturn("docs");
-            when(deletedSpace.getDeleted()).thenReturn(true);
-            when(kalkanPageRepository.findStateIncludingDeleted(root.getId(), organizationId))
-                    .thenReturn(Optional.of(deletedSpace));
-
-            // Act: the user restores the space.
-            service.restorePage(user, organizationId, root.getId());
-
-            // Assert: the space is restored, but its mentions are not touched.
-            verify(kalkanPageRepository).restoreSubtree(eq(root.getId()), eq(user.getId()), any());
             verifyNoInteractions(mentionService);
         }
     }
