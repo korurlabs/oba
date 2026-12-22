@@ -167,6 +167,7 @@ public class ComplianceDevicePostureEvidenceMapper {
             // Each rule reads its own reported value; both version rules read the macOS version.
             switch (result.ruleKey()) {
                 case FILEVAULT -> observed = Objects.toString(observation.fileVaultEnabled(), null);
+                case FILEVAULT_KEY_ESCROW -> observed = Boolean.toString(observation.fileVaultKeyEscrowed());
                 case FIREWALL -> observed = Objects.toString(observation.firewallEnabled(), null);
                 case OS_UPDATE, OS_MINIMUM -> observed = observation.osVersion();
                 case SIP -> observed = Objects.toString(observation.systemIntegrityProtectionEnabled(), null);

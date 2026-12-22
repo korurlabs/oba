@@ -10,9 +10,11 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -31,6 +33,7 @@ import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.mapper.DeviceMapper;
+import com.korur.oba.shrine.device.repository.DeviceFileVaultKeyRepository;
 import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceQueryService;
@@ -48,7 +51,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -59,6 +62,7 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
 
     private final DeviceRepository deviceRepository;
     private final DeviceInventoryRepository deviceInventoryRepository;
+    private final DeviceFileVaultKeyRepository deviceFileVaultKeyRepository;
     private final DeviceMapper deviceMapper;
     private final DeviceValidator deviceValidator;
     private final SortResolver sortResolver;
@@ -72,8 +76,14 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
         // Read one page of the organization's live Macs that match the filters, in the requested order.
         Page<Device> pageOfMatchingDevices = deviceRepository.findAll(
                 DeviceSpecification.filterBy(organizationId, request), sortResolver.toPageable(request));
+        // Read the security state each Mac on the page last reported, in one query for the whole page.
+        Map<UUID, DeviceInventory> securityInfoForEachMacOnPage = findSecurityInfoForEachMacOnPage(organizationId,
+                pageOfMatchingDevices.getContent());
+        // The Macs whose current FileVault key Ulak holds, so an encrypted Mac without one is flagged.
+        Set<UUID> macsWithEscrowedKey = deviceFileVaultKeyRepository.findDeviceIdsWithCurrentKey(organizationId);
         // Put together what the list shows for each Mac, with the owners of the page read at once.
-        List<DeviceListResponse> deviceRows = deviceMapper.toListResponses(pageOfMatchingDevices.getContent());
+        List<DeviceListResponse> deviceRows = deviceMapper.toListResponses(pageOfMatchingDevices.getContent(),
+                securityInfoForEachMacOnPage, macsWithEscrowedKey);
         // Keep the page position and the total that matched, so the screen can offer the other pages.
         Page<DeviceListResponse> devicePage = new PageImpl<>(deviceRows, pageOfMatchingDevices.getPageable(),
                 pageOfMatchingDevices.getTotalElements());
@@ -89,8 +99,11 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICE_READING, deviceId);
         // A device of another organization answers like a missing one, so its id reveals nothing.
         Device device = deviceValidator.ensureDeviceExists(organizationId, deviceId);
+        // Whether Ulak holds the Mac's current FileVault key, so an encrypted Mac without one is flagged.
+        boolean recoveryKeyEscrowed = deviceFileVaultKeyRepository
+                .existsByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId, organizationId);
         // Put together what the device page shows, with the owner and the identity the Mac answers under.
-        DeviceDetailResponse deviceDetail = deviceMapper.toDetailResponse(device);
+        DeviceDetailResponse deviceDetail = deviceMapper.toDetailResponse(device, recoveryKeyEscrowed);
         // Record whether the Mac is under management now.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICE_READ, deviceId,
                 deviceDetail.activeEnrollment() != null);
@@ -123,8 +136,11 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
                 organizationId, DeviceStatus.ENROLLED);
         // Read the protection state each Mac of the organization last reported, in one query for all of them.
         Map<UUID, DeviceInventory> securityInfoForEachMac = findSecurityInfoForEachMac(organizationId);
+        // The Macs whose current FileVault key Ulak holds, read in one query for all of them.
+        Set<UUID> macsWithEscrowedKey = deviceFileVaultKeyRepository.findDeviceIdsWithCurrentKey(organizationId);
         // Keep only what the device rules read about each Mac.
-        List<DevicePostureEntry> entries = deviceMapper.toPostureEntries(enrolledDevices, securityInfoForEachMac);
+        List<DevicePostureEntry> entries = deviceMapper.toPostureEntries(enrolledDevices, securityInfoForEachMac,
+                macsWithEscrowedKey);
         // Record how many Macs are checked and how many have reported their protection state.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.POSTURE_DEVICES_LISTED,
                 organizationId, entries.size(), securityInfoForEachMac.size());
@@ -169,6 +185,49 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
         for (DeviceInventory securityInfo : securityInfos) {
             securityInfoForEachMac.put(securityInfo.getDeviceId(), securityInfo);
         }
+        return securityInfoForEachMac;
+    }
+
+    /**
+     * Purpose:
+     * Finds the SecurityInfo answer of every Mac on a page of the device list, by device ID.
+     *
+     * Bigger picture:
+     * The list flags an encrypted Mac without an escrowed key, so it needs each Mac's FileVault state. Only the
+     * page's answers are read, in one query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization
+     * @param devicesOnPage  the Macs on the page
+     * @return the answer of each Mac that has one, by device ID
+     */
+    private Map<UUID, DeviceInventory> findSecurityInfoForEachMacOnPage(UUID organizationId,
+                                                                        List<Device> devicesOnPage) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.PAGE_SECURITY_INFO_READING,
+                organizationId, devicesOnPage.size());
+        Map<UUID, DeviceInventory> securityInfoForEachMac = new HashMap<>();
+        // An empty page has no answers to read, so the database is not asked.
+        if (devicesOnPage.isEmpty()) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceQueryServiceLogConstant.PAGE_SECURITY_INFO_READ, organizationId, 0);
+            return securityInfoForEachMac;
+        }
+        List<UUID> macsOnPage = new ArrayList<>();
+        // Every Mac on the page is asked about.
+        for (Device device : devicesOnPage) {
+            macsOnPage.add(device.getId());
+        }
+        List<DeviceInventory> securityInfos = deviceInventoryRepository.findByOrganizationIdAndKindAndDeviceIdIn(
+                organizationId, DeviceInventoryKind.SECURITY_INFO, macsOnPage);
+        // A Mac holds at most one SecurityInfo answer, so each answer is filed under its own device.
+        for (DeviceInventory securityInfo : securityInfos) {
+            securityInfoForEachMac.put(securityInfo.getDeviceId(), securityInfo);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.PAGE_SECURITY_INFO_READ,
+                organizationId, securityInfoForEachMac.size());
         return securityInfoForEachMac;
     }
 }

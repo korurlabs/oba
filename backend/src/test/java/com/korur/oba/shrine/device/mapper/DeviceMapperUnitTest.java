@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -46,6 +47,7 @@ import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
+import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 import com.korur.oba.shrine.device.service.DeviceInventoryQueryService;
@@ -104,12 +106,27 @@ class DeviceMapperUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      */
     @BeforeEach
     void setUp() {
         mapper = new DeviceMapper(userQueryService, deviceEnrollmentQueryService, deviceInventoryQueryService,
-                deviceBaselineQueryService, appleMdmPlistHelper, loggingService);
+                deviceBaselineQueryService, appleMdmPlistHelper, new DeviceHelper(loggingService), loggingService);
+    }
+
+    /**
+     * Purpose:
+     * A SecurityInfo answer that reports only whether FileVault is on.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    private static DeviceInventory aSecurityInfo(boolean fileVaultEnabled) {
+        return DeviceInventory.builder().kind(DeviceInventoryKind.SECURITY_INFO)
+                .data(Map.of(DeviceInventoryConstant.FIELD_FILEVAULT_ENABLED, fileVaultEnabled))
+                .collectedAt(Instant.parse("2026-12-20T09:01:05Z")).build();
     }
 
     /**
@@ -179,7 +196,7 @@ class DeviceMapperUnitTest {
             when(userQueryService.getUserEntitiesByIds(List.of(ownerUserId))).thenReturn(List.of(owner));
 
             // Act
-            List<DeviceListResponse> rows = mapper.toListResponses(List.of(device));
+            List<DeviceListResponse> rows = mapper.toListResponses(List.of(device), Map.of(), Set.of());
 
             // Assert
             assertThat(rows).hasSize(1);
@@ -196,6 +213,37 @@ class DeviceMapperUnitTest {
             assertThat(row.owner().firstName()).isEqualTo("Ayse");
             assertThat(row.owner().lastName()).isEqualTo("Yilmaz");
             assertThat(row.owner().email()).isEqualTo("owner@example.com");
+            assertThat(row.fileVaultKeyMissing()).isNull();
+        }
+
+        /**
+         * Purpose:
+         * A row flags an encrypted Mac whose recovery key Ulak does not hold, and only that Mac.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("Flags an encrypted Mac without an escrowed key, not one with a key or with FileVault off")
+        void encryptedMacWithoutKey_isFlagged() {
+            // Arrange: three Macs with FileVault on, on with a key, and off; none has an owner.
+            Device encryptedWithoutKey = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0001").build();
+            Device encryptedWithKey = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0002").build();
+            Device notEncrypted = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0003").build();
+            Map<UUID, DeviceInventory> securityInfoForEachMac = Map.of(
+                    encryptedWithoutKey.getId(), aSecurityInfo(true),
+                    encryptedWithKey.getId(), aSecurityInfo(true),
+                    notEncrypted.getId(), aSecurityInfo(false));
+
+            // Act: the page is mapped with only the second Mac's key held by Ulak.
+            List<DeviceListResponse> rows = mapper.toListResponses(
+                    List.of(encryptedWithoutKey, encryptedWithKey, notEncrypted), securityInfoForEachMac,
+                    Set.of(encryptedWithKey.getId()));
+
+            // Assert: only the encrypted Mac without a key is flagged.
+            assertThat(rows).extracting(DeviceListResponse::fileVaultKeyMissing).containsExactly(true, false, false);
         }
 
         /**
@@ -223,7 +271,8 @@ class DeviceMapperUnitTest {
             when(userQueryService.getUserEntitiesByIds(List.of(ownerUserId, goneUserId))).thenReturn(List.of(owner));
 
             // Act
-            List<DeviceListResponse> rows = mapper.toListResponses(List.of(first, unowned, second, goneOwner));
+            List<DeviceListResponse> rows = mapper.toListResponses(List.of(first, unowned, second, goneOwner),
+                    Map.of(), Set.of());
 
             // Assert: one lookup for every owner on the page.
             verify(userQueryService).getUserEntitiesByIds(List.of(ownerUserId, goneUserId));
@@ -250,7 +299,7 @@ class DeviceMapperUnitTest {
         @DisplayName("An empty page has no rows and looks no user up")
         void emptyPage_hasNoRows() {
             // Act
-            List<DeviceListResponse> rows = mapper.toListResponses(new ArrayList<>());
+            List<DeviceListResponse> rows = mapper.toListResponses(new ArrayList<>(), Map.of(), Set.of());
 
             // Assert
             assertThat(rows).isEmpty();
@@ -445,7 +494,7 @@ class DeviceMapperUnitTest {
                     .thenReturn(aBaseline("15.3"));
 
             // Act
-            DeviceDetailResponse response = mapper.toDetailResponse(device);
+            DeviceDetailResponse response = mapper.toDetailResponse(device, false);
 
             // Assert
             assertThat(response.id()).isEqualTo(device.getId());
@@ -472,6 +521,7 @@ class DeviceMapperUnitTest {
             assertThat(response.security().systemIntegrityProtectionEnabled()).isTrue();
             assertThat(response.security().collectedAt()).isEqualTo(collected);
             assertThat(response.belowMinimumMacos()).isTrue();
+            assertThat(response.fileVaultKeyMissing()).isTrue();
             assertThat(response.toString()).doesNotContain("push-token-that-must-never-be-shown");
         }
 
@@ -499,13 +549,14 @@ class DeviceMapperUnitTest {
                     .thenReturn(aBaseline("14.0"));
 
             // Act
-            DeviceDetailResponse response = mapper.toDetailResponse(device);
+            DeviceDetailResponse response = mapper.toDetailResponse(device, false);
 
             // Assert
             assertThat(response.owner()).isNull();
             assertThat(response.activeEnrollment()).isNull();
             assertThat(response.security()).isNull();
             assertThat(response.belowMinimumMacos()).isNull();
+            assertThat(response.fileVaultKeyMissing()).isNull();
             verifyNoInteractions(userQueryService);
         }
     }
@@ -550,13 +601,43 @@ class DeviceMapperUnitTest {
                     .thenReturn(aBaseline("14.0"));
 
             // Act
-            DeviceDetailResponse response = mapper.toDetailResponse(device);
+            DeviceDetailResponse response = mapper.toDetailResponse(device, false);
 
             // Assert
             assertThat(response.belowMinimumMacos()).isFalse();
+            assertThat(response.fileVaultKeyMissing()).isNull();
             assertThat(response.security().fileVaultEnabled()).isNull();
             assertThat(response.security().firewallEnabled()).isNull();
             assertThat(response.security().systemIntegrityProtectionEnabled()).isNull();
+        }
+
+        /**
+         * Purpose:
+         * An encrypted Mac whose recovery key Ulak holds is not flagged.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("Does not flag an encrypted Mac whose recovery key Ulak holds")
+        void encryptedMacWithKey_isNotFlagged() {
+            // Arrange: a Mac that reported FileVault on.
+            Device device = Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID())
+                    .serialNumber("C02TEST0004").osVersion("15.2").build();
+            when(deviceEnrollmentQueryService.findActiveEnrollment(device.getOrganizationId(), device.getId()))
+                    .thenReturn(Optional.empty());
+            when(deviceInventoryQueryService.findInventory(device.getOrganizationId(), device.getId(),
+                    DeviceInventoryKind.SECURITY_INFO)).thenReturn(Optional.of(aSecurityInfo(true)));
+            when(deviceBaselineQueryService.getEffectiveBaseline(device.getOrganizationId()))
+                    .thenReturn(aBaseline("14.0"));
+
+            // Act: the device page is built with its key held by Ulak.
+            DeviceDetailResponse response = mapper.toDetailResponse(device, true);
+
+            // Assert: the Mac is not flagged.
+            assertThat(response.fileVaultKeyMissing()).isFalse();
         }
     }
 
@@ -705,13 +786,15 @@ class DeviceMapperUnitTest {
 
             // Act: the Macs are mapped for the device rules.
             List<DevicePostureEntry> entries = mapper.toPostureEntries(List.of(reporting, silent),
-                    Map.of(reporting.getId(), securityInfo));
+                    Map.of(reporting.getId(), securityInfo), Set.of(reporting.getId()));
 
-            // Assert: booleans are kept, the text value and every unreported value are null.
+            // Assert: booleans are kept, the text value and every unreported value are null; only the first
+            // Mac's recovery key is held by Ulak.
             assertThat(entries).containsExactly(
-                    new DevicePostureEntry(reporting.getId(), "C02TEST0001", "15.2", lastCheckInAt, true, false, null, null, null),
+                    new DevicePostureEntry(reporting.getId(), "C02TEST0001", "15.2", lastCheckInAt, true, false, null,
+                            null, null, true),
                     new DevicePostureEntry(silent.getId(), "C02TEST0002", null, null, null, null, null, null,
-                            null));
+                            null, false));
         }
     }
 

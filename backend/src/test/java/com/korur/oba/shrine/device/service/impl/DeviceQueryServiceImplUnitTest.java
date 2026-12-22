@@ -28,6 +28,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -46,6 +47,7 @@ import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
+import com.korur.oba.shrine.device.repository.DeviceFileVaultKeyRepository;
 import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
 import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
@@ -58,7 +60,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading an organization's managed Macs")
@@ -83,6 +85,10 @@ class DeviceQueryServiceImplUnitTest {
     @Mock
     private DeviceInventoryRepository deviceInventoryRepository;
 
+    // Answers which Macs have a current escrowed FileVault key.
+    @Mock
+    private DeviceFileVaultKeyRepository deviceFileVaultKeyRepository;
+
     // Builds the rows.
     @Mock
     private DeviceMapper deviceMapper;
@@ -105,14 +111,14 @@ class DeviceQueryServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      */
     @BeforeEach
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
                 deviceEnrollmentRequestRepository, mock(DeviceProfileRepository.class), loggingService);
-        service = new DeviceQueryServiceImpl(deviceRepository, deviceInventoryRepository, deviceMapper, deviceValidator, sortResolver,
-                loggingService);
+        service = new DeviceQueryServiceImpl(deviceRepository, deviceInventoryRepository,
+                deviceFileVaultKeyRepository, deviceMapper, deviceValidator, sortResolver, loggingService);
     }
 
     /**
@@ -152,7 +158,14 @@ class DeviceQueryServiceImplUnitTest {
             when(sortResolver.toPageable(request)).thenReturn(pageable);
             when(deviceRepository.findAll(any(Specification.class), eq(pageable)))
                     .thenReturn(new PageImpl<>(List.of(device), pageable, 3));
-            when(deviceMapper.toListResponses(List.of(device))).thenReturn(List.of(row));
+            DeviceInventory securityInfo = DeviceInventory.builder().deviceId(device.getId())
+                    .kind(DeviceInventoryKind.SECURITY_INFO).data(Map.of("FDE_Enabled", true)).build();
+            when(deviceInventoryRepository.findByOrganizationIdAndKindAndDeviceIdIn(organizationId,
+                    DeviceInventoryKind.SECURITY_INFO, List.of(device.getId()))).thenReturn(List.of(securityInfo));
+            when(deviceFileVaultKeyRepository.findDeviceIdsWithCurrentKey(organizationId))
+                    .thenReturn(Set.of(device.getId()));
+            when(deviceMapper.toListResponses(List.of(device), Map.of(device.getId(), securityInfo),
+                    Set.of(device.getId()))).thenReturn(List.of(row));
 
             // Act
             Page<DeviceListResponse> page = service.listDevices(organizationId, request);
@@ -162,6 +175,36 @@ class DeviceQueryServiceImplUnitTest {
             assertThat(page.getNumber()).isEqualTo(1);
             assertThat(page.getSize()).isEqualTo(1);
             assertThat(page.getTotalElements()).isEqualTo(3);
+        }
+
+        /**
+         * Purpose:
+         * An empty page reads no SecurityInfo answer.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("An empty page reads no security answer")
+        @SuppressWarnings("unchecked")
+        void emptyPage_readsNoSecurityInfo() {
+            // Arrange: no device matches the filters.
+            DeviceQueryRequest request = new DeviceQueryRequest();
+            Pageable pageable = PageRequest.of(0, 20);
+            when(sortResolver.toPageable(request)).thenReturn(pageable);
+            when(deviceRepository.findAll(any(Specification.class), eq(pageable)))
+                    .thenReturn(new PageImpl<>(List.of(), pageable, 0));
+            when(deviceFileVaultKeyRepository.findDeviceIdsWithCurrentKey(organizationId)).thenReturn(Set.of());
+            when(deviceMapper.toListResponses(List.of(), Map.of(), Set.of())).thenReturn(List.of());
+
+            // Act: the empty page is asked for.
+            Page<DeviceListResponse> page = service.listDevices(organizationId, request);
+
+            // Assert: the page is empty and the inventory is not asked.
+            assertThat(page.getContent()).isEmpty();
+            verifyNoInteractions(deviceInventoryRepository);
         }
     }
 
@@ -195,7 +238,9 @@ class DeviceQueryServiceImplUnitTest {
             Device device = Device.builder().id(deviceId).organizationId(organizationId).build();
             DeviceDetailResponse detail = DeviceDetailResponse.builder().id(deviceId).build();
             when(deviceRepository.findByIdAndOrganizationId(deviceId, organizationId)).thenReturn(Optional.of(device));
-            when(deviceMapper.toDetailResponse(device)).thenReturn(detail);
+            when(deviceFileVaultKeyRepository.existsByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId,
+                    organizationId)).thenReturn(true);
+            when(deviceMapper.toDetailResponse(device, true)).thenReturn(detail);
 
             // Act
             DeviceDetailResponse response = service.getDevice(organizationId, deviceId);
@@ -285,7 +330,7 @@ class DeviceQueryServiceImplUnitTest {
     class ListPostureDevices {
 
         @Test
-        @DisplayName("The enrolled Macs are mapped with the SecurityInfo answer of each, read in one query")
+        @DisplayName("The enrolled Macs are mapped with the SecurityInfo answer of each and the escrowed keys")
         void enrolledMacs_areMappedWithTheirSecurityInfo() {
             // Arrange: one enrolled Mac with a SecurityInfo answer.
             UUID deviceId = UUID.randomUUID();
@@ -293,12 +338,14 @@ class DeviceQueryServiceImplUnitTest {
             DeviceInventory securityInfo = DeviceInventory.builder().deviceId(deviceId)
                     .kind(DeviceInventoryKind.SECURITY_INFO).data(Map.of("FDE_Enabled", true)).build();
             DevicePostureEntry entry = new DevicePostureEntry(deviceId, "C02TEST0001", null, null, true, null, null,
-                    null, null);
+                    null, null, true);
             when(deviceRepository.findByOrganizationIdAndStatusOrderBySerialNumberAsc(organizationId,
                     DeviceStatus.ENROLLED)).thenReturn(List.of(device));
             when(deviceInventoryRepository.findByOrganizationIdAndKind(organizationId,
                     DeviceInventoryKind.SECURITY_INFO)).thenReturn(List.of(securityInfo));
-            when(deviceMapper.toPostureEntries(List.of(device), Map.of(deviceId, securityInfo)))
+            when(deviceFileVaultKeyRepository.findDeviceIdsWithCurrentKey(organizationId))
+                    .thenReturn(Set.of(deviceId));
+            when(deviceMapper.toPostureEntries(List.of(device), Map.of(deviceId, securityInfo), Set.of(deviceId)))
                     .thenReturn(List.of(entry));
 
             // Act: the compliance domain asks for the Macs to check.

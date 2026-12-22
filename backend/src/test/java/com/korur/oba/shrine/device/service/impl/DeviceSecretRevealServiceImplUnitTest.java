@@ -153,7 +153,7 @@ class DeviceSecretRevealServiceImplUnitTest {
                 new DeviceValidator(deviceRepository, deviceEnrollmentRepository, deviceEnrollmentRequestRepository,
                         mock(DeviceProfileRepository.class), loggingService),
                 new DeviceSecretRevealValidator(deviceFileVaultKeyRepository, loggingService),
-                new DeviceSecretRevealMapper(new DeviceHelper()), appleConnectionQueryService, organizationMemberQueryService,
+                new DeviceSecretRevealMapper(new DeviceHelper(loggingService)), appleConnectionQueryService, organizationMemberQueryService,
                 userQueryService, auditService, auditLogMapper, outboxEventService, aesEncryptionService,
                 loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
     }

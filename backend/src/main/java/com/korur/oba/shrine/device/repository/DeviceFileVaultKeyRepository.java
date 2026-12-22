@@ -3,6 +3,8 @@ package com.korur.oba.shrine.device.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
@@ -10,6 +12,7 @@ import org.springframework.stereotype.Repository;
 // 3. Java SDK
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -66,4 +69,41 @@ public interface DeviceFileVaultKeyRepository
      */
     List<DeviceFileVaultKey> findByDeviceIdAndOrganizationIdAndSupersededAtIsNotNull(UUID deviceId,
             UUID organizationId);
+
+    /**
+     * Purpose:
+     * Tells whether a device of the organization has a current escrowed key.
+     *
+     * Bigger picture:
+     * A Mac whose FileVault is on without such a key was encrypted before Ulak could escrow it, so nobody can
+     * unlock its disk through Ulak. The device page flags it; the key itself is not read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param deviceId       the device ID
+     * @param organizationId the organization of the request
+     * @return true when the device has a current key in the organization
+     */
+    boolean existsByDeviceIdAndOrganizationIdAndSupersededAtIsNull(UUID deviceId, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the devices of the organization that have a current escrowed key.
+     *
+     * Bigger picture:
+     * The device list and the device rules judge every Mac at once, so the devices are read in one query and
+     * without the keys.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization of the request
+     * @return the device IDs with a current key; empty when no device of the organization has one
+     */
+    @Query("SELECT k.deviceId FROM DeviceFileVaultKey k "
+            + "WHERE k.organizationId = :organizationId AND k.supersededAt IS NULL")
+    Set<UUID> findDeviceIdsWithCurrentKey(@Param("organizationId") UUID organizationId);
 }

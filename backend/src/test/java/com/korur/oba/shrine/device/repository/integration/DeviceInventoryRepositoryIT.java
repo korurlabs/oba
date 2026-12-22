@@ -268,4 +268,54 @@ class DeviceInventoryRepositoryIT extends ObaIntegrationTest {
             assertThat(foundElsewhere).isEmpty();
         }
     }
+
+    /**
+     * Purpose:
+     * Reading the answers of one kind of a page of Macs, for the device list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    @Nested
+    @DisplayName("Finding the answers of a page of Macs")
+    class FindByOrganizationIdAndKindAndDeviceIdIn {
+
+        @Test
+        @DisplayName("Answers the named Macs' rows of the kind, and none of another Mac, kind or organization")
+        void rowsOfTheNamedMacs_areFoundInTheirOrganizationOnly() {
+            // Arrange: the Mac has a SecurityInfo and a DeviceInformation answer; a second Mac has a SecurityInfo
+            // answer but is not on the page.
+            DeviceInventory securityInfo = deviceInventoryRepository.saveAndFlush(aSecurityAnswer(organization));
+            deviceInventoryRepository.saveAndFlush(DeviceInventory.builder()
+                    .organizationId(organization.getId())
+                    .deviceId(device.getId())
+                    .kind(DeviceInventoryKind.DEVICE_INFORMATION)
+                    .data(Map.of("OSVersion", "15.2"))
+                    .collectedAt(COLLECTED_AT)
+                    .build());
+            Device offPage = deviceRepository.saveAndFlush(Device.builder()
+                    .organizationId(organization.getId())
+                    .serialNumber("C02" + uniqueSuffix().toUpperCase())
+                    .build());
+            deviceInventoryRepository.saveAndFlush(DeviceInventory.builder()
+                    .organizationId(organization.getId())
+                    .deviceId(offPage.getId())
+                    .kind(DeviceInventoryKind.SECURITY_INFO)
+                    .data(Map.of("FDE_Enabled", false))
+                    .collectedAt(COLLECTED_AT)
+                    .build());
+
+            // Act: the page holding only the first Mac is read, by its organization and by another one.
+            List<DeviceInventory> found = deviceInventoryRepository.findByOrganizationIdAndKindAndDeviceIdIn(
+                    organization.getId(), DeviceInventoryKind.SECURITY_INFO, List.of(device.getId()));
+            List<DeviceInventory> foundElsewhere = deviceInventoryRepository.findByOrganizationIdAndKindAndDeviceIdIn(
+                    otherOrganization.getId(), DeviceInventoryKind.SECURITY_INFO, List.of(device.getId()));
+
+            // Assert: only the first Mac's SecurityInfo answer comes back, and only to its organization.
+            assertThat(found).extracting(DeviceInventory::getId).containsExactly(securityInfo.getId());
+            assertThat(foundElsewhere).isEmpty();
+        }
+    }
 }

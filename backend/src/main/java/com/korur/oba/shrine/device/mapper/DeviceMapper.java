@@ -45,6 +45,7 @@ import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
+import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 import com.korur.oba.shrine.device.service.DeviceInventoryQueryService;
@@ -68,21 +69,38 @@ public class DeviceMapper {
     private final DeviceInventoryQueryService deviceInventoryQueryService;
     private final DeviceBaselineQueryService deviceBaselineQueryService;
     private final AppleMdmPlistHelper appleMdmPlistHelper;
+    private final DeviceHelper deviceHelper;
     private final LoggingService loggingService;
 
     /**
-     * Maps a page of devices to the rows of the device list, in the given order. An owner whose user no
-     * longer exists keeps the id without names, so the admin sees an owner is set.
+     * Purpose:
+     * Maps a page of devices to the rows of the device list, in the given order.
+     *
+     * Bigger picture:
+     * An owner whose user no longer exists keeps the id without names, so the admin sees an owner is set. Each
+     * row flags an encrypted Mac whose recovery key Ulak does not hold, so the admin sees it without opening it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-22
+     * @param devices                the Macs on the page, in the order to keep
+     * @param securityInfoForEachMac the SecurityInfo answer of each Mac on the page that has one, by device ID
+     * @param macsWithEscrowedKey    the device IDs whose current recovery key Ulak holds
+     * @return one row per Mac, in the same order
      */
-    public List<DeviceListResponse> toListResponses(List<Device> devices) {
+    public List<DeviceListResponse> toListResponses(List<Device> devices,
+                                                    Map<UUID, DeviceInventory> securityInfoForEachMac,
+                                                    Set<UUID> macsWithEscrowedKey) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.MAPPING_LIST, devices.size());
 
         // The assigned owners of every Mac on the page, read in one lookup
         Set<UUID> ownerUserIds = selectOwnerUserIds(devices);
         Map<UUID, DeviceOwnerEmbeddedResponse> ownersById = buildPeopleById(ownerUserIds);
 
-        // One row per Mac with its owner
-        List<DeviceListResponse> rows = buildListRows(devices, ownersById);
+        // One row per Mac with its owner and whether its disk is encrypted without an escrowed key
+        List<DeviceListResponse> rows = buildListRows(devices, ownersById, securityInfoForEachMac,
+                macsWithEscrowedKey);
 
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.LIST_MAPPED, rows.size(),
                 ownersById.size());
@@ -132,18 +150,20 @@ public class DeviceMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-21
+     * @updated 2026-12-22
      * @param devices                the Macs, in the order to keep
      * @param securityInfoForEachMac the SecurityInfo answer of each Mac that has one, by device ID
+     * @param macsWithEscrowedKey    the device IDs whose current recovery key Ulak holds
      * @return one entry per Mac, in the same order
      */
     public List<DevicePostureEntry> toPostureEntries(List<Device> devices,
-                                                     Map<UUID, DeviceInventory> securityInfoForEachMac) {
+                                                     Map<UUID, DeviceInventory> securityInfoForEachMac,
+                                                     Set<UUID> macsWithEscrowedKey) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.MAPPING_POSTURE_ENTRIES,
                 devices.size());
 
         // One entry per Mac with the protection switches it reported; a Mac that reported none keeps them null
-        List<DevicePostureEntry> entries = buildPostureEntries(devices, securityInfoForEachMac);
+        List<DevicePostureEntry> entries = buildPostureEntries(devices, securityInfoForEachMac, macsWithEscrowedKey);
 
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.POSTURE_ENTRIES_MAPPED,
                 entries.size());
@@ -174,11 +194,24 @@ public class DeviceMapper {
     }
 
     /**
+     * Purpose:
      * Maps a device to its device page: what the Mac reports, who uses it, the identity it answers under
-     * now, its last reported security state and whether its macOS is below the organization's minimum.
-     * The enrollment's push and bootstrap secrets are left out.
+     * now, its last reported security state, whether its macOS is below the organization's minimum and
+     * whether its disk is encrypted while Ulak holds no recovery key for it.
+     *
+     * Bigger picture:
+     * The enrollment's push and bootstrap secrets are left out, and so is the recovery key: only whether
+     * Ulak holds one is passed in.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-22
+     * @param device              the device
+     * @param recoveryKeyEscrowed whether Ulak holds the Mac's current recovery key
+     * @return the device page
      */
-    public DeviceDetailResponse toDetailResponse(Device device) {
+    public DeviceDetailResponse toDetailResponse(Device device, boolean recoveryKeyEscrowed) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.MAPPING_DETAIL, device.getId());
 
         // The person an admin assigned, with the names their profile holds
@@ -199,6 +232,10 @@ public class DeviceMapper {
         DeviceBaselineEntry baseline = deviceBaselineQueryService.getEffectiveBaseline(device.getOrganizationId());
         Boolean belowMinimumMacos = isBelowMinimumMacos(device.getOsVersion(), baseline.minimumMacosVersion());
 
+        // An encrypted disk whose recovery key Ulak does not hold, as on a Mac encrypted before enrollment
+        Boolean fileVaultKeyMissing = deviceHelper.isFileVaultKeyMissing(securityInventory.orElse(null),
+                recoveryKeyEscrowed);
+
         DeviceDetailResponse response = DeviceDetailResponse.builder()
                 .id(device.getId())
                 .serialNumber(device.getSerialNumber())
@@ -215,6 +252,7 @@ public class DeviceMapper {
                 .activeEnrollment(enrollment)
                 .security(security)
                 .belowMinimumMacos(belowMinimumMacos)
+                .fileVaultKeyMissing(fileVaultKeyMissing)
                 .build();
 
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.DETAIL_MAPPED, device.getId(),
@@ -459,11 +497,20 @@ public class DeviceMapper {
     }
 
     /**
-     * Builds one list row per device, in the given order, with the owner already read for it.
+     * Builds one list row per device, in the given order, with the owner already read for it and whether
+     * its disk is encrypted while Ulak holds no recovery key for it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-22
      */
     private List<DeviceListResponse> buildListRows(List<Device> devices,
-                                                   Map<UUID, DeviceOwnerEmbeddedResponse> ownersById) {
+                                                   Map<UUID, DeviceOwnerEmbeddedResponse> ownersById,
+                                                   Map<UUID, DeviceInventory> securityInfoForEachMac,
+                                                   Set<UUID> macsWithEscrowedKey) {
         List<DeviceListResponse> rows = new ArrayList<>();
+        // One row per Mac, with the FileVault state it last reported judged against the keys Ulak holds
         for (Device device : devices) {
             rows.add(DeviceListResponse.builder()
                     .id(device.getId())
@@ -475,6 +522,8 @@ public class DeviceMapper {
                     .suggestedOwnerEmail(device.getSuggestedOwnerEmail())
                     .status(device.getStatus())
                     .lastCheckInAt(device.getLastCheckInAt())
+                    .fileVaultKeyMissing(deviceHelper.isFileVaultKeyMissing(
+                            securityInfoForEachMac.get(device.getId()), macsWithEscrowedKey.contains(device.getId())))
                     .build());
         }
         return rows;
@@ -483,9 +532,11 @@ public class DeviceMapper {
     /**
      * Builds one posture entry per device, in the given order. A protection switch is kept only when the Mac
      * reported it as a boolean; a Mac without a SecurityInfo answer, and a malformed value, leave it null.
+     * Whether Ulak holds the current recovery key is known for every Mac, so it is never null.
      */
     private List<DevicePostureEntry> buildPostureEntries(List<Device> devices,
-                                                         Map<UUID, DeviceInventory> securityInfoForEachMac) {
+                                                         Map<UUID, DeviceInventory> securityInfoForEachMac,
+                                                         Set<UUID> macsWithEscrowedKey) {
         List<DevicePostureEntry> entries = new ArrayList<>();
         for (Device device : devices) {
             Boolean fileVaultEnabled = null;
@@ -509,7 +560,7 @@ public class DeviceMapper {
             }
             entries.add(new DevicePostureEntry(device.getId(), device.getSerialNumber(),
                     device.getOsVersion(), device.getLastCheckInAt(), fileVaultEnabled, firewallEnabled,
-                    systemIntegrityProtectionEnabled, null, null));
+                    systemIntegrityProtectionEnabled, null, null, macsWithEscrowedKey.contains(device.getId())));
         }
         return entries;
     }
