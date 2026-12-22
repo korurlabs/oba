@@ -5,8 +5,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -28,6 +30,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceDeviceRule;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDeviceFindingService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceDevicePostureEvidenceService;
 import com.korur.oba.connect.apple.security.dto.AppleSecurityReleaseEntry;
 import com.korur.oba.connect.apple.security.service.AppleSecurityReleaseQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -58,13 +61,16 @@ class ComplianceDevicePostureServiceImplUnitTest {
 
     private final AppleSecurityReleaseQueryService releaseQueryService = mock(AppleSecurityReleaseQueryService.class);
 
+    private final ComplianceDevicePostureEvidenceService devicePostureEvidenceService =
+            mock(ComplianceDevicePostureEvidenceService.class);
+
     private final ComplianceDeviceFindingService deviceFindingService = mock(ComplianceDeviceFindingService.class);
 
     private final LoggingService loggingService = mock(LoggingService.class);
 
     private final ComplianceDevicePostureServiceImpl service = new ComplianceDevicePostureServiceImpl(
             deviceQueryService, deviceBaselineQueryService, releaseQueryService, new ComplianceDeviceRule(),
-            deviceFindingService,
+            devicePostureEvidenceService, deviceFindingService,
             new BusinessCalendar(Clock.fixed(NOW, ZoneOffset.UTC)), Clock.fixed(NOW, ZoneOffset.UTC),
             loggingService);
 
@@ -212,6 +218,28 @@ class ComplianceDevicePostureServiceImplUnitTest {
             // Assert: the very postures the check returns, with the Mac's device ID, go to the findings.
             verify(deviceFindingService).reportFailedRules(organizationId, postures);
             assertThat(postures.getFirst().deviceId()).isEqualTo(deviceId);
+        }
+
+        @Test
+        @DisplayName("Each check is recorded as evidence with what the Mac reported, the baseline and the moment, before any finding is reported")
+        void check_isRecordedAsEvidenceBeforeTheFindings() {
+            // Arrange: a Mac with FileVault off.
+            when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
+                    UUID.randomUUID(), "C02TEST0001", "15.2", NOW, false, true, true, null, null)));
+            when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of());
+
+            // Act
+            List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
+
+            // Assert: the evidence gets the postures first, each carrying its inputs, then the findings.
+            InOrder order = inOrder(devicePostureEvidenceService, deviceFindingService);
+            order.verify(devicePostureEvidenceService).recordPostures(organizationId, postures);
+            order.verify(deviceFindingService).reportFailedRules(organizationId, postures);
+            ComplianceDevicePostureInternal posture = postures.getFirst();
+            assertThat(posture.observation().fileVaultEnabled()).isFalse();
+            assertThat(posture.observation().osVersion()).isEqualTo("15.2");
+            assertThat(posture.baseline()).isEqualTo(BASELINE);
+            assertThat(posture.checkedAt()).isEqualTo(NOW);
         }
     }
 }
