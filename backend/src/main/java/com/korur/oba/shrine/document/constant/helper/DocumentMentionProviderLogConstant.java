@@ -2,15 +2,15 @@ package com.korur.oba.shrine.document.constant.helper;
 
 /**
  * Purpose:
- * Log messages of the document mention provider. Arguments are counts, ids and yes or no answers
- * only, never search text or document titles, so a log never exposes what a user typed or what a
- * document is called.
+ * Log messages of the document mention provider. Arguments are counts, ids, yes or no answers and
+ * the read scope only, never search text or document titles, so a log never exposes what a user
+ * typed or what a document is called.
  * Kept final with a private constructor to prevent instantiation or extension.
  *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 public final class DocumentMentionProviderLogConstant {
 
@@ -27,8 +27,8 @@ public final class DocumentMentionProviderLogConstant {
     public static final String READERS_FILTERING = "Filtering readers of document {}: candidates={}";
     public static final String READERS_FILTERED = "Filtered readers of document {}: candidates={}, readers={}";
 
-    public static final String READER_CHECKING = "Checking whether user {} may read documents: targetsWanted={}";
-    public static final String READER_CHECKED = "Checked whether user {} may read documents: reader={}";
+    public static final String READER_CHECKING = "Checking which documents user {} may read: targetsWanted={}";
+    public static final String READER_CHECKED = "Checked which documents user {} may read: readScope={}";
 
     public static final String DOCUMENTS_FINDING = "Finding readable documents: wanted={}";
     public static final String DOCUMENTS_FOUND = "Found readable documents: found={}";
