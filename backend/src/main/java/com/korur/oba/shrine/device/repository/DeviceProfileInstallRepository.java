@@ -41,4 +41,21 @@ public interface DeviceProfileInstallRepository
      */
     Optional<DeviceProfileInstall> findByDeviceIdAndProfileIdAndOrganizationId(UUID deviceId, UUID profileId,
             UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the row whose last command is the given one.
+     *
+     * Bigger picture:
+     * A Mac's answer decides the row only while its command is still the row's last one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param lastCommandId  the command ID
+     * @param organizationId the organization of the command
+     * @return the row; empty when a newer command replaced it or the command is no profile command
+     */
+    Optional<DeviceProfileInstall> findByLastCommandIdAndOrganizationId(UUID lastCommandId, UUID organizationId);
 }

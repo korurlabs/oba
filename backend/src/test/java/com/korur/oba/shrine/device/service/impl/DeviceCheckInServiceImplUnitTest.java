@@ -73,6 +73,7 @@ import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.device.service.DeviceProfileService;
 import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 
 /**
@@ -81,7 +82,7 @@ import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -122,6 +123,8 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private DeviceDeclarationStatusService deviceDeclarationStatusService;
     @Mock
+    private DeviceProfileService deviceProfileService;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -135,7 +138,7 @@ class DeviceCheckInServiceImplUnitTest {
                 deviceEnrollmentRequestRepository, new DeviceEnrollmentMapper(),
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
                 aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, deviceDeclarationQueryService,
-                deviceDeclarationStatusService, loggingService);
+                deviceDeclarationStatusService, deviceProfileService, loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -829,6 +832,8 @@ class DeviceCheckInServiceImplUnitTest {
             assertEquals(DeviceCommandStatus.ACKNOWLEDGED, sent.getStatus());
             assertEquals("encrypted-result", sent.getResultPlistEncrypted());
             assertNotNull(sent.getCompletedAt());
+            // The answered command is handed on, so a profile command records where its profile stands.
+            verify(deviceProfileService).recordCommandResult(sent);
         }
 
         @Test
@@ -987,6 +992,33 @@ class DeviceCheckInServiceImplUnitTest {
             // Assert
             assertFalse(delivery.isPresent());
             assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, broken.getStatus());
+            verifyNoInteractions(appleMdmPlistHelper);
+        }
+
+        @Test
+        @DisplayName("An unreadable profile command is ended and handed to the profile domain, so its row does "
+                + "not stay pending")
+        void unreadableProfileCommand_handsEndedCommandToProfileService() {
+            // Arrange: an install waits in the queue, but its stored payload cannot be decrypted.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand install = command(active, DeviceCommandStatus.QUEUED, null);
+            install.setRequestType(DeviceCommandRequestType.INSTALL_PROFILE);
+            install.setPayloadPlistEncrypted("encrypted-with-a-lost-key");
+            when(deviceCommandRepository.findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+                    eq(active.getId()), eq(ORGANIZATION_ID), anyCollection()))
+                    .thenReturn(Optional.of(install), Optional.empty());
+            when(aesEncryptionService.decrypt("encrypted-with-a-lost-key"))
+                    .thenThrow(new RuntimeException("Failed to decrypt data"));
+
+            // Act: the Mac connects and asks for its next command.
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
+
+            // Assert: nothing is delivered and the command is ended.
+            assertFalse(delivery.isPresent());
+            assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, install.getStatus());
+            assertNotNull(install.getCompletedAt());
+            // No answer from the Mac follows, so the ended command reaches the profile domain at once.
+            verify(deviceProfileService).recordCommandResult(install);
             verifyNoInteractions(appleMdmPlistHelper);
         }
 

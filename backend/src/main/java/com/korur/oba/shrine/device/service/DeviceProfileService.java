@@ -94,4 +94,22 @@ public interface DeviceProfileService {
      *         device has no ACTIVE enrollment
      */
     DeviceCommand removeProfile(UUID organizationId, UUID deviceId, UUID profileId);
+
+    /**
+     * Purpose:
+     * Records how an InstallProfile or RemoveProfile ended on the device's row for the profile.
+     *
+     * Bigger picture:
+     * Called in the check-in transaction in two cases: after the Mac's answer is stored on the command,
+     * and when the check-in ended the command itself because its stored payload could not be delivered,
+     * so the Mac never received it. Either way the row never disagrees with its command. Other commands,
+     * open statuses and superseded answers change nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-22
+     * @param command the ended command, answered by the Mac or ended by the check-in, with its new status
+     */
+    void recordCommandResult(DeviceCommand command);
 }

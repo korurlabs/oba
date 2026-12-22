@@ -52,6 +52,7 @@ import com.korur.oba.shrine.device.service.DeviceCheckInService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
+import com.korur.oba.shrine.device.service.DeviceProfileService;
 import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 
 /**
@@ -70,7 +71,7 @@ import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -109,6 +110,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     private final DeviceInventoryService deviceInventoryService;
     private final DeviceDeclarationQueryService deviceDeclarationQueryService;
     private final DeviceDeclarationStatusService deviceDeclarationStatusService;
+    private final DeviceProfileService deviceProfileService;
     private final LoggingService loggingService;
 
     @Override
@@ -365,6 +367,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         recordCommandStatus(reportedCommand, message, now);
         // An inventory answer is stored with the acknowledgement that carried it, or not at all.
         recordInventoryAnswer(reportedCommand, message, device);
+        // A profile command's answer also decides where that profile stands on the Mac.
+        recordProfileAnswer(reportedCommand, message);
         // Which commands the Mac may be handed depends on what it reported.
         List<DeviceCommandStatus> deliverableStatuses = selectDeliverableStatuses(message);
         // Hand out the oldest command the Mac may run next, now SENT, as the body the Mac receives.
@@ -577,6 +581,18 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         }
     }
 
+    /** Hands a reported command to the profile domain, which keeps only the answers to profile commands. */
+    private void recordProfileAnswer(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "recordProfileAnswer", message.commandUuid());
+        // A report that names no known command has no answer to record.
+        if (reportedCommand.isPresent()) {
+            deviceProfileService.recordCommandResult(reportedCommand.get());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "recordProfileAnswer", message.commandUuid());
+    }
+
     /** The statuses of the commands the Mac may be handed now; declined ones only on Idle. */
     private List<DeviceCommandStatus> selectDeliverableStatuses(DeviceConnectMessage message) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
@@ -595,8 +611,10 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
      * Marks the oldest deliverable command SENT and returns the body the Mac receives; nothing when there is
      * none. A command whose stored payload or PIN cannot be decrypted, or whose payload cannot be read, is
      * ended as COMMAND_FORMAT_ERROR without an ErrorChain, which tells it apart from one the Mac refused to
-     * read, and the next one is taken, so one broken command never blocks the commands behind it. A lock or
-     * an erase is destructive, so it is delivered only when every stored secret of it was decrypted.
+     * read, and the next one is taken, so one broken command never blocks the commands behind it. Such a
+     * command is also handed to the profile domain, since no answer from the Mac will ever end the profile
+     * row it decides. A lock or an erase is destructive, so it is delivered only when every stored secret of
+     * it was decrypted.
      */
     private Optional<byte[]> deliverCommand(DeviceEnrollment enrollment, List<DeviceCommandStatus> deliverableStatuses,
             Instant now) {
@@ -635,11 +653,14 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
                 loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.COMMAND_SENT,
                         command.getCommandUuid(), command.getRequestType());
             } else {
+                // The command is ended here, as the Mac will never answer one it was not given.
                 command.setStatus(DeviceCommandStatus.COMMAND_FORMAT_ERROR);
                 command.setCompletedAt(now);
                 loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
                         DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNREADABLE, command.getCommandUuid(),
                         command.getRequestType(), command.getEnrollmentId());
+                // No answer follows, so a profile command's row learns of the failure now or never.
+                deviceProfileService.recordCommandResult(command);
                 // The query flushes the ended command first, so it no longer counts as deliverable.
                 nextCommand = deviceCommandRepository
                         .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(

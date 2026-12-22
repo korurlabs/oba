@@ -347,4 +347,127 @@ class DeviceProfileServiceImplUnitTest {
             verify(deviceCommandService, never()).enqueueProfileCommand(any(), any(), any(), any(), any());
         }
     }
+
+    @Nested
+    @DisplayName("recordCommandResult")
+    class RecordCommandResult {
+
+        @Test
+        @DisplayName("An acknowledged install records the target version as installed")
+        void acknowledgedInstall_recordsTheInstalledVersion() {
+            // Arrange: the Mac acknowledged the install of version 2 while running version 1.
+            DeviceCommand command = aCommand(DeviceCommandRequestType.INSTALL_PROFILE,
+                    DeviceCommandStatus.ACKNOWLEDGED);
+            DeviceProfileInstall install = anInstall(DeviceProfileInstallStatus.INSTALL_PENDING, 2, 1,
+                    command.getId());
+            when(deviceProfileInstallRepository.findByLastCommandIdAndOrganizationId(command.getId(),
+                    ORGANIZATION_ID)).thenReturn(Optional.of(install));
+
+            // Act: the answer is recorded.
+            service.recordCommandResult(command);
+
+            // Assert: version 2 is installed and stored.
+            assertThat(install.getStatus()).isEqualTo(DeviceProfileInstallStatus.INSTALLED);
+            assertThat(install.getInstalledVersion()).isEqualTo(2);
+            verify(deviceProfileInstallRepository).save(install);
+        }
+
+        @Test
+        @DisplayName("A failed install is marked failed and keeps the version installed before")
+        void failedInstall_keepsThePreviousVersion() {
+            // Arrange: the Mac refused the install of version 2 while running version 1.
+            DeviceCommand command = aCommand(DeviceCommandRequestType.INSTALL_PROFILE, DeviceCommandStatus.ERROR);
+            DeviceProfileInstall install = anInstall(DeviceProfileInstallStatus.INSTALL_PENDING, 2, 1,
+                    command.getId());
+            when(deviceProfileInstallRepository.findByLastCommandIdAndOrganizationId(command.getId(),
+                    ORGANIZATION_ID)).thenReturn(Optional.of(install));
+
+            // Act: the answer is recorded.
+            service.recordCommandResult(command);
+
+            // Assert: the row is failed and still names version 1.
+            assertThat(install.getStatus()).isEqualTo(DeviceProfileInstallStatus.INSTALL_FAILED);
+            assertThat(install.getInstalledVersion()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("An acknowledged removal clears the installed version")
+        void acknowledgedRemoval_clearsTheInstalledVersion() {
+            // Arrange: the Mac acknowledged the removal of version 1.
+            DeviceCommand command = aCommand(DeviceCommandRequestType.REMOVE_PROFILE,
+                    DeviceCommandStatus.ACKNOWLEDGED);
+            DeviceProfileInstall install = anInstall(DeviceProfileInstallStatus.REMOVE_PENDING, 1, 1,
+                    command.getId());
+            when(deviceProfileInstallRepository.findByLastCommandIdAndOrganizationId(command.getId(),
+                    ORGANIZATION_ID)).thenReturn(Optional.of(install));
+
+            // Act: the answer is recorded.
+            service.recordCommandResult(command);
+
+            // Assert: the profile is removed and no version is installed.
+            assertThat(install.getStatus()).isEqualTo(DeviceProfileInstallStatus.REMOVED);
+            assertThat(install.getInstalledVersion()).isNull();
+        }
+
+        @Test
+        @DisplayName("A failed removal is marked failed and keeps the installed version")
+        void failedRemoval_keepsTheInstalledVersion() {
+            // Arrange: the Mac could not read the RemoveProfile command for version 1.
+            DeviceCommand command = aCommand(DeviceCommandRequestType.REMOVE_PROFILE,
+                    DeviceCommandStatus.COMMAND_FORMAT_ERROR);
+            DeviceProfileInstall install = anInstall(DeviceProfileInstallStatus.REMOVE_PENDING, 1, 1,
+                    command.getId());
+            when(deviceProfileInstallRepository.findByLastCommandIdAndOrganizationId(command.getId(),
+                    ORGANIZATION_ID)).thenReturn(Optional.of(install));
+
+            // Act: the answer is recorded.
+            service.recordCommandResult(command);
+
+            // Assert: the row is failed and still names version 1.
+            assertThat(install.getStatus()).isEqualTo(DeviceProfileInstallStatus.REMOVE_FAILED);
+            assertThat(install.getInstalledVersion()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("An answer to a command a newer one replaced changes nothing")
+        void supersededAnswer_changesNothing() {
+            // Arrange: no row names the command as its last one.
+            DeviceCommand command = aCommand(DeviceCommandRequestType.INSTALL_PROFILE,
+                    DeviceCommandStatus.ACKNOWLEDGED);
+            when(deviceProfileInstallRepository.findByLastCommandIdAndOrganizationId(command.getId(),
+                    ORGANIZATION_ID)).thenReturn(Optional.empty());
+
+            // Act: the answer is recorded.
+            service.recordCommandResult(command);
+
+            // Assert: no row is written.
+            verify(deviceProfileInstallRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("An answer to a command that is not a profile command is not looked up")
+        void otherCommand_isNotLookedUp() {
+            // Arrange: an acknowledged SecurityInfo.
+            DeviceCommand command = aCommand(DeviceCommandRequestType.SECURITY_INFO, DeviceCommandStatus.ACKNOWLEDGED);
+
+            // Act: the answer is recorded.
+            service.recordCommandResult(command);
+
+            // Assert: no profile row is read.
+            verify(deviceProfileInstallRepository, never()).findByLastCommandIdAndOrganizationId(any(), any());
+        }
+
+        @Test
+        @DisplayName("A profile command that is not answered yet is not looked up")
+        void openStatus_isNotLookedUp() {
+            // Arrange: the Mac said NotNow to an install.
+            DeviceCommand command = aCommand(DeviceCommandRequestType.INSTALL_PROFILE, DeviceCommandStatus.NOT_NOW);
+
+            // Act: the answer is recorded.
+            service.recordCommandResult(command);
+
+            // Assert: no profile row is read.
+            verify(deviceProfileInstallRepository, never()).findByLastCommandIdAndOrganizationId(any(), any());
+        }
+    }
 }
