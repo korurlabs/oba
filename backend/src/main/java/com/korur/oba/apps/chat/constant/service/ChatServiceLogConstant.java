@@ -54,6 +54,16 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_INITIAL_CHANNELS_CREATED = "Chat initial channels created for organization {}: {}";
     public static final String CHAT_DAILY_UPDATE_CHANNEL_ABSENT = "Chat daily update card skipped: organization {} has no daily updates channel, daily update {}";
 
+    // ── Spaces ───────────────────────────────────────────────────────────────
+    public static final String CHAT_SPACE_READER_CHECKING = "Chat space reader check: space {}, user {}";
+    public static final String CHAT_SPACE_READER_CHECKED = "Chat space reader checked: space {}, user {}, reader: {}";
+    public static final String CHAT_SPACE_READERS_LISTING = "Chat space readers requested: space {}";
+    public static final String CHAT_SPACE_READERS_LISTED = "Chat space readers listed: space {}, readers: {}";
+    public static final String CHAT_SPACES_OF_USER_LISTING = "Chat spaces of user requested: organization {}, user {}";
+    public static final String CHAT_SPACES_OF_USER_LISTED = "Chat spaces of user listed: organization {}, user {}, spaces: {}";
+    public static final String CHAT_SPACES_OF_GROUP_LISTING = "Chat spaces of organization group requested: organization {}, group {}";
+    public static final String CHAT_SPACES_OF_GROUP_LISTED = "Chat spaces of organization group listed: organization {}, group {}, spaces: {}";
+
     // ── Direct messages ──────────────────────────────────────────────────────
     public static final String CHAT_DIRECT_OPENED = "Chat direct message opened: channelId={}, organizationId={}, created={}";
     public static final String CHAT_GROUP_CREATED = "Chat group created: channelId={}, organizationId={}, memberCount={}";
