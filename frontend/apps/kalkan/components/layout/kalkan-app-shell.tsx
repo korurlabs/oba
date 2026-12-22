@@ -8,12 +8,13 @@ import { OrganizationSelector } from "@oba/shared/components/app-header/organiza
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
+import { InboxBell } from "@oba/shared/features/inbox";
 import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyLinkProps, type SkyNavItem } from "@oba/ui/sky/app-shell";
 import { useIsOrganizationMember } from "@/hooks/use-is-organization-admin";
-import { OrganizationIdProvider } from "@/hooks/use-organization-id";
+import { OrganizationIdProvider, useOrganizationId } from "@/hooks/use-organization-id";
 import { OrganizationIdProvider as SharedOrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { RECENT_HREF, TRASH_HREF } from "@/lib/routes";
@@ -37,11 +38,12 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
  * Page frame of every signed-in Kalkan page: the shared sky shell with
  * Kalkan's page tree as its menu and Recent and Trash at the menu's foot, and
  * the organization selector (offering the organizations that grant Kalkan),
- * the app switcher and the account menu in the top bar. A guest cannot write,
- * so Trash shows only to a member or above. The account session side effects
- * run on every page, and a user without an organization sees the gate
- * instead of the page. `organizationId` is the default organization of the
- * session the server rendered with; see `useOrganizationId`.
+ * the notification bell of the organization in use, the app switcher and the
+ * account menu in the top bar. A guest cannot write, so Trash shows only to a
+ * member or above. The account session side effects run on every page, and a
+ * user without an organization sees the gate instead of the page.
+ * `organizationId` is the default organization of the session the server
+ * rendered with; see `useOrganizationId`.
  */
 export function KalkanAppShell({
   organizationId,
@@ -62,13 +64,14 @@ export function KalkanAppShell({
 }
 
 /**
- * The frame inside the organization's provider, since the menu and the
- * member check read the organization.
+ * The frame inside the organization's provider, since the menu, the member
+ * check and the notification bell read the organization.
  */
 function KalkanFrame({ children }: { children: ReactNode }) {
   const t = useTranslations("sidebar");
   const tApps = useTranslations("apps");
   const isMember = useIsOrganizationMember();
+  const organizationId = useOrganizationId();
   // The i18n pathname has the locale stripped, so it compares with the hrefs.
   const pathname = usePathname();
   // Profile is a page of the account app; Kalkan owns only the document
@@ -91,6 +94,7 @@ function KalkanFrame({ children }: { children: ReactNode }) {
       actions={
         <>
           <OrganizationSelector app={GrantedApp.KALKAN} />
+          <InboxBell organizationId={organizationId} />
           <AppSwitcher currentAppId="kalkan" />
           <ProfileDropdown
             profileHref={profileHref}

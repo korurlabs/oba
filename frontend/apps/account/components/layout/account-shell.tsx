@@ -8,6 +8,8 @@ import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
 import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
+import { InboxBell } from "@oba/shared/features/inbox";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyNavSection } from "@oba/ui/sky/app-shell";
@@ -26,16 +28,17 @@ const PROFILE_HREF = "/";
  * page and the dashboard layout: the shared sky shell with the profile, the
  * organizations, security, notifications and invitations in the menu, Settings
  * at its foot, and the organization selector (every organization of the user,
- * as Account is open in each), the app switcher and the account menu in the
- * top bar. The links and the active page go through the locale-aware
- * navigation, so a locale prefix neither breaks a link nor hides the page in
- * view.
+ * as Account is open in each), the notification bell of the organization in
+ * use, the app switcher and the account menu in the top bar. The links and the
+ * active page go through the locale-aware navigation, so a locale prefix
+ * neither breaks a link nor hides the page in view.
  */
 export function AccountShell({ children }: { children: ReactNode }) {
   const t = useTranslations("sidebar");
   const tApps = useTranslations("apps");
   const pathname = usePathname();
   const darkMode = useDarkMode();
+  const organizationId = useOrganizationId();
 
   const sections: readonly SkyNavSection[] = [
     {
@@ -58,6 +61,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
       actions={
         <>
           <OrganizationSelector />
+          <InboxBell organizationId={organizationId} />
           <AppSwitcher currentAppId="account" />
           <ProfileDropdown
             profileHref={PROFILE_HREF}
