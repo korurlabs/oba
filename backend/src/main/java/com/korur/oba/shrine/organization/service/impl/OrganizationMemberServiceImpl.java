@@ -51,6 +51,7 @@ import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationEr
 import com.korur.oba.shrine.organization.mapper.OrganizationMemberMapper;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
 import com.korur.oba.shrine.organization.service.OrganizationMemberService;
+import com.korur.oba.shrine.organization.validator.OrganizationEmailPolicyValidator;
 import com.korur.oba.shrine.organization.validator.OrganizationValidator;
 
 /**
@@ -78,6 +79,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
     private final UserRepository userRepository;
     private final OrganizationMemberMapper organizationMemberMapper;
     private final OrganizationValidator organizationValidator;
+    private final OrganizationEmailPolicyValidator organizationEmailPolicyValidator;
     private final AppAccessService appAccessService;
     private final AppAccessQueryService appAccessQueryService;
     private final AppAccessRevocationService appAccessRevocationService;
@@ -143,6 +145,9 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
 
         OrganizationMember actorMember = organizationValidator.ensureMemberExists(organizationId, actor.getId());
         organizationValidator.ensureAdminCannotModifyOwner(actorMember.getRole(), deletedMember);
+        // The membership comes back with its stored role, so the e-mail policy in force now must admit it.
+        organizationEmailPolicyValidator.ensureEmailAllowedForRole(organizationId, memberUser.getEmail(),
+                deletedMember.getRole());
 
         restoreMemberWithoutGithubLogin(actor, organizationId, deletedMember);
 
@@ -269,6 +274,8 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         if (request.role() != OrganizationMemberRole.OWNER) {
             organizationValidator.ensureNotLastOwner(organizationId, member);
         }
+        // A raise must be admitted by the e-mail policy; a lowering always passes.
+        organizationEmailPolicyValidator.ensureRoleRaiseAllowed(organizationId, member, request.role());
 
         Map<App, Set<UUID>> holdersBefore = appAccessQueryService.findAppHolders(
                 organizationId, EnumSet.allOf(App.class), Set.of(userId));

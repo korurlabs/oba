@@ -27,12 +27,15 @@ import com.korur.oba.shrine.agent.support.AbstractAgentIT;
 /**
  * Expiration tickets over HTTP on the real application and database: an expiration created and read back with its
  * asset, the type rules on create and update, the tenant check on the asset, the full replacement an update makes
- * of the expiration details, the list columns, the cross-board list sorted by expiry, and the asset name hidden
- * from a guest.
+ * of the expiration details, the list columns, the cross-board list sorted by expiry, the asset name hidden
+ * from a guest, and the reminders read.
  */
 class TicketExpirationIT extends AbstractAgentIT {
 
     private static final String EXPIRES_AT = "2027-03-31T21:59:59Z";
+
+    /** An expiry so far ahead that no reminder step has fallen due on the day the test runs. */
+    private static final String FAR_EXPIRES_AT = "2099-03-31T21:59:59Z";
 
     private Tenant tenant;
     private String boardId;
@@ -76,6 +79,12 @@ class TicketExpirationIT extends AbstractAgentIT {
         return "{\"title\":\"Renew the wildcard certificate\",\"type\":\"" + type + "\",\"priority\":\"MEDIUM\","
                 + "\"status\":\"TODO\",\"missionRank\":\"M\",\"sprintId\":\"" + sprintId + "\",\"expiration\":"
                 + expiration + "}";
+    }
+
+    private String assignedExpirationTicketBody(String assigneeId, String expiration) {
+        return "{\"title\":\"Renew the wildcard certificate\",\"type\":\"EXPIRATION\",\"priority\":\"MEDIUM\","
+                + "\"status\":\"TODO\",\"missionRank\":\"M\",\"sprintId\":\"" + sprintId + "\",\"assigneeIds\":[\""
+                + assigneeId + "\"],\"expiration\":" + expiration + "}";
     }
 
     private ResultActions postTicket(String body) throws Exception {
@@ -312,5 +321,71 @@ class TicketExpirationIT extends AbstractAgentIT {
                 .andExpect(jsonPath("$.data.expiration.assetId").value(assetId))
                 .andExpect(jsonPath("$.data.expiration.assetKey").doesNotExist())
                 .andExpect(jsonPath("$.data.expiration.assetName").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("A guest assigned to an expiration ticket reads its reminders: none sent, and the first reminder "
+            + "and every fixed step closer to the expiry planned for the guest")
+    void getRemindersAsGuest_answersSentAndPlanned() throws Exception {
+        // Arrange: the member, an ACTIVE person whom the Everyone group gives Kazan, joins the board.
+        String guestUserId = tenant.member().getUser().getId().toString();
+        mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/members"), ownerJwt(tenant),
+                        "{\"userId\":\"" + guestUserId + "\",\"role\":\"MEMBER\"}"))
+                .andExpect(status().is2xxSuccessful());
+        // Arrange: a ticket assigned to the member expires far enough ahead that no step has fallen due yet.
+        String ticketId = read(postTicket(assignedExpirationTicketBody(guestUserId,
+                        certificate(assetId, FAR_EXPIRES_AT)))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+        // Arrange: the member's organization role drops to GUEST, which still reaches Kazan.
+        jdbcTemplate.update("UPDATE shrine.organization_members SET role = 'GUEST' WHERE user_id = ?::uuid",
+                guestUserId);
+
+        // Act and Assert: nothing is sent yet; the 90-day first reminder and the fixed 30, 7, 1 and 0-day steps
+        // are planned, soonest due first, each for the assigned guest only and named without an email address.
+        mockMvc.perform(in(tenant, get("/kazan/boards/" + boardId + "/tickets/" + ticketId + "/expiration-reminders"),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sent").isEmpty())
+                .andExpect(jsonPath("$.data.planned.length()").value(5))
+                .andExpect(jsonPath("$.data.planned[0].leadDays").value(90))
+                .andExpect(jsonPath("$.data.planned[1].leadDays").value(30))
+                .andExpect(jsonPath("$.data.planned[2].leadDays").value(7))
+                .andExpect(jsonPath("$.data.planned[3].leadDays").value(1))
+                .andExpect(jsonPath("$.data.planned[4].leadDays").value(0))
+                .andExpect(jsonPath("$.data.planned[0].recipients.length()").value(1))
+                .andExpect(jsonPath("$.data.planned[0].recipients[0].userId").value(guestUserId))
+                .andExpect(jsonPath("$.data.planned[4].recipients[0].userId").value(guestUserId))
+                .andExpect(jsonPath("$.data.planned[0].recipients[0].email").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("The reminders of a bug are refused with KAZ_VAL_119")
+    void getRemindersOfABug_answers119() throws Exception {
+        // Arrange: the ticket is a bug, which has no expiry.
+        String ticketId = read(postTicket(ticketBody("BUG", "null")).andExpect(status().is2xxSuccessful())
+                .andReturn(), "$.data.id");
+
+        // Act and Assert: the owner asks for its reminders and is refused because it is not an expiration ticket.
+        mockMvc.perform(in(tenant, get("/kazan/boards/" + boardId + "/tickets/" + ticketId + "/expiration-reminders"),
+                        ownerJwt(tenant), null))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_119"));
+    }
+
+    @Test
+    @DisplayName("The reminders asked through a board of another organization answer 404")
+    void getRemindersThroughAnotherOrganizationsBoard_answers404() throws Exception {
+        // Arrange: an expiration ticket on this organization's board, and a board of another organization.
+        String ticketId = createdExpirationTicket();
+        Tenant other = newTenant();
+        String otherBoardId = read(mockMvc.perform(in(other, post("/kazan/boards"), ownerJwt(other),
+                        "{\"name\":\"Other board\",\"prefix\":\"O" + uniqueSuffix().substring(0, 8).toUpperCase()
+                                + "\"}"))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act and Assert: the ticket asked through the other organization's board is not found, as if missing.
+        mockMvc.perform(in(tenant, get("/kazan/boards/" + otherBoardId + "/tickets/" + ticketId
+                        + "/expiration-reminders"), ownerJwt(tenant), null))
+                .andExpect(status().isNotFound());
     }
 }

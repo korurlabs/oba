@@ -12,7 +12,7 @@ package com.korur.oba.apps.kazan.compliance.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-21
  */
 public final class CompliancePolicyServiceLogConstant {
 
@@ -48,6 +48,18 @@ public final class CompliancePolicyServiceLogConstant {
 
     // Logged after the detail of a policy is put together, with the number of controls it backs.
     public static final String POLICY_DETAIL_BUILT = "Policy detail built: id={}, organizationId={}, controls={}";
+
+    // Logged when policies are searched for a mention, never with the search text.
+    public static final String POLICIES_SEARCHING = "Searching policies: organizationId={}, amount={}";
+
+    // Logged after policies are searched for a mention, with the number found.
+    public static final String POLICIES_SEARCHED = "Policies searched: organizationId={}, found={}";
+
+    // Logged when policies are read by their IDs, with the number of IDs asked for.
+    public static final String POLICIES_BY_IDS_READING = "Reading policies by ids: organizationId={}, requested={}";
+
+    // Logged after policies are read by their IDs, with the number that are live policies of the organization.
+    public static final String POLICIES_BY_IDS_READ = "Policies by ids read: organizationId={}, found={}";
 
     // Logged when an admin starts to create a policy.
     public static final String POLICY_CREATING = "Creating policy: userId={}, organizationId={}";

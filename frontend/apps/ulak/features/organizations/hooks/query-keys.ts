@@ -1,7 +1,7 @@
 /**
  * Query-key factories for the organization queries: organization detail,
- * organization members, organization invitations, groups, app access and
- * legal entities.
+ * organization members, organization invitations, groups, app access, legal
+ * entities and the e-mail policy.
  *
  * This module is intentionally NOT marked "use client". Server components
  * (page.tsx prefetch) import these helpers to set cache entries under the
@@ -22,6 +22,11 @@ export const ORGANIZATION_KEYS = {
 export const MEMBER_KEYS = {
   all: ["organizationMembers"] as const,
   list: (orgId: string) => [...MEMBER_KEYS.all, "list", orgId] as const,
+};
+
+export const EMAIL_POLICY_KEYS = {
+  all: ["organizationEmailPolicy"] as const,
+  detail: (orgId: string) => [...EMAIL_POLICY_KEYS.all, "detail", orgId] as const,
 };
 
 export const INVITATION_KEYS = {

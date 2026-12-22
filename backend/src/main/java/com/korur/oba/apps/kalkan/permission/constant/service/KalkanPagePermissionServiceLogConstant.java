@@ -25,6 +25,12 @@ public final class KalkanPagePermissionServiceLogConstant {
 
     // --- Reads ---
     public static final String LISTING_PERMISSIONS = "Listing the permissions of page {} in organization {}";
+    public static final String GRANTEES_FINDING = "Finding the active grantees of root {} in organization {}";
+    public static final String GRANTEES_SELECTING = "Selecting the active grantees of root {}: {} candidates asked";
+    public static final String GRANTEES_SELECTED = "Selected {} active grantees of root {}";
+    public static final String GRANTEES_APP_FILTERING = "Keeping the Kalkan users of organization {} among {} grantees";
+    public static final String GRANTEES_APP_FILTERED = "Kept {} Kalkan users of organization {}";
+    public static final String GRANTEES_FOUND = "Found the active grantees of root {} in organization {}: {} readers";
 
     // --- Writes ---
     public static final String PERMISSIONS_REPLACED = "Replaced the permissions of root {} in organization {} by user {}: {} revoked, {} granted";

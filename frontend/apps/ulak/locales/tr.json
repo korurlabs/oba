@@ -736,7 +736,7 @@
       "noMembers": "Aktif üye bulunamadı",
       "membersLoadError": "Üyeler yüklenemedi",
       "groupsLoadError": "Gruplar yüklenemedi",
-      "ownerNote": "Sahip, erişim verilmeden tüm uygulamaları kullanır. Kaya ve Otak için Üye veya daha yüksek bir rol gerekir.",
+      "ownerNote": "Sahip, erişim verilmeden tüm uygulamaları kullanır. Kaya, Otak ve Aru için Üye veya daha yüksek bir rol gerekir.",
       "grantSuccess": "Erişim verildi",
       "grantError": "Erişim verilemedi. Lütfen tekrar deneyin.",
       "revokeSuccess": "Erişim geri alındı",
@@ -753,6 +753,37 @@
       "searchMembersLabel": "Üye ara",
       "grantsFilteredTitle": "Bu aramaya uyan erişim yok",
       "membersFilteredTitle": "Bu aramaya uyan üye yok"
+    },
+    "emailPolicy": {
+      "title": "Üye e-posta alan adları",
+      "description": "Yalnızca bu alan adlarındaki adresler üye olabilir. Mevcut üyeler rollerini korur. Bu kuralın reddettiği bir adrese gönderilen bekleyen davet artık kabul edilemez.",
+      "domains": "İzin verilen alan adları",
+      "domainsHint": "Örneğin korur.com. Alan adı yoksa her adres katılabilir.",
+      "domainPlaceholder": "korur.com",
+      "addDomain": "Ekle",
+      "removeDomain": "{domain} alan adını kaldır",
+      "noDomains": "Alan adı yok: her e-posta adresi katılabilir.",
+      "guestPolicy": "Misafirler",
+      "guestPolicies": {
+        "ANY_DOMAIN": "Her alan adından misafir",
+        "ALLOWED_DOMAINS": "Yalnızca izin verilen alan adlarından misafir",
+        "NO_GUESTS": "Misafir yok"
+      },
+      "needsDomains": "önce bir alan adı ekleyin",
+      "domainFormat": "@ olmadan korur.com gibi bir alan adı girin",
+      "domainDuplicate": "Bu alan adı zaten listede",
+      "domainsMax": "En fazla 20 alan adı ekleyin",
+      "guestPolicyNeedsDomains": "Misafirleri kısıtlamadan önce en az bir alan adı ekleyin",
+      "loading": "E-posta alan adları yükleniyor",
+      "loadError": "E-posta alan adları yüklenemedi. Tekrar denemek için sayfayı yenileyin.",
+      "updateSuccess": "E-posta alan adları kaydedildi",
+      "updateError": "E-posta alan adları kaydedilemedi. Lütfen tekrar deneyin.",
+      "inviteHint": "İzin verilen alan adları: {domains}",
+      "refusals": {
+        "memberDomain": "Üyelerin izin verilen alan adlarından birinde bir adresi olmalı",
+        "guestDomain": "Misafirlerin izin verilen alan adlarından birinde bir adresi olmalı",
+        "noGuests": "Bu organizasyon misafir kabul etmiyor"
+      }
     }
   },
   "onboarding": {

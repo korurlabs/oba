@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 // 2. Third-party
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
@@ -142,6 +143,42 @@ class CompliancePolicySpecificationUnitTest {
             // Assert: the owner id is compared, within the organization.
             verify(cb).equal(organizationPath, organizationId);
             verify(cb).equal(ownerPath, ownerId);
+        }
+
+        @Test
+        @DisplayName("A search with wildcards is escaped, so a percent sign, an underscore and a backslash match literally")
+        @SuppressWarnings("unchecked")
+        void searchWithWildcards_escapesThemSoTheyMatchLiterally() {
+            // Arrange: a search text holding every character LIKE reads specially.
+            Path<Object> titlePath = mock(Path.class);
+            Expression<String> lowerKey = mock(Expression.class);
+            Expression<String> lowerTitle = mock(Expression.class);
+            when(root.get(CompliancePolicyConstant.FIELD_TITLE)).thenReturn(titlePath);
+            when(cb.lower(any())).thenReturn(lowerKey, lowerTitle);
+            when(cb.or(any(Predicate.class), any(Predicate.class))).thenReturn(combined);
+            CompliancePolicyQueryRequest request = new CompliancePolicyQueryRequest();
+            request.setSearch("50%_a\\b");
+
+            // Act: the specification is turned into a predicate.
+            CompliancePolicySpecification.filterBy(organizationId, request).toPredicate(root, query, cb);
+
+            // Assert: the lower-cased key and title are both compared to the escaped pattern with the escape character.
+            verify(cb).like(lowerKey, "%50\\%\\_a\\\\b%", '\\');
+            verify(cb).like(lowerTitle, "%50\\%\\_a\\\\b%", '\\');
+        }
+
+        @Test
+        @DisplayName("A blank search adds no LIKE condition, so it does not narrow the list")
+        void blankSearch_addsNoLike() {
+            // Arrange: a request whose search holds only spaces.
+            CompliancePolicyQueryRequest request = new CompliancePolicyQueryRequest();
+            request.setSearch("   ");
+
+            // Act: the specification is turned into a predicate.
+            CompliancePolicySpecification.filterBy(organizationId, request).toPredicate(root, query, cb);
+
+            // Assert: no LIKE was built.
+            verify(cb, never()).like(any(Expression.class), any(String.class), any(char.class));
         }
     }
 }

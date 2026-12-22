@@ -9,11 +9,11 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.folder.dto.request.DocumentFolderAssignRequest;
+import com.korur.oba.connect.eurooffice.dto.EuroOfficeCallback;
 import com.korur.oba.shrine.document.dto.request.document.DocumentCreateRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentUpdateRequest;
-import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
-import com.korur.oba.connect.eurooffice.dto.EuroOfficeCallback;
 import com.korur.oba.shrine.document.enums.document.DocumentEditorSaveOutcome;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.identity.entity.User;

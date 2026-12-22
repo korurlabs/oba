@@ -1,0 +1,197 @@
+package com.korur.oba.shrine.device.service.impl;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.dto.request.DeviceInstalledAppQueryRequest;
+import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
+import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
+import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
+import com.korur.oba.shrine.device.mapper.DeviceMapper;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
+import com.korur.oba.shrine.device.repository.DeviceInstalledAppRepository;
+import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
+import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.device.validator.DeviceValidator;
+
+/**
+ * Purpose:
+ * Pins what the installed-apps read answers: one page of the device's apps with the page position and
+ * the total, and nothing for a device of another organization.
+ *
+ * Bigger picture:
+ * The device page lists these apps; a foreign device id must never reveal another tenant's apps.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-21
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Reading the installed apps of a Mac")
+class DeviceInstalledAppQueryServiceImplUnitTest {
+
+    // The organization the request acts in.
+    private final UUID organizationId = UUID.randomUUID();
+
+    // The Mac whose apps are read.
+    private final UUID deviceId = UUID.randomUUID();
+
+    // Answers the device.
+    @Mock
+    private DeviceRepository deviceRepository;
+
+    // Not read by the list; the validator needs it.
+    @Mock
+    private DeviceEnrollmentRepository deviceEnrollmentRepository;
+
+    // Not read by the list; the validator needs it.
+    @Mock
+    private DeviceEnrollmentRequestRepository deviceEnrollmentRequestRepository;
+
+    // Answers the apps.
+    @Mock
+    private DeviceInstalledAppRepository deviceInstalledAppRepository;
+
+    // Builds the app rows.
+    @Mock
+    private DeviceMapper deviceMapper;
+
+    // Turns the request into a page.
+    @Mock
+    private SortResolver sortResolver;
+
+    // Takes the logs, which the tests do not check.
+    @Mock
+    private LoggingService loggingService;
+
+    // The service under test.
+    private DeviceInstalledAppQueryServiceImpl service;
+
+    /**
+     * Purpose:
+     * Builds the service with the real validator over the mocked repositories.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    @BeforeEach
+    void setUp() {
+        DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
+                deviceEnrollmentRequestRepository, mock(DeviceProfileRepository.class), loggingService);
+        service = new DeviceInstalledAppQueryServiceImpl(deviceInstalledAppRepository, deviceValidator,
+                deviceMapper, sortResolver, loggingService);
+    }
+
+    /**
+     * Purpose:
+     * Listing one page of a device's installed apps.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("listInstalledApps")
+    class ListInstalledApps {
+
+        /**
+         * Purpose:
+         * A device of the organization answers its page of apps as mapped rows, keeping the page and total.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-21
+         * @updated 2026-12-21
+         */
+        @Test
+        @DisplayName("A device of the organization answers its page of apps with the page position and total")
+        void deviceOfTheOrganization_answersItsPageOfApps() {
+            // Arrange: the device belongs to the organization and has 12 apps, of which the second page of 10
+            // holds two.
+            when(deviceRepository.findByIdAndOrganizationId(deviceId, organizationId))
+                    .thenReturn(Optional.of(Device.builder().id(deviceId).organizationId(organizationId).build()));
+            DeviceInstalledAppQueryRequest request = new DeviceInstalledAppQueryRequest();
+            request.setPage(2);
+            request.setAmount(10);
+            Pageable pageable = PageRequest.of(1, 10, Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id")));
+            when(sortResolver.toPageable(request)).thenReturn(pageable);
+            DeviceInstalledApp safari = DeviceInstalledApp.builder().id(UUID.randomUUID()).name("Safari").build();
+            DeviceInstalledApp xcode = DeviceInstalledApp.builder().id(UUID.randomUUID()).name("Xcode").build();
+            List<DeviceInstalledApp> storedApps = List.of(safari, xcode);
+            when(deviceInstalledAppRepository.findByDeviceIdAndOrganizationId(deviceId, organizationId, pageable))
+                    .thenReturn(new PageImpl<>(storedApps, pageable, 12));
+            Instant collectedAt = Instant.parse("2026-12-21T08:00:00Z");
+            List<DeviceInstalledAppResponse> rows = List.of(
+                    DeviceInstalledAppResponse.builder().id(safari.getId()).name("Safari").collectedAt(collectedAt)
+                            .build(),
+                    DeviceInstalledAppResponse.builder().id(xcode.getId()).name("Xcode").collectedAt(collectedAt)
+                            .build());
+            when(deviceMapper.toInstalledAppResponses(storedApps)).thenReturn(rows);
+
+            // Act: the page is read.
+            Page<DeviceInstalledAppResponse> appPage = service.listInstalledApps(organizationId, deviceId, request);
+
+            // Assert: the mapped rows come back in order, with the requested page and the device's total.
+            assertThat(appPage.getContent()).containsExactlyElementsOf(rows);
+            assertThat(appPage.getPageable()).isEqualTo(pageable);
+            assertThat(appPage.getTotalElements()).isEqualTo(12);
+        }
+
+        /**
+         * Purpose:
+         * A device of another organization reads as missing and its apps are never read.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-21
+         * @updated 2026-12-21
+         */
+        @Test
+        @DisplayName("A device of another organization is refused as not found")
+        void deviceOfAnotherOrganization_isRefusedAsNotFound() {
+            // Arrange: the organization has no device with the id.
+            when(deviceRepository.findByIdAndOrganizationId(deviceId, organizationId)).thenReturn(Optional.empty());
+            DeviceInstalledAppQueryRequest request = new DeviceInstalledAppQueryRequest();
+
+            // Act and Assert: the read is refused as a missing device.
+            assertThatThrownBy(() -> service.listInstalledApps(organizationId, deviceId, request))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ExceptionDomainDeviceError.NOT_DEVICE_FOUND.getCode());
+            // Assert: no app was read and nothing was mapped.
+            verifyNoInteractions(deviceInstalledAppRepository, deviceMapper);
+        }
+    }
+}

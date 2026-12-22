@@ -189,4 +189,30 @@ class AppleSecurityReleaseRepositoryIT extends ObaIntegrationTest {
             assertThat(toRead).hasSize(1);
         }
     }
+
+    @Nested
+    @DisplayName("Finding the releases of major versions")
+    class FindAllByMajorVersionIn {
+
+        @Test
+        @DisplayName("Answers every release of the asked major versions and none of another")
+        void releasesOfTheMajors_areAllFound() {
+            // Arrange: two releases of one major version and one of another; five-digit majors, which the
+            // three-digit versions of the other tests never take.
+            int major = ThreadLocalRandom.current().nextInt(10000, 50000);
+            int otherMajor = major + 50000;
+            AppleSecurityRelease older = releaseRepository.saveAndFlush(
+                    aRelease(major + ".1", LocalDate.of(2026, 11, 1), null));
+            AppleSecurityRelease newer = releaseRepository.saveAndFlush(
+                    aRelease(major + ".2", LocalDate.of(2026, 12, 1), null));
+            releaseRepository.saveAndFlush(aRelease(otherMajor + ".1", LocalDate.of(2026, 12, 1), null));
+
+            // Act
+            List<AppleSecurityRelease> found = releaseRepository.findAllByMajorVersionIn(List.of(major));
+
+            // Assert: both releases of the major version, not only the latest.
+            assertThat(found).extracting(AppleSecurityRelease::getId)
+                    .containsExactlyInAnyOrder(older.getId(), newer.getId());
+        }
+    }
 }

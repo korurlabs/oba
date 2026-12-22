@@ -2957,6 +2957,7 @@
       },
       "source": {
         "backupRun": "Yedekleme çalışması",
+        "devicePosture": "Cihaz denetimi",
         "files": "Ekli dosyalar",
         "ticket": "Talep",
         "ticketHidden": "Üyesi olmadığınız bir panodaki talep"
@@ -2985,7 +2986,8 @@
         "TICKET": "Talep",
         "DRILL": "Tatbikat",
         "BACKUP_RUN": "Yedekleme çalışması",
-        "FILE": "Dosya"
+        "FILE": "Dosya",
+        "DEVICE_POSTURE": "Cihaz denetimi"
       },
       "errors": {
         "titleRequired": "Bir başlık girin.",
@@ -2995,6 +2997,7 @@
         "ticketRequired": "Bir talep seçin.",
         "drillTicketRequired": "Bir tatbikat talebi seçin.",
         "backupRunRequired": "Bir yedekleme çalışması seçin.",
+        "systemType": "Bu türü Kazan kendisi kaydeder; başka bir tür seçin.",
         "fileRequired": "En az bir dosya ekleyin.",
         "tooManyControls": "Çok fazla kontrol bağlı.",
         "tooLong": "Bu metin çok uzun.",

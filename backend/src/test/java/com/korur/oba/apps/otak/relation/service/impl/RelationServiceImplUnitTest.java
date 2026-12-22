@@ -30,9 +30,9 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.otak.campaign.service.CampaignQueryService;
 import com.korur.oba.apps.otak.event.service.EventQueryService;
+import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.icp.service.IcpQueryService;
 import com.korur.oba.apps.otak.mail.service.MailQueryService;
-import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.relation.dto.request.RelationCreateRequest;
 import com.korur.oba.apps.otak.relation.dto.request.RelationUpdateRequest;
 import com.korur.oba.apps.otak.relation.dto.response.RelationDetailResponse;

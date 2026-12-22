@@ -19,11 +19,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.constant.DocumentFileConstant;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.constant.common.DocumentFileConstant;
 import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 
 /**

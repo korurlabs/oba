@@ -36,11 +36,17 @@ public final class DeviceInventoryConstant {
         // Private constructor to prevent instantiation
     }
 
+    // SecurityInfo fields the inventory keeps, by their stored names; Kazan's device rule and the device page
+    // read them under these names.
+    public static final String FIELD_FILEVAULT_ENABLED = "FDE_Enabled";
+    public static final String FIELD_FIREWALL_ENABLED = "FirewallSettings.FirewallEnabled";
+    public static final String FIELD_SYSTEM_INTEGRITY_PROTECTION_ENABLED = "SystemIntegrityProtectionEnabled";
+
     /** SecurityInfo fields Kazan's device rule reads: FileVault, firewall and System Integrity Protection. */
     public static final Set<String> SECURITY_INFO_ALLOWED_FIELDS = Set.of(
-            "FDE_Enabled",
-            "FirewallSettings.FirewallEnabled",
-            "SystemIntegrityProtectionEnabled");
+            FIELD_FILEVAULT_ENABLED,
+            FIELD_FIREWALL_ENABLED,
+            FIELD_SYSTEM_INTEGRITY_PROTECTION_ENABLED);
 
     // DeviceInformation fields the inventory keeps, by Apple's query name; they mirror the device row.
     public static final String FIELD_SERIAL_NUMBER = "SerialNumber";
@@ -68,7 +74,8 @@ public final class DeviceInventoryConstant {
 
     // The inventory commands, in the order the Mac runs them; DeviceInformation sets the daily rhythm.
     public static final List<DeviceCommandRequestType> INVENTORY_REQUEST_TYPES =
-            List.of(DeviceCommandRequestType.DEVICE_INFORMATION, DeviceCommandRequestType.SECURITY_INFO);
+            List.of(DeviceCommandRequestType.DEVICE_INFORMATION, DeviceCommandRequestType.SECURITY_INFO,
+                    DeviceCommandRequestType.INSTALLED_APPLICATION_LIST);
 
     // DeviceInformation asks only for the fields the inventory keeps.
     public static final String DEVICE_INFORMATION_COMMAND = """
@@ -103,8 +110,32 @@ public final class DeviceInventoryConstant {
             </plist>
             """;
 
+    // InstalledApplicationList without options lists every app on the Mac, managed or not, which is what
+    // an admin needs to see.
+    public static final String INSTALLED_APPLICATION_LIST_COMMAND = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+                <key>RequestType</key>
+                <string>InstalledApplicationList</string>
+            </dict>
+            </plist>
+            """;
+
     // The Command dictionary of each inventory command.
     public static final Map<DeviceCommandRequestType, String> INVENTORY_COMMANDS = Map.of(
             DeviceCommandRequestType.DEVICE_INFORMATION, DEVICE_INFORMATION_COMMAND,
-            DeviceCommandRequestType.SECURITY_INFO, SECURITY_INFO_COMMAND);
+            DeviceCommandRequestType.SECURITY_INFO, SECURITY_INFO_COMMAND,
+            DeviceCommandRequestType.INSTALLED_APPLICATION_LIST, INSTALLED_APPLICATION_LIST_COMMAND);
+
+    // The longest value each installed app column holds; an app with a longer value is left out rather
+    // than stored cut, so a stored name or version is always the one the Mac reported.
+    public static final int APP_BUNDLE_ID_MAX_LENGTH = 255;
+    public static final int APP_NAME_MAX_LENGTH = 255;
+    public static final int APP_VERSION_MAX_LENGTH = 64;
+
+    // The most apps stored per Mac. A Mac lists a few hundred; the cap bounds what one crafted answer can
+    // write, and the apps past it are left out and logged.
+    public static final int INSTALLED_APPS_MAX_COUNT = 5000;
 }

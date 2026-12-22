@@ -1,5 +1,15 @@
 package com.korur.oba.apps.otak.relation.constant;
 
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.Set;
+
+// 4. Internal
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+
 /**
  * Field names, limits and validation messages of the relation domain. The limits
  * repeat the column sizes of otak.relations, so a request that passes validation
@@ -58,6 +68,72 @@ public final class RelationConstant {
      * Wraps a search keyword so the LIKE filter matches it anywhere in the name.
      */
     public static final String LIKE_WILDCARD = "%";
+
+    /**
+     * The escape character of the LIKE patterns of the relation search.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final char LIKE_ESCAPE = '\\';
+
+    /**
+     * The characters LIKE reads as wildcards, and the escape character itself.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String LIKE_SPECIAL_CHARACTERS_PATTERN = "([\\\\%_])";
+
+    /**
+     * Prefixes each matched special character with the escape character.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String LIKE_ESCAPED_REPLACEMENT = "\\\\$1";
+
+    // -------------Mentions-----------//
+
+    /**
+     * Path of the relation page inside Otak; the relation id follows it.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String MENTION_TARGET_PATH_PREFIX = "/relations/";
+
+    /**
+     * Organization roles that may read a mentioned relation. {@link OrganizationMemberRole#GUEST}
+     * is left out because a guest may not open Otak.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final Set<OrganizationMemberRole> MENTION_READER_ROLES = Set.of(
+            OrganizationMemberRole.OWNER,
+            OrganizationMemberRole.ADMIN,
+            OrganizationMemberRole.MEMBER);
+
+    /**
+     * Upper bound on the rows one mention search reads; the mention endpoint allows 1 to 20.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final int MENTION_SEARCH_MAX_AMOUNT = 20;
 
     // -------------Validation messages-----------//
 

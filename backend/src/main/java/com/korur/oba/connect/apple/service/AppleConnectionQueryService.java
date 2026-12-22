@@ -120,6 +120,28 @@ public interface AppleConnectionQueryService {
 
     /**
      * Purpose:
+     * Signs a configuration profile with the profile signer of the organization's Apple connection.
+     *
+     * Bigger picture:
+     * The signer key never leaves this domain; only the signed profile does, so the device domain can
+     * store a profile ready to send to any Mac of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization whose connection signs
+     * @param profile        the profile as XML property list bytes
+     * @return the DER of the CMS SignedData holding the profile
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException APL_NOT_001 when the
+     *         organization has no Apple connection
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException APL_INT_005 when
+     *         signing fails, APL_INT_001 when the stored signer cannot be read
+     */
+    byte[] signProfile(UUID organizationId, byte[] profile);
+
+    /**
+     * Purpose:
      * Lists the connections of every organization whose Apple Business server token is stored and not
      * expired, for the device sync job.
      *

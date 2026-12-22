@@ -9,9 +9,6 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 // 2. Third-party
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
@@ -28,6 +25,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.support.AbstractTenantIT;
+import com.korur.oba.support.RequestStatements;
 import com.korur.oba.dojo.security.token.handler.KayaMachineTokenKindHandler;
 import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
@@ -52,9 +50,6 @@ class MachineControllerIT extends AbstractTenantIT {
 
     @Autowired
     private KayaMachineTokenKindHandler kayaMachineTokenKindHandler;
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     private MvcResult createMachine(Tenant tenant, Person person, String machineName) throws Exception {
         return mockMvc.perform(in(tenant, post("/kaya/machines"), person.jwt(), "{\"machineName\":\"" + machineName + "\"}"))
@@ -118,19 +113,11 @@ class MachineControllerIT extends AbstractTenantIT {
      * Lists the organization's machines as its ADMIN and counts the SQL statements the listing ran.
      */
     private long countStatementsOfListing(Tenant tenant, int machines) throws Exception {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
-        try {
-            // Statistics are on for the listing only, so the setup statements are not counted.
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
             mockMvc.perform(in(tenant, get("/kaya/machines"), jwtOf(tenant.admin().getUser()), null))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.length()").value(machines));
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(statisticsWereEnabled);
-        }
+                    .andExpect(jsonPath("$.data.length()").value(machines))).size();
     }
 
     private MvcResult detail(Tenant tenant, org.springframework.test.web.servlet.request.RequestPostProcessor jwt,

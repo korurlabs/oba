@@ -32,13 +32,13 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.folder.dto.request.DocumentFolderAssignRequest;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.shrine.document.constant.controller.document.DocumentControllerResponseConstant;
 import com.korur.oba.shrine.document.dto.request.document.DocumentAttachRequest;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
-import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderAssignRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
 import com.korur.oba.shrine.document.dto.response.document.DocumentEditorResponse;
 import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;

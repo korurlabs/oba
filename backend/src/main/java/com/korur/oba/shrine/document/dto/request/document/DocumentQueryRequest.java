@@ -12,12 +12,12 @@ import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.aru.core.enums.DocumentType;
 import com.korur.oba.dojo.annotation.NullOrNotBlank;
-import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.shrine.document.constant.document.DocumentConstant;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
-import com.korur.oba.shrine.document.enums.common.DocumentType;
+import com.korur.oba.shrine.document.entity.document.Document;
 
 /**
  * Purpose:
