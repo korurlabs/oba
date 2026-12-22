@@ -45,8 +45,8 @@ import com.korur.oba.shrine.device.service.DeviceUpdateDeclarationService;
  * Queues a changed device baseline on every managed Mac; see {@link DeviceBaselineDeliveryService}.
  *
  * Bigger picture:
- * A profile counts as changed when saving it raised its version, so a change that leaves the profile content
- * alone (such as the minimum macOS version, which is never pushed) installs nothing. The DeclarativeManagement
+ * A profile counts as changed when saving it raised its version. The minimum macOS version changes no profile,
+ * only the update declaration, whose target is the latest release of its major version. The DeclarativeManagement
  * command carries no tokens: the Mac reads the current ones when it runs it, so a waiting command never points
  * at declarations that changed again. Each Mac is pushed once per change, however many commands it got.
  *

@@ -25,7 +25,8 @@
     <div class="email-body">
         <p>An owner of your organization changed the device baseline, the security settings your managed Macs
             must meet.</p>
-        <p>The Macs get them when they next connect, except the minimum macOS version, which Kazan only checks.</p>
+        <p>The Macs get the new settings when they next connect. The minimum macOS version itself is not sent, but its
+            major version decides which macOS release the Macs must install by the update deadline.</p>
 
         <p>Changed by: <strong th:text="${changedBy}">owner@example.com</strong></p>
 

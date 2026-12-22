@@ -195,7 +195,7 @@ public class DeviceBaselineMapper {
      *
      * Bigger picture:
      * A change sets what every managed Mac must meet, so every OWNER learns of it, also of one made by a stolen
-     * session. The Macs receive the new settings when they next connect, except the minimum macOS version.
+     * session. The Macs get it when they next connect; the minimum macOS version only sets their update target.
      *
      * @docType STANDARD
      * @author Merthan Tukus

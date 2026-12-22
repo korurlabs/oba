@@ -41,7 +41,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * Replaces an organization's device baseline for an OWNER; see {@link DeviceBaselineService}.
  *
  * Bigger picture:
- * Every managed Mac gets the changed settings when it next connects; the minimum macOS version is never pushed.
+ * Every managed Mac gets the change when it next connects; the minimum macOS version only sets its update target.
  * The audit row joins the transaction through {@link AuditService#logInCurrentTransaction}, so no second pooled
  * connection is needed while the baseline lock is held and a rolled-back change leaves no row. The email to
  * every OWNER is an outbox event of the same transaction, so it leaves only for a committed change. The version the
