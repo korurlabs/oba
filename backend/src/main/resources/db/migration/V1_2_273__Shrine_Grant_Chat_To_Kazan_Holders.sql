@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Grant Chat To Kazan Holders
--- V1_2_267__Shrine_Grant_Chat_To_Kazan_Holders.sql
+-- V1_2_273__Shrine_Grant_Chat_To_Kazan_Holders.sql
 --
 -- Chat moves out of Kazan, so everyone who holds KAZAN also gets CHAT and keeps access to their
 -- conversations. Grants are rows of shrine.organization_app_grants, made to a user or to a group
