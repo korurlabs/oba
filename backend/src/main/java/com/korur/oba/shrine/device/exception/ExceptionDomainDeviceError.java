@@ -58,6 +58,9 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
             "The enrollment request has expired or was already used for a certificate.", ExceptionCategory.STA),
     // Answered with 410: Ulak manages the Mac, not its users, so no message of a user channel is ever served.
     STA_DEVICE_USER_CHANNEL_UNSUPPORTED("DEV_STA_003", "User channel messages are not supported.",
+            ExceptionCategory.STA),
+    // A second retirement would queue a second removal and spend the budget for a Mac already leaving.
+    STA_DEVICE_RETIREMENT_IN_PROGRESS("DEV_STA_004", "The device is already being retired.",
             ExceptionCategory.STA);
 
     private final String code;

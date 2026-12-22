@@ -29,7 +29,8 @@ import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * The response, audit values and OWNER email of a lock or erase, none of which carries the PIN.
+ * The response, audit values and OWNER email of a lock or erase, none of which carries the PIN, and the
+ * audit values of a retirement.
  */
 @DisplayName("Lock and erase mapper")
 class DeviceActionMapperUnitTest {
@@ -135,6 +136,36 @@ class DeviceActionMapperUnitTest {
             // Assert
             EmailRequest email = (EmailRequest) event.payload();
             assertThat(email.variables()).containsEntry("deviceName", "C02XK1ABJGH5");
+        }
+    }
+
+    @Nested
+    @DisplayName("Recording who used a retired Mac last")
+    class ToRetirementOldValues {
+
+        @Test
+        @DisplayName("The old values name the owner whose link the retirement ends")
+        void ownedMac_namesOwner() {
+            // Arrange: a Mac owned by a leaver.
+            UUID leaverId = UUID.randomUUID();
+            Device device = aDevice();
+            device.setOwnerUserId(leaverId);
+
+            // Act
+            Map<String, Object> values = mapper.toRetirementOldValues(device);
+
+            // Assert: only the owner is recorded.
+            assertThat(values).containsExactly(Map.entry("ownerUserId", leaverId));
+        }
+
+        @Test
+        @DisplayName("A Mac without an owner records an empty owner")
+        void unownedMac_recordsNoOwner() {
+            // Act: a Mac nobody owns.
+            Map<String, Object> values = mapper.toRetirementOldValues(aDevice());
+
+            // Assert: the owner key is there with no value.
+            assertThat(values).containsEntry("ownerUserId", null).hasSize(1);
         }
     }
 }

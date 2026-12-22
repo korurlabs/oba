@@ -915,4 +915,70 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
             assertEquals(2L, actions);
         }
     }
+
+    @Nested
+    @DisplayName("Counting and finding retirements")
+    class Retirements {
+
+        /**
+         * Builds a RemoveProfile of the enrollment, with a deadline when it is a retirement.
+         */
+        private DeviceCommand aRemoval(Organization owningOrganization, Device commandDevice,
+                DeviceEnrollment commandEnrollment, boolean retirement) {
+            DeviceCommand removal = aCommand(owningOrganization, commandDevice, commandEnrollment);
+            removal.setRequestType(DeviceCommandRequestType.REMOVE_PROFILE);
+            if (retirement) {
+                removal.setDeadlineAt(Instant.parse("2026-12-29T12:00:00Z"));
+            }
+            return removal;
+        }
+
+        @Test
+        @DisplayName("Only the organization's removals with a deadline in the window count as retirements")
+        void retirementCount_countsOnlyRecentRetirementsOfTheOrganization() {
+            // Arrange: a recent retirement, an old one, a recent baseline removal without a deadline, and
+            // another organization's recent retirement.
+            Instant now = Instant.parse("2026-12-22T12:00:00Z");
+            saveQueuedAt(aRemoval(organization, device, enrollment, true), now.minusSeconds(3600));
+            saveQueuedAt(aRemoval(organization, device, enrollment, true), now.minusSeconds(3601));
+            saveQueuedAt(aRemoval(organization, device, enrollment, false), now.minusSeconds(60));
+            Device otherDevice = saveDevice(otherOrganization);
+            saveQueuedAt(aRemoval(otherOrganization, otherDevice, saveActiveEnrollment(otherOrganization,
+                    otherDevice), true), now.minusSeconds(60));
+
+            // Act
+            long retirements = deviceCommandRepository
+                    .countByOrganizationIdAndRequestTypeAndDeadlineAtIsNotNullAndCreatedAtGreaterThanEqual(
+                            organization.getId(), DeviceCommandRequestType.REMOVE_PROFILE, now.minusSeconds(3600));
+
+            // Assert: only the retirement at the window's start.
+            assertEquals(1L, retirements);
+        }
+
+        @Test
+        @DisplayName("A retirement in one of the given statuses is found; a baseline removal or a refused one is not")
+        void retirementInStatus_isFound() {
+            // Arrange: a baseline removal waiting, and a retirement the Mac refused.
+            deviceCommandRepository.saveAndFlush(aRemoval(organization, device, enrollment, false));
+            DeviceCommand refused = aRemoval(organization, device, enrollment, true);
+            refused.setStatus(DeviceCommandStatus.ERROR);
+            deviceCommandRepository.saveAndFlush(refused);
+            List<DeviceCommandStatus> asked = List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.CANCELED);
+
+            // Act: before and after a canceled retirement is added.
+            boolean beforeRetirement = deviceCommandRepository
+                    .existsByEnrollmentIdAndRequestTypeAndDeadlineAtIsNotNullAndStatusIn(enrollment.getId(),
+                            DeviceCommandRequestType.REMOVE_PROFILE, asked);
+            DeviceCommand canceled = aRemoval(organization, device, enrollment, true);
+            canceled.setStatus(DeviceCommandStatus.CANCELED);
+            deviceCommandRepository.saveAndFlush(canceled);
+            boolean afterRetirement = deviceCommandRepository
+                    .existsByEnrollmentIdAndRequestTypeAndDeadlineAtIsNotNullAndStatusIn(enrollment.getId(),
+                            DeviceCommandRequestType.REMOVE_PROFILE, asked);
+
+            // Assert: only the canceled retirement counts.
+            assertFalse(beforeRetirement);
+            assertTrue(afterRetirement);
+        }
+    }
 }

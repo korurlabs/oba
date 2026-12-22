@@ -246,4 +246,38 @@ public interface DeviceCommandRepository
      */
     long countByOrganizationIdAndRequestTypeInAndCreatedAtGreaterThanEqual(UUID organizationId,
             Collection<DeviceCommandRequestType> requestTypes, Instant since);
+
+    /**
+     * Purpose:
+     * Counts the organization's retirements created since a time, for the retirement budget: the
+     * commands of the kind that carry a deadline, which only a retirement's removal does.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization of the request
+     * @param requestType    REMOVE_PROFILE
+     * @param since          the start of the budget window, inclusive
+     * @return the number of retirements
+     */
+    long countByOrganizationIdAndRequestTypeAndDeadlineAtIsNotNullAndCreatedAtGreaterThanEqual(UUID organizationId,
+            DeviceCommandRequestType requestType, Instant since);
+
+    /**
+     * Purpose:
+     * Tells whether an enrollment has a retirement in one of the statuses: a command of the kind that
+     * carries a deadline, which only a retirement's removal does.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param enrollmentId the enrollment
+     * @param requestType  REMOVE_PROFILE
+     * @param statuses     the statuses that count
+     * @return true when the enrollment has such a command
+     */
+    boolean existsByEnrollmentIdAndRequestTypeAndDeadlineAtIsNotNullAndStatusIn(UUID enrollmentId,
+            DeviceCommandRequestType requestType, Collection<DeviceCommandStatus> statuses);
 }

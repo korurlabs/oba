@@ -22,6 +22,7 @@ import java.util.UUID;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 
 /**
@@ -223,4 +224,21 @@ public interface DeviceEnrollmentRepository
                                                     @Param("renewingStatuses")
                                                     Collection<DeviceEnrollmentStatus> renewingStatuses,
                                                     @Param("endsBefore") Instant endsBefore);
+
+    /**
+     * Purpose:
+     * Counts the organization's enrollments ended with the reason since a time; FORCED deactivations
+     * count against the retirement budget.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId     the organization of the request
+     * @param deactivationReason FORCED
+     * @param since              the start of the budget window, inclusive
+     * @return the number of enrollments
+     */
+    long countByOrganizationIdAndDeactivationReasonAndDeactivatedAtGreaterThanEqual(UUID organizationId,
+            DeviceDeactivationReason deactivationReason, Instant since);
 }
