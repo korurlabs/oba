@@ -128,12 +128,20 @@ describe("useDeviceAction", () => {
 });
 
 describe("useRevealFileVaultKey", () => {
-  test("keeps no revealed key after the dialog unmounts and refreshes no cache", () => {
+  test("keeps no revealed key after the dialog unmounts", () => {
     const reveal = build(() => hooks.useRevealFileVaultKey(ORG, ID));
 
     expect(reveal.gcTime).toBe(0);
-    expect(reveal.onSuccess).toBeUndefined();
-    expect(invalidated).toEqual([]);
+  });
+
+  test("refreshes the history, which shows the rotation the reveal asked for", async () => {
+    await build(() => hooks.useRevealFileVaultKey(ORG, ID)).onSuccess(
+      { data: { recoveryKey: "ABCD-EFGH" } },
+      undefined as never
+    );
+
+    expect(invalidated).toEqual([DEVICE_KEYS.deviceCommands(ORG, ID)]);
+    expect(toasts).toEqual([]);
   });
 
   test("explains a Mac without a key and a missing Apple connection", async () => {
