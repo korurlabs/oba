@@ -17,14 +17,12 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
-import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
 import com.korur.oba.shrine.document.enums.document.DocumentKind;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
@@ -42,7 +40,7 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-16
- * @updated 2026-12-22
+ * @updated 2026-12-21
  * @see com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl
  * @see com.korur.oba.shrine.document.service.document.impl.DocumentQueryServiceImpl
  */
@@ -51,23 +49,6 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 public class DocumentAccessHelper {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DocumentAccessHelper.class);
-
-    /** The app that opens the library of documents without an owner: Aru, the documents app. */
-    public static final App LIBRARY_APP = App.ARU;
-
-    /** The lowest organization role that reads and files the library. */
-    public static final OrganizationMemberRole LIBRARY_ROLE = LIBRARY_APP.getMinimumRole();
-
-    // The rights on a relation, which a relation's documents follow.
-    private static final ResourceAccessType RELATION_DOCUMENT_ACCESS =
-            DocumentEntityType.RELATION.getResourceAccessType();
-
-    /** The app a reader of a relation's documents must be able to open, beside the library app. */
-    public static final App RELATION_DOCUMENT_APP = RELATION_DOCUMENT_ACCESS.getApp();
-
-    /** The lowest organization role that reads a relation's documents. */
-    public static final OrganizationMemberRole RELATION_DOCUMENT_READ_ROLE =
-            RELATION_DOCUMENT_ACCESS.minimumRole(ResourceAccessAction.READ);
 
     private final ResourceAccessQueryService resourceAccessQueryService;
     private final OrganizationAccessService organizationAccessService;
@@ -125,7 +106,8 @@ public class DocumentAccessHelper {
         loggingService.debug(LOG_PREFIX, LogLayer.HELPER, VERIFYING_LIBRARY_ACCESS, organizationId, action);
 
         // Documents in the library are read and written by every member who may open Aru
-        organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(), LIBRARY_ROLE, LIBRARY_APP);
+        organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(), App.ARU.getMinimumRole(),
+                App.ARU);
 
         loggingService.debug(LOG_PREFIX, LogLayer.HELPER, LIBRARY_ACCESS_VERIFIED, organizationId, action);
     }
@@ -136,8 +118,8 @@ public class DocumentAccessHelper {
      *
      * Bigger picture:
      * A relation document is relation data, so reading one needs the relation's app (Otak) with its read
-     * role, the same rule {@link #verifyAccess} applies to one such document. The document list and the
-     * document mentions ask this to leave relation documents out for a member who opens Aru but not Otak.
+     * role, the same rule {@link #verifyAccess} applies to one such document. The document list asks this
+     * to leave relation documents out of the page of a member who opens Aru but not Otak.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -152,7 +134,7 @@ public class DocumentAccessHelper {
 
         // Relations have no per-user visibility, so the app of a relation with its read role is the whole rule
         boolean relationDocumentReader = appAccessQueryService.hasAppAccess(organizationId, user.getId(),
-                RELATION_DOCUMENT_APP);
+                DocumentEntityType.RELATION.getResourceAccessType().getApp());
 
         loggingService.debug(LOG_PREFIX, LogLayer.HELPER, RELATION_DOCUMENT_READER_CHECKED, organizationId,
                 relationDocumentReader);

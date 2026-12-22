@@ -156,30 +156,6 @@ public interface DocumentQueryService {
 
     /**
      * Purpose:
-     * Finds at most the given number of the organization's documents without an owner whose title
-     * contains the search text, ignoring case, by title and then id, without an access check, for
-     * other domains.
-     *
-     * Bigger picture:
-     * The library is what Aru alone opens: a document owned by a relation also needs Otak. Leaving
-     * owned documents out in the query, not after it, keeps the answer at the asked amount when a
-     * caller without Otak searches. Search text, limit and order follow {@link #searchEntities}.
-     * The caller checks access.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-22
-     * @updated 2026-12-22
-     * @param organizationId the organization
-     * @param search         the text to find in the title; null or blank matches every document
-     *                       without an owner, and text over the list search limit answers without a query
-     * @param amount         the most documents to return; below 1 answers without a query
-     * @return the matching documents without an owner, by title and then id
-     */
-    List<Document> searchLibraryEntities(UUID organizationId, String search, int amount);
-
-    /**
-     * Purpose:
      * Reads the documents of the organization among the given ids, without an access check, for
      * other domains.
      *
