@@ -40,6 +40,9 @@ public final class ComplianceDeviceFindingConstant {
 
     // ── What each rule asks of a Mac ────────────────────────────────────────
     public static final String REQUIREMENT_FILEVAULT = "FileVault must be on, so a lost Mac gives away no data.";
+    public static final String REQUIREMENT_FILEVAULT_KEY_ESCROW = "The FileVault recovery key must be escrowed in "
+            + "Ulak, so the organization can unlock the Mac. A Mac encrypted before enrollment has none: encrypt it "
+            + "again, or have its user create a new recovery key so that Ulak escrows it.";
     public static final String REQUIREMENT_FIREWALL = "The application firewall must be on, so no unknown service "
             + "takes connections.";
     public static final String REQUIREMENT_OS_UPDATE = "macOS must run the latest security release of its major "
