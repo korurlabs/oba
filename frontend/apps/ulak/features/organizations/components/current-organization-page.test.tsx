@@ -58,6 +58,9 @@ const actualApple = {
 const actualDeviceDetail = {
   ...(await import("@/features/devices/components/device-detail-view")),
 };
+const actualDevicesTab = {
+  ...(await import("@/features/devices/components/devices-tab")),
+};
 const actualBaselineForm = {
   ...(await import("@/features/devices/components/device-baseline-form")),
 };
@@ -134,6 +137,10 @@ mock.module("@/features/devices/components/device-detail-view", () => ({
     <div data-body="device" data-device-id={props.deviceId} data-is-owner={String(props.isOwner)} />
   ),
 }));
+mock.module("@/features/devices/components/devices-tab", () => ({
+  ...actualDevicesTab,
+  DevicesTab: body("devices"),
+}));
 mock.module("@/features/devices/components/device-baseline-form", () => ({
   ...actualBaselineForm,
   DeviceBaselineForm: (props: { isOwner: boolean }) => (
@@ -166,6 +173,7 @@ afterAll(() => {
   mock.module("@/features/integrations/components/azure-connections-tab", () => actualAzure);
   mock.module("@/features/integrations/components/apple-connection-tab", () => actualApple);
   mock.module("@/features/devices/components/device-detail-view", () => actualDeviceDetail);
+  mock.module("@/features/devices/components/devices-tab", () => actualDevicesTab);
   mock.module("@/features/devices/components/device-baseline-form", () => actualBaselineForm);
   mock.module("@/features/app-settings/components/app-settings-overview", () => actualOverview);
   mock.module(
@@ -339,6 +347,15 @@ describe("CurrentOrganizationPage sections", () => {
 
 describe("CurrentOrganizationPage devices tab row", () => {
   const TAB_ROW = `aria-label="${en.devices.tabs.label}"`;
+
+  test("the device list shows the Devices and Policy tabs with Devices marked", () => {
+    pathname = "/devices";
+    const html = render("devices");
+    expect(html).toContain('data-body="devices"');
+    expect(html).toContain(TAB_ROW);
+    expect(html).toMatch(/aria-selected="true"[^>]*>Devices</);
+    expect(html).toMatch(/aria-selected="false"[^>]*>Policy</);
+  });
 
   test("the policy page shows the Devices and Policy tabs with Policy marked", () => {
     pathname = "/devices/policy";

@@ -1147,7 +1147,7 @@
       "readOnly": "Alleen een eigenaar kan de apparaatbasislijn wijzigen.",
       "effectTitle": "Wat een wijziging doet",
       "effectDelivery": "Ulak ondertekent de gewijzigde instellingen opnieuw en stuurt ze naar elke beheerde Mac zodra die weer verbinding maakt.",
-      "effectMacosVersion": "De minimale macOS-versie wordt niet naar de Macs gestuurd. Kazan controleert die alleen.",
+      "effectMacosVersion": "De minimale macOS-versie zelf wordt niet naar de Macs gestuurd, maar de hoofdversie ervan bepaalt welke macOS-release de Macs vóór de updatedeadline moeten installeren.",
       "effectEmail": "Elke eigenaar van de organisatie krijgt een e-mail over de wijziging.",
       "defaults": "Deze organisatie volgt de standaardbasislijn; nog geen eigenaar heeft die gewijzigd.",
       "changedBy": "Laatst gewijzigd op {date} door {name}.",

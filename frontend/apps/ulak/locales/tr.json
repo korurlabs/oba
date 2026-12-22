@@ -1147,7 +1147,7 @@
       "readOnly": "Cihaz temel ayarlarını yalnızca bir sahip değiştirebilir.",
       "effectTitle": "Bir değişiklik ne yapar",
       "effectDelivery": "Ulak değişen ayarları yeniden imzalar ve yönetilen her Mac'e bir sonraki bağlantısında gönderir.",
-      "effectMacosVersion": "En düşük macOS sürümü Mac'lere gönderilmez. Kazan yalnızca bunu denetler.",
+      "effectMacosVersion": "En düşük macOS sürümünün kendisi Mac'lere gönderilmez, ancak ana sürümü Mac'lerin güncelleme son tarihine kadar hangi macOS sürümünü yüklemesi gerektiğini belirler.",
       "effectEmail": "Organizasyonun her sahibi değişiklikle ilgili bir e-posta alır.",
       "defaults": "Bu organizasyon varsayılan temel ayarları kullanıyor; henüz hiçbir sahip değiştirmedi.",
       "changedBy": "Son değişiklik {date}, {name}.",

@@ -1147,7 +1147,7 @@
       "readOnly": "Only an owner can change the device baseline.",
       "effectTitle": "What a change does",
       "effectDelivery": "Ulak re-signs the changed settings and sends them to every managed Mac the next time it connects.",
-      "effectMacosVersion": "The minimum macOS version is not sent to the Macs. Kazan only checks it.",
+      "effectMacosVersion": "The minimum macOS version itself is not sent to the Macs, but its major version decides which macOS release the Macs must install by the update deadline.",
       "effectEmail": "Every owner of the organization gets an email about the change.",
       "defaults": "This organization follows the default baseline; no owner has changed it yet.",
       "changedBy": "Last changed {date} by {name}.",
