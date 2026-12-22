@@ -39,7 +39,7 @@ import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Resolving the Apple connection of a device path")

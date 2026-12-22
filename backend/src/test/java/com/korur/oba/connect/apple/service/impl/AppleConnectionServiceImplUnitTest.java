@@ -94,7 +94,7 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Writing an Apple connection")

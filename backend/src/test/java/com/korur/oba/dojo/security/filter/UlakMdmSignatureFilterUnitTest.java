@@ -47,7 +47,7 @@ import com.korur.oba.dojo.security.constant.SecurityLogConstant;
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Authenticating a Mac's check-in")

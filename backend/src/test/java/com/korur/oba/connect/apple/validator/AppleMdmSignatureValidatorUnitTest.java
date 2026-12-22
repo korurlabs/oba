@@ -38,7 +38,7 @@ import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Checking a Mac's Mdm-Signature")

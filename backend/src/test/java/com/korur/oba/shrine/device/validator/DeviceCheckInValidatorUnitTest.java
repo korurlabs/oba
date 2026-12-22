@@ -50,7 +50,7 @@ import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Refusing a Mac's check-in")
