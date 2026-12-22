@@ -1088,6 +1088,62 @@ class ChatValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("ensureLayoutCurrent: an order names exactly the live items, each once")
+    class EnsureLayoutCurrent {
+
+        @Test
+        @DisplayName("An order naming every live item once, in any order, passes")
+        void everyLiveItemOnce_passes() {
+            // Arrange
+            UUID first = UUID.randomUUID();
+            UUID second = UUID.randomUUID();
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensureLayoutCurrent(UUID.randomUUID(), List.of(first, second),
+                    List.of(second, first))).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An order missing an item added meanwhile is stale")
+        void missingItem_isStale() {
+            // Arrange
+            UUID first = UUID.randomUUID();
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureLayoutCurrent(UUID.randomUUID(),
+                    List.of(first, UUID.randomUUID()), List.of(first)))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE.getCode());
+        }
+
+        @Test
+        @DisplayName("An order naming an item removed meanwhile is stale")
+        void removedItem_isStale() {
+            // Arrange
+            UUID first = UUID.randomUUID();
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureLayoutCurrent(UUID.randomUUID(), List.of(first),
+                    List.of(first, UUID.randomUUID())))
+                    .isInstanceOf(ConflictException.class);
+        }
+
+        @Test
+        @DisplayName("An order naming an item twice is stale even when it names every live item")
+        void repeatedItem_isStale() {
+            // Arrange
+            UUID first = UUID.randomUUID();
+            UUID second = UUID.randomUUID();
+
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureLayoutCurrent(UUID.randomUUID(), List.of(first, second),
+                    List.of(first, second, first)))
+                    .isInstanceOf(ConflictException.class);
+        }
+    }
+
+    @Nested
     @DisplayName("ensureSpaceOrganizationGroupAssigned: only an assigned group is taken off a space")
     class EnsureSpaceOrganizationGroupAssigned {
 

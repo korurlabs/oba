@@ -898,6 +898,26 @@ public class ChatValidator {
     }
 
     /**
+     * Ensures an order names exactly the live items it arranges, each once.
+     * An order built from an old list would drop an item another admin added,
+     * or bring back one that was removed, so it is refused and reloaded.
+     *
+     * @param scopeId    the space or organization the order belongs to
+     * @param liveIds    the live items
+     * @param orderedIds the items the order names, in order
+     * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the two differ or an item repeats
+     */
+    public void ensureLayoutCurrent(UUID scopeId, Collection<UUID> liveIds, List<UUID> orderedIds) {
+        Set<UUID> ordered = new HashSet<>(orderedIds);
+        boolean repeats = ordered.size() != orderedIds.size();
+        if (repeats || !ordered.equals(new HashSet<>(liveIds))) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_LAYOUT_STALE,
+                    scopeId, liveIds.size(), orderedIds.size());
+            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_LAYOUT_STALE);
+        }
+    }
+
+    /**
      * Ensures a message may stand for a daily update: the update is live and
      * belongs to the request's organization, the sender wrote it, the channel
      * is the daily updates channel, and the update has no chat entry yet, a

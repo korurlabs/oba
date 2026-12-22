@@ -118,7 +118,7 @@ class ChatChannelQueryServiceImplUnitTest {
             ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
             ChatChannel updates = channel("Updates", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES);
             givenRole(OrganizationMemberRole.MEMBER);
-            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
+            when(chatChannelRepository.findListedChannels(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(general, updates));
             when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(12L);
 
@@ -138,7 +138,7 @@ class ChatChannelQueryServiceImplUnitTest {
             // Arrange
             ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
             givenRole(OrganizationMemberRole.GUEST);
-            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
+            when(chatChannelRepository.findListedChannels(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(general));
             when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(4L);
 
@@ -158,7 +158,7 @@ class ChatChannelQueryServiceImplUnitTest {
             ChatChannel updates = channel("Updates", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES);
             givenApps(true, false);
             givenRole(OrganizationMemberRole.MEMBER);
-            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
+            when(chatChannelRepository.findListedChannels(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(general, updates));
             when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(4L);
 
@@ -177,7 +177,7 @@ class ChatChannelQueryServiceImplUnitTest {
             ChatChannel pulls = channel("Pulls", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS);
             givenApps(false, true);
             givenRole(OrganizationMemberRole.MEMBER);
-            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
+            when(chatChannelRepository.findListedChannels(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(general, pulls));
             when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(4L);
 
@@ -199,7 +199,7 @@ class ChatChannelQueryServiceImplUnitTest {
             ChatChannel board = spaceChannel("Board", otherSpace);
             givenRole(OrganizationMemberRole.MEMBER);
             when(chatSpaceQueryService.findSpaceIdsByUser(organizationId, user.getId())).thenReturn(Set.of(readSpace));
-            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
+            when(chatChannelRepository.findListedChannels(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(updates, general, board));
             when(chatSpaceQueryService.findMemberIds(readSpace)).thenReturn(List.of(user.getId(), UUID.randomUUID()));
             when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(9L);
@@ -220,7 +220,7 @@ class ChatChannelQueryServiceImplUnitTest {
             UUID otherSpace = UUID.randomUUID();
             ChatChannel board = spaceChannel("Board", otherSpace);
             givenRole(OrganizationMemberRole.ADMIN);
-            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
+            when(chatChannelRepository.findListedChannels(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(board));
             when(chatSpaceQueryService.findMemberIds(otherSpace)).thenReturn(List.of(UUID.randomUUID()));
 

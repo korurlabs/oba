@@ -143,6 +143,10 @@ public final class ChatControllerLogConstant {
     public static final String CHAT_SPACE_ORGANIZATION_GROUPS_ADD_COMPLETED = "Assign organization groups to chat space {} request completed";
     public static final String CHAT_SPACE_ORGANIZATION_GROUP_REMOVE_REQUEST = "Received request to unassign organization group {} from chat space {}";
     public static final String CHAT_SPACE_ORGANIZATION_GROUP_REMOVE_COMPLETED = "Unassign organization group {} from chat space {} request completed";
+    public static final String CHAT_SPACES_ORDER_REQUEST = "Received request to order chat spaces";
+    public static final String CHAT_SPACES_ORDER_COMPLETED = "Order chat spaces request completed";
+    public static final String CHAT_SPACE_LAYOUT_REQUEST = "Received request to arrange chat space {}";
+    public static final String CHAT_SPACE_LAYOUT_COMPLETED = "Arrange chat space {} request completed";
     public static final String CHAT_SPACE_GROUP_CREATE_REQUEST = "Received request to create a group in chat space {}";
     public static final String CHAT_SPACE_GROUP_CREATE_COMPLETED = "Create a group in chat space {} request completed";
     public static final String CHAT_SPACE_GROUP_UPDATE_REQUEST = "Received request to rename chat space group {}";

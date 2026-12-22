@@ -23,6 +23,8 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
@@ -221,6 +223,52 @@ class ChatSpaceControllerUnitTest {
             // Assert
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
             verify(chatSpaceService).removeOrganizationGroup(organizationId, spaceId, groupId);
+        }
+    }
+
+    @Nested
+    @DisplayName("orderSpaces: setting the organization's space order")
+    class OrderSpaces {
+
+        @Test
+        @DisplayName("The spaces in their new order are answered with 200")
+        void orderedSpaces_areReturnedWith200() {
+            // Arrange
+            UUID spaceId = UUID.randomUUID();
+            ChatSpaceOrderRequest request = new ChatSpaceOrderRequest(List.of(spaceId));
+            List<ChatSpaceResponse> spaces = List.of(ChatSpaceResponse.builder().id(spaceId).name("Team").build());
+            when(chatSpaceService.orderSpaces(user, organizationId, request)).thenReturn(spaces);
+
+            // Act
+            ResponseEntity<CustomResponse<List<ChatSpaceResponse>>> response =
+                    controller.orderSpaces(user, organizationId, request);
+
+            // Assert
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody().data()).isSameAs(spaces);
+        }
+    }
+
+    @Nested
+    @DisplayName("updateLayout: setting a space's channel layout")
+    class UpdateLayout {
+
+        @Test
+        @DisplayName("The arranged space is answered with 200")
+        void arrangedSpace_isReturnedWith200() {
+            // Arrange
+            UUID spaceId = UUID.randomUUID();
+            ChatSpaceLayoutRequest request = new ChatSpaceLayoutRequest(List.of(UUID.randomUUID()), List.of());
+            ChatSpaceResponse space = ChatSpaceResponse.builder().id(spaceId).name("Team").build();
+            when(chatSpaceService.updateLayout(user, organizationId, spaceId, request)).thenReturn(space);
+
+            // Act
+            ResponseEntity<CustomResponse<ChatSpaceResponse>> response =
+                    controller.updateLayout(user, organizationId, spaceId, request);
+
+            // Assert
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody().data()).isSameAs(space);
         }
     }
 }

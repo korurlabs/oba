@@ -369,5 +369,6 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_SPACE_REVALIDATION_FAILED = "Chat space subscription revalidation failed: organizationId={}, spaceId={}, users={}";
     public static final String CHAT_SPACE_SIGNAL_PUBLISH_FAILED = "Chat space signal publish failed: type={}, organizationId={}, spaceId={}";
     public static final String CHAT_SPACE_GROUP_NOT_FOUND = "Chat space group not found: spaceGroupId={}, organizationId={}";
+    public static final String CHAT_SPACE_LAYOUT_STALE = "Chat space layout stale: scopeId={}, live={}, requested={}";
     public static final String CHAT_SPACE_GROUP_LIMIT_REACHED = "Chat space group limit reached: spaceId={}, groups={}";
 }

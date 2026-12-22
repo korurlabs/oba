@@ -82,10 +82,9 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
         boolean ownerOrAdmin = isOwnerOrAdmin(organizationId, user.getId());
         // The spaces the reader reads by name or through an organization group.
         Set<UUID> readSpaceIds = chatSpaceQueryService.findSpaceIdsByUser(organizationId, user.getId());
-        // Only the channels of the apps the reader may open are listed.
+        // Only the channels of the apps the reader may open are listed, in the spaces' shared layout.
         List<ChatChannel> openChannels = selectChannelsOfOpenApps(organizationId, user.getId(),
-                chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId,
-                        ChatChannelVisibility.DIRECT));
+                chatChannelRepository.findListedChannels(organizationId, ChatChannelVisibility.DIRECT));
         // Of those, every channel without a space and the channels of the spaces the reader reads.
         List<ChatChannel> readableChannels = selectChannelsOfReadSpaces(openChannels, ownerOrAdmin, readSpaceIds);
         // The reader count of each listed space.

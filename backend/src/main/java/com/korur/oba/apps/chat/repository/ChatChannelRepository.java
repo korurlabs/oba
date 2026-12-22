@@ -62,17 +62,27 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
                                                             @Param("organizationId") UUID organizationId);
 
     /**
-     * Finds the live channels of an organization in creation order, the order
-     * of the channel list before a user's own order is applied. The channel
-     * list passes {@link ChatChannelVisibility#DIRECT}, so direct messages and
-     * group chats, of which an organization has many, are never loaded for it.
+     * Finds the live channels of an organization in the order the channel
+     * list shows them: channels without a space first, then by space order,
+     * inside a space the ungrouped channels before the groups in their order,
+     * and inside each the channel position. The channel list passes
+     * {@link ChatChannelVisibility#DIRECT}, so direct messages and group
+     * chats, of which an organization has many, are never loaded for it.
      *
      * @param organizationId ID of the organization
      * @param excluded       the visibility left out
-     * @return the channels, oldest first, the ID breaking ties
+     * @return the channels, creation time and ID breaking ties
      */
-    List<ChatChannel> findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(UUID organizationId,
-                                                                                    ChatChannelVisibility excluded);
+    @Query("""
+            SELECT c FROM ChatChannel c
+            LEFT JOIN ChatSpace s ON s.id = c.spaceId
+            LEFT JOIN ChatSpaceGroup g ON g.id = c.spaceGroupId
+            WHERE c.organizationId = :organizationId AND c.visibility <> :excluded
+            ORDER BY s.position ASC NULLS FIRST, s.id ASC NULLS FIRST, g.position ASC NULLS FIRST,
+                     g.id ASC NULLS FIRST, c.position ASC, c.createdAt ASC, c.id ASC
+            """)
+    List<ChatChannel> findListedChannels(@Param("organizationId") UUID organizationId,
+                                         @Param("excluded") ChatChannelVisibility excluded);
 
     /**
      * Checks whether a live channel of an organization already uses the given slug.
@@ -110,6 +120,14 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
      * @return the channels, in no fixed order
      */
     List<ChatChannel> findBySpaceIdAndType(UUID spaceId, ChatChannelType type);
+
+    /**
+     * Finds the live channels of a space, for its layout.
+     *
+     * @param spaceId ID of the space
+     * @return the channels, in no fixed order
+     */
+    List<ChatChannel> findBySpaceId(UUID spaceId);
 
     /**
      * Finds the live channels of a space group in their order.

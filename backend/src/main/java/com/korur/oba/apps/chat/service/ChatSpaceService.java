@@ -5,11 +5,14 @@ package com.korur.oba.apps.chat.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
@@ -126,4 +129,31 @@ public interface ChatSpaceService {
      *                           NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND when the group is not assigned to it
      */
     void removeOrganizationGroup(UUID organizationId, UUID spaceId, UUID groupId);
+
+    /**
+     * Sets the organization's shared space order.
+     *
+     * @param user           the caller, an owner or admin
+     * @param organizationId ID of the organization
+     * @param request        every live space, first on top
+     * @return the spaces as the caller sees them, in the new order
+     * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the request does not name exactly the live spaces
+     */
+    List<ChatSpaceResponse> orderSpaces(User user, UUID organizationId, ChatSpaceOrderRequest request);
+
+    /**
+     * Sets a space's shared layout: the order of its ungrouped channels, of
+     * its groups, and of the channels in each group, which may move a
+     * channel between groups.
+     *
+     * @param user           the caller, an owner or admin
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space
+     * @param request        every live channel and group of the space, in order
+     * @return the space
+     * @throws NotFoundException NOT_CHAT_SPACE_FOUND for a missing space or one of another organization
+     * @throws ConflictException STA_CHAT_SPACE_LAYOUT_STALE when the request does not name exactly the live
+     *                           channels and groups of the space
+     */
+    ChatSpaceResponse updateLayout(User user, UUID organizationId, UUID spaceId, ChatSpaceLayoutRequest request);
 }

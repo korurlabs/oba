@@ -29,6 +29,8 @@ import com.korur.oba.apps.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.chat.constant.controller.ChatControllerResponseConstant;
 import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceLayoutRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceOrderRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
@@ -293,5 +295,64 @@ public class ChatSpaceController {
                 ChatControllerLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVE_COMPLETED, groupId, spaceId);
 
         return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_ORGANIZATION_GROUP_REMOVED);
+    }
+
+    /**
+     * Sets the organization's shared space order.
+     */
+    @PutMapping(CHAT_SPACES_PATH + "/order")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Order chat spaces",
+            description = "OWNER or ADMIN only; names every live space of the organization once, first on top")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or invalid body"),
+            @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
+            @ApiResponse(responseCode = "409", description = "Order stale: not exactly the live spaces (KAZ_STA_048)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<ChatSpaceResponse>>> orderSpaces(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Valid @RequestBody ChatSpaceOrderRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACES_ORDER_REQUEST);
+
+        List<ChatSpaceResponse> response = chatSpaceService.orderSpaces(user, organizationId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACES_ORDER_COMPLETED);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACES_ORDERED, response);
+    }
+
+    /**
+     * Sets a space's shared layout: ungrouped channels, groups and the channels in each group.
+     */
+    @PutMapping(CHAT_SPACES_PATH + "/{spaceId}/layout")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Arrange chat space",
+            description = "OWNER or ADMIN only; names every live channel and group of the space once, in order; "
+                    + "a channel listed under a group moves into it")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or invalid body"),
+            @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
+            @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034)"),
+            @ApiResponse(responseCode = "409", description = "Layout stale: not exactly the live channels and groups (KAZ_STA_048)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ChatSpaceResponse>> updateLayout(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID spaceId,
+            @Valid @RequestBody ChatSpaceLayoutRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_LAYOUT_REQUEST,
+                spaceId);
+
+        ChatSpaceResponse response = chatSpaceService.updateLayout(user, organizationId, spaceId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_SPACE_LAYOUT_COMPLETED,
+                spaceId);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_SPACE_LAYOUT_UPDATED, response);
     }
 }
