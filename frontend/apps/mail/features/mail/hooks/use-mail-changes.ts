@@ -13,7 +13,10 @@ import {
   moveMail,
   replyToMail,
   saveAttachment,
+  saveDraft,
+  sendMail,
   undoMailChange,
+  writeDraft,
 } from "../api";
 import type { MailChange, MailFolder, MailSummary } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
@@ -114,6 +117,31 @@ export function useReplyToMail() {
 export function useAnswerInvitation() {
   const t = useTranslations("mail.changes");
   return useUndoableChange(answerInvitation, ({ answer }) => t(`invitation.${answer}`));
+}
+
+export function useSendMail() {
+  const t = useTranslations("mail.changes");
+  return useUndoableChange(sendMail, () => t("mailSent"));
+}
+
+/** Saves without an Undo: taking the save back would throw the written text away. */
+export function useSaveDraft() {
+  const t = useTranslations("mail.changes");
+  const reload = useReloadMail();
+  const onError = useChangeError();
+  return useMutation({
+    mutationFn: saveDraft,
+    onSuccess: () => {
+      toast.success(t("draftSaved"));
+      return reload();
+    },
+    onError,
+  });
+}
+
+/** Asks AI for a first version; it goes to the form and changes no mail. */
+export function useWriteDraft() {
+  return useMutation({ mutationFn: writeDraft, onError: useChangeError() });
 }
 
 /** Marks a mail read without a message, since opening it is the whole action. */

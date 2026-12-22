@@ -1,4 +1,10 @@
-import { MailFolder, SharedMailboxSchema, type Mail, type MailView } from "../schemas";
+import {
+  MailFolder,
+  SharedMailboxSchema,
+  type Mail,
+  type MailContact,
+  type MailView,
+} from "../schemas";
 import { SAMPLE_MAILS } from "./sample-mails";
 
 /**
@@ -53,6 +59,11 @@ export function changeMails(changed: readonly Mail[], removedIds: readonly strin
   );
   mails = [...changed, ...mails.filter((mail) => !ids.includes(mail.id))];
   return token;
+}
+
+/** Everything known about an address from earlier mail. */
+export function findContact(address: string): MailContact | undefined {
+  return mails.find((mail) => mail.contact.address === address)?.contact;
 }
 
 /** An id no other mail of this tab has. */

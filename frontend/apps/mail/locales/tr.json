@@ -86,7 +86,8 @@
       "archive": "Arşivle",
       "later": "Sonra",
       "toInbox": "Gelen kutusuna taşı",
-      "createTicket": "Bilet oluştur"
+      "createTicket": "Bilet oluştur",
+      "forward": "İlet"
     },
     "changes": {
       "undo": "Geri al",
@@ -103,7 +104,9 @@
         "accepted": "Davet kabul edildi",
         "declined": "Davet reddedildi"
       },
-      "deleted": "Posta silindi"
+      "deleted": "Posta silindi",
+      "mailSent": "Posta gönderildi",
+      "draftSaved": "Taslak kaydedildi"
     },
     "response": {
       "title": "Yanıtınız",
@@ -135,6 +138,32 @@
       "deletedLater": "Engellenen postalar 30 gün sonra silinir.",
       "release": "Güvenli, gelen kutusuna taşı",
       "delete": "Şimdi sil"
+    },
+    "noRecipient": "Alıcı yok",
+    "noSubject": "Konu yok",
+    "compose": {
+      "from": "Kimden",
+      "new": "Yeni posta",
+      "draft": "Taslak",
+      "close": "Kapat",
+      "delete": "Taslağı sil",
+      "ownAddress": "Kendi adresim",
+      "to": "Kime",
+      "toPlaceholder": "Adres",
+      "toRequired": "Postanın kime gideceğini yazın.",
+      "toInvalid": "Bu tam bir posta adresi değil.",
+      "subject": "Konu",
+      "subjectPlaceholder": "Ne hakkında?",
+      "text": "Mesaj",
+      "textPlaceholder": "Postanızı yazın",
+      "ai": {
+        "label": "Yapay zekâya ne yazacağını söyleyin",
+        "write": "Taslak yaz",
+        "writing": "Yazılıyor"
+      },
+      "save": "Taslak olarak kaydet",
+      "send": "Gönder",
+      "forwarded": "{name} tarafından gönderilen posta:"
     }
   }
 }

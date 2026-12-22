@@ -86,7 +86,8 @@
       "archive": "Archiveren",
       "later": "Later",
       "toInbox": "Naar Postvak IN",
-      "createTicket": "Ticket maken"
+      "createTicket": "Ticket maken",
+      "forward": "Doorsturen"
     },
     "changes": {
       "undo": "Ongedaan maken",
@@ -103,7 +104,9 @@
         "accepted": "Uitnodiging geaccepteerd",
         "declined": "Uitnodiging afgewezen"
       },
-      "deleted": "Mail verwijderd"
+      "deleted": "Mail verwijderd",
+      "mailSent": "Mail verzonden",
+      "draftSaved": "Concept bewaard"
     },
     "response": {
       "title": "Je antwoord",
@@ -135,6 +138,32 @@
       "deletedLater": "Geblokkeerde mail wordt na 30 dagen verwijderd.",
       "release": "Hij is veilig, naar Postvak IN",
       "delete": "Nu verwijderen"
+    },
+    "noRecipient": "Geen ontvanger",
+    "noSubject": "Geen onderwerp",
+    "compose": {
+      "from": "Van",
+      "new": "Nieuwe mail",
+      "draft": "Concept",
+      "close": "Sluiten",
+      "delete": "Concept verwijderen",
+      "ownAddress": "Mijn eigen adres",
+      "to": "Aan",
+      "toPlaceholder": "Adres",
+      "toRequired": "Vul in voor wie de mail is.",
+      "toInvalid": "Dit is geen volledig mailadres.",
+      "subject": "Onderwerp",
+      "subjectPlaceholder": "Waar gaat het over?",
+      "text": "Bericht",
+      "textPlaceholder": "Schrijf je mail",
+      "ai": {
+        "label": "Vertel AI wat het moet schrijven",
+        "write": "Concept schrijven",
+        "writing": "Bezig met schrijven"
+      },
+      "save": "Bewaren als concept",
+      "send": "Versturen",
+      "forwarded": "Doorgestuurde mail van {name}:"
     }
   }
 }
