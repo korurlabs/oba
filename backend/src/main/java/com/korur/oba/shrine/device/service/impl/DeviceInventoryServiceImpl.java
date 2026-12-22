@@ -12,9 +12,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -53,7 +55,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -147,6 +149,50 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
         // Record the outcome by counts only; a large left-out count points at a crafted or unusual answer.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INSTALLED_APPS_RECORDED,
                 deviceId, removedApps, storedApps.size(), apps.size() - storedApps.size());
+    }
+
+    @Override
+    @Transactional
+    public void recordProfileList(UUID organizationId, UUID deviceId, List<String> profileIdentifiers) {
+        // Record what was asked by ids and a count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_RECORDING,
+                deviceId, DeviceInventoryKind.PROFILE_LIST);
+        // Lock the device first, so two answers of one Mac are stored one after the other.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        Instant collectedAt = Instant.now(clock);
+        // The Mac controls every identifier, so only ones that can name a profile are kept, each once and up
+        // to the cap.
+        List<String> profilesToKeep = selectProfileIdentifiersToKeep(profileIdentifiers);
+        // The inventory keeps the identifiers as of this answer, with the time they were read.
+        Map<String, Object> profileFields = Map.of(DeviceInventoryConstant.FIELD_PROFILE_IDENTIFIERS, profilesToKeep);
+        storeInventory(organizationId, deviceId, DeviceInventoryKind.PROFILE_LIST, profileFields, collectedAt);
+        // Record the outcome by counts only; a large left-out count points at a crafted or unusual answer.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.PROFILE_LIST_RECORDED,
+                deviceId, profilesToKeep.size(), profileIdentifiers.size() - profilesToKeep.size());
+    }
+
+    /**
+     * The listed identifiers that fit a profile identifier, each once, in the Mac's order and up to the cap,
+     * so a crafted answer cannot fill the inventory.
+     */
+    private List<String> selectProfileIdentifiersToKeep(List<String> profileIdentifiers) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.STEP_STARTING,
+                "selectProfileIdentifiersToKeep");
+        Set<String> profilesToKeep = new LinkedHashSet<>();
+        // Look at every listed identifier, in the Mac's order.
+        for (String identifier : profileIdentifiers) {
+            // Stop at the cap; the identifiers past it are left out.
+            if (profilesToKeep.size() >= DeviceInventoryConstant.PROFILES_MAX_COUNT) {
+                break;
+            }
+            // An identifier longer than the column cannot name a profile of the organization.
+            if (identifier.length() <= DeviceInventoryConstant.PROFILE_IDENTIFIER_MAX_LENGTH) {
+                profilesToKeep.add(identifier);
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.STEP_FINISHED,
+                "selectProfileIdentifiersToKeep");
+        return new ArrayList<>(profilesToKeep);
     }
 
     /** The listed apps whose every value fits its column, in the Mac's order. */

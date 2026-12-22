@@ -5,8 +5,11 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.dto.DevicePackageDefinition;
+import com.korur.oba.shrine.device.dto.request.CompanyPortalPackageUpdateRequest;
+import com.korur.oba.shrine.device.dto.response.DevicePackageResponse;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DevicePackage;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -70,4 +73,25 @@ public interface DevicePackageService {
      *         when the stored manifest is not a readable property list dictionary
      */
     DeviceCommand installPackage(UUID organizationId, UUID deviceId, UUID packageId);
+
+    /**
+     * Purpose:
+     * Registers the Company Portal package of the organization: stores it and audits the change.
+     *
+     * Bigger picture:
+     * Company Portal carries Microsoft's Platform SSO extension, so the Macs sign in with the organization's
+     * Microsoft accounts. The package is stored under Company Portal's fixed bundle identifier and name.
+     * Parallel registrations of the organization run one after the other, so each audit row names the file
+     * it replaced.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param actor          the OWNER who registers the package
+     * @param organizationId the organization whose Macs install it
+     * @param request        the version, HTTPS address, SHA-256 and size of the package
+     * @return the stored package
+     */
+    DevicePackageResponse saveCompanyPortal(User actor, UUID organizationId, CompanyPortalPackageUpdateRequest request);
 }

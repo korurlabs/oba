@@ -2,6 +2,12 @@
   "metadata": {
     "description": "Organizasyonunuzun belgeleri, klasörleri ve şablonları"
   },
+  "sidebar": {
+    "navigation": "Gezinme",
+    "documents": "Belge",
+    "templates": "Şablon",
+    "language": "Dil"
+  },
   "errors": {
     "somethingWentWrong": "Bir şeyler yanlış gitti",
     "unexpectedError": "Beklenmeyen bir hata oluştu. Lütfen sayfayı yenilemeyi deneyin veya sorun devam ederse destek ile iletişime geçin.",
@@ -18,5 +24,15 @@
       "action": "Tekrar giriş yap",
       "code": "Hata kodu: {code}"
     }
+  },
+  "organizationGate": {
+    "title": "Henüz bir organizasyon yok",
+    "description": "Aru bir organizasyonun belgelerini tutar. Önce hesabınızda bir organizasyon oluşturun veya birine katılın.",
+    "action": "Hesabınızı açın"
+  },
+  "noAppAccess": {
+    "title": "Aru bu kuruluşta size açık değil",
+    "description": "Aru erişimini kuruluşun sahibi veya yöneticisi Ulak'tan verir.",
+    "openAccount": "Hesabı aç"
   }
 }

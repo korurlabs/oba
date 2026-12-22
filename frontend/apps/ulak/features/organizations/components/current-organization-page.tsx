@@ -213,6 +213,7 @@ export function CurrentOrganizationPage({
           section={section}
           organizationId={organizationId}
           canEdit={canEdit}
+          isOwner={currentRole === "OWNER"}
           organization={organization}
           deviceId={deviceId}
         />
@@ -225,12 +226,14 @@ function SectionBody({
   section,
   organizationId,
   canEdit,
+  isOwner,
   organization,
   deviceId,
 }: {
   section: OrganizationSection;
   organizationId: string;
   canEdit: boolean;
+  isOwner: boolean;
   organization: OrganizationDetail;
   deviceId?: string;
 }) {
@@ -247,7 +250,7 @@ function SectionBody({
       return <DevicesTab organizationId={organizationId} />;
     case "device":
       return deviceId ? (
-        <DeviceDetailView organizationId={organizationId} deviceId={deviceId} />
+        <DeviceDetailView organizationId={organizationId} deviceId={deviceId} isOwner={isOwner} />
       ) : null;
     case "access":
       return <AccessTab organizationId={organizationId} />;

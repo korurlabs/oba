@@ -52,6 +52,9 @@ export const API_ROUTES = {
     detail: (deviceId: string) => `/devices/${deviceId}`,
     commands: (deviceId: string) => `/devices/${deviceId}/commands`,
     owner: (deviceId: string) => `/devices/${deviceId}/owner`,
+    lock: (deviceId: string) => `/devices/${deviceId}/lock`,
+    erase: (deviceId: string) => `/devices/${deviceId}/erase`,
+    retire: (deviceId: string) => `/devices/${deviceId}/retire`,
   },
   invitations: {
     list: "/invitations",

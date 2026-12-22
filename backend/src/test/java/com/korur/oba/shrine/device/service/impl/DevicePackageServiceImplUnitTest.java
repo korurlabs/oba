@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -17,25 +18,33 @@ import com.dd.plist.PropertyListParser;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.dojo.audit.dto.request.AuditLogRequest;
+import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
+import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DevicePackageDefinition;
+import com.korur.oba.shrine.device.dto.request.CompanyPortalPackageUpdateRequest;
+import com.korur.oba.shrine.device.dto.response.DevicePackageResponse;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DevicePackage;
 import com.korur.oba.shrine.device.entity.DevicePackageInstall;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.helper.DevicePackageHelper;
+import com.korur.oba.shrine.device.mapper.DevicePackageMapper;
 import com.korur.oba.shrine.device.repository.DevicePackageInstallRepository;
 import com.korur.oba.shrine.device.repository.DevicePackageRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.validator.DevicePackageValidator;
+import com.korur.oba.shrine.identity.entity.User;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,7 +52,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -82,6 +94,12 @@ class DevicePackageServiceImplUnitTest {
     private DevicePackageValidator devicePackageValidator;
 
     @Mock
+    private AuditService auditService;
+
+    @Mock
+    private AuditLogMapper auditLogMapper;
+
+    @Mock
     private LoggingService loggingService;
 
     private DevicePackageServiceImpl service;
@@ -89,7 +107,8 @@ class DevicePackageServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new DevicePackageServiceImpl(devicePackageRepository, devicePackageInstallRepository,
-                deviceCommandService, devicePackageValidator, new DevicePackageHelper(), loggingService);
+                deviceCommandService, devicePackageValidator, new DevicePackageHelper(), new DevicePackageMapper(),
+                auditService, auditLogMapper, loggingService);
     }
 
     private static DevicePackageDefinition aNewCompanyPortalFile() {
@@ -350,6 +369,110 @@ class DevicePackageServiceImplUnitTest {
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainDeviceError.STA_DEVICE_NOT_ENROLLED.getCode());
             verify(devicePackageInstallRepository, never()).save(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Registering Company Portal")
+    class SaveCompanyPortal {
+
+        private final User actor = anActor();
+
+        private static User anActor() {
+            User user = User.builder().build();
+            user.setId(UUID.randomUUID());
+            return user;
+        }
+
+        private static CompanyPortalPackageUpdateRequest aRegistration() {
+            return CompanyPortalPackageUpdateRequest.builder()
+                    .bundleVersion("5.2410.0")
+                    .packageUrl(NEW_URL)
+                    .packageSha256(NEW_SHA256)
+                    .packageSizeBytes(200L)
+                    .build();
+        }
+
+        // A stand-in for the request the audit mapper builds.
+        private static AuditLogRequest anAuditRequest() {
+            return new AuditLogRequest(UUID.randomUUID(), UUID.randomUUID(), "ACTION", "DevicePackage",
+                    UUID.randomUUID(), null, null);
+        }
+
+        @Test
+        @DisplayName("A first registration stores Company Portal under its bundle identifier and audits it without old values")
+        void firstRegistration_isStoredAndAudited() {
+            // Arrange: no Company Portal package yet, and the audit mapper answers a request.
+            when(devicePackageRepository.findByOrganizationIdAndIdentifier(ORGANIZATION_ID, IDENTIFIER))
+                    .thenReturn(Optional.empty());
+            when(devicePackageRepository.save(any(DevicePackage.class))).thenAnswer(call -> {
+                DevicePackage saved = call.getArgument(0);
+                saved.setId(UUID.randomUUID());
+                return saved;
+            });
+            AuditLogRequest auditRequest = anAuditRequest();
+            when(auditLogMapper.toRequest(eq(ORGANIZATION_ID), eq(actor.getId()), eq("DEVICE_PACKAGE_SAVED"),
+                    eq("DevicePackage"), any(UUID.class), isNull(), any())).thenReturn(auditRequest);
+
+            // Act: the owner registers the file.
+            DevicePackageResponse response = service.saveCompanyPortal(actor, ORGANIZATION_ID, aRegistration());
+
+            // Assert: the package is Company Portal's with the registered file, and one audit row is written.
+            assertThat(response.identifier()).isEqualTo(IDENTIFIER);
+            assertThat(response.displayName()).isEqualTo("Company Portal");
+            assertThat(response.packageSha256()).isEqualTo(NEW_SHA256);
+            assertThat(response.packageSizeBytes()).isEqualTo(200L);
+            verify(auditService).logInCurrentTransaction(auditRequest);
+        }
+
+        @Test
+        @DisplayName("A new file replaces the stored one and the audit row shows the file it replaced")
+        void newFile_replacesAndAuditsTheOldFile() {
+            // Arrange: an older Company Portal file is stored.
+            DevicePackage stored = aStoredCompanyPortal();
+            when(devicePackageRepository.findByOrganizationIdAndIdentifier(ORGANIZATION_ID, IDENTIFIER))
+                    .thenReturn(Optional.of(stored));
+            when(devicePackageRepository.save(any(DevicePackage.class))).thenAnswer(call -> call.getArgument(0));
+            ArgumentCaptor<Map<String, Object>> valuesBefore = mapCaptor();
+            ArgumentCaptor<Map<String, Object>> valuesAfter = mapCaptor();
+            when(auditLogMapper.toRequest(eq(ORGANIZATION_ID), eq(actor.getId()), eq("DEVICE_PACKAGE_SAVED"),
+                    eq("DevicePackage"), eq(stored.getId()), valuesBefore.capture(), valuesAfter.capture()))
+                    .thenReturn(anAuditRequest());
+
+            // Act: the owner registers a newer file.
+            DevicePackageResponse response = service.saveCompanyPortal(actor, ORGANIZATION_ID, aRegistration());
+
+            // Assert: the same row now holds the new file, and the audit row names the old and the new hash.
+            assertThat(response.id()).isEqualTo(stored.getId());
+            assertThat(response.bundleVersion()).isEqualTo("5.2410.0");
+            assertThat(valuesBefore.getValue().get("packageSha256")).isEqualTo(OLD_SHA256);
+            assertThat(valuesAfter.getValue().get("packageSha256")).isEqualTo(NEW_SHA256);
+        }
+
+        @Test
+        @DisplayName("The registration takes the organization's Company Portal lock before it reads the stored package")
+        void registration_locksBeforeReadingTheStoredPackage() {
+            // Arrange: no Company Portal package yet, and the audit mapper answers a request.
+            when(devicePackageRepository.findByOrganizationIdAndIdentifier(ORGANIZATION_ID, IDENTIFIER))
+                    .thenReturn(Optional.empty());
+            when(devicePackageRepository.save(any(DevicePackage.class))).thenAnswer(call -> call.getArgument(0));
+            when(auditLogMapper.toRequest(any(), any(), anyString(), anyString(), any(), any(), any()))
+                    .thenReturn(anAuditRequest());
+
+            // Act: the owner registers the file.
+            service.saveCompanyPortal(actor, ORGANIZATION_ID, aRegistration());
+
+            // Assert: the lock for this organization and app comes first, then both reads of the stored package
+            // (for the audit row and for the save).
+            InOrder order = inOrder(devicePackageRepository);
+            order.verify(devicePackageRepository).lockPackage("ulak-package:" + ORGANIZATION_ID + ":" + IDENTIFIER);
+            order.verify(devicePackageRepository, times(2))
+                    .findByOrganizationIdAndIdentifier(ORGANIZATION_ID, IDENTIFIER);
+        }
+
+        @SuppressWarnings("unchecked")
+        private ArgumentCaptor<Map<String, Object>> mapCaptor() {
+            return ArgumentCaptor.forClass(Map.class);
         }
     }
 }

@@ -781,6 +781,25 @@ class DeviceCheckInServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("An acknowledged ProfileList stores the identifiers of the profiles the Mac listed")
+        void acknowledgedProfileList_recordsProfileIdentifiers() {
+            // Arrange: a ProfileList was sent to the Mac, and its answer lists one profile.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.PROFILE_LIST);
+            nextCommandIs(active, null);
+            List<String> listedProfiles = List.of("com.example.firewall");
+            when(appleMdmPlistHelper.readProfileList("<plist>result</plist>")).thenReturn(listedProfiles);
+
+            // Act: the Mac acknowledges the ProfileList.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert: the identifiers go to the device's inventory, and no other answer is stored.
+            verify(deviceInventoryService).recordProfileList(ORGANIZATION_ID, DEVICE_ID, listedProfiles);
+            verify(deviceInventoryService, never()).recordInstalledApplications(any(), any(), any());
+        }
+
+        @Test
         @DisplayName("An inventory command that ends in Error stores no inventory")
         void failedDeviceInformation_recordsNoInventory() {
             // Arrange
