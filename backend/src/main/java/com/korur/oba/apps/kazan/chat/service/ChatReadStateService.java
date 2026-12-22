@@ -8,8 +8,8 @@ package com.korur.oba.apps.kazan.chat.service;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.request.ChatReadStateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
+import com.korur.oba.apps.chat.dto.request.ChatReadStateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**

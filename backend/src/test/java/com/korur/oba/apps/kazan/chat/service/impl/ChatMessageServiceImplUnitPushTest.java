@@ -49,6 +49,11 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatMessageUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.chat.dto.signal.ChatTypingSignal;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
 import com.korur.oba.apps.chat.entity.ChatMessageMention;
@@ -61,11 +66,6 @@ import com.korur.oba.apps.chat.repository.ChatMessageMentionRepository;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatThreadRepository;
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageUpdateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
-import com.korur.oba.apps.kazan.chat.dto.signal.ChatTypingSignal;
 import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatNotificationsChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatPushRequestedEvent;

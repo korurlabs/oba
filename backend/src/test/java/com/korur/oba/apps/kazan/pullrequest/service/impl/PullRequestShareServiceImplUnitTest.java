@@ -40,8 +40,8 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatMessageCreateRequest;
 import com.korur.oba.apps.kazan.board.entity.Board;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;

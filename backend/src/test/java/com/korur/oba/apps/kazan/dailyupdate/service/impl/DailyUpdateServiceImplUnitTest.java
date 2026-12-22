@@ -41,12 +41,12 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.chat.entity.ChatMessage;
 import com.korur.oba.apps.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;

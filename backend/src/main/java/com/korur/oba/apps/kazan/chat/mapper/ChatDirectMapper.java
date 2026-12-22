@@ -14,11 +14,11 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.response.ChatDirectConversationResponse;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.chat.dto.response.ChatUserResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.enums.ChatDirectKind;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatDirectConversationResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatUserResponse;
 
 /**
  * Maps a direct message or group chat with its members and newest message to

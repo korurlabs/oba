@@ -11,13 +11,13 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatChannelCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatChannelUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelUpdateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelResponse;
 
 class ChatChannelMapperUnitTest {
 

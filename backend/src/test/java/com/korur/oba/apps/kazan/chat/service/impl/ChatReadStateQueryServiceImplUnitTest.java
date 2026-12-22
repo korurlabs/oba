@@ -26,18 +26,18 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.dto.projection.ChatReadReceiptProjection;
 import com.korur.oba.apps.chat.dto.projection.ChatUnreadCountProjection;
+import com.korur.oba.apps.chat.dto.response.ChatConversationUnreadResponse;
+import com.korur.oba.apps.chat.dto.response.ChatReadReceiptResponse;
+import com.korur.oba.apps.chat.dto.response.ChatReadReceiptsResponse;
+import com.korur.oba.apps.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatThread;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.chat.repository.ChatReadStateRepository;
 import com.korur.oba.apps.chat.repository.ChatThreadRepository;
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatConversationUnreadResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatReadReceiptResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatReadReceiptsResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.apps.kazan.chat.mapper.ChatReadStateMapperImpl;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;

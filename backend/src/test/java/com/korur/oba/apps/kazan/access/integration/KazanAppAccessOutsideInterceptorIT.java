@@ -12,7 +12,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.helper.ChatRealtimeDestinationAuthorizer;
 import com.korur.oba.connect.realtime.dto.RealtimeFrameDecision;
 import com.korur.oba.connect.realtime.dto.RealtimePrincipal;
