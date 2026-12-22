@@ -165,29 +165,34 @@ public class DeviceDeclarationStatusServiceImpl implements DeviceDeclarationStat
         return new ArrayList<>(statusesByDeclaration.values());
     }
 
-    // Each update value the report names, by its status path. A value whose parent item the report leaves out
-    // is not reported and stays as stored; a value missing under a reported parent, or one that is not short
-    // text, is reported as gone (null), so a stale pending version never outlives its install.
+    // Each update value the report names, by its status path. A Mac reports only the status items that changed,
+    // so a value whose own item the report leaves out is not reported and stays as stored; a value missing under
+    // its reported item, or one that is not short text, is reported as gone (null), so a stale pending version
+    // never outlives its install.
     private Map<String, Object> selectReportedUpdateState(JsonNode report, UUID deviceId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceDeclarationServiceLogConstant.STATUS_STEP_STARTING, "selectReportedUpdateState", deviceId);
         JsonNode statusItems = report.path(DeviceDeclarationConstant.STATUS_KEY_STATUS_ITEMS);
         Map<String, Object> reportedUpdateState = new HashMap<>();
-        // Look up each value the inventory keeps.
-        for (String field : DeviceUpdateDeclarationConstant.REPORTED_UPDATE_FIELDS) {
-            String[] pathParts = field.split(DeviceUpdateDeclarationConstant.STATUS_PATH_SEPARATOR);
-            JsonNode parent = statusItems;
-            // Walk down to the item that holds the value.
-            for (int depth = 0; depth < pathParts.length - 1; depth++) {
-                parent = parent.path(pathParts[depth]);
-            }
-            JsonNode value = parent.path(pathParts[pathParts.length - 1]);
+        // Look up each value the inventory keeps, under the status item that carries it.
+        for (Map.Entry<String, String> fieldItem : DeviceUpdateDeclarationConstant.REPORTED_UPDATE_FIELD_ITEMS
+                .entrySet()) {
+            String field = fieldItem.getKey();
+            // A dotted status path names the nested report's keys, as a JSON pointer does with slashes.
+            String itemPointer = DeviceUpdateDeclarationConstant.JSON_POINTER_SEPARATOR + fieldItem.getValue()
+                    .replace(DeviceUpdateDeclarationConstant.STATUS_PATH_SEPARATOR,
+                            DeviceUpdateDeclarationConstant.JSON_POINTER_SEPARATOR);
+            String valuePointer = DeviceUpdateDeclarationConstant.JSON_POINTER_SEPARATOR + field
+                    .replace(DeviceUpdateDeclarationConstant.STATUS_PATH_SEPARATOR,
+                            DeviceUpdateDeclarationConstant.JSON_POINTER_SEPARATOR);
+            JsonNode item = statusItems.at(itemPointer);
+            JsonNode value = statusItems.at(valuePointer);
             boolean shortText = value.isString()
                     && value.stringValue().length() <= DeviceUpdateDeclarationConstant.REPORTED_VALUE_MAX_LENGTH;
-            // Keep a short text value; a value under a reported parent that is missing or of another shape is gone.
+            // Keep a short text value; a value of a reported item that is missing or of another shape is gone.
             if (shortText) {
                 reportedUpdateState.put(field, value.stringValue());
-            } else if (!parent.isMissingNode()) {
+            } else if (!item.isMissingNode()) {
                 reportedUpdateState.put(field, null);
             }
         }

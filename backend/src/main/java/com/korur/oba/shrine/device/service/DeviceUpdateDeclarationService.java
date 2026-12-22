@@ -9,9 +9,11 @@ import java.util.UUID;
  * deadline and report its update state.
  *
  * Bigger picture:
- * The target version and the deadline come from the effective baseline: the organization's own row, or the
- * defaults when it never set one. Telling the Macs is left to the caller, which queues DeclarativeManagement
- * when a declaration changed.
+ * The target version is Apple's latest security release within the major version of the effective baseline's
+ * minimum macOS version (minimum 14.0 gives the latest 14.x), read from the stored Apple security releases; the
+ * minimum itself is never pushed. The deadline days come from the effective baseline: the organization's own
+ * row, or the defaults when it never set one. Telling the Macs is left to the caller, which queues
+ * DeclarativeManagement when a declaration changed.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -27,11 +29,14 @@ public interface DeviceUpdateDeclarationService {
      * and stores each under its fixed identifier, with a new server token when its content changed.
      *
      * Bigger picture:
-     * Joins the caller's transaction. The enforcement targets the baseline's minimum macOS version. Its deadline
-     * is set to the baseline's update deadline days from the day the target version is first saved, at the end
-     * of that working day on the Mac's own clock, and stays while the target version stays, so a repeated save
-     * keeps every token and sends no Mac back to the server. A caller saving for one organization from parallel
-     * requests serialises them itself.
+     * Joins the caller's transaction. The enforcement targets Apple's latest security release of the baseline
+     * minimum's major version. While no release of that major version is stored, no enforcement is saved and
+     * the activation names only the status subscriptions, so no version is guessed. The deadline is the
+     * baseline's update deadline days from the day the target version was first saved, at the end of that
+     * working day on the Mac's own clock: that day stays while the target version stays, so a repeated save
+     * keeps every token, a change of only the deadline days moves the deadline and its token, and a newer
+     * release starts a new deadline. A caller saving for one organization from parallel requests serialises
+     * them itself.
      *
      * @docType STANDARD
      * @author Merthan Tukus

@@ -295,7 +295,7 @@ class DeviceDeclarationStatusServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A value missing under a reported item is handed on as gone, and an unreported item not at all")
+        @DisplayName("A value missing under its reported item is handed on as gone, and an unreported item not at all")
         void pendingVersionGone_isRecordedAsGone() {
             // Arrange: after the install the Mac reports its update item with no pending version, and no device item.
             organizationHasDeclarations();
@@ -333,6 +333,58 @@ class DeviceDeclarationStatusServiceImplUnitTest {
             assertEquals(null, recordedUpdateState.getValue().get("device.operating-system.version"));
             assertTrue(recordedUpdateState.getValue().containsKey("softwareupdate.install-state"));
             assertTrue(recordedUpdateState.getValue().containsKey("device.operating-system.version"));
+        }
+
+        @Test
+        @DisplayName("A report of only the pending version keeps the stored install state and macOS version")
+        void onlyPendingVersion_keepsOtherItems() {
+            // Arrange: the Mac reports only its changed pending version.
+            organizationHasDeclarations();
+            String changeReport = "{\"StatusItems\":{\"softwareupdate\":{\"pending-version\":"
+                    + "{\"os-version\":\"15.3\",\"build-version\":\"24D60\"}}}}";
+
+            // Act: the report is saved.
+            service.saveStatusReport(organizationId, deviceId, changeReport);
+
+            // Assert: only the pending version is handed on, so the other stored values stay.
+            verify(deviceInventoryService).recordSoftwareUpdateState(eq(organizationId), eq(deviceId),
+                    recordedUpdateState.capture());
+            assertEquals(Map.of("softwareupdate.pending-version.os-version", "15.3",
+                    "softwareupdate.pending-version.build-version", "24D60"), recordedUpdateState.getValue());
+        }
+
+        @Test
+        @DisplayName("A report of only the install state keeps the stored pending version and macOS version")
+        void onlyInstallState_keepsOtherItems() {
+            // Arrange: the Mac reports only its changed install state.
+            organizationHasDeclarations();
+            String changeReport = "{\"StatusItems\":{\"softwareupdate\":{\"install-state\":\"installing\"}}}";
+
+            // Act: the report is saved.
+            service.saveStatusReport(organizationId, deviceId, changeReport);
+
+            // Assert: only the install state is handed on.
+            verify(deviceInventoryService).recordSoftwareUpdateState(eq(organizationId), eq(deviceId),
+                    recordedUpdateState.capture());
+            assertEquals(Map.of("softwareupdate.install-state", "installing"), recordedUpdateState.getValue());
+        }
+
+        @Test
+        @DisplayName("A report of only the macOS version and build keeps the stored update state")
+        void onlyOperatingSystem_keepsUpdateItems() {
+            // Arrange: after the install the Mac reports only its running version and build.
+            organizationHasDeclarations();
+            String changeReport = "{\"StatusItems\":{\"device\":{\"operating-system\":"
+                    + "{\"version\":\"15.3\",\"build-version\":\"24D60\"}}}}";
+
+            // Act: the report is saved.
+            service.saveStatusReport(organizationId, deviceId, changeReport);
+
+            // Assert: only the running version and build are handed on.
+            verify(deviceInventoryService).recordSoftwareUpdateState(eq(organizationId), eq(deviceId),
+                    recordedUpdateState.capture());
+            assertEquals(Map.of("device.operating-system.version", "15.3",
+                    "device.operating-system.build-version", "24D60"), recordedUpdateState.getValue());
         }
 
         @Test

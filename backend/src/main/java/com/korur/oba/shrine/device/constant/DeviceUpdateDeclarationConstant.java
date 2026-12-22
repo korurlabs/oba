@@ -56,13 +56,19 @@ public final class DeviceUpdateDeclarationConstant {
     public static final String STATUS_ITEM_OS_VERSION = "device.operating-system.version";
     public static final String STATUS_ITEM_BUILD_VERSION = "device.operating-system.build-version";
 
-    // The reported values the inventory keeps, by their dotted status path.
-    public static final List<String> REPORTED_UPDATE_FIELDS = List.of(STATUS_ITEM_INSTALL_STATE,
-            STATUS_ITEM_PENDING_OS_VERSION, STATUS_ITEM_PENDING_BUILD_VERSION, STATUS_ITEM_OS_VERSION,
-            STATUS_ITEM_BUILD_VERSION);
+    // The reported values the inventory keeps, by their dotted status path, each with the subscribed status
+    // item that carries it. A Mac reports only the items that changed, so a value counts as reported only when
+    // its own item is in the report.
+    public static final Map<String, String> REPORTED_UPDATE_FIELD_ITEMS = Map.of(
+            STATUS_ITEM_INSTALL_STATE, STATUS_ITEM_INSTALL_STATE,
+            STATUS_ITEM_PENDING_OS_VERSION, STATUS_ITEM_PENDING_VERSION,
+            STATUS_ITEM_PENDING_BUILD_VERSION, STATUS_ITEM_PENDING_VERSION,
+            STATUS_ITEM_OS_VERSION, STATUS_ITEM_OS_VERSION,
+            STATUS_ITEM_BUILD_VERSION, STATUS_ITEM_BUILD_VERSION);
 
-    // A status path is split at its dots to walk the nested report.
-    public static final String STATUS_PATH_SEPARATOR = "\\.";
+    // A dotted status path becomes a JSON pointer into the nested report by these two separators.
+    public static final char STATUS_PATH_SEPARATOR = '.';
+    public static final char JSON_POINTER_SEPARATOR = '/';
 
     // The longest reported value kept; the update state and versions are short words and numbers.
     public static final int REPORTED_VALUE_MAX_LENGTH = 64;
@@ -75,8 +81,6 @@ public final class DeviceUpdateDeclarationConstant {
             Map.of("Name", STATUS_ITEM_OS_VERSION),
             Map.of("Name", STATUS_ITEM_BUILD_VERSION)));
 
-    // The activation payload: a Mac applies the enforcement and the subscriptions only while an activation
-    // names them.
-    public static final Map<String, Object> ACTIVATION_PAYLOAD = Map.of("StandardConfigurations",
-            List.of(ENFORCEMENT_IDENTIFIER, STATUS_SUBSCRIPTIONS_IDENTIFIER));
+    // The activation payload's key: a Mac applies a configuration only while an activation names it.
+    public static final String KEY_STANDARD_CONFIGURATIONS = "StandardConfigurations";
 }

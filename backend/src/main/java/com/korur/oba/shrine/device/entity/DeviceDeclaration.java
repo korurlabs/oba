@@ -13,6 +13,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 // 3. Java SDK
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 
@@ -31,7 +32,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  * @see com.korur.oba.shrine.device.repository.DeviceDeclarationRepository
  */
 @Entity
@@ -58,4 +59,11 @@ public class DeviceDeclaration extends BaseEntity {
 
     @Column(name = "server_token", length = 64, nullable = false)
     private String serverToken;
+
+    /**
+     * The day an update enforcement's deadline counts from: the day its target version was first saved. Kept
+     * out of the payload, which the Mac receives as it is; null for every other declaration.
+     */
+    @Column(name = "deadline_start_day", nullable = true)
+    private LocalDate deadlineStartDay;
 }
