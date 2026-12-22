@@ -21,6 +21,9 @@ public final class InboxQueryServiceLogConstant {
     public static final String UNREAD_COUNTING = "Counting unread inbox notifications";
     public static final String UNREAD_COUNTED = "Counted unread inbox notifications: count={}";
 
+    public static final String NOTIFICATIONS_LISTING = "Listing inbox notifications: page={}, amount={}";
+    public static final String NOTIFICATIONS_LISTED = "Listed inbox notifications: count={}, total={}";
+
     public static final String NOTIFICATIONS_MAPPING = "Mapping inbox notifications: count={}";
     public static final String NOTIFICATIONS_MAPPED = "Mapped inbox notifications: count={}, actors={}";
 }
