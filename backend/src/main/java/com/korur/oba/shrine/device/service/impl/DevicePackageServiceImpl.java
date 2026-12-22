@@ -6,13 +6,21 @@ import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
 import com.dd.plist.NSDictionary;
+import com.dd.plist.NSObject;
+import com.dd.plist.PropertyListFormatException;
+import com.dd.plist.XMLPropertyListParser;
 import lombok.RequiredArgsConstructor;
+import org.xml.sax.SAXException;
 
 // 3. Java SDK
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
+import javax.xml.parsers.ParserConfigurationException;
 
 // 4. Internal
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -23,6 +31,7 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DevicePackage;
 import com.korur.oba.shrine.device.entity.DevicePackageInstall;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.helper.DevicePackageHelper;
 import com.korur.oba.shrine.device.repository.DevicePackageInstallRepository;
 import com.korur.oba.shrine.device.repository.DevicePackageRepository;
@@ -88,7 +97,7 @@ public class DevicePackageServiceImpl implements DevicePackageService {
                 deviceId, packageId);
         // Only a package of the organization can be installed.
         DevicePackage devicePackage = devicePackageValidator.ensurePackageExists(organizationId, packageId);
-        // The Mac receives the manifest and downloads and checks the package itself.
+        // The Mac receives the stored manifest and downloads and checks the package itself.
         NSDictionary command = buildInstallCommand(devicePackage);
         // Queueing locks the device row, so the device's row for the package is written under the same lock.
         DeviceCommand queuedCommand = deviceCommandService.enqueue(organizationId, deviceId,
@@ -126,17 +135,48 @@ public class DevicePackageServiceImpl implements DevicePackageService {
         return devicePackage;
     }
 
-    /** The InstallEnterpriseApplication dictionary, carrying the package's manifest inline. */
+    /**
+     * The InstallEnterpriseApplication dictionary, carrying the stored manifest inline. It is sent as stored,
+     * never built again, so the package row always shows what a Mac received.
+     */
     private NSDictionary buildInstallCommand(DevicePackage devicePackage) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_STARTING,
                 "buildInstallCommand");
         NSDictionary command = new NSDictionary();
         command.put(DevicePackageConstant.KEY_REQUEST_TYPE,
                 DevicePackageConstant.REQUEST_TYPE_INSTALL_ENTERPRISE_APPLICATION);
-        command.put(DevicePackageConstant.KEY_MANIFEST, devicePackageHelper.buildManifest(devicePackage));
+        command.put(DevicePackageConstant.KEY_MANIFEST, readStoredManifest(devicePackage));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_FINISHED,
                 "buildInstallCommand");
         return command;
+    }
+
+    /**
+     * The stored manifest as a dictionary. Ulak wrote it when the package was saved, so a manifest that does
+     * not read back is a damaged row: the install fails with a server error instead of sending the Mac
+     * anything else.
+     */
+    private NSDictionary readStoredManifest(DevicePackage devicePackage) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_STARTING,
+                "readStoredManifest");
+        NSObject manifest;
+        try {
+            manifest = XMLPropertyListParser.parse(
+                    devicePackage.getManifestPlist().getBytes(StandardCharsets.UTF_8));
+        } catch (ParserConfigurationException | SAXException | PropertyListFormatException | IOException e) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.MANIFEST_UNREADABLE,
+                    e, devicePackage.getId());
+            throw new InternalServerErrorException(ExceptionDomainDeviceError.INT_DEVICE_PACKAGE_MANIFEST_UNREADABLE);
+        }
+        // A manifest is one dictionary; any other top-level value cannot be sent as the command's Manifest.
+        if (!(manifest instanceof NSDictionary storedManifest)) {
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    DevicePackageServiceLogConstant.MANIFEST_NOT_DICTIONARY, devicePackage.getId());
+            throw new InternalServerErrorException(ExceptionDomainDeviceError.INT_DEVICE_PACKAGE_MANIFEST_UNREADABLE);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_FINISHED,
+                "readStoredManifest");
+        return storedManifest;
     }
 
     /**

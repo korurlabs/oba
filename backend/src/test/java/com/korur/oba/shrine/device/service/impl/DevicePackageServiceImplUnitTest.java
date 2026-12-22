@@ -11,6 +11,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 2. Third-party
+import com.dd.plist.NSArray;
 import com.dd.plist.NSDictionary;
 import com.dd.plist.PropertyListParser;
 
@@ -22,6 +23,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DevicePackageDefinition;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
@@ -110,10 +112,27 @@ class DevicePackageServiceImplUnitTest {
                 .packageUrl("https://downloads.example.com/CompanyPortal-5.2409.1-Installer.pkg")
                 .packageSha256(OLD_SHA256)
                 .packageSizeBytes(100L)
-                .manifestPlist("<plist/>")
                 .build();
+        stored.setManifestPlist(aStoredManifest().toXMLPropertyList());
         stored.setId(UUID.randomUUID());
         return stored;
+    }
+
+    /**
+     * A manifest as an earlier build stored it, with a title the current builder would not write, so a test
+     * can tell the stored manifest from one built again.
+     */
+    private static NSDictionary aStoredManifest() {
+        NSDictionary metadata = new NSDictionary();
+        metadata.put("bundle-identifier", IDENTIFIER);
+        metadata.put("bundle-version", "5.2409.1");
+        metadata.put("kind", "software");
+        metadata.put("title", "Company Portal as stored");
+        NSDictionary item = new NSDictionary();
+        item.put("metadata", metadata);
+        NSDictionary manifest = new NSDictionary();
+        manifest.put("items", new NSArray(item));
+        return manifest;
     }
 
     private static DeviceCommand aQueuedCommand() {
@@ -184,7 +203,7 @@ class DevicePackageServiceImplUnitTest {
     class InstallPackage {
 
         @Test
-        @DisplayName("InstallEnterpriseApplication is queued with the package's manifest inline")
+        @DisplayName("InstallEnterpriseApplication is queued with the stored manifest inline, not one built again")
         void install_queuesTheCommandWithTheManifest() throws Exception {
             // Arrange: the organization has Company Portal and the Mac can take commands.
             DevicePackage stored = aStoredCompanyPortal();
@@ -200,11 +219,46 @@ class DevicePackageServiceImplUnitTest {
             // Act: the package is installed on the Mac.
             DeviceCommand command = service.installPackage(ORGANIZATION_ID, DEVICE_ID, stored.getId());
 
-            // Assert: the queued dictionary names the request type and carries the package's manifest.
+            // Assert: the queued dictionary names the request type and carries the stored manifest unchanged.
             assertThat(command).isSameAs(queued);
             NSDictionary sent = readPlist(payload.getValue());
             assertThat(sent.objectForKey("RequestType").toJavaObject()).isEqualTo("InstallEnterpriseApplication");
-            assertEquals(new DevicePackageHelper().buildManifest(stored), sent.objectForKey("Manifest"));
+            assertEquals(readPlist(stored.getManifestPlist()), sent.objectForKey("Manifest"));
+            assertThat(sent.objectForKey("Manifest")).isNotEqualTo(new DevicePackageHelper().buildManifest(stored));
+        }
+
+        @Test
+        @DisplayName("A stored manifest that does not read back fails with DEV_INT_001 and nothing is queued")
+        void unreadableManifest_failsWithoutQueueing() {
+            // Arrange: the package row holds a manifest that is not a property list.
+            DevicePackage stored = aStoredCompanyPortal();
+            stored.setManifestPlist("not a property list");
+            when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
+
+            // Act and Assert: the install answers 500 and neither a command nor a row is written.
+            assertThatThrownBy(() -> service.installPackage(ORGANIZATION_ID, DEVICE_ID, stored.getId()))
+                    .isInstanceOf(InternalServerErrorException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainDeviceError.INT_DEVICE_PACKAGE_MANIFEST_UNREADABLE.getCode());
+            verifyNoInteractions(deviceCommandService);
+            verifyNoInteractions(devicePackageInstallRepository);
+        }
+
+        @Test
+        @DisplayName("A stored manifest that is not a dictionary fails with DEV_INT_001 and nothing is queued")
+        void manifestNotADictionary_failsWithoutQueueing() {
+            // Arrange: the package row holds a property list whose top value is an array.
+            DevicePackage stored = aStoredCompanyPortal();
+            stored.setManifestPlist(new NSArray(aStoredManifest()).toXMLPropertyList());
+            when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
+
+            // Act and Assert: the install answers 500 and neither a command nor a row is written.
+            assertThatThrownBy(() -> service.installPackage(ORGANIZATION_ID, DEVICE_ID, stored.getId()))
+                    .isInstanceOf(InternalServerErrorException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainDeviceError.INT_DEVICE_PACKAGE_MANIFEST_UNREADABLE.getCode());
+            verifyNoInteractions(deviceCommandService);
+            verifyNoInteractions(devicePackageInstallRepository);
         }
 
         @Test

@@ -50,8 +50,8 @@ public interface DevicePackageService {
      * Queues InstallEnterpriseApplication of the package on a device of the organization.
      *
      * Bigger picture:
-     * Joins the caller's transaction. The command carries the package's manifest, so the Mac downloads the
-     * package itself and installs it only when its SHA-256 matches. The device's row for the package then
+     * Joins the caller's transaction. The command carries the manifest stored with the package, so the Mac
+     * downloads the package itself and installs it only when its SHA-256 matches. The device's row for the package then
      * names this command and the hash it sends.
      *
      * @docType STANDARD
@@ -66,6 +66,8 @@ public interface DevicePackageService {
      *         organization has no such package, DEV_NOT_001 when it has no such device
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_001 when the
      *         device has no ACTIVE enrollment
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException DEV_INT_001
+     *         when the stored manifest is not a readable property list dictionary
      */
     DeviceCommand installPackage(UUID organizationId, UUID deviceId, UUID packageId);
 }

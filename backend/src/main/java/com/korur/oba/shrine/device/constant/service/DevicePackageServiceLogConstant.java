@@ -23,6 +23,9 @@ public final class DevicePackageServiceLogConstant {
     public static final String PACKAGE_INSTALLING = "Queueing InstallEnterpriseApplication: deviceId={}, packageId={}";
     public static final String PACKAGE_COMMAND_QUEUED =
             "Queued package install: deviceId={}, packageId={}, commandId={}, packageSha256={}";
+    public static final String MANIFEST_UNREADABLE = "Reading the stored manifest of device package {} failed";
+    public static final String MANIFEST_NOT_DICTIONARY =
+            "The stored manifest of device package {} is not a property list dictionary";
     public static final String STEP_STARTING = "Starting a device package step: step={}";
     public static final String STEP_FINISHED = "Finished a device package step: step={}";
 }

@@ -20,8 +20,9 @@ import com.korur.oba.shrine.device.entity.DevicePackage;
  * package before it installs it.
  *
  * Bigger picture:
- * The manifest is stored with the package when it is saved and sent inside every InstallEnterpriseApplication,
- * so both come from this one place and the Mac receives exactly what was stored.
+ * The manifest is built here once, when the package is saved, and stored with it. Every
+ * InstallEnterpriseApplication sends the stored copy, so the row shows exactly what a Mac received even
+ * after this builder changes.
  *
  * @docType STANDARD
  * @author Merthan Tukus
