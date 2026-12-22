@@ -1,10 +1,19 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
+import {
+  hashKey,
+  skipToken,
+  useQuery,
+  useQueryClient,
+  type Query,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 import { useDebounce } from "../../../hooks/use-debounce";
 import type { ApiResponse } from "../../../schema";
 import { listMentionedIn, listMentionTargets, resolveMentions } from "../api";
+import { isAccessRefused } from "../lib/access-refused";
 import { uniqueMentionKeys } from "../lib/mention-keys";
 import {
   mentionSearchSchema,
@@ -88,6 +97,44 @@ export function useMentionTargets(organizationId: string, params: MentionTargetP
   });
 }
 
+/** An answer in the cache, with the number of refusals known when it was asked for. */
+interface ResolvedAnswer {
+  refusals: number;
+  targets: MentionTarget[];
+}
+
+/** How often the server refused to resolve in this organization. The count only goes up. */
+function readRefusals(queryClient: QueryClient, organizationId: string): number {
+  return queryClient.getQueryData<number>(MENTION_KEYS.resolveRefusals(organizationId)) ?? 0;
+}
+
+/**
+ * Makes the other lists of the organization ask again after a success, when they
+ * hold an answer from before the last refusal or were refused themselves. A list
+ * that is up to date is left alone, so that lists cannot keep waking each other.
+ */
+function refreshOutdatedAnswers(
+  queryClient: QueryClient,
+  organizationId: string,
+  answeredHash: string,
+  refusals: number
+): void {
+  void queryClient.invalidateQueries(
+    {
+      queryKey: MENTION_KEYS.resolveAll(organizationId),
+      predicate: ({ queryHash, state }) => {
+        if (queryHash === answeredHash) {
+          return false;
+        }
+        const answer = state.data as ResolvedAnswer | undefined;
+        return answer === undefined ? isAccessRefused(state.error) : answer.refusals < refusals;
+      },
+    },
+    // A request that already runs is not started a second time.
+    { cancelRefetch: false }
+  );
+}
+
 /**
  * The current label and link of each item. Items the member cannot read, and
  * items with an unknown type or a malformed id, are missing from the result.
@@ -98,20 +145,77 @@ export function useMentionTargets(organizationId: string, params: MentionTargetP
  * the whole query, because a partial result would look like unreadable items.
  * The caller shows the error state, and must not log the error object: the
  * cause of an `ApiError` carries the bearer token.
+ *
+ * While the answer for other items loads, `data` keeps the earlier answer of the
+ * same organization. After a 401 or 403 the member may have lost access, so
+ * every answer of the organization from before it stays hidden, in every list,
+ * until those same items are answered again.
  */
 export function useResolveMentions(organizationId: string, items: readonly MentionKey[]) {
+  const queryClient = useQueryClient();
   const keys = uniqueMentionKeys(items);
+  const queryKey = MENTION_KEYS.resolve(organizationId, keys);
 
-  return useQuery({
-    queryKey: MENTION_KEYS.resolve(organizationId, keys),
-    queryFn: async (): Promise<MentionTarget[]> => {
+  // Observed before the resolve query, because a query keeps the longest `gcTime`
+  // it has seen: an entry that only `setQueryData` made would be dropped after
+  // the default time, and answers from before a refusal would show again.
+  const { data: refusals = 0 } = useQuery<number>({
+    queryKey: MENTION_KEYS.resolveRefusals(organizationId),
+    queryFn: skipToken,
+    gcTime: Infinity,
+  });
+
+  // Both functions must change with the count and the organization. For the same
+  // `placeholderData` function React Query reuses the placeholder it holds and
+  // skips `select`, which would keep an answer that may no longer be shown.
+  const selectTargets = useCallback(
+    (answer: ResolvedAnswer): MentionTarget[] | undefined =>
+      answer.refusals === refusals ? answer.targets : undefined,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reason: rebuilt together with the placeholder function below
+    [organizationId, refusals]
+  );
+  const keepEarlierAnswer = useCallback(
+    (
+      previous: ResolvedAnswer | undefined,
+      previousQuery: Query<ResolvedAnswer, Error, ResolvedAnswer, typeof queryKey> | undefined
+    ): ResolvedAnswer | undefined =>
+      previousQuery?.queryKey[2] === organizationId && previous?.refusals === refusals
+        ? previous
+        : undefined,
+    [organizationId, refusals]
+  );
+
+  const cached = queryClient.getQueryData<ResolvedAnswer>(queryKey);
+  const isOutdated = cached !== undefined && cached.refusals !== refusals;
+
+  return useQuery<ResolvedAnswer, Error, MentionTarget[] | undefined, typeof queryKey>({
+    queryKey,
+    queryFn: async () => {
+      const refusalsAtStart = readRefusals(queryClient, organizationId);
       const targets: MentionTarget[] = [];
-      for (let start = 0; start < keys.length; start += MENTION_RESOLVE_LIMIT) {
-        const part = keys.slice(start, start + MENTION_RESOLVE_LIMIT);
-        targets.push(...requireData(await resolveMentions(organizationId, part)));
+      try {
+        for (let start = 0; start < keys.length; start += MENTION_RESOLVE_LIMIT) {
+          const part = keys.slice(start, start + MENTION_RESOLVE_LIMIT);
+          targets.push(...requireData(await resolveMentions(organizationId, part)));
+        }
+      } catch (error) {
+        if (isAccessRefused(error)) {
+          queryClient.setQueryData<number>(
+            MENTION_KEYS.resolveRefusals(organizationId),
+            (count = 0) => count + 1
+          );
+        }
+        throw error;
       }
-      return targets;
+      if (readRefusals(queryClient, organizationId) === refusalsAtStart) {
+        refreshOutdatedAnswers(queryClient, organizationId, hashKey(queryKey), refusalsAtStart);
+      }
+      return { refusals: refusalsAtStart, targets };
     },
     enabled: organizationId !== "" && keys.length > 0,
+    select: selectTargets,
+    placeholderData: keepEarlierAnswer,
+    // Only set when needed: an explicit undefined would override the default of the client.
+    ...(isOutdated ? { staleTime: 0 } : {}),
   });
 }
