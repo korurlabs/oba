@@ -20,20 +20,20 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.dto.projection.ChatChannelMemberProjection;
 import com.korur.oba.apps.chat.dto.projection.ChatDirectConversationProjection;
+import com.korur.oba.apps.chat.dto.response.ChatDirectConversationResponse;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.chat.dto.response.ChatUserResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatDirectConversationResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatUserResponse;
 import com.korur.oba.apps.kazan.chat.mapper.ChatDirectMapper;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperHelper;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;

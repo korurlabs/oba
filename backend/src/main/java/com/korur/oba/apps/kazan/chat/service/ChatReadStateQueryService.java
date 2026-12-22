@@ -10,8 +10,8 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.response.ChatReadReceiptsResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
+import com.korur.oba.apps.chat.dto.response.ChatReadReceiptsResponse;
+import com.korur.oba.apps.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**

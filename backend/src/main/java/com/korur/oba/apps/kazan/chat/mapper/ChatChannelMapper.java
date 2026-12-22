@@ -12,10 +12,10 @@ import org.mapstruct.Named;
 // 3. Java SDK
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatChannelCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatChannelUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelUpdateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelResponse;
 
 /**
  * Maps chat channels between requests, entities and responses.

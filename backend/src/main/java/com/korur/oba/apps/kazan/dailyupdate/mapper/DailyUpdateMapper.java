@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatMessageCreateRequest;
 import com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateCreateRequest;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateTicketRequest;

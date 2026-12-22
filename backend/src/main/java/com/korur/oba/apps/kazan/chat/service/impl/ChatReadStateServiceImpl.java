@@ -14,17 +14,17 @@ import java.util.Objects;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.dto.request.ChatReadStateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
 import com.korur.oba.apps.chat.entity.ChatThread;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.chat.repository.ChatReadStateRepository;
 import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatReadStateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.apps.kazan.chat.event.ChatReadStateChangedEvent;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatReadStateQueryService;

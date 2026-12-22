@@ -21,7 +21,13 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.dto.projection.ChatChannelMemberProjection;
+import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
+import com.korur.oba.apps.chat.dto.request.ChatDirectOpenRequest;
+import com.korur.oba.apps.chat.dto.request.ChatGroupCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatGroupUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatDirectConversationResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
@@ -30,14 +36,8 @@ import com.korur.oba.apps.chat.enums.ChatSystemEvent;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelMembersRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatDirectOpenRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatGroupCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatGroupUpdateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatDirectConversationResponse;
 import com.korur.oba.apps.kazan.chat.event.ChatChannelChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
 import com.korur.oba.apps.kazan.chat.mapper.ChatDirectMapper;

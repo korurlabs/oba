@@ -19,9 +19,9 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.dto.response.ChatUserResponse;
 import com.korur.oba.apps.kazan.chat.constant.helper.ChatTextHelperLogConstant;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatUserResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;

@@ -14,10 +14,10 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.dto.projection.ChatReadReceiptProjection;
 import com.korur.oba.apps.chat.dto.projection.ChatUnreadCountProjection;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatConversationUnreadResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatReadReceiptResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatReadReceiptsResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
+import com.korur.oba.apps.chat.dto.response.ChatConversationUnreadResponse;
+import com.korur.oba.apps.chat.dto.response.ChatReadReceiptResponse;
+import com.korur.oba.apps.chat.dto.response.ChatReadReceiptsResponse;
+import com.korur.oba.apps.chat.dto.response.ChatUnreadResponse;
 
 /**
  * Maps the rows of the unread query to a user's unread counts, and the rows

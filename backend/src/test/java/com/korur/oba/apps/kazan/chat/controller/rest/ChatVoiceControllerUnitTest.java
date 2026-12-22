@@ -19,8 +19,8 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceChannelStateResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceTokenResponse;
+import com.korur.oba.apps.chat.dto.response.ChatVoiceChannelStateResponse;
+import com.korur.oba.apps.chat.dto.response.ChatVoiceTokenResponse;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.chat.service.ChatVoiceQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatVoiceService;

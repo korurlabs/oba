@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceTokenResponse;
+import com.korur.oba.apps.chat.dto.response.ChatVoiceTokenResponse;
 import com.korur.oba.connect.livekit.dto.LiveKitWebhookEvent;
 import com.korur.oba.shrine.identity.entity.User;
 
