@@ -12,7 +12,7 @@ import { Button } from "@oba/ui/sky/button";
 import { Card, CardContent, CardHeader } from "@oba/ui/sky/card";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ConfirmDialog } from "@oba/ui/sky/confirm-dialog";
 import { FolderBreadcrumb } from "@/features/document-folders/components/folder-breadcrumb";
 import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
@@ -26,6 +26,8 @@ import { isFileDocument, type DocumentDetail } from "@oba/shared/features/docume
 import { MentionedInPanel } from "@oba/shared/features/mentions";
 import { DocumentEditDialog } from "./document-edit-dialog";
 import { FileTypeIcon } from "./file-type-icon";
+import { useCanReadRelations } from "@/features/relations/hooks/use-can-read-relations";
+import { otakRelationUrl } from "@/lib/otak-links";
 import { DocumentFilesDialog } from "./document-files-dialog";
 
 /** The CLI command that saves a document's HTML locally, to edit and upload it again. */
@@ -38,7 +40,7 @@ export function documentDownloadCommand(documentId: string): string {
  * the type, the language, the source template and the last change; the CLI
  * command to edit its content; the mails a PDF copy of it went out with; and
  * what mentions the document.
- * Every member with Otak access edits, replaces the files of and deletes a
+ * Every member with Aru access edits, replaces the files of and deletes a
  * document. A stored file shows its file to download in place of the PDF,
  * and offers no edit or replacement, which the server refuses for it.
  */
@@ -95,10 +97,9 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const isFile = isFileDocument(document);
 
-  const handleDelete = () => {
-    deleteDocument.mutate(document.id, {
-      onSuccess: () => router.replace(documentFolderHref(document.folderId)),
-    });
+  const handleDelete = async () => {
+    await deleteDocument.mutateAsync(document.id);
+    router.replace(documentFolderHref(document.folderId));
   };
 
   return (
@@ -200,18 +201,21 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
         confirmLabel={t("deleteAction")}
         cancelLabel={t("form.cancel")}
         destructive
-        onConfirm={() => {
-          handleDelete();
-          setConfirmOpen(false);
-        }}
+        onConfirm={handleDelete}
+        describeError={(error) => documentErrorText(error, t, "toast.deleteError")}
       />
     </div>
   );
 }
 
-/** The relation, legal entity, type, language, source template and timestamps of a document. */
+/**
+ * The relation, legal entity, type, language, source template and timestamps
+ * of a document. The relation links to its page in Otak for a member who can
+ * open Otak, and is plain text for anyone else.
+ */
 function DocumentDetailsCard({ document }: { document: DocumentDetail }) {
   const t = useTranslations("documents");
+  const canOpenRelation = useCanReadRelations();
   const tTemplates = useTranslations("documentTemplates");
   const { formatDateTime } = useDateFormat();
   const editedText = useEditedText();
@@ -231,10 +235,12 @@ function DocumentDetailsCard({ document }: { document: DocumentDetail }) {
           <div className="flex min-w-0 flex-col gap-1">
             <dt className="text-muted-foreground">{t("detail.relation")}</dt>
             <dd className="truncate">
-              {isFileDocument(document) ? null : document.relationId ? (
-                <Link href={`/relations/${document.relationId}`} className="hover:underline">
+              {isFileDocument(document) ? null : document.relationId && canOpenRelation ? (
+                <a href={otakRelationUrl(document.relationId)} className="hover:underline">
                   {document.relationName ?? t("noRelation")}
-                </Link>
+                </a>
+              ) : document.relationId ? (
+                (document.relationName ?? t("noRelation"))
               ) : (
                 <span className="text-muted-foreground">{t("noRelation")}</span>
               )}

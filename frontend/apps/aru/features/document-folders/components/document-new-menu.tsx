@@ -15,13 +15,18 @@ import { FolderFormDialog } from "./folder-form-dialog";
 export interface DocumentNewMenuProps {
   /** The open folder, where a new folder is created; null at the root. */
   folderId: string | null;
-  /** Opens the new document dialog, which files the document in the same folder. */
-  onNewDocument: () => void;
+  /**
+   * Opens the new document dialog, which files the document in the same
+   * folder. Without it the menu offers only a new folder: a new document
+   * belongs to a relation, which only members with Otak access can pick.
+   */
+  onNewDocument?: () => void;
 }
 
 /**
- * The library's one "+ New" menu: a new folder or a new document, both in
- * the open folder, as a file library offers them.
+ * The library's one "+ New" menu: a new folder or, when the user can pick
+ * its relation, a new document, both in the open folder, as a file library
+ * offers them.
  */
 export function DocumentNewMenu({ folderId, onNewDocument }: DocumentNewMenuProps) {
   const t = useTranslations("documents");
@@ -44,10 +49,12 @@ export function DocumentNewMenu({ folderId, onNewDocument }: DocumentNewMenuProp
             <FolderPlus aria-hidden="true" />
             {t("folders.newFolder")}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onNewDocument}>
-            <FilePlus aria-hidden="true" />
-            {t("new")}
-          </DropdownMenuItem>
+          {onNewDocument && (
+            <DropdownMenuItem onSelect={onNewDocument}>
+              <FilePlus aria-hidden="true" />
+              {t("new")}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <FolderFormDialog open={folderOpen} onOpenChange={setFolderOpen} parentId={folderId} />

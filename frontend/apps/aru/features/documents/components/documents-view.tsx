@@ -23,6 +23,7 @@ import { DocumentNewMenu } from "@/features/document-folders/components/document
 import { FolderBreadcrumb } from "@/features/document-folders/components/folder-breadcrumb";
 import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
+import { useCanReadRelations } from "@/features/relations/hooks/use-can-read-relations";
 import { relationErrorText } from "@/features/relations/lib/relation-error";
 import { useDocumentColumns } from "../hooks/use-document-columns";
 import { useDocumentFilterParams } from "../hooks/use-document-filter-params";
@@ -76,9 +77,10 @@ const CLEARED_POPOVER_FILTERS = {
  * file in the office editor and downloads any other stored file, instead of
  * opening its page. Files from the computer upload into the
  * open folder, picked or dropped on the list. A row dragged onto a folder
- * row or a step of the way back moves there. Every member with Otak access
- * opens, creates and edits documents; the server checks access to the owning
- * relation.
+ * row or a step of the way back moves there. Every member with Aru access
+ * opens, uploads and edits documents; the server checks access to the owning
+ * relation. Relations belong to Otak, so the relation filter and the new
+ * document of a relation appear only for members with Otak access too.
  */
 export function DocumentsView() {
   const t = useTranslations("documents");
@@ -93,6 +95,7 @@ export function DocumentsView() {
   const documents = useDocuments(query);
   const folders = useDocumentFolders();
   const legalEntities = useLegalEntities();
+  const canPickRelation = useCanReadRelations();
   const relations = useRelationOptions(filters.relation);
   const [createOpen, setCreateOpen] = useState(false);
   const downloadFile = useDownloadDocumentFile();
@@ -125,22 +128,24 @@ export function DocumentsView() {
   }, [legalEntities.data?.data, filters.legalEntity, t]);
   const columns = useDocumentColumns();
 
+  const relationCategory: FilterCategory = {
+    key: "relation",
+    label: t("filters.relationLabel"),
+    mode: "single",
+    value: filters.relation,
+    onChange: (relation) => void setFilters({ relation, page: 1 }),
+    options: relations.options,
+    onSearchChange: relations.onSearchChange,
+    isLoading: relations.isLoading,
+    error:
+      relations.error === null
+        ? null
+        : relationErrorText(relations.error, tRelations, "errors.loadHint"),
+    searchPlaceholder: t("form.relationSearchPlaceholder"),
+  };
+
   const filterCategories: FilterCategory[] = [
-    {
-      key: "relation",
-      label: t("filters.relationLabel"),
-      mode: "single",
-      value: filters.relation,
-      onChange: (relation) => void setFilters({ relation, page: 1 }),
-      options: relations.options,
-      onSearchChange: relations.onSearchChange,
-      isLoading: relations.isLoading,
-      error:
-        relations.error === null
-          ? null
-          : relationErrorText(relations.error, tRelations, "errors.loadHint"),
-      searchPlaceholder: t("form.relationSearchPlaceholder"),
-    },
+    ...(canPickRelation ? [relationCategory] : []),
     {
       key: "legalEntity",
       label: t("filters.legalEntityLabel"),
@@ -201,7 +206,10 @@ export function DocumentsView() {
     void setFilters({ folder: folderId, page: 1, search: null }, { history: "push" });
 
   const newMenu = (
-    <DocumentNewMenu folderId={filters.folder} onNewDocument={() => setCreateOpen(true)} />
+    <DocumentNewMenu
+      folderId={filters.folder}
+      onNewDocument={canPickRelation ? () => setCreateOpen(true) : undefined}
+    />
   );
   const uploadFiles = (files: File[]) => void upload.start(files, filters.folder);
 
@@ -337,12 +345,14 @@ export function DocumentsView() {
           )}
         </DocumentDropZone>
 
-        <DocumentCreateDialog
-          open={createOpen}
-          onOpenChange={setCreateOpen}
-          relationId={filters.relation}
-          folderId={filters.folder}
-        />
+        {canPickRelation && (
+          <DocumentCreateDialog
+            open={createOpen}
+            onOpenChange={setCreateOpen}
+            relationId={filters.relation}
+            folderId={filters.folder}
+          />
+        )}
       </div>
     </DocumentLibraryDnd>
   );

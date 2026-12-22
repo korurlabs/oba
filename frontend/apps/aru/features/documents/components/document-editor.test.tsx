@@ -22,7 +22,9 @@ let reportError: ((event: unknown) => void) | undefined;
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualDocuments = { ...(await import("@oba/shared/features/documents/hooks/use-documents")) };
 const actualEditorHook = { ...(await import("../hooks/use-document-editor")) };
-const actualOrganization = { ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")) };
+const actualOrganization = {
+  ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")),
+};
 const actualScript = { ...(await import("next/script")) };
 
 class FakeDocEditor {
@@ -84,7 +86,10 @@ afterAll(() => {
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("@oba/shared/features/documents/hooks/use-documents", () => actualDocuments);
   mock.module("../hooks/use-document-editor", () => actualEditorHook);
-  mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => actualOrganization);
+  mock.module(
+    "@oba/shared/features/organizations/hooks/use-organization-id",
+    () => actualOrganization
+  );
 });
 
 const { DocumentEditor } = await import("./document-editor");

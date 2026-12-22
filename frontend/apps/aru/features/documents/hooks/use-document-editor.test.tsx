@@ -7,7 +7,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 let requested: [string, string][];
 
 const actualApi = { ...(await import("@oba/shared/features/documents/api")) };
-const actualOrganization = { ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")) };
+const actualOrganization = {
+  ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")),
+};
 
 mock.module("@oba/shared/features/documents/api", () => ({
   ...actualApi,
@@ -23,7 +25,10 @@ mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () =
 
 afterAll(() => {
   mock.module("@oba/shared/features/documents/api", () => actualApi);
-  mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => actualOrganization);
+  mock.module(
+    "@oba/shared/features/organizations/hooks/use-organization-id",
+    () => actualOrganization
+  );
 });
 
 const { useDocumentEditor } = await import("./use-document-editor");

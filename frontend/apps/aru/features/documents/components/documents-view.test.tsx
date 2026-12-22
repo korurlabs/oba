@@ -31,6 +31,8 @@ const pushed: string[] = [];
 const downloaded: string[] = [];
 /** The props the create dialog was last rendered with. */
 let createDialog: { open: boolean; folderId: string | null } | null = null;
+/** Whether the user holds Otak, which picking a relation needs. */
+let canReadRelations = true;
 
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualDocuments = { ...(await import("@oba/shared/features/documents/hooks/use-documents")) };
@@ -38,8 +40,13 @@ const actualFolders = {
   ...(await import("@/features/document-folders/hooks/use-document-folders")),
 };
 const actualFilterParams = { ...(await import("../hooks/use-document-filter-params")) };
-const actualLegalEntities = { ...(await import("@oba/shared/features/documents/hooks/use-legal-entities")) };
+const actualLegalEntities = {
+  ...(await import("@oba/shared/features/documents/hooks/use-legal-entities")),
+};
 const actualRelationOptions = { ...(await import("../hooks/use-relation-options")) };
+const actualRelationAccess = {
+  ...(await import("@/features/relations/hooks/use-can-read-relations")),
+};
 const actualUpload = { ...(await import("../hooks/use-upload-document-files")) };
 const actualCreateDialog = { ...(await import("./document-create-dialog")) };
 const actualFolderForm = {
@@ -107,6 +114,10 @@ mock.module("../hooks/use-relation-options", () => ({
     error: null,
   }),
 }));
+mock.module("@/features/relations/hooks/use-can-read-relations", () => ({
+  ...actualRelationAccess,
+  useCanReadRelations: () => canReadRelations,
+}));
 mock.module("../hooks/use-upload-document-files", () => ({
   ...actualUpload,
   useUploadDocumentFiles: () => ({
@@ -152,6 +163,7 @@ afterAll(() => {
   mock.module("../hooks/use-document-filter-params", () => actualFilterParams);
   mock.module("@oba/shared/features/documents/hooks/use-legal-entities", () => actualLegalEntities);
   mock.module("../hooks/use-relation-options", () => actualRelationOptions);
+  mock.module("@/features/relations/hooks/use-can-read-relations", () => actualRelationAccess);
   mock.module("../hooks/use-upload-document-files", () => actualUpload);
   mock.module("./document-create-dialog", () => actualCreateDialog);
   mock.module("@/features/document-folders/components/folder-form-dialog", () => actualFolderForm);
@@ -254,6 +266,7 @@ beforeEach(() => {
   pushed.length = 0;
   downloaded.length = 0;
   createDialog = null;
+  canReadRelations = true;
 });
 
 afterEach(async () => {
@@ -398,6 +411,18 @@ describe("DocumentsView", () => {
     await newDocumentItems[1]?.click();
 
     expect(createDialog).toMatchObject({ open: true, folderId: "f-offers" });
+  });
+
+  test("without Otak access New offers only a folder and the upload stays", async () => {
+    canReadRelations = false;
+    const screen = await render();
+
+    // A new document belongs to a relation, which only Otak members can pick.
+    expect(screen.byTag("li").filter((item) => item.text === tr.new)).toHaveLength(0);
+    expect(screen.text()).toContain(tr.folders.newFolder);
+    expect(createDialog).toBeNull();
+    expect(screen.byText(tr.upload.button)?.disabled).toBe(false);
+    expect(rowTexts(screen).some((row) => row.includes("Offer 2026"))).toBe(true);
   });
 
   test("a folder row offers Rename, Move and Delete, a document row Move to folder", async () => {

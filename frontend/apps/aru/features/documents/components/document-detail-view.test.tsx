@@ -1,17 +1,27 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 import type { DocumentFolder } from "@/features/document-folders/schemas";
 import type { DocumentDetail } from "@oba/shared/features/documents/schemas";
 
-// The detail page with the real breadcrumb and messages. The queries, the
-// router, the mentions panel and the edit and files dialogs are stand-ins.
+// The detail page with the real breadcrumb, messages and delete hook. The
+// queries, the router, the delete call, the organization, the toasts, the
+// mentions panel and the edit and files dialogs are stand-ins, and the dialog
+// shell renders in place because it needs a browser.
 let stored: DocumentDetail;
 let folders: DocumentFolder[] | undefined;
+/** Whether the user holds Otak, where the relation's page lives. */
+let canReadRelations = true;
 // Gives the mentions stand-in a place in the page's text, to read its position.
 const MENTIONS_TEXT = "[mentions]";
+let deleted: string[];
+let replaced: string[];
+let errorToasts: string[];
+// The server's message of a refusal that has no text of its own, which the dialog shows as sent.
+const REFUSAL = "The document is linked to an offer";
 
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualDocuments = { ...(await import("@oba/shared/features/documents/hooks/use-documents")) };
@@ -24,18 +34,56 @@ const actualTemplates = {
 const actualMentions = { ...(await import("@oba/shared/features/mentions")) };
 const actualEditDialog = { ...(await import("./document-edit-dialog")) };
 const actualFilesDialog = { ...(await import("./document-files-dialog")) };
+const actualRelationAccess = {
+  ...(await import("@/features/relations/hooks/use-can-read-relations")),
+};
+const actualOtakLinks = { ...(await import("@/lib/otak-links")) };
+const actualDocumentsApi = { ...(await import("@oba/shared/features/documents/api")) };
+const actualOrganization = {
+  ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")),
+};
+const actualSonner = { ...(await import("sonner")) };
+const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
+const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
 
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
   Link: ({ href, children }: { href: string; children: ReactNode }) => (
     <a href={href}>{children}</a>
   ),
-  useRouter: () => ({ push: () => undefined, replace: () => undefined }),
+  useRouter: () => ({ push: () => undefined, replace: (href: string) => replaced.push(href) }),
 }));
 mock.module("@oba/shared/features/documents/hooks/use-documents", () => ({
   ...actualDocuments,
   useDocument: () => ({ data: { data: stored }, isError: false, error: null }),
-  useDeleteDocument: () => ({ isPending: false, mutate: () => undefined }),
+}));
+mock.module("@oba/shared/features/documents/api", () => ({
+  ...actualDocumentsApi,
+  deleteDocument: (documentId: string) => {
+    deleted.push(documentId);
+    return Promise.reject(new Error(REFUSAL));
+  },
+}));
+mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => ({
+  ...actualOrganization,
+  useOrganizationId: () => "org-1",
+}));
+mock.module("sonner", () => ({
+  ...actualSonner,
+  toast: {
+    success: () => undefined,
+    error: (message: string) => errorToasts.push(message),
+  },
+}));
+mock.module("@oba/ui/sky/dialog", () => ({
+  ...actualDialog,
+  Dialog: ({ open, children }: { open: boolean; children: ReactNode }) =>
+    open ? <div>{children}</div> : null,
+  DialogContent: passthrough,
+  DialogHeader: passthrough,
+  DialogFooter: passthrough,
+  DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
+  DialogDescription: passthrough,
 }));
 mock.module("@/features/document-folders/hooks/use-document-folders", () => ({
   ...actualFolders,
@@ -59,15 +107,36 @@ mock.module("./document-files-dialog", () => ({
   ...actualFilesDialog,
   DocumentFilesDialog: () => null,
 }));
+mock.module("@/features/relations/hooks/use-can-read-relations", () => ({
+  ...actualRelationAccess,
+  useCanReadRelations: () => canReadRelations,
+}));
+// The Otak origin comes from the run-time config, which the page reads from its root layout.
+mock.module("@/lib/otak-links", () => ({
+  ...actualOtakLinks,
+  otakRelationUrl: (relationId: string) => `otak:/relations/${relationId}`,
+}));
 
 afterAll(() => {
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("@oba/shared/features/documents/hooks/use-documents", () => actualDocuments);
   mock.module("@/features/document-folders/hooks/use-document-folders", () => actualFolders);
-  mock.module("@oba/shared/features/document-templates/hooks/use-document-templates", () => actualTemplates);
+  mock.module(
+    "@oba/shared/features/document-templates/hooks/use-document-templates",
+    () => actualTemplates
+  );
   mock.module("@oba/shared/features/mentions", () => actualMentions);
   mock.module("./document-edit-dialog", () => actualEditDialog);
   mock.module("./document-files-dialog", () => actualFilesDialog);
+  mock.module("@/features/relations/hooks/use-can-read-relations", () => actualRelationAccess);
+  mock.module("@/lib/otak-links", () => actualOtakLinks);
+  mock.module("@oba/shared/features/documents/api", () => actualDocumentsApi);
+  mock.module(
+    "@oba/shared/features/organizations/hooks/use-organization-id",
+    () => actualOrganization
+  );
+  mock.module("sonner", () => actualSonner);
+  mock.module("@oba/ui/sky/dialog", () => actualDialog);
 });
 
 const { DocumentDetailView } = await import("./document-detail-view");
@@ -116,6 +185,10 @@ beforeEach(() => {
     snapshots: [],
   };
   folders = [folder("f-sales", "Sales", null), folder("f-offers", "Offers", "f-sales")];
+  canReadRelations = true;
+  deleted = [];
+  replaced = [];
+  errorToasts = [];
 });
 
 afterEach(async () => {
@@ -124,9 +197,11 @@ afterEach(async () => {
 
 function render(): Promise<Screen> {
   return renderLive(
-    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-      <DocumentDetailView documentId="d-1" />
-    </NextIntlClientProvider>
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <DocumentDetailView documentId="d-1" />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
   );
 }
 
@@ -167,6 +242,22 @@ describe("DocumentDetailView breadcrumb", () => {
     const screen = await render();
 
     expect(trail(screen)).toEqual({ links: [["Documents", "/documents"]], page: "Offer 2026" });
+  });
+});
+
+describe("DocumentDetailView relation", () => {
+  test("links to the relation's page in Otak for a member with Otak access", async () => {
+    const screen = await render();
+
+    expect(screen.byText("Acme BV")?.attribute("href")).toBe("otak:/relations/rel-1");
+  });
+
+  test("is plain text without Otak access", async () => {
+    canReadRelations = false;
+    const screen = await render();
+
+    expect(screen.text()).toContain("Acme BV");
+    expect(screen.byTag("a").some((link) => link.text === "Acme BV")).toBe(false);
   });
 });
 
@@ -248,6 +339,24 @@ describe("DocumentDetailView of a stored file", () => {
     const snapshots = screen.text().indexOf(tr.detail.noSnapshots);
     expect(snapshots).toBeGreaterThan(-1);
     expect(screen.text().indexOf(MENTIONS_TEXT)).toBeGreaterThan(snapshots);
+  });
+});
+
+describe("DocumentDetailView delete", () => {
+  test("a refusal from the server leaves the dialog open with the reason shown, and no toast", async () => {
+    const screen = await render();
+    const button = (label: string) => screen.byTag("button").find((item) => item.text === label);
+
+    await button(tr.detail.delete)?.click();
+    await screen.settle();
+    await button(tr.deleteAction)?.click();
+    await screen.settle();
+
+    expect(deleted).toEqual(["d-1"]);
+    expect(replaced).toEqual([]);
+    expect(screen.text()).toContain(tr.deleteTitle);
+    expect(screen.text()).toContain(REFUSAL);
+    expect(errorToasts).toEqual([]);
   });
 });
 

@@ -100,7 +100,11 @@ export function useMoveDocumentFolder() {
   });
 }
 
-/** Folders have no detail query, so there is no detail key to remove before refreshing. */
+/**
+ * Folders have no detail query, so there is no detail key to remove before
+ * refreshing. A refusal is shown by the confirmation dialog that started the
+ * delete, so it is not shown a second time as a toast.
+ */
 export function useDeleteDocumentFolder() {
   const invalidate = useInvalidateFoldersAndDocuments();
   const t = useTranslations("documents");
@@ -111,9 +115,7 @@ export function useDeleteDocumentFolder() {
       toast.success(t("folders.toast.deleted"));
       invalidate();
     },
-    onError: (error: unknown) => {
-      toast.error(documentErrorText(error, t, "folders.toast.deleteError"));
-    },
+    onError: (error: unknown) => console.warn("[document-folders] Delete refused", error),
   });
 }
 
