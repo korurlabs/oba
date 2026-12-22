@@ -22,31 +22,44 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.inbox.dto.InboxNotifyCommand;
+import com.korur.oba.connect.inbox.dto.response.InboxUnreadCountResponse;
 import com.korur.oba.connect.inbox.entity.InboxNotification;
 import com.korur.oba.connect.inbox.enums.InboxNotificationKind;
 import com.korur.oba.connect.inbox.event.InboxChangedEvent;
+import com.korur.oba.connect.inbox.exception.ExceptionDomainInboxError;
 import com.korur.oba.connect.inbox.repository.InboxNotificationRepository;
+import com.korur.oba.connect.inbox.service.InboxQueryService;
 import com.korur.oba.connect.inbox.validator.InboxNotificationValidator;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * Proves who gets a notification in the inbox, what it holds and when the change is announced.
+ * Proves who gets a notification in the inbox, what it holds, what reading it changes and when a
+ * change is announced.
  *
  * Bigger picture:
  * The rules of the subject and the path have their own test at the validator. Here the validator
@@ -62,6 +75,7 @@ class InboxServiceImplUnitTest {
 
     private static final String SUBJECT = "Prepare the release";
     private static final String PATH = "/tickets/1";
+    private static final Instant NOW = Instant.parse("2026-12-21T09:00:00Z");
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID actor = UUID.randomUUID();
@@ -79,6 +93,15 @@ class InboxServiceImplUnitTest {
     private UserQueryService userQueryService;
 
     @Mock
+    private InboxQueryService inboxQueryService;
+
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+
+    @Mock
+    private AppAccessQueryService appAccessQueryService;
+
+    @Mock
     private ApplicationEventPublisher applicationEventPublisher;
 
     @Mock
@@ -92,8 +115,9 @@ class InboxServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         inboxService = new InboxServiceImpl(inboxNotificationRepository,
-                inboxNotificationValidator, userQueryService, applicationEventPublisher,
-                loggingService);
+                inboxNotificationValidator, userQueryService, inboxQueryService,
+                organizationMemberQueryService, appAccessQueryService, applicationEventPublisher,
+                Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
     }
 
     private InboxNotifyCommand aNotificationFor(UUID... recipients) {
@@ -107,6 +131,18 @@ class InboxServiceImplUnitTest {
 
     private User anAgent(UUID id) {
         return User.builder().id(id).kind(UserKind.AGENT).build();
+    }
+
+    private InboxNotification aNotificationOfAnna(Instant readAt) {
+        return InboxNotification.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                .recipientId(anna).app(App.KAZAN).readAt(readAt).build();
+    }
+
+    private void anOrganizationWhereAnnaCanOpen(List<App> accessibleApps) {
+        OrganizationMember membership = OrganizationMember.builder().build();
+        when(organizationMemberQueryService.findMember(organizationId, anna))
+                .thenReturn(Optional.of(membership));
+        when(appAccessQueryService.listAccessibleApps(membership)).thenReturn(accessibleApps);
     }
 
     @Nested
@@ -380,6 +416,154 @@ class InboxServiceImplUnitTest {
             assertThat(failure).isSameAs(refusal);
             verifyNoInteractions(userQueryService, inboxNotificationRepository,
                     applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    @DisplayName("Marking one notification as read")
+    class MarkRead {
+
+        @Test
+        @DisplayName("An unread notification gets its read time and is announced once, before the count")
+        void unreadNotification_isStoredAndAnnouncedOnce() {
+            // Arrange
+            // Anna can open Kazan and has an unread notification of it.
+            List<App> accessibleApps = List.of(App.KAZAN);
+            anOrganizationWhereAnnaCanOpen(accessibleApps);
+            InboxNotification notification = aNotificationOfAnna(null);
+            when(inboxNotificationValidator.ensureNotificationIsVisible(
+                    organizationId, anna, notification.getId(), accessibleApps))
+                    .thenReturn(notification);
+            // Two other notifications are left to read.
+            when(inboxQueryService.countUnread(organizationId, anna)).thenReturn(2);
+
+            // Act: Anna reads the notification.
+            InboxUnreadCountResponse unreadLeft =
+                    inboxService.markRead(organizationId, anna, notification.getId());
+
+            // Assert
+            // The notification holds the time of reading, and Anna sees what is left.
+            assertThat(notification.getReadAt()).isEqualTo(NOW);
+            assertThat(unreadLeft.unreadCount()).isEqualTo(2);
+
+            // It is written first, then announced once for Anna, and counted last.
+            InOrder order = inOrder(inboxNotificationRepository, applicationEventPublisher,
+                    inboxQueryService);
+            order.verify(inboxNotificationRepository).saveAndFlush(notification);
+            order.verify(applicationEventPublisher).publishEvent(
+                    new InboxChangedEvent(organizationId, List.of(anna)));
+            order.verify(inboxQueryService).countUnread(organizationId, anna);
+        }
+
+        @Test
+        @DisplayName("A notification that was already read keeps its read time and is not announced")
+        void alreadyReadNotification_changesAndAnnouncesNothing() {
+            // Arrange
+            // Anna read the notification an hour ago.
+            Instant firstRead = NOW.minusSeconds(3600);
+            List<App> accessibleApps = List.of(App.KAZAN);
+            anOrganizationWhereAnnaCanOpen(accessibleApps);
+            InboxNotification notification = aNotificationOfAnna(firstRead);
+            when(inboxNotificationValidator.ensureNotificationIsVisible(
+                    organizationId, anna, notification.getId(), accessibleApps))
+                    .thenReturn(notification);
+            // One other notification is left to read.
+            when(inboxQueryService.countUnread(organizationId, anna)).thenReturn(1);
+
+            // Act: Anna reads the notification again.
+            InboxUnreadCountResponse unreadLeft =
+                    inboxService.markRead(organizationId, anna, notification.getId());
+
+            // Assert: Anna still gets the count, and no inbox changes.
+            assertThat(unreadLeft.unreadCount()).isEqualTo(1);
+            assertThat(notification.getReadAt()).isEqualTo(firstRead);
+            verifyNoInteractions(inboxNotificationRepository, applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("A notification the user may not see fails the call and changes nothing")
+        void notVisible_changesNothing() {
+            // Arrange: the check refuses the notification as not found.
+            UUID notificationId = UUID.randomUUID();
+            List<App> accessibleApps = List.of(App.KAZAN);
+            anOrganizationWhereAnnaCanOpen(accessibleApps);
+            NotFoundException refusal = new NotFoundException(
+                    ExceptionDomainInboxError.NOT_INBOX_NOTIFICATION_FOUND);
+            when(inboxNotificationValidator.ensureNotificationIsVisible(
+                    organizationId, anna, notificationId, accessibleApps)).thenThrow(refusal);
+
+            // Act: Anna tries to read it.
+            Throwable failure = catchThrowable(
+                    () -> inboxService.markRead(organizationId, anna, notificationId));
+
+            // Assert: Anna gets the refusal, and no inbox changes.
+            assertThat(failure).isSameAs(refusal);
+            verifyNoInteractions(inboxNotificationRepository, applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    @DisplayName("Marking all notifications as read")
+    class MarkAllRead {
+
+        @Test
+        @DisplayName("Several unread notifications are marked together and announced once, before the count")
+        void unreadNotifications_areAnnouncedOnce() {
+            // Arrange: Anna can open Kazan and has three unread notifications of it.
+            List<App> accessibleApps = List.of(App.KAZAN);
+            anOrganizationWhereAnnaCanOpen(accessibleApps);
+            when(inboxNotificationRepository.markAllRead(
+                    organizationId, anna, accessibleApps, NOW)).thenReturn(3);
+            // One notification arrives at the same moment.
+            when(inboxQueryService.countUnread(organizationId, anna)).thenReturn(1);
+
+            // Act: Anna marks everything as read.
+            InboxUnreadCountResponse unreadLeft = inboxService.markAllRead(organizationId, anna);
+
+            // Assert
+            // Anna sees the counted number, not a fixed 0.
+            assertThat(unreadLeft.unreadCount()).isEqualTo(1);
+
+            // They are marked first, then announced once for Anna, and counted last.
+            InOrder order = inOrder(inboxNotificationRepository, applicationEventPublisher,
+                    inboxQueryService);
+            order.verify(inboxNotificationRepository).markAllRead(
+                    organizationId, anna, accessibleApps, NOW);
+            order.verify(applicationEventPublisher).publishEvent(
+                    new InboxChangedEvent(organizationId, List.of(anna)));
+            order.verify(inboxQueryService).countUnread(organizationId, anna);
+        }
+
+        @Test
+        @DisplayName("Without unread notifications nothing is announced")
+        void nothingUnread_announcesNothing() {
+            // Arrange: Anna can open Kazan and has read everything.
+            List<App> accessibleApps = List.of(App.KAZAN);
+            anOrganizationWhereAnnaCanOpen(accessibleApps);
+            when(inboxNotificationRepository.markAllRead(
+                    organizationId, anna, accessibleApps, NOW)).thenReturn(0);
+
+            // Act: Anna marks everything as read.
+            InboxUnreadCountResponse unreadLeft = inboxService.markAllRead(organizationId, anna);
+
+            // Assert: nothing is left to read, and nobody is told of a change.
+            assertThat(unreadLeft.unreadCount()).isZero();
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("A user who can open no app changes nothing, and the database is not asked")
+        void noOpenApp_neverAsksTheDatabaseToUpdate() {
+            // Arrange: Anna can open no app.
+            anOrganizationWhereAnnaCanOpen(List.of());
+
+            // Act: Anna marks everything as read.
+            InboxUnreadCountResponse unreadLeft = inboxService.markAllRead(organizationId, anna);
+
+            // Assert: nothing is left to read, and no update or announcement was made.
+            assertThat(unreadLeft.unreadCount()).isZero();
+            verify(inboxNotificationRepository, never()).markAllRead(any(), any(), any(), any());
+            verifyNoInteractions(applicationEventPublisher);
         }
     }
 }
