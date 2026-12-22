@@ -128,11 +128,8 @@ async function edit(screen: Screen, change: () => void): Promise<void> {
   await screen.settle();
 }
 
-/** The text of each chip, without the type name that only a screen reader says. */
 function labels(screen: Screen): string[] {
-  return screen
-    .byAttribute("data-node-view-wrapper", "")
-    .map((wrapper) => wrapper.text.replace(/^\w+\u00A0/, ""));
+  return screen.byAttribute("data-node-view-wrapper", "").map((wrapper) => wrapper.text);
 }
 
 /** How many elements around the whole text of the only chip cancel a press. */
@@ -159,9 +156,7 @@ describe("a chip the member may read", () => {
     answer = answerWith(fields);
     const screen = await show(chip(idAt(1), type));
 
-    expect(screen.text()).toBe(`${type === "user" ? "Member" : "Ticket"}\u00A0No 1`);
-    expect(screen.byAttribute("className", "sr-only")).toHaveLength(1);
-    expect(screen.byTag("svg").map((icon) => icon.attribute("aria-hidden"))).toEqual(["true"]);
+    expect(screen.text()).toBe("No 1");
     const links = screen.byTag("a");
     expect(links.map((link) => link.attribute("href"))).toEqual(href === null ? [] : [href]);
     for (const link of links) {
@@ -179,7 +174,7 @@ describe("a chip the member may read", () => {
     answer = answerWith({ label });
     const screen = await show(chip(idAt(1)));
 
-    expect(screen.text()).toBe(`Ticket\u00A0${label}`);
+    expect(screen.text()).toBe(label);
     const html = renderToStaticMarkup(tree("org-a"));
     expect(html).toContain("&lt;img src=");
     expect(html).not.toContain("<img");

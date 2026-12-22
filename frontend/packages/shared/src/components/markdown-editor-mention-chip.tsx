@@ -8,7 +8,6 @@ import { cn } from "@oba/ui/lib/utils";
 
 import { appPathUrl } from "../features/inbox/lib/app-path-url";
 import { useResolveMentions } from "../features/mentions/hooks/use-mentions";
-import { MENTION_TYPE_ICONS } from "../features/mentions/lib/mention-type";
 import type { MentionTarget } from "../features/mentions/schemas";
 import { useOrganizationId } from "../features/organizations/hooks/use-organization-id";
 import { collectMentionKeys, entityMentionTarget } from "./markdown-editor-mention";
@@ -75,22 +74,10 @@ export function MentionChip({ type, id }: { type: unknown; id: unknown }): React
   const typeName = target?.kind === "entity" ? target.type : "USER";
   const answer = target ? answers.get(`${typeName}:${target.id}`) : undefined;
 
-  let content: React.ReactNode = t("restricted");
+  const content = answer ? answer.label : t("restricted");
   let href: string | null = null;
-  if (answer) {
-    const Icon = MENTION_TYPE_ICONS[typeName];
-    // The no-break space keeps the icon and the label on one line.
-    content = (
-      <>
-        <Icon className="inline size-[1em] align-[-0.125em]" aria-hidden="true" />
-        <span className="sr-only">{t(`types.${typeName}`)}</span>
-        {"\u00A0"}
-        {answer.label}
-      </>
-    );
-    // A member has no page, whatever the answer holds.
-    if (typeName !== "USER" && answer.app !== null) href = appPathUrl(answer.app, answer.path);
-  }
+  // A member has no page, whatever the answer holds.
+  if (answer?.app && typeName !== "USER") href = appPathUrl(answer.app, answer.path);
 
   if (href === null) {
     return (

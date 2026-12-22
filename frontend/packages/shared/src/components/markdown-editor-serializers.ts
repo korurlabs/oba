@@ -11,44 +11,44 @@ import { entityMentionTarget, entityMentionToken } from "./markdown-editor-menti
 // tokens and backticks out of the hidden parts of what the editor saves.
 
 /** The parts of tiptap-markdown's serializer state that these serializers use. */
-export interface CodeBlockMarkdownSerializerState {
-  write(content: string): void;
-  text(text: string, escape: boolean): void;
-  ensureNewLine(): void;
-  closeBlock(node: ProseMirrorNode): void;
-}
-
-export interface HtmlBlockSerializerState {
+interface MarkdownSerializerState {
+  inTable: boolean;
   inTightList: boolean;
+  write(content?: string): void;
+  text(text: string, escape: boolean): void;
+  renderInline(node: ProseMirrorNode): void;
+  ensureNewLine(): void;
   closeBlock(node: ProseMirrorNode): void;
   flushClose(size: number): void;
 }
 
-export interface TableMarkdownSerializerState
-  extends HtmlBlockSerializerState, Omit<CodeBlockMarkdownSerializerState, "text"> {
-  inTable: boolean;
-  renderInline(node: ProseMirrorNode): void;
-}
+type HtmlBlockState = Pick<MarkdownSerializerState, "inTightList" | "closeBlock" | "flushClose">;
 
-function toEntities(text: string, characters: RegExp): string {
+export type NodeSerializer<State = MarkdownSerializerState> = (
+  state: State,
+  node: ProseMirrorNode,
+  parent: ProseMirrorNode | Fragment,
+  index: number
+) => void;
+
+export function toEntities(text: string, characters: RegExp): string {
   return text.replace(characters, (character) => `&#${character.charCodeAt(0)};`);
 }
 
 /**
  * The default link serializer, with `<` and `>` encoded in the address and the
- * title, so that neither can hold a mention token.
+ * title, so that neither can hold a mention token. An editor with mentions also
+ * encodes backticks and line breaks, which can turn the text after them into code.
  */
 export function linkMarkdownSerializer({ encodeBackticks }: { encodeBackticks: boolean }) {
   const link = defaultMarkdownSerializer.marks.link!;
   const defaultClose = link.close as Exclude<typeof link.close, string>;
 
   const close: typeof defaultClose = (state, mark, parent, index) => {
-    let href = (mark.attrs.href as string).replace(/</g, "%3C").replace(/>/g, "%3E");
+    const hidden = encodeBackticks ? /[<>`\r\n]/g : /[<>]/g;
+    const href = (mark.attrs.href as string).replace(hidden, encodeURIComponent);
     let title = (mark.attrs.title as string | null)?.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    if (encodeBackticks) {
-      href = href.replace(/`/g, "%60");
-      title = title?.replace(/`/g, "&#96;");
-    }
+    if (encodeBackticks && title) title = toEntities(title, /[`\r\n]/g);
     return defaultClose(state, mark.type.create({ ...mark.attrs, href, title }), parent, index);
   };
   return { ...link, close };
@@ -59,10 +59,7 @@ export function linkMarkdownSerializer({ encodeBackticks }: { encodeBackticks: b
  * three backticks. A longer fence would not do: for the backend, any three
  * backticks end the code, and a token after them would become a mention.
  */
-export function serializeCodeBlockMarkdown(
-  state: CodeBlockMarkdownSerializerState,
-  node: ProseMirrorNode
-): void {
+export const serializeCodeBlockMarkdown: NodeSerializer = (state, node) => {
   const code = node.textContent;
   let language = (node.attrs.language as string | null) || "";
   // No real language name holds these, and the fence would write them as they are.
@@ -78,7 +75,7 @@ export function serializeCodeBlockMarkdown(
     state.write("```");
   }
   state.closeBlock(node);
-}
+};
 
 /**
  * Makes the HTML of a DOM serializer, which puts attribute values in double
@@ -99,12 +96,7 @@ export function encodeHtmlForMarkdown(html: string): string {
  * of the HTML and lose its chips. This writes the blank line in the two cases
  * where the indentation of the next line does not end the block either.
  */
-export function closeHtmlBlock(
-  state: HtmlBlockSerializerState,
-  node: ProseMirrorNode,
-  parent: ProseMirrorNode | Fragment,
-  index: number
-): void {
+export const closeHtmlBlock: NodeSerializer<HtmlBlockState> = (state, node, parent, index) => {
   state.closeBlock(node);
   if (!state.inTightList) return;
   const siblings = Array.from({ length: parent.childCount }, (_, i) => parent.child(i));
@@ -118,22 +110,26 @@ export function closeHtmlBlock(
     type.name === "paragraph" && !textContent.trim();
   const startsBlank = index > 0 && isBlank(siblings[0]!);
   if (listFollows || startsBlank) state.flushClose(2);
-}
+};
 
-/** Pipes hold one header row, no merged cells and one block per cell. */
+/** Pipes hold rows of one length, one header row, and one paragraph without a pipe per cell. */
 function fitsPipeTable(table: ProseMirrorNode): boolean {
   let fits = true;
-  table.forEach((row, _offset, rowIndex) =>
-    row.forEach(({ type, attrs, childCount }) => {
+  table.forEach((row, _offset, rowIndex) => {
+    if (row.childCount !== table.firstChild?.childCount) fits = false;
+    row.forEach(({ type, attrs, childCount, firstChild: block }) => {
       const inPlace = (type.name === "tableHeader") === (rowIndex === 0);
       if (!inPlace || attrs.colspan > 1 || attrs.rowspan > 1 || childCount > 1) fits = false;
-    })
-  );
+      // A link holds its address and title in its mark.
+      const written = JSON.stringify(block?.children.map(({ text, marks }) => [text, marks]));
+      if (block?.type.name !== "paragraph" || written.includes("|")) fits = false;
+    });
+  });
   return fits;
 }
 
 /** The output of tiptap-markdown, which does not export its table serializer. */
-function writePipeTable(state: TableMarkdownSerializerState, table: ProseMirrorNode): void {
+function writePipeTable(state: MarkdownSerializerState, table: ProseMirrorNode): void {
   state.inTable = true;
   table.forEach((row, _rowOffset, rowIndex) => {
     state.write("| ");
@@ -143,10 +139,7 @@ function writePipeTable(state: TableMarkdownSerializerState, table: ProseMirrorN
     });
     state.write(" |");
     state.ensureNewLine();
-    if (rowIndex === 0) {
-      state.write(`| ${Array(row.childCount).fill("---").join(" | ")} |`);
-      state.ensureNewLine();
-    }
+    if (rowIndex === 0) state.write(`| ${Array(row.childCount).fill("---").join(" | ")} |\n`);
   });
   state.closeBlock(table);
   state.inTable = false;
@@ -155,12 +148,7 @@ function writePipeTable(state: TableMarkdownSerializerState, table: ProseMirrorN
 const CHIP_SPAN =
   /(<span data-type="entityMention" data-id="([^"]*)" data-entity-type="([^"]*)">)[^<]*(?=<\/span>)/g;
 
-export function serializeTableMarkdown(
-  state: TableMarkdownSerializerState,
-  node: ProseMirrorNode,
-  parent: ProseMirrorNode | Fragment,
-  index: number
-): void {
+const serializeTableMarkdown: NodeSerializer = (state, node, parent, index) => {
   if (fitsPipeTable(node)) return writePipeTable(state, node);
   // The backend finds the raw token and the editor finds the span. Encoding comes
   // first, because after it no attribute value can pass for a chip.
@@ -175,7 +163,7 @@ export function serializeTableMarkdown(
   }
   state.write(html);
   closeHtmlBlock(state, node, parent, index);
-}
+};
 
 /** The table extension with the serializer that keeps the chips in every table. */
 export const markdownTable = Table.extend({
@@ -183,3 +171,29 @@ export const markdownTable = Table.extend({
     return { ...this.parent?.(), markdown: { serialize: serializeTableMarkdown } };
   },
 });
+
+/**
+ * Serializers that replace those of tiptap-markdown, by node name. The library puts
+ * emphasis before the `> ` that a new line in a quote still needs, and `~~` then
+ * makes a code fence. A `write` before the text puts the prefix first.
+ */
+export const LINE_SERIALIZERS: Record<string, NodeSerializer> = {
+  paragraph(state, node) {
+    const first = node.firstChild;
+    const isCode = first?.marks[0]?.type.name === "code";
+    const indent = /^[ \t]*/.exec((!isCode && first?.text) || "")![0];
+    // Written as they are, four spaces or a tab would make the line code.
+    if (node.textContent.trim()) state.write(toEntities(indent, /[ \t]/g));
+    state.renderInline(node.cut(indent.length));
+    state.closeBlock(node);
+  },
+  hardBreak(state, node, parent, index) {
+    let next = index + 1;
+    while (parent.maybeChild(next)?.type === node.type) next++;
+    // Breaks at the end of a block show nothing and are not saved.
+    if (next === parent.childCount) return;
+    const isHeading = "type" in parent && parent.type.name === "heading";
+    state.write(state.inTable || isHeading ? "<br>" : "\\\n");
+    state.write();
+  },
+};

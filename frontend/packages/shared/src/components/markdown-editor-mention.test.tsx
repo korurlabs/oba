@@ -336,6 +336,22 @@ test.each([
 });
 
 test.each([
+  ["struck text after a quoted line", `> a\n>\n> ~~b~~ ${TICKET}`, ">\n> ~~b~~"],
+  ["struck text after a break in a quote", `> a\\\n> ~~b~~ ${TICKET}`, "\\\n> ~~b~~"],
+  ["leading spaces", doc(paragraph(text("    "), chip())), `&#32;&#32;&#32;&#32;${TICKET}`],
+  ["a tab in a list", doc(tightList([paragraph(text("\ta"), chip())])), `- &#9;a${TICKET}`],
+  ["a heading", doc(node("heading", text("a"), node("hardBreak"), text("    "), chip())), "a<br>"],
+  ["a line break in a title", `[x](/a "b&#10;~~~")\n\n${TICKET}`, "b&#10;~~~"],
+  [
+    "a line break in an image",
+    `<img src="/a" alt="b&#10;&#10;~~~">\n\n${TICKET}`,
+    "b&#10;&#10;~~~",
+  ],
+])("%s leaves a chip outside code", (_name, stored, saved) => {
+  expect(expectSurvival(stored, [TICKET]).saved).toContain(saved);
+});
+
+test.each([
   ["a link title", `[x](https://x.test "a${FENCE}b")`, `title="a${FENCE}b"`],
   ["a link address", `[x](https://x.test/a${FENCE}b)`, 'href="https://x.test/a%60%60%60b"'],
   ["an image", `<img src="https://x.test/a.png" alt="a${FENCE}b">`, `alt="a${FENCE}b"`],
@@ -350,12 +366,21 @@ describe("tables that pipes cannot hold", () => {
   const header = (colspan: number, ...content: JSONContent[]) =>
     row({ ...node("tableHeader", paragraph(...content)), attrs: { colspan } });
   const [ticket, user, a] = [paragraph(chip()), paragraph(chip(USER)), paragraph(text("a"))];
+  const pipeLink = {
+    ...a.content![0]!,
+    marks: [{ type: "link", attrs: { href: "/", title: "|" } }],
+  };
   const tall = { ...node("tableHeader", ticket), attrs: { rowspan: 2 } };
   test.each([
     ["no header row", [row(cell(paragraph(chip(), chip(USER))))]],
     ["merged cells", [header(2, chip()), row(cell(user), cell(a))]],
     ["merged rows", [row(tall, node("tableHeader", a)), row(cell(user))]],
     ["two blocks in a cell", [header(1, text("a")), row(cell(ticket, user))]],
+    ["a longer body row", [header(1, text("a")), row(cell(ticket), cell(user))]],
+    ["a list in a cell", [header(1, chip()), row(cell(tightList([user])))]],
+    ["a pipe in text", [header(1, text("a|b"), chip()), row(cell(user))]],
+    ["a pipe in code", [header(1, text("a|b", ["code"]), chip()), row(cell(user))]],
+    ["a pipe in a link", [header(1, pipeLink, chip()), row(cell(user))]],
   ])("%s: chips keep their token and no picked label", (_name, rows) => {
     const { saved } = expectSurvival(doc(node("table", ...rows)), [TICKET, USER]);
     expect(saved).toStartWith("<table");
@@ -453,7 +478,7 @@ test("typing emphasis around a chip leaves the text before it", () => {
 });
 
 describe("the mentions prop", () => {
-  const [value, label] = [`a ${TICKET}`, "Ticket\u00A0Printer"];
+  const [value, label] = [`a ${TICKET}`, "Printer"];
 
   test("a read-only text shows its labels without an edit", async () => {
     const { chips } = await mountEditor({ value, mentions: true, readOnly: true });

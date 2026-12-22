@@ -52,7 +52,7 @@ import Image from "@tiptap/extension-image";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { Extension } from "@tiptap/core";
-import type { Fragment, Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Markdown } from "tiptap-markdown";
 import { common, createLowlight } from "lowlight";
 import { ImageNodeView } from "./markdown-editor-image-node-view";
@@ -65,10 +65,12 @@ import { EntityMention } from "./markdown-editor-mention";
 import { MentionChipNodeView, MentionTargetsProvider } from "./markdown-editor-mention-chip";
 import {
   closeHtmlBlock,
+  LINE_SERIALIZERS,
   linkMarkdownSerializer,
   markdownTable,
   serializeCodeBlockMarkdown,
-  type HtmlBlockSerializerState,
+  toEntities,
+  type NodeSerializer,
 } from "./markdown-editor-serializers";
 import { compressImage } from "@oba/shared/lib/compress-image";
 
@@ -130,24 +132,19 @@ export function serializeImageMarkdown(
 }
 
 /**
- * The image serializer of an editor with mentions. Backticks in an attribute
- * are encoded: the backend would read the text after three of them as code, and
- * the mentions there would notify nobody.
+ * The image serializer of an editor with mentions. Backticks and line breaks in
+ * an attribute are encoded: the text after them could be read as code, and the
+ * mentions there would notify nobody.
  */
-function serializeMentionImageMarkdown(
-  state: ImageMarkdownSerializerState & HtmlBlockSerializerState,
-  node: ProseMirrorNode,
-  parent: ProseMirrorNode | Fragment,
-  index: number
-): void {
+const serializeMentionImageMarkdown: NodeSerializer = (state, node, parent, index) => {
   serializeImageMarkdown(
     {
-      write: (tag) => state.write(tag.replace(/`/g, "&#96;")),
+      write: (tag) => state.write(toEntities(tag, /[`\r\n]/g)),
       closeBlock: () => closeHtmlBlock(state, node, parent, index),
     },
     node
   );
-}
+};
 
 // ── Links ────────────────────────────────────────────────────────
 
@@ -203,6 +200,17 @@ const mentionLinkExtension = safeLinkExtension.extend({
   addStorage() {
     const serialize = linkMarkdownSerializer({ encodeBackticks: true });
     return { ...this.parent?.(), markdown: { serialize } };
+  },
+});
+
+/** {@link markdownStarterKit} for an editor with mentions, whose lines cannot turn into code. */
+const mentionStarterKit = markdownStarterKit.extend({
+  addExtensions() {
+    return (this.parent?.() ?? []).map((extension) => {
+      const serialize = LINE_SERIALIZERS[extension.name];
+      const addStorage = () => ({ markdown: { serialize } });
+      return serialize ? extension.extend({ addStorage }) : extension;
+    });
   },
 });
 
@@ -1018,7 +1026,7 @@ function MarkdownEditorInner({
 
   const editor = useEditor({
     extensions: [
-      markdownStarterKit,
+      hasMentions ? mentionStarterKit : markdownStarterKit,
       CodeBlockLowlight.extend({
         addNodeView() {
           return ReactNodeViewRenderer(CodeBlockNodeView);
