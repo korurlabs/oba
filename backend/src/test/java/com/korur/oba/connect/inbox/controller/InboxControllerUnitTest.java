@@ -9,6 +9,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,10 +24,13 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.lang.reflect.Method;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.inbox.constant.controller.InboxControllerResponseConstant;
+import com.korur.oba.connect.inbox.dto.request.InboxNotificationQueryRequest;
+import com.korur.oba.connect.inbox.dto.response.InboxNotificationResponse;
 import com.korur.oba.connect.inbox.dto.response.InboxUnreadCountResponse;
 import com.korur.oba.connect.inbox.service.InboxQueryService;
 import com.korur.oba.connect.inbox.service.InboxService;
@@ -71,6 +76,55 @@ class InboxControllerUnitTest {
         // The signed-in user, known by their id.
         user = User.builder().build();
         user.setId(UUID.randomUUID());
+    }
+
+    @Nested
+    @DisplayName("Listing the notifications of the signed-in member")
+    class ListNotifications {
+
+        @Test
+        @DisplayName("The list is served at /inbox/notifications to every member, a GUEST included")
+        void endpoint_isServedAtTheInboxPathToGuestsAndUp() throws NoSuchMethodException {
+            // Arrange: the endpoint that lists.
+            Method handler = InboxController.class.getMethod("listNotifications", User.class, UUID.class,
+                    InboxNotificationQueryRequest.class);
+
+            // Act: its path and the role it asks for are read.
+            RequestMapping inboxMapping = InboxController.class.getAnnotation(RequestMapping.class);
+            GetMapping listMapping = handler.getAnnotation(GetMapping.class);
+            RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
+
+            // Assert: the list adds nothing to the path of the inbox, and the lowest role is enough.
+            assertThat(inboxMapping.value()).containsExactly("/inbox/notifications");
+            assertThat(listMapping).isNotNull();
+            assertThat(listMapping.value()).isEmpty();
+            assertThat(access).isNotNull();
+            assertThat(access.value()).isEqualTo(OrganizationMemberRole.GUEST);
+        }
+
+        @Test
+        @DisplayName("The member gets a page of their own notifications in the organization of the header")
+        void signedInMember_getsTheirPageInTheOrganizationOfTheHeader() {
+            // Arrange: the second page of the user's notifications holds the last of 26.
+            InboxNotificationQueryRequest request = new InboxNotificationQueryRequest();
+            InboxNotificationResponse last = InboxNotificationResponse.builder().id(UUID.randomUUID()).build();
+            when(inboxQueryService.listNotifications(organizationId, user.getId(), request))
+                    .thenReturn(new PageImpl<>(List.of(last), PageRequest.of(1, 25), 26));
+
+            // Act: the user asks for the page.
+            ResponseEntity<CustomResponse<List<InboxNotificationResponse>>> response =
+                    controller.listNotifications(user, organizationId, request);
+
+            // Assert: the request succeeds and the answer holds the notification and the place of the page.
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().success()).isTrue();
+            assertThat(response.getBody().message())
+                    .isEqualTo(InboxControllerResponseConstant.RESPONSE_NOTIFICATIONS_RETRIEVED);
+            assertThat(response.getBody().data()).containsExactly(last);
+            assertThat(response.getBody().pagination().currentPage()).isEqualTo(2);
+            assertThat(response.getBody().pagination().totalElements()).isEqualTo(26);
+        }
     }
 
     @Nested
