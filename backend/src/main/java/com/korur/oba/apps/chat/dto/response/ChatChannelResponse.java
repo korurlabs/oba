@@ -42,6 +42,22 @@ public record ChatChannelResponse(
         @Schema(description = "PUBLIC or PRIVATE", example = "PUBLIC")
         ChatChannelVisibility visibility,
 
+        @Schema(description = "Space whose readers read the channel; null for a channel with a purpose, "
+                + "which every member reads", example = "5d6e7f80-91a2-4b3c-8d4e-5f6a7b8c9d0e")
+        UUID spaceId,
+
+        @Schema(description = "Space group the channel is listed under; null for a channel at the top of its space",
+                example = "6e7f8091-a2b3-4c4d-9e5f-6a7b8c9d0e1f")
+        UUID spaceGroupId,
+
+        @Schema(description = "Place of the channel in its space group, or among the ungrouped channels of its "
+                + "space, lowest first", example = "0")
+        int position,
+
+        @Schema(description = "Short description shown next to the channel name; null when none is set",
+                example = "Release planning and announcements")
+        String topic,
+
         @Schema(description = "True when the reader reads the channel: always for a public channel, for a private "
                 + "one when the reader is on its member list; false for an owner or admin who only sees it listed",
                 example = "true")

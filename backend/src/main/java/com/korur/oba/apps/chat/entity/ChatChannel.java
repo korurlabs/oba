@@ -80,6 +80,33 @@ public class ChatChannel extends SoftDeleteBaseEntity {
     @Column(name = "created_by_id", nullable = true)
     private UUID createdBy;
 
+    /**
+     * {@link ChatSpace} whose readers read the channel; null for a direct
+     * conversation and for a channel with a purpose, which every member reads.
+     */
+    @Column(name = "space_id", nullable = true)
+    private UUID spaceId;
+
+    /**
+     * {@link ChatSpaceGroup} of the channel's space the channel is listed
+     * under; null for a channel at the top of its space.
+     */
+    @Column(name = "space_group_id", nullable = true)
+    private UUID spaceGroupId;
+
+    /**
+     * Place of the channel among the channels of its group, or among the
+     * ungrouped channels of its space, lowest first.
+     */
+    @Column(name = "position", nullable = false)
+    private int position;
+
+    /**
+     * Short description shown next to the channel name; null when none is set.
+     */
+    @Column(name = "topic", length = 250, nullable = true)
+    private String topic;
+
     // -------------Enums-----------//
 
     /**
