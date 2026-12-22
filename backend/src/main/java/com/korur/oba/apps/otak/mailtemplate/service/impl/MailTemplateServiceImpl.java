@@ -13,6 +13,7 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.otak.mailtemplate.constant.service.MailTemplateServiceLogConstant.*;
 
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
 import com.korur.oba.apps.otak.mailtemplate.dto.request.MailTemplateCreateRequest;
 import com.korur.oba.apps.otak.mailtemplate.dto.request.MailTemplateUpdateRequest;
 import com.korur.oba.apps.otak.mailtemplate.dto.response.MailTemplateDetailResponse;
@@ -24,7 +25,6 @@ import com.korur.oba.apps.otak.mailtemplate.validator.MailTemplateValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**

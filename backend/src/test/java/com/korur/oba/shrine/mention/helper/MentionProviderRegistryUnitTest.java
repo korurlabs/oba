@@ -59,7 +59,113 @@ class MentionProviderRegistryUnitTest {
             // Act and Assert
             assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining(MentionEntityType.USER.name());
+                    .hasMessageContaining(MentionEntityType.USER.name())
+                    .hasMessageContaining(MentionEntityType.COMPLIANCE_POLICY.name())
+                    .hasMessageContaining(MentionEntityType.RELATION.name())
+                    .hasMessageContaining(MentionEntityType.DOCUMENT.name())
+                    .hasMessageContaining(MentionEntityType.KALKAN_PAGE.name());
+        }
+
+        @Test
+        @DisplayName("The application refuses to start while the compliance policy type has no provider, and names it")
+        void compliancePolicyWithoutProvider_failsNamingIt() {
+            // Arrange: a provider for every type but the compliance policy.
+            List<MentionProvider> providers = new ArrayList<>();
+            providers.add(aProviderFor(MentionEntityType.USER));
+            providers.add(aProviderFor(MentionEntityType.TICKET));
+            providers.add(aProviderFor(MentionEntityType.RELATION));
+            providers.add(aProviderFor(MentionEntityType.DOCUMENT));
+            providers.add(aProviderFor(MentionEntityType.KALKAN_PAGE));
+
+            // Act and Assert
+            assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(MentionEntityType.COMPLIANCE_POLICY.name())
+                    .hasMessageNotContaining(MentionEntityType.USER.name())
+                    .hasMessageNotContaining(MentionEntityType.TICKET.name())
+                    .hasMessageNotContaining(MentionEntityType.RELATION.name())
+                    .hasMessageNotContaining(MentionEntityType.DOCUMENT.name())
+                    .hasMessageNotContaining(MentionEntityType.KALKAN_PAGE.name());
+        }
+
+        @Test
+        @DisplayName("The application refuses to start with only a user provider, and names the ticket type")
+        void onlyUserProvider_failsNamingTicket() {
+            // Arrange: the user provider alone, so the ticket type has no provider.
+            List<MentionProvider> providers = new ArrayList<>();
+            providers.add(aProviderFor(MentionEntityType.USER));
+
+            // Act and Assert
+            assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(MentionEntityType.TICKET.name())
+                    .hasMessageNotContaining(MentionEntityType.USER.name());
+        }
+
+        @Test
+        @DisplayName("The application refuses to start while the relation type has no provider, and names it")
+        void relationWithoutProvider_failsNamingRelation() {
+            // Arrange: a provider for every type but the relation.
+            List<MentionProvider> providers = new ArrayList<>();
+            providers.add(aProviderFor(MentionEntityType.USER));
+            providers.add(aProviderFor(MentionEntityType.TICKET));
+            providers.add(aProviderFor(MentionEntityType.COMPLIANCE_POLICY));
+            providers.add(aProviderFor(MentionEntityType.DOCUMENT));
+            providers.add(aProviderFor(MentionEntityType.KALKAN_PAGE));
+
+            // Act and Assert
+            assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(MentionEntityType.RELATION.name())
+                    .hasMessageNotContaining(MentionEntityType.USER.name())
+                    .hasMessageNotContaining(MentionEntityType.TICKET.name())
+                    .hasMessageNotContaining(MentionEntityType.COMPLIANCE_POLICY.name())
+                    .hasMessageNotContaining(MentionEntityType.DOCUMENT.name())
+                    .hasMessageNotContaining(MentionEntityType.KALKAN_PAGE.name());
+        }
+
+        @Test
+        @DisplayName("The application refuses to start while the document type has no provider, and names it")
+        void documentWithoutProvider_failsNamingIt() {
+            // Arrange: a provider for every type but the document.
+            List<MentionProvider> providers = new ArrayList<>();
+            providers.add(aProviderFor(MentionEntityType.USER));
+            providers.add(aProviderFor(MentionEntityType.TICKET));
+            providers.add(aProviderFor(MentionEntityType.COMPLIANCE_POLICY));
+            providers.add(aProviderFor(MentionEntityType.RELATION));
+            providers.add(aProviderFor(MentionEntityType.KALKAN_PAGE));
+
+            // Act and Assert
+            assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(MentionEntityType.DOCUMENT.name())
+                    .hasMessageNotContaining(MentionEntityType.USER.name())
+                    .hasMessageNotContaining(MentionEntityType.TICKET.name())
+                    .hasMessageNotContaining(MentionEntityType.COMPLIANCE_POLICY.name())
+                    .hasMessageNotContaining(MentionEntityType.RELATION.name())
+                    .hasMessageNotContaining(MentionEntityType.KALKAN_PAGE.name());
+        }
+
+        @Test
+        @DisplayName("The application refuses to start while the Kalkan page type has no provider, and names it")
+        void kalkanPageWithoutProvider_failsNamingIt() {
+            // Arrange: a provider for every type but the Kalkan page.
+            List<MentionProvider> providers = new ArrayList<>();
+            providers.add(aProviderFor(MentionEntityType.USER));
+            providers.add(aProviderFor(MentionEntityType.TICKET));
+            providers.add(aProviderFor(MentionEntityType.COMPLIANCE_POLICY));
+            providers.add(aProviderFor(MentionEntityType.RELATION));
+            providers.add(aProviderFor(MentionEntityType.DOCUMENT));
+
+            // Act and Assert
+            assertThatThrownBy(() -> new MentionProviderRegistry(providers, loggingService))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(MentionEntityType.KALKAN_PAGE.name())
+                    .hasMessageNotContaining(MentionEntityType.USER.name())
+                    .hasMessageNotContaining(MentionEntityType.TICKET.name())
+                    .hasMessageNotContaining(MentionEntityType.COMPLIANCE_POLICY.name())
+                    .hasMessageNotContaining(MentionEntityType.RELATION.name())
+                    .hasMessageNotContaining(MentionEntityType.DOCUMENT.name());
         }
 
         @Test

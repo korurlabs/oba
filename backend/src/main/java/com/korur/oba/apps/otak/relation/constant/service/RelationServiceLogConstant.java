@@ -21,4 +21,7 @@ public final class RelationServiceLogConstant {
     public static final String READING_RELATION = "Reading relation: id={}, organizationId={}";
     public static final String LISTING_RELATION_ATTACHMENTS =
             "Listing relation attachments: relationId={}, organizationId={}, mails={}";
+    public static final String SEARCHING_RELATIONS_BY_NAME =
+            "Searching relations by name: organizationId={}, amount={}";
+    public static final String RELATIONS_BY_NAME_SEARCHED = "Searched relations by name: organizationId={}, found={}";
 }

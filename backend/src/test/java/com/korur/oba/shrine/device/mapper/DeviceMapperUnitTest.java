@@ -23,21 +23,32 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.helper.AppleMdmPlistHelper;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
+import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
+import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
+import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
+import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
+import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
+import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
+import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
+import com.korur.oba.shrine.device.service.DeviceInventoryQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -50,7 +61,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Mapping a managed Mac")
@@ -66,6 +77,18 @@ class DeviceMapperUnitTest {
     // Answers the active enrollment of the Mac.
     @Mock
     private DeviceEnrollmentQueryService deviceEnrollmentQueryService;
+
+    // Answers the stored inventory of the Mac.
+    @Mock
+    private DeviceInventoryQueryService deviceInventoryQueryService;
+
+    // Answers the organization's effective baseline.
+    @Mock
+    private DeviceBaselineQueryService deviceBaselineQueryService;
+
+    // Reads the stored ErrorChain of a failed command.
+    @Mock
+    private AppleMdmPlistHelper appleMdmPlistHelper;
 
     // Takes the logs.
     @Mock
@@ -85,7 +108,8 @@ class DeviceMapperUnitTest {
      */
     @BeforeEach
     void setUp() {
-        mapper = new DeviceMapper(userQueryService, deviceEnrollmentQueryService, loggingService);
+        mapper = new DeviceMapper(userQueryService, deviceEnrollmentQueryService, deviceInventoryQueryService,
+                deviceBaselineQueryService, appleMdmPlistHelper, loggingService);
     }
 
     /**
@@ -102,6 +126,22 @@ class DeviceMapperUnitTest {
         return Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID()).serialNumber("C02TEST0001")
                 .ownerUserId(ownerUserId).suggestedOwnerEmail("reported@example.com").build();
     }
+
+    /**
+     * Purpose:
+     * The effective baseline of an organization, with the given minimum macOS version.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param minimumMacosVersion the lowest macOS version accepted
+     * @return the baseline
+     */
+    private DeviceBaselineEntry aBaseline(String minimumMacosVersion) {
+        return new DeviceBaselineEntry(true, true, 300, 12, 14, minimumMacosVersion, true);
+    }
+
 
     /**
      * Purpose:
@@ -393,6 +433,16 @@ class DeviceMapperUnitTest {
             when(userQueryService.getUserEntitiesByIds(List.of(ownerUserId))).thenReturn(List.of(owner));
             when(deviceEnrollmentQueryService.findActiveEnrollment(device.getOrganizationId(), device.getId()))
                     .thenReturn(Optional.of(enrollment));
+            Instant collected = Instant.parse("2026-12-20T09:01:05Z");
+            DeviceInventory security = DeviceInventory.builder().kind(DeviceInventoryKind.SECURITY_INFO)
+                    .data(Map.of(DeviceInventoryConstant.FIELD_FILEVAULT_ENABLED, true,
+                            DeviceInventoryConstant.FIELD_FIREWALL_ENABLED, false,
+                            DeviceInventoryConstant.FIELD_SYSTEM_INTEGRITY_PROTECTION_ENABLED, true))
+                    .collectedAt(collected).build();
+            when(deviceInventoryQueryService.findInventory(device.getOrganizationId(), device.getId(),
+                    DeviceInventoryKind.SECURITY_INFO)).thenReturn(Optional.of(security));
+            when(deviceBaselineQueryService.getEffectiveBaseline(device.getOrganizationId()))
+                    .thenReturn(aBaseline("15.3"));
 
             // Act
             DeviceDetailResponse response = mapper.toDetailResponse(device);
@@ -417,12 +467,18 @@ class DeviceMapperUnitTest {
             assertThat(response.activeEnrollment().enrolledAt()).isEqualTo(enrolled);
             assertThat(response.activeEnrollment().certificateNotAfter()).isEqualTo(notAfter);
             assertThat(response.activeEnrollment().awaitingConfiguration()).isTrue();
+            assertThat(response.security().fileVaultEnabled()).isTrue();
+            assertThat(response.security().firewallEnabled()).isFalse();
+            assertThat(response.security().systemIntegrityProtectionEnabled()).isTrue();
+            assertThat(response.security().collectedAt()).isEqualTo(collected);
+            assertThat(response.belowMinimumMacos()).isTrue();
             assertThat(response.toString()).doesNotContain("push-token-that-must-never-be-shown");
         }
 
         /**
          * Purpose:
-         * A Mac without an owner or an active enrollment shows neither, and no user is looked up.
+         * A Mac without an owner, an active enrollment, a security answer or a reported version shows
+         * none of them, and no user is looked up.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -430,13 +486,17 @@ class DeviceMapperUnitTest {
          * @updated 2026-12-20
          */
         @Test
-        @DisplayName("A Mac without owner or active enrollment shows neither")
+        @DisplayName("A Mac without owner, enrollment, security answer or version shows none of them")
         void unownedUnenrolledDevice_showsNeither() {
             // Arrange
             Device device = Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID())
                     .serialNumber("C02TEST0002").build();
             when(deviceEnrollmentQueryService.findActiveEnrollment(device.getOrganizationId(), device.getId()))
                     .thenReturn(Optional.empty());
+            when(deviceInventoryQueryService.findInventory(device.getOrganizationId(), device.getId(),
+                    DeviceInventoryKind.SECURITY_INFO)).thenReturn(Optional.empty());
+            when(deviceBaselineQueryService.getEffectiveBaseline(device.getOrganizationId()))
+                    .thenReturn(aBaseline("14.0"));
 
             // Act
             DeviceDetailResponse response = mapper.toDetailResponse(device);
@@ -444,7 +504,59 @@ class DeviceMapperUnitTest {
             // Assert
             assertThat(response.owner()).isNull();
             assertThat(response.activeEnrollment()).isNull();
+            assertThat(response.security()).isNull();
+            assertThat(response.belowMinimumMacos()).isNull();
             verifyNoInteractions(userQueryService);
+        }
+    }
+
+    /**
+     * Purpose:
+     * The security flags and the minimum version check of the device page.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("toDetailResponse security and minimum version")
+    class ToDetailResponseSecurity {
+
+        /**
+         * Purpose:
+         * A Mac on the minimum version is not flagged, and a stored value that is no boolean reads as
+         * unknown rather than off.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-21
+         * @updated 2026-12-21
+         */
+        @Test
+        @DisplayName("Does not flag the minimum version itself and reads a non-boolean flag as unknown")
+        void minimumVersionAndTextFlag_notFlaggedAndUnknown() {
+            // Arrange
+            Device device = Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID())
+                    .serialNumber("C02TEST0003").osVersion("14.0.0").build();
+            DeviceInventory security = DeviceInventory.builder().kind(DeviceInventoryKind.SECURITY_INFO)
+                    .data(Map.of(DeviceInventoryConstant.FIELD_FILEVAULT_ENABLED, "On"))
+                    .collectedAt(Instant.parse("2026-12-20T09:01:05Z")).build();
+            when(deviceEnrollmentQueryService.findActiveEnrollment(device.getOrganizationId(), device.getId()))
+                    .thenReturn(Optional.empty());
+            when(deviceInventoryQueryService.findInventory(device.getOrganizationId(), device.getId(),
+                    DeviceInventoryKind.SECURITY_INFO)).thenReturn(Optional.of(security));
+            when(deviceBaselineQueryService.getEffectiveBaseline(device.getOrganizationId()))
+                    .thenReturn(aBaseline("14.0"));
+
+            // Act
+            DeviceDetailResponse response = mapper.toDetailResponse(device);
+
+            // Assert
+            assertThat(response.belowMinimumMacos()).isFalse();
+            assertThat(response.security().fileVaultEnabled()).isNull();
+            assertThat(response.security().firewallEnabled()).isNull();
+            assertThat(response.security().systemIntegrityProtectionEnabled()).isNull();
         }
     }
 
@@ -463,8 +575,8 @@ class DeviceMapperUnitTest {
 
         /**
          * Purpose:
-         * Every field of a row is filled, the requesters of a page are read once, and no payload, result
-         * or ErrorChain reaches the row.
+         * Every field of a row is filled, the requesters of a page are read once, the error codes come from
+         * the stored ErrorChain, and no payload, result or ErrorChain text reaches the row.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -493,6 +605,9 @@ class DeviceMapperUnitTest {
             User requester = User.builder().id(ownerUserId).email("owner@example.com")
                     .profile(UserProfile.builder().firstName("Ayse").lastName("Yilmaz").build()).build();
             when(userQueryService.getUserEntitiesByIds(List.of(ownerUserId))).thenReturn(List.of(requester));
+            when(appleMdmPlistHelper.readErrorChain("error-chain-that-must-never-be-shown")).thenReturn(List.of(
+                    new DeviceErrorChainEntry("MCMDMErrorDomain", 12021L),
+                    new DeviceErrorChainEntry("MDMClientError", 4L)));
 
             // Act
             List<DeviceCommandResponse> rows = mapper.toCommandResponses(List.of(failed, automatic, again));
@@ -508,6 +623,11 @@ class DeviceMapperUnitTest {
             assertThat(row.sentAt()).isEqualTo(sent);
             assertThat(row.completedAt()).isEqualTo(completed);
             assertThat(row.errorReported()).isTrue();
+            assertThat(row.errorCodes()).hasSize(2);
+            assertThat(row.errorCodes().getFirst().errorDomain()).isEqualTo("MCMDMErrorDomain");
+            assertThat(row.errorCodes().getFirst().errorCode()).isEqualTo(12021L);
+            assertThat(row.errorCodes().get(1).errorDomain()).isEqualTo("MDMClientError");
+            assertThat(row.errorCodes().get(1).errorCode()).isEqualTo(4L);
             assertThat(row.requestedBy().id()).isEqualTo(ownerUserId);
             assertThat(row.requestedBy().firstName()).isEqualTo("Ayse");
             assertThat(row.requestedBy().lastName()).isEqualTo("Yilmaz");
@@ -515,6 +635,7 @@ class DeviceMapperUnitTest {
             // Assert: an automatic command has no requester and no error, the order is kept.
             assertThat(rows.get(1).requestedBy()).isNull();
             assertThat(rows.get(1).errorReported()).isFalse();
+            assertThat(rows.get(1).errorCodes()).isEmpty();
             assertThat(rows.get(2).id()).isEqualTo(again.getId());
             assertThat(rows.toString()).doesNotContain("must-never-be-shown");
         }
@@ -561,6 +682,74 @@ class DeviceMapperUnitTest {
                     new DeviceAssetEntry("C02TEST0001", "MacBook", "MacBook Pro", ownerUserId),
                     new DeviceAssetEntry("C02TEST0002", null, null, null));
             verifyNoInteractions(userQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("toPostureEntries")
+    class ToPostureEntries {
+
+        @Test
+        @DisplayName("A Mac keeps its reported switches; a Mac without SecurityInfo and a malformed value stay null")
+        void reportedSwitches_areKeptAndTheRestStayNull() {
+            // Arrange: one Mac reported FileVault on, the firewall off, SIP as text; the other reported nothing.
+            Instant lastCheckInAt = Instant.parse("2026-12-20T09:00:00Z");
+            Device reporting = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0001").osVersion("15.2")
+                    .lastCheckInAt(lastCheckInAt).build();
+            Device silent = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0002").build();
+            DeviceInventory securityInfo = DeviceInventory.builder().deviceId(reporting.getId())
+                    .kind(DeviceInventoryKind.SECURITY_INFO)
+                    .data(Map.of("FDE_Enabled", true, "FirewallSettings.FirewallEnabled", false,
+                            "SystemIntegrityProtectionEnabled", "yes"))
+                    .build();
+
+            // Act: the Macs are mapped for the device rules.
+            List<DevicePostureEntry> entries = mapper.toPostureEntries(List.of(reporting, silent),
+                    Map.of(reporting.getId(), securityInfo));
+
+            // Assert: booleans are kept, the text value and every unreported value are null.
+            assertThat(entries).containsExactly(
+                    new DevicePostureEntry(reporting.getId(), "C02TEST0001", "15.2", lastCheckInAt, true, false, null, null, null),
+                    new DevicePostureEntry(silent.getId(), "C02TEST0002", null, null, null, null, null, null,
+                            null));
+        }
+    }
+
+    @Nested
+    @DisplayName("toInstalledAppResponses")
+    class ToInstalledAppResponses {
+
+        @Test
+        @DisplayName("Fills every field of each app, in the order the apps come, without a user lookup")
+        void apps_fillEveryFieldInOrder() {
+            // Arrange: an app with every value and an app the Mac reported without identifier or version.
+            Instant collectedAt = Instant.parse("2026-12-21T08:00:00Z");
+            DeviceInstalledApp safari = DeviceInstalledApp.builder().id(UUID.randomUUID())
+                    .organizationId(UUID.randomUUID()).deviceId(UUID.randomUUID()).bundleId("com.apple.Safari")
+                    .name("Safari").version("18.2").collectedAt(collectedAt).build();
+            DeviceInstalledApp legacy = DeviceInstalledApp.builder().id(UUID.randomUUID()).name("Legacy Tool")
+                    .collectedAt(collectedAt).build();
+
+            // Act
+            List<DeviceInstalledAppResponse> rows = mapper.toInstalledAppResponses(List.of(safari, legacy));
+
+            // Assert: one row per app in the same order, every field copied, and no user was read.
+            assertThat(rows).containsExactly(
+                    DeviceInstalledAppResponse.builder().id(safari.getId()).bundleId("com.apple.Safari")
+                            .name("Safari").version("18.2").collectedAt(collectedAt).build(),
+                    DeviceInstalledAppResponse.builder().id(legacy.getId()).bundleId(null).name("Legacy Tool")
+                            .version(null).collectedAt(collectedAt).build());
+            verifyNoInteractions(userQueryService);
+        }
+
+        @Test
+        @DisplayName("An empty page has no rows")
+        void emptyPage_hasNoRows() {
+            // Act
+            List<DeviceInstalledAppResponse> rows = mapper.toInstalledAppResponses(new ArrayList<>());
+
+            // Assert
+            assertThat(rows).isEmpty();
         }
     }
 }

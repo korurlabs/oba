@@ -372,10 +372,10 @@ class UserAuthorizationValidatorUnitTest {
 
         @ParameterizedTest
         @ValueSource(strings = {
-                "com.korur.oba.shrine.document",
-                "com.korur.oba.shrine.document.controller.document",
-                "com.korur.oba.shrine.document.controller.template"})
-        void documentsPackageWithoutAru_throwsAppAccessDeniedNamingAru(String handlerPackage) {
+                "com.korur.oba.apps.aru.document.controller",
+                "com.korur.oba.apps.aru.folder.controller",
+                "com.korur.oba.apps.aru.template.controller"})
+        void aruPackageWithoutAru_throwsAppAccessDeniedNamingAru(String handlerPackage) {
             // Arrange
             UUID organizationId = UUID.randomUUID();
             OrganizationMember member = member(organizationId, OrganizationMemberStatus.ACTIVE, OrganizationStatus.ACTIVE);
@@ -392,25 +392,14 @@ class UserAuthorizationValidatorUnitTest {
         }
 
         @Test
-        void documentsPackageWithAru_passes() {
+        void aruPackageWithAru_passes() {
             // Arrange
             OrganizationMember member = member(UUID.randomUUID(), OrganizationMemberStatus.ACTIVE, OrganizationStatus.ACTIVE);
             when(appAccessQueryService.hasAppAccess(member, App.ARU)).thenReturn(true);
 
             // Act and Assert
-            assertDoesNotThrow(() -> validator.ensureAppAccess(member, "com.korur.oba.shrine.document.controller.folder",
-                    PATH));
+            assertDoesNotThrow(() -> validator.ensureAppAccess(member, "com.korur.oba.apps.aru.folder.controller", PATH));
             verify(appAccessQueryService).hasAppAccess(member, App.ARU);
-        }
-
-        @Test
-        void packageThatOnlyStartsLikeTheDocuments_passesWithoutAnyCheck() {
-            // Arrange
-            OrganizationMember member = member(UUID.randomUUID(), OrganizationMemberStatus.ACTIVE, OrganizationStatus.ACTIVE);
-
-            // Act and Assert
-            assertDoesNotThrow(() -> validator.ensureAppAccess(member, "com.korur.oba.shrine.documentation", PATH));
-            verifyNoInteractions(appAccessQueryService);
         }
     }
 

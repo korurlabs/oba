@@ -736,7 +736,7 @@
       "noMembers": "No active members found",
       "membersLoadError": "The members could not be loaded",
       "groupsLoadError": "The groups could not be loaded",
-      "ownerNote": "An owner has every app without a grant. Kaya and Otak need the Member role or higher.",
+      "ownerNote": "An owner has every app without a grant. Kaya, Otak and Aru need the Member role or higher.",
       "grantSuccess": "Access granted",
       "grantError": "Failed to grant access. Please try again.",
       "revokeSuccess": "Access revoked",
@@ -753,6 +753,37 @@
       "searchMembersLabel": "Search members",
       "grantsFilteredTitle": "No grants match this search",
       "membersFilteredTitle": "No members match this search"
+    },
+    "emailPolicy": {
+      "title": "Member e-mail domains",
+      "description": "Only addresses on these domains can join as members. Existing members keep their role. A pending invitation to an address this rule refuses can no longer be accepted.",
+      "domains": "Allowed domains",
+      "domainsHint": "For example korur.com. Without domains, every address can join.",
+      "domainPlaceholder": "korur.com",
+      "addDomain": "Add",
+      "removeDomain": "Remove {domain}",
+      "noDomains": "No domains listed: every e-mail address can join.",
+      "guestPolicy": "Guests",
+      "guestPolicies": {
+        "ANY_DOMAIN": "Guests from any domain",
+        "ALLOWED_DOMAINS": "Guests only from the allowed domains",
+        "NO_GUESTS": "No guests"
+      },
+      "needsDomains": "add a domain first",
+      "domainFormat": "Enter a domain such as korur.com, without the @",
+      "domainDuplicate": "This domain is already listed",
+      "domainsMax": "List at most 20 domains",
+      "guestPolicyNeedsDomains": "Add at least one domain before restricting guests",
+      "loading": "Loading the e-mail domains",
+      "loadError": "The e-mail domains could not be loaded. Reload the page to try again.",
+      "updateSuccess": "E-mail domains saved",
+      "updateError": "Failed to save the e-mail domains. Please try again.",
+      "inviteHint": "Allowed domains: {domains}",
+      "refusals": {
+        "memberDomain": "Members need an address on one of the allowed domains",
+        "guestDomain": "Guests need an address on one of the allowed domains",
+        "noGuests": "This organization does not accept guests"
+      }
     }
   },
   "onboarding": {
@@ -967,6 +998,7 @@
         "DEVICE_INFORMATION": "Device information",
         "SECURITY_INFO": "Security information",
         "INSTALLED_APPLICATION_LIST": "Installed apps",
+        "PROFILE_LIST": "Installed profiles",
         "INSTALL_PROFILE": "Install profile",
         "REMOVE_PROFILE": "Remove profile",
         "INSTALL_ENTERPRISE_APPLICATION": "Install app",

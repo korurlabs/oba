@@ -19,6 +19,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -61,10 +62,12 @@ import com.korur.oba.shrine.device.entity.DeviceFileVaultKey;
 import com.korur.oba.shrine.device.entity.DeviceSecretReveal;
 import com.korur.oba.shrine.device.enums.DeviceSecretKind;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
+import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.device.mapper.DeviceSecretRevealMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceFileVaultKeyRepository;
+import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.repository.DeviceSecretRevealRepository;
 import com.korur.oba.shrine.device.validator.DeviceSecretRevealValidator;
@@ -131,9 +134,9 @@ class DeviceSecretRevealServiceImplUnitTest {
         actor.setId(UUID.randomUUID());
         service = new DeviceSecretRevealServiceImpl(deviceSecretRevealRepository,
                 new DeviceValidator(deviceRepository, deviceEnrollmentRepository, deviceEnrollmentRequestRepository,
-                        loggingService),
+                        mock(DeviceProfileRepository.class), loggingService),
                 new DeviceSecretRevealValidator(deviceFileVaultKeyRepository, loggingService),
-                new DeviceSecretRevealMapper(), appleConnectionQueryService, organizationMemberQueryService,
+                new DeviceSecretRevealMapper(new DeviceHelper()), appleConnectionQueryService, organizationMemberQueryService,
                 userQueryService, auditService, auditLogMapper, outboxEventService, aesEncryptionService,
                 loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
     }

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -48,4 +49,22 @@ public interface DeviceInventoryRepository
      */
     Optional<DeviceInventory> findByDeviceIdAndOrganizationIdAndKind(UUID deviceId, UUID organizationId,
             DeviceInventoryKind kind);
+
+    /**
+     * Purpose:
+     * Finds every stored answer of one kind of the organization's devices.
+     *
+     * Bigger picture:
+     * The device rules check all Macs of an organization at once, so their answers are read in one query rather
+     * than one per Mac. Served by the index on the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization that manages the Macs
+     * @param kind           the kind of answer
+     * @return the stored answers, at most one per device
+     */
+    List<DeviceInventory> findByOrganizationIdAndKind(UUID organizationId, DeviceInventoryKind kind);
 }

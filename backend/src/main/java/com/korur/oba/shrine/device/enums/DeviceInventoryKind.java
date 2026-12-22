@@ -12,7 +12,7 @@ package com.korur.oba.shrine.device.enums;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 public enum DeviceInventoryKind {
 
@@ -20,5 +20,8 @@ public enum DeviceInventoryKind {
     DEVICE_INFORMATION,
 
     // The SecurityInfo answer: FileVault, firewall and System Integrity Protection state.
-    SECURITY_INFO
+    SECURITY_INFO,
+
+    // The ProfileList answer: the PayloadIdentifier of each profile installed on the Mac.
+    PROFILE_LIST
 }

@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kalkan.page.repository;
 
 // 1. Framework-level
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -39,6 +40,35 @@ public interface KalkanPageRepository extends SoftDeleteRepository<KalkanPage, U
      * @return the page; empty when it is missing, deleted or belongs to another organization
      */
     Optional<KalkanPage> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Finds the live pages of the organization among the given ids.
+     *
+     * @param organizationId the organization
+     * @param ids            the page ids; must not be empty
+     * @return the live pages of that organization; missing, deleted and foreign ids are left out
+     */
+    List<KalkanPage> findByOrganizationIdAndIdIn(UUID organizationId, Collection<UUID> ids);
+
+    /**
+     * Lists the live pages of the organization with a live translation whose title matches the
+     * pattern, in any locale. EXISTS keeps one row per page however many translations match. The
+     * caller escapes the wildcards of the search text.
+     *
+     * @param organizationId the organization
+     * @param pattern        the lower case LIKE pattern, wildcards of the search text escaped with a backslash
+     * @param limit          the most pages to return
+     * @return the matching pages, last change first
+     */
+    @Query("""
+            SELECT p FROM KalkanPage p
+            WHERE p.organizationId = :organizationId
+              AND EXISTS (SELECT t.id FROM KalkanPageTranslation t
+                          WHERE t.page = p AND LOWER(t.title) LIKE :pattern ESCAPE '\\')
+            ORDER BY p.updatedAt DESC, p.id
+            """)
+    List<KalkanPage> searchByTitle(@Param("organizationId") UUID organizationId, @Param("pattern") String pattern,
+                                   Limit limit);
 
     /**
      * Lists the live root pages of an organization.

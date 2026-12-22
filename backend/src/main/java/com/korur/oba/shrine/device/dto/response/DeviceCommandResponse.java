@@ -6,17 +6,19 @@ import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.device.dto.response.embedded.DeviceCommandErrorEmbeddedResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceOwnerEmbeddedResponse;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 
 /**
  * One entry of a Mac's command history: what was asked, by whom and how far it got. The payload, the
- * result, the lock PIN and the ErrorChain are never part of it, because they can carry secrets of the Mac;
- * only whether the Mac reported an error is shown.
+ * result, the lock PIN and the ErrorChain itself are never part of it, because they can carry secrets of
+ * the Mac; only whether the Mac reported an error and the domain and code of each error are shown.
  */
 @Builder
 @Schema(description = "An MDM command queued for the Mac, without its payload or result")
@@ -52,6 +54,10 @@ public record DeviceCommandResponse(
 
         @Schema(description = "Whether the Mac answered with an error", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "false")
-        boolean errorReported
+        boolean errorReported,
+
+        @Schema(description = "Domain and code of each error the Mac reported, in its order; empty when none "
+                + "or when the stored errors cannot be read", requiredMode = Schema.RequiredMode.REQUIRED)
+        List<DeviceCommandErrorEmbeddedResponse> errorCodes
 ) {
 }
