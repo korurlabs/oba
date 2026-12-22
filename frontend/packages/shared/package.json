@@ -6,7 +6,7 @@
   "scripts": {
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "bun test"
+    "test": "bun test --isolate"
   },
   "dependencies": {
     "@oba/ui": "workspace:*",

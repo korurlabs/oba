@@ -52,7 +52,7 @@ import Image from "@tiptap/extension-image";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { Extension } from "@tiptap/core";
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { Fragment, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Markdown } from "tiptap-markdown";
 import { common, createLowlight } from "lowlight";
 import { ImageNodeView } from "./markdown-editor-image-node-view";
@@ -61,6 +61,15 @@ import {
   useMarkdownEditorComponents,
   type MarkdownEditorComponents,
 } from "./markdown-editor-components";
+import { EntityMention } from "./markdown-editor-mention";
+import { MentionChipNodeView, MentionTargetsProvider } from "./markdown-editor-mention-chip";
+import {
+  closeHtmlBlock,
+  linkMarkdownSerializer,
+  markdownTable,
+  serializeCodeBlockMarkdown,
+  type HtmlBlockSerializerState,
+} from "./markdown-editor-serializers";
 import { compressImage } from "@oba/shared/lib/compress-image";
 
 export type { MarkdownEditorComponents } from "./markdown-editor-components";
@@ -120,6 +129,26 @@ export function serializeImageMarkdown(
   state.closeBlock(node);
 }
 
+/**
+ * The image serializer of an editor with mentions. Backticks in an attribute
+ * are encoded: the backend would read the text after three of them as code, and
+ * the mentions there would notify nobody.
+ */
+function serializeMentionImageMarkdown(
+  state: ImageMarkdownSerializerState & HtmlBlockSerializerState,
+  node: ProseMirrorNode,
+  parent: ProseMirrorNode | Fragment,
+  index: number
+): void {
+  serializeImageMarkdown(
+    {
+      write: (tag) => state.write(tag.replace(/`/g, "&#96;")),
+      closeBlock: () => closeHtmlBlock(state, node, parent, index),
+    },
+    node
+  );
+}
+
 // ── Links ────────────────────────────────────────────────────────
 
 /**
@@ -153,6 +182,10 @@ export const safeLinkExtension = Link.extend({
     }
     return attributes;
   },
+  addStorage() {
+    const serialize = linkMarkdownSerializer({ encodeBackticks: false });
+    return { ...this.parent?.(), markdown: { serialize } };
+  },
 }).configure({
   openOnClick: false,
   autolink: true,
@@ -160,6 +193,22 @@ export const safeLinkExtension = Link.extend({
     class: "text-primary underline cursor-pointer",
     rel: "noopener noreferrer",
     target: "_blank",
+  },
+});
+
+// ── Mentions ─────────────────────────────────────────────────────
+
+/** {@link safeLinkExtension} for an editor with mentions, where hidden backticks matter too. */
+const mentionLinkExtension = safeLinkExtension.extend({
+  addStorage() {
+    const serialize = linkMarkdownSerializer({ encodeBackticks: true });
+    return { ...this.parent?.(), markdown: { serialize } };
+  },
+});
+
+const mentionChipExtension = EntityMention.extend({
+  addNodeView() {
+    return ReactNodeViewRenderer(MentionChipNodeView, { as: "span" });
   },
 });
 
@@ -455,6 +504,12 @@ interface MarkdownEditorBaseProps {
    * to the `@oba/ui` components.
    */
   components?: Partial<MarkdownEditorComponents>;
+  /**
+   * Shows the mention tokens in the text as chips and saves them as the same
+   * tokens. Needs a session and a query client around the editor. Read once,
+   * when the editor mounts: to switch it, give the editor another `key`.
+   */
+  mentions?: boolean;
 }
 
 /** Standalone usage: caller provides value + onChange directly */
@@ -942,12 +997,15 @@ function MarkdownEditorInner({
   readOnly = false,
   error = false,
   components,
+  mentions = false,
 }: MarkdownEditorInnerProps) {
   const t = useTranslations("markdownEditor");
   const tAttachments = useTranslations("attachments.messages");
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [linkPopoverOpen, setLinkPopoverOpen] = useState(false);
+  // The editor keeps the extensions it was created with, so the rest follows that first value.
+  const [hasMentions] = useState(mentions);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragCounterRef = useRef(0);
   // The value the editor was created with, then the last one editor and form agreed on.
@@ -965,11 +1023,19 @@ function MarkdownEditorInner({
         addNodeView() {
           return ReactNodeViewRenderer(CodeBlockNodeView);
         },
+        // Without mentions there is no `markdown` key at all, because even an
+        // undefined one would replace the serializer of tiptap-markdown.
+        addStorage() {
+          return {
+            ...this.parent?.(),
+            ...(hasMentions && { markdown: { serialize: serializeCodeBlockMarkdown } }),
+          };
+        },
       }).configure({
         lowlight,
         defaultLanguage: "json",
       }),
-      safeLinkExtension,
+      hasMentions ? mentionLinkExtension : safeLinkExtension,
       TaskList,
       TaskItem.configure({
         nested: true,
@@ -1013,7 +1079,7 @@ function MarkdownEditorInner({
             ...this.parent?.(),
             onImageDelete: undefined as ((src: string) => void) | undefined,
             markdown: {
-              serialize: serializeImageMarkdown,
+              serialize: hasMentions ? serializeMentionImageMarkdown : serializeImageMarkdown,
               parse: {
                 // Inherit default markdown-it parsing (handles both
                 // ![](url) markdown syntax and raw <img> HTML when
@@ -1032,7 +1098,7 @@ function MarkdownEditorInner({
       // GFM tables: markdown-it parses them and tiptap-markdown writes
       // them back as pipe tables, so a table in a stored body survives an
       // edit instead of being flattened into paragraphs.
-      Table,
+      hasMentions ? markdownTable : Table,
       TableRow,
       TableHeader,
       TableCell,
@@ -1051,6 +1117,7 @@ function MarkdownEditorInner({
         transformCopiedText: true,
       }),
       createSlashLinkExtension(handleOpenLinkPopover),
+      ...(hasMentions ? [mentionChipExtension] : []),
     ],
     content: value || "",
     editable: !disabled && !readOnly,
@@ -1314,13 +1381,16 @@ function MarkdownEditorInner({
     [onImageDrop, onFileUpload, disabled, readOnly, uploadFile]
   );
 
+  const renderContent = (contentClassName: string) => {
+    const content = <EditorContent editor={editor} className={contentClassName} />;
+    if (!hasMentions || !editor) return content;
+    return <MentionTargetsProvider editor={editor}>{content}</MentionTargetsProvider>;
+  };
+
   if (readOnly) {
     return (
       <MarkdownEditorComponentsProvider components={components}>
-        <EditorContent
-          editor={editor}
-          className={cn("wysiwyg-editor min-h-0 overflow-auto border-0", className)}
-        />
+        {renderContent(cn("wysiwyg-editor min-h-0 overflow-auto border-0", className))}
       </MarkdownEditorComponentsProvider>
     );
   }
@@ -1364,13 +1434,12 @@ function MarkdownEditorInner({
         )}
 
         {/* WYSIWYG Editor */}
-        <EditorContent
-          editor={editor}
-          className={cn(
+        {renderContent(
+          cn(
             "wysiwyg-editor min-h-0 flex-1 overflow-auto border-0",
             disabled && "cursor-not-allowed opacity-50"
-          )}
-        />
+          )
+        )}
 
         {/* Hidden file input for file upload */}
         <input
