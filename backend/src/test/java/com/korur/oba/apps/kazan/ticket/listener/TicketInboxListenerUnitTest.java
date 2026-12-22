@@ -33,6 +33,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -344,6 +345,37 @@ class TicketInboxListenerUnitTest {
             // Assert: the next task on this thread starts without a context.
             assertThat(LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID)).isNull();
             assertThat(LoggingMdc.get(LoggingConstant.KEY_ORGANIZATION_ID)).isNull();
+        }
+
+        @Test
+        @DisplayName("The error line of a failed run carries the same request id and organization as the run")
+        void notifyFails_errorLineCarriesTheLoggingContext() {
+            // Arrange
+            // Anna was assigned and may read the ticket.
+            when(ticketMentionProvider.filterReaders(organizationId, ticketId, List.of(anna)))
+                    .thenReturn(Set.of(anna));
+            // The request id is noted when the inbox fails and again when the error is logged.
+            List<String> requestIds = new ArrayList<>();
+            List<String> organizations = new ArrayList<>();
+            RuntimeException failure = new IllegalStateException("database down");
+            doAnswer((InvocationOnMock invocation) -> {
+                requestIds.add(LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID));
+                throw failure;
+            }).when(inboxService).notify(any(InboxNotifyCommand.class));
+            doAnswer((InvocationOnMock invocation) -> {
+                requestIds.add(LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID));
+                organizations.add(LoggingMdc.get(LoggingConstant.KEY_ORGANIZATION_ID));
+                return null;
+            }).when(loggingService).error(any(), eq(LogLayer.HANDLER),
+                    eq(TicketInboxListenerLogConstant.ASSIGNEE_NOTIFICATION_FAILED), eq(failure), eq(ticketId));
+
+            // Act: the assignment has committed.
+            listener.onTicketAssigneesAdded(anAssignment(TICKET_KEY, TICKET_TITLE, anna));
+
+            // Assert: the error line is logged before the context is cleared.
+            assertThat(requestIds).hasSize(2).doesNotContainNull();
+            assertThat(requestIds.get(1)).isEqualTo(requestIds.get(0));
+            assertThat(organizations).containsExactly(organizationId.toString());
         }
 
         @Test
