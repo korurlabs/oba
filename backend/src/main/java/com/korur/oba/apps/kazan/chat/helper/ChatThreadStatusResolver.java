@@ -11,8 +11,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.entity.ChatThread;
-import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
+import com.korur.oba.apps.chat.entity.ChatThread;
+import com.korur.oba.apps.chat.enums.ChatThreadStatus;
 
 /**
  * Derives the status a reader sees for a chat thread from its stored status.
@@ -25,8 +25,8 @@ import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
  * change, so a quiet thread that is reopened or unarchived gets a full window
  * before it archives again. The archive that follows from inactivity is never
  * stored, so no job has to run; the native queries in
- * {@link com.korur.oba.apps.kazan.chat.repository.ChatThreadRepository} and
- * {@link com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository} apply the same rule in SQL, and a thread counts as
+ * {@link com.korur.oba.apps.chat.repository.ChatThreadRepository} and
+ * {@link com.korur.oba.apps.chat.repository.ChatMessageRepository} apply the same rule in SQL, and a thread counts as
  * archived from the exact end of its window in both.
  */
 @Component

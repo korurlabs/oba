@@ -10,9 +10,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.chat.enums.ChatChannelType;
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 
 /**
  * A channel as one reader sees it in the channel list.

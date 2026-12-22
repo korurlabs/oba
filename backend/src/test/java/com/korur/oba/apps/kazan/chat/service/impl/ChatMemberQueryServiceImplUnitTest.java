@@ -20,13 +20,13 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
+import com.korur.oba.apps.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMemberResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperImpl;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
-import com.korur.oba.apps.kazan.chat.repository.ChatChannelMemberRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketEmbeddedMapperImpl;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;

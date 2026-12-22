@@ -42,8 +42,8 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 // 4. Internal
+import com.korur.oba.apps.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatLinkedTicketResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -76,6 +76,7 @@ import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestSummaryPayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -84,7 +85,6 @@ import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
-import com.korur.oba.dojo.dto.SortResolver;
 
 /**
  * Real validator, mapper and helper around mocked repositories and a mocked GitHub client, so the

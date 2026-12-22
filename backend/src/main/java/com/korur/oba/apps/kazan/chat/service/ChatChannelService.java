@@ -31,7 +31,7 @@ public interface ChatChannelService {
      * Creates a text channel. A private channel's members are the creator
      * plus memberIds, each an ACTIVE member of the organization; a public
      * channel takes no memberIds. A purpose other than
-     * {@link com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose#GENERAL} that another channel
+     * {@link com.korur.oba.apps.chat.enums.ChatChannelPurpose#GENERAL} that another channel
      * already holds is refused with 409
      * {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_CHAT_PURPOSE_TAKEN};
      * that channel must be set to GENERAL first. The channel gets a URL slug
@@ -52,7 +52,7 @@ public interface ChatChannelService {
      * private makes the admin plus memberIds the members; private to public
      * deletes the member rows; memberIds in any other update is refused.
      * A purpose other than
-     * {@link com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose#GENERAL} that another channel
+     * {@link com.korur.oba.apps.chat.enums.ChatChannelPurpose#GENERAL} that another channel
      * already holds is refused with 409
      * {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_CHAT_PURPOSE_TAKEN};
      * that channel must be set to GENERAL first. A channel with such a

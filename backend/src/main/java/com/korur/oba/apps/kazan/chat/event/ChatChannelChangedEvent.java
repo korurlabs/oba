@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 
 /**
  * Published when a channel was created, changed or deleted, or when users

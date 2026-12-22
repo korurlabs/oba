@@ -14,18 +14,18 @@ import java.util.Objects;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.entity.ChatThread;
+import com.korur.oba.apps.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.chat.repository.ChatReadStateRepository;
+import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatReadStateRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.event.ChatReadStateChangedEvent;
-import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatReadStateRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatReadStateQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatReadStateService;
@@ -42,7 +42,7 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * The position is written with one native upsert that only moves forward, so
  * two tabs marking read at once never create a second row or move it back.
- * The upsert bypasses the persistence context: no {@link com.korur.oba.apps.kazan.chat.entity.ChatReadState} entity is
+ * The upsert bypasses the persistence context: no {@link com.korur.oba.apps.chat.entity.ChatReadState} entity is
  * loaded in this transaction, and the counts returned afterwards come from a
  * native query, so nothing stale is read back. The request's channel is
  * checked first, and the thread and the message must belong to it.

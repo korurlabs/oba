@@ -9,7 +9,7 @@ import jakarta.validation.constraints.NotNull;
 // 3. Java SDK
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
+import com.korur.oba.apps.chat.enums.ChatThreadStatus;
 
 /**
  * Request payload used to close, reopen, archive or unarchive a thread. It is
