@@ -27,7 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * Purpose:
  * Reads and replaces the device baseline through the API against the Flyway-migrated schema: who may read and
- * change it, the bounds, the version a change is based on, and the row a change writes.
+ * change it, the bounds, the version a change is based on, and the row, audit row and OWNER emails a change
+ * writes.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -37,6 +38,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class DeviceBaselineIT extends ObaIntegrationTest {
 
     private static final String BASELINES = "SELECT count(*) FROM shrine.device_baselines WHERE organization_id = ?";
+    private static final String BASELINE_AUDITS = "SELECT count(*) FROM dojo.audit_logs WHERE organization_id = ? "
+            + "AND action = 'DEVICE_BASELINE_CHANGED'";
+    private static final String OWNER_EMAILS = "SELECT count(*) FROM shrine.outbox_events "
+            + "WHERE event_type = 'ULAK_DEVICE_OWNER_EMAIL' AND payload LIKE ?";
 
     private Organization organization;
     private String domain;
@@ -79,6 +84,11 @@ class DeviceBaselineIT extends ObaIntegrationTest {
                 + ",\"minimumMacosVersion\":\"14.0\",\"version\":" + version + "}";
     }
 
+    // The email of a baseline change to the given address, as the outbox stores it.
+    private String anEmailTo(User recipient) {
+        return "%DEVICE_BASELINE_CHANGED%" + recipient.getEmail() + "%";
+    }
+
     @Nested
     @DisplayName("GET /device-baseline")
     class GetBaseline {
@@ -119,7 +129,8 @@ class DeviceBaselineIT extends ObaIntegrationTest {
     class UpdateBaseline {
 
         @Test
-        @DisplayName("An OWNER's change stores the organization's row at version 1")
+        @DisplayName("An OWNER's change stores the organization's row at version 1, writes one audit row and "
+                + "emails the OWNER once")
         void owner_changesTheBaselineWithTrail() throws Exception {
             // Act and Assert: the new baseline comes back with the OWNER as its editor and a change time.
             putBaseline(owner, aBody(600, 7))
@@ -130,13 +141,18 @@ class DeviceBaselineIT extends ObaIntegrationTest {
                     .andExpect(jsonPath("$.data.updatedAt").exists())
                     .andExpect(jsonPath("$.data.version").value(1));
 
-            // Assert: one row, with the OWNER as its editor.
+            // Assert: one row, one audit row and one email to the organization's only OWNER.
             assertEquals(1L, count(BASELINES + " AND screen_lock_seconds = 600 AND updated_by_user_id = ?",
                     organization.getId(), owner.getId()));
+            assertEquals(1L, count(BASELINE_AUDITS, organization.getId()));
+            assertEquals(1L, count(OWNER_EMAILS, anEmailTo(owner)));
+            // The ADMIN is not an OWNER and gets no email.
+            assertEquals(0L, count(OWNER_EMAILS, anEmailTo(admin)));
         }
 
         @Test
-        @DisplayName("A second change based on version 1 updates the same row to version 2")
+        @DisplayName("A second change based on version 1 updates the same row to version 2 and writes a second audit "
+                + "row")
         void secondChange_updatesTheSameRow() throws Exception {
             // Arrange: a first change.
             putBaseline(owner, aBody(600, 7)).andExpect(status().isOk());
@@ -146,19 +162,22 @@ class DeviceBaselineIT extends ObaIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.version").value(2));
 
-            // Assert: still one row, now with the second value.
+            // Assert: still one row, now with the second value, and two audit rows.
             assertEquals(1L, count(BASELINES, organization.getId()));
             assertEquals(1L, count(BASELINES + " AND screen_lock_seconds = 900", organization.getId()));
+            assertEquals(2L, count(BASELINE_AUDITS, organization.getId()));
         }
 
         @Test
-        @DisplayName("A request equal to the defaults writes no row")
+        @DisplayName("A request equal to the defaults writes no row, no audit row and no email")
         void unchangedRequest_writesNothing() throws Exception {
             // Act and Assert: the defaults come back, still without an editor.
             putBaseline(owner, aBody(300, 14))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.updatedById").doesNotExist());
             assertEquals(0L, count(BASELINES, organization.getId()));
+            assertEquals(0L, count(BASELINE_AUDITS, organization.getId()));
+            assertEquals(0L, count(OWNER_EMAILS, anEmailTo(owner)));
         }
 
         @Test
@@ -173,6 +192,7 @@ class DeviceBaselineIT extends ObaIntegrationTest {
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.error.code").value("DEV_STA_005"));
             assertEquals(1L, count(BASELINES + " AND screen_lock_seconds = 600", organization.getId()));
+            assertEquals(1L, count(BASELINE_AUDITS, organization.getId()));
         }
 
         @Test
@@ -187,6 +207,7 @@ class DeviceBaselineIT extends ObaIntegrationTest {
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.error.code").value("DEV_STA_005"));
             assertEquals(1L, count(BASELINES + " AND screen_lock_seconds = 900", organization.getId()));
+            assertEquals(2L, count(BASELINE_AUDITS, organization.getId()));
         }
 
         @Test
@@ -206,11 +227,12 @@ class DeviceBaselineIT extends ObaIntegrationTest {
         }
 
         @Test
-        @DisplayName("A screen lock outside its bounds answers 422 and nothing is stored")
+        @DisplayName("A screen lock outside its bounds answers 422 and nothing is stored or audited")
         void valueOutOfBounds_isRefused() throws Exception {
             // Act and Assert
             putBaseline(owner, aBody(59, 7)).andExpect(status().isUnprocessableEntity());
             assertEquals(0L, count(BASELINES, organization.getId()));
+            assertEquals(0L, count(BASELINE_AUDITS, organization.getId()));
         }
     }
 }
