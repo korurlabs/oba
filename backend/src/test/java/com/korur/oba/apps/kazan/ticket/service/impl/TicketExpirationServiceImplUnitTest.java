@@ -27,7 +27,6 @@ import static org.mockito.Mockito.when;
 // 3. Java SDK
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,6 +51,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.helper.TicketCreationHelper;
+import com.korur.oba.apps.kazan.ticket.helper.TicketExpirationRecipientHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketExpirationReminderPlanner;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketExpirationReminderMapper;
 import com.korur.oba.apps.kazan.ticket.properties.KazanWebProperties;
@@ -67,12 +67,9 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
-import com.korur.oba.shrine.identity.service.UserQueryService;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
- * Pins the reminder run of one expiration ticket: who is emailed, the admin fallback, one email per step and
+ * Pins the reminder run of one expiration ticket: the people to remind are emailed, one email per step and
  * expiry, and the tickets that are never reminded.
  */
 @ExtendWith(MockitoExtension.class)
@@ -91,10 +88,7 @@ class TicketExpirationServiceImplUnitTest {
     private TicketExpirationReminderRepository ticketExpirationReminderRepository;
 
     @Mock
-    private OrganizationMemberQueryService organizationMemberQueryService;
-
-    @Mock
-    private UserQueryService userQueryService;
+    private TicketExpirationRecipientHelper ticketExpirationRecipientHelper;
 
     @Mock
     private OutboxEventService outboxEventService;
@@ -124,7 +118,7 @@ class TicketExpirationServiceImplUnitTest {
         service = new TicketExpirationServiceImpl(ticketRepository, ticketExpirationReminderRepository,
                 new TicketExpirationReminderPlanner(),
                 new TicketExpirationReminderMapper(new KazanWebProperties(TicketExpirationConstant.WEB_URL_DEFAULT)),
-                organizationMemberQueryService, userQueryService, outboxEventService, boardValidator,
+                ticketExpirationRecipientHelper, outboxEventService, boardValidator,
                 backlogValidator, boardQueryService, appAccessQueryService, ticketCreationHelper, loggingService);
     }
 
@@ -165,13 +159,8 @@ class TicketExpirationServiceImplUnitTest {
         ticket.getReviewers().add(TicketReviewer.builder().ticket(ticket).user(user).build());
     }
 
-    private void grantKazanAccessTo(User... people) {
-        Set<UUID> peopleWithAccess = new HashSet<>();
-        for (User person : people) {
-            peopleWithAccess.add(person.getId());
-        }
-        when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.KAZAN), any()))
-                .thenReturn(peopleWithAccess);
+    private void remindPeople(Ticket ticket, User... people) {
+        when(ticketExpirationRecipientHelper.findRecipients(ticket)).thenReturn(List.of(people));
     }
 
     private void storeNextTicketWhenAsked(Board board) {
@@ -202,17 +191,13 @@ class TicketExpirationServiceImplUnitTest {
     class RemindTicket {
 
         @Test
-        @DisplayName("Each human assignee and reviewer is emailed once at the due step, agents are skipped")
-        void humansOnTicket_eachEmailedOnceAtTheDueStep() {
+        @DisplayName("Each person to remind is recorded and emailed once at the due step")
+        void peopleToRemind_eachEmailedOnceAtTheDueStep() {
             // Arrange: 20 days ahead with a 90-day first reminder is the 30-day step
             Ticket ticket = expirationTicketExpiringIn(Duration.ofDays(20));
             User assignee = person(UserKind.HUMAN, "assignee@example.com");
             User reviewer = person(UserKind.HUMAN, "reviewer@example.com");
-            assign(ticket, assignee);
-            assign(ticket, person(UserKind.AGENT, null));
-            addReviewer(ticket, reviewer);
-            addReviewer(ticket, assignee);
-            grantKazanAccessTo(assignee, reviewer);
+            remindPeople(ticket, assignee, reviewer);
             recordEveryReminderAsNew();
 
             // Act
@@ -231,107 +216,6 @@ class TicketExpirationServiceImplUnitTest {
             EmailRequest second = (EmailRequest) emails.getAllValues().get(1).payload();
             assertThat(first.recipients()).containsExactly("assignee@example.com");
             assertThat(second.recipients()).containsExactly("reviewer@example.com");
-            verifyNoInteractions(organizationMemberQueryService);
-        }
-
-        @Test
-        @DisplayName("A ticket with only an agent on it emails the organization's OWNERs and ADMINs")
-        void noHumanOnTicket_emailsOwnersAndAdmins() {
-            // Arrange
-            Ticket ticket = expirationTicketExpiringIn(Duration.ofDays(5));
-            assign(ticket, person(UserKind.AGENT, null));
-            User owner = person(UserKind.HUMAN, "owner@example.com");
-            when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
-                    Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)))
-                    .thenReturn(Set.of(owner.getId()));
-            when(userQueryService.getUserEntitiesByIds(List.of(owner.getId()))).thenReturn(List.of(owner));
-            recordEveryReminderAsNew();
-
-            // Act
-            int emailsQueued = service.remindTicket(ticketId, NOW);
-
-            // Assert: the owner is recorded at the 7-day step and emailed
-            assertThat(emailsQueued).isEqualTo(1);
-            verify(ticketExpirationReminderRepository).insertIfAbsent(organizationId, ticketId, owner.getId(),
-                    ticket.getExpiration().getExpiresAt(), 7);
-            verify(outboxEventService).create(any(OutboxCreateDTO.class));
-        }
-
-        @Test
-        @DisplayName("An assignee or reviewer who lost Kazan access is not emailed; the others still are")
-        void personWithoutKazanAccess_isNotEmailed() {
-            // Arrange: the reviewer left Kazan, the assignee still works in it
-            Ticket ticket = expirationTicketExpiringIn(Duration.ofDays(20));
-            User assignee = person(UserKind.HUMAN, "assignee@example.com");
-            User formerReviewer = person(UserKind.HUMAN, "former@example.com");
-            assign(ticket, assignee);
-            addReviewer(ticket, formerReviewer);
-            grantKazanAccessTo(assignee);
-            recordEveryReminderAsNew();
-
-            // Act
-            int emailsQueued = service.remindTicket(ticketId, NOW);
-
-            // Assert: only the assignee is recorded and emailed, and the admins are not asked
-            assertThat(emailsQueued).isEqualTo(1);
-            verify(ticketExpirationReminderRepository).insertIfAbsent(organizationId, ticketId, assignee.getId(),
-                    ticket.getExpiration().getExpiresAt(), 30);
-            verify(ticketExpirationReminderRepository, never()).insertIfAbsent(any(), any(),
-                    eq(formerReviewer.getId()), any(), anyInt());
-            verifyNoInteractions(organizationMemberQueryService);
-        }
-
-        @Test
-        @DisplayName("When nobody on the ticket can open Kazan, the organization's OWNERs and ADMINs are emailed")
-        void nobodyOnTicketWithKazanAccess_emailsOwnersAndAdmins() {
-            // Arrange: the only assignee lost Kazan access
-            Ticket ticket = expirationTicketExpiringIn(Duration.ofDays(5));
-            User formerAssignee = person(UserKind.HUMAN, "former@example.com");
-            assign(ticket, formerAssignee);
-            grantKazanAccessTo();
-            User owner = person(UserKind.HUMAN, "owner@example.com");
-            when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
-                    Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)))
-                    .thenReturn(Set.of(owner.getId()));
-            when(userQueryService.getUserEntitiesByIds(List.of(owner.getId()))).thenReturn(List.of(owner));
-            recordEveryReminderAsNew();
-
-            // Act
-            int emailsQueued = service.remindTicket(ticketId, NOW);
-
-            // Assert: the owner is recorded at the 7-day step instead of the former assignee
-            assertThat(emailsQueued).isEqualTo(1);
-            verify(ticketExpirationReminderRepository).insertIfAbsent(organizationId, ticketId, owner.getId(),
-                    ticket.getExpiration().getExpiresAt(), 7);
-            verify(ticketExpirationReminderRepository, never()).insertIfAbsent(any(), any(),
-                    eq(formerAssignee.getId()), any(), anyInt());
-        }
-
-        @Test
-        @DisplayName("When the only assignee's account is disabled, the organization's OWNERs and ADMINs are emailed")
-        void soleAssigneeDisabled_emailsOwnersAndAdmins() {
-            // Arrange: the only assignee still holds Kazan access but the account is disabled
-            Ticket ticket = expirationTicketExpiringIn(Duration.ofDays(5));
-            User disabledAssignee = person(UserKind.HUMAN, "disabled@example.com");
-            disabledAssignee.setStatus(UserStatus.DISABLED);
-            assign(ticket, disabledAssignee);
-            grantKazanAccessTo(disabledAssignee);
-            User owner = person(UserKind.HUMAN, "owner@example.com");
-            when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
-                    Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)))
-                    .thenReturn(Set.of(owner.getId()));
-            when(userQueryService.getUserEntitiesByIds(List.of(owner.getId()))).thenReturn(List.of(owner));
-            recordEveryReminderAsNew();
-
-            // Act
-            int emailsQueued = service.remindTicket(ticketId, NOW);
-
-            // Assert: the owner is recorded at the 7-day step instead of the disabled assignee
-            assertThat(emailsQueued).isEqualTo(1);
-            verify(ticketExpirationReminderRepository).insertIfAbsent(organizationId, ticketId, owner.getId(),
-                    ticket.getExpiration().getExpiresAt(), 7);
-            verify(ticketExpirationReminderRepository, never()).insertIfAbsent(any(), any(),
-                    eq(disabledAssignee.getId()), any(), anyInt());
         }
 
         @Test
@@ -340,8 +224,7 @@ class TicketExpirationServiceImplUnitTest {
             // Arrange
             Ticket ticket = expirationTicketExpiringIn(Duration.ofDays(20));
             User assignee = person(UserKind.HUMAN, "assignee@example.com");
-            assign(ticket, assignee);
-            grantKazanAccessTo(assignee);
+            remindPeople(ticket, assignee);
             when(ticketExpirationReminderRepository.insertIfAbsent(any(), any(), any(), any(), anyInt()))
                     .thenReturn(0);
 
@@ -359,8 +242,7 @@ class TicketExpirationServiceImplUnitTest {
             // Arrange: the expiry was 20 days ahead and is moved to 25 days ahead, still the 30-day step
             Ticket ticket = expirationTicketExpiringIn(Duration.ofDays(20));
             User assignee = person(UserKind.HUMAN, "assignee@example.com");
-            assign(ticket, assignee);
-            grantKazanAccessTo(assignee);
+            remindPeople(ticket, assignee);
             Instant oldExpiry = ticket.getExpiration().getExpiresAt();
             Instant newExpiry = NOW.plus(Duration.ofDays(25));
             when(ticketExpirationReminderRepository.insertIfAbsent(organizationId, ticketId, assignee.getId(),
@@ -439,27 +321,6 @@ class TicketExpirationServiceImplUnitTest {
             // Assert: nothing is recorded or emailed.
             assertThat(emailsQueued).isZero();
             verifyNoInteractions(ticketExpirationReminderRepository, outboxEventService);
-        }
-
-        @Test
-        @DisplayName("An assignee deleted since is skipped; the people who remain are still emailed")
-        void deletedAssignee_isSkipped() {
-            // Arrange
-            // The ticket is assigned to a user deleted since (read as null) and to one who still works in Kazan.
-            Ticket ticket = expirationTicketExpiringIn(Duration.ofDays(20));
-            User assignee = person(UserKind.HUMAN, "assignee@example.com");
-            assign(ticket, null);
-            assign(ticket, assignee);
-            grantKazanAccessTo(assignee);
-            recordEveryReminderAsNew();
-
-            // Act: the daily run reminds the ticket.
-            int emailsQueued = service.remindTicket(ticketId, NOW);
-
-            // Assert: only the remaining assignee is emailed.
-            assertThat(emailsQueued).isEqualTo(1);
-            verify(ticketExpirationReminderRepository).insertIfAbsent(organizationId, ticketId, assignee.getId(),
-                    ticket.getExpiration().getExpiresAt(), 30);
         }
 
         @Test
