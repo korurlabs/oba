@@ -73,10 +73,11 @@ public class DeviceSecretRevealValidator {
      * @throws NotFoundException DEV_NOT_003 when the device has no escrowed key that counts in the organization
      */
     public DeviceFileVaultKey ensureFileVaultKeyEscrowed(UUID organizationId, UUID deviceId) {
+        // The key the Mac escrowed last, if any.
         Optional<DeviceFileVaultKey> currentKey = deviceFileVaultKeyRepository
                 .findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId, organizationId);
-        boolean keyCounts = currentKey.isPresent() && deviceFileVaultKeyRepository
-                .findDevicesWithUsableKey(organizationId, List.of(deviceId)).contains(deviceId);
+        // Only a key escrowed under the Mac's present enrollment can be revealed.
+        boolean keyCounts = isCurrentKeyUsable(currentKey.isPresent(), organizationId, deviceId);
         if (keyCounts) {
             return currentKey.get();
         }
@@ -101,5 +102,19 @@ public class DeviceSecretRevealValidator {
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                 DeviceSecretRevealValidatorLogConstant.RECOVERY_KEY_MALFORMED, deviceId, fileVaultKeyId);
         throw new InternalServerErrorException(ExceptionDomainAppleError.INT_APPLE_STORED_CREDENTIAL_UNREADABLE);
+    }
+
+    /**
+     * Answers whether the device's current key counts. Without a current key there is nothing to count, so the
+     * enrollment chain is read only for a device that has one.
+     */
+    private boolean isCurrentKeyUsable(boolean currentKeyEscrowed, UUID organizationId, UUID deviceId) {
+        // A device without a current key has none that counts.
+        if (!currentKeyEscrowed) {
+            return false;
+        }
+        // The key counts unless the Mac enrolled anew after it was escrowed.
+        return deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId))
+                .contains(deviceId);
     }
 }

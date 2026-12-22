@@ -67,8 +67,7 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
         boolean recoveryKeyChanged = isRecoveryKeyChanged(currentKey, recoveryKeyCms);
         // The current key reported again after the Mac enrolled anew is stored again, so it counts under the new
         // enrollment: the Mac still holds it, so its disk was not encrypted again since.
-        boolean currentKeyStale = isCurrentKeyStale(recoveryKeyChanged, organizationId, deviceId);
-        boolean recoveryKeyToStore = recoveryKeyChanged || currentKeyStale;
+        boolean recoveryKeyToStore = isRecoveryKeyToStore(recoveryKeyChanged, organizationId, deviceId);
         // A late report of a key the Mac had before a rotation must not replace the rotated key.
         boolean supersededKeyReported = isSupersededKeyReported(recoveryKeyToStore, organizationId, deviceId,
                 recoveryKeyCms);
@@ -111,8 +110,9 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
 
     /**
      * Purpose:
-     * Answers whether the current key, reported again unchanged, was escrowed before the Mac's ACTIVE
-     * enrollment chain began, so it does not count until it is stored again.
+     * Answers whether the reported key is to be stored: a changed key always is, and so is the current key
+     * reported again unchanged when it was escrowed before the Mac's ACTIVE enrollment chain began, since it
+     * does not count until it is stored again.
      *
      * Bigger picture:
      * The device page, the device rules and the reveal judge a key by the same query, so a Mac enrolled anew
@@ -125,15 +125,16 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
      * @param recoveryKeyChanged whether the reported key differs from the current one
      * @param organizationId     the organization that manages the Mac
      * @param deviceId           the device ID
-     * @return true when the reported key is the current one and it does not count
+     * @return true when the reported key changed, or is the current one and it does not count
      */
-    private boolean isCurrentKeyStale(boolean recoveryKeyChanged, UUID organizationId, UUID deviceId) {
-        boolean currentKeyStale = false;
+    private boolean isRecoveryKeyToStore(boolean recoveryKeyChanged, UUID organizationId, UUID deviceId) {
         // A changed key is stored anyway, so only an unchanged one needs the check.
-        if (!recoveryKeyChanged) {
-            currentKeyStale = !deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId,
-                    List.of(deviceId)).contains(deviceId);
+        if (recoveryKeyChanged) {
+            return true;
         }
+        // The unchanged current key is stored again when it does not count under the Mac's present enrollment.
+        boolean currentKeyStale = !deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId,
+                List.of(deviceId)).contains(deviceId);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceFileVaultKeyServiceLogConstant.CURRENT_KEY_STALE_CHECKED, deviceId, currentKeyStale);
         return currentKeyStale;
