@@ -14,7 +14,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -31,6 +33,8 @@ import com.korur.oba.apps.kazan.ticket.entity.TicketExpirationReminder;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.enums.TicketExpirationType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.TicketExpirationRecipientHelper;
+import com.korur.oba.apps.kazan.ticket.helper.TicketExpirationReminderPlanner;
 import com.korur.oba.apps.kazan.ticket.properties.KazanWebProperties;
 import com.korur.oba.connect.notification.dto.EmailRequest;
 import com.korur.oba.connect.notification.enums.EmailTemplateType;
@@ -47,10 +51,18 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 @DisplayName("Building the reminder email of an expiration ticket")
 class TicketExpirationReminderMapperUnitTest {
 
+    private static final Instant NOW = Instant.parse("2026-12-20T07:00:00Z");
+
     private final UserQueryService userQueryService = mock(UserQueryService.class);
+    private final TicketExpirationRecipientHelper ticketExpirationRecipientHelper =
+            mock(TicketExpirationRecipientHelper.class);
+    private final TicketExpirationReminderPlanner ticketExpirationReminderPlanner =
+            mock(TicketExpirationReminderPlanner.class);
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
     private final TicketExpirationReminderMapper mapper = new TicketExpirationReminderMapper(
-            new KazanWebProperties("https://kazan.test.korur.com/"), userQueryService);
+            new KazanWebProperties("https://kazan.test.korur.com/"), userQueryService,
+            ticketExpirationRecipientHelper, ticketExpirationReminderPlanner, clock);
 
     private static Ticket ticket() {
         return Ticket.builder()
@@ -102,7 +114,8 @@ class TicketExpirationReminderMapperUnitTest {
             // An environment whose configured web origin ends without a slash.
             TicketExpirationReminderMapper mapperWithPlainOrigin =
                     new TicketExpirationReminderMapper(new KazanWebProperties("https://kazan.test.korur.com"),
-                            userQueryService);
+                            userQueryService, ticketExpirationRecipientHelper, ticketExpirationReminderPlanner,
+                            clock);
 
             // Act: the reminder email is built.
             OutboxCreateDTO outboxEvent = mapperWithPlainOrigin.toReminderEmail("assignee@example.com", ticket(), 30,
@@ -155,12 +168,16 @@ class TicketExpirationReminderMapperUnitTest {
                     .recipientId(reminded.getId()).expiresAt(expiresAt.minusSeconds(86400)).leadDays(90)
                     .createdAt(sentAt.minusSeconds(86400)).build();
             Instant dueAt = Instant.parse("2027-01-02T21:59:59.999Z");
+            Ticket ticket = ticket();
+            List<TicketExpirationReminder> sentReminders = List.of(newest, older);
             when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(reminded.getId())))
                     .thenReturn(List.of(reminded));
+            when(ticketExpirationRecipientHelper.findRecipients(ticket)).thenReturn(List.of(planned));
+            when(ticketExpirationReminderPlanner.planned(ticket, NOW, List.of(planned), sentReminders))
+                    .thenReturn(List.of(new TicketExpirationPlannedReminderInternal(7, dueAt, List.of(planned))));
 
             // Act
-            TicketExpirationRemindersResponse response = mapper.toRemindersResponse(List.of(newest, older),
-                    List.of(new TicketExpirationPlannedReminderInternal(7, dueAt, List.of(planned))));
+            TicketExpirationRemindersResponse response = mapper.toRemindersResponse(ticket, sentReminders);
 
             // Assert
             assertThat(response.sent()).hasSize(2);
@@ -194,7 +211,7 @@ class TicketExpirationReminderMapperUnitTest {
                     .thenReturn(List.of(deleted));
 
             // Act
-            TicketExpirationRemindersResponse response = mapper.toRemindersResponse(List.of(reminder), List.of());
+            TicketExpirationRemindersResponse response = mapper.toRemindersResponse(ticket(), List.of(reminder));
 
             // Assert: the row keeps the name, and only people of the reminders' organization are looked up
             assertThat(response.sent().get(0).recipientId()).isEqualTo(deleted.getId());
@@ -221,8 +238,7 @@ class TicketExpirationReminderMapperUnitTest {
                     List.of(unknownId, withoutProfile.getId()))).thenReturn(List.of(withoutProfile));
 
             // Act: the reminders of the ticket are mapped.
-            TicketExpirationRemindersResponse response = mapper.toRemindersResponse(List.of(first, second),
-                    List.of());
+            TicketExpirationRemindersResponse response = mapper.toRemindersResponse(ticket(), List.of(first, second));
 
             // Assert: neither row shows a first or last name.
             assertThat(response.sent()).extracting(TicketExpirationReminderResponse::recipientFirstName)
@@ -239,9 +255,13 @@ class TicketExpirationReminderMapperUnitTest {
             User withoutProfile = User.builder().id(UUID.randomUUID()).email("hidden@example.com").build();
             TicketExpirationPlannedReminderInternal step = new TicketExpirationPlannedReminderInternal(1,
                     Instant.parse("2027-01-08T21:59:59.999Z"), List.of(withoutProfile));
+            Ticket ticket = ticket();
+            when(ticketExpirationRecipientHelper.findRecipients(ticket)).thenReturn(List.of(withoutProfile));
+            when(ticketExpirationReminderPlanner.planned(ticket, NOW, List.of(withoutProfile), List.of()))
+                    .thenReturn(List.of(step));
 
             // Act: the planned steps of the ticket are mapped.
-            TicketExpirationRemindersResponse response = mapper.toRemindersResponse(List.of(), List.of(step));
+            TicketExpirationRemindersResponse response = mapper.toRemindersResponse(ticket, List.of());
 
             // Assert: the recipient is named by id alone.
             TicketExpirationRecipientResponse recipient = response.planned().get(0).recipients().get(0);
@@ -254,7 +274,7 @@ class TicketExpirationReminderMapperUnitTest {
         @DisplayName("A ticket without sent reminders looks up nobody")
         void nothingSent_looksUpNobody() {
             // Act
-            TicketExpirationRemindersResponse response = mapper.toRemindersResponse(List.of(), List.of());
+            TicketExpirationRemindersResponse response = mapper.toRemindersResponse(ticket(), List.of());
 
             // Assert
             assertThat(response.sent()).isEmpty();

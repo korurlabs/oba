@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -27,6 +28,8 @@ import com.korur.oba.apps.kazan.ticket.dto.response.TicketExpirationRemindersRes
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketExpirationReminder;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
+import com.korur.oba.apps.kazan.ticket.helper.TicketExpirationRecipientHelper;
+import com.korur.oba.apps.kazan.ticket.helper.TicketExpirationReminderPlanner;
 import com.korur.oba.apps.kazan.ticket.properties.KazanWebProperties;
 import com.korur.oba.connect.notification.dto.EmailRequest;
 import com.korur.oba.connect.notification.enums.EmailTemplateType;
@@ -58,6 +61,9 @@ public class TicketExpirationReminderMapper {
 
     private final KazanWebProperties kazanWebProperties;
     private final UserQueryService userQueryService;
+    private final TicketExpirationRecipientHelper ticketExpirationRecipientHelper;
+    private final TicketExpirationReminderPlanner ticketExpirationReminderPlanner;
+    private final Clock clock;
 
     /**
      * Purpose:
@@ -104,25 +110,34 @@ public class TicketExpirationReminderMapper {
 
     /**
      * Purpose:
-     * Maps the reminders sent for a ticket and the steps still ahead of it to the reminders read.
+     * Maps an expiration ticket and the reminders sent for it to the reminders read: those sent and the steps
+     * still ahead.
      *
      * Bigger picture:
      * The reminders read returns both lists, so a reader sees who was told of the expiry and who is told next.
      * The people reminded are looked up in one call within the reminders' organization through
      * {@link UserQueryService#getUserEntitiesByIdsIncludingDeleted}, so a person deleted since keeps their name.
+     * The steps ahead and their people come from {@link TicketExpirationReminderPlanner} and
+     * {@link TicketExpirationRecipientHelper}, the same rules the reminder run uses, so the read never promises a
+     * reminder the run would not send.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
      * @updated 2026-12-22
+     * @param ticket        the expiration ticket, with its expiration details
      * @param sentReminders every reminder sent for the ticket, newest first
-     * @param plannedSteps  the steps still ahead, soonest first, with their current recipients
      * @return the sent and planned reminders
      */
-    public TicketExpirationRemindersResponse toRemindersResponse(List<TicketExpirationReminder> sentReminders,
-                                                                 List<TicketExpirationPlannedReminderInternal> plannedSteps) {
+    public TicketExpirationRemindersResponse toRemindersResponse(Ticket ticket,
+                                                                 List<TicketExpirationReminder> sentReminders) {
         // The people reminded, looked up in one call, deleted people included so they keep their name.
         Map<UUID, User> sentRecipients = findSentRecipients(sentReminders);
+        // The people the ticket's reminders go to now, by the same rule the reminder run uses.
+        List<User> currentRecipients = ticketExpirationRecipientHelper.findRecipients(ticket);
+        // The steps still ahead, each with the recipients it has not reached for the current expiry.
+        List<TicketExpirationPlannedReminderInternal> plannedSteps = ticketExpirationReminderPlanner.planned(ticket,
+                clock.instant(), currentRecipients, sentReminders);
         return TicketExpirationRemindersResponse.builder()
                 .sent(toSentResponses(sentReminders, sentRecipients))
                 .planned(toPlannedResponses(plannedSteps))

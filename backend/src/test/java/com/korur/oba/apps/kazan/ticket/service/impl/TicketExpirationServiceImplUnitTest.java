@@ -25,8 +25,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -122,7 +124,8 @@ class TicketExpirationServiceImplUnitTest {
         service = new TicketExpirationServiceImpl(ticketRepository, ticketExpirationReminderRepository,
                 new TicketExpirationReminderPlanner(),
                 new TicketExpirationReminderMapper(new KazanWebProperties(TicketExpirationConstant.WEB_URL_DEFAULT),
-                        userQueryService),
+                        userQueryService, ticketExpirationRecipientHelper, new TicketExpirationReminderPlanner(),
+                        Clock.fixed(NOW, ZoneOffset.UTC)),
                 ticketExpirationRecipientHelper, outboxEventService, boardValidator,
                 backlogValidator, boardQueryService, appAccessQueryService, ticketCreationHelper, loggingService);
     }

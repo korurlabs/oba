@@ -93,11 +93,10 @@ class TicketExpirationQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new TicketExpirationQueryServiceImpl(ticketExpirationReminderRepository,
-                new TicketExpirationReminderPlanner(),
                 new TicketExpirationReminderMapper(new KazanWebProperties(TicketExpirationConstant.WEB_URL_DEFAULT),
-                        userQueryService),
-                ticketExpirationRecipientHelper, boardAccessService, ticketValidator, ticketExpirationValidator,
-                Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
+                        userQueryService, ticketExpirationRecipientHelper, new TicketExpirationReminderPlanner(),
+                        Clock.fixed(NOW, ZoneOffset.UTC)),
+                boardAccessService, ticketValidator, ticketExpirationValidator, loggingService);
     }
 
     private static User person(String email) {

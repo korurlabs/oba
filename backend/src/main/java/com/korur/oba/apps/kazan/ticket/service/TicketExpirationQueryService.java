@@ -27,7 +27,7 @@ public interface TicketExpirationQueryService {
      * Reads who was reminded of an expiration ticket's expiry and who is reminded next.
      *
      * Bigger picture:
-     * For example, KZN-88 "Renew the wildcard certificate" (first reminder 90 days) expires in 20 days and its
+     * For example, a ticket "Renew the wildcard certificate" (first reminder 90 days) expires in 20 days and its
      * 30-day step went to its assignee: sent lists that reminder, and planned lists the 7, 1 and 0-day steps with
      * the assignee, while the 90-day step, skipped by the job, is not planned. A reviewer added after the 30-day
      * step was sent is planned for that step at the next run. Planned is worked out on every read from the
@@ -36,9 +36,9 @@ public interface TicketExpirationQueryService {
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-20
+     * @since 2026-12-22
      * @updated 2026-12-22
-     * @param user           the caller, who must at least view the board
+     * @param user          the caller, who must at least view the board
      * @param organizationId the organization of the board
      * @param boardId        the board of the ticket
      * @param ticketId       the expiration ticket
