@@ -374,7 +374,7 @@ class RealtimeStompIT {
         client.awaitSignal("scoped-before");
 
         scopedAuthorizer.deny(userId);
-        int revoked = realtimeSessionRegistry.revalidateSubscriptions(List.of(userId));
+        int revoked = realtimeSessionRegistry.revalidateSubscriptions(List.of(userId), scopedTopic(organizationId));
         realtimeSignalBus.publishToTopic(scopedTopic(organizationId), TestSignal.of("scoped-after"));
         realtimeSignalBus.publishToTopic(chatTopic(organizationId), TestSignal.of("chat-after"));
 

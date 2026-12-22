@@ -13,12 +13,13 @@ import { DeviceCommands } from "./device-commands";
 import { DeviceDetails } from "./device-details";
 import { DeviceOwnerDialog } from "./device-owner-dialog";
 import { DeviceProfiles } from "./device-profiles";
+import { DeviceSyncButton } from "./device-sync-button";
 
 /**
  * One Mac of the organization: its details with the owner assignment, the
- * state of its profiles, then its command history. A Mac that is missing,
- * deleted or of another organization reads as not found; any other failure
- * offers a retry.
+ * state of its profiles, then its command history with the request for fresh
+ * inventory. A Mac that is missing, deleted or of another organization reads
+ * as not found; any other failure offers a retry.
  */
 export function DeviceDetailView({
   organizationId,
@@ -57,7 +58,11 @@ export function DeviceDetailView({
         }
       />
       <DeviceProfiles organizationId={organizationId} deviceId={deviceId} />
-      <DeviceCommands organizationId={organizationId} deviceId={deviceId} />
+      <DeviceCommands
+        organizationId={organizationId}
+        deviceId={deviceId}
+        action={<DeviceSyncButton organizationId={organizationId} device={device} />}
+      />
       <DeviceOwnerDialog
         organizationId={organizationId}
         device={device}

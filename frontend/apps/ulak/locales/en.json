@@ -1106,6 +1106,16 @@
         "recoveryKey": "Recovery key",
         "escrowedAt": "Escrowed {date}",
         "close": "Close"
+      },
+      "sync": {
+        "button": "Sync now",
+        "title": "Sync this Mac",
+        "description": "The Mac {serial} is asked for its device information, security state, installed apps and profiles. The history shows when the Mac has answered each request.",
+        "confirm": "Sync now",
+        "sending": "Syncing...",
+        "success": "Inventory requested from the Mac",
+        "alreadyWaiting": "The Mac already has an inventory request waiting",
+        "needsEnrollment": "Sync needs an active enrollment."
       }
     }
   }

@@ -94,6 +94,21 @@ export async function runDeviceAction(
   return res.data;
 }
 
+/**
+ * Asks the Mac for fresh inventory now; answers 202 with the commands it
+ * queued, none when each kind was still waiting for the Mac.
+ */
+export async function syncDevice(organizationId: string, deviceId: string) {
+  const res = await api.post<ApiResponse<DeviceCommand[]>>(
+    API_ROUTES.devices.commandsRefresh(deviceId),
+    undefined,
+    {
+      headers: { "X-Organization-ID": organizationId },
+    }
+  );
+  return res.data;
+}
+
 /** Reveals the Mac's current FileVault recovery key; the API marks the answer not to be cached. */
 export async function revealFileVaultKey(
   organizationId: string,
