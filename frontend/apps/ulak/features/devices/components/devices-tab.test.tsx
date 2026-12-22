@@ -112,6 +112,7 @@ const device: DeviceListItem = {
   suggestedOwnerEmail: null,
   status: "PENDING",
   lastCheckInAt: null,
+  fileVaultKeyMissing: false,
 };
 
 const twoPages: Pagination = {

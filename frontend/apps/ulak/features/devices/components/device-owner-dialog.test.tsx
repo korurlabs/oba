@@ -121,6 +121,7 @@ const device: DeviceDetail = {
   lastCheckInAt: "2026-12-20T09:15:00Z",
   createdAt: "2026-12-19T10:00:00Z",
   activeEnrollment: null,
+  fileVaultKeyMissing: false,
 };
 
 function render(shown: DeviceDetail): string {

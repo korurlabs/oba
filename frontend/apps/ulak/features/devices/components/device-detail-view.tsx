@@ -11,14 +11,16 @@ import { DEVICE_NOT_FOUND } from "../lib/device-errors";
 import { DeviceActions } from "./device-actions";
 import { DeviceCommands } from "./device-commands";
 import { DeviceDetails } from "./device-details";
+import { DeviceFileVaultKeyNotice } from "./device-filevault-key-notice";
 import { DeviceOwnerDialog } from "./device-owner-dialog";
 import { DeviceProfiles } from "./device-profiles";
 import { DeviceSyncButton } from "./device-sync-button";
 
 /**
- * One Mac of the organization: its details with the owner assignment, the
- * state of its profiles, then its command history with the request for fresh
- * inventory. A Mac that is missing, deleted or of another organization reads
+ * One Mac of the organization: a warning when Ulak holds no FileVault key
+ * for it, placed below the reveal action an owner sees, its details with the
+ * owner assignment, the state of its profiles, then its command history with
+ * the request for fresh inventory. A Mac that is missing, deleted or of another organization reads
  * as not found; any other failure offers a retry.
  */
 export function DeviceDetailView({
@@ -49,6 +51,7 @@ export function DeviceDetailView({
   return (
     <div className="flex flex-col gap-8">
       {isOwner && <DeviceActions organizationId={organizationId} device={device} />}
+      <DeviceFileVaultKeyNotice device={device} />
       <DeviceDetails
         device={device}
         ownerAction={
