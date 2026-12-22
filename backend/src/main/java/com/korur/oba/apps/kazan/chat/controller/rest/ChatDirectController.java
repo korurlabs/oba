@@ -26,13 +26,13 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
+import com.korur.oba.apps.chat.dto.request.ChatDirectOpenRequest;
+import com.korur.oba.apps.chat.dto.request.ChatGroupCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatGroupUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatDirectConversationResponse;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerResponseConstant;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelMembersRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatDirectOpenRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatGroupCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatGroupUpdateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatDirectConversationResponse;
 import com.korur.oba.apps.kazan.chat.service.ChatDirectQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatDirectService;
 import com.korur.oba.dojo.constant.CommonConstant;

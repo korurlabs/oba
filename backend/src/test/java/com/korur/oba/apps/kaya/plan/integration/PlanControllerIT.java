@@ -4,14 +4,10 @@ package com.korur.oba.apps.kaya.plan.integration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 
 // 3. Java SDK
 import java.util.LinkedHashMap;
@@ -22,6 +18,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.support.AbstractIngestIT;
+import com.korur.oba.support.RequestStatements;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -32,9 +29,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class PlanControllerIT extends AbstractIngestIT {
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     private static final String SPEC_PATH = "docs/private/plans/kaya/04_KAYA_PLANS.md";
     private static final String SPEC_CONTENT = "# Kaya plans\n\n## 1. Summary\n\nPlans are reviewed in Kaya.\n";
@@ -615,20 +609,12 @@ class PlanControllerIT extends AbstractIngestIT {
      * Lists the first page of the given size as Ada and counts the SQL statements the listing ran.
      */
     private long countStatementsOfListing(Fixture fixture, int amount) throws Exception {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
-        try {
-            // Statistics are on for the listing only, so the setup statements are not counted.
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
             mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("amount", String.valueOf(amount))
                             .param("page", "1"), fixture.adaJwt(), null))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.length()").value(amount));
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(statisticsWereEnabled);
-        }
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
     }
 
     @Nested

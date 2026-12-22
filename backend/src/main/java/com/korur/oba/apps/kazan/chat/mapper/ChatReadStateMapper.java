@@ -12,12 +12,12 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.projection.ChatReadReceiptProjection;
-import com.korur.oba.apps.kazan.chat.dto.projection.ChatUnreadCountProjection;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatConversationUnreadResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatReadReceiptResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatReadReceiptsResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
+import com.korur.oba.apps.chat.dto.projection.ChatReadReceiptProjection;
+import com.korur.oba.apps.chat.dto.projection.ChatUnreadCountProjection;
+import com.korur.oba.apps.chat.dto.response.ChatConversationUnreadResponse;
+import com.korur.oba.apps.chat.dto.response.ChatReadReceiptResponse;
+import com.korur.oba.apps.chat.dto.response.ChatReadReceiptsResponse;
+import com.korur.oba.apps.chat.dto.response.ChatUnreadResponse;
 
 /**
  * Maps the rows of the unread query to a user's unread counts, and the rows
@@ -77,8 +77,8 @@ public interface ChatReadStateMapper {
     /**
      * Maps one reader's row of a read receipt query.
      *
-     * @param row a row of {@link com.korur.oba.apps.kazan.chat.repository.ChatReadStateRepository#findChannelReadReceipts} or
-     *            {@link com.korur.oba.apps.kazan.chat.repository.ChatReadStateRepository#findThreadReadReceipts}
+     * @param row a row of {@link com.korur.oba.apps.chat.repository.ChatReadStateRepository#findChannelReadReceipts} or
+     *            {@link com.korur.oba.apps.chat.repository.ChatReadStateRepository#findThreadReadReceipts}
      * @return the reader's read position
      */
     @Mapping(target = "userId", source = "userId")

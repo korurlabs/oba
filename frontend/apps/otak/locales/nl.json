@@ -519,6 +519,7 @@
       "relationNotFound": "Deze relatie bestaat niet meer.",
       "uploadFailed": "De bestanden konden niet worden opgeslagen. Probeer het later opnieuw.",
       "noAruAccess": "Je hebt toegang tot Aru nodig om met documenten te werken. Een eigenaar of beheerder van de organisatie geeft je toegang tot Aru in Ulak.",
+      "noOtakAccess": "Je hebt geen toegang tot Otak.",
       "forbidden": "Je hebt geen toestemming om dit te doen.",
       "validation": "Controleer de gemarkeerde velden.",
       "loadHint": "Controleer je verbinding en probeer het opnieuw.",
@@ -943,6 +944,7 @@
         "mailSent": "Deze mail is verstuurd of wordt verstuurd; de bijlagen kunnen niet meer veranderen.",
         "duplicate": "Deze pdf is al aan de mail toegevoegd.",
         "noAruAccess": "Je hebt toegang tot Aru nodig om met documenten te werken. Een eigenaar of beheerder van de organisatie geeft je toegang tot Aru in Ulak.",
+        "noOtakAccess": "Je hebt geen toegang tot Otak.",
         "forbidden": "Je hebt geen toestemming om dit te doen."
       }
     }

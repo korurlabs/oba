@@ -25,7 +25,7 @@ import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  * @see com.korur.oba.connect.apple.service.impl.AppleConnectionQueryServiceImpl
  */
 public interface AppleConnectionQueryService {
@@ -117,6 +117,73 @@ public interface AppleConnectionQueryService {
      *         the escrow pair or the envelope cannot be read
      */
     String openFileVaultRecoveryKey(UUID organizationId, String recoveryKeyCms);
+
+    /**
+     * Purpose:
+     * Answers whether a FileVault recovery key a Mac reported opens with the organization's escrow pair.
+     *
+     * Bigger picture:
+     * Only a key that opens can ever be revealed, so a Mac's report is checked before it replaces the key
+     * Ulak holds; a Mac that escrowed to another server's certificate before it enrolled reports a key that
+     * does not open. The opened key is dropped at once and nothing is logged but the answer.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization that manages the Mac
+     * @param recoveryKeyCms the base64 CMS the Mac reported
+     * @return true when the envelope opens with the escrow pair and holds a well-formed recovery key
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException APL_NOT_001 when the
+     *         organization has no Apple connection
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException APL_INT_001 when
+     *         the stored escrow pair cannot be read
+     */
+    boolean canOpenFileVaultRecoveryKey(UUID organizationId, String recoveryKeyCms);
+
+    /**
+     * Purpose:
+     * Returns the FileVault escrow certificate of the organization's Apple connection as DER.
+     *
+     * Bigger picture:
+     * A Mac told to rotate its recovery key encrypts the new key to this certificate, so the new key
+     * reaches Ulak only as CMS that the escrow pair opens, never in plaintext. The certificate is public;
+     * its private key never leaves this domain.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization of the request
+     * @return the escrow certificate as DER
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException APL_NOT_001 when the
+     *         organization has no Apple connection
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException APL_INT_001 when
+     *         the stored certificate cannot be read
+     */
+    byte[] getFileVaultEscrowCertificate(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Signs a configuration profile with the profile signer of the organization's Apple connection.
+     *
+     * Bigger picture:
+     * The signer key never leaves this domain; only the signed profile does, so the device domain can
+     * store a profile ready to send to any Mac of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization whose connection signs
+     * @param profile        the profile as XML property list bytes
+     * @return the DER of the CMS SignedData holding the profile
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException APL_NOT_001 when the
+     *         organization has no Apple connection
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException APL_INT_005 when
+     *         signing fails, APL_INT_001 when the stored signer cannot be read
+     */
+    byte[] signProfile(UUID organizationId, byte[] profile);
 
     /**
      * Purpose:

@@ -10,7 +10,7 @@ import { ListToolbar } from "@oba/ui/sky/list-toolbar";
 import { ListEmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { TablePagination } from "@oba/ui/sky/table-pagination";
 import { PageHeading } from "@oba/ui/sky/page-heading";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ConfirmDialog } from "@oba/ui/sky/confirm-dialog";
 import { DataTable } from "@/components/data-table";
 import { useFilterPopoverLabels, useSearchClearLabel } from "@/components/list-labels";
 import { useLegalEntities } from "@oba/shared/features/documents/hooks/use-legal-entities";
@@ -255,10 +255,10 @@ export function DocumentTemplatesView() {
             confirmLabel={t("deleteAction")}
             cancelLabel={t("form.cancel")}
             destructive
-            onConfirm={() => {
-              if (deleting) deleteTemplate.mutate(deleting.id);
-              setDeleting(null);
+            onConfirm={async () => {
+              if (deleting) await deleteTemplate.mutateAsync(deleting.id);
             }}
+            describeError={(error) => documentTemplateErrorText(error, t, "toast.deleteError")}
           />
         </>
       )}

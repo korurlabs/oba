@@ -2,9 +2,12 @@ package com.korur.oba.apps.kazan.chat.mapper;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -31,30 +34,33 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadSummaryResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatUserResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.entity.ChatThread;
-import com.korur.oba.apps.kazan.chat.entity.ChatThreadMember;
-import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
+import com.korur.oba.apps.chat.dto.request.ChatThreadCreateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.chat.dto.response.ChatThreadResponse;
+import com.korur.oba.apps.chat.dto.response.ChatThreadSummaryResponse;
+import com.korur.oba.apps.chat.dto.response.ChatUserResponse;
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.entity.ChatMessageTicketRef;
+import com.korur.oba.apps.chat.entity.ChatThread;
+import com.korur.oba.apps.chat.entity.ChatThreadMember;
+import com.korur.oba.apps.chat.enums.ChatThreadStatus;
+import com.korur.oba.apps.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
+import com.korur.oba.apps.chat.repository.ChatThreadRepository;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapper.ChatMessageParts;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
-import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatThreadMemberRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatThreadRepository;
 import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateQueryService;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketEmbeddedMapperImpl;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -104,8 +110,10 @@ class ChatThreadMapperHelperUnitTest {
 
     @BeforeEach
     void setUp() {
+        LoggingService loggingService = new LoggingService();
+        MentionParser mentionParser = new MentionParser(loggingService);
         helper = new ChatThreadMapperHelper(new ChatThreadMapperImpl(), chatMessageMapperHelper,
-                new ChatTokenParser(), new ChatThreadStatusResolver(),
+                mentionParser, new ChatTextHelper(mentionParser, loggingService), new ChatThreadStatusResolver(),
                 new ChatValidator(chatMessageRepository, chatThreadRepository,
                         dailyUpdateQueryService, null, appAccessValidator, new LoggingService()),
                 chatThreadMemberRepository, organizationMemberQueryService, attachmentQueryService,
@@ -152,6 +160,64 @@ class ChatThreadMapperHelperUnitTest {
             assertThat(title).isEqualTo("Release @Alan Turing is out, please chec…");
             verify(attachmentQueryService, never()).listAttachmentsByEntity(author, organizationId, StorageEntityType.CHAT_MESSAGE,
                     root.getId());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        @DisplayName("A ticket stored with the message shows its key and title, whichever form its token has")
+        void ticketInEitherForm_showsKeyAndTitle(String tokenForm) {
+            // Arrange: a message that names a ticket, with the reference stored when it was sent.
+            Ticket ticket = ChatMocks.ticket("ACME-218", "Fix login");
+            ChatMessage root = ChatMocks.message(author, organizationId,
+                    "Look at " + String.format(tokenForm, ticket.getId()));
+            ChatMocks.ticketRef(root, ticket, 0);
+
+            // Act: the default title is derived from the message.
+            String title = helper.resolveDefaultTitle(root, author, organizationId);
+
+            // Assert: the title names the ticket, and no user is looked up for a text that names nobody.
+            assertThat(title).isEqualTo("Look at ACME-218 Fix login");
+            verify(chatMessageMapperHelper, never()).resolveUsers(any(), anyCollection());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        @DisplayName("A ticket without a usable stored reference reads as unknown, whichever form its token has")
+        void ticketWithoutReference_showsUnknownTicket(String tokenForm) {
+            // Arrange
+            // One message names a ticket and has no stored reference.
+            Ticket ticket = ChatMocks.ticket("ACME-218", "Fix login");
+            String content = "Look at " + String.format(tokenForm, ticket.getId());
+            ChatMessage rootWithoutReference = ChatMocks.message(author, organizationId, content);
+            // Another has a reference that lost its ticket when the ticket was removed.
+            ChatMessage rootOfRemovedTicket = ChatMocks.message(author, organizationId, content);
+            ChatMessageTicketRef removedTicketRef = ChatMocks.ticketRef(rootOfRemovedTicket, ticket, 0);
+            removedTicketRef.setTicketId(null);
+
+            // Act: the default titles are derived from both messages.
+            String titleWithoutReference = helper.resolveDefaultTitle(rootWithoutReference, author, organizationId);
+            String titleOfRemovedTicket = helper.resolveDefaultTitle(rootOfRemovedTicket, author, organizationId);
+
+            // Assert: neither title shows the ticket's ID, key or title.
+            assertThat(titleWithoutReference).isEqualTo("Look at #unknown ticket");
+            assertThat(titleOfRemovedTicket).isEqualTo("Look at #unknown ticket");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        @DisplayName("A ticket token inside code stays as written, also when the ticket is known")
+        void ticketTokenInCode_staysAsWritten(String tokenForm) {
+            // Arrange: a message that is only a token in backticks, with a stored reference to its ticket.
+            Ticket ticket = ChatMocks.ticket("ACME-218", "Fix login");
+            String content = "`" + String.format(tokenForm, ticket.getId()) + "`";
+            ChatMessage root = ChatMocks.message(author, organizationId, content);
+            ChatMocks.ticketRef(root, ticket, 0);
+
+            // Act: the default title is derived from the message.
+            String title = helper.resolveDefaultTitle(root, author, organizationId);
+
+            // Assert: the title is the start of the raw text, cut at 40 characters.
+            assertThat(title).isEqualTo(content.substring(0, 40) + "…");
         }
 
         @Test

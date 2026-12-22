@@ -12,7 +12,7 @@ import { Button } from "@oba/ui/sky/button";
 import { Card, CardContent, CardHeader } from "@oba/ui/sky/card";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ConfirmDialog } from "@oba/ui/sky/confirm-dialog";
 import { FolderBreadcrumb } from "@/features/document-folders/components/folder-breadcrumb";
 import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
@@ -23,6 +23,7 @@ import { useEditedText } from "../hooks/use-edited-text";
 import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
 import { formatFileSize, isEditableInOffice } from "../lib/document-file";
 import { isFileDocument, type DocumentDetail } from "@oba/shared/features/documents/schemas";
+import { MentionedInPanel } from "@oba/shared/features/mentions";
 import { DocumentEditDialog } from "./document-edit-dialog";
 import { FileTypeIcon } from "./file-type-icon";
 import { useCanReadRelations } from "@/features/relations/hooks/use-can-read-relations";
@@ -37,7 +38,8 @@ export function documentDownloadCommand(documentId: string): string {
 /**
  * One document, below the way to it through the folders: its PDF large, and beside it the relation, the legal entity,
  * the type, the language, the source template and the last change; the CLI
- * command to edit its content; and the mails a PDF copy of it went out with.
+ * command to edit its content; the mails a PDF copy of it went out with; and
+ * what mentions the document.
  * Every member with Aru access edits, replaces the files of and deletes a
  * document. A stored file shows its file to download in place of the PDF,
  * and offers no edit or replacement, which the server refuses for it.
@@ -95,10 +97,9 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const isFile = isFileDocument(document);
 
-  const handleDelete = () => {
-    deleteDocument.mutate(document.id, {
-      onSuccess: () => router.replace(documentFolderHref(document.folderId)),
-    });
+  const handleDelete = async () => {
+    await deleteDocument.mutateAsync(document.id);
+    router.replace(documentFolderHref(document.folderId));
   };
 
   return (
@@ -180,6 +181,7 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
       </div>
 
       <DocumentSnapshotsCard document={document} />
+      <MentionedInPanel type="DOCUMENT" id={document.id} />
 
       {!isFile && (
         <>
@@ -199,10 +201,8 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
         confirmLabel={t("deleteAction")}
         cancelLabel={t("form.cancel")}
         destructive
-        onConfirm={() => {
-          handleDelete();
-          setConfirmOpen(false);
-        }}
+        onConfirm={handleDelete}
+        describeError={(error) => documentErrorText(error, t, "toast.deleteError")}
       />
     </div>
   );

@@ -1,9 +1,12 @@
 package com.korur.oba.shrine.invitation.service.impl;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -58,6 +61,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.service.OrganizationMemberService;
 import com.korur.oba.shrine.organization.service.OrganizationQueryService;
+import com.korur.oba.shrine.organization.validator.OrganizationEmailPolicyValidator;
 
 @ExtendWith(MockitoExtension.class)
 class InvitationServiceImplTest {
@@ -91,6 +95,9 @@ class InvitationServiceImplTest {
 
     @Mock
     private LoggingService loggingService;
+
+    @Mock
+    private OrganizationEmailPolicyValidator organizationEmailPolicyValidator;
 
     // Real instance: which users an agent refusal applies to is behaviour under test. Its user lookup is
     // not a field, so it is never injected in place of the service's own.
@@ -299,6 +306,28 @@ class InvitationServiceImplTest {
 
             assertEquals(ExceptionDomainInvitationError.VAL_CANNOT_INVITE_AS_OWNER.getCode(), exception.getErrorCode());
             verify(invitationRepository, never()).save(any());
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = ExceptionDomainOrganizationError.class,
+                names = {"VAL_MEMBER_EMAIL_DOMAIN_NOT_ALLOWED", "VAL_GUEST_EMAIL_DOMAIN_NOT_ALLOWED", "VAL_GUESTS_NOT_ACCEPTED"})
+        @DisplayName("An invitation the e-mail policy refuses for its role throws the policy's code and saves and sends nothing")
+        void createRefusedByPolicy_throwsItsCodeAndSavesNothing(ExceptionDomainOrganizationError refusal) {
+            // Arrange
+            User currentUser = stubUser("admin@korur.com");
+            UUID organizationId = UUID.randomUUID();
+            InvitationCreateRequest request = new InvitationCreateRequest("x@gmail.com", OrganizationMemberRole.GUEST);
+            doThrow(new ValidationException(refusal)).when(organizationEmailPolicyValidator)
+                    .ensureEmailAllowedForRole(organizationId, "x@gmail.com", OrganizationMemberRole.GUEST);
+
+            // Act
+            ValidationException exception = assertThrows(ValidationException.class,
+                    () -> invitationServiceImpl.createInvitation(currentUser, organizationId, request));
+
+            // Assert
+            assertEquals(refusal.getCode(), exception.getErrorCode());
+            verify(invitationRepository, never()).save(any(Invitation.class));
+            verify(emailNotificationService, never()).sendEmail(any());
         }
     }
 
@@ -537,6 +566,53 @@ class InvitationServiceImplTest {
                     invitationServiceImpl.processDecision(user, request));
 
             assertEquals(ExceptionDomainInvitationError.NOT_INVITATION_FOUND.getCode(), exception.getErrorCode());
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = ExceptionDomainOrganizationError.class,
+                names = {"VAL_MEMBER_EMAIL_DOMAIN_NOT_ALLOWED", "VAL_GUEST_EMAIL_DOMAIN_NOT_ALLOWED", "VAL_GUESTS_NOT_ACCEPTED"})
+        @DisplayName("Accepting an invitation the e-mail policy now refuses throws the policy's code and leaves the invitation pending")
+        void acceptRefusedByPolicy_throwsItsCodeAndLeavesTheInvitationPending(ExceptionDomainOrganizationError refusal) {
+            // Arrange
+            User user = stubUser("invitee@gmail.com");
+            Organization org = stubOrganization();
+            Invitation invitation = stubPendingInvitation(org, stubUser("admin@korur.com"), "invitee@gmail.com");
+            invitation.setRole(OrganizationMemberRole.GUEST);
+            InvitationDecisionRequest request = new InvitationDecisionRequest(invitation.getId(), InvitationDecision.ACCEPT);
+            when(invitationRepository.findByIdInLiveOrganization(invitation.getId())).thenReturn(Optional.of(invitation));
+            doThrow(new ValidationException(refusal)).when(organizationEmailPolicyValidator)
+                    .ensureEmailAllowedForRole(org.getId(), "invitee@gmail.com", OrganizationMemberRole.GUEST);
+
+            // Act
+            ValidationException exception = assertThrows(ValidationException.class,
+                    () -> invitationServiceImpl.processDecision(user, request));
+
+            // Assert
+            assertEquals(refusal.getCode(), exception.getErrorCode());
+            assertEquals(InvitationStatus.PENDING, invitation.getStatus());
+            assertNull(invitation.getAcceptedAt());
+            verify(invitationRepository, never()).save(any(Invitation.class));
+            verify(organizationMemberService, never()).saveMember(any());
+        }
+
+        @Test
+        @DisplayName("Declining an invitation is not checked against the e-mail policy, so a tightened policy never blocks it")
+        void declineWithTightenedPolicy_isNotCheckedAndDeclines() {
+            // Arrange
+            User user = stubUser("invitee@gmail.com");
+            Organization org = stubOrganization();
+            Invitation invitation = stubPendingInvitation(org, stubUser("admin@korur.com"), "invitee@gmail.com");
+            InvitationDecisionRequest request = new InvitationDecisionRequest(invitation.getId(), InvitationDecision.DECLINE);
+            when(invitationRepository.findByIdInLiveOrganization(invitation.getId())).thenReturn(Optional.of(invitation));
+            when(invitationRepository.save(invitation)).thenReturn(invitation);
+            when(invitationMapper.toResponse(invitation)).thenReturn(stubResponse(invitation.getId()));
+
+            // Act
+            invitationServiceImpl.processDecision(user, request);
+
+            // Assert
+            assertEquals(InvitationStatus.DECLINED, invitation.getStatus());
+            verifyNoInteractions(organizationEmailPolicyValidator);
         }
     }
 

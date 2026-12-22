@@ -246,6 +246,7 @@ class TicketServiceImplUnitAgentTest {
         TicketAssigneesAddedEvent event = publishedEvent();
         assertThat(event.organizationId()).isEqualTo(organizationId);
         assertThat(event.ticketKey()).isEqualTo("B-0");
+        assertThat(event.ticketTitle()).isEqualTo("T");
         assertThat(event.addedUserIds()).containsExactly(agent.getId(), personId);
         assertThat(event.addedAgentUserIds()).containsExactly(agent.getId());
         assertThat(event.actorId()).isEqualTo(personId);
@@ -428,6 +429,7 @@ class TicketServiceImplUnitAgentTest {
         TicketAssigneesAddedEvent event = publishedEvent();
         assertThat(event.ticketId()).isEqualTo(ticket.getId());
         assertThat(event.ticketKey()).isEqualTo("B-7");
+        assertThat(event.ticketTitle()).isEqualTo("T");
         assertThat(event.addedUserIds()).containsExactly(agent.getId());
         assertThat(event.addedAgentUserIds()).containsExactly(agent.getId());
         assertThat(event.actorId()).isEqualTo(person.getId());

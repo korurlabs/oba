@@ -34,23 +34,23 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageQueryRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatSearchRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessagePageResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.entity.ChatThread;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.dto.request.ChatMessageQueryRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSearchRequest;
+import com.korur.oba.apps.chat.dto.response.ChatMessagePageResponse;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.entity.ChatThread;
+import com.korur.oba.apps.chat.repository.ChatChannelRepository;
+import com.korur.oba.apps.chat.repository.ChatMessageMentionRepository;
+import com.korur.oba.apps.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
+import com.korur.oba.apps.chat.repository.ChatThreadRepository;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperHelper;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperImpl;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
-import com.korur.oba.apps.kazan.chat.repository.ChatChannelRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatMessageMentionRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatThreadMemberRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatThreadRepository;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateQueryService;
@@ -67,6 +67,7 @@ import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentQueryService;
 
@@ -117,7 +118,8 @@ class ChatMessageQueryServiceImplUnitTest {
         ChatMessageMapperImpl mapper = new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl());
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
                 dailyUpdateQueryService, null, appAccessValidator, loggingService);
-        ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, new ChatTokenParser(),
+        ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, new MentionParser(loggingService),
+                new ChatTextHelper(new MentionParser(loggingService), loggingService),
                 resourceAccessQueryService, chatMessageRepository, chatMessageMentionRepository,
                 chatThreadMemberRepository, ticketQueryService, userQueryService, organizationMemberQueryService,
                 attachmentQueryService, dailyUpdateQueryService, null);

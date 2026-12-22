@@ -16,16 +16,19 @@ import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
  *
  * Bigger picture:
  * The Command dictionary is the decrypted payload stored at queueing; it can carry a secret, such as
- * the current FileVault key of RotateFileVaultKey, so it is never logged.
+ * the current FileVault key of RotateFileVaultKey, so it is never logged. The PIN of a DeviceLock or
+ * EraseDevice is stored apart from the payload and travels here on its own, so it is joined to the
+ * Command dictionary only in the body the Mac receives.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  * @param commandUuid  the CommandUUID the Mac answers with
  * @param requestType  the kind of command, for logs
  * @param commandPlist the Command dictionary as an XML property list, in clear
+ * @param pin          the PIN of a DeviceLock or EraseDevice, in clear; null for every other command
  */
 public record DeviceCommandDelivery(UUID commandUuid, DeviceCommandRequestType requestType,
-        String commandPlist) {
+        String commandPlist, String pin) {
 }

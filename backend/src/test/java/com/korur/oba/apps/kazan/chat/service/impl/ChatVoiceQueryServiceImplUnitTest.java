@@ -20,12 +20,12 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceChannelStateResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatVoiceParticipant;
+import com.korur.oba.apps.chat.dto.response.ChatVoiceChannelStateResponse;
+import com.korur.oba.apps.chat.entity.ChatVoiceParticipant;
+import com.korur.oba.apps.chat.repository.ChatChannelRepository;
+import com.korur.oba.apps.chat.repository.ChatVoiceParticipantRepository;
 import com.korur.oba.apps.kazan.chat.mapper.ChatVoiceParticipantMapper;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
-import com.korur.oba.apps.kazan.chat.repository.ChatChannelRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatVoiceParticipantRepository;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 

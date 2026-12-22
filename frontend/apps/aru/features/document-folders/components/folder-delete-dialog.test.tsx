@@ -1,35 +1,57 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 import type { DocumentFolder } from "../schemas";
 
 // The dialog shell needs a browser, so it renders in place while open. The
-// texts and the button state are real; the folder list is a stand-in and the
-// delete mutation records the id it is sent and answers as `outcome` says.
-type Handlers = { onSuccess: () => void };
+// texts, the button state and the delete hook are real; the folder list, the
+// organization and the toasts are stand-ins, and the delete call records the
+// id it is sent and answers as `outcome` says.
 
 let folders: DocumentFolder[];
 let deleted: string[];
-let outcome: "success" | "refused";
-let pending: boolean;
+let outcome: "success" | "refused" | "pending";
 let closed: number;
+let errorToasts: string[];
+// The server's message of a refusal that has no text of its own, which the dialog shows as sent.
+const REFUSAL = "The folder holds a document now";
 
-const actualHooks = { ...(await import("../hooks/use-document-folders")) };
+const actualApi = { ...(await import("../api")) };
+const actualOrganization = {
+  ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")),
+};
+const actualSonner = { ...(await import("sonner")) };
 const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
 
+mock.module("../api", () => ({
+  ...actualApi,
+  deleteDocumentFolder: (folderId: string) => {
+    deleted.push(folderId);
+    if (outcome === "refused") return Promise.reject(new Error(REFUSAL));
+    if (outcome === "pending") return new Promise<never>(() => undefined);
+    return Promise.resolve(undefined);
+  },
+}));
+mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => ({
+  ...actualOrganization,
+  useOrganizationId: () => "org-1",
+}));
+mock.module("sonner", () => ({
+  ...actualSonner,
+  toast: {
+    success: () => undefined,
+    error: (message: string) => errorToasts.push(message),
+  },
+}));
+
+const actualHooks = { ...(await import("../hooks/use-document-folders")) };
 mock.module("../hooks/use-document-folders", () => ({
   ...actualHooks,
   useDocumentFolders: () => ({ data: { data: folders }, isError: false, error: null }),
-  useDeleteDocumentFolder: () => ({
-    isPending: pending,
-    mutate: (folderId: string, handlers: Handlers) => {
-      deleted.push(folderId);
-      if (outcome === "success") handlers.onSuccess();
-    },
-  }),
 }));
 mock.module("@oba/ui/sky/dialog", () => ({
   ...actualDialog,
@@ -43,6 +65,12 @@ mock.module("@oba/ui/sky/dialog", () => ({
 }));
 afterAll(() => {
   mock.module("../hooks/use-document-folders", () => actualHooks);
+  mock.module("../api", () => actualApi);
+  mock.module(
+    "@oba/shared/features/organizations/hooks/use-organization-id",
+    () => actualOrganization
+  );
+  mock.module("sonner", () => actualSonner);
   mock.module("@oba/ui/sky/dialog", () => actualDialog);
 });
 afterEach(cleanup);
@@ -70,15 +98,21 @@ beforeEach(() => {
   folders = [SALES, OFFERS, ARCHIVE];
   deleted = [];
   outcome = "success";
-  pending = false;
   closed = 0;
+  errorToasts = [];
 });
 
 async function open(target: DocumentFolder): Promise<Screen> {
   const screen = await renderLive(
-    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-      <FolderDeleteDialog open onOpenChange={(next) => (closed += next ? 0 : 1)} folder={target} />
-    </NextIntlClientProvider>
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <FolderDeleteDialog
+          open
+          onOpenChange={(next) => (closed += next ? 0 : 1)}
+          folder={target}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
   );
   await screen.settle();
   return screen;
@@ -118,19 +152,25 @@ describe("FolderDeleteDialog", () => {
     expect(button(screen, tr.folders.delete.confirm)?.disabled).toBe(true);
   });
 
-  test("a refusal from the server leaves the dialog open", async () => {
+  test("a refusal from the server leaves the dialog open with the reason shown, and no toast", async () => {
     outcome = "refused";
     const screen = await open(ARCHIVE);
 
     await button(screen, tr.folders.delete.confirm)?.click();
+    await screen.settle();
 
     expect(deleted).toEqual(["f-archive"]);
     expect(closed).toBe(0);
+    expect(screen.text()).toContain(REFUSAL);
+    expect(errorToasts).toEqual([]);
   });
 
   test("while the delete runs the button waits and Cancel cannot close", async () => {
-    pending = true;
+    outcome = "pending";
     const screen = await open(ARCHIVE);
+
+    await button(screen, tr.folders.delete.confirm)?.click();
+    await screen.settle();
 
     expect(button(screen, tr.detail.deleting)?.disabled).toBe(true);
 

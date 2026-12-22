@@ -44,6 +44,7 @@ export const DeviceCommandRequestTypeSchema = z.enum([
   "DEVICE_INFORMATION",
   "SECURITY_INFO",
   "INSTALLED_APPLICATION_LIST",
+  "PROFILE_LIST",
   "INSTALL_PROFILE",
   "REMOVE_PROFILE",
   "INSTALL_ENTERPRISE_APPLICATION",
@@ -55,6 +56,27 @@ export const DeviceCommandRequestTypeSchema = z.enum([
 ]);
 export type DeviceCommandRequestType = z.infer<typeof DeviceCommandRequestTypeSchema>;
 export const DeviceCommandRequestType = DeviceCommandRequestTypeSchema.enum;
+
+/**
+ * Where one of the organization's profiles stands on a Mac, against the Mac's
+ * latest profile list: not listed, listed without a confirmed install of the
+ * current version, current, or no list reported yet.
+ */
+export const DeviceProfileStateSchema = z.enum(["CURRENT", "OUTDATED", "MISSING", "NOT_REPORTED"]);
+export type DeviceProfileState = z.infer<typeof DeviceProfileStateSchema>;
+export const DeviceProfileState = DeviceProfileStateSchema.enum;
+
+/** Where Ulak's last install or removal of a profile on the Mac stands. */
+export const DeviceProfileInstallStatusSchema = z.enum([
+  "INSTALL_PENDING",
+  "INSTALLED",
+  "INSTALL_FAILED",
+  "REMOVE_PENDING",
+  "REMOVED",
+  "REMOVE_FAILED",
+]);
+export type DeviceProfileInstallStatus = z.infer<typeof DeviceProfileInstallStatusSchema>;
+export const DeviceProfileInstallStatus = DeviceProfileInstallStatusSchema.enum;
 
 /** The fields the API sorts a Mac's command history by. */
 export const DeviceCommandSortBySchema = z.enum([
@@ -79,6 +101,11 @@ export const DEVICE_COMMANDS_PAGE_SIZE = 20;
 
 /** The backend's longest search, so the list never sends one it refuses. */
 export const DEVICE_SEARCH_MAX_LENGTH = 100;
+
+/** The backend's limits on a device action: the typed serial, the reason and the lock screen text. */
+export const DEVICE_SERIAL_NUMBER_MAX_LENGTH = 64;
+export const DEVICE_ACTION_REASON_MAX_LENGTH = 500;
+export const DEVICE_LOCK_MESSAGE_MAX_LENGTH = 200;
 
 // ── Response Schemas ────────────────────────────────────────────────
 
@@ -152,6 +179,23 @@ export const DeviceCommandSchema = z.object({
 });
 export type DeviceCommand = z.infer<typeof DeviceCommandSchema>;
 
+/**
+ * One profile the Mac is expected to have. The install values are null for a
+ * profile Ulak never queued for the Mac; the report time is null until the
+ * Mac first lists its profiles.
+ */
+export const DeviceProfileStatusSchema = z.object({
+  profileId: z.string(),
+  identifier: z.string(),
+  displayName: z.string(),
+  version: z.number().int(),
+  state: DeviceProfileStateSchema,
+  installStatus: DeviceProfileInstallStatusSchema.nullable(),
+  installedVersion: z.number().int().nullable(),
+  reportedAt: instantSchema.nullable(),
+});
+export type DeviceProfileStatus = z.infer<typeof DeviceProfileStatusSchema>;
+
 /** The answer of an owner assignment. */
 export const DeviceOwnerResultSchema = z.object({
   deviceId: z.string(),
@@ -160,6 +204,26 @@ export const DeviceOwnerResultSchema = z.object({
   suggestedOwnerEmail: z.string().nullable(),
 });
 export type DeviceOwnerResult = z.infer<typeof DeviceOwnerResultSchema>;
+
+/** The answer of a lock, erase or retirement: the command queued for the Mac. */
+export const DeviceActionResultSchema = z.object({
+  deviceId: z.string(),
+  serialNumber: z.string(),
+  commandUuid: z.string(),
+  requestType: DeviceCommandRequestTypeSchema,
+  status: DeviceCommandStatusSchema,
+  deadlineAt: instantSchema,
+});
+export type DeviceActionResult = z.infer<typeof DeviceActionResultSchema>;
+
+/** A Mac's FileVault recovery key; held only while the reveal dialog is open. */
+export const DeviceFileVaultKeySchema = z.object({
+  deviceId: z.string(),
+  serialNumber: z.string(),
+  recoveryKey: z.string(),
+  escrowedAt: instantSchema,
+});
+export type DeviceFileVaultKey = z.infer<typeof DeviceFileVaultKeySchema>;
 
 // ── Request Schemas ─────────────────────────────────────────────────
 
@@ -190,6 +254,25 @@ export const DeviceOwnerUpdateRequestSchema = z.object({
 });
 export type DeviceOwnerUpdateRequest = z.infer<typeof DeviceOwnerUpdateRequestSchema>;
 
+/** The body of POST /devices/{deviceId}/erase and /retire: the serial typed back and why. */
+export const DeviceActionRequestSchema = z.object({
+  serialNumber: z.string().max(DEVICE_SERIAL_NUMBER_MAX_LENGTH),
+  reason: z.string().max(DEVICE_ACTION_REASON_MAX_LENGTH),
+});
+export type DeviceActionRequest = z.infer<typeof DeviceActionRequestSchema>;
+
+/** The body of POST /devices/{deviceId}/lock; the message is left out for none. */
+export const DeviceLockRequestSchema = DeviceActionRequestSchema.extend({
+  message: z.string().max(DEVICE_LOCK_MESSAGE_MAX_LENGTH).optional(),
+});
+export type DeviceLockRequest = z.infer<typeof DeviceLockRequestSchema>;
+
+/** The body of POST /devices/{deviceId}/filevault-key/reveal. */
+export const DeviceSecretRevealRequestSchema = z.object({
+  reason: z.string().max(DEVICE_ACTION_REASON_MAX_LENGTH),
+});
+export type DeviceSecretRevealRequest = z.infer<typeof DeviceSecretRevealRequestSchema>;
+
 // ── Form Schemas ────────────────────────────────────────────────────
 
 /**
@@ -201,3 +284,36 @@ export const deviceOwnerFormSchema = (t: (key: string) => string) =>
     ownerUserId: z.guid(t("detail.ownerRequired")),
   });
 export type DeviceOwnerFormValues = z.infer<ReturnType<typeof deviceOwnerFormSchema>>;
+
+/**
+ * The confirmation of a lock, erase or retirement. The serial must be the
+ * Mac's own, compared like the API does (trimmed, case ignored), so a typo is
+ * caught before anything is sent. The reason is required and audited.
+ */
+export const deviceActionFormSchema = (t: (key: string) => string, serialNumber: string) =>
+  z.object({
+    serialNumber: z
+      .string()
+      .trim()
+      .refine((typed) => typed.toUpperCase() === serialNumber.toUpperCase(), {
+        message: t("actions.serialMismatch"),
+      }),
+    reason: z
+      .string()
+      .trim()
+      .min(1, t("actions.reasonRequired"))
+      .max(DEVICE_ACTION_REASON_MAX_LENGTH, t("actions.reasonTooLong")),
+    message: z.string().trim().max(DEVICE_LOCK_MESSAGE_MAX_LENGTH, t("actions.messageTooLong")),
+  });
+export type DeviceActionFormValues = z.infer<ReturnType<typeof deviceActionFormSchema>>;
+
+/** The reason asked before a FileVault recovery key is shown; it is audited. */
+export const deviceRevealFormSchema = (t: (key: string) => string) =>
+  z.object({
+    reason: z
+      .string()
+      .trim()
+      .min(1, t("actions.reasonRequired"))
+      .max(DEVICE_ACTION_REASON_MAX_LENGTH, t("actions.reasonTooLong")),
+  });
+export type DeviceRevealFormValues = z.infer<ReturnType<typeof deviceRevealFormSchema>>;

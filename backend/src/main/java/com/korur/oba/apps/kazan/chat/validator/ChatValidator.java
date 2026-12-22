@@ -18,19 +18,18 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.dto.request.ChatMessageQueryRequest;
+import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.entity.ChatThread;
+import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.chat.enums.ChatChannelType;
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.enums.ChatThreadStatus;
+import com.korur.oba.apps.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.chat.repository.ChatThreadRepository;
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageQueryRequest;
-import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.entity.ChatThread;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
-import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser.ChatTokens;
-import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatThreadRepository;
 import com.korur.oba.apps.kazan.dailyupdate.entity.DailyUpdate;
 import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -51,6 +50,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
@@ -145,19 +145,19 @@ public class ChatValidator {
      * least one file, or a daily update or pull request share the message
      * stands for; at most
      * MAX_CONTENT_LENGTH characters, tokens included; at most MAX_FILES files,
-     * MAX_USER_MENTIONS distinct users and MAX_TICKET_REFS distinct tickets.
+     * MAX_USER_MENTIONS distinct users and MAX_TICKET_REFS distinct entities.
      * Tokens inside code are not counted, because they are no mentions or
      * references.
      *
      * @param userId        the sender, for the log
      * @param content       message text, nullable
      * @param fileCount     number of files sent with the message; 0 for an edit
-     * @param tokens        the tokens of content, from {@link com.korur.oba.apps.kazan.chat.helper.ChatTokenParser#parse}
+     * @param tokens        the tokens of content, from {@link com.korur.oba.shrine.mention.helper.MentionParser#parse}
      * @param dailyUpdateId daily update the message stands for, whose card is its content; null otherwise
      * @param pullRequestShareId pull request share the message stands for, whose card is its content; null otherwise
      * @throws ValidationException VAL_CHAT_MESSAGE_INVALID naming the first broken limit and its value
      */
-    public void ensureWithinLimits(UUID userId, String content, int fileCount, ChatTokens tokens,
+    public void ensureWithinLimits(UUID userId, String content, int fileCount, ParsedMentions tokens,
                                    UUID dailyUpdateId, UUID pullRequestShareId) {
         if ((content == null || content.isBlank()) && fileCount == 0 && dailyUpdateId == null
                 && pullRequestShareId == null) {
@@ -175,9 +175,9 @@ public class ChatValidator {
         if (tokens.userIds().size() > ChatConstant.MAX_USER_MENTIONS) {
             throw limitExceeded(ChatConstant.FIELD_MENTIONS, ChatConstant.MAX_USER_MENTIONS, tokens.userIds().size());
         }
-        if (tokens.ticketIds().size() > ChatConstant.MAX_TICKET_REFS) {
+        if (tokens.entities().size() > ChatConstant.MAX_TICKET_REFS) {
             throw limitExceeded(ChatConstant.FIELD_TICKET_REFS, ChatConstant.MAX_TICKET_REFS,
-                    tokens.ticketIds().size());
+                    tokens.entities().size());
         }
     }
 
@@ -524,7 +524,7 @@ public class ChatValidator {
      * reply must then fail like one sent after the close.
      *
      * @param threadId    the thread
-     * @param updatedRows rows changed by {@link com.korur.oba.apps.kazan.chat.repository.ChatThreadRepository#incrementMessageCount}
+     * @param updatedRows rows changed by {@link com.korur.oba.apps.chat.repository.ChatThreadRepository#incrementMessageCount}
      * @throws ConflictException STA_CHAT_THREAD_CLOSED when no row was changed
      */
     public void ensureReplyRecorded(UUID threadId, int updatedRows) {

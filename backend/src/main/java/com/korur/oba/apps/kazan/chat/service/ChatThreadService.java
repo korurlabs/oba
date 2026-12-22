@@ -8,11 +8,11 @@ package com.korur.oba.apps.kazan.chat.service;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadStatusUpdateRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadUpdateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadResponse;
+import com.korur.oba.apps.chat.dto.request.ChatThreadCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatThreadStatusUpdateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatThreadUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.chat.dto.response.ChatThreadResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**

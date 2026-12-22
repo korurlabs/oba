@@ -22,10 +22,10 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
@@ -59,6 +59,8 @@ import com.korur.oba.shrine.agent.service.AgentChatInputWriter;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
@@ -100,7 +102,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     private final ChatMessageQueryService chatMessageQueryService;
     private final ChatChannelQueryService chatChannelQueryService;
     private final ChatThreadService chatThreadService;
-    private final ChatTokenParser chatTokenParser;
+    private final MentionParser mentionParser;
+    private final ChatTextHelper chatTextHelper;
     private final AppAccessQueryService appAccessQueryService;
     private final BusinessCalendar businessCalendar;
     private final AgentTicketReader agentTicketReader;
@@ -304,7 +307,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         // an agent's thread.
         UUID agentOfTheThread = findTheAgentOfTheThread(organizationId, reply);
         // A person who writes in the agent's thread without mentioning it talks to the others in the thread.
-        List<UUID> mentionedPeople = chatTokenParser.parse(reply.getContent()).userIds();
+        List<UUID> mentionedPeople = mentionParser.parse(reply.getContent()).userIds();
         // Only a person's reply that still reads as sent and mentions the agent of its thread is input for that
         // agent; the validator logs a skip.
         boolean inputForTheAgent = dailyUpdateValidator.isInputForTheAgent(reply, agentOfTheThread, mentionedPeople);
@@ -316,7 +319,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         String textThatNamesTheTicket = findTheTextThatNamesTheTicket(inputForTheAgent, reply, replyNamesATicket,
                 agentOfTheThread);
         // The tickets the text names by chip.
-        List<UUID> chippedTickets = chatTokenParser.parse(textThatNamesTheTicket).ticketIds();
+        List<UUID> chippedTickets = mentionParser.parse(textThatNamesTheTicket).entityIdsOf(MentionEntityType.TICKET);
         // The tickets the text names by typed key, outside code.
         List<String> typedTicketKeys = selectTicketKeysTypedIn(textThatNamesTheTicket);
         // The person's own rights: a reply never steers a ticket its author cannot read.
@@ -394,8 +397,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
      * Whether a text names a ticket by chip or by typed key, outside code.
      */
     private boolean isTicketNamedIn(String content) {
-        return !chatTokenParser.parse(content).ticketIds().isEmpty()
-                || !chatTokenParser.extractTicketKeys(content).isEmpty();
+        return !mentionParser.parse(content).entityIdsOf(MentionEntityType.TICKET).isEmpty()
+                || !chatTextHelper.extractTicketKeys(content).isEmpty();
     }
 
     /**
@@ -423,8 +426,8 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     private List<String> selectTicketKeysTypedIn(String text) {
         List<String> typedTicketKeys = new ArrayList<>();
         // Keys are stored in upper case and matched exactly, as the chat reads them.
-        for (String typedKey : chatTokenParser.extractTicketKeys(text)) {
-            typedTicketKeys.add(chatTokenParser.normalizeTicketKey(typedKey));
+        for (String typedKey : chatTextHelper.extractTicketKeys(text)) {
+            typedTicketKeys.add(chatTextHelper.normalizeTicketKey(typedKey));
         }
         return typedTicketKeys;
     }
@@ -480,7 +483,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
             // A chip renders as key and title, so the plain text can outgrow the message; an input holds at most
             // what one chat message holds.
             agentChatInputWriter.keep(person, organizationId, agentTicketsThePersonCanOpen.getFirst().getId(),
-                    messageId, chatTokenParser.truncate(text,
+                    messageId, chatTextHelper.truncate(text,
                             ChatConstant.MAX_CONTENT_LENGTH - DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS.length(),
                             DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS));
         }
@@ -672,7 +675,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         // mentions that fill the limit alone are more than the chat accepts, and it refuses the reply for them.
         int roomForTheText = Math.max(0, ChatConstant.MAX_CONTENT_LENGTH - replyBeforeTheText.length()
                 - DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS.length());
-        String textThatFits = chatTokenParser.truncate(text, roomForTheText, DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS);
+        String textThatFits = chatTextHelper.truncate(text, roomForTheText, DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS);
         // No token start is left in the text the reply carries, so nothing in it mentions anybody or refers to a
         // ticket; the look-alike is one character like the one it replaces, so the cut text still fits.
         return replyBeforeTheText + textThatFits.replace(ChatConstant.TOKEN_START,
@@ -731,7 +734,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
                 blocksLeftOut++;
                 continue;
             }
-            String textThatFits = chatTokenParser.truncate(waitingItem.text(), Math.max(0, roomForTheText),
+            String textThatFits = chatTextHelper.truncate(waitingItem.text(), Math.max(0, roomForTheText),
                     DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS);
             reminderReply.append(DailyUpdateConstant.AGENT_REMINDER_BLOCK_SEPARATOR).append(blockBeforeTheText)
                     .append(textThatFits.replace(ChatConstant.TOKEN_START,

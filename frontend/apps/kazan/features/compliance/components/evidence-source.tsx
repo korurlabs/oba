@@ -96,7 +96,8 @@ function BackupRunSource({ evidence }: { evidence: EvidenceListResponse }) {
 
 /**
  * Where an evidence item's proof lives: a pull request, a ticket (a drill
- * evidence cites its drill ticket the same way), a backup run or its files.
+ * evidence cites its drill ticket the same way), a backup run, its files or
+ * a device check, whose result is in the title and description.
  */
 export function EvidenceSource({ evidence }: { evidence: EvidenceListResponse }) {
   const t = useTranslations("compliance.evidence");
@@ -111,5 +112,7 @@ export function EvidenceSource({ evidence }: { evidence: EvidenceListResponse })
       return <BackupRunSource evidence={evidence} />;
     case EvidenceType.FILE:
       return <span className="text-xs">{t("source.files")}</span>;
+    case EvidenceType.DEVICE_POSTURE:
+      return <span className="text-xs">{t("source.devicePosture")}</span>;
   }
 }

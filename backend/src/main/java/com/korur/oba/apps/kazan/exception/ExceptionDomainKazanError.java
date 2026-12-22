@@ -219,6 +219,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_TICKET_EXPIRATION_NOT_ALLOWED("KAZ_VAL_117", "Only an Expiration ticket takes expiration details.", ExceptionCategory.VAL),
     // The asset that expires is one an auditor finds in the organization's inventory, so a renewal never points at a foreign, retired or unreviewed asset.
     VAL_TICKET_EXPIRATION_ASSET_NOT_FOUND("KAZ_VAL_118", "The asset must be an active inventory asset of this organization.", ExceptionCategory.VAL),
+    // Only an expiration ticket is reminded of an expiry, so asking another ticket for its reminders is a mistake of the caller.
+    VAL_TICKET_NOT_EXPIRATION("KAZ_VAL_119", "Only an Expiration ticket has expiry reminders.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
@@ -332,6 +334,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_PLAYBOOK_IN_USE("KAZ_STA_042", "Open incident or drill tickets or alert routes use this playbook. Point them at another playbook first.", ExceptionCategory.STA),
     // A full update of a ticket names the version it read; another stored version means someone changed it since.
     STA_TICKET_VERSION_OUTDATED("KAZ_STA_043", "The ticket was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // Device posture evidence records what Kazan saw when it checked a Mac; an edit could make it certify a check that never happened.
+    STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN("KAZ_STA_044", "Kazan recorded this evidence from a device check, so it cannot be edited.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

@@ -17,4 +17,6 @@ public final class FileVaultRecoveryKeyDecryptorLogConstant {
 
     public static final String RECOVERY_KEY_DECRYPTING = "Decrypting an escrowed FileVault recovery key";
     public static final String RECOVERY_KEY_DECRYPTED = "Decrypted an escrowed FileVault recovery key";
+    public static final String RECOVERY_KEY_CHECKING = "Checking a reported FileVault recovery key";
+    public static final String RECOVERY_KEY_CHECKED = "Checked a reported FileVault recovery key: opens={}";
 }

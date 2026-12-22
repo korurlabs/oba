@@ -14,6 +14,8 @@ import jakarta.validation.Valid;
 // 2. Third-party
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 
@@ -150,6 +152,14 @@ public class UserProfileController {
 
     @PostMapping("/invitations/decision")
     @Operation(summary = "Accept or decline an invitation")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Malformed request body or unknown decision"),
+            @ApiResponse(responseCode = "403", description = "The caller is an agent (AGT_SEC_002)"),
+            @ApiResponse(responseCode = "404", description = "Invitation not found (INV_NOT_001)"),
+            @ApiResponse(responseCode = "422", description = "Invalid body (GEN_VAL_001), the invitation is not pending (INV_VAL_003, INV_VAL_004, INV_VAL_005, INV_VAL_009, INV_VAL_010) or not addressed to the caller (INV_VAL_006), or on accept the organization's e-mail policy now refuses the invited role (ORG_VAL_004, ORG_VAL_005, ORG_VAL_006); a refused invitation stays PENDING"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
     public ResponseEntity<CustomResponse<InvitationResponse>> processInvitationDecision(
             @Parameter(hidden = true) @GetUser User user,
             @Valid @RequestBody InvitationDecisionRequest request) {

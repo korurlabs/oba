@@ -17,9 +17,9 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceChannelStateResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceParticipantResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatVoiceParticipant;
+import com.korur.oba.apps.chat.dto.response.ChatVoiceChannelStateResponse;
+import com.korur.oba.apps.chat.dto.response.ChatVoiceParticipantResponse;
+import com.korur.oba.apps.chat.entity.ChatVoiceParticipant;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 

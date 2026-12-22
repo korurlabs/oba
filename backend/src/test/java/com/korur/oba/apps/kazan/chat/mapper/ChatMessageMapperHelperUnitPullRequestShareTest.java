@@ -31,13 +31,13 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.repository.ChatMessageMentionRepository;
+import com.korur.oba.apps.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
-import com.korur.oba.apps.kazan.chat.repository.ChatMessageMentionRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatThreadMemberRepository;
 import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateQueryService;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestShareResponse;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestShareReviewerResponse;
@@ -45,9 +45,11 @@ import com.korur.oba.apps.kazan.pullrequest.mock_data.PullRequestMocks;
 import com.korur.oba.apps.kazan.pullrequest.service.PullRequestShareQueryService;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketEmbeddedMapperImpl;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentQueryService;
@@ -98,8 +100,11 @@ class ChatMessageMapperHelperUnitPullRequestShareTest {
 
     @BeforeEach
     void setUp() {
+        LoggingService loggingService = new LoggingService();
         helper = new ChatMessageMapperHelper(new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl()),
-                new ChatTokenParser(), resourceAccessQueryService, chatMessageRepository,
+                new MentionParser(loggingService),
+                new ChatTextHelper(new MentionParser(loggingService), loggingService),
+                resourceAccessQueryService, chatMessageRepository,
                 chatMessageMentionRepository, chatThreadMemberRepository, ticketQueryService, userQueryService,
                 organizationMemberQueryService, attachmentQueryService, dailyUpdateQueryService,
                 pullRequestShareQueryService);

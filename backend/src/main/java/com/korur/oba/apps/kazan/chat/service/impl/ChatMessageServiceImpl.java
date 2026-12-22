@@ -29,37 +29,36 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatMessageForwardRequest;
+import com.korur.oba.apps.chat.dto.request.ChatMessageUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.chat.dto.response.ChatUserResponse;
+import com.korur.oba.apps.chat.dto.signal.ChatTypingSignal;
+import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.entity.ChatMessageMention;
+import com.korur.oba.apps.chat.entity.ChatMessageTicketRef;
+import com.korur.oba.apps.chat.entity.ChatThread;
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.enums.ChatDirectKind;
+import com.korur.oba.apps.chat.enums.ChatThreadStatus;
+import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
+import com.korur.oba.apps.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
+import com.korur.oba.apps.chat.repository.ChatThreadRepository;
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageForwardRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageUpdateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatUserResponse;
-import com.korur.oba.apps.kazan.chat.dto.signal.ChatTypingSignal;
-import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessageMention;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessageTicketRef;
-import com.korur.oba.apps.kazan.chat.entity.ChatThread;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
-import com.korur.oba.apps.kazan.chat.enums.ChatDirectKind;
-import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
 import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatNotificationsChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatPushRequestedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.kazan.chat.helper.ChatSendRateLimiter;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser.ChatTokens;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapper;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperHelper;
-import com.korur.oba.apps.kazan.chat.repository.ChatChannelMemberRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatThreadMemberRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatThreadRepository;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
 import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
@@ -81,6 +80,10 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.mention.dto.internal.MentionToken;
+import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -142,7 +145,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final ChatValidator chatValidator;
     private final ChatMessageMapper chatMessageMapper;
     private final ChatMessageMapperHelper chatMessageMapperHelper;
-    private final ChatTokenParser chatTokenParser;
+    private final MentionParser mentionParser;
+    private final ChatTextHelper chatTextHelper;
     private final ChatThreadStatusResolver chatThreadStatusResolver;
     private final ChatSendRateLimiter chatSendRateLimiter;
     private final ChatChannelQueryService chatChannelQueryService;
@@ -229,7 +233,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         chatSendRateLimiter.acquire(user.getId());
 
         List<MultipartFile> attachedFiles = files == null ? List.of() : files;
-        ChatTokens tokens = chatTokenParser.parse(request.content());
+        ParsedMentions tokens = mentionParser.parse(request.content());
         chatValidator.ensureWithinLimits(user.getId(), request.content(), attachedFiles.size(), tokens,
                 request.dailyUpdateId(), request.pullRequestShareId());
         if (request.pullRequestShareId() != null) {
@@ -329,8 +333,14 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             chatValidator.ensureTextChannel(target);
             targets.add(target);
         }
-        String content = forwardedContent(user, organizationId, source);
-        ChatTokens tokens = chatTokenParser.parse(content);
+        // Only what the source itself mentions may stay live in the copy, so the source is read before it is rewritten.
+        ParsedMentions sourceMentions = mentionParser.parse(source.getContent());
+        // A ticket the forwarder cannot open, or that the source never referred to, is written as text.
+        Map<MentionToken, String> ticketTexts = buildForwardedTicketTexts(user, organizationId, source,
+                sourceMentions);
+        // Write the text that every copy gets.
+        String content = forwardedContent(organizationId, source, sourceMentions, ticketTexts);
+        ParsedMentions tokens = mentionParser.parse(content);
         Map<UUID, Ticket> ticketsById = resolveTickets(user, organizationId, tokens);
         // The source was read under the caller's channel access, so its files are theirs to copy.
         // Every copy counts as a send; all of them are taken at once, before anything is read or written.
@@ -361,30 +371,111 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     }
 
     /**
-     * The text of a forwarded copy: the source's text with every user token
-     * written as a plain name, so the copy notifies nobody, and every ticket
-     * token the forwarder cannot open written as the ticket's key, so the copy
-     * does not refer to a ticket its author cannot reach.
+     * Chooses the text for each ticket token of the source that must not stay
+     * live in the copy. A ticket with a stored reference that the forwarder
+     * can open gets no text, so its token stays as written. One the forwarder
+     * cannot open reads as the key of the stored reference, which every reader
+     * of the source already sees. One without a stored reference reads as
+     * {@link ChatConstant#RENDERED_UNKNOWN_TICKET} and is never looked up, so
+     * the copy does not tell whether that ticket exists.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
      */
-    private String forwardedContent(User user, UUID organizationId, ChatMessage source) {
-        ChatTokens sourceTokens = chatTokenParser.parse(source.getContent());
-        Map<UUID, ChatUserResponse> users = chatMessageMapperHelper.resolveUsers(organizationId,
-                sourceTokens.userIds());
-        String content = chatTokenParser.renderUsersPlain(source.getContent(), users);
-        if (sourceTokens.ticketIds().isEmpty()) {
-            return content;
+    private Map<MentionToken, String> buildForwardedTicketTexts(User user, UUID organizationId, ChatMessage source,
+                                                                ParsedMentions sourceMentions) {
+        List<UUID> mentionedTickets = sourceMentions.entityIdsOf(MentionEntityType.TICKET);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_FORWARD_TICKET_TEXTS_BUILDING,
+                source.getId(), mentionedTickets.size(), source.getTicketRefs().size());
+        // Note the key that the source stored for each ticket it refers to.
+        Map<UUID, String> storedKeys = new HashMap<>();
+        for (ChatMessageTicketRef ticketRef : source.getTicketRefs()) {
+            storedKeys.put(ticketRef.getTicketId(), ticketRef.getTicketKey());
         }
-        Set<UUID> reachable = new HashSet<>();
-        for (Ticket ticket : ticketQueryService.getAccessibleTickets(user.getId(), organizationId,
-                sourceTokens.ticketIds())) {
-            reachable.add(ticket.getId());
-        }
-        for (ChatMessageTicketRef ref : source.getTicketRefs()) {
-            if (!reachable.contains(ref.getTicketId())) {
-                content = content.replace(ChatConstant.TICKET_TOKEN_START + ref.getTicketId()
-                        + ChatConstant.TOKEN_END, ref.getTicketKey());
+        // Only a ticket with a stored reference may be looked up.
+        List<UUID> referencedTickets = new ArrayList<>();
+        for (UUID mentionedTicket : mentionedTickets) {
+            if (storedKeys.containsKey(mentionedTicket)) {
+                referencedTickets.add(mentionedTicket);
             }
         }
+        // Find out which of them the forwarder can open; without any, the ticket domain is not asked.
+        Set<UUID> openableTickets = new HashSet<>();
+        if (!referencedTickets.isEmpty()) {
+            for (Ticket ticket : ticketQueryService.getAccessibleTickets(user.getId(), organizationId,
+                    referencedTickets)) {
+                openableTickets.add(ticket.getId());
+            }
+        }
+        // Give a text to every ticket that does not stay live.
+        Map<MentionToken, String> ticketTexts = new HashMap<>();
+        for (UUID mentionedTicket : mentionedTickets) {
+            MentionToken ticketToken = new MentionToken(MentionEntityType.TICKET, mentionedTicket);
+            if (!storedKeys.containsKey(mentionedTicket)) {
+                ticketTexts.put(ticketToken, ChatConstant.RENDERED_UNKNOWN_TICKET);
+            } else if (!openableTickets.contains(mentionedTicket)) {
+                ticketTexts.put(ticketToken, storedKeys.get(mentionedTicket));
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_FORWARD_TICKET_TEXTS_BUILT,
+                source.getId(), referencedTickets.size(), ticketTexts.size());
+        return ticketTexts;
+    }
+
+    /**
+     * Writes the text of a forwarded copy. Users, everyone and here become
+     * plain names, and each ticket token outside code has one of three
+     * outcomes: it stays as written when the source stored a reference to the
+     * ticket and the forwarder can open it, it becomes the stored key when the
+     * forwarder cannot open it, and it becomes
+     * {@link ChatConstant#RENDERED_UNKNOWN_TICKET} when the source stored no
+     * reference. Tokens of other types and everything in code stay as written.
+     *
+     * Members choose their own names, so a name can hold a token, or a
+     * backtick that turns code into live text, and nested brackets leave a new
+     * token behind when the inner one is replaced. Such a token would notify
+     * people, or show the channel a ticket with the forwarder's rights that
+     * the source never referred to. The rewritten text is therefore read again
+     * and made safe. The order matters: tickets are checked last, on the text
+     * in which every other replacement has been made.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    private String forwardedContent(UUID organizationId, ChatMessage source, ParsedMentions sourceMentions,
+                                    Map<MentionToken, String> ticketTexts) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_FORWARD_CONTENT_WRITING,
+                source.getId(), sourceMentions.userIds().size(), ticketTexts.size());
+        // Write the tickets that do not stay live, everyone and here as text.
+        String content = mentionParser.replaceMentions(source.getContent(), ticketTexts,
+                ChatConstant.RENDERED_MENTION_PREFIX);
+        // Write the mentioned users as names.
+        Map<UUID, ChatUserResponse> users = chatMessageMapperHelper.resolveUsers(organizationId,
+                sourceMentions.userIds());
+        content = chatTextHelper.renderUsersPlain(content, users);
+        // A name or nested brackets can leave a mention behind; break every user token, so the copy notifies nobody.
+        ParsedMentions remainingMentions = mentionParser.parse(content);
+        if (!remainingMentions.userIds().isEmpty() || remainingMentions.mentionsEveryone()
+                || remainingMentions.mentionsHere()) {
+            content = content.replace(ChatConstant.TOKEN_USER_PREFIX, ChatConstant.RENDERED_USER_TOKEN_PREFIX);
+        }
+        // Look at every ticket that is live now, and note each one that the source did not hand over.
+        Map<MentionToken, String> foreignTicketTexts = new HashMap<>();
+        for (UUID liveTicket : mentionParser.parse(content).entityIdsOf(MentionEntityType.TICKET)) {
+            MentionToken ticketToken = new MentionToken(MentionEntityType.TICKET, liveTicket);
+            // A ticket stays only when the source mentions it and no text was chosen for it.
+            if (!sourceMentions.entities().contains(ticketToken) || ticketTexts.containsKey(ticketToken)) {
+                foreignTicketTexts.put(ticketToken, ChatConstant.RENDERED_UNKNOWN_TICKET);
+            }
+        }
+        // One pass is enough: the inserted text has no bracket, backtick or line break, so it forms no new token.
+        content = mentionParser.replaceMentions(content, foreignTicketTexts, ChatConstant.RENDERED_MENTION_PREFIX);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_FORWARD_CONTENT_WRITTEN,
+                source.getId(), content.length(), foreignTicketTexts.size());
         return content;
     }
 
@@ -403,7 +494,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             chatValidator.ensureThreadOpen(message.getThread());
         }
 
-        ChatTokens tokens = chatTokenParser.parse(request.content());
+        ParsedMentions tokens = mentionParser.parse(request.content());
         chatValidator.ensureWithinLimits(user.getId(), request.content(),
                 countStoredFiles(user, message, request.content()), tokens, null, null);
         ensureMentionsAreReaders(organizationId, channel, tokens);
@@ -610,7 +701,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * Ensures every user mentioned directly can read the channel; the readers
      * are read only when someone is mentioned.
      */
-    private void ensureMentionsAreReaders(UUID organizationId, ChatChannel channel, ChatTokens tokens) {
+    private void ensureMentionsAreReaders(UUID organizationId, ChatChannel channel, ParsedMentions tokens) {
         if (tokens.userIds().isEmpty()) {
             return;
         }
@@ -672,12 +763,13 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * the chat's organization; a ticket the author cannot reach there is
      * reported as not found.
      */
-    private Map<UUID, Ticket> resolveTickets(User user, UUID organizationId, ChatTokens tokens) {
-        if (tokens.ticketIds().isEmpty()) {
+    private Map<UUID, Ticket> resolveTickets(User user, UUID organizationId, ParsedMentions tokens) {
+        List<UUID> ticketIds = tokens.entityIdsOf(MentionEntityType.TICKET);
+        if (ticketIds.isEmpty()) {
             return Map.of();
         }
-        List<Ticket> tickets = ticketQueryService.getAccessibleTickets(user.getId(), organizationId, tokens.ticketIds());
-        chatValidator.ensureTicketsAccessible(tokens.ticketIds(), tickets);
+        List<Ticket> tickets = ticketQueryService.getAccessibleTickets(user.getId(), organizationId, ticketIds);
+        chatValidator.ensureTicketsAccessible(ticketIds, tickets);
         Map<UUID, Ticket> ticketsById = new HashMap<>();
         for (Ticket ticket : tickets) {
             ticketsById.put(ticket.getId(), ticket);
@@ -732,7 +824,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * message, and for an author who can no longer read the channel.
      */
     private Optional<UUID> quotedAuthorToJoin(UUID organizationId, ChatChannel channel, User sender,
-                                              ChatTokens tokens, ChatMessage replyTarget) {
+                                              ParsedMentions tokens, ChatMessage replyTarget) {
         if (replyTarget == null) {
             return Optional.empty();
         }
@@ -809,7 +901,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * their entry, so they are never marked.
      */
     private void publishPushRequest(User user, UUID organizationId, ChatChannel channel, ChatThread thread,
-                                    ChatMessage message, ChatTokens tokens, ChatMessage replyTarget,
+                                    ChatMessage message, ParsedMentions tokens, ChatMessage replyTarget,
                                     PullRequestShare pullRequestShare, boolean hasFiles) {
         Set<UUID> threadMemberIds = thread == null
                 ? null
@@ -865,7 +957,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         Set<UUID> namedUserIds = new LinkedHashSet<>(tokens.userIds());
         namedUserIds.add(user.getId());
         Map<UUID, ChatUserResponse> users = chatMessageMapperHelper.resolveUsers(organizationId, namedUserIds);
-        String text = chatTokenParser.renderPlain(message.getContent(), users, ticketRefsByTicketId(message)).strip();
+        String text = chatTextHelper.renderPlain(message.getContent(), users,
+                ChatMessageMapperHelper.ticketLabelsByTicketId(message)).strip();
         boolean attachmentsOnly = hasFiles && text.isEmpty() && pullRequestShare == null
                 && message.getDailyUpdateId() == null;
         applicationEventPublisher.publishEvent(new ChatPushRequestedEvent(
@@ -921,20 +1014,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         return author.email() != null && !author.email().isBlank()
                 ? author.email()
                 : ChatConstant.PUSH_UNKNOWN_SENDER;
-    }
-
-    /**
-     * The message's ticket snapshots by ticket ID, which render its ticket
-     * tokens as key and title.
-     */
-    private static Map<UUID, ChatMessageTicketRef> ticketRefsByTicketId(ChatMessage message) {
-        Map<UUID, ChatMessageTicketRef> ticketRefs = new HashMap<>();
-        for (ChatMessageTicketRef ticketRef : message.getTicketRefs()) {
-            if (ticketRef.getTicketId() != null) {
-                ticketRefs.put(ticketRef.getTicketId(), ticketRef);
-            }
-        }
-        return ticketRefs;
     }
 
     /**

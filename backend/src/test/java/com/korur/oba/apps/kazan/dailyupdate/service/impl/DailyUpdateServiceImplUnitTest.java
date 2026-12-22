@@ -6,6 +6,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -39,13 +41,13 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.entity.ChatThread;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
@@ -68,6 +70,7 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketEmbeddedMapperImpl;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -83,6 +86,8 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
@@ -90,7 +95,6 @@ import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
-import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class DailyUpdateServiceImplUnitTest {
@@ -134,6 +138,7 @@ class DailyUpdateServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         LoggingService loggingService = new LoggingService();
+        MentionParser mentionParser = new MentionParser(loggingService);
         DailyUpdateValidator validator = new DailyUpdateValidator(dailyUpdateRepository, userQueryService,
                 organizationAccessService, loggingService);
         DailyUpdateMapperImpl mapper = new DailyUpdateMapperImpl(new TicketEmbeddedMapperImpl());
@@ -148,7 +153,8 @@ class DailyUpdateServiceImplUnitTest {
                 appAccessQueryService, businessCalendar, new SortResolver(new LoggingService()));
         service = new DailyUpdateServiceImpl(dailyUpdateRepository, queryService, validator, mapper, mapperHelper,
                 ticketService, ticketQueryService, organizationMemberQueryService, chatMessageService,
-                chatMessageQueryService, chatChannelQueryService, chatThreadService, new ChatTokenParser(), appAccessQueryService,
+                chatMessageQueryService, chatChannelQueryService, chatThreadService, mentionParser,
+                new ChatTextHelper(mentionParser, loggingService), appAccessQueryService,
                 new BusinessCalendar(Clock.fixed(Instant.parse("2026-12-08T09:00:00Z"), ZoneOffset.UTC)),
                 agentTicketReader, agentChatInputWriter, loggingService);
 
@@ -870,7 +876,7 @@ class DailyUpdateServiceImplUnitTest {
         }
 
         /** The chat's own parser, which reads the tokens of a stored message. */
-        private final ChatTokenParser chatParser = new ChatTokenParser();
+        private final MentionParser chatParser = new MentionParser(new LoggingService());
 
         /** The organization has an Updates channel. */
         private void givenUpdatesChannel() {
@@ -1010,7 +1016,7 @@ class DailyUpdateServiceImplUnitTest {
             verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
                     any());
             assertThat(chatParser.parse(content.getValue()))
-                    .isEqualTo(new ChatTokenParser.ChatTokens(List.of(reviewerId), false, false, List.of()));
+                    .isEqualTo(new ParsedMentions(List.of(reviewerId), false, false, List.of()));
         }
 
         /**
@@ -1044,7 +1050,7 @@ class DailyUpdateServiceImplUnitTest {
             assertThat(content.getValue()).endsWith("x…");
             // The chat reads the reviewer's mention and nothing else in the reply.
             assertThat(chatParser.parse(content.getValue()))
-                    .isEqualTo(new ChatTokenParser.ChatTokens(List.of(reviewerId), false, false, List.of()));
+                    .isEqualTo(new ParsedMentions(List.of(reviewerId), false, false, List.of()));
         }
 
         /**
@@ -1075,7 +1081,7 @@ class DailyUpdateServiceImplUnitTest {
             assertThat(content.getValue()).contains("\n‹@here>-7: " + NOTICE);
             // The chat reads the reviewer's mention and nothing else in the reply.
             assertThat(chatParser.parse(content.getValue()))
-                    .isEqualTo(new ChatTokenParser.ChatTokens(List.of(reviewerId), false, false, List.of()));
+                    .isEqualTo(new ParsedMentions(List.of(reviewerId), false, false, List.of()));
         }
 
         /**
@@ -1475,7 +1481,7 @@ class DailyUpdateServiceImplUnitTest {
         private final UUID ownerId = UUID.randomUUID();
 
         /** The chat's own parser, which reads the tokens of a stored message. */
-        private final ChatTokenParser chatParser = new ChatTokenParser();
+        private final MentionParser chatParser = new MentionParser(new LoggingService());
 
         /** The chat stores the plain message of the day and every reply under it. */
         private void givenDayMessageAndReplyStored() {
@@ -1878,6 +1884,125 @@ class DailyUpdateServiceImplUnitTest {
                     + " I kept nothing: this names more than one of my tickets. Reply again with one key.");
         }
 
+        /** A chip names the ticket in either token form, so the reply is kept as for a typed key. */
+        @ParameterizedTest
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        @DisplayName("A ticket chip in either form keeps the reply for the ticket both can open")
+        void ticketChipInEitherForm_keepsTheReply(String tokenForm) {
+            // Arrange: the reply names the agent's ticket by chip, and both can open it.
+            givenTheReply(user, mention(agent) + " " + String.format(tokenForm, ticket.getId()) + " " + REQUEST);
+            when(ticketQueryService.getAccessibleTickets(user.getId(), organizationId, List.of(ticket.getId())))
+                    .thenReturn(List.of(ticket));
+            when(ticketQueryService.getAccessibleTickets(agent.getId(), organizationId, List.of(ticket.getId())))
+                    .thenReturn(List.of(ticket));
+            // The agent works on the ticket.
+            when(agentTicketReader.isAgentAssigned(organizationId, ticket.getId(), agent.getId())).thenReturn(true);
+
+            // Act: the reply reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: the reply is kept for the ticket, and the answer names its key.
+            verify(agentChatInputWriter).keep(user, organizationId, ticket.getId(), messageId, REQUEST);
+            assertThat(postedAnswer()).startsWith(mention(user) + " Kept for " + KEY + ".");
+        }
+
+        /** A chip gives no more access than a key: a ticket the person cannot open stays unnamed. */
+        @ParameterizedTest
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        @DisplayName("A chip to a ticket the person cannot open keeps nothing and answers as for no ticket")
+        void chipToATicketThePersonCannotOpen_keepsNothing(String tokenForm) {
+            // Arrange: only the agent can open the ticket the chip names.
+            givenTheReply(user, mention(agent) + " " + String.format(tokenForm, ticket.getId()) + " " + REQUEST);
+            when(ticketQueryService.getAccessibleTickets(user.getId(), organizationId, List.of(ticket.getId())))
+                    .thenReturn(List.of());
+            when(ticketQueryService.getAccessibleTickets(agent.getId(), organizationId, List.of(ticket.getId())))
+                    .thenReturn(List.of(ticket));
+            // The agent works on the ticket, so only the refused access keeps the reply out. Lenient, because the
+            // assignment of a ticket that was already refused is not looked up.
+            lenient().when(agentTicketReader.isAgentAssigned(organizationId, ticket.getId(), agent.getId()))
+                    .thenReturn(true);
+
+            // Act: the reply reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: nothing is kept, and the answer is the one for no ticket, so it names no ticket.
+            verifyNoInteractions(agentChatInputWriter);
+            assertThat(postedAnswer()).isEqualTo(mention(user)
+                    + " I kept nothing: name one of my tickets by its key, one that you can open.");
+        }
+
+        /** Input is only for a ticket the agent can open, also when a chip names it. */
+        @Test
+        @DisplayName("A chip to a ticket the agent cannot open keeps nothing and answers as for no ticket")
+        void chipToATicketTheAgentCannotOpen_keepsNothing() {
+            // Arrange: only the person can open the ticket the chip names.
+            givenTheReply(user, mention(agent) + " <#ticket:" + ticket.getId() + "> " + REQUEST);
+            when(ticketQueryService.getAccessibleTickets(user.getId(), organizationId, List.of(ticket.getId())))
+                    .thenReturn(List.of(ticket));
+            when(ticketQueryService.getAccessibleTickets(agent.getId(), organizationId, List.of(ticket.getId())))
+                    .thenReturn(List.of());
+            // The agent works on the ticket, so only the refused access keeps the reply out. Lenient, because the
+            // assignment of a ticket that was already refused is not looked up.
+            lenient().when(agentTicketReader.isAgentAssigned(organizationId, ticket.getId(), agent.getId()))
+                    .thenReturn(true);
+
+            // Act: the reply reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: nothing is kept, and the answer is the one for no ticket, so it names no ticket.
+            verifyNoInteractions(agentChatInputWriter);
+            assertThat(postedAnswer()).isEqualTo(mention(user)
+                    + " I kept nothing: name one of my tickets by its key, one that you can open.");
+        }
+
+        /** A ticket both can open but the agent does not work on is no input, also when a chip names it. */
+        @Test
+        @DisplayName("A chip to a ticket not assigned to the agent keeps nothing and answers as for no ticket")
+        void chipToATicketNotAssignedToTheAgent_keepsNothing() {
+            // Arrange: both can open the ticket the chip names.
+            givenTheReply(user, mention(agent) + " <#ticket:" + ticket.getId() + "> " + REQUEST);
+            when(ticketQueryService.getAccessibleTickets(user.getId(), organizationId, List.of(ticket.getId())))
+                    .thenReturn(List.of(ticket));
+            when(ticketQueryService.getAccessibleTickets(agent.getId(), organizationId, List.of(ticket.getId())))
+                    .thenReturn(List.of(ticket));
+            // The agent does not work on it.
+            when(agentTicketReader.isAgentAssigned(organizationId, ticket.getId(), agent.getId())).thenReturn(false);
+
+            // Act: the reply reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: nothing is kept, and the answer is the one for no ticket, so it names no ticket.
+            verifyNoInteractions(agentChatInputWriter);
+            assertThat(postedAnswer()).isEqualTo(mention(user)
+                    + " I kept nothing: name one of my tickets by its key, one that you can open.");
+        }
+
+        /** A ticket the person cannot open counts as not named, so it neither blocks the reply nor shows up. */
+        @Test
+        @DisplayName("Next to a chip the person cannot open, the reply is kept for the ticket they can open")
+        void permittedAndForbiddenChip_keepsTheReplyForThePermittedTicket() {
+            // Arrange: the reply names two tickets of the agent by chip.
+            Ticket forbidden = DailyUpdateMocks.ticket(board, "KZN-8", "Hidden work", 0);
+            givenTheReply(user, mention(agent) + " <#ticket:" + ticket.getId() + "> <#ticket:" + forbidden.getId()
+                    + "> " + REQUEST);
+            // The person can open only the first ticket, the agent can open both.
+            when(ticketQueryService.getAccessibleTickets(user.getId(), organizationId, List.of(ticket.getId(), forbidden.getId())))
+                    .thenReturn(List.of(ticket));
+            when(ticketQueryService.getAccessibleTickets(agent.getId(), organizationId, List.of(ticket.getId(), forbidden.getId())))
+                    .thenReturn(List.of(ticket, forbidden));
+            // The agent works on both. Lenient, because the assignment of the forbidden ticket is not looked up.
+            lenient().when(agentTicketReader.isAgentAssigned(eq(organizationId), any(), eq(agent.getId())))
+                    .thenReturn(true);
+
+            // Act: the reply reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: the reply is kept for the permitted ticket, and the answer names only that one.
+            verify(agentChatInputWriter).keep(user, organizationId, ticket.getId(), messageId, REQUEST);
+            assertThat(postedAnswer()).startsWith(mention(user) + " Kept for " + KEY + ".")
+                    .doesNotContain("KZN-8", "Hidden work", forbidden.getId().toString());
+        }
+
         /** A reply that names no ticket reads the ticket from the agent's notice it quotes. */
         @Test
         @DisplayName("A reply naming no ticket takes the ticket of the agent's quoted notice")
@@ -1895,6 +2020,32 @@ class DailyUpdateServiceImplUnitTest {
             service.takeInputForAgent(organizationId, messageId, REQUEST);
 
             // Assert: the reply is kept for the ticket of the quoted notice.
+            verify(agentChatInputWriter).keep(user, organizationId, ticket.getId(), messageId, REQUEST);
+        }
+
+        /** A chip in the reply names the ticket itself, so the quoted notice does not choose another one. */
+        @ParameterizedTest
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        @DisplayName("A reply naming a ticket by chip does not take the ticket of the agent's quoted notice")
+        void chipInTheReply_winsOverTheQuotedNotice(String tokenForm) {
+            // Arrange: the reply names a ticket by chip and quotes the agent's notice about another ticket.
+            UUID noticeId = UUID.randomUUID();
+            givenTheReply(user, mention(agent) + " " + String.format(tokenForm, ticket.getId()) + " " + REQUEST)
+                    .setReplyToMessageId(noticeId);
+            // Lenient, because the notice of a reply that names its own ticket is not read.
+            lenient().when(chatChannelQueryService.getMessageEntityById(noticeId))
+                    .thenReturn(aMessage(noticeId, agent, "KZN-8: Plan v2 waits", thread));
+            when(ticketQueryService.getAccessibleTickets(user.getId(), organizationId, List.of(ticket.getId())))
+                    .thenReturn(List.of(ticket));
+            when(ticketQueryService.getAccessibleTickets(agent.getId(), organizationId, List.of(ticket.getId())))
+                    .thenReturn(List.of(ticket));
+            // The agent works on the ticket.
+            when(agentTicketReader.isAgentAssigned(organizationId, ticket.getId(), agent.getId())).thenReturn(true);
+
+            // Act: the reply reaches the service.
+            service.takeInputForAgent(organizationId, messageId, REQUEST);
+
+            // Assert: the reply is kept for the ticket of its chip.
             verify(agentChatInputWriter).keep(user, organizationId, ticket.getId(), messageId, REQUEST);
         }
 
