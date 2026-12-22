@@ -113,8 +113,9 @@ class DeviceRetireServiceImplUnitTest {
                 deviceEnrollmentRequestRepository, mock(DeviceProfileRepository.class), loggingService);
         service = new DeviceRetireServiceImpl(deviceCommandRepository, deviceEnrollmentRepository,
                 deviceCommandService, deviceValidator, new DeviceActionValidator(loggingService),
-                new DeviceRetireValidator(loggingService), new DeviceActionMapper(new DeviceHelper()), auditService,
-                auditLogMapper, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
+                new DeviceRetireValidator(loggingService), new DeviceActionMapper(new DeviceHelper()),
+                new DeviceHelper(), auditService, auditLogMapper, loggingService,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         device = Device.builder().id(deviceId).organizationId(organizationId).serialNumber(SERIAL_NUMBER)
                 .ownerUserId(leaverId).build();
     }
@@ -151,15 +152,18 @@ class DeviceRetireServiceImplUnitTest {
     }
 
     /**
-     * Makes the queue return a QUEUED command of the type it is given.
+     * Makes the queue return the QUEUED command it stores, with the type, profile, requester and deadline it
+     * is given.
      */
     private void aQueueThatStoresCommands() {
-        when(deviceCommandService.enqueueProfileCommand(eq(organizationId), eq(deviceId),
-                any(DeviceCommandRequestType.class), anyString(), anyString()))
+        when(deviceCommandService.enqueueRequestedProfileCommand(eq(organizationId), eq(deviceId),
+                any(DeviceCommandRequestType.class), anyString(), anyString(), any(UUID.class), any(Instant.class)))
                 .thenAnswer(invocation -> DeviceCommand.builder()
                         .commandUuid(UUID.randomUUID())
                         .requestType(invocation.getArgument(2))
                         .profileIdentifier(invocation.getArgument(4))
+                        .requestedByUserId(invocation.getArgument(5))
+                        .deadlineAt(invocation.getArgument(6))
                         .status(DeviceCommandStatus.QUEUED)
                         .build());
     }
@@ -196,7 +200,7 @@ class DeviceRetireServiceImplUnitTest {
             budgetUse(1, 1);
             aQueueThatStoresCommands();
 
-            // Act
+            // Act: the OWNER retires the Mac, typing its serial back.
             DeviceActionResponse response = service.retire(owner, organizationId, deviceId,
                     new DeviceRetireRequest(" c02xk1abjgh5 ", REASON));
 
@@ -205,9 +209,11 @@ class DeviceRetireServiceImplUnitTest {
             locks.verify(deviceCommandRepository).lockDestructiveActions("ulak-destructive:" + organizationId);
             locks.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
             // A RemoveProfile of the Ulak enrollment profile, asked by the OWNER and due in seven days.
+            // The requester and the deadline go to the queue, which stores them with the command.
             ArgumentCaptor<String> plist = ArgumentCaptor.forClass(String.class);
-            verify(deviceCommandService).enqueueProfileCommand(eq(organizationId), eq(deviceId),
-                    eq(DeviceCommandRequestType.REMOVE_PROFILE), plist.capture(), eq("com.korur.ulak.enrollment"));
+            verify(deviceCommandService).enqueueRequestedProfileCommand(eq(organizationId), eq(deviceId),
+                    eq(DeviceCommandRequestType.REMOVE_PROFILE), plist.capture(), eq("com.korur.ulak.enrollment"),
+                    eq(owner.getId()), eq(NOW.plus(Duration.ofDays(7))));
             assertThat(plist.getValue()).contains("RemoveProfile").contains("com.korur.ulak.enrollment");
             assertThat(response.requestType()).isEqualTo(DeviceCommandRequestType.REMOVE_PROFILE);
             assertThat(response.deadlineAt()).isEqualTo(NOW.plus(Duration.ofDays(7)));

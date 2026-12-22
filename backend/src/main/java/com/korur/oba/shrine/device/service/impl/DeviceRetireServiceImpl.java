@@ -5,7 +5,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
-import com.dd.plist.NSDictionary;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
@@ -23,7 +22,6 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceActionConstant;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
-import com.korur.oba.shrine.device.constant.DeviceProfileConstant;
 import com.korur.oba.shrine.device.constant.DeviceRetireConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceRetireServiceLogConstant;
 import com.korur.oba.shrine.device.dto.request.DeviceRetireRequest;
@@ -33,6 +31,7 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
+import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.device.mapper.DeviceActionMapper;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
@@ -72,6 +71,7 @@ public class DeviceRetireServiceImpl implements DeviceRetireService {
     private final DeviceActionValidator deviceActionValidator;
     private final DeviceRetireValidator deviceRetireValidator;
     private final DeviceActionMapper deviceActionMapper;
+    private final DeviceHelper deviceHelper;
     private final AuditService auditService;
     private final AuditLogMapper auditLogMapper;
     private final LoggingService loggingService;
@@ -106,13 +106,11 @@ public class DeviceRetireServiceImpl implements DeviceRetireService {
                 organizationId, DeviceDeactivationReason.FORCED, windowStart);
         deviceRetireValidator.ensureRetireBudgetLeft(retirementsInWindow + forcedInWindow);
         // The Mac removes the enrollment profile, and with it every profile Ulak installed.
-        String commandPlist = buildRemoveEnrollmentProfile(deviceId);
-        DeviceCommand command = deviceCommandService.enqueueProfileCommand(organizationId, deviceId,
-                DeviceCommandRequestType.REMOVE_PROFILE, commandPlist, EnrollmentProfileConstant.PROFILE_IDENTIFIER);
-        // The stored command records who asked and gets the deadline that marks it as a retirement; it is
-        // managed, so both are written with the transaction.
-        command.setRequestedByUserId(actor.getId());
-        command.setDeadlineAt(requestedAt.plus(DeviceActionConstant.ACTION_DEADLINE));
+        String commandPlist = deviceHelper.buildRemoveProfile(EnrollmentProfileConstant.PROFILE_IDENTIFIER);
+        // The command is stored with who asked and the deadline that marks it as a retirement.
+        DeviceCommand command = deviceCommandService.enqueueRequestedProfileCommand(organizationId, deviceId,
+                DeviceCommandRequestType.REMOVE_PROFILE, commandPlist, EnrollmentProfileConstant.PROFILE_IDENTIFIER,
+                actor.getId(), requestedAt.plus(DeviceActionConstant.ACTION_DEADLINE));
         // Keep the owner as it was, for the audit row.
         Map<String, Object> oldValues = deviceActionMapper.toRetirementOldValues(device);
         // The person no longer uses the Mac, so the owner link ends now.
@@ -125,23 +123,5 @@ public class DeviceRetireServiceImpl implements DeviceRetireService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceRetireServiceLogConstant.RETIRE_QUEUED, deviceId,
                 command.getCommandUuid());
         return deviceActionMapper.toResponse(device, command);
-    }
-
-    /**
-     * Builds the RemoveProfile command for the Ulak enrollment profile, found by its PayloadIdentifier.
-     *
-     * @param deviceId the device the command is for
-     * @return the Command dictionary as an XML property list
-     */
-    private String buildRemoveEnrollmentProfile(UUID deviceId) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceRetireServiceLogConstant.STEP_STARTING,
-                "buildRemoveEnrollmentProfile", deviceId);
-        NSDictionary command = new NSDictionary();
-        command.put(DeviceProfileConstant.KEY_REQUEST_TYPE, DeviceProfileConstant.REQUEST_TYPE_REMOVE_PROFILE);
-        command.put(DeviceProfileConstant.KEY_IDENTIFIER, EnrollmentProfileConstant.PROFILE_IDENTIFIER);
-        String commandPlist = command.toXMLPropertyList();
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceRetireServiceLogConstant.STEP_FINISHED,
-                "buildRemoveEnrollmentProfile", deviceId);
-        return commandPlist;
     }
 }

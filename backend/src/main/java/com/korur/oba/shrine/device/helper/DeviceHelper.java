@@ -4,10 +4,12 @@ package com.korur.oba.shrine.device.helper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
+import com.dd.plist.NSDictionary;
 
 // 3. Java SDK
 
 // 4. Internal
+import com.korur.oba.shrine.device.constant.DeviceProfileConstant;
 import com.korur.oba.shrine.device.entity.Device;
 
 /**
@@ -16,7 +18,8 @@ import com.korur.oba.shrine.device.entity.Device;
  *
  * Bigger picture:
  * The OWNER emails of a lock, an erase and a FileVault key reveal all name the Mac. Taking that name from
- * one place keeps every email naming the same Mac the same way.
+ * one place keeps every email naming the same Mac the same way. Removing a profile and retiring a Mac
+ * both send a RemoveProfile, built here so the Mac receives the same command from both.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -44,5 +47,24 @@ public class DeviceHelper {
             displayName = device.getSerialNumber();
         }
         return displayName;
+    }
+
+    /**
+     * Purpose:
+     * Builds the RemoveProfile command for the profile the Mac finds by its PayloadIdentifier.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param profileIdentifier the PayloadIdentifier of the profile to remove
+     * @return the Command dictionary as an XML property list
+     */
+    public String buildRemoveProfile(String profileIdentifier) {
+        // The Mac reads the kind of command and the profile it acts on.
+        NSDictionary command = new NSDictionary();
+        command.put(DeviceProfileConstant.KEY_REQUEST_TYPE, DeviceProfileConstant.REQUEST_TYPE_REMOVE_PROFILE);
+        command.put(DeviceProfileConstant.KEY_IDENTIFIER, profileIdentifier);
+        return command.toXMLPropertyList();
     }
 }

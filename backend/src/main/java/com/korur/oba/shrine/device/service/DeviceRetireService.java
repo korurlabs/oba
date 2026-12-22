@@ -19,12 +19,12 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * Retiring queues the removal of the Ulak enrollment profile. macOS removes every profile Ulak installed
- * together with it, and then checks out, which ends the enrollment. The enrollment stays ACTIVE until
- * then, so the Mac can still fetch the removal. The owner link ends at once,
- * because the person no longer uses the Mac. Apple Business keeps the Mac assigned to the organization's
- * MDM server, so a wiped Mac enrolls again as a new device for its next user; releasing it from the
- * organization is done in Apple Business. A retirement counts against a budget per organization per
- * hour apart from the lock and erase budget, so a fleet retirement never blocks the lock of a lost Mac.
+ * together with it, and then checks out, which ends the enrollment. The enrollment stays ACTIVE until then,
+ * so the Mac can still fetch the removal. The owner link ends at once, because the person no longer uses
+ * the Mac. Apple Business keeps the Mac assigned to the organization's MDM server, so a wiped Mac enrolls
+ * again as a new device for its next user; releasing it from the organization is done in Apple Business. A
+ * retirement counts against a budget per organization per hour apart from the lock and erase budget, so a
+ * fleet retirement never blocks the lock of a lost Mac.
  *
  * @docType STANDARD
  * @author Merthan Tukus

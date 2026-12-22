@@ -39,7 +39,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -66,6 +66,16 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
     @Transactional
     public DeviceCommand enqueueProfileCommand(UUID organizationId, UUID deviceId,
             DeviceCommandRequestType requestType, String payloadPlist, String profileIdentifier) {
+        // A profile command Ulak queues on its own has no requester and no deadline.
+        return enqueueRequestedProfileCommand(organizationId, deviceId, requestType, payloadPlist, profileIdentifier,
+                null, null);
+    }
+
+    @Override
+    @Transactional
+    public DeviceCommand enqueueRequestedProfileCommand(UUID organizationId, UUID deviceId,
+            DeviceCommandRequestType requestType, String payloadPlist, String profileIdentifier,
+            UUID requestedByUserId, Instant deadlineAt) {
         // Record what was asked; the payload is never logged, as it can carry secrets of the Mac.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUEING,
                 deviceId, requestType);
@@ -78,6 +88,9 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
         // The command waits in the queue until the Mac fetches it.
         DeviceCommand queuedCommand = buildQueuedCommand(activeEnrollment, requestType, encryptedPayload,
                 profileIdentifier);
+        // Who asked and the deadline are set before the save, as the requester can never change afterwards.
+        queuedCommand.setRequestedByUserId(requestedByUserId);
+        queuedCommand.setDeadlineAt(deadlineAt);
         DeviceCommand savedCommand = deviceCommandRepository.save(queuedCommand);
         // Record the queued command by its ids, so the Mac's later answer can be traced to it.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUED,

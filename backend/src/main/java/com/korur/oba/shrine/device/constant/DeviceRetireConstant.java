@@ -21,18 +21,15 @@ public final class DeviceRetireConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
-    // ── Path and response ───────────────────────────────────────────────────
+    // ── Path, response and audit ────────────────────────────────────────────
     public static final String RETIRE_PATH = "/{deviceId}/retire";
     public static final String RESPONSE_RETIRE_QUEUED = "Device retirement queued successfully";
+    public static final String AUDIT_ACTION_DEVICE_RETIRED = "DEVICE_RETIRED";
 
     // ── Retirement asked ───────────────────────────────────────────────────
-    // A Mac counts as being retired once its removal was queued, while it waits, is delivered or answered
-    // and after its deadline passed, so the OWNER cannot queue a second removal; a removal the Mac refused
-    // can be asked again.
+    // A Mac counts as being retired once its removal was queued, whatever happened to it since, so the
+    // OWNER cannot queue a second removal; only a removal the Mac refused can be asked again.
     public static final List<DeviceCommandStatus> RETIREMENT_ASKED_STATUSES = List.of(
             DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW,
             DeviceCommandStatus.ACKNOWLEDGED, DeviceCommandStatus.EXPIRED);
-
-    // ── Audit ───────────────────────────────────────────────────────────────
-    public static final String AUDIT_ACTION_DEVICE_RETIRED = "DEVICE_RETIRED";
 }

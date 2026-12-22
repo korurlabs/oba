@@ -8,13 +8,16 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 2. Third-party
+import com.dd.plist.NSDictionary;
+import com.dd.plist.PropertyListParser;
 
 // 3. Java SDK
+import java.nio.charset.StandardCharsets;
 
 // 4. Internal
 import com.korur.oba.shrine.device.entity.Device;
 
-@DisplayName("Values worked out from a device")
+@DisplayName("Values and commands worked out for a device")
 class DeviceHelperUnitTest {
 
     private static final String SERIAL = "C02TEST0001";
@@ -49,6 +52,28 @@ class DeviceHelperUnitTest {
 
             // Assert: the serial is shown.
             assertThat(displayName).isEqualTo(SERIAL);
+        }
+    }
+
+    @Nested
+    @DisplayName("buildRemoveProfile")
+    class BuildRemoveProfile {
+
+        @Test
+        @DisplayName("A RemoveProfile names the profile the Mac removes by its identifier")
+        void profileIdentifier_isNamedInRemoveProfile() throws Exception {
+            // Arrange: the identifier of the profile to remove.
+            String profileIdentifier = "com.korur.ulak.passcode";
+
+            // Act: build the command.
+            String commandPlist = helper.buildRemoveProfile(profileIdentifier);
+
+            // Assert: the Mac reads a RemoveProfile of that profile and nothing else.
+            NSDictionary command = (NSDictionary) PropertyListParser.parse(
+                    commandPlist.getBytes(StandardCharsets.UTF_8));
+            assertThat(command.objectForKey("RequestType").toJavaObject()).isEqualTo("RemoveProfile");
+            assertThat(command.objectForKey("Identifier").toJavaObject()).isEqualTo(profileIdentifier);
+            assertThat(command.count()).isEqualTo(2);
         }
     }
 }

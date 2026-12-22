@@ -28,6 +28,7 @@ import com.korur.oba.shrine.device.entity.DeviceProfile;
 import com.korur.oba.shrine.device.entity.DeviceProfileInstall;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceProfileInstallStatus;
+import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.device.repository.DeviceProfileInstallRepository;
 import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
@@ -47,7 +48,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -60,6 +61,7 @@ public class DeviceProfileServiceImpl implements DeviceProfileService {
     private final DeviceCommandService deviceCommandService;
     private final AppleConnectionQueryService appleConnectionQueryService;
     private final DeviceValidator deviceValidator;
+    private final DeviceHelper deviceHelper;
     private final LoggingService loggingService;
 
     @Override
@@ -116,10 +118,10 @@ public class DeviceProfileServiceImpl implements DeviceProfileService {
         // Only a profile of the organization can be removed.
         DeviceProfile profile = deviceValidator.ensureProfileExists(organizationId, profileId);
         // The Mac finds the profile to remove by its PayloadIdentifier.
-        NSDictionary command = buildRemoveProfileCommand(profile);
+        String commandPlist = deviceHelper.buildRemoveProfile(profile.getIdentifier());
         // Queueing locks the device row, so the device's row for the profile is written under the same lock.
         DeviceCommand queuedCommand = deviceCommandService.enqueueProfileCommand(organizationId, deviceId,
-                DeviceCommandRequestType.REMOVE_PROFILE, command.toXMLPropertyList(), profile.getIdentifier());
+                DeviceCommandRequestType.REMOVE_PROFILE, commandPlist, profile.getIdentifier());
         // The device's row for the profile now waits for the removal and keeps the version it aimed at.
         DeviceProfileInstall install = recordPendingInstall(organizationId, deviceId, profileId,
                 DeviceProfileInstallStatus.REMOVE_PENDING, null, queuedCommand.getId());
@@ -138,17 +140,6 @@ public class DeviceProfileServiceImpl implements DeviceProfileService {
                 new NSData(Base64.getDecoder().decode(profile.getSignedProfileBase64())));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.STEP_FINISHED,
                 "buildInstallProfileCommand");
-        return command;
-    }
-
-    private NSDictionary buildRemoveProfileCommand(DeviceProfile profile) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.STEP_STARTING,
-                "buildRemoveProfileCommand");
-        NSDictionary command = new NSDictionary();
-        command.put(DeviceProfileConstant.KEY_REQUEST_TYPE, DeviceProfileConstant.REQUEST_TYPE_REMOVE_PROFILE);
-        command.put(DeviceProfileConstant.KEY_IDENTIFIER, profile.getIdentifier());
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceProfileServiceLogConstant.STEP_FINISHED,
-                "buildRemoveProfileCommand");
         return command;
     }
 

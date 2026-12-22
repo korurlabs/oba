@@ -13,6 +13,4 @@ public final class DeviceRetireServiceLogConstant {
 
     public static final String RETIRING = "Retiring device: deviceId={}";
     public static final String RETIRE_QUEUED = "Queued device retirement: deviceId={}, commandUuid={}";
-    public static final String STEP_STARTING = "Starting step {}: deviceId={}";
-    public static final String STEP_FINISHED = "Finished step {}: deviceId={}";
 }
