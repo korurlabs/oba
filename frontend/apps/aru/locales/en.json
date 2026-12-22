@@ -34,5 +34,29 @@
     "title": "Aru is not open to you in this organization",
     "description": "An owner or admin of the organization grants Aru in Ulak.",
     "openAccount": "Open account"
+  },
+  "relations": {
+    "types": {
+      "LEAD": "Lead",
+      "SUPPLIER": "Supplier",
+      "CUSTOMER": "Customer"
+    },
+    "errors": {
+      "notFound": "This relation no longer exists.",
+      "forbidden": "You do not have permission to do this.",
+      "loadHint": "Check your connection and try again.",
+      "noOtakAccess": "Relations are read from Otak, which is not open to you in this organization."
+    }
+  },
+  "filterPopover": {
+    "trigger": "Filter",
+    "chooseCategory": "Select a filter field to start",
+    "searchOptions": "Search...",
+    "noOptions": "No options",
+    "loading": "Loading",
+    "clear": "Clear all"
+  },
+  "searchInput": {
+    "clear": "Clear search"
   }
 }

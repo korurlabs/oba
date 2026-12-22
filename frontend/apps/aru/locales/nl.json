@@ -34,5 +34,29 @@
     "title": "Aru is niet voor je open in deze organisatie",
     "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Aru in Ulak.",
     "openAccount": "Account openen"
+  },
+  "relations": {
+    "types": {
+      "LEAD": "Lead",
+      "SUPPLIER": "Leverancier",
+      "CUSTOMER": "Klant"
+    },
+    "errors": {
+      "notFound": "Deze relatie bestaat niet meer.",
+      "forbidden": "Je hebt geen toestemming om dit te doen.",
+      "loadHint": "Controleer je verbinding en probeer het opnieuw.",
+      "noOtakAccess": "Relaties komen uit Otak, dat in deze organisatie niet voor je open is."
+    }
+  },
+  "filterPopover": {
+    "trigger": "Filteren",
+    "chooseCategory": "Selecteer een filterveld om te beginnen",
+    "searchOptions": "Zoeken...",
+    "noOptions": "Geen opties",
+    "loading": "Laden",
+    "clear": "Alles wissen"
+  },
+  "searchInput": {
+    "clear": "Zoekopdracht wissen"
   }
 }
