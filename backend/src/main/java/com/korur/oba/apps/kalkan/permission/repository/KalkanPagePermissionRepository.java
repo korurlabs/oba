@@ -66,6 +66,39 @@ public interface KalkanPagePermissionRepository extends SoftDeleteRepository<Kal
                                                @Param("userId") UUID userId);
 
     /**
+     * Finds which of the given users hold a live grant on a live root page of the organization
+     * through a live, ACTIVE membership of that same organization and a live, ACTIVE user account.
+     * Native, because the member and user tables lie outside Kalkan's entities; the status columns
+     * are compared as text.
+     *
+     * @param organizationId the organization of the root page
+     * @param rootId         the root page
+     * @param userIds        the candidate users, not empty
+     * @return the ids of the candidates who meet every condition, in no particular order
+     */
+    @Query(value = """
+            SELECT pp.user_id
+            FROM kalkan.page_permissions pp
+            JOIN kalkan.pages p ON p.id = pp.page_id
+            JOIN shrine.organization_members om
+                 ON om.user_id = pp.user_id
+                AND om.organization_id = p.organization_id
+            JOIN shrine.users u ON u.id = pp.user_id
+            WHERE pp.page_id = :rootId
+              AND p.organization_id = :organizationId
+              AND pp.user_id IN (:userIds)
+              AND pp.deleted = FALSE
+              AND p.deleted = FALSE
+              AND om.deleted = false
+              AND om.status = 'ACTIVE'
+              AND u.deleted = false
+              AND u.status = 'ACTIVE'
+            """, nativeQuery = true)
+    List<UUID> findActiveGranteeIds(@Param("organizationId") UUID organizationId,
+                                    @Param("rootId") UUID rootId,
+                                    @Param("userIds") Collection<UUID> userIds);
+
+    /**
      * Soft-deletes live grants and records who revoked them and when. The soft delete of
      * {@code delete()} sets only the deleted column, which would lose the revoker.
      *

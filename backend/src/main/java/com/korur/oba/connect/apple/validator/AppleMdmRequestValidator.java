@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.validator.AppleMdmRequestValidatorLogConstant;
@@ -20,6 +21,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 
 /**
@@ -42,6 +44,9 @@ import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 public class AppleMdmRequestValidator {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AppleMdmRequestValidator.class);
+    // A declaration is asked for by one of the four classes and a non-empty identifier.
+    private static final Pattern DECLARATION_ENDPOINT =
+            Pattern.compile("^declaration/(activation|asset|configuration|management)/.+$");
     // "/ulak/mdm/{connectionId}/..." split on "/" puts the connection id at this index.
     private static final int CONNECTION_SEGMENT_INDEX = 3;
 
@@ -118,6 +123,33 @@ public class AppleMdmRequestValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleMdmRequestValidatorLogConstant.MESSAGE_REFUSED,
                     reason);
             throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures a DeclarativeManagement check-in asks for an endpoint Ulak answers: tokens,
+     * declaration-items, or declaration/{class}/{identifier} for one of the four declaration classes.
+     *
+     * Bigger picture:
+     * Status reports are not stored yet, so a request for one, like any other endpoint, is refused as an
+     * unreadable message before the device domain runs. Other message types pass unchecked.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-22
+     * @param messageType the type of the check-in
+     * @param endpoint    the Endpoint value of the message, null when absent
+     * @throws BadRequestException APL_API_017 when the endpoint is missing or not answered
+     */
+    public void ensureDeclarativeEndpointSupported(DeviceCheckInMessageType messageType, String endpoint) {
+        if (messageType == DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT) {
+            boolean listEndpoint = DeviceDeclarationConstant.ENDPOINT_TOKENS.equals(endpoint)
+                    || DeviceDeclarationConstant.ENDPOINT_DECLARATION_ITEMS.equals(endpoint);
+            boolean declarationEndpoint = endpoint != null && DECLARATION_ENDPOINT.matcher(endpoint).matches();
+            ensureMessageReadable(listEndpoint || declarationEndpoint,
+                    AppleMdmRequestValidatorLogConstant.REASON_UNSUPPORTED_ENDPOINT);
         }
     }
 

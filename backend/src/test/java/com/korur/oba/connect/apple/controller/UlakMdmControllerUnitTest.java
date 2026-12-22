@@ -17,11 +17,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -59,6 +62,7 @@ class UlakMdmControllerUnitTest {
     @Mock
     private DeviceCheckInService deviceCheckInService;
 
+
     @Mock
     private LoggingService loggingService;
 
@@ -71,7 +75,7 @@ class UlakMdmControllerUnitTest {
 
         private DeviceCheckInMessage readsAs(DeviceCheckInMessageType messageType) {
             DeviceCheckInMessage message = new DeviceCheckInMessage(messageType, null, null, null, null, null, null,
-                    null, null, null, false, false);
+                    null, null, null, false, false, null);
             when(appleMdmPlistHelper.readCheckIn(BODY)).thenReturn(message);
             return message;
         }
@@ -83,12 +87,31 @@ class UlakMdmControllerUnitTest {
             DeviceCheckInMessage message = readsAs(DeviceCheckInMessageType.CHECK_OUT);
 
             // Act
-            ResponseEntity<Void> response = controller.checkIn(PRINCIPAL, BODY);
+            ResponseEntity<byte[]> response = controller.checkIn(PRINCIPAL, BODY);
 
             // Assert
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertNull(response.getBody());
             verify(deviceCheckInService).checkOut(PRINCIPAL, message);
+        }
+
+        @Test
+        @DisplayName("A DeclarativeManagement is answered 200 with the JSON body of the check-in service")
+        void declarativeManagement_returnsJsonBody() {
+            // Arrange
+            DeviceCheckInMessage message = readsAs(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT);
+            byte[] answer = "{}".getBytes(StandardCharsets.UTF_8);
+            when(deviceCheckInService.answerDeclarativeManagement(PRINCIPAL, message)).thenReturn(answer);
+
+            // Act
+            ResponseEntity<byte[]> response = controller.checkIn(PRINCIPAL, BODY);
+
+            // Assert
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertEquals(MediaType.APPLICATION_JSON, response.getHeaders().getContentType());
+            assertEquals(answer, response.getBody());
+            verify(deviceCheckInService, never()).authenticate(any(), any());
+            verify(deviceCheckInService, never()).checkOut(any(), any());
         }
 
         @Test

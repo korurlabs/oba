@@ -4,15 +4,11 @@ package com.korur.oba.apps.kaya.review.integration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
@@ -27,6 +23,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
+import com.korur.oba.support.RequestStatements;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -48,9 +45,6 @@ class ReviewIT extends AbstractVersionIT {
     private static final String AGENTS = "# Agents\n";
     private static final String REASON = "Tighten the agent instructions";
     private static final String RELEASES_OF_REPOSITORY = "SELECT count(*) FROM kaya.releases WHERE repository_id = ?";
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     private Repository repository;
     private UUID setId;
@@ -130,35 +124,27 @@ class ReviewIT extends AbstractVersionIT {
      * SQL statements it ran.
      *
      * Bigger picture:
-     * Counts with the Hibernate statistics of the running application, and leaves them switched on or off
-     * as it found them, so the other tests of the class run as before.
+     * Only the statements of the request itself count, so a scheduled job that runs at the same time does
+     * not change the number.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      * @param amount the page size
      * @return the number of prepared statements
      * @throws Exception if the request fails
      */
     private long countStatementsOfListing(int amount) throws Exception {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
-        try {
-            // Statistics are on for the listing only, so the setup statements are not counted.
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
             mockMvc.perform(in(tenant, get("/kaya/changes")
                                     .param("status", "IN_REVIEW")
                                     .param("amount", String.valueOf(amount))
                                     .param("page", "1"),
                             member, null))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.length()").value(amount));
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(statisticsWereEnabled);
-        }
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
     }
 
     /**
@@ -167,25 +153,21 @@ class ReviewIT extends AbstractVersionIT {
      * a member, and counts the SQL statements it ran.
      *
      * Bigger picture:
-     * Counts with the Hibernate statistics of the running application, and leaves them switched on or off
-     * as it found them, so the other tests of the class run as before.
+     * Only the statements of the request itself count, so a scheduled job that runs at the same time does
+     * not change the number.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      * @param versionId the version whose pack's history is read
      * @param amount    the page size
      * @return the number of prepared statements
      * @throws Exception if the request fails
      */
     private long countStatementsOfHistory(UUID versionId, int amount) throws Exception {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
-        try {
-            // Statistics are on for the history only, so the setup statements are not counted.
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
+        // Only the history's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
             mockMvc.perform(in(tenant, get("/kaya/changes/history")
                                     .param("versionId", versionId.toString())
                                     .param("path", "AGENTS.md")
@@ -193,11 +175,7 @@ class ReviewIT extends AbstractVersionIT {
                                     .param("page", "1"),
                             member, null))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.length()").value(amount));
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(statisticsWereEnabled);
-        }
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
     }
 
     // --- Approve ---

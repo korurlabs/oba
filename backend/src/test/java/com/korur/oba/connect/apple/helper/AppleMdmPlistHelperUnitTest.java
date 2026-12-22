@@ -54,7 +54,9 @@ import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
+import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
@@ -190,8 +192,10 @@ class AppleMdmPlistHelperUnitTest {
     /** Check-in messages that must be refused, each with the check it fails. */
     static List<Arguments> refusedCheckIns() {
         return List.of(
-                Arguments.of(UlakMdmPlistTestData.message("DeclarativeManagement"),
+                Arguments.of(UlakMdmPlistTestData.message("SetBootstrapToken"),
                         AppleMdmRequestValidatorLogConstant.REASON_UNSUPPORTED_TYPE),
+                Arguments.of(UlakMdmPlistTestData.message("DeclarativeManagement", "Endpoint", "status"),
+                        AppleMdmRequestValidatorLogConstant.REASON_UNSUPPORTED_ENDPOINT),
                 Arguments.of(UlakMdmPlistTestData.message("Authenticate", "Topic", "topic", "SerialNumber", "C02"),
                         AppleMdmRequestValidatorLogConstant.REASON_MISSING_KEY),
                 Arguments.of(UlakMdmPlistTestData.message("TokenUpdate", "Topic", "topic", "PushMagic", "magic"),
@@ -199,7 +203,10 @@ class AppleMdmPlistHelperUnitTest {
                 Arguments.of(UlakMdmPlistTestData.message("TokenUpdate", "Topic", "topic", "PushMagic", "magic",
                         "Token", "not-data"), AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE),
                 Arguments.of(UlakMdmPlistTestData.message("Authenticate", "Topic", "topic", "SerialNumber",
-                        "C".repeat(65), "UDID", "udid"), AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE));
+                        "C".repeat(65), "UDID", "udid"), AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE),
+                Arguments.of(UlakMdmPlistTestData.message("DeclarativeManagement", "UDID", "udid", "Endpoint",
+                        "declaration/configuration/" + "d".repeat(487)),
+                        AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE));
     }
 
     @Nested
@@ -240,6 +247,36 @@ class AppleMdmPlistHelperUnitTest {
             assertEquals("C02TEST", message.serialNumber());
             assertEquals("15.2", message.osVersion());
             assertFalse(message.userChannel());
+        }
+
+        @Test
+        @DisplayName("A DeclarativeManagement is read with the endpoint the Mac asks for")
+        void declarativeManagement_returnsEndpoint() {
+            // Arrange
+            byte[] body = UlakMdmPlistTestData.body(UlakMdmPlistTestData.message("DeclarativeManagement",
+                    "UDID", "udid", "Endpoint", "declaration-items"));
+
+            // Act
+            DeviceCheckInMessage message = helper.readCheckIn(body);
+
+            // Assert
+            assertEquals(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, message.messageType());
+            assertEquals("declaration-items", message.endpoint());
+        }
+
+        @Test
+        @DisplayName("A declaration endpoint is read in full when its identifier fills the 255 character column")
+        void declarationEndpointOfLongestIdentifier_returnsEndpoint() {
+            // Arrange
+            String endpoint = "declaration/configuration/" + "d".repeat(255);
+            byte[] body = UlakMdmPlistTestData.body(UlakMdmPlistTestData.message("DeclarativeManagement",
+                    "UDID", "udid", "Endpoint", endpoint));
+
+            // Act
+            DeviceCheckInMessage message = helper.readCheckIn(body);
+
+            // Assert
+            assertEquals(endpoint, message.endpoint());
         }
 
         @ParameterizedTest(name = "{1}")
@@ -380,7 +417,7 @@ class AppleMdmPlistHelperUnitTest {
             NSDictionary command = new NSDictionary();
             command.put("RequestType", "DeviceInformation");
             DeviceCommandDelivery delivery = new DeviceCommandDelivery(commandUuid,
-                    DeviceCommandRequestType.DEVICE_INFORMATION, command.toXMLPropertyList());
+                    DeviceCommandRequestType.DEVICE_INFORMATION, command.toXMLPropertyList(), null);
 
             // Act
             byte[] body = helper.writeCommand(delivery).orElseThrow();
@@ -393,11 +430,34 @@ class AppleMdmPlistHelperUnitTest {
         }
 
         @Test
+        @DisplayName("A lock's PIN joins the Command dictionary in the body and never reaches a log line")
+        void lockWithPin_addsPinToCommand() throws Exception {
+            // Arrange
+            NSDictionary command = new NSDictionary();
+            command.put("RequestType", "DeviceLock");
+            DeviceCommandDelivery delivery = new DeviceCommandDelivery(UUID.randomUUID(),
+                    DeviceCommandRequestType.DEVICE_LOCK, command.toXMLPropertyList(), "482913");
+
+            // Act
+            byte[] body = helper.writeCommand(delivery).orElseThrow();
+
+            // Assert
+            NSDictionary written = (NSDictionary) PropertyListParser.parse(body);
+            NSDictionary writtenCommand = (NSDictionary) written.objectForKey("Command");
+            assertEquals("DeviceLock", writtenCommand.objectForKey("RequestType").toJavaObject());
+            assertEquals("482913", writtenCommand.objectForKey("PIN").toJavaObject());
+            ArgumentCaptor<Object> logArguments = ArgumentCaptor.forClass(Object.class);
+            verify(loggingService, atLeastOnce()).observe(any(LogPrefix.class), any(LogLayer.class), anyString(),
+                    logArguments.capture());
+            assertThat(logArguments.getAllValues().toString()).doesNotContain("482913");
+        }
+
+        @Test
         @DisplayName("A stored payload that is no dictionary gives no body and is never logged")
         void unreadablePayload_returnsEmpty() {
             // Arrange
             DeviceCommandDelivery delivery = new DeviceCommandDelivery(UUID.randomUUID(),
-                    DeviceCommandRequestType.DEVICE_LOCK, "not a plist " + SECRET_MARKER);
+                    DeviceCommandRequestType.DEVICE_LOCK, "not a plist " + SECRET_MARKER, null);
 
             // Act
             Optional<byte[]> body = helper.writeCommand(delivery);
@@ -543,6 +603,128 @@ class AppleMdmPlistHelperUnitTest {
             // Assert
             assertTrue(report.fields().isEmpty());
             assertNull(report.recoveryKeyCms());
+        }
+    }
+
+    @Nested
+    @DisplayName("readErrorChain")
+    class ReadErrorChain {
+
+        @Test
+        @DisplayName("A stored ErrorChain gives the domain and code of each entry, never its descriptions")
+        void storedChain_returnsDomainAndCode() {
+            // Arrange: a second entry without a code and a third that is no dictionary are skipped.
+            NSDictionary withoutCode = new NSDictionary();
+            withoutCode.put("ErrorDomain", "MDMClientError");
+            NSDictionary second = new NSDictionary();
+            second.put("ErrorCode", 4);
+            second.put("ErrorDomain", "MDMClientError");
+            second.put("USEnglishDescription", SECRET_MARKER);
+            NSArray chain = new NSArray(errorChain().objectAtIndex(0), withoutCode, new NSString("loose"), second);
+            String stored = chain.toXMLPropertyList();
+
+            // Act
+            List<DeviceErrorChainEntry> entries = helper.readErrorChain(stored);
+
+            // Assert
+            assertEquals(List.of(new DeviceErrorChainEntry("MCMDMErrorDomain", 12021L),
+                    new DeviceErrorChainEntry("MDMClientError", 4L)), entries);
+            assertThat(entries.toString()).doesNotContain(SECRET_MARKER);
+        }
+
+        @Test
+        @DisplayName("A stored value that is no array or declares entities gives no entries")
+        void unreadableChain_returnsEmpty() {
+            // Arrange
+            String dictionary = new NSDictionary().toXMLPropertyList();
+            String entity = PLIST_START + "<!DOCTYPE plist [<!ENTITY a \"MCMDMErrorDomain\">]>\n"
+                    + "<plist version=\"1.0\"><array><dict><key>ErrorDomain</key><string>&a;</string>"
+                    + "<key>ErrorCode</key><integer>1</integer></dict></array></plist>";
+
+            // Act and assert
+            assertThat(helper.readErrorChain(dictionary)).isEmpty();
+            assertThat(helper.readErrorChain(entity)).isEmpty();
+            assertThat(helper.readErrorChain("not a property list")).isEmpty();
+        }
+    }
+
+    /** One app entry of an InstalledApplicationList answer. */
+    private static NSDictionary listedApp(String identifier, String name, String shortVersion, String version) {
+        NSDictionary app = new NSDictionary();
+        if (identifier != null) {
+            app.put("Identifier", identifier);
+        }
+        if (name != null) {
+            app.put("Name", name);
+        }
+        if (shortVersion != null) {
+            app.put("ShortVersion", shortVersion);
+        }
+        if (version != null) {
+            app.put("Version", version);
+        }
+        return app;
+    }
+
+    /** An acknowledged InstalledApplicationList answer with the given list. */
+    private static String installedApplicationAnswer(NSArray apps) {
+        NSDictionary message = new NSDictionary();
+        message.put("Status", "Acknowledged");
+        message.put("CommandUUID", UUID.randomUUID().toString());
+        message.put("UDID", "UDID-OF-THE-TEST-MAC");
+        message.put("InstalledApplicationList", apps);
+        return message.toXMLPropertyList();
+    }
+
+    @Nested
+    @DisplayName("readInstalledApplications")
+    class ReadInstalledApplications {
+
+        @Test
+        @DisplayName("Each listed app keeps its identifier, name and ShortVersion, or Version without one")
+        void listedApps_returnsReports() {
+            // Arrange
+            NSArray apps = new NSArray(
+                    listedApp("com.apple.Safari", "Safari", "18.2", "20620.1.16"),
+                    listedApp(null, "Legacy Tool", null, "7"));
+            String answer = installedApplicationAnswer(apps);
+
+            // Act
+            List<DeviceInstalledAppReport> reports = helper.readInstalledApplications(answer);
+
+            // Assert
+            assertEquals(List.of(new DeviceInstalledAppReport("com.apple.Safari", "Safari", "18.2"),
+                    new DeviceInstalledAppReport(null, "Legacy Tool", "7")), reports);
+        }
+
+        @Test
+        @DisplayName("An entry without a name, or one that is not a dictionary, is left out")
+        void unnamedOrMalformedEntry_isLeftOut() {
+            // Arrange
+            NSArray apps = new NSArray(
+                    listedApp("com.example.unnamed", null, "1.0", null),
+                    new NSString("not-an-app"),
+                    listedApp("com.example.named", "Named", "2.0", null));
+            String answer = installedApplicationAnswer(apps);
+
+            // Act
+            List<DeviceInstalledAppReport> reports = helper.readInstalledApplications(answer);
+
+            // Assert
+            assertEquals(List.of(new DeviceInstalledAppReport("com.example.named", "Named", "2.0")), reports);
+        }
+
+        @Test
+        @DisplayName("An answer without a list gives no apps")
+        void noList_returnsEmpty() {
+            // Arrange
+            String answer = acknowledgedAnswer("Other", new NSDictionary());
+
+            // Act
+            List<DeviceInstalledAppReport> reports = helper.readInstalledApplications(answer);
+
+            // Assert
+            assertTrue(reports.isEmpty());
         }
     }
 }

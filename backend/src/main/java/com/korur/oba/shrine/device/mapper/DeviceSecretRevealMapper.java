@@ -4,6 +4,7 @@ package com.korur.oba.shrine.device.mapper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.LinkedHashMap;
@@ -21,6 +22,7 @@ import com.korur.oba.shrine.device.constant.DeviceSecretRevealConstant;
 import com.korur.oba.shrine.device.dto.response.DeviceFileVaultKeyRevealResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceFileVaultKey;
+import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -38,7 +40,10 @@ import com.korur.oba.shrine.identity.entity.User;
  * @updated 2026-12-20
  */
 @Component
+@RequiredArgsConstructor
 public class DeviceSecretRevealMapper {
+
+    private final DeviceHelper deviceHelper;
 
     /**
      * Maps a revealed FileVault key to its response.
@@ -82,11 +87,8 @@ public class DeviceSecretRevealMapper {
      * @return the outbox event
      */
     public OutboxCreateDTO toFileVaultKeyRevealedEmail(String ownerEmail, User actor, Device device, String reason) {
-        // A Mac that never reported a name is named by its serial.
-        String deviceName = device.getName();
-        if (deviceName == null) {
-            deviceName = device.getSerialNumber();
-        }
+        // The Mac by the name it reported, or by its serial when it never reported one.
+        String deviceName = deviceHelper.selectDisplayName(device);
         Map<String, String> variables = new LinkedHashMap<>();
         variables.put(DeviceSecretRevealConstant.EMAIL_VARIABLE_REVEALED_BY, actor.getEmail());
         variables.put(DeviceSecretRevealConstant.EMAIL_VARIABLE_DEVICE_NAME, deviceName);

@@ -5,7 +5,9 @@ package com.korur.oba.apps.kalkan.permission.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -56,4 +58,23 @@ public interface KalkanPermissionQueryService {
      * @return the live grants, oldest first
      */
     List<KalkanPagePermissionResponse> getPermissionResponses(KalkanPage root);
+
+    /**
+     * Finds which of the candidate users may read the pages under a root of the organization
+     * through a grant: a live grant on the live root, a live ACTIVE membership of that
+     * organization, a live ACTIVE user account, and access to the Kalkan app as
+     * {@link com.korur.oba.shrine.access.service.AppAccessQueryService#findUserIdsWithAppAccess}
+     * decides it, the rule the request gate applies.
+     *
+     * Applies the full read rule itself, because a mention provider's reader filter relies on no
+     * check by its caller. Owners without a grant are not included. Callers pass a bounded number
+     * of ids, such as one page of mention candidates, because the ids become one IN list of bind
+     * parameters.
+     *
+     * @param organizationId   the organization of the root page
+     * @param rootId           the root page; null reads nothing
+     * @param candidateUserIds the candidate users; null or empty reads nothing
+     * @return the candidates who may read through a grant; a root of another organization gives none
+     */
+    Set<UUID> findActiveGrantees(UUID organizationId, UUID rootId, Collection<UUID> candidateUserIds);
 }

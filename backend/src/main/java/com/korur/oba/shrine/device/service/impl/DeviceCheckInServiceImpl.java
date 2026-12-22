@@ -26,11 +26,13 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.device.constant.DeviceCheckInConstant;
+import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceCheckInServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
@@ -47,6 +49,7 @@ import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceCheckInService;
+import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 
@@ -103,6 +106,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     private final AESEncryptionService aesEncryptionService;
     private final AppleMdmPlistHelper appleMdmPlistHelper;
     private final DeviceInventoryService deviceInventoryService;
+    private final DeviceDeclarationQueryService deviceDeclarationQueryService;
     private final LoggingService loggingService;
 
     @Override
@@ -269,6 +273,52 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         // Record the outcome by ids and the new status only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_HANDLED,
                 enrollment.getId(), message.messageType(), enrollment.getStatus());
+    }
+
+    @Override
+    @Transactional
+    public byte[] answerDeclarativeManagement(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
+        // Record what was asked by ids only.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_RECEIVED,
+                principal.enrollmentId(), message.messageType());
+        // Ulak never serves a user channel, so a user's declarative management answers 410.
+        deviceCheckInValidator.ensureDeviceChannel(message, principal.enrollmentId());
+        // Lock the device first, so no two transitions of one Mac interleave.
+        Optional<Device> lockedDevice = deviceRepository.findByIdAndOrganizationIdForUpdate(principal.deviceId(),
+                principal.organizationId());
+        Device device = deviceCheckInValidator.ensureDeviceExists(lockedDevice, principal.enrollmentId(),
+                message.messageType());
+        // Re-read the signer's enrollment under the lock; the signature check saw an older state.
+        Optional<DeviceEnrollment> storedEnrollment = deviceEnrollmentRepository.findByIdAndOrganizationId(
+                principal.enrollmentId(), principal.organizationId());
+        DeviceEnrollment enrollment = deviceCheckInValidator.ensureEnrollmentOfDevice(storedEnrollment, principal,
+                message.messageType());
+        // Only a managed Mac, with an ACTIVE enrollment or a renewal promoted now, takes declarative management.
+        deviceCheckInValidator.ensureDeclarativeManagementAllowed(enrollment);
+        Instant now = Instant.now();
+        // A renewal not promoted yet is promoted first, so the Mac syncs under the identity it uses.
+        Optional<DeviceEnrollment> enrollmentToEnd = findEnrollmentToEnd(device, enrollment);
+        // A renewal must renew the device's ACTIVE enrollment, attested by the same Mac.
+        deviceCheckInValidator.ensureRenewsActiveEnrollment(device, enrollment, enrollmentToEnd,
+                message.messageType());
+        // Keep the enrollment as it was, for the audit row of the promotion.
+        Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(enrollment);
+        // A renewal promoted without a TokenUpdate takes the push values of the enrollment it renews.
+        copyValuesOfRenewedEnrollment(enrollment, enrollmentToEnd);
+        // End the renewed enrollment first, because the database allows one ACTIVE enrollment per device.
+        endEnrollmentBeforePromotion(enrollment, enrollmentToEnd, now);
+        // The renewal takes over every open command of the renewed enrollment.
+        moveCommandsToPromotedEnrollment(enrollment, enrollmentToEnd, now);
+        // Make the renewal ACTIVE, unless the enrollment already is.
+        activateEnrollment(device, enrollment, enrollmentToEnd, oldValues, now);
+        // Answer the endpoint the Mac asked for.
+        byte[] answer = answerEndpoint(principal, message);
+        device.setLastCheckInAt(now);
+        // Record the outcome by ids only; every Mac syncs often, so this read stays out of the info log.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceCheckInServiceLogConstant.DECLARATIVE_MANAGEMENT_ANSWERED, enrollment.getId(),
+                message.endpoint());
+        return answer;
     }
 
     @Override
@@ -495,7 +545,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
                 "recordCommandStatus", message.commandUuid());
     }
 
-    /** Queues DeviceInformation and SecurityInfo for an enrollment this TokenUpdate made ACTIVE. */
+    /** Queues the inventory commands for an enrollment this TokenUpdate made ACTIVE. */
     private void queueFirstInventory(boolean promotedNow, Device device) {
         if (promotedNow) {
             deviceInventoryService.queueInventory(device.getOrganizationId(), device.getId());
@@ -503,8 +553,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     }
 
     /**
-     * Stores the answer of an acknowledged DeviceInformation or SecurityInfo command as the device's
-     * inventory; any other report has no inventory to store.
+     * Stores the answer of an acknowledged DeviceInformation, SecurityInfo or InstalledApplicationList
+     * command as the device's inventory; any other report has no inventory to store.
      */
     private void recordInventoryAnswer(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message,
             Device device) {
@@ -518,6 +568,9 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         } else if (requestType == DeviceCommandRequestType.SECURITY_INFO) {
             DeviceSecurityReport report = appleMdmPlistHelper.readSecurityInfo(message.resultPlist());
             deviceInventoryService.recordSecurityInfo(device.getOrganizationId(), device.getId(), report);
+        } else if (requestType == DeviceCommandRequestType.INSTALLED_APPLICATION_LIST) {
+            List<DeviceInstalledAppReport> apps = appleMdmPlistHelper.readInstalledApplications(message.resultPlist());
+            deviceInventoryService.recordInstalledApplications(device.getOrganizationId(), device.getId(), apps);
         }
     }
 
@@ -537,9 +590,10 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
 
     /**
      * Marks the oldest deliverable command SENT and returns the body the Mac receives; nothing when there is
-     * none. A command whose stored payload cannot be decrypted or read is ended as COMMAND_FORMAT_ERROR
-     * without an ErrorChain, which tells it apart from one the Mac refused to read, and the next one is
-     * taken, so one broken payload never blocks the commands behind it, a lock or an erase included.
+     * none. A command whose stored payload or PIN cannot be decrypted, or whose payload cannot be read, is
+     * ended as COMMAND_FORMAT_ERROR without an ErrorChain, which tells it apart from one the Mac refused to
+     * read, and the next one is taken, so one broken command never blocks the commands behind it. A lock or
+     * an erase is destructive, so it is delivered only when every stored secret of it was decrypted.
      */
     private Optional<byte[]> deliverCommand(DeviceEnrollment enrollment, List<DeviceCommandStatus> deliverableStatuses,
             Instant now) {
@@ -553,17 +607,23 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         while (delivery.isEmpty() && nextCommand.isPresent()) {
             DeviceCommand command = nextCommand.get();
             String commandPlist = null;
+            String commandPin = null;
             try {
+                // A lock or erase keeps its PIN apart from the payload; it joins the command only now. It is
+                // decrypted first, so a PIN that fails leaves no payload and the command is never sent without it.
+                if (command.getLockPinEncrypted() != null) {
+                    commandPin = aesEncryptionService.decrypt(command.getLockPinEncrypted());
+                }
                 commandPlist = aesEncryptionService.decrypt(command.getPayloadPlistEncrypted());
             } catch (RuntimeException e) {
-                // The command is ended below; the failure names the command only, never its payload.
+                // The command is ended below; the failure names the command only, never its payload or PIN.
                 loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
                         DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNDECRYPTABLE, e, command.getCommandUuid());
             }
-            // An empty or undecryptable payload holds no Command dictionary to write.
+            // An empty payload, or a command with any stored secret that did not decrypt, has nothing to write.
             if (commandPlist != null && !commandPlist.isBlank()) {
                 delivery = appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(command.getCommandUuid(),
-                        command.getRequestType(), commandPlist));
+                        command.getRequestType(), commandPlist, commandPin));
             }
             if (delivery.isPresent()) {
                 // The Mac's answer is accepted only for a command marked SENT to it.
@@ -626,5 +686,25 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
                 "updateDeviceDetails", device.getId());
+    }
+
+    // The organization comes from the verified signer, so a Mac only ever reads its own organization's
+    // declarations.
+    private byte[] answerEndpoint(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "answerEndpoint", principal.enrollmentId());
+        byte[] answer;
+        if (message.endpoint().startsWith(DeviceDeclarationConstant.ENDPOINT_DECLARATION_PREFIX)) {
+            // Serve the one declaration the Mac asks for.
+            answer = deviceDeclarationQueryService.buildDeclarationAnswer(principal.organizationId(),
+                    message.endpoint());
+        } else {
+            // Answer the tokens or the declaration-items lists.
+            answer = deviceDeclarationQueryService.buildDeclarativeManagementAnswer(principal.organizationId(),
+                    message.endpoint());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "answerEndpoint", principal.enrollmentId());
+        return answer;
     }
 }

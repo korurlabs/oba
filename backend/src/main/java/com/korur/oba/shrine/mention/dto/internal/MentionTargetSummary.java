@@ -26,9 +26,10 @@ import com.korur.oba.shrine.mention.enums.MentionEntityType;
  * @updated 2026-12-21
  * @param type  the kind of the mentioned entity
  * @param id    the ID of the mentioned entity
- * @param label the display text of the target; for a member without a first and last name it is the
- *              member's email
- * @param path  the in-app path of the target, empty for a user target, which has no page of its own
+ * @param label the display text of the target: for a member the name, or the email without one; for a
+ *              policy its key and title
+ * @param path  the in-app path of the target relative to its app, empty for a user target, which has no
+ *              page of its own
  */
 public record MentionTargetSummary(MentionEntityType type, UUID id, String label, String path) {
 }

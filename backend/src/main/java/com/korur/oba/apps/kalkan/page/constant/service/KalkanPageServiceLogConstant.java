@@ -29,6 +29,22 @@ public final class KalkanPageServiceLogConstant {
     public static final String PAGE_NOT_FOUND = "Page {} not found in organization {}";
     public static final String PAGE_NOT_FOUND_BY_ID = "Page {} not found";
     public static final String DELETED_PAGE_NOT_FOUND = "Page {} not found in organization {}, deleted pages included";
+    public static final String PAGES_FINDING = "Finding pages of organization {} by id";
+    public static final String PAGES_SELECTING = "Selecting pages of organization {}: {} ids asked";
+    public static final String PAGES_SELECTED = "Selected {} pages of organization {}";
+    public static final String PAGES_FOUND = "Found {} pages of organization {} by id";
+    public static final String TITLE_SEARCHING = "Searching page titles of organization {} for at most {} pages";
+    public static final String TITLE_PATTERN_BUILDING = "Building the title search pattern";
+    public static final String TITLE_PATTERN_BUILT = "Built the title search pattern";
+    public static final String TITLE_PAGES_SELECTING = "Selecting pages of organization {} by title: at most {} asked";
+    public static final String TITLE_PAGES_SELECTED = "Selected {} pages of organization {} by title";
+    public static final String TITLE_SEARCHED = "Searched page titles of organization {}: {} pages found";
+    public static final String FIRST_TITLES_FINDING = "Finding the first titles of pages";
+    public static final String TITLES_SELECTING = "Selecting the titles of {} pages";
+    public static final String TITLES_SELECTED = "Selected the titles of {} pages";
+    public static final String FIRST_TITLES_BUILDING = "Building the first titles of {} pages";
+    public static final String FIRST_TITLES_BUILT = "Built the first titles of {} pages";
+    public static final String FIRST_TITLES_FOUND = "Found the first titles of {} pages";
 
     // --- Writes ---
     public static final String PAGE_CREATED = "Created page {} under parent {} in organization {} by user {}";
