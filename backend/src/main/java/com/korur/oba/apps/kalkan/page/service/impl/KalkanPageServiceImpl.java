@@ -57,14 +57,17 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.mention.dto.internal.MentionSyncCommand;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.service.MentionService;
 
 /**
  * The {@link KalkanPageService} implementation.
  *
  * The page's version is bumped by Hibernate's optimistic lock whenever the page row is written, so
  * every write that changes only translations still touches the page row. All reads of a write run
- * before the page is changed: a query flushes a changed page and would bump its version a second
- * time.
+ * before the page is changed or after its change is flushed: a query in between flushes the changed
+ * page and would bump its version a second time.
  */
 @Service
 @RequiredArgsConstructor
@@ -78,6 +81,7 @@ public class KalkanPageServiceImpl implements KalkanPageService {
     private final KalkanPageQueryService kalkanPageQueryService;
     private final KalkanAccessQueryService kalkanAccessQueryService;
     private final KalkanPermissionService kalkanPermissionService;
+    private final MentionService mentionService;
     private final KalkanPageMapper kalkanPageMapper;
     private final KalkanPageMapperHelper kalkanPageMapperHelper;
     private final KalkanPageValidator kalkanPageValidator;
@@ -107,6 +111,8 @@ public class KalkanPageServiceImpl implements KalkanPageService {
 
         KalkanPage page = insertPage(organizationId, parent, request.slug(), position, request.compliance(),
                 unsigned(request.translations()), user.getId());
+        // Everyone and everything the new page names is stored as mentioned by its creator.
+        storeMentions(page, organizationId, user.getId());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.PAGE_CREATED,
                 page.getId(), request.parentId(), organizationId, user.getId());
         return kalkanPageQueryService.toDetailResponse(page, level);
@@ -141,6 +147,10 @@ public class KalkanPageServiceImpl implements KalkanPageService {
         List<KalkanPageTranslation> changed = applyTranslations(page, stored, translations, user.getId());
         if (slugChanged || complianceChanged || !changed.isEmpty()) {
             writePage(page, changed, user.getId());
+        }
+        // Mentions follow the current editor, so a save that changes no text leaves them as they are.
+        if (!changed.isEmpty()) {
+            storeMentions(page, organizationId, user.getId());
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.PAGE_UPDATED,
                 page.getId(), organizationId, user.getId(), page.getVersion(), changed.size());
@@ -341,6 +351,8 @@ public class KalkanPageServiceImpl implements KalkanPageService {
         boolean compliance = Boolean.TRUE.equals(request.compliance());
         KalkanPage page = insertPage(organizationId, parent, slug, position, compliance, request.translations(),
                 user.getId());
+        // Before the page is marked as pushed: that query clears the persistence context.
+        storeMentions(page, organizationId, user.getId());
         long version = page.getVersion();
         kalkanPageRepository.markPushed(page.getId());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.PAGE_UPSERTED,
@@ -378,6 +390,10 @@ public class KalkanPageServiceImpl implements KalkanPageService {
         }
         List<KalkanPageTranslation> changed = applyTranslations(page, stored, request.translations(), user.getId());
         writePage(page, changed, user.getId());
+        // Only for changed text, and before the page is marked as pushed: that query clears the persistence context.
+        if (!changed.isEmpty()) {
+            storeMentions(page, organizationId, user.getId());
+        }
         long version = page.getVersion();
         kalkanPageRepository.markPushed(page.getId());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.PAGE_UPSERTED,
@@ -453,6 +469,23 @@ public class KalkanPageServiceImpl implements KalkanPageService {
         kalkanPageRevisionRepository.saveAll(translations.stream()
                 .map(translation -> kalkanPageMapper.toRevision(translation, pageVersion))
                 .toList());
+    }
+
+    // Makes the stored mentions of a page equal to its saved text in all languages. Called only after the page is
+    // flushed, because the read below would otherwise bump its version a second time. A failure rolls the save back.
+    private void storeMentions(KalkanPage page, UUID organizationId, UUID userId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.MENTIONS_STORING,
+                page.getId());
+        // Read every language again, so one that this save added or left alone counts too.
+        List<KalkanPageTranslation> translations = kalkanPageTranslationRepository
+                .findByPage_IdOrderByLocaleAsc(page.getId());
+        // Join the languages into the one text the mentions are read from.
+        String joinedText = kalkanPageMapperHelper.joinBodies(translations);
+        // Store who and what the text names; a page has no mentions outside its text and no broadcast.
+        mentionService.syncMentions(new MentionSyncCommand(organizationId, MentionEntityType.KALKAN_PAGE,
+                page.getId(), userId, joinedText, List.of(), Set.of()));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.MENTIONS_STORED,
+                page.getId(), translations.size());
     }
 
     // ---- Reads and checks ----
