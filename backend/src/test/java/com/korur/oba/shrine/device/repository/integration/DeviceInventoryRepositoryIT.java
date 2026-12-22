@@ -183,6 +183,28 @@ class DeviceInventoryRepositoryIT extends ObaIntegrationTest {
             // Assert
             assertThat(refusal.getMostSpecificCause().getMessage()).contains(DEVICE_FOREIGN_KEY);
         }
+
+        @Test
+        @DisplayName("A ProfileList answer stores its identifiers as a list and reads them back in order")
+        void profileListAnswer_readsBackAsAList() {
+            // Arrange: the Mac listed two profiles.
+            deviceInventoryRepository.saveAndFlush(DeviceInventory.builder()
+                    .organizationId(organization.getId())
+                    .deviceId(device.getId())
+                    .kind(DeviceInventoryKind.PROFILE_LIST)
+                    .data(Map.of("PayloadIdentifiers", List.of("com.example.passcode", "com.example.firewall")))
+                    .collectedAt(COLLECTED_AT)
+                    .build());
+
+            // Act: the device's PROFILE_LIST row is read.
+            Optional<DeviceInventory> found = deviceInventoryRepository.findByDeviceIdAndOrganizationIdAndKind(
+                    device.getId(), organization.getId(), DeviceInventoryKind.PROFILE_LIST);
+
+            // Assert: the identifiers come back as the stored list, in the Mac's order.
+            assertThat(found).isPresent();
+            assertThat(found.get().getData())
+                    .containsEntry("PayloadIdentifiers", List.of("com.example.passcode", "com.example.firewall"));
+        }
     }
 
     /**

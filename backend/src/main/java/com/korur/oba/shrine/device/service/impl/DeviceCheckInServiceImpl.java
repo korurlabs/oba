@@ -560,8 +560,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     }
 
     /**
-     * Stores the answer of an acknowledged DeviceInformation, SecurityInfo or InstalledApplicationList
-     * command as the device's inventory; any other report has no inventory to store.
+     * Stores the answer of an acknowledged DeviceInformation, SecurityInfo, InstalledApplicationList or
+     * ProfileList command as the device's inventory; any other report has no inventory to store.
      */
     private void recordInventoryAnswer(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message,
             Device device) {
@@ -578,6 +578,10 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         } else if (requestType == DeviceCommandRequestType.INSTALLED_APPLICATION_LIST) {
             List<DeviceInstalledAppReport> apps = appleMdmPlistHelper.readInstalledApplications(message.resultPlist());
             deviceInventoryService.recordInstalledApplications(device.getOrganizationId(), device.getId(), apps);
+        } else if (requestType == DeviceCommandRequestType.PROFILE_LIST) {
+            // The installed profiles are kept by identifier, for the comparison with the organization's profiles.
+            List<String> profileIdentifiers = appleMdmPlistHelper.readProfileList(message.resultPlist());
+            deviceInventoryService.recordProfileList(device.getOrganizationId(), device.getId(), profileIdentifiers);
         }
     }
 
