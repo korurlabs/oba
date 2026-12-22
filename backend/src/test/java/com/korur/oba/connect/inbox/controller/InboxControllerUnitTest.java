@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,6 +28,7 @@ import java.util.UUID;
 import com.korur.oba.connect.inbox.constant.controller.InboxControllerResponseConstant;
 import com.korur.oba.connect.inbox.dto.response.InboxUnreadCountResponse;
 import com.korur.oba.connect.inbox.service.InboxQueryService;
+import com.korur.oba.connect.inbox.service.InboxService;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
@@ -38,19 +40,22 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Checks the path, the role and the answer of {@link InboxController}.
  *
  * Bigger picture:
- * Clients rely on this path, and the role decides who reaches the inbox at all. The query service is mocked,
- * so the tests check whose inbox is asked for, not which notifications count.
+ * Clients rely on this path, and the role decides who reaches the inbox at all. Both services are mocked,
+ * so the tests check whose inbox is read or changed, not which notifications count.
  *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 class InboxControllerUnitTest {
 
     @Mock
     private InboxQueryService inboxQueryService;
+
+    @Mock
+    private InboxService inboxService;
 
     @Mock
     private LoggingService loggingService;
@@ -119,6 +124,117 @@ class InboxControllerUnitTest {
             assertThat(response.getBody().message())
                     .isEqualTo(InboxControllerResponseConstant.RESPONSE_UNREAD_COUNT_RETRIEVED);
             assertThat(response.getBody().data().unreadCount()).isEqualTo(4);
+        }
+    }
+
+    @Nested
+    @DisplayName("Marking one notification of the signed-in member as read")
+    class MarkRead {
+
+        @Test
+        @DisplayName("One notification is marked as read at /inbox/notifications/{notificationId}/read")
+        void endpoint_isServedUnderTheInboxPath() throws NoSuchMethodException {
+            // Arrange: the endpoint that marks one notification.
+            Method handler = InboxController.class.getMethod("markRead", User.class, UUID.class, UUID.class);
+
+            // Act: its path is read, in the part of the inbox and the part of the action.
+            RequestMapping inboxMapping = InboxController.class.getAnnotation(RequestMapping.class);
+            PutMapping readMapping = handler.getAnnotation(PutMapping.class);
+
+            // Assert: together they are the path that clients call.
+            assertThat(inboxMapping.value()).containsExactly("/inbox/notifications");
+            assertThat(readMapping).isNotNull();
+            assertThat(readMapping.value()).containsExactly("/{notificationId}/read");
+        }
+
+        @Test
+        @DisplayName("Every member of the organization may mark a notification as read, a GUEST included")
+        void endpoint_isOpenToGuestsAndUp() throws NoSuchMethodException {
+            // Arrange: the endpoint that marks one notification.
+            Method handler = InboxController.class.getMethod("markRead", User.class, UUID.class, UUID.class);
+
+            // Act: the role it asks for is read.
+            RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
+
+            // Assert: the lowest role is enough.
+            assertThat(access).isNotNull();
+            assertThat(access.value()).isEqualTo(OrganizationMemberRole.GUEST);
+        }
+
+        @Test
+        @DisplayName("The member marks their own notification as read and gets the number left to read")
+        void signedInMember_getsTheirRemainingCount() {
+            // Arrange: once this notification is read, the user has two left in this organization.
+            UUID notificationId = UUID.randomUUID();
+            when(inboxService.markRead(organizationId, user.getId(), notificationId))
+                    .thenReturn(new InboxUnreadCountResponse(2));
+
+            // Act: the user marks the notification as read.
+            ResponseEntity<CustomResponse<InboxUnreadCountResponse>> response =
+                    controller.markRead(user, organizationId, notificationId);
+
+            // Assert: the request succeeds and the answer holds the number that is left.
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().success()).isTrue();
+            assertThat(response.getBody().message())
+                    .isEqualTo(InboxControllerResponseConstant.RESPONSE_NOTIFICATION_READ);
+            assertThat(response.getBody().data().unreadCount()).isEqualTo(2);
+        }
+    }
+
+    @Nested
+    @DisplayName("Marking all notifications of the signed-in member as read")
+    class MarkAllRead {
+
+        @Test
+        @DisplayName("All notifications are marked as read at /inbox/notifications/read-all")
+        void endpoint_isServedUnderTheInboxPath() throws NoSuchMethodException {
+            // Arrange: the endpoint that marks all notifications.
+            Method handler = InboxController.class.getMethod("markAllRead", User.class, UUID.class);
+
+            // Act: its path is read, in the part of the inbox and the part of the action.
+            RequestMapping inboxMapping = InboxController.class.getAnnotation(RequestMapping.class);
+            PutMapping readMapping = handler.getAnnotation(PutMapping.class);
+
+            // Assert: together they are the path that clients call.
+            assertThat(inboxMapping.value()).containsExactly("/inbox/notifications");
+            assertThat(readMapping).isNotNull();
+            assertThat(readMapping.value()).containsExactly("/read-all");
+        }
+
+        @Test
+        @DisplayName("Every member of the organization may mark all their notifications as read, a GUEST included")
+        void endpoint_isOpenToGuestsAndUp() throws NoSuchMethodException {
+            // Arrange: the endpoint that marks all notifications.
+            Method handler = InboxController.class.getMethod("markAllRead", User.class, UUID.class);
+
+            // Act: the role it asks for is read.
+            RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
+
+            // Assert: the lowest role is enough.
+            assertThat(access).isNotNull();
+            assertThat(access.value()).isEqualTo(OrganizationMemberRole.GUEST);
+        }
+
+        @Test
+        @DisplayName("The member marks all their own notifications as read and has none left to read")
+        void signedInMember_getsTheirRemainingCount() {
+            // Arrange: once everything is read, the user has nothing left in this organization.
+            when(inboxService.markAllRead(organizationId, user.getId()))
+                    .thenReturn(new InboxUnreadCountResponse(0));
+
+            // Act: the user marks everything as read.
+            ResponseEntity<CustomResponse<InboxUnreadCountResponse>> response =
+                    controller.markAllRead(user, organizationId);
+
+            // Assert: the request succeeds and the answer holds the number that is left.
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().success()).isTrue();
+            assertThat(response.getBody().message())
+                    .isEqualTo(InboxControllerResponseConstant.RESPONSE_ALL_NOTIFICATIONS_READ);
+            assertThat(response.getBody().data().unreadCount()).isZero();
         }
     }
 }
