@@ -332,6 +332,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_PLAYBOOK_IN_USE("KAZ_STA_042", "Open incident or drill tickets or alert routes use this playbook. Point them at another playbook first.", ExceptionCategory.STA),
     // A full update of a ticket names the version it read; another stored version means someone changed it since.
     STA_TICKET_VERSION_OUTDATED("KAZ_STA_043", "The ticket was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // Device posture evidence records what Kazan saw when it checked a Mac; an edit could make it certify a check that never happened.
+    STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN("KAZ_STA_044", "Kazan recorded this evidence from a device check, so it cannot be edited.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

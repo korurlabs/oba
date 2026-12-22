@@ -426,15 +426,16 @@ class ComplianceEvidenceValidatorUnitTest {
         /**
          * Purpose:
          * Checks that a missing, a wrong or an extra source fails with KAZ_VAL_074 and names the type in the error
-         * values.
+         * values, and that DEVICE_POSTURE is refused even without a source.
          *
          * Bigger picture:
-         * The client can tell the user which source the chosen type expects.
+         * The client can tell the user which source the chosen type expects. Device posture evidence is recorded by
+         * Kazan only, so no request may create it.
          *
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-06
-         * @updated 2026-12-07
+         * @updated 2026-12-22
          * @param type the evidence type of the request
          * @param pullRequest whether the request names a pull request share
          * @param ticket whether the request names a ticket
@@ -443,7 +444,8 @@ class ComplianceEvidenceValidatorUnitTest {
         @ParameterizedTest
         @CsvSource({"PULL_REQUEST, false, false, false", "PULL_REQUEST, true, true, false",
                 "TICKET, true, false, false", "DRILL, false, false, false", "DRILL, false, true, true",
-                "BACKUP_RUN, false, false, false", "FILE, false, false, true"})
+                "BACKUP_RUN, false, false, false", "FILE, false, false, true",
+                "DEVICE_POSTURE, false, false, false"})
         @DisplayName("A missing, extra or foreign source for the type is refused naming the type")
         void anotherSourceOrNone_isRefusedNamingTheType(ComplianceEvidenceType type, boolean pullRequest,
                                                         boolean ticket, boolean backupRun) {
@@ -1244,6 +1246,64 @@ class ComplianceEvidenceValidatorUnitTest {
             // Act and Assert: an edit based on version 4 is refused.
             assertThatThrownBy(() -> validator.ensureVersion(organizationId, storedEvidence, 4L))
                     .isInstanceOf(ConflictException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring a member may edit an evidence item")
+    class EnsureEditableByMember {
+
+        /**
+         * Purpose:
+         * Checks that evidence a member recorded passes and nothing is logged.
+         *
+         * Bigger picture:
+         * Every type but device posture is recorded by members and stays editable.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("Evidence a member recorded may be edited")
+        void memberEvidence_isAccepted() {
+            // Arrange: a file item a member recorded.
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID())
+                    .type(ComplianceEvidenceType.FILE).build();
+
+            // Act and Assert: the edit may go on.
+            assertThatCode(() -> validator.ensureEditableByMember(organizationId, evidence))
+                    .doesNotThrowAnyException();
+        }
+
+        /**
+         * Purpose:
+         * Checks that device posture evidence is refused with KAZ_STA_044 naming the evidence item.
+         *
+         * Bigger picture:
+         * Device posture evidence says what Kazan saw when it checked a Mac; an edit could make it lie.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("Evidence Kazan recorded from a device check cannot be edited")
+        void devicePostureEvidence_isRefused() {
+            // Arrange: a device posture item Kazan recorded.
+            UUID evidenceId = UUID.randomUUID();
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId)
+                    .type(ComplianceEvidenceType.DEVICE_POSTURE).devicePostureSnapshotId(UUID.randomUUID()).build();
+
+            // Act and Assert: the edit is refused naming the item.
+            assertThatThrownBy(() -> validator.ensureEditableByMember(organizationId, evidence))
+                    .isInstanceOfSatisfying(ConflictException.class, exception -> {
+                        assertThat(exception.getErrorCode()).isEqualTo(
+                                ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN.getCode());
+                        assertThat(exception.getErrorValues()).containsEntry("evidenceId", evidenceId.toString());
+                    });
         }
     }
 }

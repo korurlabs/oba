@@ -181,7 +181,8 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * The evidence must belong to the organization, and the version the client read must
      * be the stored one, checked by {@link ComplianceEvidenceValidator#ensureVersion}, so
      * an edit from an older screen is refused with 409 instead of overwriting a newer
-     * change of the fields or the links.
+     * change of the fields or the links. DEVICE_POSTURE evidence, which Kazan records from a device check, is
+     * refused with 409, so it keeps saying what the check saw.
      *
      * Step 2 - Check the request by the create rules:
      * The source IDs must fit the type and the validity must not end before the
@@ -224,6 +225,8 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         // Refuse the edit when someone saved the evidence after this client read it.
         ComplianceEvidence evidence = evidenceValidator.ensureEvidenceExists(organizationId, evidenceId);
         evidenceValidator.ensureVersion(organizationId, evidence, request.version());
+        // Evidence Kazan recorded from a device check stays as it was recorded.
+        evidenceValidator.ensureEditableByMember(organizationId, evidence);
 
         // 2. Check the request by the create rules
         // An edit must leave the item as valid as a create would.
