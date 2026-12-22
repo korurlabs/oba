@@ -42,7 +42,10 @@ public enum App {
     OTAK(OrganizationMemberRole.MEMBER),
 
     // The documents app: documents, document folders and document templates; no endpoint is open to a guest.
-    ARU(OrganizationMemberRole.MEMBER);
+    ARU(OrganizationMemberRole.MEMBER),
+
+    // The chat app: channels, direct messages, spaces and voice channels; open to a guest, as Kazan is.
+    CHAT(OrganizationMemberRole.GUEST);
 
     private final OrganizationMemberRole minimumRole;
 

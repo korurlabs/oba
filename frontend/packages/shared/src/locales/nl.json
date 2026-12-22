@@ -116,6 +116,9 @@
       "name": "Aru",
       "description": "Bestanden, mappen en documentsjablonen"
     },
+    "chat": {
+      "name": "Chat"
+    },
     "ulak": {
       "name": "Ulak",
       "description": "Agents, mensen en rechten"

@@ -116,6 +116,9 @@
       "name": "Aru",
       "description": "Files, folders and document templates"
     },
+    "chat": {
+      "name": "Chat"
+    },
     "ulak": {
       "name": "Ulak",
       "description": "Agents, humans and permissions"

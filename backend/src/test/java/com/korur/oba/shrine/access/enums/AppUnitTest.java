@@ -22,6 +22,7 @@ class AppUnitTest {
         assertEquals(Optional.of(App.KALKAN), App.fromAppPackage("kalkan"));
         assertEquals(Optional.of(App.OTAK), App.fromAppPackage("otak"));
         assertEquals(Optional.of(App.ARU), App.fromAppPackage("aru"));
+        assertEquals(Optional.of(App.CHAT), App.fromAppPackage("chat"));
     }
 
     @Test
@@ -38,6 +39,7 @@ class AppUnitTest {
         assertEquals(OrganizationMemberRole.GUEST, App.KALKAN.getMinimumRole());
         assertEquals(OrganizationMemberRole.MEMBER, App.OTAK.getMinimumRole());
         assertEquals(OrganizationMemberRole.MEMBER, App.ARU.getMinimumRole());
+        assertEquals(OrganizationMemberRole.GUEST, App.CHAT.getMinimumRole());
     }
 
     @Test
