@@ -18,11 +18,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 2. Third-party
+import org.awaitility.Awaitility;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
 import java.sql.ResultSet;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -78,7 +81,8 @@ class MentionServiceIT extends AbstractTenantIT {
     private User owner;
     private User admin;
     private User member;
-    // The saved source is a ticket by id only: a mention row has no foreign key to its source.
+    // The saved source is a ticket by id only, as a mention row has no foreign key to its source. A test about
+    // the inbox saves a real ticket instead, because nobody is told about a source that cannot be read.
     private UUID sourceId;
 
     // A ticket as its creator got it back.
@@ -88,6 +92,10 @@ class MentionServiceIT extends AbstractTenantIT {
     // One stored row, every column a sync can set or must leave alone.
     private record StoredMention(UUID id, MentionEntityType targetType, UUID targetId, String label, int position,
                                  boolean viaBroadcast, UUID createdById, Instant createdAt, Instant updatedAt) {
+    }
+
+    // One inbox notification as its recipient gets it.
+    private record InboxRow(UUID recipientId, UUID actorId, String app, String kind, String subject, String path) {
     }
 
     @BeforeEach
@@ -353,6 +361,44 @@ class MentionServiceIT extends AbstractTenantIT {
             assertThat(mentions).extracting(StoredMention::createdById)
                     .containsExactly(author.user().getId(), admin.getId());
         }
+
+        @Test
+        @DisplayName("A newly named board member is told once in the inbox, and the author who names themself is not")
+        void newlyNamedReader_isToldAndTheAuthorIsNot() throws Exception {
+            // Arrange: the author's ticket, on a board the member has joined.
+            CreatedTicket ticket = aTicketTheMemberCanRead("Rotate the keys");
+
+            // Act: the author names the member and themself in the ticket.
+            save(aSave(author.user(), userToken(member.getId()) + " " + userToken(author.user().getId())));
+
+            // Assert
+            // Both are stored as mentioned.
+            assertThat(storedMentions()).extracting(StoredMention::targetId)
+                    .containsExactly(member.getId(), author.user().getId());
+            // The only notification of the organization is the member's, and it names and opens the ticket.
+            InboxRow memberNotice = new InboxRow(member.getId(), author.user().getId(), "KAZAN", "MENTIONED",
+                    ticket.key() + " Rotate the keys", "/ticket/" + ticket.key());
+            Awaitility.await().atMost(Duration.ofSeconds(10))
+                    .untilAsserted(() -> assertThat(inboxRows()).containsExactly(memberNotice));
+        }
+
+        @Test
+        @DisplayName("Saving the same text again tells nobody a second time")
+        void identicalSave_tellsNobodyAgain() throws Exception {
+            // Arrange: the member was named in a ticket they can read, and has been told.
+            aTicketTheMemberCanRead("Told once");
+            MentionSyncCommand command = aSave(author.user(), userToken(member.getId()));
+            save(command);
+            Awaitility.await().atMost(Duration.ofSeconds(10))
+                    .untilAsserted(() -> assertThat(inboxRows()).hasSize(1));
+
+            // Act: the author saves the same text again.
+            save(command);
+
+            // Assert: for two seconds, the first notification stays the only one.
+            Awaitility.await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5))
+                    .untilAsserted(() -> assertThat(inboxRows()).hasSize(1));
+        }
     }
 
     // A save of the source whose mentions all come from its text.
@@ -426,6 +472,29 @@ class MentionServiceIT extends AbstractTenantIT {
                                 + "\"status\":\"TODO\",\"missionRank\":\"M\",\"sprintId\":\"" + sprintId + "\"}"))
                 .andExpect(status().is2xxSuccessful()).andReturn();
         return new CreatedTicket(UUID.fromString(read(ticket, "$.data.id")), read(ticket, "$.data.key"));
+    }
+
+    // Makes a ticket of the author the saved source, and lets the member join its board.
+    private CreatedTicket aTicketTheMemberCanRead(String title) throws Exception {
+        CreatedTicket ticket = aTicket(author, title);
+        sourceId = ticket.id();
+        jdbcTemplate.update("INSERT INTO kazan.board_members (id, role, board_id, user_id) "
+                + "SELECT gen_random_uuid(), 'VIEWER'::kazan_board_member_role_enum, t.board_id, ? "
+                + "FROM kazan.tickets t WHERE t.id = ?", member.getId(), ticket.id());
+        return ticket;
+    }
+
+    // Every inbox notification of the test organization, whoever got it.
+    private List<InboxRow> inboxRows() {
+        return jdbcTemplate.query("SELECT n.* FROM shrine.inbox_notifications n WHERE n.organization_id = ?",
+                (ResultSet row, int rowNumber) -> new InboxRow(
+                        row.getObject("recipient_id", UUID.class),
+                        row.getObject("actor_id", UUID.class),
+                        row.getString("app"),
+                        row.getString("kind"),
+                        row.getString("subject"),
+                        row.getString("path")),
+                tenant.organization().getId());
     }
 
     // Takes Kazan away from everyone but the owners of the test organization.
