@@ -58,6 +58,14 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
     @Transactional
     public DeviceCommand enqueue(UUID organizationId, UUID deviceId, DeviceCommandRequestType requestType,
             String payloadPlist) {
+        // Every command takes the one queue path; only a profile command names the profile it acts on.
+        return enqueueProfileCommand(organizationId, deviceId, requestType, payloadPlist, null);
+    }
+
+    @Override
+    @Transactional
+    public DeviceCommand enqueueProfileCommand(UUID organizationId, UUID deviceId,
+            DeviceCommandRequestType requestType, String payloadPlist, String profileIdentifier) {
         // Record what was asked; the payload is never logged, as it can carry secrets of the Mac.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUEING,
                 deviceId, requestType);
@@ -68,7 +76,8 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
         // The plist is stored only encrypted, so a read of the database reveals no secret of the Mac.
         String encryptedPayload = aesEncryptionService.encrypt(payloadPlist);
         // The command waits in the queue until the Mac fetches it.
-        DeviceCommand queuedCommand = buildQueuedCommand(activeEnrollment, requestType, encryptedPayload);
+        DeviceCommand queuedCommand = buildQueuedCommand(activeEnrollment, requestType, encryptedPayload,
+                profileIdentifier);
         DeviceCommand savedCommand = deviceCommandRepository.save(queuedCommand);
         // Record the queued command by its ids, so the Mac's later answer can be traced to it.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUED,
@@ -95,7 +104,7 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
         DeviceEnrollment activeEnrollment = deviceValidator.ensureActiveEnrollment(organizationId, deviceId);
         // The command waits in the queue until the Mac fetches it; the plist and the PIN are stored encrypted.
         DeviceCommand queuedCommand = buildQueuedCommand(activeEnrollment, requestType,
-                aesEncryptionService.encrypt(payloadPlist));
+                aesEncryptionService.encrypt(payloadPlist), null);
         queuedCommand.setLockPinEncrypted(aesEncryptionService.encrypt(lockPin));
         queuedCommand.setRequestedByUserId(requestedByUserId);
         queuedCommand.setDeadlineAt(deadlineAt);
@@ -140,10 +149,11 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
      * @param activeEnrollment the enrollment the command is for
      * @param requestType      the kind of command
      * @param encryptedPayload the command plist, already encrypted
+     * @param profileIdentifier the profile a profile command acts on; null for other commands
      * @return the unsaved command
      */
     private DeviceCommand buildQueuedCommand(DeviceEnrollment activeEnrollment, DeviceCommandRequestType requestType,
-            String encryptedPayload) {
+            String encryptedPayload, String profileIdentifier) {
         return DeviceCommand.builder()
                 .organizationId(activeEnrollment.getOrganizationId())
                 .deviceId(activeEnrollment.getDeviceId())
@@ -151,6 +161,7 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
                 .commandUuid(UUID.randomUUID())
                 .requestType(requestType)
                 .payloadPlistEncrypted(encryptedPayload)
+                .profileIdentifier(profileIdentifier)
                 .build();
     }
 }

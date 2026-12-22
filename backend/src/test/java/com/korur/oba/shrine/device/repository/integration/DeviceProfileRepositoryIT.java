@@ -87,12 +87,15 @@ class DeviceProfileRepositoryIT extends ObaIntegrationTest {
     void sameIdentifierInAnotherOrganization_isStoredAndScoped() {
         String identifier = "com.korur.ulak." + uniqueSuffix();
         DeviceProfile own = deviceProfileRepository.saveAndFlush(aProfile(organization, identifier));
-        deviceProfileRepository.saveAndFlush(aProfile(otherOrganization, identifier));
+        DeviceProfile other = deviceProfileRepository.saveAndFlush(aProfile(otherOrganization, identifier));
 
         Optional<DeviceProfile> byIdentifier =
                 deviceProfileRepository.findByOrganizationIdAndIdentifier(organization.getId(), identifier);
+        Optional<DeviceProfile> otherByOwnOrganization =
+                deviceProfileRepository.findByIdAndOrganizationId(other.getId(), organization.getId());
 
         assertEquals(own.getId(), byIdentifier.orElseThrow().getId());
+        assertTrue(otherByOwnOrganization.isEmpty());
     }
 
     @Test

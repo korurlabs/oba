@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -50,6 +51,7 @@ import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
+import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
 
@@ -124,7 +126,7 @@ class DeviceCommandServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
-                deviceEnrollmentRequestRepository, loggingService);
+                deviceEnrollmentRequestRepository, mock(DeviceProfileRepository.class), loggingService);
         service = new DeviceCommandServiceImpl(deviceCommandRepository, deviceEnrollmentRepository,
                 outboxEventService, deviceValidator, aesEncryptionService, loggingService);
     }
@@ -380,6 +382,43 @@ class DeviceCommandServiceImplUnitTest {
             for (String loggedArgument : loggedArguments) {
                 assertThat(loggedArgument).doesNotContain("482913");
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("Queueing a profile command for a Mac")
+    class EnqueueProfileCommand {
+
+        @Test
+        @DisplayName("A profile command names its profile and is queued like any other command")
+        void profileCommand_namesItsProfile() {
+            // Arrange: the Mac is managed under an ACTIVE enrollment.
+            DeviceEnrollment activeEnrollment = anActiveEnrollment();
+            aManagedMacWith(activeEnrollment);
+
+            // Act
+            DeviceCommand queuedCommand = service.enqueueProfileCommand(organizationId, deviceId,
+                    DeviceCommandRequestType.INSTALL_PROFILE, PAYLOAD, "com.korur.ulak.passcode");
+
+            // Assert: the history tells which profile the command acts on, and the push is requested.
+            assertThat(queuedCommand.getProfileIdentifier()).isEqualTo("com.korur.ulak.passcode");
+            assertThat(queuedCommand.getStatus()).isEqualTo(DeviceCommandStatus.QUEUED);
+            assertThat(queuedCommand.getEnrollmentId()).isEqualTo(activeEnrollment.getId());
+            verify(outboxEventService).create(any());
+        }
+
+        @Test
+        @DisplayName("A command queued without a profile names none")
+        void plainCommand_namesNoProfile() {
+            // Arrange
+            aManagedMacWith(anActiveEnrollment());
+
+            // Act
+            DeviceCommand queuedCommand = service.enqueue(organizationId, deviceId,
+                    DeviceCommandRequestType.SECURITY_INFO, PAYLOAD);
+
+            // Assert
+            assertThat(queuedCommand.getProfileIdentifier()).isNull();
         }
     }
 

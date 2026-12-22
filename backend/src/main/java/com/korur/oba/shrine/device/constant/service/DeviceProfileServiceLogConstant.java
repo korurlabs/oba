@@ -2,7 +2,7 @@ package com.korur.oba.shrine.device.constant.service;
 
 /**
  * Purpose:
- * Log messages of device profile storage. They name ids, identifiers and versions only,
+ * Log messages of device profile storage and delivery. They name ids, identifiers and versions only,
  * never the profile content or the signed bytes.
  *
  * @docType STANDARD
@@ -22,4 +22,8 @@ public final class DeviceProfileServiceLogConstant {
     public static final String PROFILE_SAVE_FINISHED = "Finished saving device profile: profileId={}, version={}";
     public static final String STEP_STARTING = "Starting a device profile step: step={}";
     public static final String STEP_FINISHED = "Finished a device profile step: step={}";
+    public static final String PROFILE_INSTALLING = "Queueing InstallProfile: deviceId={}, profileId={}";
+    public static final String PROFILE_REMOVING = "Queueing RemoveProfile: deviceId={}, profileId={}";
+    public static final String PROFILE_COMMAND_QUEUED =
+            "Queued profile command: deviceId={}, profileId={}, commandId={}, status={}, targetVersion={}";
 }

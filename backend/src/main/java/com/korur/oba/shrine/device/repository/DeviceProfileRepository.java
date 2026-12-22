@@ -28,6 +28,20 @@ public interface DeviceProfileRepository
 
     /**
      * Purpose:
+     * Finds a profile of the organization by its id.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param id             the device profile ID
+     * @param organizationId the organization of the request
+     * @return the profile; empty when the organization has none with the id
+     */
+    Optional<DeviceProfile> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
      * Finds a profile of the organization by its PayloadIdentifier.
      *
      * @docType STANDARD

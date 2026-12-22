@@ -4,11 +4,12 @@ package com.korur.oba.shrine.device.service;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceProfile;
 
 /**
  * Purpose:
- * Stores the configuration profiles of the organization's Macs.
+ * Stores the configuration profiles of the organization's Macs and installs and removes them.
  *
  * Bigger picture:
  * A profile is stored once, versioned by its content and signed by the profile signer of the
@@ -47,4 +48,50 @@ public interface DeviceProfileService {
      *         when signing fails
      */
     DeviceProfile saveProfile(UUID organizationId, String identifier, String displayName, String payloadPlist);
+
+    /**
+     * Purpose:
+     * Queues InstallProfile of the profile's current version on a device of the organization.
+     *
+     * Bigger picture:
+     * Joins the caller's transaction. The device's row for the profile becomes INSTALL_PENDING with the
+     * version the command carries; the version installed before stays until the Mac acknowledges.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization that manages the Mac
+     * @param deviceId       the device ID
+     * @param profileId      the device profile ID
+     * @return the queued command
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_004 when the
+     *         organization has no such profile, DEV_NOT_001 when it has no such device
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_001 when the
+     *         device has no ACTIVE enrollment
+     */
+    DeviceCommand installProfile(UUID organizationId, UUID deviceId, UUID profileId);
+
+    /**
+     * Purpose:
+     * Queues RemoveProfile of the profile on a device of the organization.
+     *
+     * Bigger picture:
+     * Joins the caller's transaction. The device's row for the profile becomes REMOVE_PENDING; the
+     * installed version stays until the Mac acknowledges.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization that manages the Mac
+     * @param deviceId       the device ID
+     * @param profileId      the device profile ID
+     * @return the queued command
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_004 when the
+     *         organization has no such profile, DEV_NOT_001 when it has no such device
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_001 when the
+     *         device has no ACTIVE enrollment
+     */
+    DeviceCommand removeProfile(UUID organizationId, UUID deviceId, UUID profileId);
 }
