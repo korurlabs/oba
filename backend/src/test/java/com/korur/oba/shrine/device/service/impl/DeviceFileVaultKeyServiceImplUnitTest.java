@@ -50,7 +50,8 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
 /**
  * Purpose:
  * Pins how a Mac's escrowed FileVault recovery key is stored: as received, wrapped again, never
- * logged, one current key per device, and a rotated key kept as history.
+ * logged, one current key per device, a rotated key kept as history, and a superseded key never
+ * current again.
  *
  * Bigger picture:
  * The recovery key unlocks the Mac's disk. A key stored in clear, filed under another tenant's device
@@ -59,7 +60,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Escrowing FileVault recovery keys")
@@ -68,6 +69,7 @@ class DeviceFileVaultKeyServiceImplUnitTest {
     // Stands for the CMS a Mac sends; plain words, so a leak into a log or the store is easy to spot.
     private static final String REPORTED_CMS = "recovery-key-cms-that-must-never-be-printed";
     private static final String ROTATED_CMS = "rotated-recovery-key-cms-that-must-never-be-printed";
+    private static final String NEXT_ROTATED_CMS = "next-rotated-recovery-key-cms-that-must-never-be-printed";
 
     // The moment the key arrives.
     private static final Instant NOW = Instant.parse("2026-12-20T10:00:00Z");
@@ -160,6 +162,38 @@ class DeviceFileVaultKeyServiceImplUnitTest {
                 .recoveryKeyCmsEncrypted(aesEncryptionService.encrypt(cms))
                 .escrowedAt(Instant.parse("2026-12-01T10:00:00Z"))
                 .build();
+    }
+
+    /**
+     * Purpose:
+     * Arranges the keys of the device that newer keys replaced.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param supersededKeys the device's superseded keys
+     */
+    private void aMacWithSupersededKeys(List<DeviceFileVaultKey> supersededKeys) {
+        when(deviceFileVaultKeyRepository.findByDeviceIdAndOrganizationIdAndSupersededAtIsNotNull(deviceId,
+                organizationId)).thenReturn(supersededKeys);
+    }
+
+    /**
+     * Purpose:
+     * A stored key of the device that a newer key replaced, holding the given CMS.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param cms the CMS the Mac sent before a rotation
+     * @return the superseded key
+     */
+    private DeviceFileVaultKey aSupersededKey(String cms) {
+        DeviceFileVaultKey supersededKey = aStoredKey(cms);
+        supersededKey.setSupersededAt(Instant.parse("2026-12-10T10:00:00Z"));
+        return supersededKey;
     }
 
     /**
@@ -366,6 +400,109 @@ class DeviceFileVaultKeyServiceImplUnitTest {
                         .doesNotContain(storedValue)
                         .doesNotContain(previousKey.getRecoveryKeyCmsEncrypted());
             }
+        }
+    }
+
+    /**
+     * Purpose:
+     * A key the Mac had before a rotation, reported again late, never replaces the rotated key.
+     *
+     * Bigger picture:
+     * The Mac may keep sending its pre-rotation key at security checks after the rotation was
+     * acknowledged. If that key became current again, the key an administrator reveals would no longer
+     * unlock the disk.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    @Nested
+    @DisplayName("Reporting a key the device had before")
+    class SupersededKeyReported {
+
+        /**
+         * Purpose:
+         * The pre-rotation key reported again stores nothing and the rotated key stays current.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A superseded key reported again is ignored and the rotated key stays current")
+        void supersededKeyReportedAgain_isIgnored() {
+            // Arrange: the Mac rotated away from its first key.
+            DeviceFileVaultKey rotatedKey = aStoredKey(ROTATED_CMS);
+            aMacWithCurrentKey(Optional.of(rotatedKey));
+            aMacWithSupersededKeys(List.of(aSupersededKey(REPORTED_CMS)));
+
+            // Act: a late security check still carries the first key.
+            service.escrow(organizationId, deviceId, REPORTED_CMS);
+
+            // Assert: the rotated key stays current and nothing is written.
+            assertThat(rotatedKey.getSupersededAt()).isNull();
+            verify(deviceFileVaultKeyRepository, never()).save(any(DeviceFileVaultKey.class));
+            verify(deviceFileVaultKeyRepository, never()).saveAndFlush(any(DeviceFileVaultKey.class));
+        }
+
+        /**
+         * Purpose:
+         * A key the device never had still supersedes the current key when the device has history.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("A new key still supersedes the current key when the device has superseded keys")
+        void newKey_stillSupersedesTheCurrentKey() {
+            // Arrange: the Mac rotated once before.
+            DeviceFileVaultKey rotatedKey = aStoredKey(ROTATED_CMS);
+            aMacWithCurrentKey(Optional.of(rotatedKey));
+            aMacWithSupersededKeys(List.of(aSupersededKey(REPORTED_CMS)));
+            when(deviceFileVaultKeyRepository.save(any(DeviceFileVaultKey.class)))
+                    .thenAnswer(AdditionalAnswers.returnsFirstArg());
+
+            // Act: the Mac reports a key from a second rotation.
+            service.escrow(organizationId, deviceId, NEXT_ROTATED_CMS);
+
+            // Assert: the rotated key is superseded and the new key is current.
+            assertThat(rotatedKey.getSupersededAt()).isEqualTo(NOW);
+            verify(deviceFileVaultKeyRepository).saveAndFlush(rotatedKey);
+            DeviceFileVaultKey stored = storedNewKey();
+            assertThat(stored.getSupersededAt()).isNull();
+            assertThat(aesEncryptionService.decrypt(stored.getRecoveryKeyCmsEncrypted()))
+                    .isEqualTo(NEXT_ROTATED_CMS);
+        }
+
+        /**
+         * Purpose:
+         * The current key reported again changes nothing and needs no read of the history.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("The current key reported again changes nothing and reads no superseded keys")
+        void currentKeyReportedAgain_changesNothing() {
+            // Arrange: the Mac's current key is its rotated key.
+            DeviceFileVaultKey rotatedKey = aStoredKey(ROTATED_CMS);
+            aMacWithCurrentKey(Optional.of(rotatedKey));
+
+            // Act: the Mac reports its current key.
+            service.escrow(organizationId, deviceId, ROTATED_CMS);
+
+            // Assert: nothing is written and the history is not read.
+            assertThat(rotatedKey.getSupersededAt()).isNull();
+            verify(deviceFileVaultKeyRepository, never()).save(any(DeviceFileVaultKey.class));
+            verify(deviceFileVaultKeyRepository, never()).saveAndFlush(any(DeviceFileVaultKey.class));
+            verify(deviceFileVaultKeyRepository, never())
+                    .findByDeviceIdAndOrganizationIdAndSupersededAtIsNotNull(deviceId, organizationId);
         }
     }
 

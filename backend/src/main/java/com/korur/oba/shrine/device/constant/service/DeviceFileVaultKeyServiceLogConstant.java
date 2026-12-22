@@ -7,7 +7,7 @@ package com.korur.oba.shrine.device.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 public final class DeviceFileVaultKeyServiceLogConstant {
 
@@ -20,4 +20,6 @@ public final class DeviceFileVaultKeyServiceLogConstant {
             "FileVault recovery key unchanged, nothing stored: deviceId={}, keyId={}";
     public static final String RECOVERY_KEY_ESCROWED =
             "Escrowed FileVault recovery key: deviceId={}, keyId={}, supersededKeyId={}";
+    public static final String SUPERSEDED_RECOVERY_KEY_IGNORED =
+            "Superseded FileVault recovery key reported again, ignored: deviceId={}";
 }

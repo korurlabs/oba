@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,12 +31,12 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * Purpose:
  * Stores the FileVault recovery keys the organization's Macs escrow; see
  * {@link DeviceFileVaultKeyService}. A changed key becomes the current one under the device-row lock and
- * the previous one is kept as history.
+ * the previous one is kept as history; a key that was superseded never becomes current again.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -62,8 +63,12 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
                 .findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId, organizationId);
         // The Mac reports its key at every security check; only a different key is stored.
         boolean recoveryKeyChanged = isRecoveryKeyChanged(currentKey, recoveryKeyCms);
-        // A different key becomes the current one, and the previous key is kept as history.
-        storeChangedRecoveryKey(recoveryKeyChanged, currentKey, organizationId, deviceId, recoveryKeyCms);
+        // A late report of a key the Mac had before a rotation must not replace the rotated key.
+        boolean supersededKeyReported = isSupersededKeyReported(recoveryKeyChanged, organizationId, deviceId,
+                recoveryKeyCms);
+        // A new key becomes the current one, and the previous key is kept as history.
+        storeChangedRecoveryKey(recoveryKeyChanged, supersededKeyReported, currentKey, organizationId, deviceId,
+                recoveryKeyCms);
     }
 
     /**
@@ -97,29 +102,73 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
 
     /**
      * Purpose:
+     * Answers whether a changed key is one the device escrowed before and a newer key replaced.
+     *
+     * Bigger picture:
+     * After a rotation the Mac may still send its pre-rotation key; taken as new, it would supersede
+     * the rotated key. Compared like the current key: storage wrapping removed, constant time.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param recoveryKeyChanged whether the reported key differs from the current one
+     * @param organizationId     the organization that manages the Mac
+     * @param deviceId           the device ID
+     * @param recoveryKeyCms     the CMS the Mac reported
+     * @return true when the reported CMS equals one of the device's superseded keys
+     */
+    private boolean isSupersededKeyReported(boolean recoveryKeyChanged, UUID organizationId, UUID deviceId,
+            String recoveryKeyCms) {
+        // The current key reported again is no superseded key, and needs no history read.
+        if (!recoveryKeyChanged) {
+            return false;
+        }
+        byte[] reportedCms = recoveryKeyCms.getBytes(StandardCharsets.UTF_8);
+        List<DeviceFileVaultKey> supersededKeys = deviceFileVaultKeyRepository
+                .findByDeviceIdAndOrganizationIdAndSupersededAtIsNotNull(deviceId, organizationId);
+        // Compare the reported CMS with every key the device had before, as received from the Mac.
+        for (DeviceFileVaultKey supersededKey : supersededKeys) {
+            String storedCms = aesEncryptionService.decrypt(supersededKey.getRecoveryKeyCmsEncrypted());
+            if (MessageDigest.isEqual(storedCms.getBytes(StandardCharsets.UTF_8), reportedCms)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Purpose:
      * Stores a changed key as the device's current key and marks the previous key superseded.
      *
      * Bigger picture:
      * The previous key is written first, because one device may have only one current key at a time
      * and the database holds that rule. The new CMS is stored only wrapped with the application
-     * encryption key.
+     * encryption key. A key the device had before a rotation is ignored.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
-     * @param recoveryKeyChanged whether the reported key differs from the current one
-     * @param currentKey         the device's current key, if it has one
-     * @param organizationId     the organization that manages the Mac
-     * @param deviceId           the device ID
-     * @param recoveryKeyCms     the CMS the Mac reported
+     * @updated 2026-12-22
+     * @param recoveryKeyChanged    whether the reported key differs from the current one
+     * @param supersededKeyReported whether the reported key is one a newer key already replaced
+     * @param currentKey            the device's current key, if it has one
+     * @param organizationId        the organization that manages the Mac
+     * @param deviceId              the device ID
+     * @param recoveryKeyCms        the CMS the Mac reported
      */
-    private void storeChangedRecoveryKey(boolean recoveryKeyChanged, Optional<DeviceFileVaultKey> currentKey,
-            UUID organizationId, UUID deviceId, String recoveryKeyCms) {
+    private void storeChangedRecoveryKey(boolean recoveryKeyChanged, boolean supersededKeyReported,
+            Optional<DeviceFileVaultKey> currentKey, UUID organizationId, UUID deviceId, String recoveryKeyCms) {
         // The same key reported again changes nothing.
         if (!recoveryKeyChanged) {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                     DeviceFileVaultKeyServiceLogConstant.RECOVERY_KEY_UNCHANGED, deviceId, currentKey.get().getId());
+            return;
+        }
+        // A key the Mac had before a rotation changes nothing; the rotated key stays current.
+        if (supersededKeyReported) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceFileVaultKeyServiceLogConstant.SUPERSEDED_RECOVERY_KEY_IGNORED, deviceId);
             return;
         }
         Instant escrowedAt = Instant.now(clock);
