@@ -179,9 +179,9 @@ public class DeviceController {
      */
     @PostMapping(DeviceConstant.COMMANDS_REFRESH_PATH)
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Refresh device inventory", description = "Queues the inventory commands "
-            + "(DeviceInformation, SecurityInfo, InstalledApplicationList) for the Mac and wakes it, each unless "
-            + "one of its kind is still waiting; answers the commands it queued, empty when all were waiting; "
+    @Operation(summary = "Refresh device inventory", description = "Queues the daily inventory "
+            + "commands (device information, security state, installed apps and profiles) for the Mac and wakes "
+            + "it, each unless one of its kind is still waiting; answers the commands it queued, empty when all were waiting; "
             + "organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "202", description = "Inventory commands queued"),
