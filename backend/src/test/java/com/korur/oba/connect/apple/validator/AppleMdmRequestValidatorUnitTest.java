@@ -25,7 +25,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.validator.AppleMdmRequestValidatorLogConstant;
-import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
@@ -54,12 +54,12 @@ class AppleMdmRequestValidatorUnitTest {
     private LoggingService loggingService;
 
     private AppleMdmRequestValidator validator;
-    private AppleMdmConnection connection;
+    private AppleDeviceConnection connection;
 
     @BeforeEach
     void setUp() {
         validator = aValidator(URI.create("https://mdm.example.com"));
-        connection = new AppleMdmConnection(connectionId, UUID.randomUUID(), null, null);
+        connection = new AppleDeviceConnection(connectionId, UUID.randomUUID(), false, null, null);
     }
 
     private AppleMdmRequestValidator aValidator(URI acmeBaseUrl) {
@@ -75,10 +75,11 @@ class AppleMdmRequestValidatorUnitTest {
         @DisplayName("A known connection id in the path resolves to its connection")
         void knownConnection_returnsConnection() {
             // Arrange
-            when(appleConnectionQueryService.findMdmConnection(connectionId)).thenReturn(Optional.of(connection));
+            when(appleConnectionQueryService.findDeviceConnection(connectionId)).thenReturn(Optional.of(connection));
 
             // Act
-            Optional<AppleMdmConnection> resolved = validator.resolveConnection("/ulak/mdm/" + connectionId + "/checkin");
+            Optional<AppleDeviceConnection> resolved =
+                    validator.resolveConnection("/ulak/mdm/" + connectionId + "/checkin");
 
             // Assert
             assertEquals(Optional.of(connection), resolved);
@@ -88,21 +89,22 @@ class AppleMdmRequestValidatorUnitTest {
         @DisplayName("A malformed connection id resolves to nothing and reads no connection")
         void malformedId_returnsEmpty() {
             // Act
-            Optional<AppleMdmConnection> resolved = validator.resolveConnection("/ulak/mdm/not-a-uuid/checkin");
+            Optional<AppleDeviceConnection> resolved = validator.resolveConnection("/ulak/mdm/not-a-uuid/checkin");
 
             // Assert
             assertTrue(resolved.isEmpty());
-            verify(appleConnectionQueryService, never()).findMdmConnection(any());
+            verify(appleConnectionQueryService, never()).findDeviceConnection(any());
         }
 
         @Test
         @DisplayName("An unknown connection id resolves to nothing")
         void unknownId_returnsEmpty() {
             // Arrange
-            when(appleConnectionQueryService.findMdmConnection(connectionId)).thenReturn(Optional.empty());
+            when(appleConnectionQueryService.findDeviceConnection(connectionId)).thenReturn(Optional.empty());
 
             // Act
-            Optional<AppleMdmConnection> resolved = validator.resolveConnection("/ulak/mdm/" + connectionId + "/checkin");
+            Optional<AppleDeviceConnection> resolved =
+                    validator.resolveConnection("/ulak/mdm/" + connectionId + "/checkin");
 
             // Assert
             assertTrue(resolved.isEmpty());
@@ -115,12 +117,12 @@ class AppleMdmRequestValidatorUnitTest {
             AppleMdmRequestValidator unconfigured = aValidator(null);
 
             // Act
-            Optional<AppleMdmConnection> resolved =
+            Optional<AppleDeviceConnection> resolved =
                     unconfigured.resolveConnection("/ulak/mdm/" + connectionId + "/checkin");
 
             // Assert
             assertTrue(resolved.isEmpty());
-            verify(appleConnectionQueryService, never()).findMdmConnection(any());
+            verify(appleConnectionQueryService, never()).findDeviceConnection(any());
         }
     }
 

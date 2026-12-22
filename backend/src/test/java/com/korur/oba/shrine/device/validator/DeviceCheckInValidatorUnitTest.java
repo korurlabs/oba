@@ -25,7 +25,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.GoneException;
@@ -98,8 +98,8 @@ class DeviceCheckInValidatorUnitTest {
                 null, null, null, null, false, false, null, null);
     }
 
-    private static AppleMdmConnection connection(String topic) {
-        return new AppleMdmConnection(UUID.randomUUID(), ORGANIZATION_ID, null, topic);
+    private static AppleDeviceConnection connection(String topic) {
+        return new AppleDeviceConnection(UUID.randomUUID(), ORGANIZATION_ID, false, null, topic);
     }
 
     @Nested

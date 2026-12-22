@@ -36,7 +36,6 @@ import com.korur.oba.connect.apple.abm.AbmTestData;
 import com.korur.oba.connect.apple.abm.dto.AbmSyncState;
 import com.korur.oba.connect.apple.abm.dto.api.AbmProfileRequest;
 import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
-import com.korur.oba.connect.apple.dto.AppleMdmConnection;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 import com.korur.oba.connect.apple.enums.AppleConnectionStatus;
@@ -66,7 +65,7 @@ import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading an Apple connection")
@@ -224,8 +223,19 @@ class AppleConnectionQueryServiceImplUnitTest {
     @DisplayName("findDeviceConnection")
     class FindDeviceConnection {
 
-        private AppleConnection aConnectedConnection() {
+        private static final String TOPIC = "com.apple.mgmt.External.test";
+        private static final Credential DEVICE_CA =
+                AppleCredentialTestData.ecP384("Ulak Device CA", Instant.parse("2046-12-20T09:30:00Z"));
+
+        private AppleConnection aDeviceConnection() {
             AppleConnection connection = aConnection();
+            connection.setDeviceCaCertificate(DEVICE_CA.certificatePem());
+            connection.setApnsTopic(TOPIC);
+            return connection;
+        }
+
+        private AppleConnection aConnectedConnection() {
+            AppleConnection connection = aDeviceConnection();
             connection.setStatus(AppleConnectionStatus.CONNECTED);
             connection.setAbmServerTokenEncrypted("encrypted-server-token");
             connection.setAbmTokenNotAfter(Instant.now().plusSeconds(86_400));
@@ -237,54 +247,57 @@ class AppleConnectionQueryServiceImplUnitTest {
         @Test
         @DisplayName("A connected connection with unexpired Apple values is open for enrollment")
         void connectedConnection_isOpenForEnrollment() {
-            // Arrange
+            // Arrange: the connection is connected with an unexpired token and push certificate.
             when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(aConnectedConnection()));
 
-            // Act
+            // Act: the device path's connection is resolved.
             Optional<AppleDeviceConnection> found = service.findDeviceConnection(connectionId);
 
             // Assert: the organization comes from the row and enrollment is open.
-            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, true));
+            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, true,
+                    DEVICE_CA.certificate(), TOPIC));
         }
 
         @Test
         @DisplayName("A connection whose push certificate expired is found but closed for enrollment")
         void expiredPushCertificate_closesEnrollment() {
-            // Arrange
+            // Arrange: the push certificate expired a minute ago.
             AppleConnection connection = aConnectedConnection();
             connection.setApnsCertificateNotAfter(Instant.now().minusSeconds(60));
             when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(connection));
 
-            // Act
+            // Act: the device path's connection is resolved.
             Optional<AppleDeviceConnection> found = service.findDeviceConnection(connectionId);
 
-            // Assert
-            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, false));
+            // Assert: it is found, closed for enrollment.
+            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, false,
+                    DEVICE_CA.certificate(), TOPIC));
         }
 
         @Test
         @DisplayName("A PENDING connection is found but closed for enrollment")
         void pendingConnection_closesEnrollment() {
-            // Arrange
-            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(aConnection()));
+            // Arrange: the connection is still PENDING.
+            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(aDeviceConnection()));
 
-            // Act
+            // Act: the device path's connection is resolved.
             Optional<AppleDeviceConnection> found = service.findDeviceConnection(connectionId);
 
-            // Assert
-            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, false));
+            // Assert: it is found, closed for enrollment.
+            assertThat(found).contains(new AppleDeviceConnection(connectionId, organizationId, false,
+                    DEVICE_CA.certificate(), TOPIC));
         }
 
         @Test
         @DisplayName("An unknown connection is not found")
         void unknownConnection_isNotFound() {
-            // Arrange
+            // Arrange: no connection has the id.
             when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.empty());
 
-            // Act
+            // Act: the device path's connection is resolved.
             Optional<AppleDeviceConnection> found = service.findDeviceConnection(connectionId);
 
-            // Assert
+            // Assert: nothing is found.
             assertThat(found).isEmpty();
         }
     }
@@ -617,43 +630,6 @@ class AppleConnectionQueryServiceImplUnitTest {
             assertThatThrownBy(() -> withoutOrigin.buildAbmEnrollmentProfile(connectionId, List.of("C02A")))
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainAppleError.STA_APPLE_ACME_NOT_CONFIGURED.getCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("findMdmConnection")
-    class FindMdmConnection {
-
-        @Test
-        @DisplayName("A device path's connection is found by its id alone, with its organization and device CA")
-        void knownConnection_answersOrganizationAndDeviceCa() {
-            // Arrange: the connection exists with a device CA and a push topic.
-            AppleCredentialTestData.Credential deviceCa =
-                    AppleCredentialTestData.ecP384("Ulak Device CA", Instant.parse("2046-12-20T09:30:00Z"));
-            AppleConnection connection = aConnection();
-            connection.setDeviceCaCertificate(deviceCa.certificatePem());
-            connection.setApnsTopic("com.apple.mgmt.External.test");
-            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(connection));
-
-            // Act: the device path's connection is resolved.
-            Optional<AppleMdmConnection> found = service.findMdmConnection(connectionId);
-
-            // Assert: it carries the organization, the CA and the topic.
-            assertThat(found).contains(new AppleMdmConnection(connectionId, organizationId, deviceCa.certificate(),
-                    "com.apple.mgmt.External.test"));
-        }
-
-        @Test
-        @DisplayName("An unknown connection id answers nothing")
-        void unknownConnection_answersEmpty() {
-            // Arrange: no connection has the id.
-            when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.empty());
-
-            // Act: the device path's connection is resolved.
-            Optional<AppleMdmConnection> found = service.findMdmConnection(connectionId);
-
-            // Assert: nothing is found.
-            assertThat(found).isEmpty();
         }
     }
 }

@@ -16,7 +16,7 @@ import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.connect.apple.constant.AppleConnectionConstant;
-import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.response.AppleConnectionResponse;
 import com.korur.oba.connect.apple.entity.AppleConnection;
 
@@ -32,7 +32,7 @@ import com.korur.oba.connect.apple.entity.AppleConnection;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Component
 public class AppleConnectionMapper {
@@ -129,19 +129,25 @@ public class AppleConnectionMapper {
 
     /**
      * Purpose:
-     * Maps the connection of a device path to what its Macs are checked against.
+     * Maps the connection of a device path to what its Macs are routed and checked against.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-20
+     * @updated 2026-12-22
      * @param connection          the connection, or empty
+     * @param enrollmentOpen      whether a new Mac may enroll through it
      * @param deviceCaCertificate its device CA certificate, read from the row
      * @return the device view, empty when the connection is
      */
-    public Optional<AppleMdmConnection> toMdmConnection(Optional<AppleConnection> connection,
-                                                        X509Certificate deviceCaCertificate) {
+    public Optional<AppleDeviceConnection> toDeviceConnection(Optional<AppleConnection> connection,
+                                                              boolean enrollmentOpen,
+                                                              X509Certificate deviceCaCertificate) {
         if (connection.isEmpty()) {
             return Optional.empty();
         }
         AppleConnection found = connection.get();
-        return Optional.of(new AppleMdmConnection(found.getId(), found.getOrganizationId(), deviceCaCertificate,
-                found.getApnsTopic()));
+        return Optional.of(new AppleDeviceConnection(found.getId(), found.getOrganizationId(), enrollmentOpen,
+                deviceCaCertificate, found.getApnsTopic()));
     }
 }

@@ -36,7 +36,6 @@ import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
 import com.korur.oba.connect.apple.helper.FileVaultRecoveryKeyDecryptor;
 import com.korur.oba.connect.apple.mdm.helper.ConfigurationProfileSigner;
-import com.korur.oba.connect.apple.dto.AppleMdmConnection;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.mdm.validator.EnrollmentProfileValidator;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
@@ -212,24 +211,6 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
         }
     }
 
-    @Override
-    public Optional<AppleMdmConnection> findMdmConnection(UUID connectionId) {
-        // Record what was asked.
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                AppleConnectionQueryServiceLogConstant.MDM_CONNECTION_FINDING, connectionId);
-        // The ID alone names the connection; its organization comes from the row.
-        Optional<AppleConnection> connection = appleConnectionRepository.findById(connectionId);
-        // Read the device CA the Mac's identity must chain to.
-        X509Certificate deviceCaCertificate = readDeviceCaCertificate(connection);
-        // Hand on the organization, the anchor and the push topic, never a key.
-        Optional<AppleMdmConnection> mdmConnection =
-                appleConnectionMapper.toMdmConnection(connection, deviceCaCertificate);
-        // Record whether it was found.
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                AppleConnectionQueryServiceLogConstant.MDM_CONNECTION_FOUND, connectionId, mdmConnection.isPresent());
-        return mdmConnection;
-    }
-
     private X509Certificate readDeviceCaCertificate(Optional<AppleConnection> connection) {
         if (connection.isEmpty()) {
             return null;
@@ -255,8 +236,13 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
                 AppleConnectionQueryServiceLogConstant.DEVICE_CONNECTION_FINDING, connectionId);
         // The connection is found by id alone: the device is not authenticated yet.
         Optional<AppleConnection> connection = appleConnectionRepository.findById(connectionId);
-        // Only the organization and whether a new Mac may enroll leave the row.
-        Optional<AppleDeviceConnection> deviceConnection = buildDeviceConnection(connection, Instant.now());
+        // Decide whether a new Mac may enroll through it today.
+        boolean enrollmentOpen = isEnrollmentOpen(connection, Instant.now());
+        // Read the device CA the Mac's identity must chain to.
+        X509Certificate deviceCaCertificate = readDeviceCaCertificate(connection);
+        // Hand on the organization, the enrollment state, the anchor and the push topic, never a key.
+        Optional<AppleDeviceConnection> deviceConnection =
+                appleConnectionMapper.toDeviceConnection(connection, enrollmentOpen, deviceCaCertificate);
         // Record whether it was found.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 AppleConnectionQueryServiceLogConstant.DEVICE_CONNECTION_FOUND, connectionId,
@@ -264,19 +250,18 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
         return deviceConnection;
     }
 
-    private static Optional<AppleDeviceConnection> buildDeviceConnection(Optional<AppleConnection> connection,
-            Instant now) {
+    // A new enrollment needs a connection past PENDING with an unexpired Apple Business token and push
+    // certificate; an enrolled Mac needs neither, so this answers only for new enrollments.
+    private static boolean isEnrollmentOpen(Optional<AppleConnection> connection, Instant now) {
         if (connection.isEmpty()) {
-            return Optional.empty();
+            return false;
         }
         AppleConnection found = connection.get();
         boolean abmTokenValid = found.getAbmServerTokenEncrypted() != null && found.getAbmTokenNotAfter() != null
                 && found.getAbmTokenNotAfter().isAfter(now);
         boolean pushCertificateValid = found.getApnsKeyEncrypted() != null
                 && found.getApnsCertificateNotAfter() != null && found.getApnsCertificateNotAfter().isAfter(now);
-        boolean enrollmentOpen = found.getStatus() != AppleConnectionStatus.PENDING && abmTokenValid
-                && pushCertificateValid;
-        return Optional.of(new AppleDeviceConnection(found.getId(), found.getOrganizationId(), enrollmentOpen));
+        return found.getStatus() != AppleConnectionStatus.PENDING && abmTokenValid && pushCertificateValid;
     }
 
     @Override

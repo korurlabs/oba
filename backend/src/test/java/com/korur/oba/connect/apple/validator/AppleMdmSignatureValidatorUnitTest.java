@@ -22,7 +22,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
 import com.korur.oba.connect.apple.fixture.AppleCredentialTestData;
 import com.korur.oba.connect.apple.fixture.UlakMdmSignatureTestData;
@@ -61,12 +61,12 @@ class AppleMdmSignatureValidatorUnitTest {
     private LoggingService loggingService;
 
     private AppleMdmSignatureValidator validator;
-    private AppleMdmConnection connection;
+    private AppleDeviceConnection connection;
 
     @BeforeEach
     void setUp() {
         validator = new AppleMdmSignatureValidator(deviceEnrollmentQueryService, loggingService);
-        connection = new AppleMdmConnection(connectionId, organizationId, DEVICE_CA.certificate(),
+        connection = new AppleDeviceConnection(connectionId, organizationId, false, DEVICE_CA.certificate(),
                 "com.apple.mgmt.External.test");
     }
 
