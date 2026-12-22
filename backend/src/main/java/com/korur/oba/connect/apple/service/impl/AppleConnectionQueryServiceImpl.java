@@ -35,6 +35,7 @@ import com.korur.oba.connect.apple.enums.AppleCredentialSource;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
 import com.korur.oba.connect.apple.helper.FileVaultRecoveryKeyDecryptor;
+import com.korur.oba.connect.apple.mdm.helper.ConfigurationProfileSigner;
 import com.korur.oba.connect.apple.dto.AppleMdmConnection;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.mdm.validator.EnrollmentProfileValidator;
@@ -60,7 +61,7 @@ import com.korur.oba.dojo.security.service.AESEncryptionService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -74,6 +75,7 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
     private final AppleConnectionValidator appleConnectionValidator;
     private final AppleCredentialHelper appleCredentialHelper;
     private final FileVaultRecoveryKeyDecryptor fileVaultRecoveryKeyDecryptor;
+    private final ConfigurationProfileSigner configurationProfileSigner;
     private final EnrollmentProfileValidator enrollmentProfileValidator;
     private final ApplePlatformSettings applePlatformSettings;
     private final AESEncryptionService aesEncryptionService;
@@ -300,5 +302,34 @@ public class AppleConnectionQueryServiceImpl implements AppleConnectionQueryServ
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.RECOVERY_KEY_OPENED,
                 connection.getId());
         return recoveryKey;
+    }
+
+    @Override
+    public byte[] getFileVaultEscrowCertificate(UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.ESCROW_CERTIFICATE_READING);
+        // The organization's one connection holds the escrow certificate every Mac of it encrypts to.
+        AppleConnection connection = appleConnectionValidator.ensureOrganizationConnectionExists(organizationId);
+        String escrowCertificateLabel = String.format(AppleConnectionKeyConstant.CERTIFICATE_LABEL_FORMAT,
+                AppleConnectionKeyRole.FILEVAULT_ESCROW.getLabel());
+        // Read the certificate as stored, then write it in the form a command carries.
+        X509Certificate escrowCertificate = appleCredentialHelper.readCertificate(AppleCredentialSource.STORED,
+                escrowCertificateLabel, connection.getFilevaultEscrowCertificate());
+        byte[] escrowCertificateDer = appleCredentialHelper.writeCertificateDer(AppleCredentialSource.STORED,
+                escrowCertificateLabel, escrowCertificate);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AppleConnectionQueryServiceLogConstant.ESCROW_CERTIFICATE_READ, connection.getId());
+        return escrowCertificateDer;
+    }
+
+    @Override
+    public byte[] signProfile(UUID organizationId, byte[] profile) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.PROFILE_SIGNING);
+        // The organization's one connection holds the profile signer every Mac of it sees.
+        AppleConnection connection = appleConnectionValidator.ensureOrganizationConnectionExists(organizationId);
+        byte[] signedProfile = configurationProfileSigner.sign(connection, profile);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AppleConnectionQueryServiceLogConstant.PROFILE_SIGNED,
+                connection.getId());
+        return signedProfile;
     }
 }

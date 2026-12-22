@@ -1,6 +1,8 @@
 package com.korur.oba.connect.apple.service.impl;
 
 // 1. Framework-level
+import org.bouncycastle.cms.CMSSignedData;
+import org.bouncycastle.cms.SignerInformation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -11,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
@@ -42,6 +45,7 @@ import com.korur.oba.connect.apple.fixture.AppleCredentialTestData;
 import com.korur.oba.connect.apple.fixture.AppleCredentialTestData.Credential;
 import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
 import com.korur.oba.connect.apple.helper.FileVaultRecoveryKeyDecryptor;
+import com.korur.oba.connect.apple.mdm.helper.ConfigurationProfileSigner;
 import com.korur.oba.connect.apple.mapper.AppleConnectionMapper;
 import com.korur.oba.connect.apple.mdm.validator.EnrollmentProfileValidator;
 import com.korur.oba.connect.apple.properties.ApplePlatformSettings;
@@ -98,9 +102,11 @@ class AppleConnectionQueryServiceImplUnitTest {
     private AppleConnectionQueryServiceImpl buildService(AppleConnectionValidator validator,
                                                          ApplePlatformSettings platformSettings) {
         AppleCredentialValidator credentialValidator = new AppleCredentialValidator(loggingService);
+        AppleCredentialHelper credentialHelper = new AppleCredentialHelper(credentialValidator, loggingService);
         return new AppleConnectionQueryServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
-                validator, new AppleCredentialHelper(credentialValidator, loggingService),
+                validator, credentialHelper,
                 new FileVaultRecoveryKeyDecryptor(credentialValidator, loggingService),
+                new ConfigurationProfileSigner(credentialHelper, aesEncryptionService, loggingService),
                 new EnrollmentProfileValidator(platformSettings, loggingService), platformSettings,
                 aesEncryptionService, JsonMapper.builder().build(), Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
     }
@@ -303,6 +309,50 @@ class AppleConnectionQueryServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("signProfile")
+    class SignProfile {
+
+        private static final String STORED_SIGNER_KEY = "stored-signer-key-that-must-never-be-printed";
+
+        @Test
+        @DisplayName("A profile is signed by the organization's connection's profile signer")
+        void profile_isSignedByTheConnectionSigner() throws Exception {
+            // Arrange: the connection holds a profile signer, its key stored encrypted.
+            Credential signer = AppleCredentialTestData.rsa("Ulak Profile Signing", Instant.now().plus(365,
+                    ChronoUnit.DAYS));
+            AppleConnection connection = aConnection();
+            connection.setProfileSigningCertificate(signer.certificatePem());
+            connection.setProfileSigningKeyEncrypted(STORED_SIGNER_KEY);
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(connection));
+            when(aesEncryptionService.decrypt(STORED_SIGNER_KEY)).thenReturn(signer.pkcs8KeyPem());
+            byte[] profile = "<plist>profile</plist>".getBytes(StandardCharsets.UTF_8);
+
+            // Act
+            byte[] signedProfile = service.signProfile(organizationId, profile);
+
+            // Assert: the signature encapsulates the profile and names the signer's certificate.
+            CMSSignedData signedData = new CMSSignedData(signedProfile);
+            assertThat((byte[]) signedData.getSignedContent().getContent()).isEqualTo(profile);
+            SignerInformation signerInfo = signedData.getSignerInfos().getSigners().iterator().next();
+            assertThat(signerInfo.getSID().getSerialNumber()).isEqualTo(signer.certificate().getSerialNumber());
+        }
+
+        @Test
+        @DisplayName("An organization without a connection answers 404 and no key is decrypted")
+        void organizationWithoutConnection_answersNotFound() {
+            // Arrange: no connection.
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.signProfile(organizationId, new byte[] {1}))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());
+            verifyNoInteractions(aesEncryptionService);
+        }
+    }
+
+    @Nested
     @DisplayName("openFileVaultRecoveryKey")
     class OpenFileVaultRecoveryKey {
 
@@ -338,6 +388,41 @@ class AppleConnectionQueryServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.openFileVaultRecoveryKey(organizationId, "cms"))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("getFileVaultEscrowCertificate")
+    class GetFileVaultEscrowCertificate {
+
+        @Test
+        @DisplayName("The organization's escrow certificate is returned as DER, the form a command carries")
+        void storedCertificate_isReturnedAsDer() throws Exception {
+            // Arrange: the connection holds an escrow certificate as PEM.
+            Credential escrow = AppleCredentialTestData.rsa("Ulak FileVault Escrow", Instant.now().plus(3650,
+                    ChronoUnit.DAYS));
+            AppleConnection connection = aConnection();
+            connection.setFilevaultEscrowCertificate(escrow.certificatePem());
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(connection));
+
+            // Act: ask for the certificate.
+            byte[] escrowCertificate = service.getFileVaultEscrowCertificate(organizationId);
+
+            // Assert: the bytes are the certificate's own DER.
+            assertThat(escrowCertificate).isEqualTo(escrow.certificate().getEncoded());
+        }
+
+        @Test
+        @DisplayName("An organization without a connection answers 404")
+        void organizationWithoutConnection_answersNotFound() {
+            // Arrange: no connection.
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert: the request is refused as missing.
+            assertThatThrownBy(() -> service.getFileVaultEscrowCertificate(organizationId))
                     .isInstanceOf(NotFoundException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());

@@ -17,6 +17,10 @@ import {
   createAssetFormSchema,
   createEvidenceFormSchema,
   createRiskFormSchema,
+  CREATABLE_EVIDENCE_TYPES,
+  EVIDENCE_TYPES,
+  evidenceListResponseSchema,
+  isEvidenceEditable,
   assetCreateRequestSchema,
   assetUpdateRequestSchema,
   evidenceUpdateRequestSchema,
@@ -320,6 +324,49 @@ describe("evidence form", () => {
     expect(pullRequestIdFromInput(prId.toUpperCase())).toBe(prId);
     expect(pullRequestIdFromInput("not a link")).toBeNull();
     expect(pullRequestIdFromInput(`https://kazan.example/pull-requests/${prId}`)).toBe(prId);
+  });
+
+  test("device evidence is listed and filtered but never offered or accepted by the form", () => {
+    expect(EVIDENCE_TYPES).toContain("DEVICE_POSTURE");
+    expect(CREATABLE_EVIDENCE_TYPES).not.toContain("DEVICE_POSTURE");
+    expect(isEvidenceEditable("DEVICE_POSTURE")).toBe(false);
+    expect(isEvidenceEditable("FILE")).toBe(true);
+    expect(issuesOf(createSchema.safeParse({ ...base, type: "DEVICE_POSTURE" }))).toContain(
+      "type:evidence.errors.systemType"
+    );
+  });
+
+  test("a device evidence row from the server parses", () => {
+    const row = evidenceListResponseSchema.safeParse({
+      id: "e-9",
+      key: "KEVD-09",
+      number: 9,
+      title: "MacBook C02X passed 6 of 6 device rules",
+      description: null,
+      type: "DEVICE_POSTURE",
+      pullRequestId: null,
+      pullRequestTitle: null,
+      pullRequestNumber: null,
+      pullRequestRepository: null,
+      ticketId: null,
+      ticketKey: null,
+      ticketTitle: null,
+      backupRunId: null,
+      backupRunName: null,
+      backupRunCompletedAt: null,
+      collectedAt: TODAY,
+      collectedById: null,
+      collectedByFirstName: null,
+      collectedByLastName: null,
+      validUntil: null,
+      controls: [],
+      updatedById: null,
+      updatedByFirstName: null,
+      updatedByLastName: null,
+      createdAt: "2026-12-06T08:30:00Z",
+      updatedAt: "2026-12-06T08:30:00Z",
+    });
+    expect(row.success).toBe(true);
   });
 
   test("pullRequestIdFromInput refuses a link with a scheme other than http(s)", () => {

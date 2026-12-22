@@ -140,6 +140,11 @@
       "role": "Rol",
       "invitedBy": "Davet eden",
       "expiresAt": "Son kullanma"
+    },
+    "emailPolicyRefusals": {
+      "ORG_VAL_004": "Bu organizasyon artık yalnızca izin verilen alan adlarında adresi olan üyeleri kabul ediyor.",
+      "ORG_VAL_005": "Bu organizasyon artık yalnızca izin verilen alan adlarında adresi olan misafirleri kabul ediyor.",
+      "ORG_VAL_006": "Bu organizasyon artık misafir kabul etmiyor."
     }
   },
   "onboarding": {

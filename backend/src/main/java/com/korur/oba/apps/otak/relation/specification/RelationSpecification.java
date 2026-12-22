@@ -9,6 +9,7 @@ import jakarta.persistence.criteria.Subquery;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
@@ -91,14 +92,42 @@ public final class RelationSpecification {
     }
 
     /**
-     * Case-insensitive search on the relation name. Returns no-op if {@code keyword} is null or blank.
+     * Case-insensitive search on the relation name. The wildcards of LIKE are escaped, so a
+     * search for "100%" matches only that text. Returns no-op if {@code keyword} is null or blank.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
      */
     private static Specification<Relation> searchSpecification(String keyword) {
         if (keyword == null || keyword.isBlank()) {
             return noOp();
         }
-        String pattern = RelationConstant.LIKE_WILDCARD + keyword.trim().toLowerCase() + RelationConstant.LIKE_WILDCARD;
-        return (root, query, cb) -> cb.like(cb.lower(root.get(RelationConstant.FIELD_NAME)), pattern);
+        String escaped = keyword.trim().toLowerCase(Locale.ROOT)
+                .replaceAll(RelationConstant.LIKE_SPECIAL_CHARACTERS_PATTERN, RelationConstant.LIKE_ESCAPED_REPLACEMENT);
+        String pattern = RelationConstant.LIKE_WILDCARD + escaped + RelationConstant.LIKE_WILDCARD;
+        return (root, query, cb) -> cb.like(
+                cb.lower(root.get(RelationConstant.FIELD_NAME)), pattern, RelationConstant.LIKE_ESCAPE);
+    }
+
+    /**
+     * Builds the specification of the mention search: the relations of one organization whose
+     * name holds the search text. The organization scope is always applied, so a search never
+     * reaches another tenant's relations, and the text is matched literally, wildcards included.
+     * A null or blank search matches every relation of the organization.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     *
+     * @param organizationId the organization whose relations are searched
+     * @param search         the text the relation name must hold, or null for none
+     * @return combined specification of the organization scope and the name search
+     */
+    public static Specification<Relation> searchByName(UUID organizationId, String search) {
+        return belongsToOrganization(organizationId).and(searchSpecification(search));
     }
 
     /**

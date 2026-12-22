@@ -171,4 +171,18 @@ public final class TicketExceptionLogConstant {
      */
     public static final String TICKET_EXPIRATION_ASSET_NOT_FOUND =
             "Expiration asset not linkable: assetId={}, organizationId={}";
+
+    /**
+     * Purpose:
+     * Log message for a reminders read of a ticket that is no EXPIRATION ticket.
+     *
+     * Bigger picture:
+     * Only an EXPIRATION ticket has an expiry to be reminded of, so the refusal names the type that was read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String TICKET_NOT_EXPIRATION = "Ticket has no expiry reminders: ticketId={}, type={}";
 }

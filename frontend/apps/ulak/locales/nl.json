@@ -736,7 +736,7 @@
       "noMembers": "Geen actieve leden gevonden",
       "membersLoadError": "De leden konden niet worden geladen",
       "groupsLoadError": "De groepen konden niet worden geladen",
-      "ownerNote": "Een eigenaar heeft elke app zonder toekenning. Kaya en Otak vereisen de rol Lid of hoger.",
+      "ownerNote": "Een eigenaar heeft elke app zonder toekenning. Kaya, Otak en Aru vereisen de rol Lid of hoger.",
       "grantSuccess": "Toegang gegeven",
       "grantError": "Toegang geven mislukt. Probeer het opnieuw.",
       "revokeSuccess": "Toegang ingetrokken",
@@ -753,6 +753,37 @@
       "searchMembersLabel": "Leden zoeken",
       "grantsFilteredTitle": "Geen toekenningen voor deze zoekopdracht",
       "membersFilteredTitle": "Geen leden voor deze zoekopdracht"
+    },
+    "emailPolicy": {
+      "title": "E-maildomeinen van leden",
+      "description": "Alleen adressen op deze domeinen kunnen lid worden. Bestaande leden behouden hun rol. Een openstaande uitnodiging voor een adres dat deze regel weigert, kan niet meer worden geaccepteerd.",
+      "domains": "Toegestane domeinen",
+      "domainsHint": "Bijvoorbeeld korur.com. Zonder domeinen kan elk adres lid worden.",
+      "domainPlaceholder": "korur.com",
+      "addDomain": "Toevoegen",
+      "removeDomain": "{domain} verwijderen",
+      "noDomains": "Geen domeinen: elk e-mailadres kan lid worden.",
+      "guestPolicy": "Gasten",
+      "guestPolicies": {
+        "ANY_DOMAIN": "Gasten van elk domein",
+        "ALLOWED_DOMAINS": "Gasten alleen van de toegestane domeinen",
+        "NO_GUESTS": "Geen gasten"
+      },
+      "needsDomains": "voeg eerst een domein toe",
+      "domainFormat": "Voer een domein in zoals korur.com, zonder @",
+      "domainDuplicate": "Dit domein staat al in de lijst",
+      "domainsMax": "Geef maximaal 20 domeinen op",
+      "guestPolicyNeedsDomains": "Voeg minstens één domein toe voordat je gasten beperkt",
+      "loading": "E-maildomeinen laden",
+      "loadError": "De e-maildomeinen konden niet worden geladen. Laad de pagina opnieuw.",
+      "updateSuccess": "E-maildomeinen opgeslagen",
+      "updateError": "Opslaan van de e-maildomeinen is mislukt. Probeer het opnieuw.",
+      "inviteHint": "Toegestane domeinen: {domains}",
+      "refusals": {
+        "memberDomain": "Leden hebben een adres op een van de toegestane domeinen nodig",
+        "guestDomain": "Gasten hebben een adres op een van de toegestane domeinen nodig",
+        "noGuests": "Deze organisatie accepteert geen gasten"
+      }
     }
   },
   "onboarding": {
@@ -938,6 +969,37 @@
       "ownerNotFound": "Deze persoon is geen actief lid van de organisatie",
       "ownerError": "De eigenaar kon niet worden toegewezen"
     },
+    "profiles": {
+      "title": "Profielen",
+      "loading": "Profielen laden",
+      "emptyTitle": "Nog geen profielen",
+      "emptyDescription": "De profielen die je organisatie naar haar Macs stuurt, verschijnen hier.",
+      "versionCurrent": "v{version}",
+      "versionInstalled": "v{installed} van v{version}",
+      "versionNotInstalled": "v{version}, niet geïnstalleerd",
+      "versionNotConfirmed": "v{version}, niet bevestigd",
+      "columns": {
+        "displayName": "Profiel",
+        "state": "Status",
+        "version": "Versie",
+        "installStatus": "Laatste actie",
+        "reportedAt": "Gemeld"
+      },
+      "states": {
+        "CURRENT": "Actueel",
+        "OUTDATED": "Verouderd",
+        "MISSING": "Ontbreekt",
+        "NOT_REPORTED": "Niet gemeld"
+      },
+      "installStatuses": {
+        "INSTALL_PENDING": "Installatie in wachtrij",
+        "INSTALLED": "Geïnstalleerd",
+        "INSTALL_FAILED": "Installatie mislukt",
+        "REMOVE_PENDING": "Verwijdering in wachtrij",
+        "REMOVED": "Verwijderd",
+        "REMOVE_FAILED": "Verwijdering mislukt"
+      }
+    },
     "commands": {
       "title": "Opdrachtgeschiedenis",
       "loading": "Opdrachten laden",
@@ -967,6 +1029,7 @@
         "DEVICE_INFORMATION": "Apparaatgegevens",
         "SECURITY_INFO": "Beveiligingsgegevens",
         "INSTALLED_APPLICATION_LIST": "Geïnstalleerde apps",
+        "PROFILE_LIST": "Geïnstalleerde profielen",
         "INSTALL_PROFILE": "Profiel installeren",
         "REMOVE_PROFILE": "Profiel verwijderen",
         "INSTALL_ENTERPRISE_APPLICATION": "App installeren",
@@ -994,6 +1057,55 @@
         "deviceCaNotAfter": "Apparaat-CA",
         "profileSigningNotAfter": "Certificaat voor profielondertekening",
         "filevaultEscrowNotAfter": "FileVault-escrowcertificaat"
+      }
+    },
+    "actions": {
+      "title": "Acties",
+      "needsEnrollment": "Vergrendelen, wissen en uit gebruik nemen vereisen een actieve aanmelding.",
+      "serialNumber": "Serienummer",
+      "reason": "Reden",
+      "message": "Bericht op het vergrendelde scherm",
+      "cancel": "Annuleren",
+      "sending": "Versturen...",
+      "serialMismatch": "Typ het serienummer van deze Mac",
+      "reasonRequired": "Geef een reden",
+      "reasonTooLong": "Gebruik maximaal 500 tekens",
+      "messageTooLong": "Gebruik maximaal 200 tekens",
+      "noEnrollment": "Deze Mac heeft geen actieve aanmelding",
+      "alreadyRetiring": "Deze Mac wordt al uit gebruik genomen",
+      "noRecoveryKey": "Deze Mac heeft geen herstelsleutel in bewaring gegeven",
+      "noAppleConnection": "De organisatie heeft geen Apple-koppeling",
+      "budgetSpent": "Te veel acties dit uur. Probeer het later opnieuw.",
+      "error": "De actie kon niet worden verstuurd",
+      "lock": {
+        "button": "Vergrendelen",
+        "title": "Deze Mac vergrendelen",
+        "description": "De Mac {serial} wordt vergrendeld met een pincode van zes cijfers die Ulak aanmaakt. Typ het serienummer ter bevestiging.",
+        "confirm": "Mac vergrendelen",
+        "success": "Vergrendeling in de wachtrij gezet"
+      },
+      "erase": {
+        "button": "Wissen",
+        "title": "Deze Mac wissen",
+        "description": "Alle bestanden op de Mac {serial} worden gewist. Dit kan niet worden geannuleerd of ongedaan gemaakt. Typ het serienummer ter bevestiging.",
+        "confirm": "Mac wissen",
+        "success": "Wissen in de wachtrij gezet"
+      },
+      "retire": {
+        "button": "Uit gebruik nemen",
+        "title": "Deze Mac uit gebruik nemen",
+        "description": "Ulak verwijdert zijn profielen van de Mac {serial} en ontkoppelt de eigenaar. De Mac blijft toegewezen in Apple Business. Typ het serienummer ter bevestiging.",
+        "confirm": "Mac uit gebruik nemen",
+        "success": "Uit gebruik nemen in de wachtrij gezet"
+      },
+      "reveal": {
+        "button": "FileVault-sleutel tonen",
+        "title": "FileVault-herstelsleutel tonen",
+        "description": "De herstelsleutel van de Mac {serial} wordt eenmalig getoond. Het tonen wordt met je reden vastgelegd en elke eigenaar krijgt een e-mail.",
+        "confirm": "Sleutel tonen",
+        "recoveryKey": "Herstelsleutel",
+        "escrowedAt": "In bewaring gegeven op {date}",
+        "close": "Sluiten"
       }
     }
   }

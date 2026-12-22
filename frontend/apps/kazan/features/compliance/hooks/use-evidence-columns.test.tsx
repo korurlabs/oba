@@ -152,6 +152,26 @@ describe("useEvidenceColumns", () => {
     expect(html).toContain("2026");
   });
 
+  test("a device check names its source and offers an admin delete but no edit", () => {
+    const device = makeEvidence({
+      type: "DEVICE_POSTURE",
+      pullRequestId: null,
+      pullRequestTitle: null,
+      pullRequestNumber: null,
+      pullRequestRepository: null,
+    });
+    expect(cellMarkup("source", device)).toContain(en.compliance.evidence.source.devicePosture);
+    const actions = columnsFor(true).find((column) => column.id === "actions");
+    if (!actions || typeof actions.cell !== "function") throw new Error("no actions cell");
+    const render = actions.cell as (context: unknown) => ReactNode;
+    function Cell() {
+      return <>{render({ row: { original: device } })}</>;
+    }
+    const html = renderToStaticMarkup(wrap(<Cell />));
+    expect(html).toContain(`aria-label="Delete`);
+    expect(html).not.toContain(`aria-label="Edit`);
+  });
+
   test("a source whose display fields are all null shows the dash", () => {
     const html = cellMarkup(
       "source",

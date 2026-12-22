@@ -89,6 +89,20 @@ func (c *Client) GetTicket(boardID, ticketID string) (TicketDetail, error) {
 	return parseData[TicketDetail](body, fmt.Sprintf("ticket %s", ticketID))
 }
 
+// CodeTicketNotExpiration is the API's code for reminders asked of a ticket that is not an
+// EXPIRATION ticket.
+const CodeTicketNotExpiration = "KAZ_VAL_119"
+
+// GetTicketExpirationReminders reads the sent and planned expiry reminders of EXPIRATION ticket
+// ticketID of board boardID.
+func (c *Client) GetTicketExpirationReminders(boardID, ticketID string) (TicketExpirationReminders, error) {
+	body, err := c.Get(boardTicketPath(boardID, ticketID) + "/expiration-reminders")
+	if err != nil {
+		return TicketExpirationReminders{}, err
+	}
+	return parseData[TicketExpirationReminders](body, fmt.Sprintf("the reminders of ticket %s", ticketID))
+}
+
 // CreateTicket creates a ticket on board boardID and returns it as the API sent it and read.
 func (c *Client) CreateTicket(boardID string, req map[string]json.RawMessage) (Ticket, json.RawMessage, error) {
 	body, err := c.Post(boardTicketsPath(boardID), req)
