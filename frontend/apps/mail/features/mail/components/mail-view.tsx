@@ -45,6 +45,7 @@ export function MailView({ view }: { view: View }) {
       />
       <MailReader
         mailId={selectedId}
+        onPick={(mailId) => void setParams({ mail: mailId })}
         onClose={() => void setParams({ mail: null })}
         className={cn("min-w-0 flex-1", !pickedId && "max-lg:hidden")}
       />

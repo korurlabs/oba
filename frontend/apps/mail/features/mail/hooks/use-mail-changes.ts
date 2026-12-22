@@ -5,7 +5,15 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import type { ApiResponse } from "@oba/shared/schema";
-import { createTicket, markMailRead, moveMail, saveAttachment, undoMailChange } from "../api";
+import {
+  answerInvitation,
+  createTicket,
+  markMailRead,
+  moveMail,
+  replyToMail,
+  saveAttachment,
+  undoMailChange,
+} from "../api";
 import type { MailChange, MailFolder } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 
@@ -71,6 +79,16 @@ export function useCreateTicket() {
 export function useSaveAttachment() {
   const t = useTranslations("mail.changes");
   return useUndoableChange(saveAttachment, () => t("attachmentSaved"));
+}
+
+export function useReplyToMail() {
+  const t = useTranslations("mail.changes");
+  return useUndoableChange(replyToMail, () => t("replySent"));
+}
+
+export function useAnswerInvitation() {
+  const t = useTranslations("mail.changes");
+  return useUndoableChange(answerInvitation, ({ answer }) => t(`invitation.${answer}`));
 }
 
 /** Marks a mail read without a message, since opening it is the whole action. */

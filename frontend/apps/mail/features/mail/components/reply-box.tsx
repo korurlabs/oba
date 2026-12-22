@@ -1,0 +1,101 @@
+"use client";
+
+import { useState } from "react";
+import { Paperclip } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { Button } from "@oba/ui/sky/button";
+import { ToggleGroup, ToggleGroupItem } from "@oba/ui/sky/toggle-group";
+import { useReplyToMail } from "../hooks/use-mail-changes";
+import { ReplyVersion, ReplyVersionSchema, type Mail } from "../schemas";
+
+export type ReplyBoxProps = {
+  mail: Mail;
+  /** What the user typed; undefined while the prepared draft stands. */
+  text: string | undefined;
+  onTextChange: (text: string | undefined) => void;
+  onSent: () => void;
+};
+
+/**
+ * The reply to the open mail. When AI prepared one it is already filled in,
+ * marked as such, and can be swapped for a shorter or a Turkish one; from the
+ * first change on it is the user's own text. Nothing is sent without a press
+ * on Send.
+ */
+export function ReplyBox({ mail, text, onTextChange, onSent }: ReplyBoxProps) {
+  const t = useTranslations("mail.response");
+  const [version, setVersion] = useState<ReplyVersion>(ReplyVersion.normal);
+  const { mutate, isPending } = useReplyToMail();
+  const prepared = mail.preparedReply;
+  const isPrepared = prepared !== null && text === undefined;
+  const reply = text ?? prepared?.texts[version] ?? "";
+  const canSend = reply.trim() !== "" && !isPending;
+
+  return (
+    <form
+      aria-label={t("title")}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canSend) mutate({ mailId: mail.id, text: reply }, { onSuccess: onSent });
+      }}
+      className="focus-within:border-ring mx-4 mb-4 shrink-0 overflow-hidden rounded-[18px] border"
+    >
+      <div className="bg-secondary flex min-h-11 flex-wrap items-center gap-1 border-b py-1 pr-2 pl-4">
+        <p className="min-w-40 flex-1 text-[13.5px]">
+          <span className="font-medium">{t("replyTo", { name: mail.contact.name })}</span>
+          {isPrepared && <span className="text-muted-foreground">, {t("prepared")}</span>}
+        </p>
+        {prepared && (
+          <ToggleGroup
+            type="single"
+            spacing={1}
+            aria-label={t("versions.label")}
+            value={isPrepared ? version : ""}
+            // Pressing the chosen version again reports "", which keeps it.
+            onValueChange={(next) => {
+              const chosen = ReplyVersionSchema.safeParse(next);
+              if (!chosen.success) return;
+              setVersion(chosen.data);
+              onTextChange(undefined);
+            }}
+          >
+            {ReplyVersionSchema.options.map((option) => (
+              <ToggleGroupItem
+                key={option}
+                value={option}
+                size="sm"
+                className="text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground rounded-[10px] text-[13px]"
+              >
+                {t(`versions.${option}`)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        )}
+      </div>
+      <textarea
+        value={reply}
+        onChange={(event) => onTextChange(event.target.value)}
+        aria-label={t("title")}
+        placeholder={t("placeholder")}
+        rows={prepared ? 4 : 2}
+        className="placeholder:text-muted-foreground block w-full resize-none bg-transparent px-4 pt-3 text-[15.5px] leading-[1.55] outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
+      />
+      <div className="flex flex-wrap items-center gap-2 pt-0.5 pr-2.5 pb-2.5 pl-4">
+        <p className="flex min-w-0 flex-1 items-center gap-2 text-[13.5px]">
+          {prepared?.attachment && reply !== "" && (
+            <>
+              <Paperclip aria-hidden className="text-muted-foreground size-4 shrink-0" />
+              <span className="truncate">{prepared.attachment}</span>
+            </>
+          )}
+        </p>
+        <Button type="button" variant="ghost" size="lg" onClick={() => onTextChange("")}>
+          {t("clear")}
+        </Button>
+        <Button type="submit" size="lg" disabled={!canSend} className="font-semibold">
+          {t("send")}
+        </Button>
+      </div>
+    </form>
+  );
+}

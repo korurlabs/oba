@@ -1,7 +1,8 @@
 import type { ApiResponse } from "@oba/shared/schema";
 import { ApiError } from "@oba/shared/api/axios";
-import { changeMails, findMail, findMails, undoChange } from "../sample/mail-store";
+import { changeMails, findMail, findMails, newMailId, undoChange } from "../sample/mail-store";
 import {
+  MailAnswer,
   MailFolder,
   mailSummarySchema,
   type Mail,
@@ -99,4 +100,49 @@ export async function undoMailChange(undoToken: string): Promise<ApiResponse<nul
     throw new ApiError("Nothing to undo", { status: 404, code: CHANGE_NOT_FOUND });
   }
   return answer(null);
+}
+
+/** One line for the list: the first line after the greeting, or the only line there is. */
+function previewOf(text: string): string {
+  const lines = text.split("\n").filter((line) => line.trim() !== "");
+  return (lines[1] ?? lines[0] ?? "").slice(0, 80);
+}
+
+/** Sends a reply: it appears in Sent, and the mail no longer asks for an answer. */
+export async function replyToMail({
+  mailId,
+  text,
+}: {
+  mailId: string;
+  text: string;
+}): Promise<ApiResponse<MailChange>> {
+  const mail = requireMail(mailId);
+  const reply: Mail = {
+    ...mail,
+    id: newMailId(),
+    folder: MailFolder.sent,
+    mailbox: null,
+    isOutgoing: true,
+    isUnread: false,
+    needsAnswer: false,
+    date: new Date().toISOString(),
+    subject: mail.subject.startsWith("Re: ") ? mail.subject : `Re: ${mail.subject}`,
+    preview: previewOf(text),
+    text,
+    summary: null,
+    attachment: mail.preparedReply?.attachment
+      ? { name: mail.preparedReply.attachment, isSavedToAru: true }
+      : null,
+    preparedReply: null,
+  };
+  const answered: Mail = { ...mail, answer: MailAnswer.replied, needsAnswer: false };
+  return answer({ undoToken: changeMails([answered, reply]) });
+}
+
+/** Accepts or declines the invitation in a mail. */
+export async function answerInvitation(request: {
+  mailId: string;
+  answer: Exclude<MailAnswer, "replied">;
+}) {
+  return changeMail(request.mailId, () => ({ answer: request.answer, needsAnswer: false }));
 }

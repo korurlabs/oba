@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ArrowLeft, FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
@@ -11,21 +12,26 @@ import { useMail } from "../hooks/use-mails";
 import { contactLabel } from "../lib/contact";
 import type { Mail } from "../schemas";
 import { MailAvatar } from "./mail-avatar";
+import { MailResponse } from "./mail-response";
 import { MailSummary } from "./mail-summary";
 import { MailToolbar } from "./mail-toolbar";
 
 export type MailReaderProps = {
   /** The open mail, or null when the list has none. */
   mailId: string | null;
+  /** Keeps a mail open that an answer moved to another place in the list. */
+  onPick: (mailId: string) => void;
   onClose: () => void;
   className?: string;
 };
 
 /** The pane beside the list: the open mail, or why there is none. */
-export function MailReader({ mailId, onClose, className }: MailReaderProps) {
+export function MailReader({ mailId, onPick, onClose, className }: MailReaderProps) {
   const t = useTranslations("mail");
   const { data, isError, refetch } = useMail(mailId);
   const mail = data?.data;
+  // Kept here and not in the reply box, so a half written reply survives a look at another mail.
+  const [replies, setReplies] = useState<Record<string, string | undefined>>({});
 
   return (
     <section
@@ -38,6 +44,13 @@ export function MailReader({ mailId, onClose, className }: MailReaderProps) {
         <>
           <MailToolbar mail={mail} onClose={onClose} />
           <MailContent key={mail.id} mail={mail} />
+          <MailResponse
+            key={`response-${mail.id}`}
+            mail={mail}
+            replyText={replies[mail.id]}
+            onReplyTextChange={(text) => setReplies((all) => ({ ...all, [mail.id]: text }))}
+            onAnswered={() => onPick(mail.id)}
+          />
         </>
       ) : isError ? (
         <div className="p-7">
