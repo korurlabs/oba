@@ -373,39 +373,18 @@ test.each([
   expect(requests).toHaveLength(sent);
 });
 
-const toggleCode = () => run(() => editor.commands.toggleCode());
+const toggleCode = () => editor.commands.toggleCode();
+const setCodeBlock = () => editor.commands.setCodeBlock();
 
-test.each([
-  ["an e-mail address", "name@oba.nl", () => type("name@oba.nl")],
-  ["a # inside a word", "a#bc", () => type("a#bc")],
-  [
-    "a code block",
-    "```json\n@ab\n```",
-    async () => {
-      await run(() => editor.commands.setCodeBlock());
-      await type("@ab");
-    },
-  ],
-  [
-    "inline code",
-    "`see @ab`",
-    async () => {
-      await toggleCode();
-      await type("see @ab");
-    },
-  ],
-  [
-    "inline code that starts right after plain text",
-    "see `@ab`",
-    async () => {
-      await type("see ");
-      await toggleCode();
-      await type("@ab");
-    },
-  ],
-])("nothing opens in %s", async (_name, markdown, compose) => {
+test.each<[string, string, (string | (() => unknown))[]]>([
+  ["an e-mail address", "name@oba.nl", ["name@oba.nl"]],
+  ["a # inside a word", "a#bc", ["a#bc"]],
+  ["a code block", "```json\n@ab\n```", [setCodeBlock, "@ab"]],
+  ["inline code", "`see @ab`", [toggleCode, "see @ab"]],
+  ["inline code right after plain text", "see `@ab`", ["see ", toggleCode, "@ab"]],
+])("nothing opens in %s", async (_name, markdown, steps) => {
   await write();
-  await compose();
+  for (const step of steps) await (typeof step === "string" ? type(step) : run(step));
   await settle();
   expect(saved.at(-1)).toBe(markdown);
   expect(list()).toBeNull();
@@ -585,15 +564,31 @@ test("without mentions there is no suggestion, plugin or provider", async () => 
   expect(requests).toEqual([]);
 });
 
-test("a stored text loaded without focus searches nothing", async () => {
-  const { set } = await mount();
+const focusDom = () => editor.view.dom.focus();
+
+test.each([
+  ["that then gets the focus", mount, "see @ab", focusDom],
+  ["that a command then focuses", mount, "see @ab", () => editor.commands.focus()],
+  ["that has the focus", write, "see @ab", focusDom],
+  ["that has the focus and adds a line below it", write, "# see @ab", focusDom],
+])("a text loaded into an editor %s searches only after typing", async (_, start, value, focus) => {
+  const { set } = await start();
   expect(suggestionPlugins()).toHaveLength(2);
-  await set({ value: "see @ab" });
+  await set({ value });
+  for (const isFocused of [start === write, true]) {
+    if (isFocused) await run(focus);
+    await settle();
+    expect(editor.getText().trim()).toBe("see @ab");
+    // The caret is behind the name, where a suggestion would match it.
+    expect(editor.state.selection.from).toBe("see @ab".length + 1);
+    expect(editor.isFocused).toBe(isFocused);
+    expect(list()).toBeNull();
+    expect(requests).toEqual([]);
+  }
+  await type("c");
+  // A change of neither text nor caret leaves the open list alone.
+  await run(() => editor.commands.scrollIntoView());
   await settle();
-  expect(editor.getText()).toBe("see @ab");
-  // The caret is behind the name, where a suggestion would match it.
-  expect(editor.state.selection.from).toBe(editor.state.doc.content.size - 1);
-  expect(editor.isFocused).toBe(false);
-  expect(list()).toBeNull();
-  expect(requests).toEqual([]);
+  expect(list()).not.toBeNull();
+  expect(requests.map(({ search }) => search)).toEqual(["abc"]);
 });

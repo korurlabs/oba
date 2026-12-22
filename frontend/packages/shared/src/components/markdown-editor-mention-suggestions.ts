@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 import type { Editor, Range } from "@tiptap/core";
 import type { MentionOptions } from "@tiptap/extension-mention";
-import { PluginKey, type EditorState } from "@tiptap/pm/state";
+import { PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
 
 import type { MentionEntityType, MentionTarget } from "../features/mentions/schemas";
@@ -55,8 +55,7 @@ interface AllowProps {
 
 /** A suggestion opens only for someone who is writing, and only where a chip can stand. */
 function allowSuggestion({ editor, state, range }: AllowProps): boolean {
-  // Stored text can end in ` @name`. Loading it must not search for that name
-  // on behalf of a reader who typed nothing.
+  // Without the focus nobody is writing here, and an open list goes away.
   if (!editor.isFocused) return false;
 
   const { parent } = state.doc.resolve(range.from);
@@ -71,6 +70,22 @@ function allowSuggestion({ editor, state, range }: AllowProps): boolean {
 
   const chipType = state.schema.nodes[EntityMention.name];
   return !!chipType && !!parent.type.contentMatch.matchType(chipType);
+}
+
+/**
+ * Stored text can end in ` @name`. Loading it or focusing the editor must not search
+ * for that name on behalf of a reader who typed nothing, so a list opens only when the
+ * user changes the text or moves the caret.
+ */
+function isUserChange(editor: Editor, transaction: Transaction, trigger: MentionTrigger): boolean {
+  // A plugin can add its own change to loaded text, such as an empty last line.
+  const source: Transaction = transaction.getMeta("appendedTransaction") ?? transaction;
+  // Set when a value from outside replaces the text.
+  if (source.getMeta("preventUpdate")) return false;
+
+  // Any other change, such as a scroll, leaves an open list as it is.
+  const isOpen = !!PLUGIN_KEYS[trigger].getState(editor.state)?.active;
+  return source.docChanged || source.selectionSet || isOpen;
 }
 
 /** Replaces the typed text with a chip. The label of the row never enters the document. */
@@ -105,6 +120,7 @@ export function mentionSuggestions({
       char: trigger,
       pluginKey: PLUGIN_KEYS[trigger],
       allow: allowSuggestion,
+      shouldShow: ({ editor, transaction }) => isUserChange(editor, transaction, trigger),
       items: () => [],
       // The library types a picked row as the attributes of its own mention node.
       command: ({ editor, range, props }) => insertMention(editor, range, props as MentionTarget),
