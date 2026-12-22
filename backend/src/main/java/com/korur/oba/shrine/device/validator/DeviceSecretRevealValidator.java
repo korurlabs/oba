@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -61,20 +63,26 @@ public class DeviceSecretRevealValidator {
     }
 
     /**
-     * Returns the device's current escrowed FileVault key, or refuses with 404.
+     * Returns the device's current escrowed FileVault key, or refuses with 404. A key escrowed before the
+     * Mac's ACTIVE enrollment chain began counts as missing: the Mac enrolled anew, maybe after a wipe, so
+     * the key may no longer unlock its disk, and the device page flags it by the same rule.
      *
      * @param organizationId the organization of the request
      * @param deviceId       the device ID
      * @return the current key, still encrypted
-     * @throws NotFoundException DEV_NOT_003 when the device has no escrowed key in the organization
+     * @throws NotFoundException DEV_NOT_003 when the device has no escrowed key that counts in the organization
      */
     public DeviceFileVaultKey ensureFileVaultKeyEscrowed(UUID organizationId, UUID deviceId) {
-        return deviceFileVaultKeyRepository.findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId,
-                organizationId).orElseThrow(() -> {
-                    loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
-                            DeviceSecretRevealValidatorLogConstant.FILEVAULT_KEY_NOT_ESCROWED, deviceId);
-                    return new NotFoundException(ExceptionDomainDeviceError.NOT_FILEVAULT_KEY_FOUND);
-                });
+        Optional<DeviceFileVaultKey> currentKey = deviceFileVaultKeyRepository
+                .findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId, organizationId);
+        boolean keyCounts = currentKey.isPresent() && deviceFileVaultKeyRepository
+                .findDevicesWithUsableKey(organizationId, List.of(deviceId)).contains(deviceId);
+        if (keyCounts) {
+            return currentKey.get();
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                DeviceSecretRevealValidatorLogConstant.FILEVAULT_KEY_NOT_ESCROWED, deviceId, currentKey.isPresent());
+        throw new NotFoundException(ExceptionDomainDeviceError.NOT_FILEVAULT_KEY_FOUND);
     }
 
     /**

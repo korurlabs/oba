@@ -316,9 +316,11 @@ class DeviceFileVaultKeyServiceImplUnitTest {
         @Test
         @DisplayName("The same key reported again stores nothing and reads no superseded keys")
         void sameKeyReportedAgain_storesNothing() {
-            // Arrange: the Mac escrowed this key before.
+            // Arrange: the Mac escrowed this key under its current enrollment.
             DeviceFileVaultKey currentKey = aStoredKey(REPORTED_CMS);
             aMacWithCurrentKey(Optional.of(currentKey));
+            when(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId)))
+                    .thenReturn(List.of(deviceId));
 
             // Act: the Mac reports the same key.
             service.escrow(organizationId, deviceId, REPORTED_CMS);
@@ -330,6 +332,39 @@ class DeviceFileVaultKeyServiceImplUnitTest {
             verify(deviceFileVaultKeyRepository, never()).saveAndFlush(any(DeviceFileVaultKey.class));
             verify(deviceFileVaultKeyRepository, never())
                     .findByDeviceIdAndOrganizationIdAndSupersededAtIsNotNull(deviceId, organizationId);
+        }
+
+        /**
+         * Purpose:
+         * A Mac enrolled anew that still reports its old key gets it back: the key is stored again, so it
+         * counts under the new enrollment.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("The current key reported again after a fresh enrollment is stored again")
+        void staleKeyReportedAgain_isStoredAgain() {
+            // Arrange: the current key predates the Mac's ACTIVE enrollment chain, so it does not count.
+            DeviceFileVaultKey staleKey = aStoredKey(REPORTED_CMS);
+            aMacWithCurrentKey(Optional.of(staleKey));
+            when(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId)))
+                    .thenReturn(List.of());
+            when(deviceFileVaultKeyRepository.save(any(DeviceFileVaultKey.class)))
+                    .thenAnswer(AdditionalAnswers.returnsFirstArg());
+            when(appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId, REPORTED_CMS))
+                    .thenReturn(true);
+
+            // Act: the Mac reports the same key.
+            service.escrow(organizationId, deviceId, REPORTED_CMS);
+
+            // Assert: the old row is superseded and the same CMS is current again, escrowed now.
+            assertThat(staleKey.getSupersededAt()).isEqualTo(NOW);
+            DeviceFileVaultKey stored = storedNewKey();
+            assertThat(stored.getEscrowedAt()).isEqualTo(NOW);
+            assertThat(aesEncryptionService.decrypt(stored.getRecoveryKeyCmsEncrypted())).isEqualTo(REPORTED_CMS);
         }
 
         /**

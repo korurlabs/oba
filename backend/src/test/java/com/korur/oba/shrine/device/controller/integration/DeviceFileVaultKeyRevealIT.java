@@ -124,7 +124,10 @@ class DeviceFileVaultKeyRevealIT extends ObaIntegrationTest {
                 .build());
     }
 
-    /** The Mac is managed through an ACTIVE enrollment, so it can be asked to rotate its key. */
+    /**
+     * The Mac is managed through an ACTIVE enrollment, so it can be asked to rotate its key. It enrolled a day
+     * before it escrowed the key, so the key counts under this enrollment.
+     */
     private DeviceEnrollment anActiveEnrollment() {
         return deviceEnrollmentRepository.saveAndFlush(DeviceEnrollment.builder()
                 .organizationId(organization.getId())
@@ -135,7 +138,7 @@ class DeviceFileVaultKeyRevealIT extends ObaIntegrationTest {
                 .identityCertificateNotAfter(Instant.now().plus(365, ChronoUnit.DAYS))
                 .attestedSerialNumber(device.getSerialNumber())
                 .attestedUdid(UUID.randomUUID().toString().toUpperCase())
-                .enrolledAt(Instant.now())
+                .enrolledAt(Instant.now().minus(1, ChronoUnit.DAYS))
                 .build());
     }
 

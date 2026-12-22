@@ -65,14 +65,18 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
                 .findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId, organizationId);
         // The Mac reports its key at every security check; only a different key is stored.
         boolean recoveryKeyChanged = isRecoveryKeyChanged(currentKey, recoveryKeyCms);
+        // The current key reported again after the Mac enrolled anew is stored again, so it counts under the new
+        // enrollment: the Mac still holds it, so its disk was not encrypted again since.
+        boolean currentKeyStale = isCurrentKeyStale(recoveryKeyChanged, organizationId, deviceId);
+        boolean recoveryKeyToStore = recoveryKeyChanged || currentKeyStale;
         // A late report of a key the Mac had before a rotation must not replace the rotated key.
-        boolean supersededKeyReported = isSupersededKeyReported(recoveryKeyChanged, organizationId, deviceId,
+        boolean supersededKeyReported = isSupersededKeyReported(recoveryKeyToStore, organizationId, deviceId,
                 recoveryKeyCms);
         // Only a key the organization's escrow pair opens can ever be revealed, so no other key replaces it.
-        boolean recoveryKeyOpens = isNewRecoveryKeyOpenable(recoveryKeyChanged, supersededKeyReported,
+        boolean recoveryKeyOpens = isNewRecoveryKeyOpenable(recoveryKeyToStore, supersededKeyReported,
                 organizationId, deviceId, recoveryKeyCms);
         // A new key that opens becomes the current one, and the previous key is kept as history.
-        storeChangedRecoveryKey(recoveryKeyChanged, supersededKeyReported, recoveryKeyOpens, currentKey,
+        storeChangedRecoveryKey(recoveryKeyToStore, supersededKeyReported, recoveryKeyOpens, currentKey,
                 organizationId, deviceId, recoveryKeyCms);
     }
 
@@ -107,6 +111,36 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
 
     /**
      * Purpose:
+     * Answers whether the current key, reported again unchanged, was escrowed before the Mac's ACTIVE
+     * enrollment chain began, so it does not count until it is stored again.
+     *
+     * Bigger picture:
+     * The device page, the device rules and the reveal judge a key by the same query, so a Mac enrolled anew
+     * that still reports its old key gets it back as soon as it reports it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param recoveryKeyChanged whether the reported key differs from the current one
+     * @param organizationId     the organization that manages the Mac
+     * @param deviceId           the device ID
+     * @return true when the reported key is the current one and it does not count
+     */
+    private boolean isCurrentKeyStale(boolean recoveryKeyChanged, UUID organizationId, UUID deviceId) {
+        boolean currentKeyStale = false;
+        // A changed key is stored anyway, so only an unchanged one needs the check.
+        if (!recoveryKeyChanged) {
+            currentKeyStale = !deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId,
+                    List.of(deviceId)).contains(deviceId);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceFileVaultKeyServiceLogConstant.CURRENT_KEY_STALE_CHECKED, deviceId, currentKeyStale);
+        return currentKeyStale;
+    }
+
+    /**
+     * Purpose:
      * Answers whether a changed key is one the device escrowed before and a newer key replaced.
      *
      * Bigger picture:
@@ -117,7 +151,8 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-22
-     * @param recoveryKeyChanged whether the reported key differs from the current one
+     * @param recoveryKeyChanged whether the reported key differs from the current one, or is the current key
+     *                           reported again after the Mac enrolled anew
      * @param organizationId     the organization that manages the Mac
      * @param deviceId           the device ID
      * @param recoveryKeyCms     the CMS the Mac reported
@@ -162,7 +197,8 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-22
-     * @param recoveryKeyChanged    whether the reported key differs from the current one
+     * @param recoveryKeyChanged    whether the reported key differs from the current one, or is the current
+     *                              key reported again after the Mac enrolled anew
      * @param supersededKeyReported whether the reported key is one a newer key already replaced
      * @param organizationId        the organization that manages the Mac
      * @param deviceId              the device ID
@@ -198,7 +234,8 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
      * @author Merthan Tukus
      * @since 2026-12-20
      * @updated 2026-12-22
-     * @param recoveryKeyChanged    whether the reported key differs from the current one
+     * @param recoveryKeyChanged    whether the reported key differs from the current one, or is the current
+     *                              key reported again after the Mac enrolled anew
      * @param supersededKeyReported whether the reported key is one a newer key already replaced
      * @param recoveryKeyOpens      whether a new key opens with the organization's escrow pair
      * @param currentKey            the device's current key, if it has one
