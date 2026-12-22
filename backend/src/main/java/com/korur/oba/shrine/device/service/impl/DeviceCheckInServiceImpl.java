@@ -173,6 +173,9 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         Optional<AppleMdmConnection> connection = appleConnectionQueryService.findMdmConnection(
                 principal.connectionId());
         deviceCheckInValidator.ensureTopicOfConnection(connection, message, principal.enrollmentId());
+        // A TokenUpdate that may promote the enrollment queues the baseline, so it takes the baseline lock before
+        // the device-row lock, as a baseline change does.
+        lockBaselineBeforePromotion(principal);
         // Lock the device first, so no two transitions of one Mac interleave.
         Optional<Device> lockedDevice = deviceRepository.findByIdAndOrganizationIdForUpdate(principal.deviceId(),
                 principal.organizationId());
@@ -317,6 +320,9 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         // Record what was asked by ids only; a command result can carry secrets of the Mac.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CONNECT_RECEIVED,
                 principal.enrollmentId(), message.status(), message.commandUuid());
+        // A ProfileList answer may store the baseline profiles, so while one was never stored it takes the
+        // baseline lock before the device-row lock.
+        lockBaselineBeforeProfileList(principal, message);
         // Lock the device first, so no two transitions of one Mac interleave.
         Optional<Device> lockedDevice = deviceRepository.findByIdAndOrganizationIdForUpdate(principal.deviceId(),
                 principal.organizationId());
@@ -542,6 +548,35 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
                 "recordCommandStatus", message.commandUuid());
+    }
+
+    /**
+     * Takes the baseline lock when the signer's enrollment is not ACTIVE yet, so a baseline change running
+     * meanwhile either finishes first or lists the promoted Mac. Read before the device-row lock: an enrollment
+     * never returns to PENDING or AUTHENTICATED, so one read as ACTIVE or ended is never promoted here, and one
+     * promoted meanwhile by a parallel message only costs a lock this TokenUpdate does not need.
+     */
+    private void lockBaselineBeforePromotion(UlakDevicePrincipal principal) {
+        Optional<DeviceEnrollment> signerEnrollment = deviceEnrollmentRepository.findByIdAndOrganizationId(
+                principal.enrollmentId(), principal.organizationId());
+        if (signerEnrollment.isPresent() && UNPROMOTED_STATUSES.contains(signerEnrollment.get().getStatus())) {
+            deviceBaselineDeliveryService.lockBaseline(principal.organizationId());
+        }
+    }
+
+    /**
+     * Takes the baseline lock, while a baseline profile was never stored, for an acknowledged ProfileList answer;
+     * any other report stores no profile and takes no lock.
+     */
+    private void lockBaselineBeforeProfileList(UlakDevicePrincipal principal, DeviceConnectMessage message) {
+        if (message.status() != DeviceConnectStatus.ACKNOWLEDGED || message.commandUuid() == null) {
+            return;
+        }
+        boolean profileListAnswer = deviceCommandRepository.existsByCommandUuidAndOrganizationIdAndRequestType(
+                message.commandUuid(), principal.organizationId(), DeviceCommandRequestType.PROFILE_LIST);
+        if (profileListAnswer) {
+            deviceBaselineDeliveryService.lockBaselineWhileProfilesMissing(principal.organizationId());
+        }
     }
 
     /** Queues every baseline profile and a declaration sync for an enrollment this TokenUpdate made ACTIVE. */

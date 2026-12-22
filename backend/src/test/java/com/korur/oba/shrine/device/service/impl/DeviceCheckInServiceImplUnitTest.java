@@ -358,6 +358,41 @@ class DeviceCheckInServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A TokenUpdate that may promote the enrollment takes the baseline lock before the device-row lock")
+        void promotingTokenUpdate_locksBaselineBeforeDeviceRow() {
+            // Arrange: an AUTHENTICATED enrollment, which this TokenUpdate promotes.
+            DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+            activeEnrollmentIs(null);
+
+            // Act
+            service.updateToken(principal(authenticated), tokenUpdate(TOPIC, false));
+
+            // Assert: the same order as a baseline change, so neither can deadlock the other.
+            InOrder inOrder = inOrder(deviceBaselineDeliveryService, deviceRepository);
+            inOrder.verify(deviceBaselineDeliveryService).lockBaseline(ORGANIZATION_ID);
+            inOrder.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID);
+            inOrder.verify(deviceBaselineDeliveryService).deliverToNewMac(ORGANIZATION_ID, DEVICE_ID,
+                    authenticated.getId());
+        }
+
+        @Test
+        @DisplayName("A TokenUpdate of a pending renewal takes the baseline lock before the device-row lock")
+        void pendingRenewal_locksBaselineBeforeDeviceRow() {
+            // Arrange: a renewal that skipped Authenticate, of the Mac's ACTIVE enrollment.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceEnrollment renewal = enrollment(DeviceEnrollmentStatus.PENDING, active.getId());
+            activeEnrollmentIs(active);
+
+            // Act
+            service.updateToken(principal(renewal), tokenUpdate(TOPIC, false));
+
+            // Assert
+            InOrder inOrder = inOrder(deviceBaselineDeliveryService, deviceRepository);
+            inOrder.verify(deviceBaselineDeliveryService).lockBaseline(ORGANIZATION_ID);
+            inOrder.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID);
+        }
+
+        @Test
         @DisplayName("A TokenUpdate on an ACTIVE enrollment delivers no baseline again")
         void repeatedTokenUpdate_deliversNoBaseline() {
             // Arrange
@@ -855,6 +890,46 @@ class DeviceCheckInServiceImplUnitTest {
             // Assert: the baseline delivery queues what the listed profiles lack on this enrollment.
             verify(deviceBaselineDeliveryService).deliverMissingProfiles(ORGANIZATION_ID, DEVICE_ID, active.getId(),
                     listedProfiles);
+        }
+
+        @Test
+        @DisplayName("An acknowledged ProfileList takes the baseline lock, while a profile is missing, before the "
+                + "device-row lock")
+        void acknowledgedProfileList_locksBaselineBeforeDeviceRow() {
+            // Arrange: a ProfileList was sent to the Mac.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.PROFILE_LIST);
+            when(deviceCommandRepository.existsByCommandUuidAndOrganizationIdAndRequestType(sent.getCommandUuid(),
+                    ORGANIZATION_ID, DeviceCommandRequestType.PROFILE_LIST)).thenReturn(true);
+            nextCommandIs(active, null);
+            List<String> listedProfiles = List.of("com.example.firewall");
+            when(appleMdmPlistHelper.readProfileList("<plist>result</plist>")).thenReturn(listedProfiles);
+
+            // Act
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert: the profiles are stored under the baseline lock, taken in the order a baseline change takes it.
+            InOrder inOrder = inOrder(deviceBaselineDeliveryService, deviceRepository);
+            inOrder.verify(deviceBaselineDeliveryService).lockBaselineWhileProfilesMissing(ORGANIZATION_ID);
+            inOrder.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID);
+            inOrder.verify(deviceBaselineDeliveryService).deliverMissingProfiles(ORGANIZATION_ID, DEVICE_ID,
+                    active.getId(), listedProfiles);
+        }
+
+        @Test
+        @DisplayName("An answer to another command takes no baseline lock")
+        void acknowledgedDeviceInformation_takesNoBaselineLock() {
+            // Arrange: a DeviceInformation was sent to the Mac.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            nextCommandIs(active, null);
+
+            // Act
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert
+            verify(deviceBaselineDeliveryService, never()).lockBaselineWhileProfilesMissing(any());
         }
 
         @Test

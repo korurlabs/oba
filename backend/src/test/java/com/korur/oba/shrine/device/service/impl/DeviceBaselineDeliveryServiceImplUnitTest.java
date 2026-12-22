@@ -36,6 +36,7 @@ import com.korur.oba.shrine.device.entity.DeviceProfile;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.repository.DeviceBaselineRepository;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
@@ -51,7 +52,7 @@ import com.korur.oba.shrine.device.service.DeviceUpdateDeclarationService;
  * enrollments, each Mac under its device lock in device order, a waiting older command is cancelled first, each
  * Mac gets one push however many commands it got, and a Mac retired meanwhile is skipped. A newly enrolled Mac
  * gets every stored baseline profile, a Mac whose profile list lacks one gets that one, and an install still open
- * is never queued twice.
+ * is never queued twice. A ProfileList answer takes the baseline lock only while a baseline profile is missing.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -95,6 +96,9 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
     private DeviceActionCommandBuilder deviceActionCommandBuilder;
 
     @Mock
+    private DeviceBaselineRepository deviceBaselineRepository;
+
+    @Mock
     private DeviceRepository deviceRepository;
 
     @Mock
@@ -106,8 +110,8 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
     void setUp() {
         service = new DeviceBaselineDeliveryServiceImpl(deviceEnrollmentRepository, deviceProfileRepository,
                 deviceCommandRepository, deviceBaselineProfileService, deviceUpdateDeclarationService,
-                deviceProfileService, deviceCommandService, deviceActionCommandBuilder, deviceRepository,
-                loggingService);
+                deviceProfileService, deviceCommandService, deviceActionCommandBuilder, deviceBaselineRepository,
+                deviceRepository, loggingService);
     }
 
     private DeviceEnrollment anActiveEnrollment(UUID deviceId) {
@@ -328,6 +332,56 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
             for (DeviceProfile profile : saved) {
                 verify(deviceProfileService).installProfile(organizationId, deviceId, profile.getId(), false);
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("lockBaseline")
+    class LockBaseline {
+
+        @Test
+        @DisplayName("Takes the organization's baseline lock under the key a baseline change uses")
+        void organization_takesBaselineLock() {
+            // Act
+            service.lockBaseline(organizationId);
+
+            // Assert
+            verify(deviceBaselineRepository).lockBaseline("ulak-baseline:" + organizationId);
+        }
+    }
+
+    @Nested
+    @DisplayName("lockBaselineWhileProfilesMissing")
+    class LockBaselineWhileProfilesMissing {
+
+        @Test
+        @DisplayName("A baseline profile never stored takes the baseline lock")
+        void profileMissing_takesBaselineLock() {
+            // Arrange: three of the four baseline profiles are stored.
+            when(deviceProfileRepository.countByOrganizationIdAndIdentifierIn(organizationId,
+                    DeviceConstant.BASELINE_PROFILE_INSTALL_ORDER)).thenReturn(3L);
+
+            // Act
+            boolean locked = service.lockBaselineWhileProfilesMissing(organizationId);
+
+            // Assert
+            assertThat(locked).isTrue();
+            verify(deviceBaselineRepository).lockBaseline("ulak-baseline:" + organizationId);
+        }
+
+        @Test
+        @DisplayName("With every baseline profile stored, no baseline lock is taken")
+        void nothingMissing_takesNoBaselineLock() {
+            // Arrange: all four baseline profiles are stored.
+            when(deviceProfileRepository.countByOrganizationIdAndIdentifierIn(organizationId,
+                    DeviceConstant.BASELINE_PROFILE_INSTALL_ORDER)).thenReturn(4L);
+
+            // Act
+            boolean locked = service.lockBaselineWhileProfilesMissing(organizationId);
+
+            // Assert
+            assertThat(locked).isFalse();
+            verifyNoInteractions(deviceBaselineRepository);
         }
     }
 

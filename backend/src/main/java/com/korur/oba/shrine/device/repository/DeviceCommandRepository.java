@@ -277,6 +277,26 @@ public interface DeviceCommandRepository
 
     /**
      * Purpose:
+     * Tells whether the organization has a command of the given kind with the CommandUUID a Mac reports on.
+     *
+     * Bigger picture:
+     * Read before the device-row lock, only to decide whether a ProfileList answer needs the baseline lock
+     * first; it reads no enrollment, so a report on a command a renewal takes over is recognised as well.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param commandUuid    the CommandUUID the Mac reports on
+     * @param organizationId the organization of the path connection
+     * @param requestType    the kind of command, PROFILE_LIST
+     * @return true when the organization has such a command
+     */
+    boolean existsByCommandUuidAndOrganizationIdAndRequestType(UUID commandUuid, UUID organizationId,
+            DeviceCommandRequestType requestType);
+
+    /**
+     * Purpose:
      * Finds the oldest command of an enrollment of the organization in one of the given statuses.
      *
      * Bigger picture:

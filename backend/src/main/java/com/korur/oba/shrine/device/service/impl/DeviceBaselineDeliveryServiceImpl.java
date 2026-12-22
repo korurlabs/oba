@@ -30,6 +30,7 @@ import com.korur.oba.shrine.device.entity.DeviceProfile;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.repository.DeviceBaselineRepository;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
@@ -51,7 +52,8 @@ import com.korur.oba.shrine.device.service.DeviceUpdateDeclarationService;
  * command carries no tokens: the Mac reads the current ones when it runs it, so a waiting command never points
  * at declarations that changed again. Each Mac is pushed once per change, however many commands it got.
  * A newly enrolled Mac and a Mac missing a profile get the stored versions, so they never run a version the
- * other Macs were not sent; the profiles are saved only when one was never stored.
+ * other Macs were not sent; the profiles are saved only when one was never stored, and always under the
+ * baseline lock, taken before any device-row lock.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -82,6 +84,9 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
     private final DeviceProfileService deviceProfileService;
     private final DeviceCommandService deviceCommandService;
     private final DeviceActionCommandBuilder deviceActionCommandBuilder;
+
+    // Serialises the stores of the organization's baseline profiles, before any device-row lock.
+    private final DeviceBaselineRepository deviceBaselineRepository;
 
     // Locks each Mac's device row; a Mac retired meanwhile is no longer found.
     private final DeviceRepository deviceRepository;
@@ -285,6 +290,54 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceBaselineDeliveryServiceLogConstant.MISSING_PROFILES_DELIVERED, enrollmentId, queuedInstalls);
         return queuedInstalls;
+    }
+
+    @Override
+    @Transactional
+    public void lockBaseline(UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.BASELINE_LOCKING);
+        // The same key as a baseline change, so a promotion and a change of one organization serialise.
+        deviceBaselineRepository.lockBaseline(String.format(DeviceBaselineConstant.BASELINE_LOCK_KEY, organizationId));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.BASELINE_LOCKED);
+    }
+
+    @Override
+    @Transactional
+    public boolean lockBaselineWhileProfilesMissing(UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceBaselineDeliveryServiceLogConstant.MISSING_PROFILES_CHECKING);
+        // Read without a lock: profiles are never deleted, so a complete set stays complete.
+        boolean profileMissing = isBaselineProfileMissing(organizationId);
+        // Only a missing profile is stored by the answer, so only then is the baseline lock needed.
+        lockBaselineWhenMissing(profileMissing, organizationId);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceBaselineDeliveryServiceLogConstant.MISSING_PROFILES_CHECKED, profileMissing);
+        return profileMissing;
+    }
+
+    /** Tells whether one of the organization's baseline profiles was never stored. */
+    private boolean isBaselineProfileMissing(UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_STARTING,
+                "isBaselineProfileMissing");
+        long storedProfiles = deviceProfileRepository.countByOrganizationIdAndIdentifierIn(organizationId,
+                DeviceConstant.BASELINE_PROFILE_INSTALL_ORDER);
+        boolean profileMissing = storedProfiles < DeviceConstant.BASELINE_PROFILE_INSTALL_ORDER.size();
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
+                "isBaselineProfileMissing");
+        return profileMissing;
+    }
+
+    /** Takes the baseline lock when a profile is missing; a complete set takes none. */
+    private void lockBaselineWhenMissing(boolean profileMissing, UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_STARTING,
+                "lockBaselineWhenMissing");
+        // A complete set is only read, which needs no lock.
+        if (profileMissing) {
+            deviceBaselineRepository.lockBaseline(
+                    String.format(DeviceBaselineConstant.BASELINE_LOCK_KEY, organizationId));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
+                "lockBaselineWhenMissing");
     }
 
     /**

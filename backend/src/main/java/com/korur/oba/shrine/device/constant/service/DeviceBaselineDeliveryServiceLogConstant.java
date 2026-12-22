@@ -33,6 +33,11 @@ public final class DeviceBaselineDeliveryServiceLogConstant {
             + "enrollmentId={}, installs={}";
     public static final String COMMAND_STILL_OPEN = "A baseline command is still open for the Mac: enrollmentId={}, "
             + "requestType={}, profileIdentifier={}";
+    public static final String BASELINE_LOCKING = "Taking the baseline lock before an enrollment is promoted";
+    public static final String BASELINE_LOCKED = "Took the baseline lock before an enrollment is promoted";
+    public static final String MISSING_PROFILES_CHECKING = "Checking whether a baseline profile was never stored";
+    public static final String MISSING_PROFILES_CHECKED = "Checked the stored baseline profiles: "
+            + "profileMissing={}";
     public static final String STEP_STARTING = "Starting a device baseline delivery step: step={}";
     public static final String STEP_FINISHED = "Finished a device baseline delivery step: step={}";
 }

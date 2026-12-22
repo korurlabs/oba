@@ -49,7 +49,8 @@ public interface DeviceBaselineDeliveryService {
      * just became ACTIVE, and wakes it with one push.
      *
      * Bigger picture:
-     * Joins the caller's transaction, which already holds the device-row lock and made the enrollment ACTIVE.
+     * Joins the caller's transaction, which took the baseline lock and then the device-row lock and made the
+     * enrollment ACTIVE.
      * The stored profiles are used, so the new Mac gets the versions the other Macs have; only when one was
      * never stored are the profiles saved from the effective baseline. A profile or a DeclarativeManagement
      * already open for the enrollment, such as one a renewed enrollment handed over, is not queued again.
@@ -73,7 +74,9 @@ public interface DeviceBaselineDeliveryService {
      * of it is still open for the enrollment.
      *
      * Bigger picture:
-     * Called with the Mac's ProfileList answer in the check-in transaction, which holds the device-row lock.
+     * Called with the Mac's ProfileList answer in the check-in transaction, which holds the device-row lock and,
+     * when a baseline profile was never stored, the baseline lock taken before it by
+     * {@link #lockBaselineWhileProfilesMissing(UUID)}, so the profiles are stored under the baseline lock only.
      * This heals a Mac enrolled before the profiles were delivered on enrollment, and one that lost a profile.
      * The open install (QUEUED, NOT_NOW or SENT) keeps a Mac that reports daily from piling up installs. No push
      * is requested: the Mac is in a command session and fetches the install right after this answer.
@@ -92,4 +95,42 @@ public interface DeviceBaselineDeliveryService {
      */
     int deliverMissingProfiles(UUID organizationId, UUID deviceId, UUID enrollmentId,
             List<String> installedProfileIdentifiers);
+
+    /**
+     * Purpose:
+     * Takes the organization's baseline lock until the caller's transaction ends.
+     *
+     * Bigger picture:
+     * Called before the device-row lock by a TokenUpdate that may promote an enrollment, because the promotion
+     * queues the baseline profiles: a baseline change running meanwhile finishes first, so the Mac gets the new
+     * payloads, and two first stores of the profiles never collide. The lock comes before the device-row lock on
+     * every path, so no order can deadlock.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization whose baseline is locked
+     */
+    void lockBaseline(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Takes the organization's baseline lock until the caller's transaction ends, but only while a baseline
+     * profile was never stored.
+     *
+     * Bigger picture:
+     * Called before the device-row lock with a Mac's ProfileList answer, which stores the profiles when one is
+     * missing; storing them under the baseline lock keeps parallel answers and a baseline change from inserting
+     * the same profile at once or deadlocking. Profiles are never deleted, so once all are stored no answer
+     * takes the lock again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization that manages the Mac
+     * @return true when a profile was missing and the lock was taken
+     */
+    boolean lockBaselineWhileProfilesMissing(UUID organizationId);
 }

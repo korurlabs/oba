@@ -150,7 +150,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
             // Arrange: a Mac that reported every profile Ulak delivers from the baseline.
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
                     UUID.randomUUID(), "C02TEST0001", "15.2", NOW, true, true, true, true,
-                    DeviceConstant.BASELINE_PROFILE_IDENTIFIERS)));
+                    DeviceConstant.BASELINE_PROFILE_IDENTIFIERS, true)));
             when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of());
 
             // Act
@@ -166,7 +166,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
             // Arrange: a Mac that reported only the firewall profile.
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
                     UUID.randomUUID(), "C02TEST0001", "15.2", NOW, true, true, true, true,
-                    Set.of(DeviceConstant.BASELINE_FIREWALL_PROFILE_IDENTIFIER))));
+                    Set.of(DeviceConstant.BASELINE_FIREWALL_PROFILE_IDENTIFIER), true)));
             when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of());
 
             // Act
