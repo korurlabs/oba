@@ -665,6 +665,92 @@ class ChatValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Put only a General channel into a space of its organization")
+    class EnsureChannelSpace {
+
+        @Test
+        @DisplayName("A request that names no space passes")
+        void noSpace_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureChannelSpace(UUID.randomUUID(), ChatChannelPurpose.DAILY_UPDATES,
+                    null, false)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A General channel naming a live space of its organization passes")
+        void generalInSpaceOfOrganization_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureChannelSpace(UUID.randomUUID(), ChatChannelPurpose.GENERAL,
+                    UUID.randomUUID(), true)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A space that is not a live space of the organization is refused")
+        void spaceNotOfOrganization_isRefused() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureChannelSpace(UUID.randomUUID(), ChatChannelPurpose.GENERAL,
+                    UUID.randomUUID(), false))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+        }
+
+        @Test
+        @DisplayName("A purpose channel naming any space is refused")
+        void purposeChannelWithSpace_isRefused() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensureChannelSpace(UUID.randomUUID(), ChatChannelPurpose.PULL_REQUESTS,
+                    UUID.randomUUID(), true))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Keep a channel on its side of General when its purpose changes")
+    class EnsurePurposeChangeKeepsSpace {
+
+        @Test
+        @DisplayName("A General channel that stays General passes")
+        void generalStaysGeneral_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensurePurposeChangeKeepsSpace(UUID.randomUUID(),
+                    ChatChannelPurpose.GENERAL, ChatChannelPurpose.GENERAL)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A change between two purposes other than General passes")
+        void purposeToOtherPurpose_passes() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensurePurposeChangeKeepsSpace(UUID.randomUUID(),
+                    ChatChannelPurpose.DAILY_UPDATES, ChatChannelPurpose.PULL_REQUESTS)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A General channel taking another purpose is refused")
+        void generalToPurpose_isRefused() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensurePurposeChangeKeepsSpace(UUID.randomUUID(),
+                    ChatChannelPurpose.GENERAL, ChatChannelPurpose.DAILY_UPDATES))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+        }
+
+        @Test
+        @DisplayName("A purpose channel becoming General is refused")
+        void purposeToGeneral_isRefused() {
+            // Act and Assert
+            assertThatThrownBy(() -> validator.ensurePurposeChangeKeepsSpace(UUID.randomUUID(),
+                    ChatChannelPurpose.PULL_REQUESTS, ChatChannelPurpose.GENERAL))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+        }
+    }
+
+    @Nested
     @DisplayName("Allow messages only in a text channel")
     class EnsureTextChannel {
 

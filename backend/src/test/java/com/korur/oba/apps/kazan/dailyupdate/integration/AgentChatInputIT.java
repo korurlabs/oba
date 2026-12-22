@@ -25,6 +25,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 // 4. Internal
+import com.korur.oba.apps.chat.mock_data.ChatSpaceSeeds;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -422,8 +423,8 @@ class AgentChatInputIT extends AbstractAgentRunIT {
             joinTheBoard(member.getId().toString());
             UUID otherChannelId = UUID.randomUUID();
             jdbcTemplate.update("INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, "
-                    + "organization_id) VALUES (?, 'General', 'general', 'TEXT', 'GENERAL', 'PUBLIC', ?)",
-                    otherChannelId, organizationId);
+                    + "organization_id, space_id) VALUES (?, 'General', 'general', 'TEXT', 'GENERAL', 'PUBLIC', ?, ?)",
+                    otherChannelId, organizationId, ChatSpaceSeeds.defaultSpace(jdbcTemplate, organizationId));
             UUID agentMessageId = UUID.randomUUID();
             jdbcTemplate.update("INSERT INTO kazan.chat_messages (id, channel_id, organization_id, author_id, content) "
                     + "VALUES (?, ?, ?, ?::uuid, 'Planning the ticket.')", agentMessageId, otherChannelId,

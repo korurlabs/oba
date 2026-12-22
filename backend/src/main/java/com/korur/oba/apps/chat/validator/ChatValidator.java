@@ -617,6 +617,55 @@ public class ChatValidator {
     }
 
     /**
+     * Ensures a space a channel request names can hold the channel: only a
+     * {@link ChatChannelPurpose#GENERAL} channel goes into a space, because
+     * purpose channels are read by every member, and the space must be live
+     * and of the channel's organization. A request that names no space
+     * passes. The database check chat_channels_space_ck holds the first rule.
+     *
+     * @param organizationId     the organization of the channel
+     * @param purpose            the purpose the request asks for
+     * @param spaceId            the space the request names; null when it names none
+     * @param spaceOfOrganization true when the named space is live and of the organization
+     * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH for a space the channel cannot go into
+     */
+    public void ensureChannelSpace(UUID organizationId, ChatChannelPurpose purpose, UUID spaceId,
+                                   boolean spaceOfOrganization) {
+        if (spaceId == null) {
+            return;
+        }
+        if (purpose != ChatChannelPurpose.GENERAL || !spaceOfOrganization) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_CHANNEL_SPACE_MISMATCH, purpose, spaceId, organizationId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH);
+        }
+    }
+
+    /**
+     * Ensures an update keeps a channel on its side of the space line: a
+     * {@link ChatChannelPurpose#GENERAL} channel is read through its space and
+     * a purpose channel by every member, so a change between the two would
+     * silently widen or narrow who reads the channel. A change between two
+     * purposes other than GENERAL passes.
+     *
+     * @param channelId        the channel
+     * @param currentPurpose   the purpose the channel has
+     * @param requestedPurpose the purpose the request asks for
+     * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH for a change into or out of GENERAL
+     */
+    public void ensurePurposeChangeKeepsSpace(UUID channelId, ChatChannelPurpose currentPurpose,
+                                              ChatChannelPurpose requestedPurpose) {
+        boolean generalBefore = currentPurpose == ChatChannelPurpose.GENERAL;
+        boolean generalAfter = requestedPurpose == ChatChannelPurpose.GENERAL;
+        if (generalBefore != generalAfter) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_CHANNEL_PURPOSE_SPACE_MISMATCH, currentPurpose, requestedPurpose,
+                    channelId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH);
+        }
+    }
+
+    /**
      * Ensures a channel is a text channel before a message, thread, reaction,
      * pin or typing signal goes into it: a voice channel is a place to talk
      * and holds no messages.

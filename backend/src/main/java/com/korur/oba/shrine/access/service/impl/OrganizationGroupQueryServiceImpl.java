@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -132,6 +133,17 @@ public class OrganizationGroupQueryServiceImpl implements OrganizationGroupQuery
                                     OrganizationConstant.FIELD_ORGANIZATION_ID, organizationId,
                                     AccessConstant.FIELD_GROUP_ID, groupId));
                 });
+    }
+
+    @Override
+    public Optional<UUID> findEveryoneGroupId(UUID organizationId) {
+        // An organization has at most one live Everyone group.
+        Optional<OrganizationGroup> everyone = organizationGroupRepository.findFirstByOrganization_IdAndType(
+                organizationId, OrganizationGroupType.EVERYONE);
+        if (everyone.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(everyone.get().getId());
     }
 
     @Override

@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
@@ -46,6 +47,13 @@ public record ChatChannelCreateRequest(
         @Schema(description = "TEXT for written messages; VOICE for a channel people talk in, which needs the GENERAL "
                 + "purpose and holds no messages. Fixed at creation; null creates a TEXT channel",
                 nullable = true, example = "TEXT")
-        ChatChannelType type
+        ChatChannelType type,
+
+        // Null puts a general channel into the organization's first space, so a client that predates spaces keeps working.
+        @Schema(description = "Optional; the live chat space of this organization a GENERAL channel goes into. Null "
+                + "puts a GENERAL channel into the organization's first space. A channel with another purpose "
+                + "takes no space",
+                nullable = true, example = "3f6c2a1e-8b4d-4c9a-9e2f-1a7b5c3d9e01")
+        UUID spaceId
 ) {
 }
