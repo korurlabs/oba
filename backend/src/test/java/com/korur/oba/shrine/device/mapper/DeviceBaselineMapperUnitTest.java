@@ -16,11 +16,18 @@ import static org.mockito.Mockito.when;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.notification.dto.EmailRequest;
+import com.korur.oba.connect.notification.enums.EmailTemplateType;
+import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
+import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
+import com.korur.oba.connect.outbox.enums.OutboxEventType;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
+import com.korur.oba.shrine.device.dto.request.DeviceBaselineUpdateRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 import com.korur.oba.shrine.device.entity.DeviceBaseline;
 import com.korur.oba.shrine.identity.entity.User;
@@ -29,7 +36,8 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
- * Pins what the device baseline mapper builds: the effective baseline and the admin API response.
+ * Pins what the device baseline mapper builds: the effective baseline, the admin API response, the audit values
+ * and the OWNER email of a change.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -198,6 +206,67 @@ class DeviceBaselineMapperUnitTest {
             // Assert: the default settings, with the change time and the editor null.
             assertThat(baseline).isEqualTo(
                     new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null, null, null));
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the audit values of the baseline before a change")
+    class ToAuditValues {
+
+        @Test
+        @DisplayName("The old values name all six settings, so the trail shows what the change replaced")
+        void entry_namesEverySetting() {
+            // Act: the defaults are mapped as the baseline before.
+            Map<String, Object> values = mapper.toAuditValues(
+                    new DeviceBaselineEntry(true, true, 300, 12, 14, "14.0", true));
+
+            // Assert: the six settings, in a fixed order.
+            assertThat(values).containsExactly(Map.entry("fileVaultRequired", true),
+                    Map.entry("firewallEnabled", true), Map.entry("screenLockSeconds", 300),
+                    Map.entry("minimumPasswordLength", 12), Map.entry("updateDeadlineDays", 14),
+                    Map.entry("minimumMacosVersion", "14.0"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the audit values of the requested baseline")
+    class ToRequestedAuditValues {
+
+        @Test
+        @DisplayName("The new values name all six requested settings")
+        void request_namesEverySetting() {
+            // Act: a request is mapped as the baseline after.
+            Map<String, Object> values = mapper.toRequestedAuditValues(
+                    new DeviceBaselineUpdateRequest(false, false, 60, 64, 1, "15.1"));
+
+            // Assert: the six settings, in a fixed order.
+            assertThat(values).containsExactly(Map.entry("fileVaultRequired", false),
+                    Map.entry("firewallEnabled", false), Map.entry("screenLockSeconds", 60),
+                    Map.entry("minimumPasswordLength", 64), Map.entry("updateDeadlineDays", 1),
+                    Map.entry("minimumMacosVersion", "15.1"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the email of a baseline change to one OWNER")
+    class ToBaselineChangedEmail {
+
+        @Test
+        @DisplayName("The email goes to the one OWNER through the notification outbox and names who changed it")
+        void change_emailsTheOwner() {
+            // Arrange: the OWNER who changed the baseline.
+            User actor = User.builder().email("owner@example.com").build();
+
+            // Act: the email to another OWNER is built.
+            OutboxCreateDTO email = mapper.toBaselineChangedEmail("second-owner@example.com", actor);
+
+            // Assert: the owner email event of the baseline change template.
+            EmailRequest emailRequest = (EmailRequest) email.payload();
+            assertThat(email.outboxEventType()).isEqualTo(OutboxEventType.ULAK_DEVICE_OWNER_EMAIL);
+            assertThat(email.connectOutboxSystem()).isEqualTo(ConnectOutboxSystem.NOTIFICATION);
+            assertThat(emailRequest.recipients()).isEqualTo(List.of("second-owner@example.com"));
+            assertThat(emailRequest.emailTemplateType()).isEqualTo(EmailTemplateType.DEVICE_BASELINE_CHANGED);
+            assertThat(emailRequest.variables()).isEqualTo(Map.of("changedBy", "owner@example.com"));
         }
     }
 }

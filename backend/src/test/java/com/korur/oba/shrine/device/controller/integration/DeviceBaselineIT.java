@@ -1,9 +1,11 @@
 package com.korur.oba.shrine.device.controller.integration;
 
 // 1. Framework-level
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,8 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Purpose:
- * Reads the device baseline through the API against the Flyway-migrated schema: who may read it, and that
- * reading writes no row.
+ * Reads and replaces the device baseline through the API against the Flyway-migrated schema: who may read and
+ * change it, the bounds, and the row, audit row and OWNER emails a change writes.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -35,6 +37,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class DeviceBaselineIT extends ObaIntegrationTest {
 
     private static final String BASELINES = "SELECT count(*) FROM shrine.device_baselines WHERE organization_id = ?";
+    private static final String BASELINE_AUDITS = "SELECT count(*) FROM dojo.audit_logs WHERE organization_id = ? "
+            + "AND action = 'DEVICE_BASELINE_CHANGED'";
+    private static final String OWNER_EMAILS = "SELECT count(*) FROM shrine.outbox_events "
+            + "WHERE event_type = 'ULAK_DEVICE_OWNER_EMAIL' AND payload LIKE ?";
 
     private Organization organization;
     private User owner;
@@ -55,6 +61,25 @@ class DeviceBaselineIT extends ObaIntegrationTest {
         return mockMvc.perform(get("/device-baseline")
                 .with(jwtOf(user))
                 .header(CommonConstant.HEADER_ORGANIZATION_ID, organization.getId()));
+    }
+
+    private ResultActions putBaseline(User user, String body) throws Exception {
+        return mockMvc.perform(put("/device-baseline")
+                .with(jwtOf(user))
+                .header(CommonConstant.HEADER_ORGANIZATION_ID, organization.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
+    private static String aBody(int screenLockSeconds, int updateDeadlineDays) {
+        return "{\"fileVaultRequired\":true,\"firewallEnabled\":true,\"screenLockSeconds\":" + screenLockSeconds
+                + ",\"minimumPasswordLength\":12,\"updateDeadlineDays\":" + updateDeadlineDays
+                + ",\"minimumMacosVersion\":\"14.0\"}";
+    }
+
+    // The email of a baseline change to the given address, as the outbox stores it.
+    private String anEmailTo(User recipient) {
+        return "%DEVICE_BASELINE_CHANGED%" + recipient.getEmail() + "%";
     }
 
     @Nested
@@ -88,6 +113,83 @@ class DeviceBaselineIT extends ObaIntegrationTest {
         void member_isRefused() throws Exception {
             // Act and Assert: the MEMBER is refused.
             getBaseline(member).andExpect(status().isForbidden());
+        }
+    }
+
+    @Nested
+    @DisplayName("PUT /device-baseline")
+    class UpdateBaseline {
+
+        @Test
+        @DisplayName("An OWNER's change stores the organization's row, writes one audit row and emails the OWNER once")
+        void owner_changesTheBaselineWithTrail() throws Exception {
+            // Act and Assert: the new baseline comes back with the OWNER as its editor and a change time.
+            putBaseline(owner, aBody(600, 7))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.screenLockSeconds").value(600))
+                    .andExpect(jsonPath("$.data.updateDeadlineDays").value(7))
+                    .andExpect(jsonPath("$.data.updatedBy").value(owner.getId().toString()))
+                    .andExpect(jsonPath("$.data.updatedAt").exists());
+
+            // Assert: one row, one audit row and one email to the organization's only OWNER.
+            assertEquals(1L, count(BASELINES + " AND screen_lock_seconds = 600 AND updated_by_user_id = ?",
+                    organization.getId(), owner.getId()));
+            assertEquals(1L, count(BASELINE_AUDITS, organization.getId()));
+            assertEquals(1L, count(OWNER_EMAILS, anEmailTo(owner)));
+            // The ADMIN is not an OWNER and gets no email.
+            assertEquals(0L, count(OWNER_EMAILS, anEmailTo(admin)));
+        }
+
+        @Test
+        @DisplayName("A second change updates the same row and writes a second audit row")
+        void secondChange_updatesTheSameRow() throws Exception {
+            // Arrange: a first change.
+            putBaseline(owner, aBody(600, 7)).andExpect(status().isOk());
+
+            // Act: a second change.
+            putBaseline(owner, aBody(900, 7)).andExpect(status().isOk());
+
+            // Assert: still one row, now with the second value, and two audit rows.
+            assertEquals(1L, count(BASELINES, organization.getId()));
+            assertEquals(1L, count(BASELINES + " AND screen_lock_seconds = 900", organization.getId()));
+            assertEquals(2L, count(BASELINE_AUDITS, organization.getId()));
+        }
+
+        @Test
+        @DisplayName("A request equal to the defaults writes no row, no audit row and no email")
+        void unchangedRequest_writesNothing() throws Exception {
+            // Act and Assert: the defaults come back, still without an editor.
+            putBaseline(owner, aBody(300, 14))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.updatedBy").doesNotExist());
+            assertEquals(0L, count(BASELINES, organization.getId()));
+            assertEquals(0L, count(BASELINE_AUDITS, organization.getId()));
+            assertEquals(0L, count(OWNER_EMAILS, anEmailTo(owner)));
+        }
+
+        @Test
+        @DisplayName("An ADMIN is refused with 403 and nothing is stored")
+        void admin_isRefused() throws Exception {
+            // Act and Assert
+            putBaseline(admin, aBody(600, 7)).andExpect(status().isForbidden());
+            assertEquals(0L, count(BASELINES, organization.getId()));
+        }
+
+        @Test
+        @DisplayName("A MEMBER is refused with 403 and nothing is stored")
+        void member_isRefused() throws Exception {
+            // Act and Assert
+            putBaseline(member, aBody(600, 7)).andExpect(status().isForbidden());
+            assertEquals(0L, count(BASELINES, organization.getId()));
+        }
+
+        @Test
+        @DisplayName("A screen lock outside its bounds answers 422 and nothing is stored or audited")
+        void valueOutOfBounds_isRefused() throws Exception {
+            // Act and Assert
+            putBaseline(owner, aBody(59, 7)).andExpect(status().isUnprocessableEntity());
+            assertEquals(0L, count(BASELINES, organization.getId()));
+            assertEquals(0L, count(BASELINE_AUDITS, organization.getId()));
         }
     }
 }

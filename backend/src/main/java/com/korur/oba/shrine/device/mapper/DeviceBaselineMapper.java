@@ -7,16 +7,24 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.notification.dto.EmailRequest;
+import com.korur.oba.connect.notification.enums.EmailTemplateType;
+import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
+import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
+import com.korur.oba.connect.outbox.enums.OutboxEventType;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceBaselineConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceBaselineQueryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
+import com.korur.oba.shrine.device.dto.request.DeviceBaselineUpdateRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 import com.korur.oba.shrine.device.entity.DeviceBaseline;
 import com.korur.oba.shrine.identity.entity.User;
@@ -26,7 +34,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 /**
  * Purpose:
  * Builds the effective device baseline other domains read: from the organization's row, or from the defaults.
- * Also builds the admin API response.
+ * Also builds the admin API response, the audit values and the OWNER email of a baseline change.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -132,6 +140,74 @@ public class DeviceBaselineMapper {
                 .updatedByFirstName(null)
                 .updatedByLastName(null)
                 .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps the baseline in force before a change to the old values of its audit row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param baseline the effective baseline before the change, the defaults included
+     * @return the audit values
+     */
+    public Map<String, Object> toAuditValues(DeviceBaselineEntry baseline) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put(DeviceBaselineConstant.AUDIT_FIELD_FILEVAULT_REQUIRED, baseline.fileVaultRequired());
+        values.put(DeviceBaselineConstant.AUDIT_FIELD_FIREWALL_ENABLED, baseline.firewallEnabled());
+        values.put(DeviceBaselineConstant.AUDIT_FIELD_SCREEN_LOCK_SECONDS, baseline.screenLockSeconds());
+        values.put(DeviceBaselineConstant.AUDIT_FIELD_MINIMUM_PASSWORD_LENGTH, baseline.minimumPasswordLength());
+        values.put(DeviceBaselineConstant.AUDIT_FIELD_UPDATE_DEADLINE_DAYS, baseline.updateDeadlineDays());
+        values.put(DeviceBaselineConstant.AUDIT_FIELD_MINIMUM_MACOS_VERSION, baseline.minimumMacosVersion());
+        return values;
+    }
+
+    /**
+     * Purpose:
+     * Maps the requested baseline to the new values of its audit row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param request the baseline the OWNER set
+     * @return the audit values
+     */
+    public Map<String, Object> toRequestedAuditValues(DeviceBaselineUpdateRequest request) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put(DeviceBaselineConstant.AUDIT_FIELD_FILEVAULT_REQUIRED, request.fileVaultRequired());
+        values.put(DeviceBaselineConstant.AUDIT_FIELD_FIREWALL_ENABLED, request.firewallEnabled());
+        values.put(DeviceBaselineConstant.AUDIT_FIELD_SCREEN_LOCK_SECONDS, request.screenLockSeconds());
+        values.put(DeviceBaselineConstant.AUDIT_FIELD_MINIMUM_PASSWORD_LENGTH, request.minimumPasswordLength());
+        values.put(DeviceBaselineConstant.AUDIT_FIELD_UPDATE_DEADLINE_DAYS, request.updateDeadlineDays());
+        values.put(DeviceBaselineConstant.AUDIT_FIELD_MINIMUM_MACOS_VERSION, request.minimumMacosVersion());
+        return values;
+    }
+
+    /**
+     * Purpose:
+     * Maps a baseline change to the outbox event of the email to one OWNER, naming who changed it.
+     *
+     * Bigger picture:
+     * A change reaches every Mac at once, so every OWNER learns of it, also of one made by a stolen session.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param ownerEmail the OWNER's email address
+     * @param actor      the OWNER who changed the baseline
+     * @return the outbox event
+     */
+    public OutboxCreateDTO toBaselineChangedEmail(String ownerEmail, User actor) {
+        Map<String, String> variables = new LinkedHashMap<>();
+        variables.put(DeviceBaselineConstant.EMAIL_VARIABLE_CHANGED_BY, actor.getEmail());
+        EmailRequest emailRequest = new EmailRequest(null, List.of(ownerEmail),
+                EmailTemplateType.DEVICE_BASELINE_CHANGED, variables, null);
+        return new OutboxCreateDTO(emailRequest, OutboxEventType.ULAK_DEVICE_OWNER_EMAIL,
+                ConnectOutboxSystem.NOTIFICATION);
     }
 
     // Only a baseline with a recorded editor is looked up. With no editor recorded, an editor not found, or one
