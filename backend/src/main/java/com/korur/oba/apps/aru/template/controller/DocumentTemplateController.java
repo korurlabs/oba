@@ -57,8 +57,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 /**
  * REST controller under /document-templates for the document templates of an
  * organization: reusable proposals, NDAs, contracts and other documents, each an HTML file
- * and the PDF rendered from it. Templates are organization-wide, so they live in shrine and
- * not under an app path. Reusable mails are Otak's mail templates, under /otak/mail-templates.
+ * and the PDF rendered from it. Templates belong to Aru, next to the documents created from
+ * them, and are served from /document-templates rather than an app path. Reusable mails are
+ * Otak's mail templates, under /otak/mail-templates.
  *
  * Access. Every endpoint carries {@link RequiredUserAccess} with its minimum
  * {@link OrganizationMemberRole}, and

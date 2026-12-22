@@ -3,8 +3,9 @@ package com.korur.oba.apps.aru.core.enums;
 /**
  * Language a document template, a mail or a mail template is written in. Mapped by name to
  * the PostgreSQL enum shrine_document_language_enum, in its order, so a new constant needs a
- * migration that adds the same value to that type. It lives in shrine because templates are
- * organization-wide while Otak's mails and mail templates use the same set of languages.
+ * migration that adds the same value to that type. It lives in the core of Aru because
+ * documents and document templates share it, and Otak's mails and mail templates use the
+ * same set of languages.
  *
  * Together with the name it identifies a template within an organization: the same name
  * may exist once per language, which is how one template is kept in several translations
