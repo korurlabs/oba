@@ -258,18 +258,16 @@ class DeviceInventoryServiceImplUnitTest {
             order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
             order.verify(deviceCommandRepository).existsByEnrollmentIdAndRequestTypeAndStatusIn(
                     eq(activeEnrollment.getId()), eq(DeviceCommandRequestType.DEVICE_INFORMATION), any());
-            order.verify(deviceCommandService).enqueueRequestedProfileCommand(organizationId, deviceId,
+            order.verify(deviceCommandService).enqueueRequested(organizationId, deviceId,
                     DeviceCommandRequestType.DEVICE_INFORMATION, DeviceInventoryConstant.DEVICE_INFORMATION_COMMAND,
-                    null, null, null);
-            order.verify(deviceCommandService).enqueueRequestedProfileCommand(organizationId, deviceId,
-                    DeviceCommandRequestType.SECURITY_INFO, DeviceInventoryConstant.SECURITY_INFO_COMMAND, null, null,
                     null);
-            order.verify(deviceCommandService).enqueueRequestedProfileCommand(organizationId, deviceId,
+            order.verify(deviceCommandService).enqueueRequested(organizationId, deviceId,
+                    DeviceCommandRequestType.SECURITY_INFO, DeviceInventoryConstant.SECURITY_INFO_COMMAND, null);
+            order.verify(deviceCommandService).enqueueRequested(organizationId, deviceId,
                     DeviceCommandRequestType.INSTALLED_APPLICATION_LIST,
-                    DeviceInventoryConstant.INSTALLED_APPLICATION_LIST_COMMAND, null, null, null);
-            order.verify(deviceCommandService).enqueueRequestedProfileCommand(organizationId, deviceId,
-                    DeviceCommandRequestType.PROFILE_LIST, DeviceInventoryConstant.PROFILE_LIST_COMMAND, null, null,
-                    null);
+                    DeviceInventoryConstant.INSTALLED_APPLICATION_LIST_COMMAND, null);
+            order.verify(deviceCommandService).enqueueRequested(organizationId, deviceId,
+                    DeviceCommandRequestType.PROFILE_LIST, DeviceInventoryConstant.PROFILE_LIST_COMMAND, null);
         }
 
         /**
@@ -294,11 +292,10 @@ class DeviceInventoryServiceImplUnitTest {
 
             // Assert
             assertThat(queued).isEqualTo(3);
-            verify(deviceCommandService, never()).enqueueRequestedProfileCommand(any(), any(),
-                    eq(DeviceCommandRequestType.DEVICE_INFORMATION), anyString(), any(), any(), any());
-            verify(deviceCommandService).enqueueRequestedProfileCommand(organizationId, deviceId,
-                    DeviceCommandRequestType.SECURITY_INFO, DeviceInventoryConstant.SECURITY_INFO_COMMAND, null, null,
-                    null);
+            verify(deviceCommandService, never()).enqueueRequested(any(), any(),
+                    eq(DeviceCommandRequestType.DEVICE_INFORMATION), anyString(), any());
+            verify(deviceCommandService).enqueueRequested(organizationId, deviceId,
+                    DeviceCommandRequestType.SECURITY_INFO, DeviceInventoryConstant.SECURITY_INFO_COMMAND, null);
         }
 
         /**
@@ -323,8 +320,7 @@ class DeviceInventoryServiceImplUnitTest {
             // Assert
             assertThat(queued).isZero();
             verify(deviceEnrollmentRepository, never()).findByDeviceIdAndOrganizationIdAndStatus(any(), any(), any());
-            verify(deviceCommandService, never()).enqueueRequestedProfileCommand(any(), any(), any(), anyString(),
-                    any(), any(), any());
+            verify(deviceCommandService, never()).enqueueRequested(any(), any(), any(), anyString(), any());
         }
 
         /**
@@ -350,8 +346,7 @@ class DeviceInventoryServiceImplUnitTest {
 
             // Assert
             assertThat(queued).isZero();
-            verify(deviceCommandService, never()).enqueueRequestedProfileCommand(any(), any(), any(), anyString(),
-                    any(), any(), any());
+            verify(deviceCommandService, never()).enqueueRequested(any(), any(), any(), anyString(), any());
         }
     }
 
@@ -411,8 +406,8 @@ class DeviceInventoryServiceImplUnitTest {
                 DeviceCommand command = DeviceCommand.builder().id(UUID.randomUUID()).requestType(requestType)
                         .build();
                 queuedCommands.add(command);
-                when(deviceCommandService.enqueueRequestedProfileCommand(organizationId, deviceId, requestType,
-                        DeviceInventoryConstant.INVENTORY_COMMANDS.get(requestType), null, admin.getId(), null))
+                when(deviceCommandService.enqueueRequested(organizationId, deviceId, requestType,
+                        DeviceInventoryConstant.INVENTORY_COMMANDS.get(requestType), admin.getId()))
                         .thenReturn(command);
             }
             List<DeviceCommandResponse> rows = List.of(DeviceCommandResponse.builder().build());
@@ -425,9 +420,9 @@ class DeviceInventoryServiceImplUnitTest {
             assertThat(response).isSameAs(rows);
             InOrder order = inOrder(deviceRepository, deviceCommandService);
             order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
-            order.verify(deviceCommandService).enqueueRequestedProfileCommand(organizationId, deviceId,
+            order.verify(deviceCommandService).enqueueRequested(organizationId, deviceId,
                     DeviceCommandRequestType.DEVICE_INFORMATION, DeviceInventoryConstant.DEVICE_INFORMATION_COMMAND,
-                    null, admin.getId(), null);
+                    admin.getId());
         }
 
         /**
@@ -453,8 +448,7 @@ class DeviceInventoryServiceImplUnitTest {
 
             // Assert
             assertThat(response).isEmpty();
-            verify(deviceCommandService, never()).enqueueRequestedProfileCommand(any(), any(), any(), anyString(),
-                    any(), any(), any());
+            verify(deviceCommandService, never()).enqueueRequested(any(), any(), any(), anyString(), any());
         }
 
         /**
@@ -477,8 +471,7 @@ class DeviceInventoryServiceImplUnitTest {
             assertThatThrownBy(() -> service.refreshInventory(admin, organizationId, deviceId))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo("DEV_NOT_001");
-            verify(deviceCommandService, never()).enqueueRequestedProfileCommand(any(), any(), any(), anyString(),
-                    any(), any(), any());
+            verify(deviceCommandService, never()).enqueueRequested(any(), any(), any(), anyString(), any());
         }
 
         /**
@@ -503,8 +496,7 @@ class DeviceInventoryServiceImplUnitTest {
             assertThatThrownBy(() -> service.refreshInventory(admin, organizationId, deviceId))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainDeviceError.STA_DEVICE_NOT_ENROLLED.getCode());
-            verify(deviceCommandService, never()).enqueueRequestedProfileCommand(any(), any(), any(), anyString(),
-                    any(), any(), any());
+            verify(deviceCommandService, never()).enqueueRequested(any(), any(), any(), anyString(), any());
         }
     }
 

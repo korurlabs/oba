@@ -68,7 +68,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Queueing device commands")
@@ -382,6 +382,59 @@ class DeviceCommandServiceImplUnitTest {
             for (String loggedArgument : loggedArguments) {
                 assertThat(loggedArgument).doesNotContain("482913");
             }
+        }
+    }
+
+    /**
+     * Purpose:
+     * Queueing a command that acts on no profile, with the user who asked or with none.
+     */
+    @Nested
+    @DisplayName("Queueing a requested command for a Mac")
+    class EnqueueRequested {
+
+        @Test
+        @DisplayName("The command is stored QUEUED with who asked, and names no profile and no deadline")
+        void managedMac_commandIsStoredWithItsRequester() {
+            // Arrange: the Mac is managed under an ACTIVE enrollment, and the store keeps what it is given.
+            DeviceEnrollment activeEnrollment = anActiveEnrollment();
+            aManagedMacWith(activeEnrollment);
+            UUID adminId = UUID.randomUUID();
+
+            // Act: an admin asks the Mac for its device information.
+            service.enqueueRequested(organizationId, deviceId, DeviceCommandRequestType.DEVICE_INFORMATION,
+                    PAYLOAD, adminId);
+
+            // Assert: the stored command names the admin, and neither a profile nor a deadline.
+            ArgumentCaptor<DeviceCommand> saved = ArgumentCaptor.forClass(DeviceCommand.class);
+            verify(deviceCommandRepository).save(saved.capture());
+            DeviceCommand storedCommand = saved.getValue();
+            assertThat(storedCommand.getRequestedByUserId()).isEqualTo(adminId);
+            assertThat(storedCommand.getProfileIdentifier()).isNull();
+            assertThat(storedCommand.getDeadlineAt()).isNull();
+            assertThat(storedCommand.getEnrollmentId()).isEqualTo(activeEnrollment.getId());
+            verify(outboxEventService).create(any(OutboxCreateDTO.class));
+        }
+
+        @Test
+        @DisplayName("A command Ulak queues on its own is stored QUEUED with no requester")
+        void managedMac_commandWithoutRequesterIsStoredWithNone() {
+            // Arrange: the Mac is managed under an ACTIVE enrollment, and the store keeps what it is given.
+            DeviceEnrollment activeEnrollment = anActiveEnrollment();
+            aManagedMacWith(activeEnrollment);
+
+            // Act: the daily inventory asks the Mac for its security information, with no person behind it.
+            service.enqueueRequested(organizationId, deviceId, DeviceCommandRequestType.SECURITY_INFO, PAYLOAD,
+                    null);
+
+            // Assert: the stored command is queued for the enrollment and names no requester.
+            ArgumentCaptor<DeviceCommand> saved = ArgumentCaptor.forClass(DeviceCommand.class);
+            verify(deviceCommandRepository).save(saved.capture());
+            DeviceCommand storedCommand = saved.getValue();
+            assertThat(storedCommand.getRequestedByUserId()).isNull();
+            assertThat(storedCommand.getStatus()).isEqualTo(DeviceCommandStatus.QUEUED);
+            assertThat(storedCommand.getEnrollmentId()).isEqualTo(activeEnrollment.getId());
+            verify(outboxEventService).create(any(OutboxCreateDTO.class));
         }
     }
 

@@ -64,6 +64,15 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
 
     @Override
     @Transactional
+    public DeviceCommand enqueueRequested(UUID organizationId, UUID deviceId, DeviceCommandRequestType requestType,
+            String payloadPlist, UUID requestedByUserId) {
+        // The one queue path, without a profile to name and without a deadline to report.
+        return enqueueRequestedProfileCommand(organizationId, deviceId, requestType, payloadPlist, null,
+                requestedByUserId, null);
+    }
+
+    @Override
+    @Transactional
     public DeviceCommand enqueueProfileCommand(UUID organizationId, UUID deviceId,
             DeviceCommandRequestType requestType, String payloadPlist, String profileIdentifier) {
         // A profile command Ulak queues on its own has no requester and no deadline.

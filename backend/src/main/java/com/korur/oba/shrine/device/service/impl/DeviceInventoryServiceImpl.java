@@ -330,9 +330,8 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
             boolean commandWaiting = deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndStatusIn(
                     enrollmentId, requestType, DeviceConstant.OPEN_COMMAND_STATUSES);
             if (!commandWaiting) {
-                queuedCommands.add(deviceCommandService.enqueueRequestedProfileCommand(organizationId, deviceId,
-                        requestType, DeviceInventoryConstant.INVENTORY_COMMANDS.get(requestType), null,
-                        requestedByUserId, null));
+                queuedCommands.add(deviceCommandService.enqueueRequested(organizationId, deviceId, requestType,
+                        DeviceInventoryConstant.INVENTORY_COMMANDS.get(requestType), requestedByUserId));
             }
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_QUEUED,
