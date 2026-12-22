@@ -32,12 +32,19 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.apple.mdm.helper.DeviceActionCommandBuilder;
+import com.korur.oba.connect.notification.dto.EmailRequest;
+import com.korur.oba.connect.notification.enums.EmailTemplateType;
+import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
+import com.korur.oba.connect.outbox.service.OutboxEventService;
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
@@ -67,11 +74,14 @@ import com.korur.oba.shrine.device.validator.DeviceActionValidator;
 import com.korur.oba.shrine.device.validator.DeviceRetireValidator;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Retires Macs with the real validators and mapper over mocked repositories, the command queue and the
- * audit log, so the order of the locks and what reaches the command, the audit row and the logs are
- * those the service writes.
+ * audit log, so the order of the locks and what reaches the command, the audit row, the emails and the
+ * logs are those the service writes.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Retiring a Mac")
@@ -103,6 +113,12 @@ class DeviceRetireServiceImplUnitTest {
     @Mock
     private AuditLogMapper auditLogMapper;
     @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock
+    private UserQueryService userQueryService;
+    @Mock
+    private OutboxEventService outboxEventService;
+    @Mock
     private LoggingService loggingService;
 
     private DeviceRetireServiceImpl service;
@@ -112,11 +128,11 @@ class DeviceRetireServiceImplUnitTest {
     void setUp() {
         DeviceValidator deviceValidator = new DeviceValidator(deviceRepository, deviceEnrollmentRepository,
                 deviceEnrollmentRequestRepository, mock(DeviceProfileRepository.class), loggingService);
-        service = new DeviceRetireServiceImpl(deviceCommandRepository, deviceEnrollmentRepository,
+        service = new DeviceRetireServiceImpl(deviceRepository, deviceCommandRepository, deviceEnrollmentRepository,
                 deviceCommandService, deviceValidator, new DeviceActionValidator(loggingService),
                 new DeviceRetireValidator(loggingService), new DeviceActionMapper(new DeviceHelper()),
-                new DeviceActionCommandBuilder(loggingService), auditService, auditLogMapper, loggingService,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                new DeviceActionCommandBuilder(loggingService), auditService, auditLogMapper, organizationMemberQueryService,
+                userQueryService, outboxEventService, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
         device = Device.builder().id(deviceId).organizationId(organizationId).serialNumber(SERIAL_NUMBER)
                 .ownerUserId(leaverId).build();
     }
@@ -170,6 +186,17 @@ class DeviceRetireServiceImplUnitTest {
     }
 
     /**
+     * Arranges two active OWNERs of the organization, the requester and a second one.
+     */
+    private void twoOwners() {
+        User secondOwner = User.builder().id(UUID.randomUUID()).email("second-owner@example.com").build();
+        when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+                Set.of(OrganizationMemberRole.OWNER))).thenReturn(Set.of(owner.getId(), secondOwner.getId()));
+        when(userQueryService.getUserEntityById(owner.getId())).thenReturn(owner);
+        when(userQueryService.getUserEntityById(secondOwner.getId())).thenReturn(secondOwner);
+    }
+
+    /**
      * Fails when any log argument holds the text.
      */
     private void assertNeverLogged(String text) {
@@ -181,10 +208,10 @@ class DeviceRetireServiceImplUnitTest {
     }
 
     /**
-     * Fails unless nothing was queued or audited and the owner link is kept.
+     * Fails unless nothing was queued, audited or emailed.
      */
     private void assertNothingWritten() {
-        verifyNoInteractions(deviceCommandService, auditService);
+        verifyNoInteractions(deviceCommandService, auditService, outboxEventService);
         assertThat(device.getOwnerUserId()).isEqualTo(leaverId);
     }
 
@@ -193,13 +220,14 @@ class DeviceRetireServiceImplUnitTest {
     class Retire {
 
         @Test
-        @DisplayName("Queues the removal of the enrollment profile, ends the owner link and audits it")
+        @DisplayName("Queues the removal of the enrollment profile, ends the owner link, audits it and emails every OWNER")
         void confirmedRetirement_isQueuedAndAudited() {
             // Arrange: an enrolled Mac, not being retired, with two retirements in the hour.
             anEnrolledMac();
             retirementAlreadyAsked(false);
             budgetUse(1, 1);
             aQueueThatStoresCommands();
+            twoOwners();
 
             // Act: the OWNER retires the Mac, typing its serial back.
             DeviceActionResponse response = service.retire(owner, organizationId, deviceId,
@@ -232,6 +260,17 @@ class DeviceRetireServiceImplUnitTest {
                     .containsEntry("commandUuid", response.commandUuid())
                     .containsEntry("reason", REASON);
             verify(auditService).logInCurrentTransaction(any());
+            // Every OWNER is emailed the retirement, never the reason.
+            ArgumentCaptor<OutboxCreateDTO> events = ArgumentCaptor.forClass(OutboxCreateDTO.class);
+            verify(outboxEventService, Mockito.times(2)).create(events.capture());
+            List<String> recipients = new ArrayList<>();
+            for (OutboxCreateDTO event : events.getAllValues()) {
+                EmailRequest email = (EmailRequest) event.payload();
+                assertThat(email.emailTemplateType()).isEqualTo(EmailTemplateType.DEVICE_RETIRE_REQUESTED);
+                assertThat(email.variables().toString()).doesNotContain(REASON);
+                recipients.addAll(email.recipients());
+            }
+            assertThat(recipients).containsExactlyInAnyOrder("owner@example.com", "second-owner@example.com");
             // The serial, the reason and the requester never reach a log line.
             assertNeverLogged(SERIAL_NUMBER);
             assertNeverLogged(REASON);
@@ -239,7 +278,7 @@ class DeviceRetireServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A device of another organization answers 404 and queues and audits nothing")
+        @DisplayName("A device of another organization answers 404 and queues, audits and emails nothing")
         void deviceOfAnotherOrganization_isNotFound() {
             // Arrange: the device-row lock finds no device of the organization.
             when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
@@ -254,7 +293,7 @@ class DeviceRetireServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A wrong serial answers 400 and queues and audits nothing")
+        @DisplayName("A wrong serial answers 400 and queues, audits and emails nothing")
         void wrongSerial_isRefused() {
             // Arrange: an enrolled Mac whose serial differs from the one typed back.
             when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
@@ -269,7 +308,7 @@ class DeviceRetireServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A Mac without an ACTIVE enrollment answers 409 and queues and audits nothing")
+        @DisplayName("A Mac without an ACTIVE enrollment answers 409 and queues, audits and emails nothing")
         void unenrolledMac_isRefused() {
             // Arrange: the Mac has no ACTIVE enrollment.
             when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
@@ -304,7 +343,7 @@ class DeviceRetireServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A fourth retirement in the hour answers 429 and queues and audits nothing")
+        @DisplayName("A fourth retirement in the hour answers 429 and queues, audits and emails nothing")
         void retirementBudgetSpent_isRefused() {
             // Arrange: three retirements in the hour spend the budget.
             anEnrolledMac();
@@ -331,6 +370,41 @@ class DeviceRetireServiceImplUnitTest {
                     new DeviceRetireRequest(SERIAL_NUMBER, REASON)))
                     .isInstanceOf(TooManyRequestsException.class);
             assertNothingWritten();
+        }
+    }
+
+    @Nested
+    @DisplayName("Finishing a retirement when the Mac checks out")
+    class FinishRetirement {
+
+        @Test
+        @DisplayName("A Mac being retired is soft deleted after its UNENROLLED status is written")
+        void retiringMac_isDeleted() {
+            // Arrange: the enrollment that checked out has a retirement.
+            retirementAlreadyAsked(true);
+
+            // Act: the ended management is checked for a retirement.
+            boolean retired = service.finishRetirement(device, enrollmentId);
+
+            // Assert: the device's state is written before the soft delete marks the row deleted.
+            assertThat(retired).isTrue();
+            InOrder writes = inOrder(deviceRepository);
+            writes.verify(deviceRepository).saveAndFlush(device);
+            writes.verify(deviceRepository).delete(device);
+        }
+
+        @Test
+        @DisplayName("A Mac that checks out without a retirement stays listed")
+        void macWithoutRetirement_staysListed() {
+            // Arrange: the enrollment that checked out has no retirement.
+            retirementAlreadyAsked(false);
+
+            // Act: the ended management is checked for a retirement.
+            boolean retired = service.finishRetirement(device, enrollmentId);
+
+            // Assert: nothing is deleted.
+            assertThat(retired).isFalse();
+            verify(deviceRepository, never()).delete(any(Device.class));
         }
     }
 }

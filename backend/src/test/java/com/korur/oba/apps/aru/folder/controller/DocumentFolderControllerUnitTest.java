@@ -109,7 +109,7 @@ class DocumentFolderControllerUnitTest {
          * Proves that the controller is mapped to /document-folders.
          *
          * Bigger picture:
-         * Folders sit in shrine beside /documents, and the web app and the oba CLI call this path.
+         * Folders belong to Aru, next to documents and templates, and the web app and the oba CLI call this path.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -117,7 +117,7 @@ class DocumentFolderControllerUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("The controller is served under the shrine path /document-folders")
+        @DisplayName("The controller is served under /document-folders")
         void controller_servesTheDocumentFoldersPath() {
             // Act
             RequestMapping mapping = DocumentFolderController.class.getAnnotation(RequestMapping.class);

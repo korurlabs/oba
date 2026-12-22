@@ -20,27 +20,10 @@ export const API_ROUTES = {
     list: "/otak/mail-templates",
     detail: (mailTemplateId: string) => `/otak/mail-templates/${mailTemplateId}`,
   },
-  documentTemplates: {
-    list: "/document-templates",
-    detail: (templateId: string) => `/document-templates/${templateId}`,
-    files: (templateId: string) => `/document-templates/${templateId}/files`,
-  },
-  documents: {
-    list: "/documents",
-    upload: "/documents/files",
-    detail: (documentId: string) => `/documents/${documentId}`,
-    files: (documentId: string) => `/documents/${documentId}/files`,
-    attachments: (documentId: string) => `/documents/${documentId}/attachments`,
-    folder: (documentId: string) => `/documents/${documentId}/folder`,
-    editor: (documentId: string) => `/documents/${documentId}/editor`,
-  },
   documentFolders: {
     list: "/document-folders",
     detail: (folderId: string) => `/document-folders/${folderId}`,
     parent: (folderId: string) => `/document-folders/${folderId}/parent`,
-  },
-  legalEntities: {
-    list: "/legal-entities",
   },
   outreaches: {
     list: "/otak/outreaches",

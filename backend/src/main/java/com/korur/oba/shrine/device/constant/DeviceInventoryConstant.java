@@ -28,7 +28,7 @@ import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 public final class DeviceInventoryConstant {
 
@@ -75,7 +75,7 @@ public final class DeviceInventoryConstant {
     // The inventory commands, in the order the Mac runs them; DeviceInformation sets the daily rhythm.
     public static final List<DeviceCommandRequestType> INVENTORY_REQUEST_TYPES =
             List.of(DeviceCommandRequestType.DEVICE_INFORMATION, DeviceCommandRequestType.SECURITY_INFO,
-                    DeviceCommandRequestType.INSTALLED_APPLICATION_LIST);
+                    DeviceCommandRequestType.INSTALLED_APPLICATION_LIST, DeviceCommandRequestType.PROFILE_LIST);
 
     // DeviceInformation asks only for the fields the inventory keeps.
     public static final String DEVICE_INFORMATION_COMMAND = """
@@ -123,11 +123,38 @@ public final class DeviceInventoryConstant {
             </plist>
             """;
 
+    // ProfileList without options lists every profile on the Mac, so a profile Ulak installed is found
+    // however the Mac reports who manages it.
+    public static final String PROFILE_LIST_COMMAND = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+                <key>RequestType</key>
+                <string>ProfileList</string>
+            </dict>
+            </plist>
+            """;
+
     // The Command dictionary of each inventory command.
     public static final Map<DeviceCommandRequestType, String> INVENTORY_COMMANDS = Map.of(
             DeviceCommandRequestType.DEVICE_INFORMATION, DEVICE_INFORMATION_COMMAND,
             DeviceCommandRequestType.SECURITY_INFO, SECURITY_INFO_COMMAND,
-            DeviceCommandRequestType.INSTALLED_APPLICATION_LIST, INSTALLED_APPLICATION_LIST_COMMAND);
+            DeviceCommandRequestType.INSTALLED_APPLICATION_LIST, INSTALLED_APPLICATION_LIST_COMMAND,
+            DeviceCommandRequestType.PROFILE_LIST, PROFILE_LIST_COMMAND);
+
+    // The ProfileList inventory keeps only the PayloadIdentifier of each listed profile, under this name: it
+    // is all the comparison with the organization's profiles needs, and the answer's signer certificates and
+    // payload content stay out of a table every device read returns.
+    public static final String FIELD_PROFILE_IDENTIFIERS = "PayloadIdentifiers";
+
+    // The longest identifier kept, the length of a device profile's identifier column; a longer one cannot
+    // name a profile of the organization, so it is left out.
+    public static final int PROFILE_IDENTIFIER_MAX_LENGTH = 255;
+
+    // The most profile identifiers kept per Mac. A Mac holds a few dozen profiles; the cap bounds what one
+    // crafted answer can write.
+    public static final int PROFILES_MAX_COUNT = 500;
 
     // The longest value each installed app column holds; an app with a longer value is left out rather
     // than stored cut, so a stored name or version is always the one the Mac reported.

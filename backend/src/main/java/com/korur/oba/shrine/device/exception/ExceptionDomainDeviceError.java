@@ -16,8 +16,8 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
  *
  * Bigger picture:
  * Codes are namespaced by {@link ExceptionCategory}: DEV_NOT_* for not-found, DEV_VAL_* for a value that
- * breaks a rule, DEV_STA_* for a state that refuses the action. Numeric suffixes are append-only: never renumber an existing code, since
- * clients may already match on it.
+ * breaks a rule, DEV_STA_* for a state that refuses the action, DEV_INT_* for a server fault. Numeric
+ * suffixes are append-only: never renumber an existing code, since clients may already match on it.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -39,6 +39,8 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     NOT_DEVICE_PROFILE_FOUND("DEV_NOT_004", "Device profile not found.", ExceptionCategory.NOT),
     // A Mac asked for a declaration its organization does not have, or under another class.
     NOT_DECLARATION_FOUND("DEV_NOT_005", "Declaration not found.", ExceptionCategory.NOT),
+    // Also the answer for a package of another organization, so an id reveals nothing to another tenant.
+    NOT_DEVICE_PACKAGE_FOUND("DEV_NOT_006", "Device package not found.", ExceptionCategory.NOT),
 
     // ── Validation (DEV_VAL) ────────────────────────────────────────────────
     // A Mac lists declarations only under the four classes, so a type of another class is never stored.
@@ -63,7 +65,13 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
             ExceptionCategory.STA),
     // A second retirement would queue a second removal and spend the budget for a Mac already leaving.
     STA_DEVICE_RETIREMENT_IN_PROGRESS("DEV_STA_004", "The device is already being retired.",
-            ExceptionCategory.STA);
+            ExceptionCategory.STA),
+
+    // ── Internal (DEV_INT) ──────────────────────────────────────────────────
+    // Ulak wrote the manifest when the package was saved, so only a damaged row ends here; the Mac is
+    // never sent a manifest other than the stored one.
+    INT_DEVICE_PACKAGE_MANIFEST_UNREADABLE("DEV_INT_001",
+            "The stored manifest of the device package could not be read.", ExceptionCategory.INT);
 
     private final String code;
     private final String message;

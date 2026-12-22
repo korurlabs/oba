@@ -36,6 +36,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.constant.controller.MentionControllerResponseConstant;
 import com.korur.oba.shrine.mention.dto.request.MentionKeyRequest;
 import com.korur.oba.shrine.mention.dto.request.MentionResolveRequest;
+import com.korur.oba.shrine.mention.dto.request.MentionTargetQueryRequest;
 import com.korur.oba.shrine.mention.dto.request.MentionedInQueryRequest;
 import com.korur.oba.shrine.mention.dto.response.MentionSourceResponse;
 import com.korur.oba.shrine.mention.dto.response.MentionTargetResponse;
@@ -151,6 +152,68 @@ class MentionControllerUnitTest {
             assertThat(response.getBody().message())
                     .isEqualTo(MentionControllerResponseConstant.RESPONSE_MENTIONED_IN_RETRIEVED);
             assertThat(response.getBody().data()).isSameAs(mentioningObjects);
+        }
+    }
+
+    @Nested
+    @DisplayName("Searching items to mention")
+    class ListMentionTargets {
+
+        @Test
+        @DisplayName("Items to mention are searched with GET at /mentions/targets")
+        void endpoint_isServedUnderTheMentionsPath() throws NoSuchMethodException {
+            // Arrange: the endpoint that searches items to mention.
+            Method handler = MentionController.class.getMethod("listMentionTargets", User.class, UUID.class,
+                    MentionTargetQueryRequest.class);
+
+            // Act: its path is read, in the part of the mentions and the part of the search.
+            RequestMapping mentionsMapping = MentionController.class.getAnnotation(RequestMapping.class);
+            GetMapping targetsMapping = handler.getAnnotation(GetMapping.class);
+
+            // Assert: together they are the path that clients call.
+            assertThat(mentionsMapping.value()).containsExactly("/mentions");
+            assertThat(targetsMapping).isNotNull();
+            assertThat(targetsMapping.value()).containsExactly("/targets");
+        }
+
+        @Test
+        @DisplayName("Every member of the organization may search items to mention, a GUEST included")
+        void endpoint_isOpenToGuestsAndUp() throws NoSuchMethodException {
+            // Arrange: the endpoint that searches items to mention.
+            Method handler = MentionController.class.getMethod("listMentionTargets", User.class, UUID.class,
+                    MentionTargetQueryRequest.class);
+
+            // Act: the role it asks for is read.
+            RequiredUserAccess access = handler.getAnnotation(RequiredUserAccess.class);
+
+            // Assert: the lowest role is enough.
+            assertThat(access).isNotNull();
+            assertThat(access.value()).isEqualTo(OrganizationMemberRole.GUEST);
+        }
+
+        @Test
+        @DisplayName("The member gets the items found for them in the organization of the header")
+        void signedInMember_getsTheFoundItemsInTheOrganizationOfTheHeader() {
+            // Arrange
+            // The user searches for part of a name.
+            MentionTargetQueryRequest request = new MentionTargetQueryRequest();
+            request.setSearch("Ada");
+            // In this organization, one member that the user may read matches the text.
+            List<MentionTargetResponse> foundItems = List.of(aMentionedMember(UUID.randomUUID()));
+            when(mentionQueryService.listMentionTargets(eq(organizationId), same(user), same(request)))
+                    .thenReturn(foundItems);
+
+            // Act: the user searches.
+            ResponseEntity<CustomResponse<List<MentionTargetResponse>>> response =
+                    controller.listMentionTargets(user, organizationId, request);
+
+            // Assert: the request succeeds and the answer holds the found items, unchanged.
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().success()).isTrue();
+            assertThat(response.getBody().message())
+                    .isEqualTo(MentionControllerResponseConstant.RESPONSE_MENTION_TARGETS_RETRIEVED);
+            assertThat(response.getBody().data()).isSameAs(foundItems);
         }
     }
 

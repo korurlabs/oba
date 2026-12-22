@@ -12,13 +12,13 @@ let answer: () => Promise<unknown>;
 let toasts: string[];
 let opened: string[];
 
-const actualApi = { ...(await import("../api")) };
-const actualOrganization = { ...(await import("@/hooks/use-organization-id")) };
+const actualApi = { ...(await import("@oba/shared/features/documents/api")) };
+const actualOrganization = { ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")) };
 const actualSonner = { ...(await import("sonner")) };
 const actualWindow = (globalThis as { window?: unknown }).window;
 
-mock.module("../api", () => ({ ...actualApi, getDocument: () => answer() }));
-mock.module("@/hooks/use-organization-id", () => ({
+mock.module("@oba/shared/features/documents/api", () => ({ ...actualApi, getDocument: () => answer() }));
+mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => ({
   ...actualOrganization,
   useOrganizationId: () => "org-1",
 }));
@@ -34,13 +34,13 @@ mock.module("sonner", () => ({
 };
 
 afterAll(() => {
-  mock.module("../api", () => actualApi);
-  mock.module("@/hooks/use-organization-id", () => actualOrganization);
+  mock.module("@oba/shared/features/documents/api", () => actualApi);
+  mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => actualOrganization);
   mock.module("sonner", () => actualSonner);
   (globalThis as { window?: unknown }).window = actualWindow;
 });
 
-const { useDownloadDocumentFile } = await import("./use-documents");
+const { useDownloadDocumentFile } = await import("@oba/shared/features/documents/hooks/use-documents");
 
 type Download = ReturnType<typeof useDownloadDocumentFile>;
 

@@ -1,5 +1,5 @@
 import { isApiError } from "@oba/shared/api/axios";
-import { apiErrorText, validationFieldErrors } from "@/lib/api-error-text";
+import { apiErrorText, validationFieldErrors } from "@oba/shared/lib/api-error-text";
 
 /** Refusals of the mail sender endpoints that have a text of their own. */
 const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
@@ -14,7 +14,12 @@ const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
 };
 
 /** Refusals that are about the address itself, so the form shows them on its field. */
-const MAIL_ADDRESS_ERROR_CODES = ["OTK_STA_008", "OTK_VAL_002", "OTK_VAL_003", "OTK_VAL_004"] as const;
+const MAIL_ADDRESS_ERROR_CODES = [
+  "OTK_STA_008",
+  "OTK_VAL_002",
+  "OTK_VAL_003",
+  "OTK_VAL_004",
+] as const;
 
 /**
  * The text a failed mail sender request shows: a translated text for the

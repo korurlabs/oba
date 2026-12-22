@@ -10,7 +10,7 @@ import {
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { isApiError } from "@oba/shared/api/axios";
-import { useOrganizationId } from "@/hooks/use-organization-id";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import {
   changeRelationType,
   createRelation,

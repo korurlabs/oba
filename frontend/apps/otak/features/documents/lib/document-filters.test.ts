@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DOCUMENT_LIMITS, DOCUMENTS_PAGE_SIZE } from "../schemas";
+import { DOCUMENT_LIMITS, DOCUMENTS_PAGE_SIZE } from "@oba/shared/features/documents/schemas";
 import {
   hasActiveDocumentFilter,
   hasPopoverDocumentFilter,

@@ -1,0 +1,62 @@
+{
+  "metadata": {
+    "description": "Documenten, mappen en sjablonen van je organisatie"
+  },
+  "sidebar": {
+    "navigation": "Navigatie",
+    "documents": "Document",
+    "templates": "Sjabloon",
+    "language": "Taal"
+  },
+  "errors": {
+    "somethingWentWrong": "Er is iets misgegaan",
+    "unexpectedError": "Er is een onverwachte fout opgetreden. Probeer de pagina te vernieuwen of neem contact op met support als het probleem aanhoudt.",
+    "tryAgain": "Opnieuw proberen",
+    "goHome": "Naar Home",
+    "errorDetails": "Foutdetails (alleen tijdens ontwikkeling):",
+    "notFound": {
+      "title": "Pagina niet gevonden",
+      "description": "Deze pagina bestaat niet, of je hebt er geen toegang toe. Controleer de link of ga terug naar Home."
+    },
+    "signInFailed": {
+      "title": "Inloggen mislukt",
+      "description": "Je aanmelding kon niet worden voltooid. Probeer het opnieuw; neem contact op met support als het blijft mislukken.",
+      "action": "Opnieuw inloggen",
+      "code": "Foutcode: {code}"
+    }
+  },
+  "organizationGate": {
+    "title": "Nog geen organisatie",
+    "description": "Aru bewaart de documenten van een organisatie. Maak er eerst een aan of word lid van een organisatie in je account.",
+    "action": "Open je account"
+  },
+  "noAppAccess": {
+    "title": "Aru is niet voor je open in deze organisatie",
+    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Aru in Ulak.",
+    "openAccount": "Account openen"
+  },
+  "relations": {
+    "types": {
+      "LEAD": "Lead",
+      "SUPPLIER": "Leverancier",
+      "CUSTOMER": "Klant"
+    },
+    "errors": {
+      "notFound": "Deze relatie bestaat niet meer.",
+      "forbidden": "Je hebt geen toestemming om dit te doen.",
+      "loadHint": "Controleer je verbinding en probeer het opnieuw.",
+      "noOtakAccess": "Relaties komen uit Otak, dat in deze organisatie niet voor je open is."
+    }
+  },
+  "filterPopover": {
+    "trigger": "Filteren",
+    "chooseCategory": "Selecteer een filterveld om te beginnen",
+    "searchOptions": "Zoeken...",
+    "noOptions": "Geen opties",
+    "loading": "Laden",
+    "clear": "Alles wissen"
+  },
+  "searchInput": {
+    "clear": "Zoekopdracht wissen"
+  }
+}

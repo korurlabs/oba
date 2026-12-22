@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ApiResponse } from "@oba/shared/schema";
 import { dateOnlySchema, instantSchema } from "@oba/shared/lib/date-schemas";
-import { DocumentLanguageSchema } from "@/features/document-templates/schemas";
+import { DocumentLanguageSchema } from "@oba/shared/features/document-templates/schemas";
 import { WEBSITE_PATTERN } from "@/features/relations/schemas";
 
 // A campaign is an umbrella of the organization, such as the post "De wacht".
@@ -39,16 +39,17 @@ export const CHANNEL_TEXT_LIMITS: Partial<Record<CampaignChannel, number>> = {
 // ── Rules shared by the request and the form ────────────────────────
 
 /** True when the range is valid: a missing day, or an end on or after the start. */
-export function isCampaignDateRangeValid(startDate: string | null, endDate: string | null): boolean {
+export function isCampaignDateRangeValid(
+  startDate: string | null,
+  endDate: string | null
+): boolean {
   if (!startDate || !endDate) return true;
   return endDate >= startDate;
 }
 
 /** A rule of the status and its moments that a content breaks. */
 export type CampaignStatusDatesIssue =
-  | "plannedAtRequired"
-  | "publishedAtNotAllowed"
-  | "publishedAtInFuture";
+  "plannedAtRequired" | "publishedAtNotAllowed" | "publishedAtInFuture";
 
 /**
  * The first status rule the moments break, as the server checks them, or

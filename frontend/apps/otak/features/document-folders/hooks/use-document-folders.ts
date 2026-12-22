@@ -3,9 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { DOCUMENT_KEYS } from "@/features/documents/hooks/query-keys";
-import { documentErrorText } from "@/features/documents/lib/document-error";
-import { useOrganizationId } from "@/hooks/use-organization-id";
+import { DOCUMENT_KEYS } from "@oba/shared/features/documents/hooks/query-keys";
+import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import {
   assignDocumentFolder,
   createDocumentFolder,

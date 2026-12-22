@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader } from "@oba/ui/sky/card";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useIsOrganizationMember } from "@/hooks/use-is-organization-admin";
-import { useOrganizationId } from "@/hooks/use-organization-id";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { RELATION_KEYS } from "../hooks/query-keys";
 import { useRelationAttachments } from "../hooks/use-relations";
 import {

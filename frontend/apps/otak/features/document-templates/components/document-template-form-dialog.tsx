@@ -15,17 +15,17 @@ import {
 } from "@oba/ui/sky/dialog";
 import { Button } from "@oba/ui/sky/button";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { useLegalEntities } from "@/features/documents/hooks/use-legal-entities";
+import { useLegalEntities } from "@oba/shared/features/documents/hooks/use-legal-entities";
 import {
   useCreateDocumentTemplate,
   useDocumentTemplate,
   useReplaceDocumentTemplateFiles,
   useUpdateDocumentTemplate,
-} from "../hooks/use-document-templates";
+} from "@oba/shared/features/document-templates/hooks/use-document-templates";
 import {
   documentTemplateErrorText,
   documentTemplateFieldErrors,
-} from "../lib/document-template-error";
+} from "@oba/shared/features/document-templates/lib/document-template-error";
 import {
   createDocumentTemplateFormSchema,
   DOCUMENT_TEMPLATE_LIMITS,
@@ -40,7 +40,7 @@ import {
   toDocumentTemplateRequest,
   type DocumentTemplateDetail,
   type DocumentTemplateFormValues,
-} from "../schemas";
+} from "@oba/shared/features/document-templates/schemas";
 import { DocumentTemplateFileField } from "./document-template-file-field";
 import { DocumentTemplatePreviewDialog } from "./document-template-preview-dialog";
 
