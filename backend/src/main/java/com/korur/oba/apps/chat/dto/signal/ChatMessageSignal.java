@@ -10,7 +10,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
-import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
+import com.korur.oba.apps.chat.event.ChatMessageChangedEvent;
 import com.korur.oba.connect.realtime.dto.RealtimeSignal;
 
 /**

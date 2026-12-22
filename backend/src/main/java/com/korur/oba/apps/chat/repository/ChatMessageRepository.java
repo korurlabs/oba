@@ -887,7 +887,7 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
      * {@link com.korur.oba.apps.chat.enums.ChatThreadStatus#ACTIVE} are counted: stored
      * {@link com.korur.oba.apps.chat.enums.ChatThreadStatus#ACTIVE} and not quiet for auto_archive_minutes
      * since the later of last_message_at and status_changed_at, the rule of
-     * {@link com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver}. Closed and archived threads are left out, so
+     * {@link com.korur.oba.apps.chat.helper.ChatThreadStatusResolver}. Closed and archived threads are left out, so
      * they add nothing to the badge or the notifications. Each count stops at
      * 101 rows and is capped at 100. The count walks
      * chat_messages_channel_id_created_at_idx or
@@ -1155,7 +1155,7 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
 
     /**
      * Finds the threads started from the given messages with their effective
-     * status (the rule of {@link com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver}), member count and up to 3
+     * status (the rule of {@link com.korur.oba.apps.chat.helper.ChatThreadStatusResolver}), member count and up to 3
      * preview members. Preview members are current thread members only, so a
      * user who left drops out even after posting: those among the authors of
      * the 100 newest live replies first, the most recent replier first, then

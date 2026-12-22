@@ -12,8 +12,8 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
-import com.korur.oba.apps.kazan.chat.event.ChatPushRequestedEvent;
+import com.korur.oba.apps.chat.event.ChatMessageChangedEvent;
+import com.korur.oba.apps.chat.event.ChatPushRequestedEvent;
 import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateService;
 import com.korur.oba.connect.push.enums.PushKind;
 import com.korur.oba.connect.routine.core.constant.RoutineConstant;

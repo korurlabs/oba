@@ -22,11 +22,11 @@ import com.korur.oba.apps.chat.dto.response.ChatConversationUnreadResponse;
 import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
-import com.korur.oba.apps.kazan.chat.event.ChatChannelChangedEvent;
-import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
-import com.korur.oba.apps.kazan.chat.event.ChatReactionChangedEvent;
-import com.korur.oba.apps.kazan.chat.event.ChatReadStateChangedEvent;
-import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
+import com.korur.oba.apps.chat.event.ChatChannelChangedEvent;
+import com.korur.oba.apps.chat.event.ChatMessageChangedEvent;
+import com.korur.oba.apps.chat.event.ChatReactionChangedEvent;
+import com.korur.oba.apps.chat.event.ChatReadStateChangedEvent;
+import com.korur.oba.apps.chat.event.ChatThreadChangedEvent;
 
 /**
  * Pins the JSON the clients parse for every chat signal: field names, order

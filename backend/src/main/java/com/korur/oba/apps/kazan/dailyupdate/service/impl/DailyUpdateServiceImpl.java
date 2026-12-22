@@ -23,13 +23,13 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
-import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
-import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
-import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
-import com.korur.oba.apps.kazan.chat.service.ChatMessageService;
-import com.korur.oba.apps.kazan.chat.service.ChatThreadService;
+import com.korur.oba.apps.chat.helper.ChatTextHelper;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.chat.service.ChatMessageQueryService;
+import com.korur.oba.apps.chat.service.ChatMessageService;
+import com.korur.oba.apps.chat.service.ChatThreadService;
 import com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant;
 import com.korur.oba.apps.kazan.dailyupdate.constant.service.DailyUpdateServiceLogConstant;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateCreateRequest;

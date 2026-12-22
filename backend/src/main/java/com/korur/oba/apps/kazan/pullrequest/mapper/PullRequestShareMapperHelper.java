@@ -22,7 +22,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.dto.response.ChatLinkedTicketResponse;
 import com.korur.oba.apps.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.GithubPullRequestResponse;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestSharePreviewResponse;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestShareResponse;

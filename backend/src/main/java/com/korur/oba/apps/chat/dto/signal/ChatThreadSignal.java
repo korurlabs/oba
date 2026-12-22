@@ -8,7 +8,7 @@ package com.korur.oba.apps.chat.dto.signal;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
+import com.korur.oba.apps.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.connect.realtime.dto.RealtimeSignal;
 
 /**
