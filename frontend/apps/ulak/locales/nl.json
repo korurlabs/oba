@@ -998,6 +998,7 @@
         "DEVICE_INFORMATION": "Apparaatgegevens",
         "SECURITY_INFO": "Beveiligingsgegevens",
         "INSTALLED_APPLICATION_LIST": "Geïnstalleerde apps",
+        "PROFILE_LIST": "Geïnstalleerde profielen",
         "INSTALL_PROFILE": "Profiel installeren",
         "REMOVE_PROFILE": "Profiel verwijderen",
         "INSTALL_ENTERPRISE_APPLICATION": "App installeren",
