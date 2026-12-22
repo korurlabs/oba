@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,10 +25,12 @@ import jakarta.persistence.criteria.Root;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.inbox.constant.InboxConstant;
+import com.korur.oba.connect.inbox.dto.request.InboxNotificationQueryRequest;
 import com.korur.oba.connect.inbox.entity.InboxNotification;
 import com.korur.oba.shrine.access.enums.App;
 
@@ -43,7 +46,7 @@ import com.korur.oba.shrine.access.enums.App;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 class InboxNotificationSpecificationUnitTest {
 
@@ -58,6 +61,7 @@ class InboxNotificationSpecificationUnitTest {
     private Predicate inOrganization;
     private Predicate forRecipient;
     private Predicate unread;
+    private Predicate read;
     private Predicate withId;
 
     @BeforeEach
@@ -70,6 +74,7 @@ class InboxNotificationSpecificationUnitTest {
         inOrganization = mock(Predicate.class);
         forRecipient = mock(Predicate.class);
         unread = mock(Predicate.class);
+        read = mock(Predicate.class);
         withId = mock(Predicate.class);
         Path<Object> organizationPath = mock(Path.class);
         Path<Object> recipientPath = mock(Path.class);
@@ -84,6 +89,7 @@ class InboxNotificationSpecificationUnitTest {
         when(cb.equal(organizationPath, organizationId)).thenReturn(inOrganization);
         when(cb.equal(recipientPath, recipientId)).thenReturn(forRecipient);
         when(cb.isNull(readAtPath)).thenReturn(unread);
+        when(cb.isNotNull(readAtPath)).thenReturn(read);
         when(cb.equal(idPath, notificationId)).thenReturn(withId);
     }
 
@@ -138,6 +144,121 @@ class InboxNotificationSpecificationUnitTest {
             assertThat(selection).isSameAs(visibleAndUnread);
             // No app is compared, so an empty list never reaches the database.
             verify(appPath, never()).in(anyCollection());
+        }
+    }
+
+    @Nested
+    @DisplayName("Filtering the list of notifications a member may see")
+    class FilterBy {
+
+        private Predicate everyNotification;
+        private Predicate visible;
+
+        @BeforeEach
+        void setUpConditions() {
+            everyNotification = mock(Predicate.class);
+            visible = mock(Predicate.class);
+            when(cb.conjunction()).thenReturn(everyNotification);
+        }
+
+        @ParameterizedTest(name = "unread: {0}, app: {1}")
+        @CsvSource({
+                ",      ,       EVERY,  EVERY",
+                "true,  ,       UNREAD, EVERY",
+                "false, ,       READ,   EVERY",
+                ",      KAZAN,  EVERY,  OF_APP",
+                "true,  KAZAN,  UNREAD, OF_APP",
+                "false, KAZAN,  READ,   OF_APP",
+                ",      KALKAN, EVERY,  OF_APP",
+        })
+        @DisplayName("Each filter narrows the visible notifications, alone and together, and an unset filter keeps all")
+        void filters_narrowTheVisibleNotifications(
+                Boolean unreadFilter, App appFilter, String expectedReadState, String expectedApp) {
+            // Arrange
+            // The member can open Kazan but not Kalkan.
+            List<App> accessibleApps = List.of(App.KAZAN);
+            Predicate fromAccessibleApp = mock(Predicate.class);
+            when(appPath.in(accessibleApps)).thenReturn(fromAccessibleApp);
+            when(cb.and(inOrganization, forRecipient, fromAccessibleApp)).thenReturn(visible);
+            // The app filter compares with the requested app.
+            Predicate ofRequestedApp = mock(Predicate.class);
+            when(cb.equal(appPath, appFilter)).thenReturn(ofRequestedApp);
+            // The visibility rule, the read state and the app must hold together.
+            Map<String, Predicate> conditions = Map.of(
+                    "EVERY", everyNotification, "UNREAD", unread, "READ", read, "OF_APP", ofRequestedApp);
+            Predicate visibleInReadState = mock(Predicate.class);
+            Predicate expectedSelection = mock(Predicate.class);
+            when(cb.and(visible, conditions.get(expectedReadState))).thenReturn(visibleInReadState);
+            when(cb.and(visibleInReadState, conditions.get(expectedApp))).thenReturn(expectedSelection);
+            InboxNotificationQueryRequest request = listRequest(unreadFilter, appFilter);
+
+            // Act: the list of the member is filtered.
+            Predicate selection = InboxNotificationSpecification
+                    .filterBy(organizationId, recipientId, accessibleApps, request)
+                    .toPredicate(root, query, cb);
+
+            // Assert: the selection requires the visibility rule and the condition of each filter.
+            assertThat(selection).isSameAs(expectedSelection);
+        }
+
+        @ParameterizedTest(name = "accessible apps: {0}")
+        @NullAndEmptySource
+        @DisplayName("A member who can open no app sees an empty list")
+        void noAccessibleApp_matchesNothing(List<App> accessibleApps) {
+            // Arrange
+            // The match-nothing condition takes the place of the app condition, and no filter is set.
+            Predicate nothing = mock(Predicate.class);
+            when(cb.disjunction()).thenReturn(nothing);
+            when(cb.and(inOrganization, forRecipient, nothing)).thenReturn(visible);
+            Predicate visibleInReadState = mock(Predicate.class);
+            Predicate expectedSelection = mock(Predicate.class);
+            when(cb.and(visible, everyNotification)).thenReturn(visibleInReadState);
+            when(cb.and(visibleInReadState, everyNotification)).thenReturn(expectedSelection);
+            InboxNotificationQueryRequest request = listRequest(null, null);
+
+            // Act: the list of the member is filtered.
+            Predicate selection = InboxNotificationSpecification
+                    .filterBy(organizationId, recipientId, accessibleApps, request)
+                    .toPredicate(root, query, cb);
+
+            // Assert: the selection requires the condition that no row meets.
+            assertThat(selection).isSameAs(expectedSelection);
+            // No app is compared, so an empty list never reaches the database.
+            verify(appPath, never()).in(anyCollection());
+        }
+
+        @ParameterizedTest(name = "accessible apps: {0}")
+        @NullAndEmptySource
+        @DisplayName("Asking for an app does not open it to a member who can open no app")
+        void noAccessibleAppWithAppFilter_matchesNothing(List<App> accessibleApps) {
+            // Arrange
+            // The match-nothing condition stays in place beside the requested app.
+            Predicate nothing = mock(Predicate.class);
+            when(cb.disjunction()).thenReturn(nothing);
+            when(cb.and(inOrganization, forRecipient, nothing)).thenReturn(visible);
+            Predicate ofRequestedApp = mock(Predicate.class);
+            when(cb.equal(appPath, App.KAZAN)).thenReturn(ofRequestedApp);
+            Predicate visibleInReadState = mock(Predicate.class);
+            Predicate expectedSelection = mock(Predicate.class);
+            when(cb.and(visible, everyNotification)).thenReturn(visibleInReadState);
+            when(cb.and(visibleInReadState, ofRequestedApp)).thenReturn(expectedSelection);
+            InboxNotificationQueryRequest request = listRequest(null, App.KAZAN);
+
+            // Act: the list of the member is filtered by the app.
+            Predicate selection = InboxNotificationSpecification
+                    .filterBy(organizationId, recipientId, accessibleApps, request)
+                    .toPredicate(root, query, cb);
+
+            // Assert: the selection still requires the condition that no row meets.
+            assertThat(selection).isSameAs(expectedSelection);
+        }
+
+        // A list request with these filters; null leaves a filter unset.
+        private InboxNotificationQueryRequest listRequest(Boolean unreadFilter, App appFilter) {
+            InboxNotificationQueryRequest request = new InboxNotificationQueryRequest();
+            request.setUnread(unreadFilter);
+            request.setApp(appFilter);
+            return request;
         }
     }
 
