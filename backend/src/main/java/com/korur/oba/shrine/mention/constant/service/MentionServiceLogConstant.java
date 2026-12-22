@@ -54,4 +54,7 @@ public final class MentionServiceLogConstant {
 
     public static final String KEPT_MENTIONS_UPDATING = "Updating kept mentions: wanted={}, stored={}";
     public static final String KEPT_MENTIONS_UPDATED = "Updated kept mentions: kept={}";
+
+    public static final String NEW_USERS_ANNOUNCING = "Announcing newly named users: added mentions={}";
+    public static final String NEW_USERS_ANNOUNCED = "Announced newly named users: users={}";
 }

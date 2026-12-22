@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.mention.service.impl;
 
 // 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +35,7 @@ import com.korur.oba.shrine.mention.dto.internal.MentionToken;
 import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
 import com.korur.oba.shrine.mention.entity.EntityMention;
 import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.event.MentionsAddedEvent;
 import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.mention.helper.MentionProviderRegistry;
 import com.korur.oba.shrine.mention.mapper.EntityMentionMapper;
@@ -65,6 +67,7 @@ public class MentionServiceImpl implements MentionService {
     private final MentionProviderRegistry mentionProviderRegistry;
     private final AppAccessQueryService appAccessQueryService;
     private final EntityMentionMapper entityMentionMapper;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final LoggingService loggingService;
 
     @Override
@@ -111,6 +114,8 @@ public class MentionServiceImpl implements MentionService {
         entityMentionRepository.deleteAll(removedMentions);
         // Store what the source newly mentions.
         entityMentionRepository.saveAll(addedMentions);
+        // Announce the users this save newly names, so they can be told once it is committed.
+        announceNewlyNamedUsers(command, addedMentions);
         // Record what this save changed, by counts only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MentionServiceLogConstant.MENTIONS_STORED,
                 command.sourceType(), command.sourceId(), addedMentions.size(), keptMentions, removedMentions.size());
@@ -320,5 +325,25 @@ public class MentionServiceImpl implements MentionService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionServiceLogConstant.KEPT_MENTIONS_UPDATED,
                 keptMentions);
         return keptMentions;
+    }
+
+    private void announceNewlyNamedUsers(MentionSyncCommand command, List<EntityMention> addedMentions) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionServiceLogConstant.NEW_USERS_ANNOUNCING,
+                addedMentions.size());
+        List<UUID> newlyNamedUsers = new ArrayList<>();
+        // Pick the people among the added mentions, in the order of the source.
+        for (EntityMention mention : addedMentions) {
+            // Someone only a broadcast reached was not named, and any other kind of target is not a person.
+            if (mention.getTargetType() == MentionEntityType.USER && !mention.isViaBroadcast()) {
+                newlyNamedUsers.add(mention.getTargetId());
+            }
+        }
+        // A save that names nobody new has nothing to announce.
+        if (!newlyNamedUsers.isEmpty()) {
+            applicationEventPublisher.publishEvent(new MentionsAddedEvent(command.organizationId(),
+                    command.sourceType(), command.sourceId(), command.actorId(), newlyNamedUsers));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionServiceLogConstant.NEW_USERS_ANNOUNCED,
+                newlyNamedUsers.size());
     }
 }
