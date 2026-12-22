@@ -51,6 +51,15 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_CHANNEL_MEMBER_REMOVED = "Chat channel {} lost member {}, removed by {}";
     public static final String CHAT_CHANNEL_MEMBER_REMOVE_UNCHANGED = "Chat channel member not on the list, nothing removed: channel {}, user {}";
     public static final String CHAT_CHANNELS_LISTED = "Chat channels listed for user {} in organization {}: {}";
+    public static final String CHAT_READABLE_CHANNELS_FINDING = "Chat readable channels finding: userId={}";
+    public static final String CHAT_READABLE_CHANNELS_FOUND = "Chat readable channels found: userId={}, channels={}, kazan={}, chat={}";
+    public static final String CHAT_READER_APP_FINDING = "Chat reader app finding: channelId={}";
+    public static final String CHAT_READER_APP_FOUND = "Chat reader app found: channelId={}, app={}";
+    public static final String CHAT_READER_APP_SELECTING = "Chat reader app selecting: purpose={}";
+    public static final String CHAT_READER_APP_SELECTED = "Chat reader app selected: purpose={}, app={}";
+    public static final String CHAT_CHANNEL_PURPOSE_FINDING = "Chat channel purpose finding: channelId={}";
+    public static final String CHAT_CHANNEL_PURPOSE_FOUND = "Chat channel purpose found: channelId={}, purpose={}";
+    public static final String CHAT_READER_APP_CHANNEL_MISSING = "Chat channel {} not found: its readers count as Chat readers";
     public static final String CHAT_INITIAL_CHANNELS_CREATED = "Chat initial channels created for organization {}: {}";
     public static final String CHAT_DAILY_UPDATE_CHANNEL_ABSENT = "Chat daily update card skipped: organization {} has no daily updates channel, daily update {}";
 
