@@ -25,6 +25,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.document.constant.helper.DocumentMentionProviderLogConstant;
 import com.korur.oba.shrine.document.entity.document.Document;
+import com.korur.oba.shrine.document.enums.document.DocumentReadScope;
 import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -83,16 +84,6 @@ public class DocumentMentionProvider implements MentionProvider {
     private final OrganizationMemberQueryService organizationMemberQueryService;
 
     private final LoggingService loggingService;
-
-    /**
-     * Which documents one user may read: none, only the library of documents without an owner, or every
-     * document of the organization.
-     */
-    private enum DocumentReadScope {
-        NONE,
-        LIBRARY,
-        EVERY_DOCUMENT
-    }
 
     /** {@inheritDoc} */
     @Override
