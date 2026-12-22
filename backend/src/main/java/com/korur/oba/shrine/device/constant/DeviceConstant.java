@@ -1,5 +1,8 @@
 package com.korur.oba.shrine.device.constant;
 
+// 3. Java SDK
+import java.util.Set;
+
 /**
  * Request paths, audit names and limits of the organization's managed Macs.
  * Kept final with a private constructor to prevent instantiation or extension.
@@ -58,6 +61,14 @@ public final class DeviceConstant {
     // The serial names the Mac in the audit trail even after the device row is deleted.
     public static final String AUDIT_FIELD_SERIAL_NUMBER = "serialNumber";
     public static final String AUDIT_FIELD_OWNER_USER_ID = "ownerUserId";
+
+    // ── Baseline profiles ───────────────────────────────────────────────────
+    // Fixed PayloadIdentifiers: a changed baseline replaces the profile already installed on a Mac, and
+    // Kazan's baseline profile rule requires every one of them on every Mac.
+    public static final String BASELINE_FIREWALL_PROFILE_IDENTIFIER = "com.korur.ulak.baseline.firewall";
+    public static final String BASELINE_PASSCODE_PROFILE_IDENTIFIER = "com.korur.ulak.baseline.passcode";
+    public static final Set<String> BASELINE_PROFILE_IDENTIFIERS = Set.of(BASELINE_FIREWALL_PROFILE_IDENTIFIER,
+            BASELINE_PASSCODE_PROFILE_IDENTIFIER);
 
     // ── Limits ──────────────────────────────────────────────────────────────
     // The longest address RFC 5321 allows, and the width of devices.suggested_owner_email.
