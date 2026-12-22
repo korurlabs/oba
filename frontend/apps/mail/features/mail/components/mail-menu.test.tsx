@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanup } from "@oba/shared/testing/live-render";
 import type { SkyLinkProps } from "@oba/ui/sky/app-shell";
 import { SidebarProvider } from "@oba/ui/sky/sidebar";
-import { renderMail } from "../__tests__/harness";
+import { renderMail, restore } from "../__tests__/harness";
 
 const { MailMenu } = await import("./mail-menu");
 
-afterEach(cleanup);
+afterEach(restore);
 
 const PlainLink = ({ href, ...props }: SkyLinkProps) => <a href={href} {...props} />;
 

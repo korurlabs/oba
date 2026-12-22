@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, type Screen } from "@oba/shared/testing/live-render";
-import { press, renderMail } from "../__tests__/harness";
+import { mailRows, press, renderMail, restore } from "../__tests__/harness";
 
 const { MailView } = await import("./mail-view");
 
-afterEach(cleanup);
+afterEach(restore);
 
 const subjects = [
   "SLA appendix before go-live",
@@ -17,17 +17,17 @@ const subjects = [
   "Your Mac needs an update",
 ];
 const rows = (screen: Screen) =>
-  screen
-    .byTag("li")
-    .map((row) => subjects.find((subject) => row.text.includes(subject)) ?? row.text);
+  mailRows(screen).map((row) => subjects.find((subject) => row.includes(subject)) ?? row);
 
 describe("MailView", () => {
   test("puts the mail that waits for an answer above the other mail", async () => {
     const screen = await renderMail(<MailView view="inbox" />);
-    expect(screen.byTag("h2").map((heading) => heading.text)).toEqual([
-      "Needs an answer4",
-      "Other mail4",
-    ]);
+    expect(
+      screen
+        .byTag("h2")
+        .slice(0, 2)
+        .map((heading) => heading.text)
+    ).toEqual(["Needs an answer4", "Other mail4"]);
     expect(rows(screen)).toEqual(subjects);
   });
 

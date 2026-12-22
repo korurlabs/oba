@@ -73,6 +73,31 @@
       "blocked": "Er is geen gevaarlijke mail geblokkeerd.",
       "unread": "Je hebt geen ongelezen mail.",
       "search": "Geen mail gevonden voor deze zoekopdracht."
+    },
+    "todayAt": "Vandaag, {time}",
+    "summary": "Samenvatting door AI",
+    "saveToAru": "Bewaren in Aru",
+    "savedToAru": "Bewaard in Aru",
+    "openError": "Deze mail kon niet worden geopend",
+    "openErrorHint": "Misschien is hij verwijderd. Probeer het opnieuw of kies een andere mail.",
+    "actions": {
+      "label": "Acties voor deze mail",
+      "back": "Terug naar de lijst",
+      "archive": "Archiveren",
+      "later": "Later",
+      "toInbox": "Naar Postvak IN",
+      "createTicket": "Ticket maken"
+    },
+    "changes": {
+      "undo": "Ongedaan maken",
+      "error": "Dat is niet gelukt. Probeer het opnieuw.",
+      "moved": {
+        "inbox": "Verplaatst naar Postvak IN",
+        "later": "Morgen weer in je Postvak IN",
+        "archive": "Mail gearchiveerd"
+      },
+      "ticketCreated": "Ticket gemaakt in Kazan",
+      "attachmentSaved": "Bewaard in Aru"
     }
   }
 }
