@@ -88,11 +88,11 @@ public class InboxRealtimeListener {
                 // Only a member whose signal went out counts as signalled.
                 membersSignalled++;
             } catch (RuntimeException failure) {
-                // Count the member as missed, so the closing log line shows it.
-                membersFailed++;
                 // rule-10-no-op -- reason: the inbox change has committed and the client reads the count again over
                 // REST, so only this signal is lost, and a re-throw would keep the other members from being told.
                 loggingService.error(LOG_PREFIX, LogLayer.HANDLER, MEMBER_NOT_SIGNALLED, failure, userId);
+                // Count the member as missed, so the closing log line shows it.
+                membersFailed++;
             }
         }
         // Record how many were reached and how many were missed.
