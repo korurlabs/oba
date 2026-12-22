@@ -50,6 +50,40 @@ public interface DevicePackageInstallRepository
 
     /**
      * Purpose:
+     * Tells whether the Mac of the organization was already sent the current file of a package under its
+     * ACTIVE enrollment or the enrollment it renews.
+     *
+     * Bigger picture:
+     * The rollout asks this under the device-row lock, right before it queues, so a second run that listed
+     * the same Mac never queues the same file twice. It counts a Mac as sent by the same rule as
+     * {@link #findMacsMissingPackage}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param deviceId       the device ID
+     * @param packageId      the device package ID
+     * @param organizationId the organization of the request
+     * @param packageSha256  the SHA-256 of the package's current file
+     * @param active         the ACTIVE enrollment status
+     * @return true when the Mac's row names the current file and a command of its current enrollment
+     */
+    @Query("""
+            SELECT COUNT(i) > 0
+            FROM DevicePackageInstall i, DeviceCommand c, DeviceEnrollment e
+            WHERE i.deviceId = :deviceId AND i.packageId = :packageId AND i.organizationId = :organizationId
+              AND i.packageSha256 = :packageSha256
+              AND c.id = i.lastCommandId AND c.organizationId = i.organizationId
+              AND e.deviceId = i.deviceId AND e.organizationId = i.organizationId AND e.status = :active
+              AND (c.enrollmentId = e.id OR c.enrollmentId = e.renewsEnrollmentId)
+            """)
+    boolean existsSentToCurrentEnrollment(@Param("deviceId") UUID deviceId, @Param("packageId") UUID packageId,
+            @Param("organizationId") UUID organizationId, @Param("packageSha256") String packageSha256,
+            @Param("active") DeviceEnrollmentStatus active);
+
+    /**
+     * Purpose:
      * Lists, across every organization, the live Macs with an ACTIVE enrollment that were never sent the
      * organization's current file of a package, oldest enrollment first.
      *

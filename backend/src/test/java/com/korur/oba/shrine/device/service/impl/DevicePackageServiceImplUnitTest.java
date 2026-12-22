@@ -37,6 +37,7 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DevicePackage;
 import com.korur.oba.shrine.device.entity.DevicePackageInstall;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.helper.DevicePackageHelper;
 import com.korur.oba.shrine.device.mapper.DevicePackageMapper;
@@ -44,6 +45,7 @@ import com.korur.oba.shrine.device.repository.DevicePackageInstallRepository;
 import com.korur.oba.shrine.device.repository.DevicePackageRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.validator.DevicePackageValidator;
+import com.korur.oba.shrine.device.validator.DeviceValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -94,6 +96,9 @@ class DevicePackageServiceImplUnitTest {
     private DevicePackageValidator devicePackageValidator;
 
     @Mock
+    private DeviceValidator deviceValidator;
+
+    @Mock
     private AuditService auditService;
 
     @Mock
@@ -107,7 +112,7 @@ class DevicePackageServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new DevicePackageServiceImpl(devicePackageRepository, devicePackageInstallRepository,
-                deviceCommandService, devicePackageValidator, new DevicePackageHelper(), new DevicePackageMapper(),
+                deviceCommandService, devicePackageValidator, deviceValidator, new DevicePackageHelper(), new DevicePackageMapper(),
                 auditService, auditLogMapper, loggingService);
     }
 
@@ -369,6 +374,77 @@ class DevicePackageServiceImplUnitTest {
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainDeviceError.STA_DEVICE_NOT_ENROLLED.getCode());
             verify(devicePackageInstallRepository, never()).save(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Installing a package on a Mac that still needs it")
+    class InstallMissingPackage {
+
+        @Test
+        @DisplayName("A Mac not yet sent the current file is queued after its device row is locked")
+        void notYetSent_isQueuedUnderTheLock() {
+            // Arrange: another run has not queued the current file for the Mac's enrollment.
+            DevicePackage stored = aStoredCompanyPortal();
+            when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
+            when(devicePackageInstallRepository.existsSentToCurrentEnrollment(DEVICE_ID, stored.getId(),
+                    ORGANIZATION_ID, OLD_SHA256, DeviceEnrollmentStatus.ACTIVE)).thenReturn(false);
+            DeviceCommand queued = aQueuedCommand();
+            when(deviceCommandService.enqueue(eq(ORGANIZATION_ID), eq(DEVICE_ID),
+                    eq(DeviceCommandRequestType.INSTALL_ENTERPRISE_APPLICATION), anyString())).thenReturn(queued);
+            when(devicePackageInstallRepository.findByDeviceIdAndPackageIdAndOrganizationId(DEVICE_ID,
+                    stored.getId(), ORGANIZATION_ID)).thenReturn(Optional.empty());
+
+            // Act: the rollout asks for the package on the Mac.
+            boolean result = service.installMissingPackage(ORGANIZATION_ID, DEVICE_ID, stored.getId());
+
+            // Assert: the device is locked before the check, then the command is queued and the row names it.
+            assertThat(result).isTrue();
+            InOrder order = inOrder(deviceValidator, devicePackageInstallRepository, deviceCommandService);
+            order.verify(deviceValidator).ensureDeviceExistsForUpdate(ORGANIZATION_ID, DEVICE_ID);
+            order.verify(devicePackageInstallRepository).existsSentToCurrentEnrollment(DEVICE_ID, stored.getId(),
+                    ORGANIZATION_ID, OLD_SHA256, DeviceEnrollmentStatus.ACTIVE);
+            order.verify(deviceCommandService).enqueue(eq(ORGANIZATION_ID), eq(DEVICE_ID),
+                    eq(DeviceCommandRequestType.INSTALL_ENTERPRISE_APPLICATION), anyString());
+            ArgumentCaptor<DevicePackageInstall> savedInstall = ArgumentCaptor.forClass(DevicePackageInstall.class);
+            verify(devicePackageInstallRepository).save(savedInstall.capture());
+            assertThat(savedInstall.getValue().getLastCommandId()).isEqualTo(queued.getId());
+        }
+
+        @Test
+        @DisplayName("A Mac another run already sent the current file is skipped and nothing is queued")
+        void alreadySent_isSkipped() {
+            // Arrange: an overlapping run queued the current file for the Mac's enrollment after it was listed.
+            DevicePackage stored = aStoredCompanyPortal();
+            when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
+            when(devicePackageInstallRepository.existsSentToCurrentEnrollment(DEVICE_ID, stored.getId(),
+                    ORGANIZATION_ID, OLD_SHA256, DeviceEnrollmentStatus.ACTIVE)).thenReturn(true);
+
+            // Act: the rollout asks for the package on the Mac.
+            boolean result = service.installMissingPackage(ORGANIZATION_ID, DEVICE_ID, stored.getId());
+
+            // Assert: the Mac keeps its one command and its row is not touched.
+            assertThat(result).isFalse();
+            verify(deviceValidator).ensureDeviceExistsForUpdate(ORGANIZATION_ID, DEVICE_ID);
+            verifyNoInteractions(deviceCommandService);
+            verify(devicePackageInstallRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("A device the organization does not have is refused before any check or command")
+        void unknownDevice_isRefused() {
+            // Arrange: the device lock finds no such device in the organization.
+            UUID packageId = UUID.randomUUID();
+            when(deviceValidator.ensureDeviceExistsForUpdate(ORGANIZATION_ID, DEVICE_ID))
+                    .thenThrow(new NotFoundException(ExceptionDomainDeviceError.NOT_DEVICE_FOUND));
+
+            // Act and Assert: the request answers 404 and neither a command nor a row is read or written.
+            assertThatThrownBy(() -> service.installMissingPackage(ORGANIZATION_ID, DEVICE_ID, packageId))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", ExceptionDomainDeviceError.NOT_DEVICE_FOUND.getCode());
+            verifyNoInteractions(devicePackageValidator);
+            verifyNoInteractions(devicePackageInstallRepository);
+            verifyNoInteractions(deviceCommandService);
         }
     }
 

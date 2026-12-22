@@ -18,7 +18,8 @@ public final class UlakCompanyPortalSchedulerLogConstant {
 
     public static final String ROLLOUT_STARTING = "Starting the Company Portal rollout";
     public static final String ROLLOUT_NOT_READ = "Company Portal rollout could not read the Macs that need it";
-    public static final String ROLLOUT_COMPLETED = "Company Portal rollout completed: macs={}, queued={}, failed={}";
+    public static final String ROLLOUT_COMPLETED =
+            "Company Portal rollout completed: macs={}, queued={}, skipped={}, failed={}";
     public static final String ROLLOUT_REFUSED =
             "Company Portal could not be queued for a Mac: deviceId={}, organizationId={}, errorCode={}";
     public static final String ROLLOUT_FAILED = "Company Portal could not be queued for a Mac: deviceId={}, organizationId={}";

@@ -37,6 +37,7 @@ import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -203,6 +204,75 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
 
         // Assert: the composite organization key refuses it.
         assertTrue(refusalReason(refusal).contains(PACKAGE_FOREIGN_KEY));
+    }
+
+    @Nested
+    @DisplayName("Checking whether a Mac was sent the current file")
+    class ExistsSentToCurrentEnrollment {
+
+        private boolean existsSent() {
+            return devicePackageInstallRepository.existsSentToCurrentEnrollment(device.getId(),
+                    devicePackage.getId(), organization.getId(), devicePackage.getPackageSha256(),
+                    DeviceEnrollmentStatus.ACTIVE);
+        }
+
+        @Test
+        @DisplayName("A Mac sent the current file under its ACTIVE enrollment counts as sent")
+        void sentCurrentFile_isSent() {
+            // Arrange: the current file was queued for the Mac under its ACTIVE enrollment.
+            devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, saveCommand().getId()));
+
+            // Act and Assert: the Mac counts as sent.
+            assertTrue(existsSent());
+        }
+
+        @Test
+        @DisplayName("A Mac never sent the package does not count as sent")
+        void neverSent_isNotSent() {
+            // Act and Assert: without a row the Mac does not count as sent.
+            assertFalse(existsSent());
+        }
+
+        @Test
+        @DisplayName("A Mac sent an older file does not count as sent")
+        void sentOlderFile_isNotSent() {
+            // Arrange: the Mac was sent the older file, then a new file was registered.
+            devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, saveCommand().getId()));
+            devicePackage.setPackageSha256("b".repeat(64));
+            devicePackageRepository.saveAndFlush(devicePackage);
+
+            // Act and Assert: the Mac does not count as sent.
+            assertFalse(existsSent());
+        }
+
+        @Test
+        @DisplayName("A Mac sent the file under an enrollment that has ended does not count as sent")
+        void enrollmentEnded_isNotSent() {
+            // Arrange: the Mac was sent the file, then its enrollment ended after a wipe.
+            devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, saveCommand().getId()));
+            enrollment.setStatus(DeviceEnrollmentStatus.INACTIVE);
+            enrollment.setDeactivatedAt(Instant.parse("2026-12-21T08:00:00Z"));
+            enrollment.setDeactivationReason(DeviceDeactivationReason.REPLACED);
+            deviceEnrollmentRepository.saveAndFlush(enrollment);
+
+            // Act and Assert: the Mac does not count as sent.
+            assertFalse(existsSent());
+        }
+
+        @Test
+        @DisplayName("Another organization never sees the Mac as sent")
+        void otherOrganization_isNotSent() {
+            // Arrange: the current file was queued for the Mac of this organization.
+            devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, saveCommand().getId()));
+
+            // Act: the check runs in another organization.
+            boolean sentInOtherOrganization = devicePackageInstallRepository.existsSentToCurrentEnrollment(
+                    device.getId(), devicePackage.getId(), otherOrganization.getId(),
+                    devicePackage.getPackageSha256(), DeviceEnrollmentStatus.ACTIVE);
+
+            // Assert: the row reads as missing there.
+            assertFalse(sentInOtherOrganization);
+        }
     }
 
     @Nested

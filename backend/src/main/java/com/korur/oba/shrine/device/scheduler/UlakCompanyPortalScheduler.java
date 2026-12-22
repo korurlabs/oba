@@ -31,7 +31,9 @@ import com.korur.oba.shrine.device.service.DevicePackageService;
  * organization's Microsoft account. Every run queues InstallEnterpriseApplication for the Macs never sent
  * the organization's current file: a newly enrolled Mac, a Mac enrolled again after a wipe, and every Mac
  * after a new file is registered. It only queues, at most one batch per run; each Mac is queued in its own
- * transaction and its failure is caught, so one broken Mac never stops the rest.
+ * transaction and its failure is caught, so one broken Mac never stops the rest. Each Mac is checked again
+ * under its device lock before it is queued, so two overlapping runs, such as on two API pods during a
+ * deploy, queue its file once.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -81,15 +83,24 @@ public class UlakCompanyPortalScheduler {
         }
     }
 
-    /** Queues the install for each Mac and logs how many were queued and how many failed. */
+    /**
+     * Queues the install for each Mac that still needs it and logs how many were queued, skipped and failed.
+     */
     private void installOnEach(List<DevicePackageTarget> macsMissingCompanyPortal) {
         int queued = 0;
+        int skipped = 0;
         int failed = 0;
-        // Each Mac gets its own command in its own transaction.
+        // Each Mac gets its own command in its own transaction, checked again under its device lock.
         for (DevicePackageTarget target : macsMissingCompanyPortal) {
             try {
-                devicePackageService.installPackage(target.organizationId(), target.deviceId(), target.packageId());
-                queued++;
+                boolean queuedNow = devicePackageService.installMissingPackage(target.organizationId(),
+                        target.deviceId(), target.packageId());
+                // A Mac another run queued since it was listed is skipped, so its file is queued once.
+                if (queuedNow) {
+                    queued++;
+                } else {
+                    skipped++;
+                }
             } catch (ApplicationException e) {
                 failed++;
                 // rule-10-no-op -- reason: the refusal was logged where it was thrown, such as a Mac that lost its
@@ -109,6 +120,6 @@ public class UlakCompanyPortalScheduler {
             }
         }
         loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, UlakCompanyPortalSchedulerLogConstant.ROLLOUT_COMPLETED,
-                macsMissingCompanyPortal.size(), queued, failed);
+                macsMissingCompanyPortal.size(), queued, skipped, failed);
     }
 }

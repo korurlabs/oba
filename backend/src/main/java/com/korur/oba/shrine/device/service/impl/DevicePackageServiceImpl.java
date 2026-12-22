@@ -36,6 +36,7 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DevicePackage;
 import com.korur.oba.shrine.device.entity.DevicePackageInstall;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.helper.DevicePackageHelper;
 import com.korur.oba.shrine.device.mapper.DevicePackageMapper;
@@ -44,6 +45,7 @@ import com.korur.oba.shrine.device.repository.DevicePackageRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DevicePackageService;
 import com.korur.oba.shrine.device.validator.DevicePackageValidator;
+import com.korur.oba.shrine.device.validator.DeviceValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -53,7 +55,8 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * Every command goes through {@link DeviceCommandService}, which takes the device-row lock first, so the
- * device's row for a package is written under that lock.
+ * device's row for a package is written under that lock. The rollout takes the same lock before it reads
+ * that row, so two runs never queue one file twice for one Mac.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -70,6 +73,7 @@ public class DevicePackageServiceImpl implements DevicePackageService {
     private final DevicePackageInstallRepository devicePackageInstallRepository;
     private final DeviceCommandService deviceCommandService;
     private final DevicePackageValidator devicePackageValidator;
+    private final DeviceValidator deviceValidator;
     private final DevicePackageHelper devicePackageHelper;
     private final DevicePackageMapper devicePackageMapper;
     private final AuditService auditService;
@@ -124,6 +128,26 @@ public class DevicePackageServiceImpl implements DevicePackageService {
 
     @Override
     @Transactional
+    public boolean installMissingPackage(UUID organizationId, UUID deviceId, UUID packageId) {
+        // Record which package the rollout asks for on which Mac.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.MISSING_INSTALLING,
+                deviceId, packageId);
+        // Lock the device first, so two runs that listed the same Mac never both queue its file.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        // Only a package of the organization can be installed; its current file is the one the Mac needs.
+        DevicePackage devicePackage = devicePackageValidator.ensurePackageExists(organizationId, packageId);
+        // Under the lock, the file another run already queued for the Mac's current enrollment is visible.
+        boolean alreadySent = devicePackageInstallRepository.existsSentToCurrentEnrollment(deviceId, packageId,
+                organizationId, devicePackage.getPackageSha256(), DeviceEnrollmentStatus.ACTIVE);
+        // A Mac already sent the current file is skipped; any other Mac gets the install now.
+        boolean queued = queueUnlessSent(alreadySent, organizationId, deviceId, packageId);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.MISSING_INSTALLED,
+                deviceId, packageId, queued);
+        return queued;
+    }
+
+    @Override
+    @Transactional
     public DevicePackageResponse saveCompanyPortal(User actor, UUID organizationId,
             CompanyPortalPackageUpdateRequest request) {
         // Record which version is registered; the caller is on every line of the request already.
@@ -148,6 +172,29 @@ public class DevicePackageServiceImpl implements DevicePackageService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.COMPANY_PORTAL_SAVED,
                 savedPackage.getId(), savedPackage.getBundleVersion());
         return devicePackageMapper.toResponse(savedPackage);
+    }
+
+    /**
+     * Queues the install unless the Mac was already sent the current file; true when it was queued. The
+     * install joins this transaction, so it is queued under the device lock taken before the check.
+     */
+    private boolean queueUnlessSent(boolean alreadySent, UUID organizationId, UUID deviceId, UUID packageId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_STARTING,
+                "queueUnlessSent");
+        boolean queued;
+        // A Mac already sent the current file keeps its one command, so the Mac never installs the file twice.
+        if (alreadySent) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.MISSING_ALREADY_SENT,
+                    deviceId, packageId);
+            queued = false;
+        } else {
+            // Any other Mac is sent the current file.
+            installPackage(organizationId, deviceId, packageId);
+            queued = true;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_FINISHED,
+                "queueUnlessSent");
+        return queued;
     }
 
     /** The audit values of the file registered before; none for a first registration. */

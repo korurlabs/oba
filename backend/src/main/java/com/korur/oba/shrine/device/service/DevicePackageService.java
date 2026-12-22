@@ -76,6 +76,31 @@ public interface DevicePackageService {
 
     /**
      * Purpose:
+     * Queues InstallEnterpriseApplication of the package on a device of the organization unless the Mac was
+     * already sent the package's current file under its ACTIVE enrollment or the enrollment it renews.
+     *
+     * Bigger picture:
+     * Runs in its own transaction for the rollout, which lists the Macs before it queues them. It takes the
+     * device-row lock before it looks at the Mac's row for the package, so two runs that listed the same Mac,
+     * such as on two API pods, queue its file once: the second one waits for the lock and then skips.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization that manages the Mac
+     * @param deviceId       the device ID
+     * @param packageId      the device package ID
+     * @return true when the install was queued, false when the Mac was already sent the current file
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
+     *         organization has no such device, DEV_NOT_006 when it has no such package
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_001 when the
+     *         device has no ACTIVE enrollment
+     */
+    boolean installMissingPackage(UUID organizationId, UUID deviceId, UUID packageId);
+
+    /**
+     * Purpose:
      * Registers the Company Portal package of the organization: stores it and audits the change.
      *
      * Bigger picture:

@@ -30,6 +30,12 @@ public final class DevicePackageServiceLogConstant {
     public static final String COMPANY_PORTAL_SAVED = "Registered Company Portal: packageId={}, bundleVersion={}";
     public static final String MISSING_LISTING = "Listing Macs missing a package: identifier={}, limit={}";
     public static final String MISSING_LISTED = "Listed Macs missing a package: identifier={}, count={}";
+    public static final String MISSING_INSTALLING =
+            "Queueing a package unless already sent: deviceId={}, packageId={}";
+    public static final String MISSING_ALREADY_SENT =
+            "Skipped package install, the current file was already sent: deviceId={}, packageId={}";
+    public static final String MISSING_INSTALLED =
+            "Finished queueing a package unless already sent: deviceId={}, packageId={}, queued={}";
     public static final String STEP_STARTING = "Starting a device package step: step={}";
     public static final String STEP_FINISHED = "Finished a device package step: step={}";
 }

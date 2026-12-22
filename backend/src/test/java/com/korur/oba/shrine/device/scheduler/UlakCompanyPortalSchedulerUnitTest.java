@@ -77,8 +77,27 @@ class UlakCompanyPortalSchedulerUnitTest {
             scheduler.installCompanyPortal();
 
             // Assert: each Mac is queued with its own organization's package.
-            verify(devicePackageService).installPackage(first.organizationId(), first.deviceId(), first.packageId());
-            verify(devicePackageService).installPackage(second.organizationId(), second.deviceId(),
+            verify(devicePackageService).installMissingPackage(first.organizationId(), first.deviceId(),
+                    first.packageId());
+            verify(devicePackageService).installMissingPackage(second.organizationId(), second.deviceId(),
+                    second.packageId());
+        }
+
+        @Test
+        @DisplayName("A Mac another run queued since it was listed does not stop the rest of the batch")
+        void macAlreadyQueued_othersStillQueued() {
+            // Arrange: an overlapping run queued the first Mac after this run listed it.
+            DevicePackageTarget first = aMac();
+            DevicePackageTarget second = aMac();
+            when(devicePackageQueryService.listMacsMissingPackage(IDENTIFIER, 200)).thenReturn(List.of(first, second));
+            when(devicePackageService.installMissingPackage(first.organizationId(), first.deviceId(),
+                    first.packageId())).thenReturn(false);
+
+            // Act: the rollout runs.
+            scheduler.installCompanyPortal();
+
+            // Assert: the second Mac is still asked for.
+            verify(devicePackageService).installMissingPackage(second.organizationId(), second.deviceId(),
                     second.packageId());
         }
 
@@ -89,14 +108,15 @@ class UlakCompanyPortalSchedulerUnitTest {
             DevicePackageTarget first = aMac();
             DevicePackageTarget second = aMac();
             when(devicePackageQueryService.listMacsMissingPackage(IDENTIFIER, 200)).thenReturn(List.of(first, second));
-            when(devicePackageService.installPackage(first.organizationId(), first.deviceId(), first.packageId()))
+            when(devicePackageService.installMissingPackage(first.organizationId(), first.deviceId(),
+                    first.packageId()))
                     .thenThrow(new ConflictException(ExceptionDomainDeviceError.STA_DEVICE_NOT_ENROLLED));
 
             // Act: the rollout runs.
             scheduler.installCompanyPortal();
 
             // Assert: the second Mac is still queued.
-            verify(devicePackageService).installPackage(second.organizationId(), second.deviceId(),
+            verify(devicePackageService).installMissingPackage(second.organizationId(), second.deviceId(),
                     second.packageId());
         }
 
@@ -107,14 +127,15 @@ class UlakCompanyPortalSchedulerUnitTest {
             DevicePackageTarget first = aMac();
             DevicePackageTarget second = aMac();
             when(devicePackageQueryService.listMacsMissingPackage(IDENTIFIER, 200)).thenReturn(List.of(first, second));
-            when(devicePackageService.installPackage(first.organizationId(), first.deviceId(), first.packageId()))
+            when(devicePackageService.installMissingPackage(first.organizationId(), first.deviceId(),
+                    first.packageId()))
                     .thenThrow(new IllegalStateException("database unavailable"));
 
             // Act: the rollout runs.
             scheduler.installCompanyPortal();
 
             // Assert: the second Mac is still queued.
-            verify(devicePackageService).installPackage(second.organizationId(), second.deviceId(),
+            verify(devicePackageService).installMissingPackage(second.organizationId(), second.deviceId(),
                     second.packageId());
         }
 
@@ -129,7 +150,7 @@ class UlakCompanyPortalSchedulerUnitTest {
             scheduler.installCompanyPortal();
 
             // Assert: nothing is queued.
-            verify(devicePackageService, never()).installPackage(any(), any(), any());
+            verify(devicePackageService, never()).installMissingPackage(any(), any(), any());
         }
     }
 }
