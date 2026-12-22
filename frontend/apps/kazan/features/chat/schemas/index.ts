@@ -136,9 +136,10 @@ export function isChatChannelDialogErrorCode(code: string): code is ChatChannelD
 }
 
 // ── Tokens ──────────────────────────────────────────────────────────
-// The same patterns as the server's ChatTokenParser. Code is masked first:
-// nothing inside an inline code span or a fenced block is a token, so it is
-// neither a mention nor counted against the limits.
+// `parseChatTokens` reads tokens with the grammar in
+// `@oba/shared/lib/mention-tokens`: nothing inside an inline code span or a
+// fenced block is a token, so it is neither a mention nor counted against the
+// limits.
 
 const UUID_PATTERN = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 export const CHAT_MENTION_EVERYONE = "everyone";
@@ -147,18 +148,9 @@ export const CHAT_MENTION_HERE = "here";
 export const CHAT_USER_TOKEN_PATTERN = new RegExp(`<@(everyone|here|${UUID_PATTERN})>`, "g");
 /** Group 1 is a ticket ID. */
 export const CHAT_TICKET_TOKEN_PATTERN = new RegExp(`<#(${UUID_PATTERN})>`, "g");
-/** A fence without a closing fence runs to the end of the text. */
-const FENCED_CODE_PATTERN = /```[\s\S]*?(?:```|$(?![\s\S]))/g;
-const INLINE_CODE_PATTERN = /`[^`\n]+`/g;
 
 export const chatUserToken = (userId: string) => `<@${userId}>`;
 export const chatTicketToken = (ticketId: string) => `<#${ticketId}>`;
-
-/** Replaces code with spaces, so positions in the result are positions in the original. */
-export function maskChatCode(content: string): string {
-  const blank = (match: string) => " ".repeat(match.length);
-  return content.replace(FENCED_CODE_PATTERN, blank).replace(INLINE_CODE_PATTERN, blank);
-}
 
 export interface ChatTokens extends ParsedMentions {
   /**
