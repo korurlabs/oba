@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.mdm.constant.EnrollmentProfileConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -132,14 +133,14 @@ public class DeviceBaselineProfileHelper {
         // A baseline without the firewall gets no payload, so a setting that turns the firewall off is never sent.
         if (firewallEnabled) {
             NSDictionary payload = new NSDictionary();
-            payload.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_TYPE,
+            payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_TYPE,
                     DeviceBaselineProfileConstant.FIREWALL_PAYLOAD_TYPE);
-            payload.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_VERSION,
-                    DeviceBaselineProfileConstant.PAYLOAD_VERSION);
-            payload.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_IDENTIFIER,
+            payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_VERSION,
+                    EnrollmentProfileConstant.PAYLOAD_VERSION);
+            payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_IDENTIFIER,
                     DeviceBaselineProfileConstant.FIREWALL_PAYLOAD_IDENTIFIER);
-            payload.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_UUID, payloadUuid);
-            payload.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_DISPLAY_NAME,
+            payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_UUID, payloadUuid);
+            payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_DISPLAY_NAME,
                     DeviceBaselineProfileConstant.FIREWALL_PAYLOAD_DISPLAY_NAME);
             payload.put(DeviceBaselineProfileConstant.KEY_ENABLE_FIREWALL, true);
             payload.put(DeviceBaselineProfileConstant.KEY_ENABLE_STEALTH_MODE, true);
@@ -162,13 +163,13 @@ public class DeviceBaselineProfileHelper {
                 DeviceBaselineProfileConstant.PASSCODE_PAYLOAD_IDENTIFIER);
         String payloadUuid = UUID.nameUUIDFromBytes(uuidName.getBytes(StandardCharsets.UTF_8)).toString();
         NSDictionary payload = new NSDictionary();
-        payload.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_TYPE,
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_TYPE,
                 DeviceBaselineProfileConstant.PASSCODE_PAYLOAD_TYPE);
-        payload.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_VERSION, DeviceBaselineProfileConstant.PAYLOAD_VERSION);
-        payload.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_IDENTIFIER,
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_VERSION, EnrollmentProfileConstant.PAYLOAD_VERSION);
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_IDENTIFIER,
                 DeviceBaselineProfileConstant.PASSCODE_PAYLOAD_IDENTIFIER);
-        payload.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_UUID, payloadUuid);
-        payload.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_DISPLAY_NAME,
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_UUID, payloadUuid);
+        payload.put(EnrollmentProfileConstant.KEY_PAYLOAD_DISPLAY_NAME,
                 DeviceBaselineProfileConstant.PASSCODE_PAYLOAD_DISPLAY_NAME);
         payload.put(DeviceBaselineProfileConstant.KEY_FORCE_PIN, true);
         // Apple's minLength stops at its limit, so a longer baseline length sends the limit here.
@@ -202,15 +203,15 @@ public class DeviceBaselineProfileHelper {
                 identifier);
         String profileUuid = UUID.nameUUIDFromBytes(uuidName.getBytes(StandardCharsets.UTF_8)).toString();
         NSDictionary profile = new NSDictionary();
-        profile.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_TYPE, DeviceBaselineProfileConstant.PROFILE_TYPE);
-        profile.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_VERSION, DeviceBaselineProfileConstant.PAYLOAD_VERSION);
-        profile.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_IDENTIFIER, identifier);
-        profile.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_UUID, profileUuid);
-        profile.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_DISPLAY_NAME, displayName);
-        profile.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_DESCRIPTION, description);
-        profile.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_SCOPE, DeviceBaselineProfileConstant.PROFILE_SCOPE);
-        profile.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_REMOVAL_DISALLOWED, true);
-        profile.put(DeviceBaselineProfileConstant.KEY_PAYLOAD_CONTENT, payloads);
+        profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_TYPE, EnrollmentProfileConstant.PROFILE_TYPE);
+        profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_VERSION, EnrollmentProfileConstant.PAYLOAD_VERSION);
+        profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_IDENTIFIER, identifier);
+        profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_UUID, profileUuid);
+        profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_DISPLAY_NAME, displayName);
+        profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_DESCRIPTION, description);
+        profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_SCOPE, EnrollmentProfileConstant.PROFILE_SCOPE);
+        profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_REMOVAL_DISALLOWED, true);
+        profile.put(EnrollmentProfileConstant.KEY_PAYLOAD_CONTENT, payloads);
         String profilePlist = profile.toXMLPropertyList();
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceBaselineProfileHelperLogConstant.STEP_FINISHED,
                 "buildProfile");

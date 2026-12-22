@@ -7,7 +7,8 @@ package com.korur.oba.shrine.device.constant;
  *
  * Bigger picture:
  * The profile identifiers themselves live in {@link DeviceConstant}, because Kazan's baseline profile rule
- * checks them too.
+ * checks them too. The keys and values every profile and payload carries are shared with the enrollment
+ * profile in {@link com.korur.oba.connect.apple.mdm.constant.EnrollmentProfileConstant}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -20,20 +21,7 @@ public final class DeviceBaselineProfileConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
-    // ── Keys every profile and payload carries ─────────────────────────────
-    public static final String KEY_PAYLOAD_TYPE = "PayloadType";
-    public static final String KEY_PAYLOAD_VERSION = "PayloadVersion";
-    public static final String KEY_PAYLOAD_IDENTIFIER = "PayloadIdentifier";
-    public static final String KEY_PAYLOAD_UUID = "PayloadUUID";
-    public static final String KEY_PAYLOAD_DISPLAY_NAME = "PayloadDisplayName";
-    public static final String KEY_PAYLOAD_DESCRIPTION = "PayloadDescription";
-    public static final String KEY_PAYLOAD_SCOPE = "PayloadScope";
-    public static final String KEY_PAYLOAD_REMOVAL_DISALLOWED = "PayloadRemovalDisallowed";
-    public static final String KEY_PAYLOAD_CONTENT = "PayloadContent";
-    public static final String PROFILE_TYPE = "Configuration";
-    public static final int PAYLOAD_VERSION = 1;
-    // The rules hold for every account on the Mac, not only the one signed in.
-    public static final String PROFILE_SCOPE = "System";
+    // ── Payload UUIDs ───────────────────────────────────────────────────────
     // A payload UUID is derived from the organization and the payload identifier, so an unchanged baseline
     // builds the same bytes and keeps its stored version.
     public static final String PAYLOAD_UUID_NAME_FORMAT = "%s:%s";

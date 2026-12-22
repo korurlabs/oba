@@ -66,10 +66,8 @@ public final class DeviceConstant {
     // Fixed PayloadIdentifiers: a changed baseline replaces the profile already installed on a Mac.
     public static final String BASELINE_FIREWALL_PROFILE_IDENTIFIER = "com.korur.ulak.baseline.firewall";
     public static final String BASELINE_PASSCODE_PROFILE_IDENTIFIER = "com.korur.ulak.baseline.passcode";
-    /**
-     * Every profile Ulak builds from the baseline. Kazan's baseline profile rule checks this set once the profiles
-     * are delivered to the Macs; until then a Mac that never received them would fail the rule.
-     */
+    // Every profile Ulak builds from the baseline. Kazan's baseline profile rule checks this set once the profiles
+    // are delivered to the Macs; until then a Mac that never received them would fail the rule.
     public static final Set<String> BASELINE_PROFILE_IDENTIFIERS = Set.of(BASELINE_FIREWALL_PROFILE_IDENTIFIER,
             BASELINE_PASSCODE_PROFILE_IDENTIFIER);
 
