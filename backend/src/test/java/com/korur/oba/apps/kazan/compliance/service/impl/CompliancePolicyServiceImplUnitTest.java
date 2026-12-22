@@ -49,6 +49,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
 import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
 import com.korur.oba.shrine.keysequence.service.KeySequenceService;
+import com.korur.oba.shrine.mention.service.MentionService;
 
 /**
  * Purpose:
@@ -108,6 +109,10 @@ class CompliancePolicyServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
+    // Stores who a policy text mentions.
+    @Mock
+    private MentionService mentionService;
+
     // The service under test, built with the real generated mapper and the real mapper helper.
     private CompliancePolicyServiceImpl service;
 
@@ -123,13 +128,13 @@ class CompliancePolicyServiceImplUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-08
+     * @updated 2026-12-22
      */
     @BeforeEach
     void setUp() {
         service = new CompliancePolicyServiceImpl(policyRepository, Mappers.getMapper(CompliancePolicyMapper.class),
                 policyValidator, new CompliancePolicyMapperHelper(policyValidator, new ComplianceLinkSetReplacer()),
-                policyQueryService, settingService, settingQueryService, loggingService);
+                policyQueryService, settingService, settingQueryService, loggingService, mentionService);
         lenient().when(policyRepository.saveAndFlush(any(CompliancePolicy.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }

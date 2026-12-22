@@ -94,6 +94,7 @@ import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.service.MentionService;
 
 /**
  * Runs ticket create, update and delete through the real {@link AgentValidator}, so the agent
@@ -122,6 +123,8 @@ class TicketServiceImplUnitAgentTest {
     private SprintQueryService sprintQueryService;
     @Mock
     private TicketHelper ticketHelper;
+    @Mock
+    private MentionService mentionService;
 
     private TicketServiceImpl ticketService;
 
@@ -169,7 +172,8 @@ class TicketServiceImplUnitAgentTest {
                 mock(BlobUrlRewriter.class, returnsFirstArg()),
                 loggingService,
                 mock(EntityManager.class),
-                applicationEventPublisher);
+                applicationEventPublisher,
+                mentionService);
 
         boardId = UUID.randomUUID();
         backlogId = UUID.randomUUID();
