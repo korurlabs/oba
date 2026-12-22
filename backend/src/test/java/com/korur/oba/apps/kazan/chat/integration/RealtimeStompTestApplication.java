@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
-import com.korur.oba.apps.kazan.chat.helper.ChatRealtimeDestinationAuthorizer;
+import com.korur.oba.apps.chat.helper.ChatRealtimeDestinationAuthorizer;
 import com.korur.oba.connect.realtime.config.RealtimeWebSocketConfig;
 import com.korur.oba.connect.realtime.dto.RealtimePrincipal;
 import com.korur.oba.connect.realtime.dto.RealtimeSignal;

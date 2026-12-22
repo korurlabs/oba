@@ -33,7 +33,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * {@link ChatThreadStatus#ARCHIVED}. An ACTIVE thread also counts as archived
  * once it has been quiet for autoArchiveMinutes after its last reply or its
  * last status change; that archive is derived at read time by
- * {@link com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver} and never stored. The organization, root message and creator are plain ID columns: the
+ * {@link com.korur.oba.apps.chat.helper.ChatThreadStatusResolver} and never stored. The organization, root message and creator are plain ID columns: the
  * root may be soft-deleted while the thread lives on, and the thread is read
  * without loading either.
  *
@@ -127,7 +127,7 @@ public class ChatThread extends BaseEntity {
     // -------------Enums-----------//
 
     /**
-     * Stored status; see {@link com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver} for the status readers get.
+     * Stored status; see {@link com.korur.oba.apps.chat.helper.ChatThreadStatusResolver} for the status readers get.
      */
     @Builder.Default
     @Enumerated(EnumType.STRING)

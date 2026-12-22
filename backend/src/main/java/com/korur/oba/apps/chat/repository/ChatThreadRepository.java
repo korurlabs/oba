@@ -29,7 +29,7 @@ import com.korur.oba.apps.chat.entity.ChatThread;
  * last_message_at and status_changed_at;
  * {@link com.korur.oba.apps.chat.enums.ChatThreadStatus#ACTIVE} otherwise. The archive that follows
  * from inactivity is derived at read time, as
- * {@link com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver} does, and never stored.
+ * {@link com.korur.oba.apps.chat.helper.ChatThreadStatusResolver} does, and never stored.
  *
  * The reply counter and the last activity time change with every send and
  * delete, so they are written by single UPDATE statements that read the stored

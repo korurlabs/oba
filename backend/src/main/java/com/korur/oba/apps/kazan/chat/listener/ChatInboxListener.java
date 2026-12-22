@@ -17,10 +17,10 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
-import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
+import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
+import com.korur.oba.apps.chat.event.ChatPushRequestedEvent;
+import com.korur.oba.apps.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.constant.listener.ChatListenerLogConstant;
-import com.korur.oba.apps.kazan.chat.event.ChatPushRequestedEvent;
-import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.connect.inbox.constant.InboxConstant;
 import com.korur.oba.connect.inbox.dto.InboxNotifyCommand;
 import com.korur.oba.connect.inbox.enums.InboxNotificationKind;
@@ -39,7 +39,7 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
  * Tells people in their inbox that a chat message mentions them or asks them for a review.
  *
  * Bigger picture:
- * {@link com.korur.oba.apps.kazan.chat.service.impl.ChatMessageServiceImpl} publishes
+ * {@link com.korur.oba.apps.chat.service.impl.ChatMessageServiceImpl} publishes
  * {@link ChatPushRequestedEvent} inside the sending transaction, with only readers of the channel as
  * recipients. This listener runs after the commit, so a rolled-back message notifies nobody, and on the
  * inbox executor, so no request waits for the inbox. {@link ChatPushListener} hears the same event for

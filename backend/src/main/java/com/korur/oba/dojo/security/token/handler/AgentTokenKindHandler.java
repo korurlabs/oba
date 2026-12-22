@@ -59,8 +59,8 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * ({@link SecurityConstant#AGENT_TOKEN_REFUSED_KAZAN_UPDATES_PATH}) are refused too: a run steered by text it
  * read could post the ticket, plan feedback or repository code where every member reads it. The server posts
  * the agent's notices, replies and daily update card through
- * {@link com.korur.oba.apps.kazan.chat.service.ChatMessageService} and
- * {@link com.korur.oba.apps.kazan.chat.service.ChatThreadService}, not through these paths.
+ * {@link com.korur.oba.apps.chat.service.ChatMessageService} and
+ * {@link com.korur.oba.apps.chat.service.ChatThreadService}, not through these paths.
  * Each of the five refusals names its own action, so the caller and the log tell which area was refused.
  * The only unannotated handler it may call is reading
  * its own user ({@link SecurityConstant#AGENT_TOKEN_EXEMPT_ENDPOINTS}), which skips that check, so the

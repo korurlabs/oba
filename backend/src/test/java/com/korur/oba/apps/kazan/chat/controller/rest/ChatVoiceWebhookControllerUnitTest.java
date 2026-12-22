@@ -19,7 +19,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.service.ChatVoiceService;
+import com.korur.oba.apps.chat.service.ChatVoiceService;
 import com.korur.oba.connect.livekit.dto.LiveKitWebhookEvent;
 import com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler;
 import com.korur.oba.dojo.logging.service.LoggingService;

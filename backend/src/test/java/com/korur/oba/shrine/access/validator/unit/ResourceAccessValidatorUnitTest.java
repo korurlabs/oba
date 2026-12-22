@@ -30,6 +30,8 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.entity.ChatMessage;
 import com.korur.oba.apps.chat.entity.ChatThread;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.apps.kalkan.page.constant.service.KalkanPageServiceLogConstant;
 import com.korur.oba.apps.kalkan.page.entity.KalkanPage;
 import com.korur.oba.apps.kalkan.permission.enums.KalkanLevel;
@@ -37,8 +39,6 @@ import com.korur.oba.apps.kalkan.permission.service.KalkanAccessQueryService;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
-import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
-import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.mail.entity.Mail;

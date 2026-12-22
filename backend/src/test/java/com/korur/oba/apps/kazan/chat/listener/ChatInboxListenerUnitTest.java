@@ -43,9 +43,9 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
-import com.korur.oba.apps.kazan.chat.event.ChatPushRequestedEvent;
-import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
+import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
+import com.korur.oba.apps.chat.event.ChatPushRequestedEvent;
+import com.korur.oba.apps.chat.helper.ChatTextHelper;
 import com.korur.oba.connect.inbox.constant.InboxConstant;
 import com.korur.oba.connect.inbox.dto.InboxNotifyCommand;
 import com.korur.oba.connect.inbox.enums.InboxNotificationKind;
