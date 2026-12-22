@@ -1109,6 +1109,9 @@
       },
       "sync": {
         "button": "Nu synchroniseren",
+        "title": "Deze Mac synchroniseren",
+        "description": "De Mac {serial} wordt gevraagd om zijn apparaatgegevens, beveiligingsstatus, geïnstalleerde apps en profielen. De antwoorden verschijnen in de geschiedenis zodra hij zich meldt.",
+        "confirm": "Nu synchroniseren",
         "sending": "Synchroniseren...",
         "success": "Inventaris opgevraagd bij de Mac",
         "alreadyWaiting": "Er wacht al een inventarisverzoek op de Mac",

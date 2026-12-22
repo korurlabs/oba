@@ -1109,6 +1109,9 @@
       },
       "sync": {
         "button": "Sync now",
+        "title": "Sync this Mac",
+        "description": "The Mac {serial} is asked for its device information, security state, installed apps and profiles. The answers appear in the history once it checks in.",
+        "confirm": "Sync now",
         "sending": "Syncing...",
         "success": "Inventory requested from the Mac",
         "alreadyWaiting": "The Mac already has an inventory request waiting",

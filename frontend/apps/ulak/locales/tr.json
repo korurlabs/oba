@@ -1109,6 +1109,9 @@
       },
       "sync": {
         "button": "Şimdi eşitle",
+        "title": "Bu Mac'i eşitle",
+        "description": "{serial} Mac'inden cihaz bilgileri, güvenlik durumu, yüklü uygulamalar ve profiller istenir. Yanıtlar, Mac bağlandığında geçmişte görünür.",
+        "confirm": "Şimdi eşitle",
         "sending": "Eşitleniyor...",
         "success": "Mac'ten envanter istendi",
         "alreadyWaiting": "Mac için bekleyen bir envanter isteği zaten var",

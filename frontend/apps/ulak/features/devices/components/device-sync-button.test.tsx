@@ -1,25 +1,51 @@
-import { afterAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { DeviceDetail } from "../schemas";
 
-// The translator echoes its key and the mutation is a still one, so the test
-// reads the label and whether the button can be pressed.
-const actualIntl = { ...(await import("next-intl")) };
-const actualHooks = { ...(await import("../hooks/use-device-actions")) };
-let isPending = false;
+// A static render cannot click. The translator echoes its key, the button
+// keeps its props so the test can press it, the dialog is a marker, and the
+// open state is recorded when set and can be started open, so the test reads
+// both the press and what an open state renders.
+type ButtonProps = { children?: ReactNode; disabled?: boolean; onClick?: () => void };
 
+const buttons: ButtonProps[] = [];
+const openRequests: unknown[] = [];
+let startOpen: boolean | undefined;
+
+const actualReact = { ...(await import("react")) };
+const actualIntl = { ...(await import("next-intl")) };
+const actualButton = { ...(await import("@oba/ui/sky/button")) };
+const actualDialog = { ...(await import("./device-sync-dialog")) };
+
+mock.module("react", () => ({
+  ...actualReact,
+  useState: <T,>(initial: T) => {
+    const [value] = actualReact.useState(startOpen ?? initial);
+    return [value, (next: unknown) => void openRequests.push(next)];
+  },
+}));
 mock.module("next-intl", () => ({
   ...actualIntl,
   useTranslations: () => (key: string) => key,
 }));
-mock.module("../hooks/use-device-actions", () => ({
-  ...actualHooks,
-  useSyncDevice: () => ({ isPending, mutate: () => undefined }),
+mock.module("@oba/ui/sky/button", () => ({
+  ...actualButton,
+  Button: (props: ButtonProps) => {
+    buttons.push(props);
+    return <button disabled={props.disabled}>{props.children}</button>;
+  },
+}));
+mock.module("./device-sync-dialog", () => ({
+  ...actualDialog,
+  DeviceSyncDialog: () => <div>sync-dialog</div>,
 }));
 
 afterAll(() => {
+  mock.module("react", () => actualReact);
   mock.module("next-intl", () => actualIntl);
-  mock.module("../hooks/use-device-actions", () => actualHooks);
+  mock.module("@oba/ui/sky/button", () => actualButton);
+  mock.module("./device-sync-dialog", () => actualDialog);
 });
 
 const { DeviceSyncButton } = await import("./device-sync-button");
@@ -48,28 +74,42 @@ const device: DeviceDetail = {
 const render = (shown: DeviceDetail) =>
   renderToStaticMarkup(<DeviceSyncButton organizationId="org-1" device={shown} />);
 
+beforeEach(() => {
+  buttons.length = 0;
+  openRequests.length = 0;
+  startOpen = undefined;
+});
+
 describe("DeviceSyncButton", () => {
-  test("offers a sync to an enrolled Mac without a confirmation", () => {
-    isPending = false;
+  test("offers a sync to an enrolled Mac with the confirmation closed", () => {
     const html = render(device);
 
     expect(html).toContain("button");
     expect(html).not.toContain(`disabled=""`);
+    expect(html).not.toContain("needsEnrollment");
+    expect(html).not.toContain("sync-dialog");
   });
 
-  test("holds the sync back for a Mac without an active enrollment", () => {
-    isPending = false;
+  test("pressing the button opens the confirmation", () => {
+    render(device);
+
+    buttons[0]?.onClick?.();
+
+    expect(openRequests).toEqual([true]);
+  });
+
+  test("an open state shows the confirmation", () => {
+    startOpen = true;
+    const html = render(device);
+
+    expect(html).toContain("sync-dialog");
+  });
+
+  test("a Mac without an active enrollment shows why the sync is unavailable", () => {
     const html = render({ ...device, activeEnrollment: null });
 
     expect(html).toContain(`disabled=""`);
-    expect(html).toContain("needsEnrollment");
-  });
-
-  test("shows the request in flight and blocks a second press", () => {
-    isPending = true;
-    const html = render(device);
-
-    expect(html).toContain("sending");
-    expect(html).toContain(`disabled=""`);
+    expect(html).toContain(`<p class="text-muted-foreground text-sm">needsEnrollment</p>`);
+    expect(html).not.toContain("title=");
   });
 });
