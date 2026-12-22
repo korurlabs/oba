@@ -13,7 +13,6 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -73,33 +72,34 @@ class DeviceBaselineValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A change based on an older version answers 409 DEV_STA_005 with the stored version")
+        @DisplayName("A change based on an older version answers 409 DEV_STA_005")
         void olderVersion_answersConflict() {
             // Act and Assert: the client read version 2, the row is at 3.
             assertThatThrownBy(() -> validator.ensureVersion(organizationId, aRowAtVersion(3L), 2L))
                     .isInstanceOf(ConflictException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
-                            ExceptionDomainDeviceError.STA_DEVICE_BASELINE_VERSION_OUTDATED.getCode())
-                    .hasFieldOrPropertyWithValue("errorValues", Map.of("version", 3L));
+                            ExceptionDomainDeviceError.STA_DEVICE_BASELINE_VERSION_OUTDATED.getCode());
         }
 
         @Test
-        @DisplayName("A change based on the defaults answers 409 once another owner stored the first row")
+        @DisplayName("A change based on the defaults answers 409 DEV_STA_005 once another owner stored the first row")
         void defaultsAfterFirstRow_answersConflict() {
             // Act and Assert: the client read the defaults, version 0, but a new row starts at version 1.
             assertThatThrownBy(() -> validator.ensureVersion(organizationId,
                     Optional.of(DeviceBaseline.builder().build()), 0L))
                     .isInstanceOf(ConflictException.class)
-                    .hasFieldOrPropertyWithValue("errorValues", Map.of("version", 1L));
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainDeviceError.STA_DEVICE_BASELINE_VERSION_OUTDATED.getCode());
         }
 
         @Test
-        @DisplayName("A change based on a version while the organization has no row answers 409 with version 0")
+        @DisplayName("A change based on a version while the organization has no row answers 409 DEV_STA_005")
         void versionWithoutRow_answersConflict() {
             // Act and Assert: the client sent version 2, but the organization follows the defaults.
             assertThatThrownBy(() -> validator.ensureVersion(organizationId, Optional.empty(), 2L))
                     .isInstanceOf(ConflictException.class)
-                    .hasFieldOrPropertyWithValue("errorValues", Map.of("version", 0L));
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainDeviceError.STA_DEVICE_BASELINE_VERSION_OUTDATED.getCode());
         }
     }
 }

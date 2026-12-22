@@ -55,5 +55,4 @@ public final class DeviceBaselineConstant {
     // The defaults have no row, so they carry version 0; a stored row starts at 1, so a change made from the
     // defaults after another owner stored the first row is refused.
     public static final long DEFAULTS_VERSION = 0L;
-    public static final String FIELD_VERSION = "version";
 }

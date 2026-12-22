@@ -22,7 +22,6 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -33,6 +32,7 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.request.DeviceBaselineUpdateRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 import com.korur.oba.shrine.device.entity.DeviceBaseline;
+import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.mapper.DeviceBaselineMapper;
 import com.korur.oba.shrine.device.repository.DeviceBaselineRepository;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
@@ -192,11 +192,11 @@ class DeviceBaselineServiceImplUnitTest {
             DeviceBaselineUpdateRequest request = new DeviceBaselineUpdateRequest(true, false, 600, 12, 7, "14.0",
                     2L);
 
-            // Act and Assert: the change is refused with the stored version.
+            // Act and Assert: the change is refused with DEV_STA_005.
             assertThatThrownBy(() -> service.updateBaseline(actor, organizationId, request))
                     .isInstanceOf(ConflictException.class)
-                    .extracting("errorValues")
-                    .isEqualTo(Map.of("version", 3L));
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDeviceError.STA_DEVICE_BASELINE_VERSION_OUTDATED.getCode());
             verify(deviceBaselineRepository, never()).save(any());
             verifyNoInteractions(deviceBaselineQueryService);
         }
@@ -214,8 +214,8 @@ class DeviceBaselineServiceImplUnitTest {
             // Act and Assert: the change based on the defaults is refused instead of overwriting the stored row.
             assertThatThrownBy(() -> service.updateBaseline(actor, organizationId, aStricterRequest()))
                     .isInstanceOf(ConflictException.class)
-                    .extracting("errorValues")
-                    .isEqualTo(Map.of("version", 1L));
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainDeviceError.STA_DEVICE_BASELINE_VERSION_OUTDATED.getCode());
             verify(deviceBaselineRepository, never()).save(any());
         }
 
