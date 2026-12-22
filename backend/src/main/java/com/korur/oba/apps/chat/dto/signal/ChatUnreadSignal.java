@@ -15,7 +15,7 @@ import com.korur.oba.connect.realtime.dto.RealtimeSignal;
  * A user's fresh unread counts, on that user's queue.
  *
  * @param type   UNREAD_CHANGED
- * @param unread the counts, as GET /kazan/chat/unread returns them
+ * @param unread the counts, as GET /chat/unread returns them
  */
 public record ChatUnreadSignal(String type, ChatUnreadResponse unread) implements RealtimeSignal {
 

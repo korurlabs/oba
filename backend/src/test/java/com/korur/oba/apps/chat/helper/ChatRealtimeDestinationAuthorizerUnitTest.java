@@ -44,7 +44,7 @@ class ChatRealtimeDestinationAuthorizerUnitTest {
     @BeforeEach
     void setUp() {
         authorizer = new ChatRealtimeDestinationAuthorizer(chatChannelQueryService, appAccessQueryService);
-        lenient().when(appAccessQueryService.hasAppAccess(organizationId, principal.userId(), App.KAZAN))
+        lenient().when(appAccessQueryService.hasAppAccess(organizationId, principal.userId(), App.CHAT))
                 .thenReturn(true);
     }
 
@@ -183,8 +183,25 @@ class ChatRealtimeDestinationAuthorizerUnitTest {
     }
 
     @Test
-    void everyChatDestination_userWithoutKazan_isRefusedBeforeTheChannelQuery() {
+    void kazanOnlyUser_usesTheSharedDestinationsAndChannelTopicsThroughTheReadRule() {
+        // Arrange: the user may open Kazan but not Chat, and reads the channel (a purpose channel).
+        when(appAccessQueryService.hasAppAccess(organizationId, principal.userId(), App.CHAT)).thenReturn(false);
+        when(appAccessQueryService.hasAppAccess(organizationId, principal.userId(), App.KAZAN)).thenReturn(true);
+        when(chatChannelQueryService.canRead(organizationId, principal.userId(), channelId)).thenReturn(true);
+        String chatTopic = RealtimeDestinationUtil.organizationTopic(organizationId, ChatConstant.CHAT_TOPIC_SUFFIX);
+
+        // Act and Assert
+        assertThat(authorizer.authorizeSubscribe(principal, chatTopic)).isTrue();
+        assertThat(authorizer.authorizeSubscribe(principal, ChatConstant.CHAT_USER_QUEUE_SUBSCRIPTION)).isTrue();
+        assertThat(authorizer.authorizeSubscribe(principal, channelTopic(organizationId, channelId.toString())))
+                .isTrue();
+        assertThat(authorizer.authorizeSend(principal, ChatConstant.CHAT_TYPING_DESTINATION)).isTrue();
+    }
+
+    @Test
+    void everyChatDestination_userWithoutKazanOrChat_isRefusedBeforeTheChannelQuery() {
         // Arrange
+        when(appAccessQueryService.hasAppAccess(organizationId, principal.userId(), App.CHAT)).thenReturn(false);
         when(appAccessQueryService.hasAppAccess(organizationId, principal.userId(), App.KAZAN)).thenReturn(false);
         String chatTopic = RealtimeDestinationUtil.organizationTopic(organizationId, ChatConstant.CHAT_TOPIC_SUFFIX);
         String topic = channelTopic(organizationId, channelId.toString());

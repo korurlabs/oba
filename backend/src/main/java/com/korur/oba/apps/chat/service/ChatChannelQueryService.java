@@ -15,6 +15,7 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -24,12 +25,18 @@ import com.korur.oba.shrine.identity.entity.User;
  * A channel the user cannot read is reported as not found, never as
  * forbidden, so a channel ID reveals nothing about private channels or other
  * organizations.
+ *
+ * Reading a channel also needs the app it belongs to: the daily updates and
+ * pull requests channels are part of Kazan and need KAZAN, every other
+ * channel and every direct conversation is part of Chat and needs CHAT. So a
+ * member who may open only Kazan reads those two channels and nothing else,
+ * and a member who may open only Chat never reads them.
  */
 public interface ChatChannelQueryService {
 
     /**
      * Lists the channels of the organization the reader may see, in creation
-     * order: every public channel, the private channels the reader is a
+     * order, among those of the apps the reader may open: every public channel, the private channels the reader is a
      * member of, and for an owner or admin every private channel, with member
      * false where the admin is not on its list. Each user orders the list on
      * the client.
@@ -43,8 +50,8 @@ public interface ChatChannelQueryService {
     /**
      * Ensures the user may act in a channel and returns it: the channel is
      * live, of the organization, and public or has the user on its member
-     * list. Owners and admins read a private channel only after adding
-     * themselves.
+     * list, and the user may open the channel's app. Owners and admins read a
+     * private channel only after adding themselves.
      *
      * This checks the channel only, not the user's organization role. The
      * caller checks the role once beforehand: {@link com.korur.oba.dojo.security.annotation.RequiredUserAccess}
@@ -58,7 +65,7 @@ public interface ChatChannelQueryService {
      * @return the channel
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         NOT_CHAT_CHANNEL_FOUND (KAZ_NOT_015) when the channel is absent, deleted, of another
-     *         organization or private without the user on its list
+     *         organization, private without the user on its list, or of an app the user may not open
      */
     ChatChannel verifyChannelAccess(UUID organizationId, UUID userId, UUID channelId);
 
@@ -71,9 +78,40 @@ public interface ChatChannelQueryService {
      * @param organizationId the organization of the subscription
      * @param userId         the user
      * @param channelId      the channel
-     * @return true when the user is an ACTIVE member of the organization and can read the channel
+     * @return true when the user is an ACTIVE member of the organization, may open the channel's app and
+     *         can read the channel
      */
     boolean canRead(UUID organizationId, UUID userId, UUID channelId);
+
+    /**
+     * Finds the IDs of the live non-direct channels the user can read, with
+     * the app rule applied, as the scope of a search across channels.
+     *
+     * @param organizationId the organization
+     * @param userId         the user
+     * @return the readable channel IDs, in no particular order
+     */
+    List<UUID> findReadableChannelIds(UUID organizationId, UUID userId);
+
+    /**
+     * Tells which app a reader of the channel must be allowed to open:
+     * {@link App#KAZAN} for a channel with a purpose other than GENERAL,
+     * {@link App#CHAT} otherwise.
+     *
+     * @param channel the channel
+     * @return the app its readers need
+     */
+    App findReaderApp(ChatChannel channel);
+
+    /**
+     * Tells which app a reader of the channel must be allowed to open, as
+     * {@link #findReaderApp(ChatChannel)}, for a caller that holds only the
+     * channel's ID, such as a listener after the commit.
+     *
+     * @param channelId the channel; a channel no longer found counts as a Chat channel
+     * @return the app its readers need
+     */
+    App findReaderApp(UUID channelId);
 
     /**
      * Finds the live channel that receives the organization's daily updates.

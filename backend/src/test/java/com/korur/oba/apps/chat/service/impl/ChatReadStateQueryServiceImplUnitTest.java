@@ -2,6 +2,7 @@ package com.korur.oba.apps.chat.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -11,6 +12,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -19,6 +22,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,6 +50,8 @@ import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -70,6 +76,9 @@ class ChatReadStateQueryServiceImplUnitTest {
     @Mock
     private AppAccessValidator appAccessValidator;
 
+    @Mock
+    private AppAccessQueryService appAccessQueryService;
+
     private ChatReadStateQueryServiceImpl service;
 
     private final UUID organizationId = UUID.randomUUID();
@@ -82,7 +91,11 @@ class ChatReadStateQueryServiceImplUnitTest {
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
                 dailyUpdateQueryService, null, appAccessValidator, loggingService);
         service = new ChatReadStateQueryServiceImpl(chatMessageRepository, chatReadStateRepository,
-                chatChannelQueryService, validator, new ChatReadStateMapperImpl());
+                chatChannelQueryService, validator, new ChatReadStateMapperImpl(), appAccessQueryService,
+                loggingService);
+        // Every user may open both apps unless a test says otherwise.
+        lenient().when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), any(), anyCollection()))
+                .thenAnswer(invocation -> new HashSet<UUID>(invocation.getArgument(2)));
         ChatChannel channel = ChatChannel.builder().name("General").organizationId(organizationId).build();
         channel.setId(channelId);
         lenient().when(chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), channelId))
@@ -115,6 +128,28 @@ class ChatReadStateQueryServiceImplUnitTest {
                     new ChatConversationUnreadResponse(threadB, channelId, 1, 0, null, null));
             assertThat(unread.total()).isEqualTo(7);
             assertThat(unread.mentionTotal()).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("A member who may open Chat but not Kazan gets no unread row for the Updates channel")
+        void chatWithoutKazan_updatesChannelIsLeftOut() {
+            // Arrange: unread messages in the Updates channel and in a general channel; the user holds Chat only.
+            UUID updatesId = UUID.randomUUID();
+            when(chatChannelQueryService.findDailyUpdateChannelId(organizationId)).thenReturn(Optional.of(updatesId));
+            when(chatMessageRepository.findUnreadCounts(user.getId(), organizationId)).thenReturn(List.of(
+                    new UnreadRow(user.getId(), updatesId, null, 3, 1, null, null),
+                    new UnreadRow(user.getId(), channelId, null, 2, 0, null, null)));
+            when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.KAZAN), anyCollection()))
+                    .thenReturn(Set.of());
+
+            // Act
+            ChatUnreadResponse unread = service.getUnread(user, organizationId);
+
+            // Assert: only the general channel counts.
+            assertThat(unread.channels()).containsExactly(
+                    new ChatConversationUnreadResponse(channelId, channelId, 2, 0, null, null));
+            assertThat(unread.total()).isEqualTo(2);
+            assertThat(unread.mentionTotal()).isZero();
         }
 
         @Test
@@ -214,6 +249,35 @@ class ChatReadStateQueryServiceImplUnitTest {
             assertThat(unread.get(user.getId()).mentionTotal()).isEqualTo(1);
             assertThat(unread.get(otherId).total()).isEqualTo(2);
             assertThat(unread.get(otherId).mentionTotal()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("A row of a purpose channel counts only for a user who may open Kazan, every other row only for a user who may open Chat")
+        void rowsOfAppsAUserMayNotOpen_areLeftOut() {
+            // Arrange: the daily updates channel and a general channel; one user holds Kazan only, the other
+            // Chat only.
+            UUID updatesId = UUID.randomUUID();
+            UUID kazanOnlyId = UUID.randomUUID();
+            UUID chatOnlyId = UUID.randomUUID();
+            when(chatChannelQueryService.findDailyUpdateChannelId(organizationId)).thenReturn(Optional.of(updatesId));
+            when(chatMessageRepository.findUnreadCountsByUsers(organizationId, Set.of(kazanOnlyId, chatOnlyId)))
+                    .thenReturn(List.of(
+                            new UnreadRow(kazanOnlyId, updatesId, null, 1, 0, null, null),
+                            new UnreadRow(kazanOnlyId, channelId, null, 2, 0, null, null),
+                            new UnreadRow(chatOnlyId, updatesId, null, 4, 0, null, null),
+                            new UnreadRow(chatOnlyId, channelId, null, 8, 0, null, null)));
+            when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.KAZAN), anyCollection()))
+                    .thenReturn(Set.of(kazanOnlyId));
+            when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.CHAT), anyCollection()))
+                    .thenReturn(Set.of(chatOnlyId));
+
+            // Act
+            Map<UUID, ChatUnreadResponse> unread = service.getUnreadByUsers(organizationId,
+                    List.of(kazanOnlyId, chatOnlyId));
+
+            // Assert: the Kazan-only user counts the daily updates channel, the Chat-only user the general one.
+            assertThat(unread.get(kazanOnlyId).total()).isEqualTo(1);
+            assertThat(unread.get(chatOnlyId).total()).isEqualTo(8);
         }
 
         @Test
