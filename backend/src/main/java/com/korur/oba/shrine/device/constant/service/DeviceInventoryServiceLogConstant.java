@@ -27,6 +27,10 @@ public final class DeviceInventoryServiceLogConstant {
     public static final String INSTALLED_APPS_RECORDING = "Recording installed apps: deviceId={}, listed={}";
     public static final String INSTALLED_APPS_RECORDED =
             "Recorded installed apps: deviceId={}, removed={}, stored={}, leftOut={}";
+    public static final String PROFILE_LIST_RECORDED =
+            "Recorded installed profiles: deviceId={}, stored={}, leftOut={}";
+    public static final String STEP_STARTING = "Starting a device inventory step: step={}";
+    public static final String STEP_FINISHED = "Finished a device inventory step: step={}";
     public static final String INSTALLED_APPS_LISTING = "Listing installed apps: deviceId={}, page={}, amount={}";
     public static final String INSTALLED_APPS_LISTED = "Listed installed apps: deviceId={}, count={}, total={}";
 }

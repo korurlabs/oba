@@ -998,6 +998,7 @@
         "DEVICE_INFORMATION": "Device information",
         "SECURITY_INFO": "Security information",
         "INSTALLED_APPLICATION_LIST": "Installed apps",
+        "PROFILE_LIST": "Installed profiles",
         "INSTALL_PROFILE": "Install profile",
         "REMOVE_PROFILE": "Remove profile",
         "INSTALL_ENTERPRISE_APPLICATION": "Install app",
