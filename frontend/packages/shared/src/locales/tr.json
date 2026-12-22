@@ -159,6 +159,7 @@
     "empty": "Gösterilecek bahsetme yok.",
     "loadError": "Bahsetmeler yüklenemedi. Lütfen tekrar deneyin.",
     "retry": "Tekrar dene",
+    "restricted": "Kısıtlı öğe",
     "types": {
       "USER": "Üye",
       "TICKET": "Bilet",
