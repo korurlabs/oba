@@ -4,9 +4,9 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { isApiError } from "@oba/shared/api/axios";
-import { runDeviceAction, type DeviceAction } from "../api";
+import { revealFileVaultKey, runDeviceAction, type DeviceAction } from "../api";
 import { DEVICE_ACTION_ERROR_KEYS, DEVICE_NOT_FOUND } from "../lib/device-errors";
-import type { DeviceActionRequest, DeviceLockRequest } from "../schemas";
+import type { DeviceActionRequest, DeviceLockRequest, DeviceSecretRevealRequest } from "../schemas";
 import { DEVICE_KEYS } from "./query-keys";
 
 /**
@@ -52,6 +52,23 @@ export function useDeviceAction(organizationId: string, deviceId: string, action
       toast.success(t(`${action}.success`));
       return invalidateDevice(queryClient, organizationId, deviceId);
     },
+    onError,
+  });
+}
+
+/**
+ * Reveals the Mac's FileVault recovery key. The key lives only in this
+ * mutation's state: `gcTime: 0` drops it as soon as the dialog that holds it
+ * unmounts, and the dialog resets it when it closes. A reveal changes no
+ * cached data, so nothing refetches and the key shows as soon as the API answers.
+ */
+export function useRevealFileVaultKey(organizationId: string, deviceId: string) {
+  const onError = useActionErrorHandler(organizationId, deviceId);
+
+  return useMutation({
+    mutationFn: (data: DeviceSecretRevealRequest) =>
+      revealFileVaultKey(organizationId, deviceId, data),
+    gcTime: 0,
     onError,
   });
 }

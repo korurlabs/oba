@@ -25,7 +25,7 @@ export function DeviceDetailView({
 }: {
   organizationId: string;
   deviceId: string;
-  /** Only an owner may lock, erase or retire a Mac, so only an owner sees the actions. */
+  /** Only an owner may lock, erase, retire or reveal a key, so only an owner sees the actions. */
   isOwner?: boolean;
 }) {
   const t = useTranslations("devices");
