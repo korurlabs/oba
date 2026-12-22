@@ -72,6 +72,12 @@ export async function moveMail(request: { mailId: string; folder: MailFolder }) 
   return changeMail(request.mailId, () => ({ folder: request.folder }));
 }
 
+/** Deletes a mail; only the undo of this change can bring it back. */
+export async function deleteMail(mailId: string): Promise<ApiResponse<MailChange>> {
+  requireMail(mailId);
+  return answer({ undoToken: changeMails([], [mailId]) });
+}
+
 export async function markMailRead(mailId: string) {
   return changeMail(mailId, () => ({ isUnread: false }));
 }

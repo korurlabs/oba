@@ -8,6 +8,7 @@ import type { ApiResponse } from "@oba/shared/schema";
 import {
   answerInvitation,
   createTicket,
+  deleteMail,
   markMailRead,
   moveMail,
   replyToMail,
@@ -69,6 +70,11 @@ export function useMoveMail() {
     (request: { mailId: string; folder: MoveTarget }) => moveMail(request),
     ({ folder }) => t(`moved.${folder}`)
   );
+}
+
+export function useDeleteMail() {
+  const t = useTranslations("mail.changes");
+  return useUndoableChange(deleteMail, () => t("deleted"));
 }
 
 export function useCreateTicket() {
