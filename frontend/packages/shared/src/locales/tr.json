@@ -124,6 +124,12 @@
       "name": "Hesap"
     }
   },
+  "inbox": {
+    "errors": {
+      "markRead": "Bildirim okundu olarak işaretlenemedi.",
+      "markAllRead": "Bildirimler okundu olarak işaretlenemedi."
+    }
+  },
   "markdownEditor": {
     "bold": "Kalın",
     "italic": "İtalik",
