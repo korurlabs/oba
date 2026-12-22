@@ -125,6 +125,27 @@
     }
   },
   "inbox": {
+    "title": "Bildirimler",
+    "bellUnread": "Bildirimler, {count, number} okunmamış",
+    "markAllRead": "Tümünü okundu olarak işaretle",
+    "viewAll": "Tümünü gör",
+    "loading": "Bildirimler yükleniyor...",
+    "loadError": "Bildirimler yüklenemedi.",
+    "retry": "Tekrar dene",
+    "empty": "Bildiriminiz yok.",
+    "unread": "Okunmamış",
+    "someone": "Birisi",
+    "kinds": {
+      "TICKET_ASSIGNED": "{actor} size atama yaptı: {subject}",
+      "CHAT_MENTION": "{actor} sizden bahsetti: {subject}",
+      "REVIEW_REQUESTED": "{actor} sizden inceleme istedi: {subject}",
+      "MENTIONED": "{actor} sizden bahsetti: {subject}",
+      "OTHER": "{actor} size bir bildirim gönderdi: {subject}"
+    },
+    "direct": {
+      "CHAT_MENTION": "{actor} özel mesajda sizden bahsetti",
+      "REVIEW_REQUESTED": "{actor} özel mesajda sizden inceleme istedi"
+    },
     "errors": {
       "markRead": "Bildirim okundu olarak işaretlenemedi.",
       "markAllRead": "Bildirimler okundu olarak işaretlenemedi."
