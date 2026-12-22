@@ -275,11 +275,9 @@ public class UserAuthorizationValidator {
     /**
      * Ensures the member may open the app of the request handler.
      *
-     * The app is the package segment after com.korur.oba.apps of the handler, or the app a shared
-     * package belongs to ({@link App#fromSharedPackage(String)}, such as Aru for the documents), so any
-     * other handler outside the apps (shrine, connect, dojo) has no app and passes. An apps package
-     * without an {@link App} constant is refused, so a new app stays closed until it has a constant and
-     * grants.
+     * The app is the package segment after com.korur.oba.apps of the handler, so a handler outside
+     * the apps (shrine, connect, dojo) has no app and passes. An apps package without an {@link App}
+     * constant is refused, so a new app stays closed until it has a constant and grants.
      *
      * Whether the member may open the app is decided by
      * {@link AppAccessQueryService#hasAppAccess(OrganizationMember, App)}, which also refuses a member
@@ -293,12 +291,6 @@ public class UserAuthorizationValidator {
      *                            not open the app
      */
     public void ensureAppAccess(OrganizationMember member, String handlerPackage, String requestPath) {
-        // A shared package that belongs to an app, such as the documents of Aru, needs that app
-        Optional<App> sharedApp = App.fromSharedPackage(handlerPackage);
-        if (sharedApp.isPresent()) {
-            ensureMemberOpensApp(member, sharedApp.get(), requestPath);
-            return;
-        }
         if (handlerPackage == null || !handlerPackage.startsWith(AccessConstant.APP_PACKAGE_PREFIX)) {
             return;
         }
@@ -312,20 +304,8 @@ public class UserAuthorizationValidator {
                     Map.of(OrganizationConstant.FIELD_ORGANIZATION_ID, organizationId));
         }
 
-        ensureMemberOpensApp(member, app.get(), requestPath);
-    }
-
-    /**
-     * Refuses a member who may not open the app, by its grants and its minimum role.
-     *
-     * @param member       the ACTIVE membership of an ACTIVE organization
-     * @param requestedApp the app of the request handler
-     * @param requestPath  the request path, for the log line
-     * @throws ForbiddenException APP_SEC_001 if the member may not open the app
-     */
-    private void ensureMemberOpensApp(OrganizationMember member, App requestedApp, String requestPath) {
+        App requestedApp = app.get();
         if (!appAccessQueryService.hasAppAccess(member, requestedApp)) {
-            UUID organizationId = member.getOrganization().getId();
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, UserExceptionLogConstant.ACCESS_DENIED_NO_APP_ACCESS,
                     requestPath, member.getUser().getId(), organizationId, requestedApp, member.getRole());
             throw new ForbiddenException(ExceptionDomainAccessError.SEC_APP_ACCESS_DENIED,

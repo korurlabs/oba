@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { getDocument, listDocuments, listLegalEntities } from "../api";
-import { DOCUMENT_KEYS, LEGAL_ENTITY_KEYS } from "../hooks/query-keys";
-import type { DocumentQueryRequest } from "../schemas";
+import { getDocument, listDocuments, listLegalEntities } from "@oba/shared/features/documents/api";
+import { DOCUMENT_KEYS, LEGAL_ENTITY_KEYS } from "@oba/shared/features/documents/hooks/query-keys";
+import type { DocumentQueryRequest } from "@oba/shared/features/documents/schemas";
 
 /*
  * Server-side prefetches of the document pages, under the keys and with the

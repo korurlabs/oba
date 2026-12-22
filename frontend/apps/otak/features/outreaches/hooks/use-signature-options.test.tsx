@@ -7,13 +7,13 @@ import en from "@/locales/en.json";
 import type {
   DocumentLanguage,
   DocumentTemplateQueryRequest,
-} from "@/features/document-templates/schemas";
+} from "@oba/shared/features/document-templates/schemas";
 
 // The template API and the organization are stand-ins; React Query, the hook
 // and the option building are real.
 const asked: DocumentTemplateQueryRequest[] = [];
-const actualApi = { ...(await import("@/features/document-templates/api")) };
-mock.module("@/features/document-templates/api", () => ({
+const actualApi = { ...(await import("@oba/shared/features/document-templates/api")) };
+mock.module("@oba/shared/features/document-templates/api", () => ({
   ...actualApi,
   listDocumentTemplates: async (params: DocumentTemplateQueryRequest) => {
     asked.push(params);
@@ -36,7 +36,9 @@ mock.module("@/features/document-templates/api", () => ({
     };
   },
 }));
-mock.module("@/hooks/use-organization-id", () => ({ useOrganizationId: () => "organization-1" }));
+mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => ({
+  useOrganizationId: () => "organization-1",
+}));
 
 const { useSignatureOptions } = await import("./use-signature-options");
 

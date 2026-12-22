@@ -6,28 +6,28 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 // query in a real client, so the test reads the key and options it set.
 let requested: [string, string][];
 
-const actualApi = { ...(await import("../api")) };
-const actualOrganization = { ...(await import("@/hooks/use-organization-id")) };
+const actualApi = { ...(await import("@oba/shared/features/documents/api")) };
+const actualOrganization = { ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")) };
 
-mock.module("../api", () => ({
+mock.module("@oba/shared/features/documents/api", () => ({
   ...actualApi,
   getDocumentEditor: (documentId: string, mode: string) => {
     requested.push([documentId, mode]);
     return Promise.resolve({ success: true, data: null });
   },
 }));
-mock.module("@/hooks/use-organization-id", () => ({
+mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => ({
   ...actualOrganization,
   useOrganizationId: () => "org-1",
 }));
 
 afterAll(() => {
-  mock.module("../api", () => actualApi);
-  mock.module("@/hooks/use-organization-id", () => actualOrganization);
+  mock.module("@oba/shared/features/documents/api", () => actualApi);
+  mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => actualOrganization);
 });
 
 const { useDocumentEditor } = await import("./use-document-editor");
-const { DOCUMENT_KEYS } = await import("./query-keys");
+const { DOCUMENT_KEYS } = await import("@oba/shared/features/documents/hooks/query-keys");
 
 /** The query the hook registers on its first render. */
 function editorQuery(

@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Limit;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 3. Java SDK
 import java.sql.Timestamp;
@@ -15,6 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.mention.constant.MentionConstant;
 import com.korur.oba.shrine.mention.entity.EntityMention;
 import com.korur.oba.shrine.mention.enums.MentionEntityType;
 import com.korur.oba.shrine.mention.repository.EntityMentionRepository;
@@ -25,21 +29,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Purpose:
- * Runs the mentions-of-a-target query of the entity mention repository against the migrated PostgreSQL
+ * Runs the queries of the entity mention repository and its source lock against the migrated PostgreSQL
  * schema.
  *
  * Bigger picture:
  * The mentioned-in list shows the newest mentions of one target first and never leaks a mention of
  * another organization. The order, the tie-break on id, the scoping and the limit are decided by the
- * derived query and the database, so they are proven on real rows. Each test makes its own organizations
- * and random ids, so a database shared with other tests is not disturbed.
+ * derived query and the database, so they are proven on real rows. So are the rows of one source, which a
+ * sync rebuilds and therefore must not mix with others, and the native lock it takes first. Each test
+ * makes its own organizations and random ids, so a database shared with other tests is not disturbed.
  *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
-@DisplayName("The mentions of a target in the entity mention repository")
+@DisplayName("The entity mention repository")
 class EntityMentionRepositoryIT extends ObaIntegrationTest {
 
     private static final Instant OLDEST = Instant.parse("2026-12-21T08:00:00Z");
@@ -48,6 +53,9 @@ class EntityMentionRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private EntityMentionRepository entityMentionRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /**
      * Purpose:
@@ -91,6 +99,16 @@ class EntityMentionRepositoryIT extends ObaIntegrationTest {
         jdbcTemplate.update("UPDATE shrine.entity_mentions SET created_at = ? WHERE id = ?",
                 Timestamp.from(createdAt), mention.getId());
         return mention.getId();
+    }
+
+    private UUID saveSourceMention(UUID organizationId, MentionEntityType sourceType, UUID sourceId) {
+        return entityMentionRepository.saveAndFlush(EntityMention.builder()
+                .organizationId(organizationId)
+                .sourceType(sourceType)
+                .sourceId(sourceId)
+                .targetType(MentionEntityType.USER)
+                .targetId(UUID.randomUUID())
+                .build()).getId();
     }
 
     private List<UUID> idsOf(List<EntityMention> mentions) {
@@ -233,6 +251,70 @@ class EntityMentionRepositoryIT extends ObaIntegrationTest {
 
             // Assert
             assertThat(found).isEmpty();
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the checks of the mentions-of-a-source query.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    @Nested
+    @DisplayName("Finding the mentions of a source")
+    class FindByOrganizationIdAndSourceTypeAndSourceId {
+
+        @Test
+        @DisplayName("Only the rows of that source, source type and organization are found")
+        void rowsOfTheSource_areFoundWithoutOtherSourcesTypesOrOrganizations() {
+            // Arrange: two rows of the source, and one each that differs in source, type or organization.
+            UUID organizationId = createOrganization().getId();
+            UUID sourceId = UUID.randomUUID();
+            UUID firstId = saveSourceMention(organizationId, MentionEntityType.TICKET, sourceId);
+            UUID secondId = saveSourceMention(organizationId, MentionEntityType.TICKET, sourceId);
+            saveSourceMention(organizationId, MentionEntityType.TICKET, UUID.randomUUID());
+            saveSourceMention(organizationId, MentionEntityType.USER, sourceId);
+            saveSourceMention(createOrganization().getId(), MentionEntityType.TICKET, sourceId);
+
+            // Act
+            List<EntityMention> found = entityMentionRepository.findByOrganizationIdAndSourceTypeAndSourceId(
+                    organizationId, MentionEntityType.TICKET, sourceId);
+
+            // Assert: the two rows of the source, in any order.
+            assertThat(idsOf(found)).containsExactlyInAnyOrder(firstId, secondId);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the checks of the lock that serialises the syncs of one source.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    @Nested
+    @DisplayName("Locking a source")
+    class LockSource {
+
+        @Test
+        @DisplayName("The lock of a source is taken inside a transaction, before any row of it exists")
+        void sourceLock_isTakenInsideATransaction() {
+            // Arrange: the key of a source that has no mentions.
+            String lockKey = MentionConstant.SYNC_LOCK_KEY.formatted(
+                    UUID.randomUUID(), MentionEntityType.TICKET, UUID.randomUUID());
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+            // Act
+            Long locked = transaction.execute((TransactionStatus status) ->
+                    entityMentionRepository.lockSource(lockKey));
+
+            // Assert
+            assertThat(locked).isEqualTo(1L);
         }
     }
 }

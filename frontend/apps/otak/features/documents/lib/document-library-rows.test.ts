@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { DocumentFolder } from "@/features/document-folders/schemas";
-import type { DocumentListItem } from "../schemas";
+import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 import type { DocumentFilterParams } from "./document-filters";
 import { buildDocumentLibraryRows, documentLibraryRowId } from "./document-library-rows";
 

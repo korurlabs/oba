@@ -4,7 +4,7 @@ import {
   type DocumentLanguage,
   type DocumentTemplateListItem,
   type DocumentTemplateQueryRequest,
-} from "@/features/document-templates/schemas";
+} from "@oba/shared/features/document-templates/schemas";
 
 /** The most signatures the select lists; the server caps a page at 50. */
 export const SIGNATURE_CHOICES = 50;

@@ -1,7 +1,14 @@
 import { createLoader, parseAsInteger, parseAsString, parseAsStringEnum } from "nuqs/server";
 import type { Values } from "nuqs";
-import { DocumentLanguageSchema, DocumentTypeSchema } from "@/features/document-templates/schemas";
-import { DOCUMENT_LIMITS, DOCUMENTS_PAGE_SIZE, type DocumentQueryRequest } from "../schemas";
+import {
+  DocumentLanguageSchema,
+  DocumentTypeSchema,
+} from "@oba/shared/features/document-templates/schemas";
+import {
+  DOCUMENT_LIMITS,
+  DOCUMENTS_PAGE_SIZE,
+  type DocumentQueryRequest,
+} from "@oba/shared/features/documents/schemas";
 
 /**
  * The document list's folder, search, relation, legal entity, language, type

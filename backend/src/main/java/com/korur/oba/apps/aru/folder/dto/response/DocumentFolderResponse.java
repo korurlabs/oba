@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.shrine.document.dto.response.document.embedded.DocumentUserEmbeddedResponse;
+import com.korur.oba.apps.aru.document.dto.response.embedded.DocumentUserEmbeddedResponse;
 
 /**
  * Purpose:

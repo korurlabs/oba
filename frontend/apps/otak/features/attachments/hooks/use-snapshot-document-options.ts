@@ -3,8 +3,8 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { SelectOption } from "@oba/shared/features/form";
-import type { DocumentType } from "@/features/document-templates/schemas";
-import { useDocuments } from "@/features/documents/hooks/use-documents";
+import type { DocumentType } from "@oba/shared/features/document-templates/schemas";
+import { useDocuments } from "@oba/shared/features/documents/hooks/use-documents";
 import { attachableDocuments, snapshotPickerQuery } from "../lib/document-snapshots";
 
 /**

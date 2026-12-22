@@ -1,4 +1,4 @@
-import { DOCUMENT_LIMITS } from "../schemas";
+import { DOCUMENT_LIMITS } from "@oba/shared/features/documents/schemas";
 
 /**
  * Where one file of an upload stands: waiting its turn, on its way with the

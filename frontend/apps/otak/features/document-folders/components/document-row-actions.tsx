@@ -11,8 +11,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@oba/ui/sky/dropdown-menu";
-import { useDownloadDocumentFile } from "@/features/documents/hooks/use-documents";
-import { isFileDocument, type DocumentListItem } from "@/features/documents/schemas";
+import { useDownloadDocumentFile } from "@oba/shared/features/documents/hooks/use-documents";
+import { isFileDocument, type DocumentListItem } from "@oba/shared/features/documents/schemas";
 import { FolderPickerDialog } from "./folder-picker-dialog";
 
 const stopAtActions = (event: SyntheticEvent) => event.stopPropagation();

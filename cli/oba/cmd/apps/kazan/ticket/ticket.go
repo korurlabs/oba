@@ -34,7 +34,7 @@ func NewCmd() *cobra.Command {
 		Long:  "Create, list, update, delete, move, and restore tickets on a Kazan board.\n\n" + ticketRefHelp,
 	}
 	cmd.AddCommand(
-		newListCmd(), newAllCmd(), newMineCmd(), newGetCmd(), newCreateCmd(), newUpdateCmd(),
+		newListCmd(), newAllCmd(), newMineCmd(), newGetCmd(), newRemindersCmd(), newCreateCmd(), newUpdateCmd(),
 		newDeleteCmd(), newRestoreCmd(), newMoveCmd(), newBulkMoveCmd(), newBulkDeleteCmd(), newOrderCmd(),
 	)
 	return cmd

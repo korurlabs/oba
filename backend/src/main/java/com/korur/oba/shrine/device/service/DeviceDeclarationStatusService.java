@@ -18,13 +18,15 @@ public interface DeviceDeclarationStatusService {
 
     /**
      * Purpose:
-     * Stores what a Mac reports about its organization's declarations, one row per device and declaration.
+     * Stores what a Mac reports about its organization's declarations, one row per device and declaration,
+     * and its macOS update state.
      *
      * Bigger picture:
      * A Mac reports its declarations as one whole status item, so a report that carries it replaces every
      * stored status of the device, and a report without it leaves them as they are. A status of a
      * declaration the organization does not have, or with a server token Ulak never hands out, is left out,
-     * because a Mac is sent no such declaration. The caller holds the device-row lock and passes the
+     * because a Mac is sent no such declaration. The macOS update state and version the report carries are
+     * stored as the device's SOFTWARE_UPDATE inventory; a report without them leaves it as it is. The caller holds the device-row lock and passes the
      * organization and device of the verified signer.
      *
      * @docType STANDARD

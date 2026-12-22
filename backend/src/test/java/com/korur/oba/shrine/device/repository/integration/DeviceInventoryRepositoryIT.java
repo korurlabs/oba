@@ -40,7 +40,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 class DeviceInventoryRepositoryIT extends ObaIntegrationTest {
 
@@ -141,6 +141,30 @@ class DeviceInventoryRepositoryIT extends ObaIntegrationTest {
             assertThat(foundElsewhere).isEmpty();
         }
 
+        @Test
+        @DisplayName("A Mac's reported update state is stored as its own kind beside its other answers")
+        void updateState_isStoredAsItsOwnKind() {
+            // Arrange: the Mac already has a SecurityInfo answer and now reports its update state.
+            deviceInventoryRepository.saveAndFlush(aSecurityAnswer(organization));
+            deviceInventoryRepository.saveAndFlush(DeviceInventory.builder()
+                    .organizationId(organization.getId())
+                    .deviceId(device.getId())
+                    .kind(DeviceInventoryKind.SOFTWARE_UPDATE)
+                    .data(Map.of("softwareupdate.install-state", "downloading",
+                            "softwareupdate.pending-version.os-version", "15.2"))
+                    .collectedAt(COLLECTED_AT)
+                    .build());
+
+            // Act: the update state is read back.
+            Optional<DeviceInventory> found = deviceInventoryRepository.findByDeviceIdAndOrganizationIdAndKind(
+                    device.getId(), organization.getId(), DeviceInventoryKind.SOFTWARE_UPDATE);
+
+            // Assert: it holds the reported values under their status paths.
+            assertThat(found).isPresent();
+            assertThat(found.get().getData()).containsOnly(Map.entry("softwareupdate.install-state", "downloading"),
+                    Map.entry("softwareupdate.pending-version.os-version", "15.2"));
+        }
+
         /**
          * Purpose:
          * A device keeps one row per kind.
@@ -182,6 +206,28 @@ class DeviceInventoryRepositoryIT extends ObaIntegrationTest {
 
             // Assert
             assertThat(refusal.getMostSpecificCause().getMessage()).contains(DEVICE_FOREIGN_KEY);
+        }
+
+        @Test
+        @DisplayName("A ProfileList answer stores its identifiers as a list and reads them back in order")
+        void profileListAnswer_readsBackAsAList() {
+            // Arrange: the Mac listed two profiles.
+            deviceInventoryRepository.saveAndFlush(DeviceInventory.builder()
+                    .organizationId(organization.getId())
+                    .deviceId(device.getId())
+                    .kind(DeviceInventoryKind.PROFILE_LIST)
+                    .data(Map.of("PayloadIdentifiers", List.of("com.example.passcode", "com.example.firewall")))
+                    .collectedAt(COLLECTED_AT)
+                    .build());
+
+            // Act: the device's PROFILE_LIST row is read.
+            Optional<DeviceInventory> found = deviceInventoryRepository.findByDeviceIdAndOrganizationIdAndKind(
+                    device.getId(), organization.getId(), DeviceInventoryKind.PROFILE_LIST);
+
+            // Assert: the identifiers come back as the stored list, in the Mac's order.
+            assertThat(found).isPresent();
+            assertThat(found.get().getData())
+                    .containsEntry("PayloadIdentifiers", List.of("com.example.passcode", "com.example.firewall"));
         }
     }
 

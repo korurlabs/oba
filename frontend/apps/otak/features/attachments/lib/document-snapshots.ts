@@ -1,13 +1,17 @@
 import type { AttachmentResponse } from "@oba/shared/features/attachments/schemas";
 import type { SelectOption } from "@oba/shared/features/form";
-import type { DocumentTemplateListItem, DocumentType } from "@/features/document-templates/schemas";
+import type {
+  DocumentTemplateListItem,
+  DocumentType,
+} from "@oba/shared/features/document-templates/schemas";
 import {
   DOCUMENT_LIMITS,
   PICKER_SIZE,
   type DocumentListItem,
   type DocumentQueryRequest,
-} from "@/features/documents/schemas";
-import { apiErrorText } from "@/lib/api-error-text";
+} from "@oba/shared/features/documents/schemas";
+import { isApiError } from "@oba/shared/api/axios";
+import { apiErrorText } from "@oba/shared/lib/api-error-text";
 
 /** Refusals of a document snapshot that have a text of their own. */
 const SNAPSHOT_ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
@@ -17,9 +21,18 @@ const SNAPSHOT_ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
   DOC_VAL_004: "errors.otherRelation",
   OTK_STA_011: "errors.mailSent",
   STG_VAL_005: "errors.duplicate",
-  APP_SEC_001: "errors.noOtakAccess",
   APP_SEC_002: "errors.forbidden",
   ORG_SEC_003: "errors.forbidden",
+};
+
+/**
+ * The text of an APP_SEC_001 for the app the server names in
+ * `errorValues.App`: a snapshot reads the document, which needs Aru, and the
+ * mail's relation, which needs Otak.
+ */
+const SNAPSHOT_APP_ACCESS_TEXT_KEYS: Partial<Record<string, string>> = {
+  ARU: "errors.noAruAccess",
+  OTAK: "errors.noOtakAccess",
 };
 
 /**
@@ -33,6 +46,12 @@ export function documentSnapshotErrorText(
   t: (key: string) => string,
   fallbackKey: string
 ): string {
+  if (isApiError(error, "APP_SEC_001")) {
+    const app = error.errorValues.App;
+    const textKey = typeof app === "string" ? SNAPSHOT_APP_ACCESS_TEXT_KEYS[app] : undefined;
+    // A refusal that names no app keeps the Aru text, as the document is read first.
+    return t(textKey ?? "errors.noAruAccess");
+  }
   return apiErrorText(error, t, fallbackKey, SNAPSHOT_ERROR_TEXT_KEYS);
 }
 

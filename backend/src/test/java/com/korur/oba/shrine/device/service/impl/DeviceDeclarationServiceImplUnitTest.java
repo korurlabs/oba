@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -45,7 +46,7 @@ import com.korur.oba.shrine.device.validator.DeviceDeclarationValidator;
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Storing a device declaration")
@@ -183,6 +184,25 @@ class DeviceDeclarationServiceImplUnitTest {
                     Map.of("TargetOSVersion", "15.2")));
             verify(deviceDeclarationRepository, never()).findByOrganizationIdAndIdentifier(any(), any());
             verify(deviceDeclarationRepository, never()).save(any(DeviceDeclaration.class));
+        }
+
+        @Test
+        @DisplayName("A changed enforcement keeps its deadline start day beside the payload, out of it")
+        void changedEnforcement_storesDeadlineStartDay() {
+            // Arrange
+            DeviceDeclaration declaration = stored(Map.of("TargetOSVersion", "15.1"));
+            when(deviceDeclarationRepository.findByOrganizationIdAndIdentifier(organizationId, IDENTIFIER))
+                    .thenReturn(Optional.of(declaration));
+
+            // Act
+            boolean changed = service.saveDeclaration(organizationId, IDENTIFIER, TYPE,
+                    Map.of("TargetOSVersion", "15.2"), LocalDate.parse("2026-12-22"));
+
+            // Assert
+            assertTrue(changed);
+            verify(deviceDeclarationRepository).save(declaration);
+            assertEquals(LocalDate.parse("2026-12-22"), declaration.getDeadlineStartDay());
+            assertEquals(Map.of("TargetOSVersion", "15.2"), declaration.getPayload());
         }
     }
 }

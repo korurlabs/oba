@@ -133,6 +133,21 @@
       "markAllRead": "Could not mark all notifications as read."
     }
   },
+  "mentions": {
+    "title": "Mentioned in",
+    "empty": "No mentions to show.",
+    "loadError": "The mentions could not be loaded. Please try again.",
+    "retry": "Try again",
+    "types": {
+      "USER": "Member",
+      "TICKET": "Ticket",
+      "COMPLIANCE_POLICY": "Policy",
+      "RELATION": "Relation",
+      "DOCUMENT": "Document",
+      "KALKAN_PAGE": "Page",
+      "OTHER": "Item"
+    }
+  },
   "markdownEditor": {
     "bold": "Bold",
     "italic": "Italic",
