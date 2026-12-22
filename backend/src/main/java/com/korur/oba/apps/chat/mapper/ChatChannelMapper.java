@@ -51,14 +51,14 @@ public interface ChatChannelMapper {
     @Mapping(target = "spaceId", ignore = true)
     @Mapping(target = "spaceGroupId", ignore = true)
     @Mapping(target = "position", ignore = true)
-    @Mapping(target = "topic", ignore = true)
     @Mapping(target = "visibility", ignore = true)
     @Mapping(target = "name", source = "name", qualifiedByName = "trimName")
+    @Mapping(target = "topic", source = "topic", qualifiedByName = "trimName")
     @Mapping(target = "purpose", source = "purpose")
     ChatChannel toEntity(ChatChannelCreateRequest request);
 
     /**
-     * Applies a full update of name and purpose; the type and the visibility
+     * Applies a full update of name, purpose and topic; the type and the visibility
      * never change, and the slug is managed by the channel service.
      *
      * @param channel the stored channel
@@ -75,9 +75,9 @@ public interface ChatChannelMapper {
     @Mapping(target = "spaceId", ignore = true)
     @Mapping(target = "spaceGroupId", ignore = true)
     @Mapping(target = "position", ignore = true)
-    @Mapping(target = "topic", ignore = true)
     @Mapping(target = "visibility", ignore = true)
     @Mapping(target = "name", source = "name", qualifiedByName = "trimName")
+    @Mapping(target = "topic", source = "topic", qualifiedByName = "trimName")
     @Mapping(target = "purpose", source = "purpose")
     void updateEntity(@MappingTarget ChatChannel channel, ChatChannelUpdateRequest request);
 
@@ -105,8 +105,8 @@ public interface ChatChannelMapper {
     ChatChannelResponse toResponse(ChatChannel channel, boolean member, int memberCount);
 
     /**
-     * Trims a channel name; the request already refuses a name without
-     * visible characters.
+     * Trims a channel name or topic; the request already refuses one without
+     * visible characters, and a missing topic stays null.
      */
     @Named("trimName")
     default String trimName(String name) {

@@ -14,9 +14,10 @@ import jakarta.validation.constraints.Size;
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
- * Full update of a channel: name and purpose; the type and the visibility
+ * Full update of a channel: name, purpose and topic; the type and the visibility
  * never change. Visibility is still accepted, as null or PUBLIC, for clients
  * that send it.
  */
@@ -39,6 +40,12 @@ public record ChatChannelUpdateRequest(
                 + "organization at most",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "GENERAL")
         @NotNull(message = "Purpose is required")
-        ChatChannelPurpose purpose
+        ChatChannelPurpose purpose,
+
+        @Schema(description = "Optional line under the channel name, stored trimmed; null clears it",
+                nullable = true, example = "Release planning and status")
+        @NullOrNotBlank
+        @Size(max = ChatConstant.MAX_CHANNEL_TOPIC_LENGTH, message = "Topic must be at most 250 characters")
+        String topic
 ) {
 }

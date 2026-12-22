@@ -19,6 +19,7 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -72,6 +73,34 @@ public class ChatSpaceMapper {
      */
     public void updateEntity(ChatSpace space, ChatSpaceUpdateRequest request) {
         space.setName(request.name().trim());
+    }
+
+    /**
+     * Maps a request to a new group of an organization's space, without its
+     * position and creator, which the group service sets.
+     *
+     * @param organizationId the organization of the space
+     * @param spaceId        the space the group goes into
+     * @param request        the create request
+     * @return the new group
+     */
+    public ChatSpaceGroup toGroupEntity(UUID organizationId, UUID spaceId, ChatSpaceGroupRequest request) {
+        return ChatSpaceGroup.builder()
+                // Stored trimmed, as space names.
+                .name(request.name().trim())
+                .spaceId(spaceId)
+                .organizationId(organizationId)
+                .build();
+    }
+
+    /**
+     * Applies a full update of a group: its name, stored trimmed as on create.
+     *
+     * @param group   the stored group
+     * @param request the update request
+     */
+    public void updateGroupEntity(ChatSpaceGroup group, ChatSpaceGroupRequest request) {
+        group.setName(request.name().trim());
     }
 
     /**

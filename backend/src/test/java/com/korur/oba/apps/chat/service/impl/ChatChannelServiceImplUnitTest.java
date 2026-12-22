@@ -157,12 +157,12 @@ class ChatChannelServiceImplUnitTest {
 
     private static ChatChannelCreateRequest createRequest(ChatChannelVisibility visibility,
                                                           ChatChannelPurpose purpose) {
-        return new ChatChannelCreateRequest("  release  ", visibility, purpose, null, null);
+        return new ChatChannelCreateRequest("  release  ", visibility, purpose, null, null, null);
     }
 
     private static ChatChannelUpdateRequest updateRequest(ChatChannelVisibility visibility,
                                                           ChatChannelPurpose purpose) {
-        return new ChatChannelUpdateRequest("renamed", visibility, purpose);
+        return new ChatChannelUpdateRequest("renamed", visibility, purpose, null);
     }
 
     @Nested
@@ -175,7 +175,7 @@ class ChatChannelServiceImplUnitTest {
         }
 
         private ChatChannelCreateRequest requestInSpace(ChatChannelPurpose purpose, UUID spaceId) {
-            return new ChatChannelCreateRequest("release", null, purpose, null, spaceId);
+            return new ChatChannelCreateRequest("release", null, purpose, null, spaceId, null);
         }
 
         @Test
@@ -367,7 +367,7 @@ class ChatChannelServiceImplUnitTest {
         void voiceGeneral_savesVoiceChannel() {
             // Arrange
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("lounge", ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.GENERAL, ChatChannelType.VOICE, null);
+                    ChatChannelPurpose.GENERAL, ChatChannelType.VOICE, null, null);
 
             // Act
             ChatChannelResponse response = service.createChannel(admin, organizationId, request);
@@ -384,7 +384,7 @@ class ChatChannelServiceImplUnitTest {
         void voiceDailyUpdates_isRefusedWithVal112() {
             // Arrange
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("lounge", ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.DAILY_UPDATES, ChatChannelType.VOICE, null);
+                    ChatChannelPurpose.DAILY_UPDATES, ChatChannelType.VOICE, null, null);
 
             // Act and Assert
             assertThatThrownBy(() -> service.createChannel(admin, organizationId, request))
@@ -887,7 +887,7 @@ class ChatChannelServiceImplUnitTest {
         void create_turkishName_isTransliterated() {
             // Act
             service.createChannel(admin, organizationId, new ChatChannelCreateRequest("Çalışma Odası",
-                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null, null));
+                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null, null, null));
 
             // Assert
             assertThat(savedChannel().getSlug()).isEqualTo("calisma-odasi");
@@ -897,7 +897,7 @@ class ChatChannelServiceImplUnitTest {
         void create_nameWithoutLettersOrDigits_usesFallbackSlug() {
             // Act
             service.createChannel(admin, organizationId, new ChatChannelCreateRequest("🚀",
-                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null, null));
+                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null, null, null));
 
             // Assert
             assertThat(savedChannel().getSlug()).isEqualTo(ChatConstant.CHANNEL_SLUG_FALLBACK);
@@ -946,7 +946,7 @@ class ChatChannelServiceImplUnitTest {
             // Act
             service.updateChannel(admin, organizationId, channelId,
                     new ChatChannelUpdateRequest("RENAMED!", ChatChannelVisibility.PUBLIC,
-                            ChatChannelPurpose.GENERAL));
+                            ChatChannelPurpose.GENERAL, null));
 
             // Assert
             assertThat(channel.getSlug()).isEqualTo("renamed-3");

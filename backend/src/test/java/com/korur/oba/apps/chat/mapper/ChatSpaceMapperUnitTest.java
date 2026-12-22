@@ -21,6 +21,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -174,6 +175,46 @@ class ChatSpaceMapperUnitTest {
 
             // Assert
             assertThat(space.getName()).isEqualTo("Design");
+        }
+    }
+
+    @Nested
+    @DisplayName("toGroupEntity: building a new group of a space")
+    class ToGroupEntity {
+
+        @Test
+        @DisplayName("The name is stored trimmed in the given space and organization, without position or creator")
+        void request_buildsTrimmedGroupOfTheSpace() {
+            // Arrange
+            UUID spaceId = UUID.randomUUID();
+
+            // Act
+            ChatSpaceGroup group = mapper.toGroupEntity(organizationId, spaceId, new ChatSpaceGroupRequest(" Projects "));
+
+            // Assert
+            assertThat(group.getName()).isEqualTo("Projects");
+            assertThat(group.getSpaceId()).isEqualTo(spaceId);
+            assertThat(group.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(group.getPosition()).isZero();
+            assertThat(group.getCreatedBy()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("updateGroupEntity: applying a group rename")
+    class UpdateGroupEntity {
+
+        @Test
+        @DisplayName("The new name is stored trimmed")
+        void request_setsTrimmedName() {
+            // Arrange
+            ChatSpaceGroup group = ChatSpaceGroup.builder().name("Old").organizationId(organizationId).build();
+
+            // Act
+            mapper.updateGroupEntity(group, new ChatSpaceGroupRequest(" Roadmap  "));
+
+            // Assert
+            assertThat(group.getName()).isEqualTo("Roadmap");
         }
     }
 

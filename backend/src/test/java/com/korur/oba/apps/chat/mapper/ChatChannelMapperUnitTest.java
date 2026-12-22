@@ -23,16 +23,17 @@ class ChatChannelMapperUnitTest {
     private final ChatChannelMapper mapper = new ChatChannelMapperImpl();
 
     @Test
-    void toEntity_createRequest_trimsTheNameAndLeavesTheVisibilityToTheService() {
+    void toEntity_createRequest_trimsTheNameAndTopicAndLeavesTheVisibilityToTheService() {
         // Arrange
         ChatChannelCreateRequest request = new ChatChannelCreateRequest("  release  ", ChatChannelVisibility.PUBLIC,
-                ChatChannelPurpose.GENERAL, null, null);
+                ChatChannelPurpose.GENERAL, null, null, "  Release talk  ");
 
         // Act
         ChatChannel channel = mapper.toEntity(request);
 
         // Assert
         assertThat(channel.getName()).isEqualTo("release");
+        assertThat(channel.getTopic()).isEqualTo("Release talk");
         assertThat(channel.getType()).isEqualTo(ChatChannelType.TEXT);
         assertThat(channel.getVisibility()).isNull();
         assertThat(channel.getPurpose()).isEqualTo(ChatChannelPurpose.GENERAL);
@@ -41,7 +42,7 @@ class ChatChannelMapperUnitTest {
     }
 
     @Test
-    void updateEntity_fullUpdate_replacesNameAndPurposeOnly() {
+    void updateEntity_fullUpdate_replacesNamePurposeAndTopicOnly() {
         // Arrange
         UUID organizationId = UUID.randomUUID();
         UUID creatorId = UUID.randomUUID();
@@ -57,7 +58,7 @@ class ChatChannelMapperUnitTest {
                 .topic("Everything")
                 .build();
         ChatChannelUpdateRequest request = new ChatChannelUpdateRequest(" Updates ", null,
-                ChatChannelPurpose.DAILY_UPDATES);
+                ChatChannelPurpose.DAILY_UPDATES, null);
 
         // Act
         mapper.updateEntity(channel, request);
@@ -71,7 +72,21 @@ class ChatChannelMapperUnitTest {
         assertThat(channel.getCreatedBy()).isEqualTo(creatorId);
         assertThat(channel.getSpaceId()).isEqualTo(spaceId);
         assertThat(channel.getPosition()).isEqualTo(2);
-        assertThat(channel.getTopic()).isEqualTo("Everything");
+        assertThat(channel.getTopic()).isNull();
+    }
+
+    @Test
+    void updateEntity_newTopic_storesItTrimmed() {
+        // Arrange
+        ChatChannel channel = ChatChannel.builder().name("General").topic("Everything").build();
+        ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("General", null, ChatChannelPurpose.GENERAL,
+                " Release talk ");
+
+        // Act
+        mapper.updateEntity(channel, request);
+
+        // Assert
+        assertThat(channel.getTopic()).isEqualTo("Release talk");
     }
 
     @Test

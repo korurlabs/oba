@@ -883,6 +883,21 @@ public class ChatValidator {
     }
 
     /**
+     * Ensures a space has room for one more group (section).
+     *
+     * @param spaceId    the space
+     * @param liveGroups the live groups the space has now
+     * @throws ValidationException VAL_CHAT_SPACE_GROUP_LIMIT_REACHED at 50 groups
+     */
+    public void ensureSpaceGroupLimitNotReached(UUID spaceId, int liveGroups) {
+        if (liveGroups >= ChatConstant.MAX_GROUPS_PER_SPACE) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_SPACE_GROUP_LIMIT_REACHED,
+                    spaceId, liveGroups);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_GROUP_LIMIT_REACHED);
+        }
+    }
+
+    /**
      * Ensures a message may stand for a daily update: the update is live and
      * belongs to the request's organization, the sender wrote it, the channel
      * is the daily updates channel, and the update has no chat entry yet, a

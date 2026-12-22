@@ -227,6 +227,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_CHAT_SPACE_MEMBER_INVALID("KAZ_VAL_122", "A space member must be an active member of this organization.", ExceptionCategory.VAL),
     // Readers of a space are listed through its groups, so an admin must still be able to see them all at once.
     VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED("KAZ_VAL_123", "Group limit reached: a space carries at most 50 organization groups.", ExceptionCategory.VAL),
+    // A channel column with more sections than anyone scans stops helping people find a channel.
+    VAL_CHAT_SPACE_GROUP_LIMIT_REACHED("KAZ_VAL_124", "Section limit reached: a space has at most 50 sections.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
@@ -284,6 +286,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_CHAT_SPACE_FOUND("KAZ_NOT_034", "Space not found.", ExceptionCategory.NOT),
     // Only a group assigned to the space can be taken off it.
     NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND("KAZ_NOT_035", "Organization group not assigned to this space.", ExceptionCategory.NOT),
+    // A section ID that matches no live section of the organization's spaces.
+    NOT_CHAT_SPACE_GROUP_FOUND("KAZ_NOT_036", "Space section not found.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),

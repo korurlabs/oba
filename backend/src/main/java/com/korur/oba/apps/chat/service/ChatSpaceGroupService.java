@@ -1,0 +1,57 @@
+package com.korur.oba.apps.chat.service;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatSpaceGroupRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.shrine.identity.entity.User;
+
+/**
+ * Write operations for the groups (sections) of a chat space, which order
+ * its channels under collapsible labels. Every write answers the space,
+ * whose groups are part of it.
+ */
+public interface ChatSpaceGroupService {
+
+    /**
+     * Creates a group at the end of its space.
+     *
+     * @param user           the creator, an owner or admin
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space
+     * @param request        the name
+     * @return the space
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException     NOT_CHAT_SPACE_FOUND
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException  VAL_CHAT_SPACE_GROUP_LIMIT_REACHED
+     *                                                                              at 50 groups
+     */
+    ChatSpaceResponse createGroup(User user, UUID organizationId, UUID spaceId, ChatSpaceGroupRequest request);
+
+    /**
+     * Renames a group.
+     *
+     * @param user           the caller, an owner or admin
+     * @param organizationId ID of the organization
+     * @param spaceGroupId   ID of the group
+     * @param request        the new name
+     * @return the group's space
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_CHAT_SPACE_GROUP_FOUND
+     */
+    ChatSpaceResponse updateGroup(User user, UUID organizationId, UUID spaceGroupId, ChatSpaceGroupRequest request);
+
+    /**
+     * Deletes a group. Its channels stay in the space without a group, after
+     * the channels already there, in the order they had in the group.
+     *
+     * @param organizationId ID of the organization
+     * @param spaceGroupId   ID of the group
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_CHAT_SPACE_GROUP_FOUND
+     */
+    void deleteGroup(UUID organizationId, UUID spaceGroupId);
+}

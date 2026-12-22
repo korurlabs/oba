@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 // 3. Java SDK
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -29,4 +30,21 @@ public interface ChatSpaceGroupRepository extends SoftDeleteRepository<ChatSpace
      * @return the groups
      */
     List<ChatSpaceGroup> findBySpaceIdInOrderByPositionAscIdAsc(Collection<UUID> spaceIds);
+
+    /**
+     * Lists the live groups of one space in their order.
+     *
+     * @param spaceId ID of the space
+     * @return the groups
+     */
+    List<ChatSpaceGroup> findBySpaceIdOrderByPositionAscIdAsc(UUID spaceId);
+
+    /**
+     * Finds a live group of an organization.
+     *
+     * @param id             ID of the group
+     * @param organizationId ID of the organization
+     * @return the group, empty when it is deleted, unknown or of another organization
+     */
+    Optional<ChatSpaceGroup> findByIdAndOrganizationId(UUID id, UUID organizationId);
 }

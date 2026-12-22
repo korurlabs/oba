@@ -112,6 +112,22 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
     List<ChatChannel> findBySpaceIdAndType(UUID spaceId, ChatChannelType type);
 
     /**
+     * Finds the live channels of a space group in their order.
+     *
+     * @param spaceGroupId ID of the space group
+     * @return the channels, lowest position first
+     */
+    List<ChatChannel> findBySpaceGroupIdOrderByPositionAscIdAsc(UUID spaceGroupId);
+
+    /**
+     * Finds the last ungrouped live channel of a space.
+     *
+     * @param spaceId ID of the space
+     * @return the channel with the highest position, empty when the space has no ungrouped channel
+     */
+    Optional<ChatChannel> findFirstBySpaceIdAndSpaceGroupIdIsNullOrderByPositionDesc(UUID spaceId);
+
+    /**
      * Finds the IDs of the live channels of an organization a user can read,
      * kept to the channels of the apps the user may open. The user must be an
      * ACTIVE member; a channel without a space (Updates, Pull Requests) is
