@@ -13,7 +13,7 @@ import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useEvidenceByKey } from "../../hooks/use-evidence";
 import { COMPLIANCE_ROUTES, controlHref } from "../../lib/compliance-routes";
 import { NO_VALUE } from "../../lib/display";
-import { EvidenceType } from "../../schemas";
+import { EvidenceType, isEvidenceEditable } from "../../schemas";
 import { ControlOutcomeChip } from "../control-outcome-chip";
 import { DetailRow } from "../detail-row";
 import { EvidenceDialog } from "../evidence-dialog";
@@ -75,7 +75,8 @@ export function EvidenceDetailView({ evidenceKey }: { evidenceKey: string }) {
       title={evidence.title}
       subtitle={t(`types.${evidence.type}`)}
       actions={
-        canManage && (
+        canManage &&
+        isEvidenceEditable(evidence.type) && (
           <Button
             variant="outline"
             size="sm"
@@ -139,7 +140,7 @@ export function EvidenceDetailView({ evidenceKey }: { evidenceKey: string }) {
         </LinkedItemList>
       </DetailSection>
 
-      {canManage && (
+      {canManage && isEvidenceEditable(evidence.type) && (
         <EvidenceDialog evidence={evidence} open={isEditOpen} onOpenChange={setIsEditOpen} />
       )}
     </ComplianceDetailLayout>

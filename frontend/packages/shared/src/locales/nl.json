@@ -124,6 +124,27 @@
       "name": "Account"
     }
   },
+  "inbox": {
+    "errors": {
+      "markRead": "De melding kon niet als gelezen worden gemarkeerd.",
+      "markAllRead": "De meldingen konden niet als gelezen worden gemarkeerd."
+    }
+  },
+  "mentions": {
+    "title": "Vermeld in",
+    "empty": "Geen vermeldingen om te tonen.",
+    "loadError": "De vermeldingen konden niet worden geladen. Probeer het opnieuw.",
+    "retry": "Opnieuw proberen",
+    "types": {
+      "USER": "Lid",
+      "TICKET": "Ticket",
+      "COMPLIANCE_POLICY": "Beleid",
+      "RELATION": "Relatie",
+      "DOCUMENT": "Document",
+      "KALKAN_PAGE": "Pagina",
+      "OTHER": "Item"
+    }
+  },
   "markdownEditor": {
     "bold": "Vet",
     "italic": "Cursief",

@@ -8,6 +8,7 @@ import { EmptyState, TableLoading } from "@oba/ui/sky/page-states";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
 import { useDevice } from "../hooks/use-device";
 import { DEVICE_NOT_FOUND } from "../lib/device-errors";
+import { DeviceActions } from "./device-actions";
 import { DeviceCommands } from "./device-commands";
 import { DeviceDetails } from "./device-details";
 import { DeviceOwnerDialog } from "./device-owner-dialog";
@@ -20,9 +21,12 @@ import { DeviceOwnerDialog } from "./device-owner-dialog";
 export function DeviceDetailView({
   organizationId,
   deviceId,
+  isOwner = false,
 }: {
   organizationId: string;
   deviceId: string;
+  /** Only an owner may lock, erase or retire a Mac, so only an owner sees the actions. */
+  isOwner?: boolean;
 }) {
   const t = useTranslations("devices");
   const [isOwnerOpen, setOwnerOpen] = useState(false);
@@ -41,6 +45,7 @@ export function DeviceDetailView({
 
   return (
     <div className="flex flex-col gap-8">
+      {isOwner && <DeviceActions organizationId={organizationId} device={device} />}
       <DeviceDetails
         device={device}
         ownerAction={

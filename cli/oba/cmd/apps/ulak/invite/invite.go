@@ -27,6 +27,8 @@ const (
 has an Oba account and one who has none: they get an e-mail and join when they accept in the
 account app. Until then they show in 'oba ulak invite list', not in 'oba ulak member list'.
 The invitation expires after 7 days. Only an admin or owner of the organization may invite.
+An organization may restrict invitations to its allowed e-mail domains and guest policy, shown
+with 'oba ulak domains get'.
 
   oba ulak invite create ayse@example.com --role admin`
 	inviteRevokeHelp = `Revokes a pending invitation after asking for confirmation, so the link in its e-mail stops

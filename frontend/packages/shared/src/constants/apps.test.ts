@@ -121,6 +121,7 @@ describe("ACCOUNT_LINKS", () => {
       invitations: "https://account.example.test/invitations",
       newOrganization: "https://account.example.test/organizations/new",
       onboarding: "https://account.example.test/onboarding",
+      notifications: "https://account.example.test/notifications",
     });
   });
 });

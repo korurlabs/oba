@@ -124,6 +124,27 @@
       "name": "Hesap"
     }
   },
+  "inbox": {
+    "errors": {
+      "markRead": "Bildirim okundu olarak işaretlenemedi.",
+      "markAllRead": "Bildirimler okundu olarak işaretlenemedi."
+    }
+  },
+  "mentions": {
+    "title": "Bahsedildiği yerler",
+    "empty": "Gösterilecek bahsetme yok.",
+    "loadError": "Bahsetmeler yüklenemedi. Lütfen tekrar deneyin.",
+    "retry": "Tekrar dene",
+    "types": {
+      "USER": "Üye",
+      "TICKET": "Bilet",
+      "COMPLIANCE_POLICY": "Politika",
+      "RELATION": "İlişki",
+      "DOCUMENT": "Belge",
+      "KALKAN_PAGE": "Sayfa",
+      "OTHER": "Öğe"
+    }
+  },
   "markdownEditor": {
     "bold": "Kalın",
     "italic": "İtalik",

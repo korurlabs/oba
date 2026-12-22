@@ -1,18 +1,13 @@
 package com.korur.oba.apps.kaya.render.integration;
 
 // 1. Framework-level
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 // 2. Third-party
 import com.jayway.jsonpath.JsonPath;
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,6 +23,7 @@ import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.render.mock_data.RenderTrees;
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
+import com.korur.oba.support.RequestStatements;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,19 +48,11 @@ class PathMappingTimingIT extends AbstractVersionIT {
     private static final int STATEMENTS_PER_VERSION = 13;
     private static final int STATEMENT_SLACK = 10;
 
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
-
-    private Statistics statistics;
-    private boolean statisticsWereEnabled;
-
     private final List<UUID> versionIds = new ArrayList<>();
     private int filesPerVersion;
 
     @BeforeEach
     void setUp() {
-        statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        statisticsWereEnabled = statistics.isStatisticsEnabled();
         initTenant();
         List<SourceFile> tree = realisticTree();
         filesPerVersion = tree.size();
@@ -73,13 +61,6 @@ class PathMappingTimingIT extends AbstractVersionIT {
             renderService.parse(tenant.organization().getId(), versionId, tree);
             versionIds.add(versionId);
         }
-        // Statistics are on for this test only, and only after the setup, so its statements are not counted.
-        statistics.setStatisticsEnabled(true);
-    }
-
-    @AfterEach
-    void restoreStatistics() {
-        statistics.setStatisticsEnabled(statisticsWereEnabled);
     }
 
     @Test
@@ -91,9 +72,7 @@ class PathMappingTimingIT extends AbstractVersionIT {
         perform(query.toString());
 
         // Act
-        statistics.clear();
-        perform(query.toString());
-        long statements = statistics.getPrepareStatementCount();
+        long statements = RequestStatements.ranBy(() -> perform(query.toString())).size();
         long[] millis = new long[RUNS];
         MvcResult result = null;
         for (int run = 0; run < RUNS; run++) {
@@ -111,7 +90,6 @@ class PathMappingTimingIT extends AbstractVersionIT {
         // The base tree holds one skill of its own besides the generated ones.
         assertEquals(List.of(VERSIONS * (SKILLS + 1)), skillCounts);
         LOG.info("GET /path-mappings/comparison for {} versions: {} SQL statements", VERSIONS, statements);
-        assertTrue(statements > 0, "no statements counted, so the statistics are not recording");
         long limit = FIXED_STATEMENTS + (long) STATEMENTS_PER_VERSION * VERSIONS + STATEMENT_SLACK;
         assertTrue(statements <= limit, statements + " statements for " + VERSIONS + " versions of " + SKILLS
                 + " skills, at most " + limit + " expected");

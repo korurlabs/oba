@@ -1703,15 +1703,38 @@ export const EVIDENCE_CONTROLS_MAX = 200;
 
 /**
  * Where the proof comes from. Exactly one source matches the type: a Kazan
- * pull request, a ticket, a drill ticket, a backup run, or one or more
- * attached files. TICKET and DRILL both cite a ticket through `ticketId`;
- * DRILL only accepts a ticket of type DRILL. Declaration order is display
- * order, as on the server.
+ * pull request, a ticket, a drill ticket, a backup run, one or more
+ * attached files, or a device check. TICKET and DRILL both cite a ticket
+ * through `ticketId`; DRILL only accepts a ticket of type DRILL. Declaration
+ * order is display order, as on the server.
  */
-export const EvidenceTypeSchema = z.enum(["PULL_REQUEST", "TICKET", "DRILL", "BACKUP_RUN", "FILE"]);
+export const EvidenceTypeSchema = z.enum([
+  "PULL_REQUEST",
+  "TICKET",
+  "DRILL",
+  "BACKUP_RUN",
+  "FILE",
+  "DEVICE_POSTURE",
+]);
 export type EvidenceType = z.infer<typeof EvidenceTypeSchema>;
 export const EvidenceType = EvidenceTypeSchema.enum;
 export const EVIDENCE_TYPES: readonly EvidenceType[] = EvidenceTypeSchema.options;
+
+/**
+ * Types only Kazan records. A device check stays what the Mac reported, so
+ * the server refuses to create or edit such evidence; it may be deleted.
+ */
+const SYSTEM_EVIDENCE_TYPES: readonly EvidenceType[] = [EvidenceType.DEVICE_POSTURE];
+
+/** Types a person may choose when adding evidence. */
+export const CREATABLE_EVIDENCE_TYPES: readonly EvidenceType[] = EVIDENCE_TYPES.filter(
+  (type) => !SYSTEM_EVIDENCE_TYPES.includes(type)
+);
+
+/** Whether a person may edit evidence of this type. */
+export function isEvidenceEditable(type: EvidenceType): boolean {
+  return !SYSTEM_EVIDENCE_TYPES.includes(type);
+}
 
 /** Server sort keys of the evidence list; `key` sorts by the number behind it. */
 export const EvidenceSortBySchema = z.enum([
@@ -1866,6 +1889,13 @@ export const createEvidenceFormSchema = (
               message: t("evidence.errors.fileRequired"),
             });
           }
+          break;
+        case EvidenceType.DEVICE_POSTURE:
+          ctx.addIssue({
+            code: "custom",
+            path: ["type"],
+            message: t("evidence.errors.systemType"),
+          });
           break;
       }
     });

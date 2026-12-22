@@ -82,4 +82,42 @@ public final class TicketExpirationConstant {
      * apply, so a ticket whose first reminder is 20 days ahead skips the 30-day step.
      */
     public static final List<Integer> REMINDER_STEP_DAYS = List.of(0, 1, 7, 30);
+
+    /**
+     * Purpose:
+     * When the daily reminder run starts, in the scheduler zone (UTC).
+     *
+     * Bigger picture:
+     * Early in the European working day, so a reminder is read the day it is sent.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String RUN_CRON = "0 0 7 * * *";
+
+    // ── Reminder email ──────────────────────────────────────────────────────
+    public static final String EMAIL_VARIABLE_TICKET_KEY = "ticketKey";
+    public static final String EMAIL_VARIABLE_TICKET_TITLE = "ticketTitle";
+    public static final String EMAIL_VARIABLE_EXPIRATION_TYPE = "expirationType";
+    public static final String EMAIL_VARIABLE_STATE = "state";
+    public static final String EMAIL_VARIABLE_EXPIRY_DATE = "expiryDate";
+    public static final String EMAIL_VARIABLE_DAYS_LEFT = "daysLeft";
+    public static final String EMAIL_VARIABLE_ACTION = "action";
+    public static final String EMAIL_VARIABLE_LINK = "link";
+    // The state line of the email: the thing still works or has already expired.
+    public static final String EMAIL_STATE_EXPIRING = "expires on";
+    public static final String EMAIL_STATE_EXPIRED = "expired on";
+    // What to do: renew ahead of time, or treat a lapse that hurts production as an incident.
+    public static final String EMAIL_ACTION_RENEW = "Renew it before it expires and move the ticket to Done.";
+    public static final String EMAIL_ACTION_EXPIRED = "Renew it now. If production is affected, open an INCIDENT "
+            + "ticket.";
+    // The email names the day in UTC, as the stored expiry is in UTC and recipients may sit in any zone.
+    public static final String EMAIL_DATE_ZONE_SUFFIX = " (UTC)";
+    // The Kazan web app's production origin, used where no environment sets its own.
+    public static final String WEB_URL_DEFAULT = "https://kazan.korur.com";
+    public static final String URL_PATH_SEPARATOR = "/";
+    // The ticket page in the Kazan web app: the board's slug, then the ticket key.
+    public static final String TICKET_PAGE_PATH = "/board/%s/ticket/%s";
 }

@@ -5,6 +5,7 @@ package com.korur.oba.apps.kazan.compliance.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,12 +21,13 @@ import com.korur.oba.apps.kazan.compliance.entity.CompliancePolicy;
  *
  * Bigger picture:
  * Serves the register list and the single read of a policy, and gives the policy
- * command service the detail a write answers with. Reads only.
+ * command service the detail a write answers with, and finds the policies a mention
+ * names. Reads only.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-21
  */
 public interface CompliancePolicyQueryService {
 
@@ -86,4 +88,45 @@ public interface CompliancePolicyQueryService {
      * @return the detail response
      */
     CompliancePolicyDetailResponse toDetailResponse(UUID organizationId, CompliancePolicy policy);
+
+    /**
+     * Purpose:
+     * Finds at most the given number of the organization's policies whose key or title
+     * contains the search text, ignoring case, by policy number.
+     *
+     * Bigger picture:
+     * Lets a policy be found by key or title when a text mentions it. The search text is
+     * matched literally, so a percent sign or an underscore finds only itself, and a null
+     * or blank search matches every policy. Performs no access check.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization of the request
+     * @param search         the text to find in the key or title; null or blank matches every policy
+     * @param amount         the most policies to return; below 1 answers without a query
+     * @return the matching policies, by number; empty when the amount is below 1 or the
+     *         search is longer than the register's search limit
+     */
+    List<CompliancePolicy> searchEntities(UUID organizationId, String search, int amount);
+
+    /**
+     * Purpose:
+     * Reads the live policies of the organization among the given IDs, by policy number.
+     *
+     * Bigger picture:
+     * Lets a mention of a policy resolve to the policy it names: an ID that is missing
+     * from the answer is no live policy of the organization. Performs no access check.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization of the request
+     * @param ids            the policy IDs; empty answers without a query
+     * @return the policies of the organization found, by number; a foreign, deleted or
+     *         unknown ID is absent
+     */
+    List<CompliancePolicy> getEntitiesByIds(UUID organizationId, Collection<UUID> ids);
 }

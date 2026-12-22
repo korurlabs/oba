@@ -181,7 +181,8 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * The evidence must belong to the organization, and the version the client read must
      * be the stored one, checked by {@link ComplianceEvidenceValidator#ensureVersion}, so
      * an edit from an older screen is refused with 409 instead of overwriting a newer
-     * change of the fields or the links.
+     * change of the fields or the links. DEVICE_POSTURE evidence, which Kazan records from a device check, is
+     * refused with 409, so it keeps saying what the check saw.
      *
      * Step 2 - Check the request by the create rules:
      * The source IDs must fit the type and the validity must not end before the
@@ -202,7 +203,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-07
+     * @updated 2026-12-22
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param evidenceId     the evidence item
@@ -210,7 +211,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
      *                       version they are based on
      * @return the updated evidence
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the evidence changed since
-     *         the client read it
+     *         the client read it, or if it is DEVICE_POSTURE evidence, which Kazan recorded from a device check
      */
     @Override
     @Transactional
@@ -224,6 +225,8 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         // Refuse the edit when someone saved the evidence after this client read it.
         ComplianceEvidence evidence = evidenceValidator.ensureEvidenceExists(organizationId, evidenceId);
         evidenceValidator.ensureVersion(organizationId, evidence, request.version());
+        // Evidence Kazan recorded from a device check stays as it was recorded.
+        evidenceValidator.ensureEditableByMember(evidence);
 
         // 2. Check the request by the create rules
         // An edit must leave the item as valid as a create would.
