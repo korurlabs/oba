@@ -99,6 +99,7 @@
     "./features/attachments/components": "./src/features/attachments/components/index.ts",
     "./features/attachments/hooks": "./src/features/attachments/hooks/index.ts",
     "./features/attachments/schemas": "./src/features/attachments/schemas/index.ts",
+    "./features/inbox": "./src/features/inbox/index.ts",
     "./features/organizations/lib/*": "./src/features/organizations/lib/*.ts",
     "./features/organizations/schemas": "./src/features/organizations/schemas/index.ts",
     "./helpers/*": "./src/helpers/*.ts",
