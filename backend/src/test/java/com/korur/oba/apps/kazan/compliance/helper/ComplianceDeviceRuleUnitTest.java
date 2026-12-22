@@ -76,6 +76,8 @@ class ComplianceDeviceRuleUnitTest {
             assertThat(results).containsExactly(
                     new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.FILEVAULT,
                             ComplianceDeviceRuleOutcome.PASS),
+                    new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.FILEVAULT_KEY_ESCROW,
+                            ComplianceDeviceRuleOutcome.PASS),
                     new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.FIREWALL,
                             ComplianceDeviceRuleOutcome.PASS),
                     new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.OS_UPDATE,
@@ -105,6 +107,38 @@ class ComplianceDeviceRuleUnitTest {
             // Assert: the FileVault rule fails.
             assertThat(outcomeOf(results, ComplianceDeviceRuleKey.FILEVAULT))
                     .isEqualTo(ComplianceDeviceRuleOutcome.FAIL);
+        }
+
+        @Test
+        @DisplayName("FileVault on without a recovery key escrowed in Ulak fails the key escrow rule")
+        void fileVaultOnWithoutEscrowedKey_failsKeyEscrow() {
+            // Arrange: a Mac encrypted before enrollment, so Ulak holds no recovery key for it.
+            ComplianceDeviceObservationInternal observation = aMacWithKeyEscrow(true, false);
+
+            // Act: the key escrow rule is judged.
+            ComplianceDeviceRuleOutcome outcome = outcomeFor(observation, "14.0",
+                    ComplianceDeviceRuleKey.FILEVAULT_KEY_ESCROW);
+
+            // Assert: the rule fails, so an admin sees the Mac cannot be unlocked through Ulak.
+            assertThat(outcome).isEqualTo(ComplianceDeviceRuleOutcome.FAIL);
+        }
+
+        @Test
+        @DisplayName("FileVault off or not reported is unknown on the key escrow rule, never passing")
+        void fileVaultOffOrNotReported_isUnknownKeyEscrow() {
+            // Arrange: a Mac with FileVault off and one that never reported it, neither with a key.
+            ComplianceDeviceObservationInternal fileVaultOff = aMacWithKeyEscrow(false, false);
+            ComplianceDeviceObservationInternal fileVaultNotReported = aMacWithKeyEscrow(null, false);
+
+            // Act: the key escrow rule is judged for both.
+            ComplianceDeviceRuleOutcome offOutcome = outcomeFor(fileVaultOff, "14.0",
+                    ComplianceDeviceRuleKey.FILEVAULT_KEY_ESCROW);
+            ComplianceDeviceRuleOutcome notReportedOutcome = outcomeFor(fileVaultNotReported, "14.0",
+                    ComplianceDeviceRuleKey.FILEVAULT_KEY_ESCROW);
+
+            // Assert: both are unknown; the FileVault rule is the one that fails a Mac with FileVault off.
+            assertThat(offOutcome).isEqualTo(ComplianceDeviceRuleOutcome.UNKNOWN);
+            assertThat(notReportedOutcome).isEqualTo(ComplianceDeviceRuleOutcome.UNKNOWN);
         }
 
         @Test
@@ -541,14 +575,21 @@ class ComplianceDeviceRuleUnitTest {
     private static ComplianceDeviceObservationInternal aMac(Boolean fileVaultEnabled, Boolean firewallEnabled,
                                                             String osVersion, Set<String> installedProfiles) {
         return new ComplianceDeviceObservationInternal(fileVaultEnabled, firewallEnabled, osVersion,
-                installedProfiles, true, true, NOW.minus(Duration.ofHours(1)));
+                installedProfiles, true, true, NOW.minus(Duration.ofHours(1)), true);
+    }
+
+    // A compliant Mac on 15.2.1 with the given FileVault state and whether Ulak holds its recovery key.
+    private static ComplianceDeviceObservationInternal aMacWithKeyEscrow(Boolean fileVaultEnabled,
+                                                                         boolean keyEscrowed) {
+        return new ComplianceDeviceObservationInternal(fileVaultEnabled, true, "15.2.1", BASELINE_PROFILES, true,
+                true, NOW.minus(Duration.ofHours(1)), keyEscrowed);
     }
 
     // A compliant Mac on 15.2.1 with the given SIP and Gatekeeper state and last check-in.
     private static ComplianceDeviceObservationInternal aMacWith(Boolean sipEnabled, Boolean gatekeeperEnabled,
                                                                 Instant lastCheckInAt) {
         return new ComplianceDeviceObservationInternal(true, true, "15.2.1", BASELINE_PROFILES, sipEnabled,
-                gatekeeperEnabled, lastCheckInAt);
+                gatekeeperEnabled, lastCheckInAt, true);
     }
 
     // The outcome of one rule for the given Mac, checked against the given minimum macOS version.
