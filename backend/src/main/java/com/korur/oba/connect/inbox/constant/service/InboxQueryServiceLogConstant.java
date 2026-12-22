@@ -10,7 +10,7 @@ package com.korur.oba.connect.inbox.constant.service;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 public final class InboxQueryServiceLogConstant {
 
@@ -20,4 +20,7 @@ public final class InboxQueryServiceLogConstant {
 
     public static final String UNREAD_COUNTING = "Counting unread inbox notifications";
     public static final String UNREAD_COUNTED = "Counted unread inbox notifications: count={}";
+
+    public static final String NOTIFICATIONS_MAPPING = "Mapping inbox notifications: count={}";
+    public static final String NOTIFICATIONS_MAPPED = "Mapped inbox notifications: count={}, actors={}";
 }
