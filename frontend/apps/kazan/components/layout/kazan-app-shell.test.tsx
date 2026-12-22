@@ -35,6 +35,11 @@ const actualToolbar = {
 const actualWatcher = {
   ...(await import("@/features/incidents/components/incident-alert-watcher")),
 };
+const actualInbox = { ...(await import("@oba/shared/features/inbox")) };
+const actualOrganizationId = {
+  ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")),
+};
+const actualInboxSync = { ...(await import("@/features/inbox/components/inbox-realtime-sync")) };
 
 mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
   ...actualMe,
@@ -116,6 +121,21 @@ mock.module("@/features/incidents/components/incident-alert-watcher", () => ({
   ...actualWatcher,
   IncidentAlertWatcher: () => <i data-effect="incident-alert" />,
 }));
+mock.module("@oba/shared/features/inbox", () => ({
+  ...actualInbox,
+  InboxBell: ({ organizationId }: { organizationId: string | null }) => (
+    <div data-bell={organizationId} />
+  ),
+}));
+// The real hook reads the session, which a test renders without.
+mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => ({
+  ...actualOrganizationId,
+  useOrganizationId: () => "org-1",
+}));
+mock.module("@/features/inbox/components/inbox-realtime-sync", () => ({
+  ...actualInboxSync,
+  InboxRealtimeSync: () => <i data-effect="inbox-sync" />,
+}));
 
 afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
@@ -132,6 +152,12 @@ afterAll(() => {
   mock.module("@/features/chat/components/direct/chat-direct-bubble", () => actualBubble);
   mock.module("@/features/chat/components/direct/chat-direct-toolbar-button", () => actualToolbar);
   mock.module("@/features/incidents/components/incident-alert-watcher", () => actualWatcher);
+  mock.module("@oba/shared/features/inbox", () => actualInbox);
+  mock.module(
+    "@oba/shared/features/organizations/hooks/use-organization-id",
+    () => actualOrganizationId
+  );
+  mock.module("@/features/inbox/components/inbox-realtime-sync", () => actualInboxSync);
 });
 
 const { KazanAppShell } = await import("./kazan-app-shell");
@@ -179,13 +205,15 @@ describe("KazanAppShell top bar", () => {
     expect(toggle).not.toMatch(/[" ]md:hidden/);
   });
 
-  test("holds the selector for Kazan, the switcher marking Kazan and the profile menu, in order", () => {
+  test("holds the selector for Kazan, the bell of the organization in use, the switcher marking Kazan and the profile menu, in order", () => {
     const header = between(markup(), "<header", "</header>");
     const selector = header.indexOf('data-selector="KAZAN"');
+    const bell = header.indexOf('data-bell="org-1"');
     const switcher = header.indexOf('data-switcher="kazan"');
     const profile = header.indexOf("data-profile-menu");
     expect(selector).toBeGreaterThan(-1);
-    expect(switcher).toBeGreaterThan(selector);
+    expect(bell).toBeGreaterThan(selector);
+    expect(switcher).toBeGreaterThan(bell);
     expect(profile).toBeGreaterThan(switcher);
   });
 
@@ -275,7 +303,7 @@ describe("KazanAppShell page area", () => {
   test("mounts the session effects outside the gate, so every page runs them", () => {
     const html = markup();
     const gate = html.indexOf("data-gate");
-    for (const effect of ["session-sync", "incident-alert", "unread-title"]) {
+    for (const effect of ["session-sync", "incident-alert", "unread-title", "inbox-sync"]) {
       const at = html.indexOf(`data-effect="${effect}"`);
       expect(at).toBeGreaterThan(-1);
       expect(at).toBeLessThan(gate);
