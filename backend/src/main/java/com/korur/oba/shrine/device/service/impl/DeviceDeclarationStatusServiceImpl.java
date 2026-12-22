@@ -28,6 +28,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
+import com.korur.oba.shrine.device.constant.DeviceUpdateDeclarationConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceDeclarationServiceLogConstant;
 import com.korur.oba.shrine.device.entity.DeviceDeclaration;
 import com.korur.oba.shrine.device.entity.DeviceDeclarationStatus;
@@ -36,6 +37,7 @@ import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.repository.DeviceDeclarationRepository;
 import com.korur.oba.shrine.device.repository.DeviceDeclarationStatusRepository;
 import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
+import com.korur.oba.shrine.device.service.DeviceInventoryService;
 
 /**
  * Purpose:
@@ -64,6 +66,7 @@ public class DeviceDeclarationStatusServiceImpl implements DeviceDeclarationStat
 
     private final DeviceDeclarationRepository deviceDeclarationRepository;
     private final DeviceDeclarationStatusRepository deviceDeclarationStatusRepository;
+    private final DeviceInventoryService deviceInventoryService;
     private final ObjectMapper objectMapper;
     private final LoggingService loggingService;
     private final Clock clock;
@@ -88,6 +91,10 @@ public class DeviceDeclarationStatusServiceImpl implements DeviceDeclarationStat
                 reportedDeclarations, declarations, Instant.now(clock));
         // The reported list replaces the device's earlier one; a report without it changes nothing.
         boolean replaced = replaceDeclarationStatuses(organizationId, deviceId, reportedDeclarations, statuses);
+        // Read the macOS update state and version the report carries, by their status path.
+        Map<String, Object> reportedUpdateState = selectReportedUpdateState(report, deviceId);
+        // Store them as the device's update inventory; a report without them leaves it as it is.
+        recordReportedUpdateState(organizationId, deviceId, reportedUpdateState);
         // Record the outcome by ids and counts only.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceDeclarationServiceLogConstant.STATUS_REPORT_SAVED, deviceId, replaced, statuses.size());
@@ -156,6 +163,52 @@ public class DeviceDeclarationStatusServiceImpl implements DeviceDeclarationStat
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.STATUS_STEP_FINISHED,
                 "selectDeclarationStatuses", deviceId, statusesByDeclaration.size());
         return new ArrayList<>(statusesByDeclaration.values());
+    }
+
+    // Each update value the report names, by its status path. A value whose parent item the report leaves out
+    // is not reported and stays as stored; a value missing under a reported parent, or one that is not short
+    // text, is reported as gone (null), so a stale pending version never outlives its install.
+    private Map<String, Object> selectReportedUpdateState(JsonNode report, UUID deviceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.STATUS_STEP_STARTING, "selectReportedUpdateState", deviceId);
+        JsonNode statusItems = report.path(DeviceDeclarationConstant.STATUS_KEY_STATUS_ITEMS);
+        Map<String, Object> reportedUpdateState = new HashMap<>();
+        // Look up each value the inventory keeps.
+        for (String field : DeviceUpdateDeclarationConstant.REPORTED_UPDATE_FIELDS) {
+            String[] pathParts = field.split(DeviceUpdateDeclarationConstant.STATUS_PATH_SEPARATOR);
+            JsonNode parent = statusItems;
+            // Walk down to the item that holds the value.
+            for (int depth = 0; depth < pathParts.length - 1; depth++) {
+                parent = parent.path(pathParts[depth]);
+            }
+            JsonNode value = parent.path(pathParts[pathParts.length - 1]);
+            boolean shortText = value.isString()
+                    && value.stringValue().length() <= DeviceUpdateDeclarationConstant.REPORTED_VALUE_MAX_LENGTH;
+            // Keep a short text value; a value under a reported parent that is missing or of another shape is gone.
+            if (shortText) {
+                reportedUpdateState.put(field, value.stringValue());
+            } else if (!parent.isMissingNode()) {
+                reportedUpdateState.put(field, null);
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.STATUS_STEP_FINISHED,
+                "selectReportedUpdateState", deviceId, reportedUpdateState.size());
+        return reportedUpdateState;
+    }
+
+    // Most status reports carry only declaration changes, so one without an update value writes nothing.
+    private void recordReportedUpdateState(UUID organizationId, UUID deviceId,
+            Map<String, Object> reportedUpdateState) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceDeclarationServiceLogConstant.STATUS_STEP_STARTING, "recordReportedUpdateState", deviceId);
+        boolean recorded = false;
+        // Store the update state only when the report named any of it.
+        if (!reportedUpdateState.isEmpty()) {
+            deviceInventoryService.recordSoftwareUpdateState(organizationId, deviceId, reportedUpdateState);
+            recorded = true;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceDeclarationServiceLogConstant.STATUS_STEP_FINISHED,
+                "recordReportedUpdateState", deviceId, recorded);
     }
 
     // The reported list replaces the device's earlier one, and the answer says whether it did.

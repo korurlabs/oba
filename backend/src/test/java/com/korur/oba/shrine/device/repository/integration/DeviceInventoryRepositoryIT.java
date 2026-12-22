@@ -40,7 +40,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 class DeviceInventoryRepositoryIT extends ObaIntegrationTest {
 
@@ -139,6 +139,30 @@ class DeviceInventoryRepositoryIT extends ObaIntegrationTest {
                     .containsEntry("FirewallSettings.FirewallEnabled", false);
             assertThat(found.get().getCollectedAt()).isEqualTo(COLLECTED_AT);
             assertThat(foundElsewhere).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac's reported update state is stored as its own kind beside its other answers")
+        void updateState_isStoredAsItsOwnKind() {
+            // Arrange: the Mac already has a SecurityInfo answer and now reports its update state.
+            deviceInventoryRepository.saveAndFlush(aSecurityAnswer(organization));
+            deviceInventoryRepository.saveAndFlush(DeviceInventory.builder()
+                    .organizationId(organization.getId())
+                    .deviceId(device.getId())
+                    .kind(DeviceInventoryKind.SOFTWARE_UPDATE)
+                    .data(Map.of("softwareupdate.install-state", "downloading",
+                            "softwareupdate.pending-version.os-version", "15.2"))
+                    .collectedAt(COLLECTED_AT)
+                    .build());
+
+            // Act: the update state is read back.
+            Optional<DeviceInventory> found = deviceInventoryRepository.findByDeviceIdAndOrganizationIdAndKind(
+                    device.getId(), organization.getId(), DeviceInventoryKind.SOFTWARE_UPDATE);
+
+            // Assert: it holds the reported values under their status paths.
+            assertThat(found).isPresent();
+            assertThat(found.get().getData()).containsOnly(Map.entry("softwareupdate.install-state", "downloading"),
+                    Map.entry("softwareupdate.pending-version.os-version", "15.2"));
         }
 
         /**

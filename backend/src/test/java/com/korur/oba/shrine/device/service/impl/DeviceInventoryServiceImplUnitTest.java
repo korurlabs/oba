@@ -72,7 +72,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Recording a Mac's inventory")
@@ -849,6 +849,80 @@ class DeviceInventoryServiceImplUnitTest {
             // Act and Assert: the answer is refused and no row is written.
             assertThatThrownBy(() -> service.recordProfileList(organizationId, deviceId, listedProfiles))
                     .isInstanceOf(NotFoundException.class);
+            verify(deviceInventoryRepository, never()).save(any());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Recording the update state a Mac reports in its status report.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    @Nested
+    @DisplayName("Recording a Mac's macOS update state")
+    class RecordSoftwareUpdateState {
+
+        @Test
+        @DisplayName("A Mac's first report is stored as its update inventory with the time it was read")
+        void firstReport_isStored() {
+            // Arrange: the Mac has no update inventory yet and reports its install state and version.
+            aMacWithInventory(DeviceInventoryKind.SOFTWARE_UPDATE, Optional.empty());
+            Map<String, Object> reportedState = Map.of("softwareupdate.install-state", "downloading",
+                    "device.operating-system.version", "14.6");
+
+            // Act: the report is recorded.
+            service.recordSoftwareUpdateState(organizationId, deviceId, reportedState);
+
+            // Assert: a new row of the device holds exactly the reported values.
+            DeviceInventory inventory = savedInventory();
+            assertThat(inventory.getKind()).isEqualTo(DeviceInventoryKind.SOFTWARE_UPDATE);
+            assertThat(inventory.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(inventory.getDeviceId()).isEqualTo(deviceId);
+            assertThat(inventory.getCollectedAt()).isEqualTo(NOW);
+            assertThat(inventory.getData()).isEqualTo(reportedState);
+        }
+
+        @Test
+        @DisplayName("A later report replaces the values it names, removes the ones it reports gone and keeps the rest")
+        void laterReport_updatesOnlyWhatItNames() {
+            // Arrange: the stored state has a pending version; the Mac now reports the install done.
+            Map<String, Object> storedState = new HashMap<>();
+            storedState.put("softwareupdate.install-state", "downloading");
+            storedState.put("softwareupdate.pending-version.os-version", "15.2");
+            storedState.put("device.operating-system.version", "14.6");
+            DeviceInventory stored = DeviceInventory.builder().organizationId(organizationId).deviceId(deviceId)
+                    .kind(DeviceInventoryKind.SOFTWARE_UPDATE).data(storedState).collectedAt(NOW).build();
+            aMacWithInventory(DeviceInventoryKind.SOFTWARE_UPDATE, Optional.of(stored));
+            Map<String, Object> reportedState = new HashMap<>();
+            reportedState.put("softwareupdate.install-state", "none");
+            reportedState.put("softwareupdate.pending-version.os-version", null);
+
+            // Act: the report is recorded.
+            service.recordSoftwareUpdateState(organizationId, deviceId, reportedState);
+
+            // Assert: the stored row is updated; the running version it did not name stays.
+            DeviceInventory inventory = savedInventory();
+            assertThat(inventory).isSameAs(stored);
+            assertThat(inventory.getData()).containsOnly(Map.entry("softwareupdate.install-state", "none"),
+                    Map.entry("device.operating-system.version", "14.6"));
+        }
+
+        @Test
+        @DisplayName("A device of another organization is refused and nothing is stored")
+        void unknownDevice_throwsNotFound() {
+            // Arrange: the organization has no device with the ID.
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.empty());
+            Map<String, Object> reportedState = Map.of("softwareupdate.install-state", "none");
+
+            // Act and Assert: the refusal reaches the caller and no row is written.
+            assertThatThrownBy(() -> service.recordSoftwareUpdateState(organizationId, deviceId, reportedState))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode").isEqualTo("DEV_NOT_001");
             verify(deviceInventoryRepository, never()).save(any());
         }
     }
