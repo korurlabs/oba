@@ -119,7 +119,7 @@ class DeviceBaselineQueryServiceImplUnitTest {
 
             // Assert: the defaults come back without an editor or change time, and the repository is only read.
             assertThat(baseline).isEqualTo(
-                    new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null, null, null));
+                    new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null, null, null, 0L));
             verify(deviceBaselineRepository).findByOrganizationId(organizationId);
             verifyNoMoreInteractions(deviceBaselineRepository);
         }
@@ -152,7 +152,7 @@ class DeviceBaselineQueryServiceImplUnitTest {
 
             // Assert: every field is the organization's, the editor and the change time included.
             assertThat(baseline).isEqualTo(new DeviceBaselineResponse(true, false, 600, 16, 5, "15.2", changedAt,
-                    editorId, "Ayse", "Yilmaz"));
+                    editorId, "Ayse", "Yilmaz", 1L));
         }
     }
 }

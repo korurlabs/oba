@@ -21,6 +21,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
+import com.korur.oba.shrine.device.dto.request.DeviceBaselineUpdateRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 import com.korur.oba.shrine.device.entity.DeviceBaseline;
 import com.korur.oba.shrine.identity.entity.User;
@@ -29,7 +30,8 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
- * Pins what the device baseline mapper builds: the effective baseline and the admin API response.
+ * Pins what the device baseline mapper builds: the effective baseline, the admin API response, and the row a
+ * change writes.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -115,6 +117,7 @@ class DeviceBaselineMapperUnitTest {
                     .minimumMacosVersion("13.6")
                     .updatedByUserId(editorId)
                     .updatedAt(changedAt)
+                    .version(4L)
                     .build();
 
             User editor = User.builder().id(editorId)
@@ -125,9 +128,9 @@ class DeviceBaselineMapperUnitTest {
             // Act: the row is mapped.
             DeviceBaselineResponse baseline = mapper.toResponse(row);
 
-            // Assert: every field is carried over, the editor's id and name and the change time included.
+            // Assert: every field is carried over, the editor's id and name, the change time and the version included.
             assertThat(baseline).isEqualTo(new DeviceBaselineResponse(false, true, 900, 8, 30, "13.6", changedAt,
-                    editorId, "Ayse", "Yilmaz"));
+                    editorId, "Ayse", "Yilmaz", 4L));
         }
 
         @Test
@@ -151,7 +154,7 @@ class DeviceBaselineMapperUnitTest {
 
             // Assert: the editor fields stay null and no user is read.
             assertThat(baseline).isEqualTo(
-                    new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", changedAt, null, null, null));
+                    new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", changedAt, null, null, null, 1L));
             verifyNoInteractions(userQueryService);
         }
 
@@ -181,7 +184,7 @@ class DeviceBaselineMapperUnitTest {
 
             // Assert: the editor id is kept and both names are null.
             assertThat(baseline).isEqualTo(
-                    new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", changedAt, editorId, null, null));
+                    new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", changedAt, editorId, null, null, 1L));
         }
     }
 
@@ -195,9 +198,83 @@ class DeviceBaselineMapperUnitTest {
             // Act: the defaults are mapped.
             DeviceBaselineResponse baseline = mapper.toDefaultResponse();
 
-            // Assert: the default settings, with the change time and the editor null.
+            // Assert: the default settings, with the change time and the editor null and version 0, which a first
+            // change sends back.
             assertThat(baseline).isEqualTo(
-                    new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null, null, null));
+                    new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null, null, null, 0L));
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the organization's first row from a change")
+    class ToEntity {
+
+        @Test
+        @DisplayName("The new row carries the organization, all six requested settings and version 1")
+        void request_fillsEveryField() {
+            // Arrange: a request with every setting away from the defaults.
+            UUID organizationId = UUID.randomUUID();
+            DeviceBaselineUpdateRequest request = new DeviceBaselineUpdateRequest(false, false, 60, 64, 1, "15.1",
+                    0L);
+
+            // Act: the request is mapped to the organization's new row.
+            DeviceBaseline baseline = mapper.toEntity(organizationId, request);
+
+            // Assert: every field of the request, the organization, version 1, and no editor before the service
+            // sets one.
+            assertThat(baseline.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(baseline.isFileVaultRequired()).isFalse();
+            assertThat(baseline.isFirewallEnabled()).isFalse();
+            assertThat(baseline.getScreenLockSeconds()).isEqualTo(60);
+            assertThat(baseline.getMinimumPasswordLength()).isEqualTo(64);
+            assertThat(baseline.getUpdateDeadlineDays()).isEqualTo(1);
+            assertThat(baseline.getMinimumMacosVersion()).isEqualTo("15.1");
+            assertThat(baseline.getVersion()).isEqualTo(1L);
+            assertThat(baseline.getId()).isNull();
+            assertThat(baseline.getUpdatedByUserId()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Overwriting the organization's row with a change")
+    class UpdateEntity {
+
+        @Test
+        @DisplayName("Every requested setting replaces the stored one; id, organization, editor and version stay")
+        void request_overwritesEverySetting() {
+            // Arrange: a stored row and a request that differs in every setting.
+            UUID baselineId = UUID.randomUUID();
+            UUID organizationId = UUID.randomUUID();
+            UUID editorId = UUID.randomUUID();
+            DeviceBaseline baseline = DeviceBaseline.builder()
+                    .id(baselineId)
+                    .organizationId(organizationId)
+                    .fileVaultRequired(true)
+                    .firewallEnabled(true)
+                    .screenLockSeconds(300)
+                    .minimumPasswordLength(12)
+                    .updateDeadlineDays(14)
+                    .minimumMacosVersion("14.0")
+                    .updatedByUserId(editorId)
+                    .version(5L)
+                    .build();
+            DeviceBaselineUpdateRequest request = new DeviceBaselineUpdateRequest(false, false, 3600, 8, 30, "15.1.2",
+                    5L);
+
+            // Act: the request is applied to the row.
+            mapper.updateEntity(baseline, request);
+
+            // Assert: the six settings come from the request; the version is left to Hibernate.
+            assertThat(baseline.isFileVaultRequired()).isFalse();
+            assertThat(baseline.isFirewallEnabled()).isFalse();
+            assertThat(baseline.getScreenLockSeconds()).isEqualTo(3600);
+            assertThat(baseline.getMinimumPasswordLength()).isEqualTo(8);
+            assertThat(baseline.getUpdateDeadlineDays()).isEqualTo(30);
+            assertThat(baseline.getMinimumMacosVersion()).isEqualTo("15.1.2");
+            assertThat(baseline.getId()).isEqualTo(baselineId);
+            assertThat(baseline.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(baseline.getUpdatedByUserId()).isEqualTo(editorId);
+            assertThat(baseline.getVersion()).isEqualTo(5L);
         }
     }
 }
