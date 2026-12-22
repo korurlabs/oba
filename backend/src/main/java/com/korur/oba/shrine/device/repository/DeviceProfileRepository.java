@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -20,7 +21,7 @@ import com.korur.oba.shrine.device.entity.DeviceProfile;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Repository
 public interface DeviceProfileRepository
@@ -53,4 +54,17 @@ public interface DeviceProfileRepository
      * @return the profile; empty when the organization has none with the identifier
      */
     Optional<DeviceProfile> findByOrganizationIdAndIdentifier(UUID organizationId, String identifier);
+
+    /**
+     * Purpose:
+     * Finds every profile of the organization, ordered by display name and then by id as the tie-break.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization of the request
+     * @return the profiles in that order; empty when the organization has none
+     */
+    List<DeviceProfile> findByOrganizationIdOrderByDisplayNameAscIdAsc(UUID organizationId);
 }

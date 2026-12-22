@@ -16,14 +16,14 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.document.constant.DocumentConstant;
+import com.korur.oba.apps.aru.document.dto.response.embedded.DocumentUserEmbeddedResponse;
 import com.korur.oba.apps.aru.folder.constant.service.DocumentFolderServiceLogConstant;
 import com.korur.oba.apps.aru.folder.dto.response.DocumentFolderResponse;
 import com.korur.oba.apps.aru.folder.entity.DocumentFolder;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.constant.document.DocumentConstant;
-import com.korur.oba.shrine.document.dto.response.document.embedded.DocumentUserEmbeddedResponse;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.service.UserQueryService;

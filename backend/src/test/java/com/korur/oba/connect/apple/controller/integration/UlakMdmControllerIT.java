@@ -78,7 +78,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 class UlakMdmControllerIT extends ObaIntegrationTest {
 
@@ -255,7 +255,8 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
             List<String> queuedTypes = jdbcTemplate.queryForList(
                     "SELECT request_type FROM shrine.device_commands WHERE enrollment_id = ? AND status = 'QUEUED' "
                             + "ORDER BY request_type", String.class, enrollment.getId());
-            assertEquals(List.of("DEVICE_INFORMATION", "SECURITY_INFO", "INSTALLED_APPLICATION_LIST"), queuedTypes);
+            assertEquals(List.of("DEVICE_INFORMATION", "SECURITY_INFO", "INSTALLED_APPLICATION_LIST",
+                    "PROFILE_LIST"), queuedTypes);
 
             // Act
             ResultActions checkOut = sendSigned(identity, checkOutBody());

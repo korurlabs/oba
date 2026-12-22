@@ -165,6 +165,7 @@ describe("KazanMenu", () => {
       `<span>${sidebar.home}</span>`,
       `<span>${sidebar.incidents}</span>`,
       `<span>${sidebar.vulnerabilities}</span>`,
+      `<span>${sidebar.expirations}</span>`,
       `<span>${sidebar.drills}</span>`,
       `<span>${sidebar.runbooks}</span>`,
       `<span>${sidebar.playbooks}</span>`,
@@ -306,6 +307,26 @@ describe("KazanMenu", () => {
     test("shows while the role in the organization is not known", () => {
       meRole = undefined;
       expect(markup()).toContain('href="/vulnerabilities"');
+    });
+  });
+
+  describe("the Expirations row", () => {
+    test("sits right under Vulnerabilities and links to its page", () => {
+      const html = markup();
+      const vulnerabilities = html.indexOf(`<span>${sidebar.vulnerabilities}</span>`);
+      const expirations = html.indexOf(`<span>${sidebar.expirations}</span>`);
+      const drills = html.indexOf(`<span>${sidebar.drills}</span>`);
+      expect(vulnerabilities).toBeGreaterThan(-1);
+      expect(expirations).toBeGreaterThan(vulnerabilities);
+      expect(drills).toBeGreaterThan(expirations);
+      expect(html).toContain('href="/expirations"');
+    });
+
+    test("shows for a GUEST of the organization, as Incidents does", () => {
+      meRole = "GUEST";
+      const html = markup();
+      expect(html).toContain('href="/expirations"');
+      expect(html).toContain('href="/incidents"');
     });
   });
 

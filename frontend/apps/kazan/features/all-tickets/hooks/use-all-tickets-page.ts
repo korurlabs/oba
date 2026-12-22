@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useCallback, useEffect } from "react";
+import { parseAsString, parseAsStringEnum, useQueryStates } from "nuqs";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import type { ViewMode } from "@/components/layout/view-toggle";
 import { MissionRank, TicketStatus, TicketStatusSchema, TicketType, TicketPriority } from "@/types/enums";
@@ -37,20 +38,23 @@ const VIEW_MODE_KEY = "tickets-view-mode";
 // ── Variants ───────────────────────────────────────────────────────
 
 /**
- * The cross-board list serves three pages. "tickets" lists every ticket and
+ * The cross-board list serves four pages. "tickets" lists every ticket and
  * starts on the user's own; "incidents" lists only INCIDENT tickets and starts
  * on the open ones, with no person filter, because an incident concerns
  * everyone on the board until someone picks it up; "drills" is the drill
  * register, every DRILL ticket, finished ones included, because the register
- * is the drills' history, and it can be narrowed by drill type.
+ * is the drills' history, and it can be narrowed by drill type;
+ * "expirations" lists the EXPIRATION tickets, open ones first, soonest
+ * expiry on top, so what runs out next is the first row.
  */
-export type AllTicketsVariant = "tickets" | "incidents" | "drills";
+export type AllTicketsVariant = "tickets" | "incidents" | "drills" | "expirations";
 
 /** The ticket type a variant pins its list to; none for the plain ticket list. */
 export const PINNED_TICKET_TYPE: Record<AllTicketsVariant, TicketType | undefined> = {
   tickets: undefined,
   incidents: TicketType.INCIDENT,
   drills: TicketType.DRILL,
+  expirations: TicketType.EXPIRATION,
 };
 
 /**
@@ -66,7 +70,48 @@ const PREFERENCES_KEY: Record<AllTicketsVariant, string> = {
   tickets: "main",
   incidents: "incidents",
   drills: "drills",
+  expirations: "expirations",
 };
+
+export interface TicketListSort {
+  sortBy: string;
+  sortDirection: string;
+}
+
+/** The ticket filters' own default order, which the pages without one of their own keep. */
+const BOARD_ORDER_SORT: TicketListSort = { sortBy: "displayOrder", sortDirection: "asc" };
+
+/**
+ * The server-side order of each page when the URL names none. Expirations
+ * puts the soonest expiry first, so a lapsed expiry of an open ticket leads.
+ */
+const DEFAULT_SORT: Record<AllTicketsVariant, TicketListSort> = {
+  tickets: BOARD_ORDER_SORT,
+  incidents: BOARD_ORDER_SORT,
+  drills: BOARD_ORDER_SORT,
+  expirations: { sortBy: "expiration.expiresAt", sortDirection: "asc" },
+};
+
+/**
+ * The sort as the URL holds it, null where it names none. The ticket filters
+ * fill in their own default, which would hide whether the user chose a sort.
+ */
+const URL_SORT_PARAMS = {
+  sortBy: parseAsString,
+  sortDirection: parseAsStringEnum(["asc", "desc"]),
+};
+
+/** The list request's sort: the one in the URL, each part falling back to the page's default. */
+export function ticketListSort(
+  variant: AllTicketsVariant,
+  urlSort: { sortBy: string | null; sortDirection: string | null },
+): TicketListSort {
+  const fallback = DEFAULT_SORT[variant];
+  return {
+    sortBy: urlSort.sortBy ?? fallback.sortBy,
+    sortDirection: urlSort.sortDirection ?? fallback.sortDirection,
+  };
+}
 
 /** The pages list every board of the organization, so their filters are kept per organization. */
 const ALL_TICKETS_PREFERENCES = {
@@ -79,7 +124,7 @@ const ALL_TICKETS_PREFERENCES = {
 export type AllTicketsPageState = ReturnType<typeof useAllTicketsPage>;
 
 export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
-  const isIncidents = variant === "incidents";
+  const startsOnOpen = variant === "incidents" || variant === "expirations";
   const pinnedType = PINNED_TICKET_TYPE[variant];
 
   const { data: meResponse, isFetched: isMeFetched } = useGetMe();
@@ -92,7 +137,7 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
   // Ticket create/edit is a route now. This page is not scoped to a
   // board, so no default board is passed: ticket clicks route with the
   // ticket's own board, and create opens the board-less create route
-  // where the user picks a board in the form. The Drills and Incidents
+  // where the user picks a board in the form. The Drills, Incidents and Expirations
   // pages create their own kind of ticket.
   const { openCreateTicketDialog, openCreateSubTicketDialog, openEditTicketDialog, closeDialog } =
     useTicketDialogMachine({ kind: ticketKindOf(pinnedType) ?? undefined });
@@ -108,21 +153,21 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
 
   // ── Filters (URL-synced via nuqs, relative to a baseline) ─────────
   // The baseline is the saved set, even one that filters nothing; without a
-  // saved set, Tickets starts on the user's own tickets, Incidents on the
-  // open ones and Drills on every drill. It is unknown until the
+  // saved set, Tickets starts on the user's own tickets, Incidents and
+  // Expirations on the open ones and Drills on every drill. It is unknown until the
   // user is loaded.
   const filterBaseline = useMemo((): TicketFilterBaseline | null => {
     if (!isMeFetched || !boardPrefs.isMeFetched || !meUserId) return null;
     if (boardPrefs.hasSavedFilterSet && boardPrefs.savedFilters) return boardPrefs.savedFilters;
     if (pinnedType === TicketType.DRILL) return {};
-    return isIncidents ? { statuses: OPEN_STATUSES } : { assigneeIds: [meUserId] };
+    return startsOnOpen ? { statuses: OPEN_STATUSES } : { assigneeIds: [meUserId] };
   }, [
     isMeFetched,
     boardPrefs.isMeFetched,
     boardPrefs.hasSavedFilterSet,
     boardPrefs.savedFilters,
     meUserId,
-    isIncidents,
+    startsOnOpen,
     pinnedType,
   ]);
 
@@ -135,8 +180,9 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
     activeFilterCount: rawActiveFilterCount,
     isReady: filtersReady,
   } = useBaselineTicketFilters(filterBaseline);
+  const [urlSort] = useQueryStates(URL_SORT_PARAMS);
 
-  // The Incidents and Drills pages fix the type, so a `types` value
+  // The Incidents, Drills and Expirations pages fix the type, so a `types` value
   // left in the URL is neither applied nor counted as an active filter.
   const pinnedTypeFilterCount = pinnedType && (filters.types ?? []).length > 0 ? 1 : 0;
 
@@ -179,10 +225,9 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
       boardIds: filters.boardIds,
       dueDateStart: filters.dueDateStart,
       dueDateEnd: filters.dueDateEnd,
-      sortBy: filters.sortBy ?? "createdAt",
-      sortDirection: filters.sortDirection ?? "desc",
+      ...ticketListSort(variant, urlSort),
     };
-  }, [filtersReady, meUserId, filters, pinnedType]);
+  }, [filtersReady, meUserId, filters, pinnedType, variant, urlSort]);
 
   const { data: ticketsResponse, isLoading: ticketsLoading } = useAllTickets(
     ticketParams as Record<string, unknown> | undefined,
@@ -310,7 +355,7 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
   // ── Derived Values ───────────────────────────────────────────────
   const isLoading = ticketsLoading;
 
-  // Props for the filter panel: Incidents and Drills hide the type
+  // Props for the filter panel: Incidents, Drills and Expirations hide the type
   // they fix and offer the reporter, which only this cross-board list can
   // filter by. Drills add their drill type; Incidents offer only the
   // P1 to P3 scale incidents are ranked on.

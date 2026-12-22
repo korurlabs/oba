@@ -2,7 +2,7 @@
 
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import type { OrganizationRole } from "@oba/shared/features/users/schema";
-import { useOrganizationId } from "./use-organization-id";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 
 /** Roles that may delete a relation. The server enforces the same rule (403 otherwise). */
 const ADMIN_ROLES: readonly OrganizationRole[] = ["OWNER", "ADMIN"];

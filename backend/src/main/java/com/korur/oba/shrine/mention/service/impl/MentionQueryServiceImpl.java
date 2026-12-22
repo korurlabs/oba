@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,7 @@ import com.korur.oba.shrine.mention.constant.service.MentionQueryServiceLogConst
 import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
 import com.korur.oba.shrine.mention.dto.request.MentionKeyRequest;
 import com.korur.oba.shrine.mention.dto.request.MentionResolveRequest;
+import com.korur.oba.shrine.mention.dto.request.MentionTargetQueryRequest;
 import com.korur.oba.shrine.mention.dto.request.MentionedInQueryRequest;
 import com.korur.oba.shrine.mention.dto.response.MentionSourceResponse;
 import com.korur.oba.shrine.mention.dto.response.MentionTargetResponse;
@@ -42,8 +44,8 @@ import com.korur.oba.shrine.mention.validator.MentionValidator;
 
 /**
  * Purpose:
- * Reads which objects mention a given object and resolves mentioned items to their label and link; see
- * {@link MentionQueryService}.
+ * Reads which objects mention a given object, resolves mentioned items to their label and link, and searches for
+ * items to mention; see {@link MentionQueryService}.
  *
  * Bigger picture:
  * Readability is asked of app access and each type's provider, never of another domain's repository.
@@ -51,7 +53,7 @@ import com.korur.oba.shrine.mention.validator.MentionValidator;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -109,6 +111,26 @@ public class MentionQueryServiceImpl implements MentionQueryService {
         // Record how many items were asked and how many are shown, to explain a short list.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.MENTIONS_RESOLVED,
                 request.items().size(), targetRows.size());
+        return targetRows;
+    }
+
+    @Override
+    public List<MentionTargetResponse> listMentionTargets(UUID organizationId, User user,
+                                                          MentionTargetQueryRequest request) {
+        // Record the types and amount asked for, never the search text, because it may hold a name.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.TARGETS_LISTING,
+                request.getTypes(), request.getAmount());
+        // Decide which kinds of item to search: the ones asked for, or every kind.
+        Set<MentionEntityType> searchedTypes = selectSearchedTypes(request.getTypes());
+        // Keep only the kinds whose app the caller may open.
+        Set<MentionEntityType> openTypes = selectOpenTypes(organizationId, user, searchedTypes);
+        // Find the matching items the caller may read, kind by kind.
+        List<MentionTargetSummary> matchingTargets = findMatchingTargets(organizationId, user, openTypes, request);
+        // Show each match in the order found.
+        List<MentionTargetResponse> targetRows = buildTargetRows(matchingTargets);
+        // Record which kinds were searched and how many matches are shown, to explain a short list.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.TARGETS_LISTED,
+                openTypes, request.getAmount(), targetRows.size());
         return targetRows;
     }
 
@@ -208,6 +230,71 @@ public class MentionQueryServiceImpl implements MentionQueryService {
             targetRows.add(entityMentionMapper.toTargetResponse(target));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.TARGET_ROWS_BUILT,
+                targetRows.size());
+        return targetRows;
+    }
+
+    private Set<MentionEntityType> selectSearchedTypes(Set<MentionEntityType> requestedTypes) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SEARCHED_TYPES_SELECTING,
+                requestedTypes);
+        // An enum set keeps the types in their declared order, whatever order they were asked in.
+        Set<MentionEntityType> searchedTypes = EnumSet.noneOf(MentionEntityType.class);
+        // Naming no type means searching every type.
+        if (requestedTypes == null || requestedTypes.isEmpty()) {
+            searchedTypes.addAll(EnumSet.allOf(MentionEntityType.class));
+        } else {
+            searchedTypes.addAll(requestedTypes);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.SEARCHED_TYPES_SELECTED,
+                searchedTypes);
+        return searchedTypes;
+    }
+
+    private Set<MentionEntityType> selectOpenTypes(UUID organizationId, User user,
+                                                   Set<MentionEntityType> searchedTypes) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.OPEN_TYPES_SELECTING,
+                searchedTypes);
+        Set<MentionEntityType> openTypes = EnumSet.noneOf(MentionEntityType.class);
+        // Check the app of each type; a type that belongs to no app is open to every member.
+        for (MentionEntityType type : searchedTypes) {
+            App app = type.findApp().orElse(null);
+            // Leave out a type whose app is closed to the caller, so its provider is never asked.
+            if (app != null && !appAccessQueryService.hasAppAccess(organizationId, user.getId(), app)) {
+                loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                        MentionQueryServiceLogConstant.SEARCH_TYPE_APP_CLOSED, type, app);
+                continue;
+            }
+            openTypes.add(type);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.OPEN_TYPES_SELECTED,
+                openTypes);
+        return openTypes;
+    }
+
+    private List<MentionTargetSummary> findMatchingTargets(UUID organizationId, User user,
+            Set<MentionEntityType> openTypes, MentionTargetQueryRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.MATCHING_TARGETS_FINDING,
+                openTypes, request.getAmount());
+        List<MentionTargetSummary> matchingTargets = new ArrayList<>();
+        // Ask each type's provider once and keep its own order, so the matches stay grouped by type.
+        for (MentionEntityType type : openTypes) {
+            matchingTargets.addAll(mentionProviderRegistry.findProvider(type)
+                    .search(user, organizationId, request.getSearch(), request.getAmount()));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.MATCHING_TARGETS_FOUND,
+                openTypes, matchingTargets.size());
+        return matchingTargets;
+    }
+
+    private List<MentionTargetResponse> buildTargetRows(List<MentionTargetSummary> matchingTargets) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.MATCHING_ROWS_BUILDING,
+                matchingTargets.size());
+        List<MentionTargetResponse> targetRows = new ArrayList<>();
+        // Build one row per match, in the order found.
+        for (MentionTargetSummary target : matchingTargets) {
+            targetRows.add(entityMentionMapper.toTargetResponse(target));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MentionQueryServiceLogConstant.MATCHING_ROWS_BUILT,
                 targetRows.size());
         return targetRows;
     }

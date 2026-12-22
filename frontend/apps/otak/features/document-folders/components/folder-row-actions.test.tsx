@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 import type { DocumentFolder } from "../schemas";
-import type { DocumentListItem } from "@/features/documents/schemas";
+import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 import type { FolderFormDialogProps } from "./folder-form-dialog";
 import type { FolderPickerDialogProps } from "./folder-picker-dialog";
 import type { FolderDeleteDialogProps } from "./folder-delete-dialog";
@@ -23,7 +23,7 @@ const actualMenu = { ...(await import("@oba/ui/sky/dropdown-menu")) };
 const actualDialog = { ...(await import("./folder-form-dialog")) };
 const actualPicker = { ...(await import("./folder-picker-dialog")) };
 const actualDelete = { ...(await import("./folder-delete-dialog")) };
-const actualDocuments = { ...(await import("@/features/documents/hooks/use-documents")) };
+const actualDocuments = { ...(await import("@oba/shared/features/documents/hooks/use-documents")) };
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
   useRouter: () => ({ push: (href: string) => pushed.push(href) }),
@@ -37,7 +37,7 @@ mock.module("@oba/ui/sky/dropdown-menu", () => ({
     <li onClick={() => onSelect?.()}>{children}</li>
   ),
 }));
-mock.module("@/features/documents/hooks/use-documents", () => ({
+mock.module("@oba/shared/features/documents/hooks/use-documents", () => ({
   ...actualDocuments,
   useDownloadDocumentFile: () => (documentId: string) => {
     downloaded.push(documentId);
@@ -71,7 +71,7 @@ afterAll(() => {
   mock.module("./folder-form-dialog", () => actualDialog);
   mock.module("./folder-picker-dialog", () => actualPicker);
   mock.module("./folder-delete-dialog", () => actualDelete);
-  mock.module("@/features/documents/hooks/use-documents", () => actualDocuments);
+  mock.module("@oba/shared/features/documents/hooks/use-documents", () => actualDocuments);
 });
 afterEach(cleanup);
 beforeEach(() => {

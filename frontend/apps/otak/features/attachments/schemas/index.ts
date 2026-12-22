@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { StorageEntityType } from "@oba/shared/features/attachments/schemas";
-import { createDocumentCreateFormSchema } from "@/features/documents/schemas";
+import { createDocumentCreateFormSchema } from "@oba/shared/features/documents/schemas";
 
 // ── Enum Schemas ────────────────────────────────────────────────────
 

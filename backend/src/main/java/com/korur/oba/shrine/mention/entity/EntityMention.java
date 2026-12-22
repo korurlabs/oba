@@ -32,7 +32,7 @@ import com.korur.oba.shrine.mention.enums.MentionEntityType;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Entity
 @Table(name = "entity_mentions", schema = "shrine")
@@ -89,4 +89,28 @@ public class EntityMention extends BaseEntity {
      */
     @Column(name = "created_by_id", nullable = true)
     private UUID createdById;
+
+    /**
+     * True when the user was reached by a broadcast without being named.
+     */
+    @Column(name = "via_broadcast", nullable = false)
+    private boolean viaBroadcast;
+
+    /**
+     * The target's label at the last save of the source; null when no label was stored.
+     *
+     * Only the source's own app may show it. It may show it to every reader of the source only where the
+     * author alone can edit the source, as with a chat message. Any other source resolves labels for the
+     * current reader with
+     * {@link com.korur.oba.shrine.mention.provider.MentionProvider#resolveReadable}, and the mention
+     * endpoints never return this value.
+     */
+    @Column(name = "target_label", length = MentionConstant.TARGET_LABEL_MAX_LENGTH, nullable = true)
+    private String targetLabel;
+
+    /**
+     * The zero-based order of the mention within its target type; never negative.
+     */
+    @Column(name = "position", nullable = false)
+    private int position;
 }

@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { useOrganizationId } from "@/hooks/use-organization-id";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { RELATION_KEYS } from "@/features/relations/hooks/query-keys";
 import { createContact, deleteContact, listContacts, updateContact } from "../api";
 import { contactErrorText } from "../lib/contact-error";

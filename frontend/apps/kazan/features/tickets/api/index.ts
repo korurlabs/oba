@@ -13,6 +13,7 @@ import type {
   TicketDetailResponse,
   TicketListResponse,
   TicketCommentResponse,
+  TicketExpirationRemindersResponse,
 } from "../schemas";
 
 export async function createTicket(
@@ -58,6 +59,14 @@ export async function getTicketById(boardId: string, ticketId: string) {
 export async function getTicketComments(boardId: string, ticketId: string) {
   const res = await api.get<ApiResponse<TicketCommentResponse[]>>(
     API_ROUTES.tickets.comments(boardId, ticketId),
+  );
+  return res.data;
+}
+
+/** An EXPIRATION ticket's sent reminders, newest first, and the steps still planned, soonest first. */
+export async function getTicketExpirationReminders(boardId: string, ticketId: string) {
+  const res = await api.get<ApiResponse<TicketExpirationRemindersResponse>>(
+    API_ROUTES.tickets.expirationReminders(boardId, ticketId),
   );
   return res.data;
 }

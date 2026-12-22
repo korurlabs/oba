@@ -41,19 +41,4 @@ class AppUnitTest {
         assertEquals(OrganizationMemberRole.MEMBER, App.ARU.getMinimumRole());
         assertEquals(OrganizationMemberRole.GUEST, App.CHAT.getMinimumRole());
     }
-
-    @Test
-    void fromSharedPackage_documentsPackageAndBelow_mapToAru() {
-        assertEquals(Optional.of(App.ARU), App.fromSharedPackage("com.korur.oba.shrine.document"));
-        assertEquals(Optional.of(App.ARU), App.fromSharedPackage("com.korur.oba.shrine.document.controller.document"));
-        assertEquals(Optional.of(App.ARU), App.fromSharedPackage("com.korur.oba.shrine.document.controller.template"));
-    }
-
-    @Test
-    void fromSharedPackage_otherOrNullPackage_returnsEmpty() {
-        assertTrue(App.fromSharedPackage("com.korur.oba.shrine.documentation").isEmpty());
-        assertTrue(App.fromSharedPackage("com.korur.oba.shrine.storage.controller").isEmpty());
-        assertTrue(App.fromSharedPackage("com.korur.oba.apps.otak.relation").isEmpty());
-        assertTrue(App.fromSharedPackage(null).isEmpty());
-    }
 }
