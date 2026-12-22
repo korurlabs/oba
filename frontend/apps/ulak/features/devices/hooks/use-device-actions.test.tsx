@@ -153,3 +153,30 @@ describe("useRevealFileVaultKey", () => {
     ]);
   });
 });
+
+describe("useSyncDevice", () => {
+  test("confirms the queued inventory and refreshes the history", async () => {
+    const sync = build(() => hooks.useSyncDevice(ORG, ID));
+
+    await sync.onSuccess({ data: [{ id: "cmd-1" }] }, undefined as never);
+
+    expect(toasts).toEqual([{ kind: "success", message: "success" }]);
+    expect(invalidated).toEqual([DEVICE_KEYS.deviceCommands(ORG, ID)]);
+  });
+
+  test("says when every inventory command was still waiting", async () => {
+    await build(() => hooks.useSyncDevice(ORG, ID)).onSuccess({ data: [] }, undefined as never);
+
+    expect(toasts).toEqual([{ kind: "success", message: "alreadyWaiting" }]);
+  });
+
+  test("explains a Mac without an active enrollment", async () => {
+    await build(() => hooks.useSyncDevice(ORG, ID)).onError(
+      new ApiError("Conflict", { status: 409, code: "DEV_STA_001" }),
+      undefined as never
+    );
+
+    expect(toasts).toEqual([{ kind: "error", message: "actions.noEnrollment" }]);
+    expect(invalidated).toEqual([]);
+  });
+});

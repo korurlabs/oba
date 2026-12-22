@@ -1106,6 +1106,13 @@
         "recoveryKey": "Kurtarma anahtarı",
         "escrowedAt": "{date} tarihinde emanet edildi",
         "close": "Kapat"
+      },
+      "sync": {
+        "button": "Şimdi eşitle",
+        "sending": "Eşitleniyor...",
+        "success": "Mac'ten envanter istendi",
+        "alreadyWaiting": "Mac için bekleyen bir envanter isteği zaten var",
+        "needsEnrollment": "Eşitleme için etkin bir kayıt gerekir."
       }
     }
   }

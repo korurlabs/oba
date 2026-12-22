@@ -1106,6 +1106,13 @@
         "recoveryKey": "Herstelsleutel",
         "escrowedAt": "In bewaring gegeven op {date}",
         "close": "Sluiten"
+      },
+      "sync": {
+        "button": "Nu synchroniseren",
+        "sending": "Synchroniseren...",
+        "success": "Inventaris opgevraagd bij de Mac",
+        "alreadyWaiting": "Er wacht al een inventarisverzoek op de Mac",
+        "needsEnrollment": "Synchroniseren vereist een actieve inschrijving."
       }
     }
   }
