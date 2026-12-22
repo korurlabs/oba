@@ -90,6 +90,28 @@ public interface DeviceCommandRepository
 
     /**
      * Purpose:
+     * Tells whether an enrollment has a command of the given kind for one profile in one of the given statuses.
+     *
+     * Bigger picture:
+     * Called with the open statuses before a missing baseline profile is queued, so a Mac that reports the
+     * same profile list again before it ran the install never gets a second one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param enrollmentId      the enrollment
+     * @param requestType       the kind of command, INSTALL_PROFILE
+     * @param profileIdentifier the PayloadIdentifier of the profile
+     * @param statuses          the statuses that count
+     * @return true when the enrollment has such a command
+     */
+    boolean existsByEnrollmentIdAndRequestTypeAndProfileIdentifierAndStatusIn(UUID enrollmentId,
+            DeviceCommandRequestType requestType, String profileIdentifier,
+            Collection<DeviceCommandStatus> statuses);
+
+    /**
+     * Purpose:
      * Cancels every command of an enrollment that is still open.
      *
      * Bigger picture:

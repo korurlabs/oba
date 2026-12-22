@@ -42,13 +42,16 @@ import com.korur.oba.shrine.device.service.DeviceUpdateDeclarationService;
 
 /**
  * Purpose:
- * Queues a changed device baseline on every managed Mac; see {@link DeviceBaselineDeliveryService}.
+ * Queues the device baseline on the managed Macs: a changed baseline on every Mac, every baseline profile on a
+ * newly enrolled Mac and a missing one on a Mac that lacks it; see {@link DeviceBaselineDeliveryService}.
  *
  * Bigger picture:
  * A profile counts as changed when saving it raised its version. The minimum macOS version changes no profile,
  * only the update declaration, whose target is the latest release of its major version. The DeclarativeManagement
  * command carries no tokens: the Mac reads the current ones when it runs it, so a waiting command never points
  * at declarations that changed again. Each Mac is pushed once per change, however many commands it got.
+ * A newly enrolled Mac and a Mac missing a profile get the stored versions, so they never run a version the
+ * other Macs were not sent; the profiles are saved only when one was never stored.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -244,5 +247,130 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
                 "queueOnEachMac");
         return queuedCommands;
+    }
+
+    @Override
+    @Transactional
+    public int deliverToNewMac(UUID organizationId, UUID deviceId, UUID enrollmentId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceBaselineDeliveryServiceLogConstant.NEW_MAC_DELIVERING, enrollmentId);
+        // The baseline profiles the other Macs have, in install order; saved only when one was never stored.
+        List<DeviceProfile> baselineProfiles = findBaselineProfiles(organizationId);
+        // A new Mac has none of them yet; an install the enrollment already has open is not queued again.
+        int queuedInstalls = queueMissingInstalls(organizationId, deviceId, enrollmentId, baselineProfiles,
+                List.of());
+        // One synchronisation gives the new Mac the baseline's declarations.
+        int queuedSyncs = queueDeclarationSync(organizationId, deviceId, enrollmentId);
+        // One push wakes the Mac for all of its commands.
+        deviceCommandService.requestPush(organizationId, enrollmentId);
+        int queuedCommands = queuedInstalls + queuedSyncs;
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.NEW_MAC_DELIVERED,
+                enrollmentId, queuedCommands);
+        return queuedCommands;
+    }
+
+    @Override
+    @Transactional
+    public int deliverMissingProfiles(UUID organizationId, UUID deviceId, UUID enrollmentId,
+            List<String> installedProfileIdentifiers) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceBaselineDeliveryServiceLogConstant.MISSING_PROFILES_DELIVERING, enrollmentId,
+                installedProfileIdentifiers.size());
+        // The baseline profiles the other Macs have, in install order; saved only when one was never stored.
+        List<DeviceProfile> baselineProfiles = findBaselineProfiles(organizationId);
+        // Each profile the Mac lacks is queued, unless an install of it is still open; the Mac is connected
+        // now and fetches it in this session, so no push is needed.
+        int queuedInstalls = queueMissingInstalls(organizationId, deviceId, enrollmentId, baselineProfiles,
+                installedProfileIdentifiers);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceBaselineDeliveryServiceLogConstant.MISSING_PROFILES_DELIVERED, enrollmentId, queuedInstalls);
+        return queuedInstalls;
+    }
+
+    /**
+     * The stored baseline profiles in install order. An organization that never stored all of them, such as one
+     * that still follows the defaults, gets them saved from its effective baseline now.
+     */
+    private List<DeviceProfile> findBaselineProfiles(UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_STARTING,
+                "findBaselineProfiles");
+        List<DeviceProfile> storedProfiles = new ArrayList<>();
+        // Each baseline profile is looked up by its fixed identifier, in the order a Mac installs them.
+        for (String identifier : DeviceConstant.BASELINE_PROFILE_INSTALL_ORDER) {
+            Optional<DeviceProfile> storedProfile =
+                    deviceProfileRepository.findByOrganizationIdAndIdentifier(organizationId, identifier);
+            // A profile never stored has nothing to install yet.
+            if (storedProfile.isPresent()) {
+                storedProfiles.add(storedProfile.get());
+            }
+        }
+        // Every profile is stored, so the Macs get the versions they all share.
+        if (storedProfiles.size() == DeviceConstant.BASELINE_PROFILE_INSTALL_ORDER.size()) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED, "findBaselineProfiles");
+            return storedProfiles;
+        }
+        // A profile was never stored: build and store all of them from the effective baseline, in install order.
+        List<DeviceProfile> savedProfiles = deviceBaselineProfileService.saveBaselineProfiles(organizationId);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
+                "findBaselineProfiles");
+        return savedProfiles;
+    }
+
+    /**
+     * Queues InstallProfile, without its own push, for each baseline profile the Mac did not report as installed
+     * and has no open install of, in install order; returns how many were queued.
+     */
+    private int queueMissingInstalls(UUID organizationId, UUID deviceId, UUID enrollmentId,
+            List<DeviceProfile> baselineProfiles, List<String> installedProfileIdentifiers) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_STARTING,
+                "queueMissingInstalls");
+        int queuedInstalls = 0;
+        // Every baseline profile, in the order a Mac installs them.
+        for (DeviceProfile baselineProfile : baselineProfiles) {
+            String identifier = baselineProfile.getIdentifier();
+            // A profile the Mac reported as installed needs nothing.
+            if (installedProfileIdentifiers.contains(identifier)) {
+                continue;
+            }
+            boolean installOpen = deviceCommandRepository
+                    .existsByEnrollmentIdAndRequestTypeAndProfileIdentifierAndStatusIn(enrollmentId,
+                            DeviceCommandRequestType.INSTALL_PROFILE, identifier, DeviceConstant.OPEN_COMMAND_STATUSES);
+            // An install still open reaches the Mac anyway, so a second one would only pile up.
+            if (installOpen) {
+                loggingService.debug(LOG_PREFIX, LogLayer.SERVICE,
+                        DeviceBaselineDeliveryServiceLogConstant.COMMAND_STILL_OPEN, enrollmentId,
+                        DeviceCommandRequestType.INSTALL_PROFILE, identifier);
+                continue;
+            }
+            deviceProfileService.installProfile(organizationId, deviceId, baselineProfile.getId(), false);
+            queuedInstalls++;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
+                "queueMissingInstalls");
+        return queuedInstalls;
+    }
+
+    /** Queues one DeclarativeManagement without its own push, unless one is still open; returns 1 when queued. */
+    private int queueDeclarationSync(UUID organizationId, UUID deviceId, UUID enrollmentId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_STARTING,
+                "queueDeclarationSync");
+        boolean syncOpen = deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndStatusIn(enrollmentId,
+                DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, DeviceConstant.OPEN_COMMAND_STATUSES);
+        // An open synchronisation reads the current declarations when the Mac runs it, so it covers this one.
+        if (syncOpen) {
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceBaselineDeliveryServiceLogConstant.COMMAND_STILL_OPEN, enrollmentId,
+                    DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, null);
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED, "queueDeclarationSync");
+            return 0;
+        }
+        deviceCommandService.enqueueProfileCommand(organizationId, deviceId,
+                DeviceCommandRequestType.DECLARATIVE_MANAGEMENT,
+                deviceActionCommandBuilder.buildDeclarativeManagement(), null, false);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
+                "queueDeclarationSync");
+        return 1;
     }
 }

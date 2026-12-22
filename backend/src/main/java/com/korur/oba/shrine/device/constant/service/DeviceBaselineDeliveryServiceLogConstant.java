@@ -23,6 +23,16 @@ public final class DeviceBaselineDeliveryServiceLogConstant {
     public static final String DEVICE_RETIRED = "The Mac was retired before its baseline was queued: deviceId={}";
     public static final String WAITING_COMMANDS_CANCELED = "Cancelled superseded baseline commands: "
             + "enrollmentId={}, requestType={}, canceled={}";
+    public static final String NEW_MAC_DELIVERING = "Delivering every baseline profile to a newly enrolled Mac: "
+            + "enrollmentId={}";
+    public static final String NEW_MAC_DELIVERED = "Delivered the baseline to a newly enrolled Mac: enrollmentId={}, "
+            + "commands={}";
+    public static final String MISSING_PROFILES_DELIVERING = "Delivering the baseline profiles a Mac lacks: "
+            + "enrollmentId={}, reportedProfiles={}";
+    public static final String MISSING_PROFILES_DELIVERED = "Delivered the baseline profiles a Mac lacked: "
+            + "enrollmentId={}, installs={}";
+    public static final String COMMAND_STILL_OPEN = "A baseline command is still open for the Mac: enrollmentId={}, "
+            + "requestType={}, profileIdentifier={}";
     public static final String STEP_STARTING = "Starting a device baseline delivery step: step={}";
     public static final String STEP_FINISHED = "Finished a device baseline delivery step: step={}";
 }

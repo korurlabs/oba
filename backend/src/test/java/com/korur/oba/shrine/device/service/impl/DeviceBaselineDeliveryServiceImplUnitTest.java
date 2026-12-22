@@ -29,6 +29,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.mdm.helper.DeviceActionCommandBuilder;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceProfile;
@@ -48,7 +49,9 @@ import com.korur.oba.shrine.device.service.DeviceUpdateDeclarationService;
  * Purpose:
  * Pins how a changed baseline reaches the Macs: only changed profiles are installed, only on ACTIVE
  * enrollments, each Mac under its device lock in device order, a waiting older command is cancelled first, each
- * Mac gets one push however many commands it got, and a Mac retired meanwhile is skipped.
+ * Mac gets one push however many commands it got, and a Mac retired meanwhile is skipped. A newly enrolled Mac
+ * gets every stored baseline profile, a Mac whose profile list lacks one gets that one, and an install still open
+ * is never queued twice.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -56,7 +59,7 @@ import com.korur.oba.shrine.device.service.DeviceUpdateDeclarationService;
  * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Delivering a changed device baseline to the Macs")
+@DisplayName("Delivering the device baseline to the Macs")
 class DeviceBaselineDeliveryServiceImplUnitTest {
 
     private static final String FIREWALL_IDENTIFIER = "com.korur.ulak.baseline.firewall";
@@ -147,6 +150,185 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
             return Optional.empty();
         }
         return Optional.of(aProfile(identifier, version));
+    }
+
+    // Every baseline profile stored, except the firewall profile when it was never stored; returned in the order
+    // a Mac installs them.
+    private List<DeviceProfile> storedBaselineProfiles(boolean firewallStored) {
+        DeviceProfile firewall = aProfile(FIREWALL_IDENTIFIER, 1);
+        DeviceProfile passcode = aProfile(PASSCODE_IDENTIFIER, 1);
+        DeviceProfile fileVaultEscrow = aProfile(FILEVAULT_ESCROW_IDENTIFIER, 1);
+        DeviceProfile fileVault = aProfile(FILEVAULT_IDENTIFIER, 1);
+        Optional<DeviceProfile> storedFirewall = Optional.empty();
+        if (firewallStored) {
+            storedFirewall = Optional.of(firewall);
+        }
+        when(deviceProfileRepository.findByOrganizationIdAndIdentifier(organizationId, FIREWALL_IDENTIFIER))
+                .thenReturn(storedFirewall);
+        when(deviceProfileRepository.findByOrganizationIdAndIdentifier(organizationId, PASSCODE_IDENTIFIER))
+                .thenReturn(Optional.of(passcode));
+        when(deviceProfileRepository.findByOrganizationIdAndIdentifier(organizationId, FILEVAULT_ESCROW_IDENTIFIER))
+                .thenReturn(Optional.of(fileVaultEscrow));
+        when(deviceProfileRepository.findByOrganizationIdAndIdentifier(organizationId, FILEVAULT_IDENTIFIER))
+                .thenReturn(Optional.of(fileVault));
+        return List.of(firewall, passcode, fileVaultEscrow, fileVault);
+    }
+
+    // Whether an install of the profile is still open for the enrollment.
+    private void installOpen(UUID enrollmentId, String identifier, boolean open) {
+        when(deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndProfileIdentifierAndStatusIn(enrollmentId,
+                DeviceCommandRequestType.INSTALL_PROFILE, identifier, DeviceConstant.OPEN_COMMAND_STATUSES))
+                .thenReturn(open);
+    }
+
+    @Nested
+    @DisplayName("deliverToNewMac: every baseline profile on enrollment")
+    class DeliverToNewMac {
+
+        private final UUID deviceId = UUID.randomUUID();
+        private final UUID enrollmentId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("A new Mac gets every stored profile in install order, one synchronisation, then one push")
+        void everyProfileStored_queuesEveryInstallThenOneSyncAndOnePush() {
+            // Arrange: every baseline profile is stored and nothing is open for the new enrollment.
+            List<DeviceProfile> profiles = storedBaselineProfiles(true);
+            when(deviceActionCommandBuilder.buildDeclarativeManagement()).thenReturn(DECLARATIVE_MANAGEMENT_PLIST);
+
+            // Act
+            int queued = service.deliverToNewMac(organizationId, deviceId, enrollmentId);
+
+            // Assert: the escrow profile comes before the FileVault profile, nothing is re-signed, and one push
+            // follows the last command.
+            assertThat(queued).isEqualTo(5);
+            InOrder order = inOrder(deviceProfileService, deviceCommandService);
+            for (DeviceProfile profile : profiles) {
+                order.verify(deviceProfileService).installProfile(organizationId, deviceId, profile.getId(), false);
+            }
+            order.verify(deviceCommandService).enqueueProfileCommand(organizationId, deviceId,
+                    DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, DECLARATIVE_MANAGEMENT_PLIST, null, false);
+            order.verify(deviceCommandService).requestPush(organizationId, enrollmentId);
+            verify(deviceBaselineProfileService, never()).saveBaselineProfiles(any());
+        }
+
+        @Test
+        @DisplayName("When a profile was never stored, the profiles are saved from the baseline and installed")
+        void profileNeverStored_savesTheProfilesFirst() {
+            // Arrange: the organization never stored its firewall profile, such as one on the defaults.
+            storedBaselineProfiles(false);
+            List<DeviceProfile> saved = List.of(aProfile(FIREWALL_IDENTIFIER, 1), aProfile(PASSCODE_IDENTIFIER, 1),
+                    aProfile(FILEVAULT_ESCROW_IDENTIFIER, 1), aProfile(FILEVAULT_IDENTIFIER, 1));
+            when(deviceBaselineProfileService.saveBaselineProfiles(organizationId)).thenReturn(saved);
+            when(deviceActionCommandBuilder.buildDeclarativeManagement()).thenReturn(DECLARATIVE_MANAGEMENT_PLIST);
+
+            // Act
+            int queued = service.deliverToNewMac(organizationId, deviceId, enrollmentId);
+
+            // Assert: every saved profile is installed.
+            assertThat(queued).isEqualTo(5);
+            for (DeviceProfile profile : saved) {
+                verify(deviceProfileService).installProfile(organizationId, deviceId, profile.getId(), false);
+            }
+        }
+
+        @Test
+        @DisplayName("An install or synchronisation a renewed enrollment handed over is not queued again")
+        void openCommands_areNotQueuedAgain() {
+            // Arrange: the firewall install and a synchronisation are still open for the enrollment.
+            List<DeviceProfile> profiles = storedBaselineProfiles(true);
+            installOpen(enrollmentId, FIREWALL_IDENTIFIER, true);
+            when(deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndStatusIn(enrollmentId,
+                    DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, DeviceConstant.OPEN_COMMAND_STATUSES))
+                    .thenReturn(true);
+
+            // Act
+            int queued = service.deliverToNewMac(organizationId, deviceId, enrollmentId);
+
+            // Assert: only the three other profiles are queued, and the Mac is still woken.
+            assertThat(queued).isEqualTo(3);
+            verify(deviceProfileService, never()).installProfile(organizationId, deviceId, profiles.getFirst().getId(),
+                    false);
+            verify(deviceCommandService, never()).enqueueProfileCommand(any(), any(), any(), any(), any(),
+                    anyBoolean());
+            verify(deviceCommandService).requestPush(organizationId, enrollmentId);
+        }
+    }
+
+    @Nested
+    @DisplayName("deliverMissingProfiles: the baseline profiles a Mac's profile list lacks")
+    class DeliverMissingProfiles {
+
+        private final UUID deviceId = UUID.randomUUID();
+        private final UUID enrollmentId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("A Mac that lacks one baseline profile gets only that install, without a push")
+        void macMissingOneProfile_queuesThatInstallWithoutPush() {
+            // Arrange: the Mac lists every baseline profile except FileVault, and another organization's profile.
+            List<DeviceProfile> profiles = storedBaselineProfiles(true);
+            List<String> installed = List.of(FIREWALL_IDENTIFIER, PASSCODE_IDENTIFIER, FILEVAULT_ESCROW_IDENTIFIER,
+                    "com.example.wifi");
+
+            // Act
+            int queued = service.deliverMissingProfiles(organizationId, deviceId, enrollmentId, installed);
+
+            // Assert: the Mac is connected and fetches the install in this session, so no push is requested.
+            assertThat(queued).isEqualTo(1);
+            verify(deviceProfileService).installProfile(organizationId, deviceId, profiles.getLast().getId(), false);
+            verify(deviceProfileService, times(1)).installProfile(any(), any(), any(), anyBoolean());
+            verifyNoInteractions(deviceCommandService);
+        }
+
+        @Test
+        @DisplayName("A Mac that lists every baseline profile gets nothing")
+        void macWithEveryProfile_queuesNothing() {
+            // Arrange
+            storedBaselineProfiles(true);
+            List<String> installed = List.of(FILEVAULT_IDENTIFIER, FIREWALL_IDENTIFIER, PASSCODE_IDENTIFIER,
+                    FILEVAULT_ESCROW_IDENTIFIER);
+
+            // Act
+            int queued = service.deliverMissingProfiles(organizationId, deviceId, enrollmentId, installed);
+
+            // Assert
+            assertThat(queued).isZero();
+            verifyNoInteractions(deviceProfileService, deviceCommandService, deviceBaselineProfileService);
+        }
+
+        @Test
+        @DisplayName("A missing profile whose install is still open is not queued again, so installs never pile up")
+        void openInstall_isNotQueuedAgain() {
+            // Arrange: the Mac lacks the escrow profile, whose install it has not run yet.
+            storedBaselineProfiles(true);
+            installOpen(enrollmentId, FILEVAULT_ESCROW_IDENTIFIER, true);
+            List<String> installed = List.of(FIREWALL_IDENTIFIER, PASSCODE_IDENTIFIER, FILEVAULT_IDENTIFIER);
+
+            // Act
+            int queued = service.deliverMissingProfiles(organizationId, deviceId, enrollmentId, installed);
+
+            // Assert
+            assertThat(queued).isZero();
+            verifyNoInteractions(deviceProfileService);
+        }
+
+        @Test
+        @DisplayName("A Mac of an organization that never stored the profiles gets them saved and installed")
+        void profilesNeverStored_savesAndInstallsThem() {
+            // Arrange: an organization on the defaults whose Mac enrolled before profiles were sent on enrollment.
+            storedBaselineProfiles(false);
+            List<DeviceProfile> saved = List.of(aProfile(FIREWALL_IDENTIFIER, 1), aProfile(PASSCODE_IDENTIFIER, 1),
+                    aProfile(FILEVAULT_ESCROW_IDENTIFIER, 1), aProfile(FILEVAULT_IDENTIFIER, 1));
+            when(deviceBaselineProfileService.saveBaselineProfiles(organizationId)).thenReturn(saved);
+
+            // Act
+            int queued = service.deliverMissingProfiles(organizationId, deviceId, enrollmentId, List.of());
+
+            // Assert
+            assertThat(queued).isEqualTo(4);
+            for (DeviceProfile profile : saved) {
+                verify(deviceProfileService).installProfile(organizationId, deviceId, profile.getId(), false);
+            }
+        }
     }
 
     @Nested

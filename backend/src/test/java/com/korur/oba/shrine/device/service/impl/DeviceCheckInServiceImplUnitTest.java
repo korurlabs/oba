@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -20,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -60,6 +62,7 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.service.DeviceBaselineDeliveryService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
 import com.korur.oba.shrine.device.service.DeviceFileVaultKeyService;
@@ -131,6 +134,8 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private DeviceFileVaultKeyService deviceFileVaultKeyService;
     @Mock
+    private DeviceBaselineDeliveryService deviceBaselineDeliveryService;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -145,7 +150,7 @@ class DeviceCheckInServiceImplUnitTest {
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
                 aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, deviceDeclarationQueryService,
                 deviceDeclarationStatusService, deviceProfileService, deviceRetireService,
-                deviceFileVaultKeyService, loggingService);
+                deviceFileVaultKeyService, deviceBaselineDeliveryService, loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -333,6 +338,36 @@ class DeviceCheckInServiceImplUnitTest {
 
             // Assert
             verify(deviceInventoryService).queueInventory(ORGANIZATION_ID, DEVICE_ID);
+        }
+
+        @Test
+        @DisplayName("The TokenUpdate that makes an enrollment ACTIVE delivers the baseline before the first inventory")
+        void firstTokenUpdate_deliversBaselineBeforeInventory() {
+            // Arrange: a Mac enrolling for the first time.
+            DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+            activeEnrollmentIs(null);
+
+            // Act
+            service.updateToken(principal(authenticated), tokenUpdate(TOPIC, false));
+
+            // Assert: the baseline is queued first, so the first profile list already sees the installs.
+            InOrder inOrder = inOrder(deviceBaselineDeliveryService, deviceInventoryService);
+            inOrder.verify(deviceBaselineDeliveryService).deliverToNewMac(ORGANIZATION_ID, DEVICE_ID,
+                    authenticated.getId());
+            inOrder.verify(deviceInventoryService).queueInventory(ORGANIZATION_ID, DEVICE_ID);
+        }
+
+        @Test
+        @DisplayName("A TokenUpdate on an ACTIVE enrollment delivers no baseline again")
+        void repeatedTokenUpdate_deliversNoBaseline() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+
+            // Act
+            service.updateToken(principal(active), tokenUpdate(TOPIC, false));
+
+            // Assert
+            verifyNoInteractions(deviceBaselineDeliveryService);
         }
 
         @Test
@@ -801,6 +836,41 @@ class DeviceCheckInServiceImplUnitTest {
             // Assert: the identifiers go to the device's inventory, and no other answer is stored.
             verify(deviceInventoryService).recordProfileList(ORGANIZATION_ID, DEVICE_ID, listedProfiles);
             verify(deviceInventoryService, never()).recordInstalledApplications(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("An acknowledged ProfileList hands the listed profiles to the baseline delivery")
+        void acknowledgedProfileList_deliversMissingBaselineProfiles() {
+            // Arrange: a ProfileList was sent to the Mac, and its answer lists one profile.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.PROFILE_LIST);
+            nextCommandIs(active, null);
+            List<String> listedProfiles = List.of("com.example.firewall");
+            when(appleMdmPlistHelper.readProfileList("<plist>result</plist>")).thenReturn(listedProfiles);
+
+            // Act: the Mac acknowledges the ProfileList.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert: the baseline delivery queues what the listed profiles lack on this enrollment.
+            verify(deviceBaselineDeliveryService).deliverMissingProfiles(ORGANIZATION_ID, DEVICE_ID, active.getId(),
+                    listedProfiles);
+        }
+
+        @Test
+        @DisplayName("A ProfileList that ends in Error delivers no baseline profile")
+        void failedProfileList_deliversNothing() {
+            // Arrange: a ProfileList was sent to the Mac.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.PROFILE_LIST);
+            nextCommandIs(active, null);
+
+            // Act: the Mac reports an error, so it listed nothing.
+            service.connect(principal(active), report(DeviceConnectStatus.ERROR, sent));
+
+            // Assert
+            verifyNoInteractions(deviceBaselineDeliveryService);
         }
 
         @Test

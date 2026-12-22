@@ -52,9 +52,11 @@ import com.korur.oba.connect.apple.repository.AppleConnectionRepository;
 import com.korur.oba.dojo.security.constant.SecurityConstant;
 import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.device.constant.DeviceCheckInConstant;
+import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceProfile;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
@@ -62,6 +64,7 @@ import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.support.ObaIntegrationTest;
@@ -103,6 +106,9 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
     private DeviceCommandRepository deviceCommandRepository;
 
     @Autowired
+    private DeviceProfileRepository deviceProfileRepository;
+
+    @Autowired
     private AESEncryptionService aesEncryptionService;
 
     // A new identity per test: its fingerprint is unique across the shared database.
@@ -141,6 +147,18 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
                 .build());
         identity = UlakMdmSignatureTestData.identity(DEVICE_CA);
         enrollment = saveEnrollment(identity, DeviceEnrollmentStatus.PENDING, null);
+        // The organization's baseline profiles are stored already, so delivering them signs nothing.
+        for (String identifier : DeviceConstant.BASELINE_PROFILE_INSTALL_ORDER) {
+            deviceProfileRepository.saveAndFlush(DeviceProfile.builder()
+                    .organizationId(organization.getId())
+                    .identifier(identifier)
+                    .displayName(identifier)
+                    .version(1)
+                    .payloadPlist("<plist/>")
+                    .payloadSha256("b".repeat(64))
+                    .signedProfileBase64("c2lnbmVk")
+                    .build());
+        }
     }
 
     private DeviceEnrollment saveEnrollment(AppleCredentialTestData.Credential signer,
@@ -254,9 +272,22 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
             // The new Mac's first inventory is queued with the promotion, not left to the daily run.
             List<String> queuedTypes = jdbcTemplate.queryForList(
                     "SELECT request_type FROM shrine.device_commands WHERE enrollment_id = ? AND status = 'QUEUED' "
+                            + "AND profile_identifier IS NULL AND request_type <> 'DECLARATIVE_MANAGEMENT' "
                             + "ORDER BY request_type", String.class, enrollment.getId());
             assertEquals(List.of("DEVICE_INFORMATION", "SECURITY_INFO", "INSTALLED_APPLICATION_LIST",
                     "PROFILE_LIST"), queuedTypes);
+            // So is every baseline profile and one declaration synchronisation.
+            List<String> queuedProfiles = jdbcTemplate.queryForList("SELECT profile_identifier FROM "
+                    + "shrine.device_commands WHERE enrollment_id = ? AND status = 'QUEUED' "
+                    + "AND request_type = 'INSTALL_PROFILE' ORDER BY profile_identifier", String.class,
+                    enrollment.getId());
+            assertEquals(List.of(DeviceConstant.BASELINE_FILEVAULT_PROFILE_IDENTIFIER,
+                    DeviceConstant.BASELINE_FILEVAULT_ESCROW_PROFILE_IDENTIFIER,
+                    DeviceConstant.BASELINE_FIREWALL_PROFILE_IDENTIFIER,
+                    DeviceConstant.BASELINE_PASSCODE_PROFILE_IDENTIFIER), queuedProfiles);
+            assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM shrine.device_commands "
+                    + "WHERE enrollment_id = ? AND status = 'QUEUED' AND request_type = 'DECLARATIVE_MANAGEMENT'",
+                    Integer.class, enrollment.getId()));
 
             // Act
             ResultActions checkOut = sendSigned(identity, checkOutBody());
@@ -637,6 +668,48 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
             assertEquals("25B78", reported.getOsBuild());
             assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM shrine.device_inventory WHERE device_id = ? "
                     + "AND kind = 'DEVICE_INFORMATION' AND collected_at IS NOT NULL", Integer.class, device.getId()));
+        }
+
+        @Test
+        @DisplayName("A ProfileList lacking a baseline profile queues its install, which the Mac gets right away")
+        void profileListLackingABaselineProfile_installsItInTheSameSession() throws Exception {
+            // Arrange: the Mac lists every baseline profile except the FileVault one.
+            activateEnrollment();
+            DeviceCommand sent = saveCommand(enrollment, DeviceCommandRequestType.PROFILE_LIST,
+                    DeviceCommandStatus.SENT, Instant.now(), null);
+            NSArray listedProfiles = new NSArray(3);
+            List<String> installed = List.of(DeviceConstant.BASELINE_FIREWALL_PROFILE_IDENTIFIER,
+                    DeviceConstant.BASELINE_PASSCODE_PROFILE_IDENTIFIER,
+                    DeviceConstant.BASELINE_FILEVAULT_ESCROW_PROFILE_IDENTIFIER);
+            for (int index = 0; index < installed.size(); index++) {
+                NSDictionary listedProfile = new NSDictionary();
+                listedProfile.put("PayloadIdentifier", installed.get(index));
+                listedProfiles.setValue(index, listedProfile);
+            }
+
+            // Act
+            ResultActions report = connectSigned(identity, connectBody("Acknowledged", sent.getCommandUuid(),
+                    "ProfileList", listedProfiles));
+
+            // Assert: the install is handed out in the answer, so no push is needed.
+            report.andExpect(status().isOk());
+            assertEquals("InstallProfile",
+                    ((NSDictionary) readCommand(report).objectForKey("Command")).objectForKey("RequestType")
+                            .toJavaObject());
+            List<String> installs = jdbcTemplate.queryForList("SELECT profile_identifier FROM shrine.device_commands "
+                    + "WHERE enrollment_id = ? AND request_type = 'INSTALL_PROFILE'", String.class, enrollment.getId());
+            assertEquals(List.of(DeviceConstant.BASELINE_FILEVAULT_PROFILE_IDENTIFIER), installs);
+
+            // Act: the Mac reports the same list again before it ran the install.
+            DeviceCommand sentAgain = saveCommand(enrollment, DeviceCommandRequestType.PROFILE_LIST,
+                    DeviceCommandStatus.SENT, Instant.now(), null);
+            connectSigned(identity, connectBody("Acknowledged", sentAgain.getCommandUuid(), "ProfileList",
+                    listedProfiles)).andExpect(status().isOk());
+
+            // Assert: the open install is not queued twice.
+            assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM shrine.device_commands "
+                    + "WHERE enrollment_id = ? AND request_type = 'INSTALL_PROFILE'", Integer.class,
+                    enrollment.getId()));
         }
 
         @Test

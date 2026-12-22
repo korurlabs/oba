@@ -49,6 +49,7 @@ import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.device.service.DeviceBaselineDeliveryService;
 import com.korur.oba.shrine.device.service.DeviceCheckInService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
@@ -114,6 +115,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     private final DeviceProfileService deviceProfileService;
     private final DeviceRetireService deviceRetireService;
     private final DeviceFileVaultKeyService deviceFileVaultKeyService;
+    private final DeviceBaselineDeliveryService deviceBaselineDeliveryService;
     private final LoggingService loggingService;
 
     @Override
@@ -209,6 +211,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         enrollment.setPushMagic(message.pushMagic());
         enrollment.setAwaitingConfiguration(message.awaitingConfiguration());
         device.setLastCheckInAt(now);
+        // A new Mac gets every baseline profile on enrollment, queued before its first profile list is asked for.
+        queueFirstBaseline(promotedNow, device, enrollment);
         // A new Mac shows its model and security state right after enrollment, not at the next daily run.
         queueFirstInventory(promotedNow, device);
         // Record the outcome by ids and the new status only.
@@ -346,8 +350,9 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         deviceCheckInValidator.ensureCommandAwaitingReport(reportedCommand, message, enrollment.getId());
         // Record the Mac's answer on the command.
         recordCommandStatus(reportedCommand, message, now);
-        // An inventory answer is stored with the acknowledgement that carried it, or not at all.
-        recordInventoryAnswer(reportedCommand, message, device);
+        // An inventory answer is stored with the acknowledgement that carried it, or not at all; a profile list
+        // that lacks a baseline profile also queues its install.
+        recordInventoryAnswer(reportedCommand, message, device, enrollment);
         // A profile command's answer also decides where that profile stands on the Mac.
         recordProfileAnswer(reportedCommand, message);
         // The Mac that acknowledges the removal its retirement asked for has left management, as on a CheckOut.
@@ -539,6 +544,14 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
                 "recordCommandStatus", message.commandUuid());
     }
 
+    /** Queues every baseline profile and a declaration sync for an enrollment this TokenUpdate made ACTIVE. */
+    private void queueFirstBaseline(boolean promotedNow, Device device, DeviceEnrollment enrollment) {
+        if (promotedNow) {
+            deviceBaselineDeliveryService.deliverToNewMac(device.getOrganizationId(), device.getId(),
+                    enrollment.getId());
+        }
+    }
+
     /** Queues the inventory commands for an enrollment this TokenUpdate made ACTIVE. */
     private void queueFirstInventory(boolean promotedNow, Device device) {
         if (promotedNow) {
@@ -548,10 +561,12 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
 
     /**
      * Stores the answer of an acknowledged DeviceInformation, SecurityInfo, InstalledApplicationList or
-     * ProfileList command as the device's inventory; any other report has no inventory to store.
+     * ProfileList command as the device's inventory; any other report has no inventory to store. A profile list
+     * that lacks a baseline profile queues its install, so a Mac enrolled before the profiles were delivered on
+     * enrollment, or one that lost a profile, gets it back.
      */
     private void recordInventoryAnswer(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message,
-            Device device) {
+            Device device, DeviceEnrollment enrollment) {
         if (reportedCommand.isEmpty() || message.status() != DeviceConnectStatus.ACKNOWLEDGED) {
             return;
         }
@@ -569,6 +584,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
             // The installed profiles are kept by identifier, for the comparison with the organization's profiles.
             List<String> profileIdentifiers = appleMdmPlistHelper.readProfileList(message.resultPlist());
             deviceInventoryService.recordProfileList(device.getOrganizationId(), device.getId(), profileIdentifiers);
+            deviceBaselineDeliveryService.deliverMissingProfiles(device.getOrganizationId(), device.getId(),
+                    enrollment.getId(), profileIdentifiers);
         }
     }
 
