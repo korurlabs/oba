@@ -20,4 +20,9 @@ public final class DeviceDeclarationServiceLogConstant {
     public static final String SYNC_TOKENS_READING = "Reading the declaration sync tokens";
     public static final String SYNC_TOKENS_READ = "Read the declaration sync tokens: declarations={}";
     public static final String SYNC_TOKENS_FAILED = "Could not derive the declaration sync tokens";
+    public static final String RESPONSE_WRITE_FAILED = "Could not write the declarative management answer";
+    public static final String DECLARATIVE_MANAGEMENT_ANSWER_BUILDING =
+            "Building the declarative management answer: endpoint={}";
+    public static final String DECLARATIVE_MANAGEMENT_ANSWER_BUILT =
+            "Built the declarative management answer: endpoint={}, declarations={}";
 }

@@ -20,6 +20,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 
 /**
@@ -118,6 +119,31 @@ public class AppleMdmRequestValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AppleMdmRequestValidatorLogConstant.MESSAGE_REFUSED,
                     reason);
             throw new BadRequestException(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures a DeclarativeManagement check-in asks for an endpoint Ulak answers: tokens or
+     * declaration-items.
+     *
+     * Bigger picture:
+     * Declaration content and status reports are not served yet, so a request for them is refused as an
+     * unreadable message before the device domain runs. Other message types pass unchecked.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param messageType the type of the check-in
+     * @param endpoint    the Endpoint value of the message, null when absent
+     * @throws BadRequestException APL_API_017 when the endpoint is missing or not answered
+     */
+    public void ensureDeclarativeEndpointSupported(DeviceCheckInMessageType messageType, String endpoint) {
+        if (messageType == DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT) {
+            ensureMessageReadable(DeviceDeclarationConstant.ENDPOINT_TOKENS.equals(endpoint)
+                    || DeviceDeclarationConstant.ENDPOINT_DECLARATION_ITEMS.equals(endpoint),
+                    AppleMdmRequestValidatorLogConstant.REASON_UNSUPPORTED_ENDPOINT);
         }
     }
 

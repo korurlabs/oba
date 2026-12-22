@@ -290,8 +290,8 @@ class DeviceQueryServiceImplUnitTest {
             Device device = Device.builder().id(deviceId).serialNumber("C02TEST0001").build();
             DeviceInventory securityInfo = DeviceInventory.builder().deviceId(deviceId)
                     .kind(DeviceInventoryKind.SECURITY_INFO).data(Map.of("FDE_Enabled", true)).build();
-            DevicePostureEntry entry = new DevicePostureEntry("C02TEST0001", null, null, true, null, null, null,
-                    null);
+            DevicePostureEntry entry = new DevicePostureEntry(deviceId, "C02TEST0001", null, null, true, null, null,
+                    null, null);
             when(deviceRepository.findByOrganizationIdAndStatusOrderBySerialNumberAsc(organizationId,
                     DeviceStatus.ENROLLED)).thenReturn(List.of(device));
             when(deviceInventoryRepository.findByOrganizationIdAndKind(organizationId,

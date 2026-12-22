@@ -35,10 +35,11 @@ import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
  * @param pushMagic             the push magic, on TokenUpdate
  * @param awaitingConfiguration whether the Mac waits in Setup Assistant, on TokenUpdate
  * @param userChannel           whether the message names a user (UserID or UserShortName), which Ulak never serves
+ * @param endpoint              the declarative management endpoint the Mac asks for, on DeclarativeManagement
  */
 public record DeviceCheckInMessage(DeviceCheckInMessageType messageType, String topic, String serialNumber,
         String udid, String model, String osVersion, String osBuild, String deviceName, String pushToken,
-        String pushMagic, boolean awaitingConfiguration, boolean userChannel) {
+        String pushMagic, boolean awaitingConfiguration, boolean userChannel, String endpoint) {
 
     @Override
     public String toString() {

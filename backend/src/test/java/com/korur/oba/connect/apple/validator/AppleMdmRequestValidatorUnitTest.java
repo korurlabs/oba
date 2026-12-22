@@ -193,4 +193,45 @@ class AppleMdmRequestValidatorUnitTest {
                     null, null, null, null, null));
         }
     }
+
+    @Nested
+    @DisplayName("ensureDeclarativeEndpointSupported")
+    class EnsureDeclarativeEndpointSupported {
+
+        @Test
+        @DisplayName("A DeclarativeManagement for the tokens or declaration-items endpoint goes on")
+        void answeredEndpoint_passes() {
+            // Act and Assert
+            assertDoesNotThrow(() -> validator.ensureDeclarativeEndpointSupported(
+                    DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, "tokens"));
+            assertDoesNotThrow(() -> validator.ensureDeclarativeEndpointSupported(
+                    DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, "declaration-items"));
+        }
+
+        @Test
+        @DisplayName("A DeclarativeManagement for declaration content, or with no endpoint, is refused with 400")
+        void unansweredEndpoint_throwsBadRequest() {
+            // Act
+            BadRequestException contentRefusal = assertThrows(BadRequestException.class,
+                    () -> validator.ensureDeclarativeEndpointSupported(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT,
+                            "declaration/configuration/com.example.update"));
+            BadRequestException missingRefusal = assertThrows(BadRequestException.class,
+                    () -> validator.ensureDeclarativeEndpointSupported(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT,
+                            null));
+
+            // Assert
+            assertEquals(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE.getCode(),
+                    contentRefusal.getErrorCode());
+            assertEquals(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE.getCode(),
+                    missingRefusal.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("Another message type is not checked for an endpoint")
+        void otherType_passes() {
+            // Act and Assert
+            assertDoesNotThrow(() -> validator.ensureDeclarativeEndpointSupported(
+                    DeviceCheckInMessageType.CHECK_OUT, null));
+        }
+    }
 }

@@ -48,6 +48,7 @@ import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceCheckInService;
+import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 
@@ -104,6 +105,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     private final AESEncryptionService aesEncryptionService;
     private final AppleMdmPlistHelper appleMdmPlistHelper;
     private final DeviceInventoryService deviceInventoryService;
+    private final DeviceDeclarationQueryService deviceDeclarationQueryService;
     private final LoggingService loggingService;
 
     @Override
@@ -270,6 +272,53 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         // Record the outcome by ids and the new status only.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_HANDLED,
                 enrollment.getId(), message.messageType(), enrollment.getStatus());
+    }
+
+    @Override
+    @Transactional
+    public byte[] answerDeclarativeManagement(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
+        // Record what was asked by ids only.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_RECEIVED,
+                principal.enrollmentId(), message.messageType());
+        // Ulak never serves a user channel, so a user's declarative management answers 410.
+        deviceCheckInValidator.ensureDeviceChannel(message, principal.enrollmentId());
+        // Lock the device first, so no two transitions of one Mac interleave.
+        Optional<Device> lockedDevice = deviceRepository.findByIdAndOrganizationIdForUpdate(principal.deviceId(),
+                principal.organizationId());
+        Device device = deviceCheckInValidator.ensureDeviceExists(lockedDevice, principal.enrollmentId(),
+                message.messageType());
+        // Re-read the signer's enrollment under the lock; the signature check saw an older state.
+        Optional<DeviceEnrollment> storedEnrollment = deviceEnrollmentRepository.findByIdAndOrganizationId(
+                principal.enrollmentId(), principal.organizationId());
+        DeviceEnrollment enrollment = deviceCheckInValidator.ensureEnrollmentOfDevice(storedEnrollment, principal,
+                message.messageType());
+        // Only a managed Mac, with an ACTIVE enrollment or a renewal promoted now, takes declarative management.
+        deviceCheckInValidator.ensureDeclarativeManagementAllowed(enrollment);
+        Instant now = Instant.now();
+        // A renewal not promoted yet is promoted first, so the Mac syncs under the identity it uses.
+        Optional<DeviceEnrollment> enrollmentToEnd = findEnrollmentToEnd(device, enrollment);
+        // A renewal must renew the device's ACTIVE enrollment, attested by the same Mac.
+        deviceCheckInValidator.ensureRenewsActiveEnrollment(device, enrollment, enrollmentToEnd,
+                message.messageType());
+        // Keep the enrollment as it was, for the audit row of the promotion.
+        Map<String, Object> oldValues = deviceEnrollmentMapper.toAuditValues(enrollment);
+        // A renewal promoted without a TokenUpdate takes the push values of the enrollment it renews.
+        copyValuesOfRenewedEnrollment(enrollment, enrollmentToEnd);
+        // End the renewed enrollment first, because the database allows one ACTIVE enrollment per device.
+        endEnrollmentBeforePromotion(enrollment, enrollmentToEnd, now);
+        // The renewal takes over every open command of the renewed enrollment.
+        moveCommandsToPromotedEnrollment(enrollment, enrollmentToEnd, now);
+        // Make the renewal ACTIVE, unless the enrollment already is.
+        activateEnrollment(device, enrollment, enrollmentToEnd, oldValues, now);
+        // The organization comes from the verified signer, so a Mac only ever sees its own organization's list.
+        byte[] answer = deviceDeclarationQueryService.buildDeclarativeManagementAnswer(principal.organizationId(),
+                message.endpoint());
+        device.setLastCheckInAt(now);
+        // Record the outcome by ids only; every Mac syncs often, so this read stays out of the info log.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceCheckInServiceLogConstant.DECLARATIVE_MANAGEMENT_ANSWERED, enrollment.getId(),
+                message.endpoint());
+        return answer;
     }
 
     @Override

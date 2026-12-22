@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -118,6 +119,20 @@ public class KalkanPageQueryServiceImpl implements KalkanPageQueryService {
         return pagesMatchingTheTitle;
     }
 
+    @Override
+    public Map<UUID, String> getFirstTitles(Collection<KalkanPage> pages) {
+        // Record the start of the lookup; the titles themselves stay out of the log.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.FIRST_TITLES_FINDING);
+        // Read the titles of all pages together, in every language they are written in.
+        Map<UUID, Map<KalkanLocale, String>> titlesOfEachPage = findTitlesOfEachPage(pages);
+        // Keep one title per page, so a page has the same name for every reader.
+        Map<UUID, String> firstTitles = buildFirstTitles(titlesOfEachPage);
+        // Record how many pages have a title.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.FIRST_TITLES_FOUND,
+                firstTitles.size());
+        return firstTitles;
+    }
+
     /** The requested pages that are live and belong to the organization. */
     private List<KalkanPage> findPagesOfTheOrganization(UUID organizationId, Collection<UUID> pageIds) {
         // An empty IN list is not valid SQL everywhere, and there is nothing to read.
@@ -173,6 +188,41 @@ public class KalkanPageQueryServiceImpl implements KalkanPageQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.TITLE_PAGES_SELECTED,
                 pages.size(), organizationId);
         return pages;
+    }
+
+    /** The live titles of each page by language; a page without one is left out. */
+    private Map<UUID, Map<KalkanLocale, String>> findTitlesOfEachPage(Collection<KalkanPage> pages) {
+        // An empty IN list is not valid SQL everywhere, and there is nothing to read.
+        if (pages == null || pages.isEmpty()) {
+            return new HashMap<>();
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.TITLES_SELECTING,
+                pages.size());
+        List<UUID> pageIds = new ArrayList<>(pages.size());
+        // Collect every page first, so all titles come from one query.
+        for (KalkanPage page : pages) {
+            pageIds.add(page.getId());
+        }
+        Map<UUID, Map<KalkanLocale, String>> titlesOfEachPage = kalkanPageMapperHelper.titlesByPage(
+                kalkanPageTranslationRepository.findTitles(pageIds));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.TITLES_SELECTED,
+                titlesOfEachPage.size());
+        return titlesOfEachPage;
+    }
+
+    /** The first title of each page in language order. */
+    private Map<UUID, String> buildFirstTitles(Map<UUID, Map<KalkanLocale, String>> titlesOfEachPage) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.FIRST_TITLES_BUILDING,
+                titlesOfEachPage.size());
+        Map<UUID, String> firstTitles = new HashMap<>();
+        // Look at every page that has a title.
+        for (Map.Entry<UUID, Map<KalkanLocale, String>> titlesOfPage : titlesOfEachPage.entrySet()) {
+            // No language is asked for, which selects the first title in language order.
+            firstTitles.put(titlesOfPage.getKey(), kalkanPageMapperHelper.titleIn(titlesOfPage.getValue(), null));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.FIRST_TITLES_BUILT,
+                firstTitles.size());
+        return firstTitles;
     }
 
     @Override

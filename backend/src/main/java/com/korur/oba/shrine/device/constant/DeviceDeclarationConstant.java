@@ -19,6 +19,10 @@ public final class DeviceDeclarationConstant {
         // Private constructor to prevent instantiation
     }
 
+    // The endpoints of a DeclarativeManagement check-in that Ulak answers.
+    public static final String ENDPOINT_TOKENS = "tokens";
+    public static final String ENDPOINT_DECLARATION_ITEMS = "declaration-items";
+
     // The type prefixes of the four declaration classes; the table's type check allows no other.
     public static final String TYPE_PREFIX_ACTIVATION = "com.apple.activation.";
     public static final String TYPE_PREFIX_ASSET = "com.apple.asset.";

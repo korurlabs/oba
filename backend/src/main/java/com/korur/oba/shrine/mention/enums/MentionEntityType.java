@@ -28,6 +28,10 @@ import com.korur.oba.shrine.access.enums.App;
  *
  * RELATION belongs to Otak and is mentioned through a {@code <#type:uuid>} token.
  *
+ * DOCUMENT belongs to Otak and is mentioned through a {@code <#type:uuid>} token.
+ *
+ * KALKAN_PAGE belongs to Kalkan and is mentioned through a {@code <#type:uuid>} token.
+ *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
@@ -37,7 +41,9 @@ public enum MentionEntityType {
     USER(null, false),
     TICKET(App.KAZAN, true),
     COMPLIANCE_POLICY(App.KAZAN, true),
-    RELATION(App.OTAK, true);
+    RELATION(App.OTAK, true),
+    DOCUMENT(App.OTAK, true),
+    KALKAN_PAGE(App.KALKAN, true);
 
     private final App app;
     private final boolean tokenTarget;
