@@ -19,4 +19,6 @@ public final class DeviceInventoryQueryServiceLogConstant {
     public static final String INVENTORY_FOUND = "Found the inventory: deviceId={}, kind={}, found={}";
     public static final String INVENTORIES_FINDING = "Finding the inventories: devices={}, kind={}";
     public static final String INVENTORIES_FOUND = "Found the inventories: devices={}, kind={}, found={}";
+    public static final String STEP_STARTING = "Starting an inventory step: step={}";
+    public static final String STEP_FINISHED = "Finished an inventory step: step={}";
 }

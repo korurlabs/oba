@@ -326,12 +326,16 @@ public class DeviceMapper {
      * one call all belong to the organization that asked, so the first one names it.
      */
     private Map<UUID, DeviceInventory> findSecurityInfoForEachMac(List<Device> devices, List<UUID> deviceIds) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_STARTING,
+                "findSecurityInfoForEachMac");
         Map<UUID, DeviceInventory> securityInfoForEachMac = new HashMap<>();
         // No Macs have no answers to read.
         if (!devices.isEmpty()) {
             securityInfoForEachMac = deviceInventoryQueryService.findInventories(devices.get(0).getOrganizationId(),
                     deviceIds, DeviceInventoryKind.SECURITY_INFO);
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_FINISHED,
+                "findSecurityInfoForEachMac");
         return securityInfoForEachMac;
     }
 
@@ -340,21 +344,29 @@ public class DeviceMapper {
      * the organization that asked, so the first one names it.
      */
     private Set<UUID> findMacsWithUsableKey(List<Device> devices, List<UUID> deviceIds) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_STARTING,
+                "findMacsWithUsableKey");
         Set<UUID> macsWithUsableKey = new HashSet<>();
         // No Macs have no keys to read.
         if (!devices.isEmpty()) {
             macsWithUsableKey = deviceFileVaultKeyQueryService.findDevicesWithUsableKey(
                     devices.get(0).getOrganizationId(), deviceIds);
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_FINISHED,
+                "findMacsWithUsableKey");
         return macsWithUsableKey;
     }
 
     /** Selects the ID of each device, in the order the devices come. */
     private List<UUID> selectDeviceIds(List<Device> devices) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_STARTING,
+                "selectDeviceIds");
         List<UUID> deviceIds = new ArrayList<>();
         for (Device device : devices) {
             deviceIds.add(device.getId());
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_FINISHED,
+                "selectDeviceIds");
         return deviceIds;
     }
 
@@ -552,6 +564,8 @@ public class DeviceMapper {
                                                    Map<UUID, DeviceOwnerEmbeddedResponse> ownersById,
                                                    Map<UUID, DeviceInventory> securityInfoForEachMac,
                                                    Set<UUID> macsWithEscrowedKey) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_STARTING,
+                "buildListRows");
         List<DeviceListResponse> rows = new ArrayList<>();
         // One row per Mac, with the FileVault state it last reported judged against the keys Ulak holds
         for (Device device : devices) {
@@ -569,6 +583,8 @@ public class DeviceMapper {
                             securityInfoForEachMac.get(device.getId()), macsWithEscrowedKey.contains(device.getId())))
                     .build());
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.STEP_FINISHED,
+                "buildListRows");
         return rows;
     }
 

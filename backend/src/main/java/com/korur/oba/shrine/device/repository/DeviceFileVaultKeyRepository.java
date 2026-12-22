@@ -76,8 +76,8 @@ public interface DeviceFileVaultKeyRepository
      *
      * Bigger picture:
      * A Mac whose FileVault is on without such a key was encrypted before Ulak could escrow it, so nobody can
-     * unlock its disk through Ulak. The device list and the device page judge a page of Macs at once, so the
-     * devices are read in one query and the keys themselves are not read.
+     * unlock its disk through Ulak. The device list judges a page of Macs and the device page one Mac, each in
+     * one query, and the keys themselves are not read.
      *
      * @docType STANDARD
      * @author Merthan Tukus

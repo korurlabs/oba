@@ -19,4 +19,6 @@ public final class DeviceFileVaultKeyQueryServiceLogConstant {
     public static final String USABLE_KEYS_FINDING = "Finding the usable FileVault keys: organizationId={}, devices={}";
     public static final String USABLE_KEYS_FOUND =
             "Found the usable FileVault keys: organizationId={}, devices={}, usable={}";
+    public static final String STEP_STARTING = "Starting a usable FileVault key step: step={}";
+    public static final String STEP_FINISHED = "Finished a usable FileVault key step: step={}";
 }

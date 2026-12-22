@@ -79,18 +79,21 @@ public class DeviceInventoryQueryServiceImpl implements DeviceInventoryQueryServ
      */
     private Map<UUID, DeviceInventory> findAnswerForEachMac(UUID organizationId, Collection<UUID> deviceIds,
             DeviceInventoryKind kind) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryQueryServiceLogConstant.STEP_STARTING,
+                "findAnswerForEachMac");
         Map<UUID, DeviceInventory> answerForEachMac = new HashMap<>();
         // Without Macs there is nothing to read.
-        if (deviceIds.isEmpty()) {
-            return answerForEachMac;
+        if (!deviceIds.isEmpty()) {
+            // Read the rows of that kind of all the devices at once, in the organization only.
+            List<DeviceInventory> inventories = deviceInventoryRepository.findByOrganizationIdAndKindAndDeviceIdIn(
+                    organizationId, kind, deviceIds);
+            // A Mac holds at most one answer of a kind, so each answer is filed under its own device.
+            for (DeviceInventory inventory : inventories) {
+                answerForEachMac.put(inventory.getDeviceId(), inventory);
+            }
         }
-        // Read the rows of that kind of all the devices at once, in the organization only.
-        List<DeviceInventory> inventories = deviceInventoryRepository.findByOrganizationIdAndKindAndDeviceIdIn(
-                organizationId, kind, deviceIds);
-        // A Mac holds at most one answer of a kind, so each answer is filed under its own device.
-        for (DeviceInventory inventory : inventories) {
-            answerForEachMac.put(inventory.getDeviceId(), inventory);
-        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryQueryServiceLogConstant.STEP_FINISHED,
+                "findAnswerForEachMac");
         return answerForEachMac;
     }
 }

@@ -59,13 +59,17 @@ public class DeviceFileVaultKeyQueryServiceImpl implements DeviceFileVaultKeyQue
      * when some are given.
      */
     private Set<UUID> findMacsWithUsableKey(UUID organizationId, Collection<UUID> deviceIds) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceFileVaultKeyQueryServiceLogConstant.STEP_STARTING,
+                "findMacsWithUsableKey");
         Set<UUID> macsWithUsableKey = new HashSet<>();
-        // Without Macs there is nothing to read.
-        if (deviceIds.isEmpty()) {
-            return macsWithUsableKey;
+        // Without Macs there is nothing to read; otherwise the Macs of the organization whose key counts are read
+        // all at once.
+        if (!deviceIds.isEmpty()) {
+            macsWithUsableKey.addAll(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId,
+                    deviceIds));
         }
-        // Read the Macs of the organization whose key counts, all at once.
-        macsWithUsableKey.addAll(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, deviceIds));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceFileVaultKeyQueryServiceLogConstant.STEP_FINISHED,
+                "findMacsWithUsableKey");
         return macsWithUsableKey;
     }
 }

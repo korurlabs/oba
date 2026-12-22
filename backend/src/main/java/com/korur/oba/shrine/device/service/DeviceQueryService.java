@@ -34,9 +34,9 @@ public interface DeviceQueryService {
      * Lists one page of the organization's live Macs that match the filters, in the requested order.
      *
      * Bigger picture:
-     * The owners and the SecurityInfo answers of the page are each read in one lookup, so a page costs the
-     * same number of queries however many Macs it shows. Each row flags a Mac whose FileVault is on while
-     * Ulak holds no recovery key for it.
+     * The owners, the SecurityInfo answers and the escrowed keys of the page are each read in one lookup, so a
+     * page costs the same number of queries however many Macs it shows. Each row flags a Mac whose FileVault
+     * is on while Ulak holds no recovery key for it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
