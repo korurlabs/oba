@@ -540,6 +540,18 @@ public final class ChatConstant {
     public static final String RENDERED_MENTION_PREFIX = "@";
 
     /**
+     * Replaces TOKEN_USER_PREFIX in a forwarded copy that would still mention
+     * someone. It looks like the start of a token but is none, so the text
+     * stays readable and notifies nobody.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    public static final String RENDERED_USER_TOKEN_PREFIX = "‹@";
+
+    /**
      * Plain text of a mention whose user is no longer a member.
      */
     public static final String RENDERED_UNKNOWN_MEMBER = "@unknown member";
