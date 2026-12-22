@@ -10,6 +10,8 @@ import type { DocumentDetail } from "@oba/shared/features/documents/schemas";
 // router, the mentions panel and the edit and files dialogs are stand-ins.
 let stored: DocumentDetail;
 let folders: DocumentFolder[] | undefined;
+// Gives the mentions stand-in a place in the page's text, to read its position.
+const MENTIONS_TEXT = "[mentions]";
 
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualDocuments = { ...(await import("@oba/shared/features/documents/hooks/use-documents")) };
@@ -46,7 +48,7 @@ mock.module("@oba/shared/features/document-templates/hooks/use-document-template
 mock.module("@oba/shared/features/mentions", () => ({
   ...actualMentions,
   MentionedInPanel: ({ type, id }: { type: string; id: string }) => (
-    <div data-mentioned-in={`${type}:${id}`} />
+    <div data-mentioned-in={`${type}:${id}`}>{MENTIONS_TEXT}</div>
   ),
 }));
 mock.module("./document-edit-dialog", () => ({
@@ -239,17 +241,23 @@ describe("DocumentDetailView of a stored file", () => {
     expect(screen.text()).not.toContain(tr.detail.noFiles);
   });
 
-  test("shows what mentions the document", async () => {
+  test("shows what mentions the document below its snapshots", async () => {
     const screen = await render();
 
     expect(screen.byAttribute("data-mentioned-in", "DOCUMENT:d-1")).toHaveLength(1);
+    const snapshots = screen.text().indexOf(tr.detail.noSnapshots);
+    expect(snapshots).toBeGreaterThan(-1);
+    expect(screen.text().indexOf(MENTIONS_TEXT)).toBeGreaterThan(snapshots);
   });
 });
 
 describe("DocumentDetailView mentions", () => {
-  test("shows what mentions the document", async () => {
+  test("shows what mentions the document below its snapshots", async () => {
     const screen = await render();
 
     expect(screen.byAttribute("data-mentioned-in", "DOCUMENT:d-1")).toHaveLength(1);
+    const snapshots = screen.text().indexOf(tr.detail.noSnapshots);
+    expect(snapshots).toBeGreaterThan(-1);
+    expect(screen.text().indexOf(MENTIONS_TEXT)).toBeGreaterThan(snapshots);
   });
 });

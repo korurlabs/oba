@@ -361,9 +361,23 @@ describe("TicketFormFields of an incident", () => {
 describe("TicketFormFields mentions", () => {
   const PANEL = 'data-mentioned-in="TICKET:t-1"';
 
-  test("the full page shows them below the comments", () => {
+  /** How many panels sit inside the Comments tab, not merely after it in the markup. */
+  function panelsInCommentsTab(html: string): number {
+    let found = 0;
+    new HTMLRewriter()
+      .on(`[role="tabpanel"][id$="-content-comments"] [data-mentioned-in]`, {
+        element: () => {
+          found += 1;
+        },
+      })
+      .transform(html);
+    return found;
+  }
+
+  test("the full page shows them in the Comments tab, below the comments", () => {
     const html = render("edit", null, {}, savedTicket({}), true);
     expect(html.split(PANEL)).toHaveLength(2);
+    expect(panelsInCommentsTab(html)).toBe(1);
     expect(html.indexOf("data-comments")).toBeGreaterThan(-1);
     expect(html.indexOf(PANEL)).toBeGreaterThan(html.indexOf("data-comments"));
   });
