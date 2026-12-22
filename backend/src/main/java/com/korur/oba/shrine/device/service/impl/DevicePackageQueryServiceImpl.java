@@ -1,7 +1,6 @@
 package com.korur.oba.shrine.device.service.impl;
 
 // 1. Framework-level
-import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,8 +15,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.service.DevicePackageServiceLogConstant;
-import com.korur.oba.shrine.device.dto.DevicePackageTarget;
-import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
+import com.korur.oba.shrine.device.dto.projection.DevicePackageTargetProjection;
 import com.korur.oba.shrine.device.repository.DevicePackageInstallRepository;
 import com.korur.oba.shrine.device.service.DevicePackageQueryService;
 
@@ -41,13 +39,13 @@ public class DevicePackageQueryServiceImpl implements DevicePackageQueryService 
     private final LoggingService loggingService;
 
     @Override
-    public List<DevicePackageTarget> listMacsMissingPackage(String identifier, int limit) {
+    public List<DevicePackageTargetProjection> listMacsMissingPackage(String identifier, int limit) {
         // Record which app is asked for.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.MISSING_LISTING,
                 identifier, limit);
-        // Only a Mac under management now receives commands, so only ACTIVE enrollments count.
-        List<DevicePackageTarget> macsMissingPackage = devicePackageInstallRepository.findMacsMissingPackage(
-                DeviceEnrollmentStatus.ACTIVE, identifier, Limit.of(limit));
+        // Only a Mac under management now receives commands, so the query reads ACTIVE enrollments only.
+        List<DevicePackageTargetProjection> macsMissingPackage = devicePackageInstallRepository
+                .findMacsMissingPackage(identifier, limit);
         // Record how many Macs still need it.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.MISSING_LISTED,
                 identifier, macsMissingPackage.size());

@@ -37,7 +37,6 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DevicePackage;
 import com.korur.oba.shrine.device.entity.DevicePackageInstall;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
-import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.helper.DevicePackageHelper;
 import com.korur.oba.shrine.device.mapper.DevicePackageMapper;
@@ -388,7 +387,7 @@ class DevicePackageServiceImplUnitTest {
             DevicePackage stored = aStoredCompanyPortal();
             when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
             when(devicePackageInstallRepository.existsSentToCurrentEnrollment(DEVICE_ID, stored.getId(),
-                    ORGANIZATION_ID, OLD_SHA256, DeviceEnrollmentStatus.ACTIVE)).thenReturn(false);
+                    ORGANIZATION_ID, OLD_SHA256)).thenReturn(false);
             DeviceCommand queued = aQueuedCommand();
             when(deviceCommandService.enqueue(eq(ORGANIZATION_ID), eq(DEVICE_ID),
                     eq(DeviceCommandRequestType.INSTALL_ENTERPRISE_APPLICATION), anyString())).thenReturn(queued);
@@ -396,14 +395,14 @@ class DevicePackageServiceImplUnitTest {
                     stored.getId(), ORGANIZATION_ID)).thenReturn(Optional.empty());
 
             // Act: the rollout asks for the package on the Mac.
-            boolean result = service.installMissingPackage(ORGANIZATION_ID, DEVICE_ID, stored.getId());
+            boolean installQueued = service.installMissingPackage(ORGANIZATION_ID, DEVICE_ID, stored.getId());
 
             // Assert: the device is locked before the check, then the command is queued and the row names it.
-            assertThat(result).isTrue();
+            assertThat(installQueued).isTrue();
             InOrder order = inOrder(deviceValidator, devicePackageInstallRepository, deviceCommandService);
             order.verify(deviceValidator).ensureDeviceExistsForUpdate(ORGANIZATION_ID, DEVICE_ID);
             order.verify(devicePackageInstallRepository).existsSentToCurrentEnrollment(DEVICE_ID, stored.getId(),
-                    ORGANIZATION_ID, OLD_SHA256, DeviceEnrollmentStatus.ACTIVE);
+                    ORGANIZATION_ID, OLD_SHA256);
             order.verify(deviceCommandService).enqueue(eq(ORGANIZATION_ID), eq(DEVICE_ID),
                     eq(DeviceCommandRequestType.INSTALL_ENTERPRISE_APPLICATION), anyString());
             ArgumentCaptor<DevicePackageInstall> savedInstall = ArgumentCaptor.forClass(DevicePackageInstall.class);
@@ -418,13 +417,13 @@ class DevicePackageServiceImplUnitTest {
             DevicePackage stored = aStoredCompanyPortal();
             when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
             when(devicePackageInstallRepository.existsSentToCurrentEnrollment(DEVICE_ID, stored.getId(),
-                    ORGANIZATION_ID, OLD_SHA256, DeviceEnrollmentStatus.ACTIVE)).thenReturn(true);
+                    ORGANIZATION_ID, OLD_SHA256)).thenReturn(true);
 
             // Act: the rollout asks for the package on the Mac.
-            boolean result = service.installMissingPackage(ORGANIZATION_ID, DEVICE_ID, stored.getId());
+            boolean installQueued = service.installMissingPackage(ORGANIZATION_ID, DEVICE_ID, stored.getId());
 
             // Assert: the Mac keeps its one command and its row is not touched.
-            assertThat(result).isFalse();
+            assertThat(installQueued).isFalse();
             verify(deviceValidator).ensureDeviceExistsForUpdate(ORGANIZATION_ID, DEVICE_ID);
             verifyNoInteractions(deviceCommandService);
             verify(devicePackageInstallRepository, never()).save(any());

@@ -9,16 +9,19 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
+import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.device.constant.DevicePackageConstant;
 import com.korur.oba.shrine.device.constant.scheduler.UlakCompanyPortalSchedulerLogConstant;
-import com.korur.oba.shrine.device.dto.DevicePackageTarget;
+import com.korur.oba.shrine.device.dto.projection.DevicePackageTargetProjection;
 import com.korur.oba.shrine.device.service.DevicePackageQueryService;
 import com.korur.oba.shrine.device.service.DevicePackageService;
 
@@ -61,16 +64,24 @@ public class UlakCompanyPortalScheduler {
      */
     @Scheduled(cron = DevicePackageConstant.ROLLOUT_CRON, zone = BusinessCalendar.SCHEDULER_ZONE_ID)
     public void installCompanyPortal() {
-        // Record the start of the run.
-        loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, UlakCompanyPortalSchedulerLogConstant.ROLLOUT_STARTING);
-        // The enrolled Macs never sent their organization's current Company Portal file.
-        List<DevicePackageTarget> macsMissingCompanyPortal = findMacsMissingCompanyPortal();
-        // Queue each Mac on its own, so one broken Mac never stops the rest of the batch.
-        installOnEach(macsMissingCompanyPortal);
+        // One request id for the whole run, so its log lines can be read together as one job.
+        LoggingMdc.putManaged(LoggingConstant.KEY_REQUEST_ID, UUID.randomUUID().toString());
+        try {
+            // Record the start of the run.
+            loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER,
+                    UlakCompanyPortalSchedulerLogConstant.ROLLOUT_STARTING);
+            // The enrolled Macs never sent their organization's current Company Portal file.
+            List<DevicePackageTargetProjection> macsMissingCompanyPortal = findMacsMissingCompanyPortal();
+            // Queue each Mac on its own, so one broken Mac never stops the rest of the batch.
+            installOnEach(macsMissingCompanyPortal);
+        } finally {
+            // The scheduler thread is reused, so the next job must not log under this run's request id.
+            LoggingMdc.clearManagedContext();
+        }
     }
 
     /** The Macs that still need Company Portal; none when the read fails, which is logged as an error. */
-    private List<DevicePackageTarget> findMacsMissingCompanyPortal() {
+    private List<DevicePackageTargetProjection> findMacsMissingCompanyPortal() {
         try {
             return devicePackageQueryService.listMacsMissingPackage(DevicePackageConstant.COMPANY_PORTAL_IDENTIFIER,
                     DevicePackageConstant.ROLLOUT_BATCH_SIZE);
@@ -86,15 +97,15 @@ public class UlakCompanyPortalScheduler {
     /**
      * Queues the install for each Mac that still needs it and logs how many were queued, skipped and failed.
      */
-    private void installOnEach(List<DevicePackageTarget> macsMissingCompanyPortal) {
+    private void installOnEach(List<DevicePackageTargetProjection> macsMissingCompanyPortal) {
         int queued = 0;
         int skipped = 0;
         int failed = 0;
         // Each Mac gets its own command in its own transaction, checked again under its device lock.
-        for (DevicePackageTarget target : macsMissingCompanyPortal) {
+        for (DevicePackageTargetProjection target : macsMissingCompanyPortal) {
             try {
-                boolean queuedNow = devicePackageService.installMissingPackage(target.organizationId(),
-                        target.deviceId(), target.packageId());
+                boolean queuedNow = devicePackageService.installMissingPackage(target.getOrganizationId(),
+                        target.getDeviceId(), target.getPackageId());
                 // A Mac another run queued since it was listed is skipped, so its file is queued once.
                 if (queuedNow) {
                     queued++;
@@ -108,7 +119,7 @@ public class UlakCompanyPortalScheduler {
                 // this one again if it still needs Company Portal.
                 loggingService.warn(LOG_PREFIX, LogLayer.SCHEDULER,
                         UlakCompanyPortalSchedulerLogConstant.ROLLOUT_REFUSED,
-                        target.deviceId(), target.organizationId(), e.getErrorCode());
+                        target.getDeviceId(), target.getOrganizationId(), e.getErrorCode());
             } catch (RuntimeException e) {
                 failed++;
                 // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job has
@@ -116,7 +127,7 @@ public class UlakCompanyPortalScheduler {
                 // again.
                 loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER,
                         UlakCompanyPortalSchedulerLogConstant.ROLLOUT_FAILED,
-                        e, target.deviceId(), target.organizationId());
+                        e, target.getDeviceId(), target.getOrganizationId());
             }
         }
         loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, UlakCompanyPortalSchedulerLogConstant.ROLLOUT_COMPLETED,

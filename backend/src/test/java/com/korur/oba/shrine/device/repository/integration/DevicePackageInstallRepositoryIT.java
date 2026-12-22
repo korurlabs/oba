@@ -3,7 +3,6 @@ package com.korur.oba.shrine.device.repository.integration;
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Limit;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
@@ -18,13 +17,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.shrine.device.dto.DevicePackageTarget;
+import com.korur.oba.shrine.device.dto.projection.DevicePackageTargetProjection;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DevicePackage;
 import com.korur.oba.shrine.device.entity.DevicePackageInstall;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
@@ -137,6 +137,32 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
                 .build();
     }
 
+    /** Ends the ACTIVE enrollment and makes a new one ACTIVE: a renewal when it names the one it renews. */
+    private void enrollAgain(UUID renewsEnrollmentId, DeviceDeactivationReason reason) {
+        enrollment.setStatus(DeviceEnrollmentStatus.INACTIVE);
+        enrollment.setDeactivatedAt(Instant.parse("2026-12-21T08:00:00Z"));
+        enrollment.setDeactivationReason(reason);
+        deviceEnrollmentRepository.saveAndFlush(enrollment);
+        enrollment = deviceEnrollmentRepository.saveAndFlush(DeviceEnrollment.builder()
+                .organizationId(organization.getId())
+                .deviceId(device.getId())
+                .status(DeviceEnrollmentStatus.ACTIVE)
+                .renewsEnrollmentId(renewsEnrollmentId)
+                .identityCertificateSha256(UUID.randomUUID().toString().replace("-", "")
+                        + UUID.randomUUID().toString().replace("-", ""))
+                .identityCertificateNotAfter(Instant.parse("2027-12-21T00:00:00Z"))
+                .attestedSerialNumber(device.getSerialNumber())
+                .attestedUdid(UUID.randomUUID().toString().toUpperCase())
+                .enrolledAt(Instant.parse("2026-12-21T08:00:00Z"))
+                .build());
+    }
+
+    /** Renews the Mac's identity twice, so the ACTIVE enrollment renews one that renews the first. */
+    private void renewTwice() {
+        enrollAgain(enrollment.getId(), DeviceDeactivationReason.RENEWED);
+        enrollAgain(enrollment.getId(), DeviceDeactivationReason.RENEWED);
+    }
+
     private static String refusalReason(DataIntegrityViolationException refusal) {
         return refusal.getMostSpecificCause().getMessage();
     }
@@ -212,8 +238,7 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
 
         private boolean existsSent() {
             return devicePackageInstallRepository.existsSentToCurrentEnrollment(device.getId(),
-                    devicePackage.getId(), organization.getId(), devicePackage.getPackageSha256(),
-                    DeviceEnrollmentStatus.ACTIVE);
+                    devicePackage.getId(), organization.getId(), devicePackage.getPackageSha256());
         }
 
         @Test
@@ -260,6 +285,29 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
         }
 
         @Test
+        @DisplayName("A Mac whose identity renewed twice keeps the file sent under its first enrollment")
+        void renewedTwice_isSent() {
+            // Arrange: the Mac was sent the file, then renewed its identity twice.
+            devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, saveCommand().getId()));
+            renewTwice();
+
+            // Act and Assert: the Mac still counts as sent.
+            assertTrue(existsSent());
+        }
+
+        @Test
+        @DisplayName("A Mac that enrolled anew after a wipe and then renewed does not count as sent")
+        void enrolledAgainThenRenewed_isNotSent() {
+            // Arrange: the Mac was sent the file, then wiped, enrolled anew and renewed that new identity.
+            devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, saveCommand().getId()));
+            enrollAgain(null, DeviceDeactivationReason.REPLACED);
+            enrollAgain(enrollment.getId(), DeviceDeactivationReason.RENEWED);
+
+            // Act and Assert: the renewal chain stops at the new enrollment, so the Mac does not count as sent.
+            assertFalse(existsSent());
+        }
+
+        @Test
         @DisplayName("Another organization never sees the Mac as sent")
         void otherOrganization_isNotSent() {
             // Arrange: the current file was queued for the Mac of this organization.
@@ -268,7 +316,7 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
             // Act: the check runs in another organization.
             boolean sentInOtherOrganization = devicePackageInstallRepository.existsSentToCurrentEnrollment(
                     device.getId(), devicePackage.getId(), otherOrganization.getId(),
-                    devicePackage.getPackageSha256(), DeviceEnrollmentStatus.ACTIVE);
+                    devicePackage.getPackageSha256());
 
             // Assert: the row reads as missing there.
             assertFalse(sentInOtherOrganization);
@@ -279,41 +327,23 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
     @DisplayName("Listing the Macs missing a package")
     class FindMacsMissingPackage {
 
-        private static final Limit BATCH = Limit.of(200);
+        private static final int BATCH = 200;
 
-        private List<DevicePackageTarget> findMacsMissing() {
-            return devicePackageInstallRepository.findMacsMissingPackage(DeviceEnrollmentStatus.ACTIVE,
-                    devicePackage.getIdentifier(), BATCH);
-        }
-
-        private DeviceEnrollment enrollAgain(UUID renewsEnrollmentId) {
-            enrollment.setStatus(DeviceEnrollmentStatus.INACTIVE);
-            enrollment.setDeactivatedAt(Instant.parse("2026-12-21T08:00:00Z"));
-            enrollment.setDeactivationReason(DeviceDeactivationReason.RENEWED);
-            deviceEnrollmentRepository.saveAndFlush(enrollment);
-            return deviceEnrollmentRepository.saveAndFlush(DeviceEnrollment.builder()
-                    .organizationId(organization.getId())
-                    .deviceId(device.getId())
-                    .status(DeviceEnrollmentStatus.ACTIVE)
-                    .renewsEnrollmentId(renewsEnrollmentId)
-                    .identityCertificateSha256(UUID.randomUUID().toString().replace("-", "")
-                            + UUID.randomUUID().toString().replace("-", ""))
-                    .identityCertificateNotAfter(Instant.parse("2027-12-21T00:00:00Z"))
-                    .attestedSerialNumber(device.getSerialNumber())
-                    .attestedUdid(UUID.randomUUID().toString().toUpperCase())
-                    .enrolledAt(Instant.parse("2026-12-21T08:00:00Z"))
-                    .build());
+        private List<DevicePackageTargetProjection> findMacsMissing() {
+            return devicePackageInstallRepository.findMacsMissingPackage(devicePackage.getIdentifier(), BATCH);
         }
 
         @Test
         @DisplayName("An enrolled Mac never sent the package is listed with its organization's package")
         void neverSent_isListed() {
             // Act: the Macs missing the package are listed.
-            List<DevicePackageTarget> macsMissing = findMacsMissing();
+            List<DevicePackageTargetProjection> macsMissing = findMacsMissing();
 
             // Assert: the Mac is listed once, with the package of its own organization.
-            assertThat(macsMissing).containsExactly(
-                    new DevicePackageTarget(organization.getId(), device.getId(), devicePackage.getId()));
+            assertThat(macsMissing).hasSize(1);
+            assertEquals(organization.getId(), macsMissing.get(0).getOrganizationId());
+            assertEquals(device.getId(), macsMissing.get(0).getDeviceId());
+            assertEquals(devicePackage.getId(), macsMissing.get(0).getPackageId());
         }
 
         @Test
@@ -335,7 +365,8 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
             devicePackageRepository.saveAndFlush(devicePackage);
 
             // Act and Assert: the Mac is listed again.
-            assertThat(findMacsMissing()).extracting(DevicePackageTarget::deviceId).containsExactly(device.getId());
+            assertThat(findMacsMissing()).extracting(DevicePackageTargetProjection::getDeviceId)
+                    .containsExactly(device.getId());
         }
 
         @Test
@@ -343,10 +374,11 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
         void enrolledAgain_isListed() {
             // Arrange: the Mac was sent the file under its first enrollment, then wiped and enrolled anew.
             devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, saveCommand().getId()));
-            enrollAgain(null);
+            enrollAgain(null, DeviceDeactivationReason.REPLACED);
 
             // Act and Assert: the Mac is listed again.
-            assertThat(findMacsMissing()).extracting(DevicePackageTarget::deviceId).containsExactly(device.getId());
+            assertThat(findMacsMissing()).extracting(DevicePackageTargetProjection::getDeviceId)
+                    .containsExactly(device.getId());
         }
 
         @Test
@@ -354,9 +386,23 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
         void renewedIdentity_isNotListed() {
             // Arrange: the Mac was sent the file, then renewed its identity.
             devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, saveCommand().getId()));
-            enrollAgain(enrollment.getId());
+            enrollAgain(enrollment.getId(), DeviceDeactivationReason.RENEWED);
 
             // Act and Assert: the Mac is not listed.
+            assertThat(findMacsMissing()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac whose identity renewed twice is not listed again, even when its install failed")
+        void renewedTwice_isNotListed() {
+            // Arrange: the Mac answered the install under its first enrollment, then renewed its identity twice.
+            DeviceCommand answered = saveCommand();
+            answered.setStatus(DeviceCommandStatus.ERROR);
+            deviceCommandRepository.saveAndFlush(answered);
+            devicePackageInstallRepository.saveAndFlush(anInstall(devicePackage, answered.getId()));
+            renewTwice();
+
+            // Act and Assert: the answered install still counts, so the Mac is not sent the file again.
             assertThat(findMacsMissing()).isEmpty();
         }
 
@@ -392,7 +438,8 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
                     .build());
 
             // Act and Assert: only the Mac of the organization that registered the package is listed.
-            assertThat(findMacsMissing()).extracting(DevicePackageTarget::deviceId).containsExactly(device.getId());
+            assertThat(findMacsMissing()).extracting(DevicePackageTargetProjection::getDeviceId)
+                    .containsExactly(device.getId());
         }
     }
 }

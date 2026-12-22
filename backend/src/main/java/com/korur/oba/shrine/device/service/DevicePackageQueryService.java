@@ -4,7 +4,7 @@ package com.korur.oba.shrine.device.service;
 import java.util.List;
 
 // 4. Internal
-import com.korur.oba.shrine.device.dto.DevicePackageTarget;
+import com.korur.oba.shrine.device.dto.projection.DevicePackageTargetProjection;
 
 /**
  * Purpose:
@@ -24,8 +24,8 @@ public interface DevicePackageQueryService {
      * current file, oldest enrollment first.
      *
      * Bigger picture:
-     * A Mac whose install command still waits, or whose install failed, is not listed again; a Mac that
-     * enrolled again after a wipe is.
+     * A Mac whose install command still waits, or whose install failed, is not listed again, however often
+     * its identity renews since; a Mac that enrolled again after a wipe is.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -35,5 +35,5 @@ public interface DevicePackageQueryService {
      * @param limit      the most Macs to return
      * @return the Macs with the package each still needs
      */
-    List<DevicePackageTarget> listMacsMissingPackage(String identifier, int limit);
+    List<DevicePackageTargetProjection> listMacsMissingPackage(String identifier, int limit);
 }

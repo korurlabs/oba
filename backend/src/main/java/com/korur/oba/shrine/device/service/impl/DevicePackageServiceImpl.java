@@ -36,7 +36,6 @@ import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DevicePackage;
 import com.korur.oba.shrine.device.entity.DevicePackageInstall;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
-import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.helper.DevicePackageHelper;
 import com.korur.oba.shrine.device.mapper.DevicePackageMapper;
@@ -138,7 +137,7 @@ public class DevicePackageServiceImpl implements DevicePackageService {
         DevicePackage devicePackage = devicePackageValidator.ensurePackageExists(organizationId, packageId);
         // Under the lock, the file another run already queued for the Mac's current enrollment is visible.
         boolean alreadySent = devicePackageInstallRepository.existsSentToCurrentEnrollment(deviceId, packageId,
-                organizationId, devicePackage.getPackageSha256(), DeviceEnrollmentStatus.ACTIVE);
+                organizationId, devicePackage.getPackageSha256());
         // A Mac already sent the current file is skipped; any other Mac gets the install now.
         boolean queued = queueUnlessSent(alreadySent, organizationId, deviceId, packageId);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.MISSING_INSTALLED,
