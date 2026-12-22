@@ -69,6 +69,15 @@ describe("useDeviceProfileColumns", () => {
     );
   });
 
+  test("calls a missing profile not installed whatever version was confirmed before", () => {
+    for (const installedVersion of [3, 2]) {
+      const label = cell("version", { ...profile, state: "MISSING", installedVersion });
+      expect(label).toContain("profiles.versionNotInstalled");
+      expect(label).not.toContain("profiles.versionCurrent");
+      expect(label).not.toContain("profiles.versionInstalled");
+    }
+  });
+
   test("reads an unconfirmed version neutrally while the profile may be on the Mac", () => {
     for (const state of ["OUTDATED", "NOT_REPORTED"] as const) {
       const label = cell("version", { ...profile, state, installedVersion: null });

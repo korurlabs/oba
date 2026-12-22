@@ -20,14 +20,14 @@ export function useDeviceProfileColumns() {
   return useMemo<ColumnDef<DeviceProfileStatus, unknown>[]>(() => {
     const dash = <span className="text-muted-foreground text-sm">-</span>;
     // The version Ulak confirmed on the Mac, read against the profile's current one.
-    // No confirmed version means "not installed" only when the Mac's report lacks
-    // the profile; a listed but unconfirmed profile, or a Mac that has not
-    // reported yet, says nothing about what is installed.
+    // A profile the Mac's report lacks is not installed, even when Ulak confirmed a
+    // version earlier: the API keeps that version until Ulak itself removes the
+    // profile, so a profile taken off the Mac another way still carries it. A listed
+    // but unconfirmed profile, or a Mac that has not reported yet, says nothing
+    // about what is installed.
     const versionLabel = ({ installedVersion, version, state }: DeviceProfileStatus) => {
-      if (installedVersion === null) {
-        if (state === "MISSING") return t("profiles.versionNotInstalled", { version });
-        return t("profiles.versionNotConfirmed", { version });
-      }
+      if (state === "MISSING") return t("profiles.versionNotInstalled", { version });
+      if (installedVersion === null) return t("profiles.versionNotConfirmed", { version });
       if (installedVersion === version) return t("profiles.versionCurrent", { version });
       return t("profiles.versionInstalled", { installed: installedVersion, version });
     };
