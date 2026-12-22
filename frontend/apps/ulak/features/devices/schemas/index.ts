@@ -241,7 +241,6 @@ export const deviceActionFormSchema = (t: (key: string) => string, serialNumber:
     serialNumber: z
       .string()
       .trim()
-      .max(DEVICE_SERIAL_NUMBER_MAX_LENGTH)
       .refine((typed) => typed.toUpperCase() === serialNumber.toUpperCase(), {
         message: t("actions.serialMismatch"),
       }),

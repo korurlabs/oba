@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import messages from "../../../locales/en.json";
-import type { DeviceAction } from "../api/device-actions";
+import type { DeviceAction } from "../api";
 import type { DeviceActionFormValues, DeviceDetail } from "../schemas";
 
 // A static render cannot click. The dialog is driven through its seams:

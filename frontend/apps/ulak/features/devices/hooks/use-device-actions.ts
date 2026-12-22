@@ -4,7 +4,7 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { isApiError } from "@oba/shared/api/axios";
-import { runDeviceAction, type DeviceAction } from "../api/device-actions";
+import { runDeviceAction, type DeviceAction } from "../api";
 import { DEVICE_ACTION_ERROR_KEYS, DEVICE_NOT_FOUND } from "../lib/device-errors";
 import type { DeviceActionRequest, DeviceLockRequest } from "../schemas";
 import { DEVICE_KEYS } from "./query-keys";

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
-import type { DeviceAction } from "../api/device-actions";
+import type { DeviceAction } from "../api";
 import type { DeviceDetail } from "../schemas";
 import { DeviceActionDialog } from "./device-action-dialog";
 

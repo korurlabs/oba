@@ -22,5 +22,5 @@ export const DEVICE_KEYS = {
   deviceCommands: (orgId: string, deviceId: string) =>
     [...DEVICE_KEYS.organization(orgId), "commands", deviceId] as const,
   commands: (orgId: string, deviceId: string, params: DeviceCommandQueryRequest) =>
-    [...DEVICE_KEYS.organization(orgId), "commands", deviceId, params] as const,
+    [...DEVICE_KEYS.deviceCommands(orgId, deviceId), params] as const,
 };

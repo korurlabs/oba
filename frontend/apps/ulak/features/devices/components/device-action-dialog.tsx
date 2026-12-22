@@ -14,7 +14,7 @@ import {
 } from "@oba/ui/sky/dialog";
 import { Button } from "@oba/ui/sky/button";
 import { TextField, TextareaField } from "@oba/shared/features/form";
-import type { DeviceAction } from "../api/device-actions";
+import type { DeviceAction } from "../api";
 import { useDeviceAction } from "../hooks/use-device-actions";
 import { deviceActionFormSchema, type DeviceActionFormValues, type DeviceDetail } from "../schemas";
 
