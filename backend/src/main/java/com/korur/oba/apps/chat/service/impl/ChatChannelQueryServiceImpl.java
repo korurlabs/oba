@@ -8,10 +8,12 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,7 +24,6 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
-import com.korur.oba.apps.chat.dto.projection.ChatChannelMemberCountProjection;
 import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
@@ -33,6 +34,7 @@ import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -41,6 +43,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -48,11 +51,11 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 /**
  * Implementation of chat channel reads and of the channel access check.
  *
- * The channel list costs a fixed number of queries whatever the number of
- * channels: the channels, the reader's private memberships, the private
- * member counts and the organization's member count, the last three only
- * when there is something to count. An organization has few enough channels
- * that the list is filtered in memory.
+ * The channel list costs a fixed number of queries per space, not per
+ * channel: the channels, the reader's role and spaces, one reader count per
+ * listed space and the organization's member count when a channel has no
+ * space. An organization has few enough channels and spaces that the list is
+ * filtered in memory.
  */
 @Service
 @RequiredArgsConstructor
@@ -65,39 +68,34 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
     private final ChatChannelMemberRepository chatChannelMemberRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final ChatChannelMapper chatChannelMapper;
+    private final ChatSpaceQueryService chatSpaceQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final AppAccessQueryService appAccessQueryService;
     private final LoggingService loggingService;
 
     @Override
     public List<ChatChannelResponse> listChannels(User user, UUID organizationId) {
-        boolean admin = isOwnerOrAdmin(organizationId, user.getId());
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNELS_LISTING,
+                user.getId(), organizationId);
 
+        // Owners and admins read every space.
+        boolean ownerOrAdmin = isOwnerOrAdmin(organizationId, user.getId());
+        // The spaces the reader reads by name or through an organization group.
+        Set<UUID> readSpaceIds = chatSpaceQueryService.findSpaceIdsByUser(organizationId, user.getId());
         // Only the channels of the apps the reader may open are listed.
-        List<ChatChannel> channels = selectChannelsOfOpenApps(organizationId, user.getId(),
+        List<ChatChannel> openChannels = selectChannelsOfOpenApps(organizationId, user.getId(),
                 chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId,
                         ChatChannelVisibility.DIRECT));
-        List<UUID> privateIds = channels.stream()
-                .filter(channel -> channel.getVisibility() != ChatChannelVisibility.PUBLIC)
-                .map(ChatChannel::getId)
-                .toList();
-        Set<UUID> memberOf = privateIds.isEmpty()
-                ? Set.of()
-                : new HashSet<>(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(user.getId(),
-                        privateIds));
-        Map<UUID, Integer> privateCounts = countPrivateMembers(privateIds);
-        boolean anyPublic = privateIds.size() < channels.size();
-        int organizationCount = anyPublic ? (int) organizationMemberQueryService.countActiveMembers(organizationId) : 0;
+        // Of those, every channel without a space and the channels of the spaces the reader reads.
+        List<ChatChannel> readableChannels = selectChannelsOfReadSpaces(openChannels, ownerOrAdmin, readSpaceIds);
+        // The reader count of each listed space.
+        Map<UUID, Integer> spaceReaderCounts = countSpaceReaders(readableChannels);
+        // The organization's member count, which channels without a space show.
+        int organizationCount = countOrganizationReaders(organizationId, readableChannels);
+        // One response per channel, member meaning a reader of the channel's space.
+        List<ChatChannelResponse> responses = buildChannelResponses(readableChannels, readSpaceIds,
+                spaceReaderCounts, organizationCount);
 
-        List<ChatChannelResponse> responses = channels.stream()
-                .filter(channel -> channel.getVisibility() == ChatChannelVisibility.PUBLIC
-                        || admin
-                        || memberOf.contains(channel.getId()))
-                .map(channel -> channel.getVisibility() == ChatChannelVisibility.PUBLIC
-                        ? chatChannelMapper.toResponse(channel, true, organizationCount)
-                        : chatChannelMapper.toResponse(channel, memberOf.contains(channel.getId()),
-                                privateCounts.getOrDefault(channel.getId(), 0)))
-                .toList();
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNELS_LISTED,
                 user.getId(), organizationId, responses.size());
         return responses;
@@ -105,23 +103,17 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
 
     @Override
     public ChatChannel verifyChannelAccess(UUID organizationId, UUID userId, UUID channelId) {
-        Optional<ChatChannel> channel = channelId == null
-                ? Optional.empty()
-                : chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId);
-        // A private channel the user is not on, or a channel of an app the
+        // A channel whose place the user does not reach, or of an app the
         // user may not open, is reported exactly like a missing one, so its
         // existence is not revealed.
-        return channel
-                .filter(found -> (found.getVisibility() == ChatChannelVisibility.PUBLIC
-                        || chatChannelMemberRepository.existsByChannelIdAndUserId(found.getId(), userId))
-                        && appAccessQueryService.hasAppAccess(organizationId, userId, findReaderApp(found)))
-                .orElseThrow(() -> {
-                    loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ChatExceptionLogConstant.CHAT_CHANNEL_NOT_FOUND,
-                            channelId, organizationId, userId);
-                    Map<String, Object> values = new HashMap<>();
-                    values.put(ChatConstant.FIELD_CHANNEL_ID, channelId);
-                    return new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_CHANNEL_FOUND, values);
-                });
+        Optional<ChatChannel> readableChannel = findReadableChannel(organizationId, userId, channelId);
+        return readableChannel.orElseThrow(() -> {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ChatExceptionLogConstant.CHAT_CHANNEL_NOT_FOUND,
+                    channelId, organizationId, userId);
+            Map<String, Object> values = new HashMap<>();
+            values.put(ChatConstant.FIELD_CHANNEL_ID, channelId);
+            return new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_CHANNEL_FOUND, values);
+        });
     }
 
     @Override
@@ -141,6 +133,24 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
         // Every other channel belongs to Chat.
         boolean includeChat = appAccessQueryService.hasAppAccess(organizationId, userId, App.CHAT);
         return chatChannelRepository.findReadableChannelIds(organizationId, userId, includePurpose, includeChat);
+    }
+
+    @Override
+    public Set<UUID> findReaderIds(ChatChannel channel) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_READERS_LISTING,
+                channel.getId());
+
+        // The people who reach the channel's place: its space, its member list or the organization.
+        Set<UUID> placeReaders = findPlaceReaders(channel);
+        // Only those who may open the channel's app read it.
+        Set<UUID> appHolders = appAccessQueryService.findUserIdsWithAppAccess(channel.getOrganizationId(),
+                findReaderApp(channel), placeReaders);
+        Set<UUID> readerIds = new LinkedHashSet<>(placeReaders);
+        readerIds.retainAll(appHolders);
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_READERS_LISTED,
+                channel.getId(), readerIds.size());
+        return readerIds;
     }
 
     @Override
@@ -195,13 +205,15 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
     }
 
     /**
-     * Tells whether the user owns or administers the organization; those see
-     * every private channel in the list, without reading its content.
+     * Tells whether the user owns or administers the organization; those
+     * read every space.
      */
     private boolean isOwnerOrAdmin(UUID organizationId, UUID userId) {
-        OrganizationMemberRole role = organizationMemberQueryService.findMember(organizationId, userId)
-                .map(OrganizationMember::getRole)
-                .orElse(null);
+        Optional<OrganizationMember> member = organizationMemberQueryService.findMember(organizationId, userId);
+        if (member.isEmpty()) {
+            return false;
+        }
+        OrganizationMemberRole role = member.get().getRole();
         return role == OrganizationMemberRole.OWNER || role == OrganizationMemberRole.ADMIN;
     }
 
@@ -225,17 +237,129 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
     }
 
     /**
-     * The member list sizes of the private channels; a channel without
-     * members is absent and counts 0.
+     * Keeps every channel without a space, and the channels of a space when
+     * the reader reads it or owns or administers the organization.
      */
-    private Map<UUID, Integer> countPrivateMembers(List<UUID> privateIds) {
-        if (privateIds.isEmpty()) {
-            return Map.of();
+    private List<ChatChannel> selectChannelsOfReadSpaces(List<ChatChannel> channels, boolean ownerOrAdmin,
+                                                         Set<UUID> readSpaceIds) {
+        List<ChatChannel> readable = new ArrayList<>();
+        for (ChatChannel channel : channels) {
+            UUID spaceId = channel.getSpaceId();
+            if (spaceId == null || ownerOrAdmin || readSpaceIds.contains(spaceId)) {
+                readable.add(channel);
+            }
         }
+        return readable;
+    }
+
+    /**
+     * Counts the readers of each space the listed channels belong to, one
+     * lookup per space.
+     */
+    private Map<UUID, Integer> countSpaceReaders(List<ChatChannel> channels) {
         Map<UUID, Integer> counts = new HashMap<>();
-        for (ChatChannelMemberCountProjection row : chatChannelMemberRepository.countMembersByChannelIds(privateIds)) {
-            counts.put(row.getChannelId(), row.getMemberCount() == null ? 0 : row.getMemberCount());
+        for (ChatChannel channel : channels) {
+            UUID spaceId = channel.getSpaceId();
+            if (spaceId != null && !counts.containsKey(spaceId)) {
+                counts.put(spaceId, chatSpaceQueryService.findMemberIds(spaceId).size());
+            }
         }
         return counts;
+    }
+
+    /**
+     * Counts the organization's active members when a listed channel has no
+     * space, and skips the count otherwise.
+     */
+    private int countOrganizationReaders(UUID organizationId, List<ChatChannel> channels) {
+        for (ChatChannel channel : channels) {
+            if (channel.getSpaceId() == null) {
+                return (int) organizationMemberQueryService.countActiveMembers(organizationId);
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * Builds the response of each channel: a channel without a space counts
+     * every active member and has the reader as a member; a space channel
+     * counts the space's readers and has the reader as a member when the
+     * reader reads the space.
+     */
+    private List<ChatChannelResponse> buildChannelResponses(List<ChatChannel> channels, Set<UUID> readSpaceIds,
+                                                            Map<UUID, Integer> spaceReaderCounts,
+                                                            int organizationCount) {
+        List<ChatChannelResponse> responses = new ArrayList<>();
+        for (ChatChannel channel : channels) {
+            UUID spaceId = channel.getSpaceId();
+            if (spaceId == null) {
+                responses.add(chatChannelMapper.toResponse(channel, true, organizationCount));
+            } else {
+                responses.add(chatChannelMapper.toResponse(channel, readSpaceIds.contains(spaceId),
+                        spaceReaderCounts.get(spaceId)));
+            }
+        }
+        return responses;
+    }
+
+    /**
+     * Finds the channel when it is live, of the organization, of an app the
+     * user may open, and the user reaches its place: the member list of a
+     * direct conversation; for any other channel, no space, an owner or
+     * admin role, or a reader of its space.
+     */
+    private Optional<ChatChannel> findReadableChannel(UUID organizationId, UUID userId, UUID channelId) {
+        if (channelId == null) {
+            return Optional.empty();
+        }
+        Optional<ChatChannel> found = chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        ChatChannel channel = found.get();
+        boolean reachesPlace;
+        if (channel.getVisibility() == ChatChannelVisibility.DIRECT) {
+            reachesPlace = chatChannelMemberRepository.existsByChannelIdAndUserId(channel.getId(), userId);
+        } else if (channel.getSpaceId() == null) {
+            reachesPlace = true;
+        } else {
+            Optional<OrganizationMember> member = organizationMemberQueryService.findMember(organizationId, userId);
+            boolean ownerOrAdmin = member.isPresent()
+                    && (member.get().getRole() == OrganizationMemberRole.OWNER
+                    || member.get().getRole() == OrganizationMemberRole.ADMIN);
+            reachesPlace = ownerOrAdmin || chatSpaceQueryService.isMember(channel.getSpaceId(), userId);
+        }
+        if (!reachesPlace) {
+            return Optional.empty();
+        }
+        if (!appAccessQueryService.hasAppAccess(organizationId, userId, findReaderApp(channel))) {
+            return Optional.empty();
+        }
+        return found;
+    }
+
+    /**
+     * Finds the people who reach a channel's place: the readers of its space
+     * plus the active owners and admins for a space channel; otherwise the
+     * active members of the organization, kept to the member list for a
+     * direct conversation.
+     */
+    private Set<UUID> findPlaceReaders(ChatChannel channel) {
+        UUID organizationId = channel.getOrganizationId();
+        Set<UUID> readers = new LinkedHashSet<>();
+        if (channel.getSpaceId() != null) {
+            readers.addAll(chatSpaceQueryService.findMemberIds(channel.getSpaceId()));
+            readers.addAll(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                    Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)));
+            return readers;
+        }
+        for (OrganizationMemberSummaryProjection member
+                : organizationMemberQueryService.listActiveMemberSummaries(organizationId, Instant.now())) {
+            readers.add(member.getUserId());
+        }
+        if (channel.getVisibility() == ChatChannelVisibility.DIRECT) {
+            readers.retainAll(new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId())));
+        }
+        return readers;
     }
 }

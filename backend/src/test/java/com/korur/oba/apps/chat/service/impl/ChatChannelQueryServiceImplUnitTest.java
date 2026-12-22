@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,6 +25,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -38,6 +40,7 @@ import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -61,6 +64,8 @@ class ChatChannelQueryServiceImplUnitTest {
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
     private AppAccessQueryService appAccessQueryService;
+    @Mock
+    private ChatSpaceQueryService chatSpaceQueryService;
 
     private ChatChannelQueryServiceImpl service;
 
@@ -70,7 +75,7 @@ class ChatChannelQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ChatChannelQueryServiceImpl(chatChannelRepository, chatChannelMemberRepository,
-                chatMessageRepository, new ChatChannelMapperImpl(), organizationMemberQueryService,
+                chatMessageRepository, new ChatChannelMapperImpl(), chatSpaceQueryService, organizationMemberQueryService,
                 appAccessQueryService, new LoggingService());
         // Most readers may open both apps; a test about the app rule narrows this.
         givenApps(true, true);
@@ -90,6 +95,12 @@ class ChatChannelQueryServiceImplUnitTest {
                 .build();
         channel.setId(UUID.randomUUID());
         channel.setCreatedAt(Instant.parse("2026-10-20T08:15:00Z"));
+        return channel;
+    }
+
+    private ChatChannel spaceChannel(String name, UUID spaceId) {
+        ChatChannel channel = channel(name, ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+        channel.setSpaceId(spaceId);
         return channel;
     }
 
@@ -176,6 +187,52 @@ class ChatChannelQueryServiceImplUnitTest {
             // Assert: only the general channel is listed.
             assertThat(channels).extracting(ChatChannelResponse::id).containsExactly(general.getId());
         }
+
+        @Test
+        @DisplayName("A member sees the channels of the spaces they read and not those of other spaces")
+        void member_seesOnlyChannelsOfReadSpaces() {
+            // Arrange: a channel without a space, one in a space the member reads and one in another space.
+            UUID readSpace = UUID.randomUUID();
+            UUID otherSpace = UUID.randomUUID();
+            ChatChannel updates = channel("Updates", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES);
+            ChatChannel general = spaceChannel("General", readSpace);
+            ChatChannel board = spaceChannel("Board", otherSpace);
+            givenRole(OrganizationMemberRole.MEMBER);
+            when(chatSpaceQueryService.findSpaceIdsByUser(organizationId, user.getId())).thenReturn(Set.of(readSpace));
+            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
+                    .thenReturn(List.of(updates, general, board));
+            when(chatSpaceQueryService.findMemberIds(readSpace)).thenReturn(List.of(user.getId(), UUID.randomUUID()));
+            when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(9L);
+
+            // Act
+            List<ChatChannelResponse> channels = service.listChannels(user, organizationId);
+
+            // Assert: the other space's channel is left out; counts follow the place.
+            assertThat(channels).extracting(ChatChannelResponse::id).containsExactly(updates.getId(), general.getId());
+            assertThat(channels).extracting(ChatChannelResponse::memberCount).containsExactly(9, 2);
+            assertThat(channels).extracting(ChatChannelResponse::member).containsExactly(true, true);
+        }
+
+        @Test
+        @DisplayName("An admin sees the channels of every space, as no member where not a reader of it")
+        void admin_seesEverySpaceAsNoMemberWhereNotReader() {
+            // Arrange: one channel in a space the admin does not read.
+            UUID otherSpace = UUID.randomUUID();
+            ChatChannel board = spaceChannel("Board", otherSpace);
+            givenRole(OrganizationMemberRole.ADMIN);
+            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
+                    .thenReturn(List.of(board));
+            when(chatSpaceQueryService.findMemberIds(otherSpace)).thenReturn(List.of(UUID.randomUUID()));
+
+            // Act
+            List<ChatChannelResponse> channels = service.listChannels(user, organizationId);
+
+            // Assert: listed, member false, counting the space's reader; no organization count is read.
+            assertThat(channels).extracting(ChatChannelResponse::id).containsExactly(board.getId());
+            assertThat(channels.get(0).member()).isFalse();
+            assertThat(channels.get(0).memberCount()).isEqualTo(1);
+            verify(organizationMemberQueryService, never()).countActiveMembers(any());
+        }
     }
 
     @Nested
@@ -258,6 +315,58 @@ class ChatChannelQueryServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A reader of a channel's space reads the channel")
+        void spaceChannel_readerReads() {
+            // Arrange: a member who reads the channel's space.
+            UUID spaceId = UUID.randomUUID();
+            ChatChannel general = spaceChannel("General", spaceId);
+            givenRole(OrganizationMemberRole.MEMBER);
+            when(chatChannelRepository.findByIdAndOrganizationId(general.getId(), organizationId))
+                    .thenReturn(Optional.of(general));
+            when(chatSpaceQueryService.isMember(spaceId, user.getId())).thenReturn(true);
+
+            // Act
+            ChatChannel found = service.verifyChannelAccess(organizationId, user.getId(), general.getId());
+
+            // Assert
+            assertThat(found).isSameAs(general);
+        }
+
+        @Test
+        @DisplayName("A member who does not read a channel's space gets not found")
+        void spaceChannel_nonReaderGetsNotFound() {
+            // Arrange: a member outside the channel's space.
+            UUID spaceId = UUID.randomUUID();
+            ChatChannel general = spaceChannel("General", spaceId);
+            givenRole(OrganizationMemberRole.MEMBER);
+            when(chatChannelRepository.findByIdAndOrganizationId(general.getId(), organizationId))
+                    .thenReturn(Optional.of(general));
+            when(chatSpaceQueryService.isMember(spaceId, user.getId())).thenReturn(false);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.verifyChannelAccess(organizationId, user.getId(), general.getId()))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_CHANNEL_FOUND.getCode());
+        }
+
+        @Test
+        @DisplayName("An owner reads a space channel without being a reader of the space")
+        void spaceChannel_ownerReadsWithoutSpaceLookup() {
+            // Arrange: an owner and a channel of some space.
+            ChatChannel general = spaceChannel("General", UUID.randomUUID());
+            givenRole(OrganizationMemberRole.OWNER);
+            when(chatChannelRepository.findByIdAndOrganizationId(general.getId(), organizationId))
+                    .thenReturn(Optional.of(general));
+
+            // Act
+            ChatChannel found = service.verifyChannelAccess(organizationId, user.getId(), general.getId());
+
+            // Assert
+            assertThat(found).isSameAs(general);
+            verify(chatSpaceQueryService, never()).isMember(any(), any());
+        }
+
+        @Test
         void deletedOrForeignChannel_getsNotFound() {
             // Arrange
             UUID channelId = UUID.randomUUID();
@@ -337,6 +446,69 @@ class ChatChannelQueryServiceImplUnitTest {
 
             // Assert
             assertThat(readable).containsExactly(channelId);
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the readers of a channel")
+    class FindReaderIds {
+
+        @Test
+        @DisplayName("A channel without a space is read by every active member who may open its app")
+        void channelWithoutSpace_isEveryActiveMemberWithTheApp() {
+            // Arrange: two active members, only one may open Kazan.
+            ChatChannel updates = channel("Updates", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES);
+            User colleague = ChatMocks.user("Grace", "Hopper");
+            when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any()))
+                    .thenReturn(List.of(ChatMocks.member(user), ChatMocks.member(colleague)));
+            when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.KAZAN), anyCollection()))
+                    .thenReturn(Set.of(user.getId()));
+
+            // Act
+            Set<UUID> readers = service.findReaderIds(updates);
+
+            // Assert
+            assertThat(readers).containsExactly(user.getId());
+        }
+
+        @Test
+        @DisplayName("A space channel is read by the space's readers and the active owners and admins")
+        void spaceChannel_isSpaceReadersPlusOwnersAndAdmins() {
+            // Arrange: one space reader and one admin outside the space.
+            UUID spaceId = UUID.randomUUID();
+            ChatChannel general = spaceChannel("General", spaceId);
+            UUID admin = UUID.randomUUID();
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(user.getId()));
+            when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                    Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN))).thenReturn(Set.of(admin));
+            when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.CHAT), anyCollection()))
+                    .thenReturn(Set.of(user.getId(), admin));
+
+            // Act
+            Set<UUID> readers = service.findReaderIds(general);
+
+            // Assert: both read; the organization's other members are never listed.
+            assertThat(readers).containsExactlyInAnyOrder(user.getId(), admin);
+            verify(organizationMemberQueryService, never()).listActiveMemberSummaries(any(), any());
+        }
+
+        @Test
+        @DisplayName("A group chat is read by the active members on its member list")
+        void groupChat_isActiveMembersOnTheList() {
+            // Arrange: two active members, one on the list.
+            ChatChannel release = channel("Release", ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
+            User colleague = ChatMocks.user("Grace", "Hopper");
+            when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any()))
+                    .thenReturn(List.of(ChatMocks.member(user), ChatMocks.member(colleague)));
+            when(chatChannelMemberRepository.findUserIdsByChannelId(release.getId())).thenReturn(List.of(colleague.getId()));
+            when(appAccessQueryService.findUserIdsWithAppAccess(eq(organizationId), eq(App.CHAT), anyCollection()))
+                    .thenReturn(Set.of(user.getId(), colleague.getId()));
+
+            // Act
+            Set<UUID> readers = service.findReaderIds(release);
+
+            // Assert
+            assertThat(readers).containsExactly(colleague.getId());
         }
     }
 

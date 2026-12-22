@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -87,6 +88,7 @@ import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentQueryService;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
 
 @ExtendWith(MockitoExtension.class)
 class ChatMessageServiceImplUnitPullRequestShareTest {
@@ -158,13 +160,16 @@ class ChatMessageServiceImplUnitPullRequestShareTest {
         service = new ChatMessageServiceImpl(chatMessageRepository, chatThreadRepository, chatThreadMemberRepository,
                 chatChannelMemberRepository, validator, mapper, mapperHelper, mentionParser, textHelper,
                 new ChatThreadStatusResolver(), rateLimiter,
-                chatChannelQueryService, appAccessQueryService, organizationMemberQueryService, ticketQueryService,
+                chatChannelQueryService, organizationMemberQueryService, ticketQueryService,
                 attachmentService,
                 attachmentQueryService, resourceAccessQueryService, realtimeSessionRegistry, realtimeSignalBus, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), loggingService);
         // Every reader may open the channel's app unless a test says otherwise.
         lenient().when(appAccessQueryService.findUserIdsWithAppAccess(any(), any(), anyCollection()))
                 .thenAnswer(invocation -> new HashSet<UUID>(invocation.getArgument(2)));
+        // The channel's readers follow the members, the member list and the app rule set up here.
+        lenient().when(chatChannelQueryService.findReaderIds(any()))
+                .thenAnswer(invocation -> readersOf(invocation.getArgument(0)));
 
         lenient().when(resourceAccessQueryService.withReadGrant(any(), any(), anyCollection(), any()))
                 .thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(3).get());
@@ -181,6 +186,25 @@ class ChatMessageServiceImplUnitPullRequestShareTest {
         lenient().when(chatMessageRepository.save(any(ChatMessage.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(pullRequestShareQueryService.getSharesByIds(any(), any(), any())).thenReturn(Map.of());
+    }
+
+    /**
+     * The readers the channel query service would find: the organization's
+     * active members, kept to the member list of a direct conversation and
+     * to those who may open the channel's app, from the same mocks.
+     */
+    private Set<UUID> readersOf(ChatChannel readChannel) {
+        Set<UUID> readers = new LinkedHashSet<>();
+        for (OrganizationMemberSummaryProjection member
+                : organizationMemberQueryService.listActiveMemberSummaries(organizationId, Instant.now())) {
+            readers.add(member.getUserId());
+        }
+        if (readChannel.getVisibility() == ChatChannelVisibility.DIRECT) {
+            readers.retainAll(new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(readChannel.getId())));
+        }
+        readers.retainAll(appAccessQueryService.findUserIdsWithAppAccess(organizationId,
+                chatChannelQueryService.findReaderApp(readChannel), readers));
+        return readers;
     }
 
     private ChatChannel channel(ChatChannelPurpose purpose) {

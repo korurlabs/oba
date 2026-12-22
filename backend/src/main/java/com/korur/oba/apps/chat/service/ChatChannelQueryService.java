@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -35,11 +36,13 @@ import com.korur.oba.shrine.identity.entity.User;
 public interface ChatChannelQueryService {
 
     /**
-     * Lists the channels of the organization the reader may see, in creation
-     * order, among those of the apps the reader may open: every public channel, the private channels the reader is a
-     * member of, and for an owner or admin every private channel, with member
-     * false where the admin is not on its list. Each user orders the list on
-     * the client.
+     * Lists the non-direct channels of the organization the reader may read,
+     * in creation order, among those of the apps the reader may open: every
+     * channel without a space, and the channels of the spaces the reader
+     * reads (by name or through an organization group); an owner or admin
+     * reads every space, with member false where the admin is not a reader
+     * of it. memberCount is the organization's active member count without a
+     * space and the space's reader count in one.
      *
      * @param user           the reader; any ACTIVE member of an ACTIVE organization
      * @param organizationId the request's organization
@@ -49,9 +52,10 @@ public interface ChatChannelQueryService {
 
     /**
      * Ensures the user may act in a channel and returns it: the channel is
-     * live, of the organization, and public or has the user on its member
-     * list, and the user may open the channel's app. Owners and admins read a
-     * private channel only after adding themselves.
+     * live, of the organization, the user may open the channel's app, and
+     * the user reaches its place: the member list of a direct conversation;
+     * for any other channel, no space, an owner or admin role, or a reader of
+     * its space.
      *
      * This checks the channel only, not the user's organization role. The
      * caller checks the role once beforehand: {@link com.korur.oba.dojo.security.annotation.RequiredUserAccess}
@@ -65,7 +69,7 @@ public interface ChatChannelQueryService {
      * @return the channel
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         NOT_CHAT_CHANNEL_FOUND (KAZ_NOT_015) when the channel is absent, deleted, of another
-     *         organization, private without the user on its list, or of an app the user may not open
+     *         organization, unreachable for the user, or of an app the user may not open
      */
     ChatChannel verifyChannelAccess(UUID organizationId, UUID userId, UUID channelId);
 
@@ -92,6 +96,18 @@ public interface ChatChannelQueryService {
      * @return the readable channel IDs, in no particular order
      */
     List<UUID> findReadableChannelIds(UUID organizationId, UUID userId);
+
+    /**
+     * Finds the users who read a channel, kept to those who may open its
+     * app: every active member of the organization for a channel without a
+     * space; the readers of its space plus the active owners and admins for
+     * a space channel; the active members on the member list for a direct
+     * conversation.
+     *
+     * @param channel the channel
+     * @return the reader IDs
+     */
+    Set<UUID> findReaderIds(ChatChannel channel);
 
     /**
      * Tells which app a reader of the channel must be allowed to open:

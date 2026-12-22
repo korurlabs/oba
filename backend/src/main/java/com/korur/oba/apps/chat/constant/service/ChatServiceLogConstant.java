@@ -46,7 +46,10 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_CHANNEL_CREATED = "Chat channel created: {} in organization {}. Type: {}, visibility: {}, purpose: {}";
     public static final String CHAT_CHANNEL_UPDATED = "Chat channel updated: {}. Visibility: {}, purpose: {}";
     public static final String CHAT_CHANNEL_DELETED = "Chat channel deleted: {} by {}";
+    public static final String CHAT_CHANNELS_LISTING = "Chat channels requested by user {} in organization {}";
     public static final String CHAT_CHANNELS_LISTED = "Chat channels listed for user {} in organization {}: {}";
+    public static final String CHAT_CHANNEL_READERS_LISTING = "Chat channel readers requested: channel {}";
+    public static final String CHAT_CHANNEL_READERS_LISTED = "Chat channel readers listed: channel {}, readers: {}";
     public static final String CHAT_INITIAL_CHANNELS_CREATED = "Chat initial channels created for organization {}: {}";
     public static final String CHAT_DAILY_UPDATE_CHANNEL_ABSENT = "Chat daily update card skipped: organization {} has no daily updates channel, daily update {}";
 
