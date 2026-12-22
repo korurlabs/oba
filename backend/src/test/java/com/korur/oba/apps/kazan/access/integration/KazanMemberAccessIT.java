@@ -32,6 +32,8 @@ import com.korur.oba.support.AbstractTenantIT;
 class KazanMemberAccessIT extends AbstractTenantIT {
 
     private static final String MEMBER_WITHOUT_APP_ACCESS = "APP_VAL_002";
+    // A general channel is read with Chat, so a member without it is no reader there and cannot be mentioned.
+    private static final String MENTION_OF_NON_READER = "KAZ_VAL_044";
 
     private Tenant tenant;
     private Tenant other;
@@ -168,8 +170,14 @@ class KazanMemberAccessIT extends AbstractTenantIT {
     }
 
     @Test
-    void chatMembers_listEachMemberWithKazanAccess() throws Exception {
-        mockMvc.perform(in(tenant, get("/kazan/chat/members"), owner, null))
+    void chatMembers_ofTheDailyUpdatesChannel_listEachMemberWithKazanAccess() throws Exception {
+        // Arrange: the daily updates channel belongs to Kazan, so its member list reports Kazan access.
+        String channelId = read(mockMvc.perform(in(tenant, post("/kazan/chat/channels"), owner,
+                        "{\"name\":\"updates" + uniqueSuffix() + "\",\"visibility\":\"PUBLIC\",\"purpose\":\"DAILY_UPDATES\"}"))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act and assert
+        mockMvc.perform(in(tenant, get("/kazan/chat/members").param("channelId", channelId), owner, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.userId == '" + adminId + "')].kazanAccess").value(true))
                 .andExpect(jsonPath("$.data[?(@.userId == '" + memberId + "')].kazanAccess").value(false));
@@ -185,7 +193,7 @@ class KazanMemberAccessIT extends AbstractTenantIT {
     }
 
     @Test
-    void chatMessage_mentionOfMemberWithoutKazan_answers422() throws Exception {
+    void chatMessage_mentionInAGeneralChannelOfMemberWithoutChat_answers422() throws Exception {
         // Arrange
         String channelId = read(mockMvc.perform(in(tenant, post("/kazan/chat/channels"), owner,
                         "{\"name\":\"general" + uniqueSuffix() + "\",\"visibility\":\"PUBLIC\",\"purpose\":\"GENERAL\"}"))
@@ -198,6 +206,6 @@ class KazanMemberAccessIT extends AbstractTenantIT {
         mockMvc.perform(multipart("/kazan/chat/messages").file(message)
                         .with(owner).header("X-Organization-ID", tenant.id()))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value(MEMBER_WITHOUT_APP_ACCESS));
+                .andExpect(jsonPath("$.error.code").value(MENTION_OF_NON_READER));
     }
 }

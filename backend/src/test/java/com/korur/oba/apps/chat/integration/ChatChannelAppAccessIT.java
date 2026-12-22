@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -28,8 +30,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * requests channels belong to Kazan, every other channel to Chat. A member who may open only one of the
  * two apps reads only that app's channels, over HTTP and over the realtime channel topics, and the other
  * app's channels answer as if they did not exist.
+ *
+ * The message endpoints themselves follow the app of the path: /chat needs Chat and /kazan/chat needs
+ * Kazan, and either serves every channel the caller may read.
  */
 class ChatChannelAppAccessIT extends AbstractTenantIT {
+
+    private static final String APP_ACCESS_DENIED = "APP_SEC_001";
+    private static final String[] MESSAGE_READ_PATHS = {"/messages", "/pins", "/search", "/members", "/unread"};
 
     @Autowired
     private ChatRealtimeDestinationAuthorizer chatAuthorizer;
@@ -72,6 +80,17 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
                 ChatConstant.CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX + channelId);
     }
 
+    private void expectAppAccessDenied(String prefix) throws Exception {
+        for (String path : MESSAGE_READ_PATHS) {
+            mockMvc.perform(in(tenant, get(prefix + path), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
+        }
+        mockMvc.perform(in(tenant, put(prefix + "/read-state"), jwtOf(tenant.member().getUser()), "{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
+    }
+
     @Test
     @DisplayName("A member with Chat but without Kazan reads a general channel, but not Updates or Pull Requests")
     void chatWithoutKazan_readsGeneralButNotThePurposeChannels() throws Exception {
@@ -79,13 +98,13 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
         revokeFromEveryone("KAZAN");
 
         // Act and Assert: the general channel is served, the purpose channels answer 404.
-        mockMvc.perform(in(tenant, get("/kazan/chat/messages").param("channelId", generalChannelId),
+        mockMvc.perform(in(tenant, get("/chat/messages").param("channelId", generalChannelId),
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk());
-        mockMvc.perform(in(tenant, get("/kazan/chat/messages").param("channelId", updatesChannelId),
+        mockMvc.perform(in(tenant, get("/chat/messages").param("channelId", updatesChannelId),
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(in(tenant, get("/kazan/chat/messages").param("channelId", pullRequestsChannelId),
+        mockMvc.perform(in(tenant, get("/chat/messages").param("channelId", pullRequestsChannelId),
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isNotFound());
 
@@ -97,13 +116,60 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
 
     @Test
     @DisplayName("A member with Kazan but without Chat reads Updates and Pull Requests, but not a general channel")
-    void kazanWithoutChat_readsThePurposeChannelsButNotGeneral() {
+    void kazanWithoutChat_readsThePurposeChannelsButNotGeneral() throws Exception {
         // Arrange: the organization withholds Chat.
         revokeFromEveryone("CHAT");
 
-        // Act and Assert: the purpose channel topics are open, the general channel topic is not.
+        // Act and Assert: the purpose channels are served on /kazan/chat, the general channel answers 404.
+        mockMvc.perform(in(tenant, get("/kazan/chat/messages").param("channelId", updatesChannelId),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, get("/kazan/chat/messages").param("channelId", pullRequestsChannelId),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, get("/kazan/chat/messages").param("channelId", generalChannelId),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isNotFound());
+
+        // Assert: the purpose channel topics are open, the general channel topic is not.
         assertTrue(chatAuthorizer.authorizeSubscribe(member(), channelTopic(updatesChannelId)));
         assertTrue(chatAuthorizer.authorizeSubscribe(member(), channelTopic(pullRequestsChannelId)));
         assertFalse(chatAuthorizer.authorizeSubscribe(member(), channelTopic(generalChannelId)));
+    }
+
+    @Test
+    @DisplayName("A member with Kazan and Chat reads a general channel on both /kazan/chat and /chat")
+    void kazanAndChat_readsAGeneralChannelOnBothPaths() throws Exception {
+        // Act and Assert: both paths serve the same channel.
+        mockMvc.perform(in(tenant, get("/kazan/chat/messages").param("channelId", generalChannelId),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, get("/chat/messages").param("channelId", generalChannelId),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("The /kazan/chat message endpoints need Kazan: a member with only Chat is refused there")
+    void kazanChatMessageEndpoints_withoutKazan_answer403AppAccessDenied() throws Exception {
+        // Arrange: the organization withholds Kazan.
+        revokeFromEveryone("KAZAN");
+
+        // Act and Assert: every message endpoint of /kazan/chat refuses before any channel is looked at.
+        expectAppAccessDenied("/kazan/chat");
+    }
+
+    @Test
+    @DisplayName("The /chat message endpoints need Chat: a member with only Kazan is refused there")
+    void chatMessageEndpoints_withoutChat_answer403AppAccessDenied() throws Exception {
+        // Arrange: the organization withholds Chat.
+        revokeFromEveryone("CHAT");
+
+        // Act and Assert: every message endpoint of /chat refuses, the purpose channels included.
+        expectAppAccessDenied("/chat");
+        mockMvc.perform(in(tenant, get("/chat/messages").param("channelId", updatesChannelId),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
     }
 }
