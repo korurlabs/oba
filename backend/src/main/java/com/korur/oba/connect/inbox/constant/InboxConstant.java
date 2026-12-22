@@ -7,9 +7,10 @@ package com.korur.oba.connect.inbox.constant;
 // 3. Java SDK
 
 // 4. Internal
+import com.korur.oba.connect.realtime.constant.RealtimeConstant;
 
 /**
- * Dispatch settings and validation rules of the inbox notification domain.
+ * Dispatch settings, realtime names and validation rules of the inbox notification domain.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class InboxConstant {
@@ -21,6 +22,13 @@ public final class InboxConstant {
     // --- Dispatch ---
     public static final String EXECUTOR_BEAN_NAME = "inboxExecutor";
     public static final String EXECUTOR_THREAD_PREFIX = "inbox-";
+
+    // --- Realtime ---
+    // Clients subscribe to the queue and switch on the signal type, so both are part of the wire contract.
+    public static final String REALTIME_CONSUMER = "inbox";
+    public static final String USER_QUEUE = "/queue/inbox";
+    public static final String USER_QUEUE_SUBSCRIPTION = RealtimeConstant.USER_DESTINATION_PREFIX + USER_QUEUE;
+    public static final String SIGNAL_UNREAD_CHANGED = "INBOX_UNREAD_CHANGED";
 
     // --- Entity fields ---
     // Property names of InboxNotification, not column names: a query names the entity's properties.
