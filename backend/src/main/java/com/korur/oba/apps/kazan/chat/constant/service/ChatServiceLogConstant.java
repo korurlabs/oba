@@ -63,6 +63,10 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_GROUP_LEFT = "Chat group left: channelId={}, userId={}, newOwnerId={}";
     public static final String CHAT_GROUP_DELETED = "Chat group deleted: channelId={}, userId={}";
     public static final String CHAT_MESSAGE_FORWARDED = "Chat message forwarded: messageId={}, userId={}, targets={}, files={}";
+    public static final String CHAT_FORWARD_TICKET_TEXTS_BUILDING = "Chat forward ticket texts building: messageId={}, mentionedTickets={}, storedReferences={}";
+    public static final String CHAT_FORWARD_TICKET_TEXTS_BUILT = "Chat forward ticket texts built: messageId={}, ticketsAsked={}, ticketsReplaced={}";
+    public static final String CHAT_FORWARD_CONTENT_WRITING = "Chat forward content writing: messageId={}, mentionedUsers={}, ticketsReplaced={}";
+    public static final String CHAT_FORWARD_CONTENT_WRITTEN = "Chat forward content written: messageId={}, length={}, foreignTicketsRemoved={}";
     public static final String CHAT_DIRECT_CONVERSATIONS_LISTED = "Chat direct conversations listed: userId={}, organizationId={}, count={}";
     public static final String CHAT_VOICE_TOKEN_ISSUING = "Chat voice token requested: channelId={}";
     public static final String CHAT_VOICE_TOKEN_ISSUED = "Chat voice token issued: channelId={}, userId={}, expiresAt={}";

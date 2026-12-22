@@ -6,7 +6,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.domain.Specification;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyChar;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -16,11 +20,13 @@ import static org.mockito.Mockito.when;
 // 2. Third-party
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Root;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
@@ -207,5 +213,62 @@ class RelationSpecificationUnitTest {
 
         // Assert
         verify(cb).equal(root.get(RelationConstant.FIELD_ORGANIZATION_ID), ORGANIZATION_ID);
+    }
+
+    @Test
+    void filterBy_searchWithWildcards_escapesThemAndUsesTheEscapeCharacter() {
+        // Arrange
+        RelationQueryRequest request = new RelationQueryRequest();
+        request.setSearch("50%_a\\");
+
+        // Act
+        apply(request);
+
+        // Assert
+        verify(cb).like(nullable(Expression.class), eq("%50\\%\\_a\\\\%"), eq('\\'));
+    }
+
+    @Test
+    void filterBy_blankSearch_addsNoNameFilter() {
+        // Arrange
+        RelationQueryRequest request = new RelationQueryRequest();
+        request.setSearch("   ");
+
+        // Act
+        apply(request);
+
+        // Assert
+        verify(cb, never()).like(nullable(Expression.class), anyString(), anyChar());
+    }
+
+    @Test
+    void searchByName_alwaysScopesToTheOrganization() {
+        // Arrange
+        Specification<Relation> specification = RelationSpecification.searchByName(ORGANIZATION_ID, "acme");
+
+        // Act
+        specification.toPredicate(root, query, cb);
+
+        // Assert
+        verify(cb).equal(root.get(RelationConstant.FIELD_ORGANIZATION_ID), ORGANIZATION_ID);
+        verify(cb).like(nullable(Expression.class), eq("%acme%"), eq('\\'));
+    }
+
+    @Test
+    void searchByName_upperCaseText_isLowerCasedWithRootLocale() {
+        // Arrange
+        Locale previousLocale = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            Specification<Relation> specification = RelationSpecification.searchByName(ORGANIZATION_ID, "  TITLE ");
+
+            // Act
+            specification.toPredicate(root, query, cb);
+
+            // Assert
+            verify(cb).like(nullable(Expression.class), eq("%title%"), eq('\\'));
+        } finally {
+            Locale.setDefault(previousLocale);
+        }
     }
 }

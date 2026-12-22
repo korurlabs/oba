@@ -1022,4 +1022,44 @@ class DeviceEnrollmentRepositoryIT extends ObaIntegrationTest {
             assertTrue(found.isEmpty());
         }
     }
+
+    @Nested
+    @DisplayName("Counting forced deactivations for the retirement budget")
+    class CountByOrganizationIdAndDeactivationReasonAndDeactivatedAtGreaterThanEqual {
+
+        /**
+         * Builds an INACTIVE enrollment ended with the reason at the time.
+         */
+        private DeviceEnrollment anEndedEnrollment(Organization owningOrganization, DeviceDeactivationReason reason,
+                Instant deactivatedAt) {
+            DeviceEnrollment enrollment = anInactiveEnrollment(owningOrganization, saveDevice(owningOrganization));
+            enrollment.setDeactivationReason(reason);
+            enrollment.setDeactivatedAt(deactivatedAt);
+            return enrollment;
+        }
+
+        @Test
+        @DisplayName("Only the organization's forced deactivations in the window count")
+        void forcedCount_countsOnlyRecentForcedOfTheOrganization() {
+            // Arrange: a forced deactivation at the window's start, an older one, a recent voided one, and
+            // another organization's recent forced one.
+            Instant now = Instant.parse("2026-12-22T12:00:00Z");
+            Instant windowStart = now.minusSeconds(3600);
+            deviceEnrollmentRepository.saveAndFlush(anEndedEnrollment(organization, DeviceDeactivationReason.FORCED,
+                    windowStart));
+            deviceEnrollmentRepository.saveAndFlush(anEndedEnrollment(organization, DeviceDeactivationReason.FORCED,
+                    windowStart.minusSeconds(1)));
+            deviceEnrollmentRepository.saveAndFlush(anEndedEnrollment(organization, DeviceDeactivationReason.VOIDED,
+                    now.minusSeconds(60)));
+            deviceEnrollmentRepository.saveAndFlush(anEndedEnrollment(otherOrganization,
+                    DeviceDeactivationReason.FORCED, now.minusSeconds(60)));
+
+            // Act
+            long forced = deviceEnrollmentRepository.countByOrganizationIdAndDeactivationReasonAndDeactivatedAtGreaterThanEqual(
+                    organization.getId(), DeviceDeactivationReason.FORCED, windowStart);
+
+            // Assert: only the forced deactivation at the window's start.
+            assertEquals(1L, forced);
+        }
+    }
 }

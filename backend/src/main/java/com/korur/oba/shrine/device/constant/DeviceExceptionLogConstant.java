@@ -18,6 +18,7 @@ public final class DeviceExceptionLogConstant {
 
     /** A device the organization does not have: missing, deleted or of another organization. */
     public static final String DEVICE_NOT_FOUND = "Device not found: id={}, organizationId={}";
+    public static final String DEVICE_PROFILE_NOT_FOUND = "Device profile not found: id={}, organizationId={}";
 
     /** A command refused because the device has no ACTIVE enrollment to send it to. */
     public static final String DEVICE_NOT_ENROLLED = "Device has no active enrollment: id={}, organizationId={}";

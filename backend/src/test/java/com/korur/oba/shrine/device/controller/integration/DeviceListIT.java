@@ -1,13 +1,10 @@
 package com.korur.oba.shrine.device.controller.integration;
 
 // 1. Framework-level
-import jakarta.persistence.EntityManagerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 // 2. Third-party
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -26,6 +23,7 @@ import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.support.AbstractTenantIT;
+import com.korur.oba.support.RequestStatements;
 
 /**
  * Purpose:
@@ -46,9 +44,6 @@ class DeviceListIT extends AbstractTenantIT {
 
     @Autowired
     private DeviceRepository deviceRepository;
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     /**
      * Purpose:
@@ -86,29 +81,21 @@ class DeviceListIT extends AbstractTenantIT {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      * @param tenant the tenant
      * @param amount the page size
      * @return the number of prepared statements
      * @throws Exception if the request fails
      */
     private long countStatementsOfListing(Tenant tenant, int amount) throws Exception {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
-        try {
-            // Statistics are on for the listing only, so the setup statements are not counted.
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
             mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/devices")
                                     .param("amount", String.valueOf(amount))
                                     .param("page", "1"),
                             jwtOf(tenant.admin().getUser()), null))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.length()").value(amount));
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(statisticsWereEnabled);
-        }
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
     }
 
     /**

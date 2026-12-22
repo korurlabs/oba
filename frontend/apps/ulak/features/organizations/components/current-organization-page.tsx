@@ -8,6 +8,7 @@ import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import type { OrganizationDetail } from "@oba/shared/features/organizations/schemas";
 import { useGetOrganization } from "@/features/organizations/hooks/use-organizations";
 import { OrganizationDetailForm } from "@/features/organizations/components/organization-detail-form";
+import { OrganizationEmailPolicyCard } from "@/features/organizations/components/organization-email-policy-card";
 import { MembersTab } from "@/features/organizations/components/organization-members-tab";
 import { InvitationsTab } from "@/features/organizations/components/organization-invitations-tab";
 import { LegalEntitiesTab } from "@/features/organizations/components/organization-legal-entities-tab";
@@ -262,11 +263,14 @@ function SectionBody({
       return <AppleConnectionTab organizationId={organizationId} />;
     case "settings":
       return (
-        <OrganizationDetailForm
-          organizationId={organizationId}
-          orgData={organization}
-          canEdit={canEdit}
-        />
+        <div className="flex flex-col gap-6">
+          <OrganizationDetailForm
+            organizationId={organizationId}
+            orgData={organization}
+            canEdit={canEdit}
+          />
+          {canEdit && <OrganizationEmailPolicyCard organizationId={organizationId} />}
+        </div>
       );
     case "appSettings":
       return <AppSettingsOverview organizationId={organizationId} />;

@@ -1,14 +1,10 @@
 package com.korur.oba.apps.kaya.agentwork.controller.integration;
 
 // 1. Framework-level
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.support.RequestStatements;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -46,9 +43,6 @@ class AgentRunListIT extends AbstractAgentRunIT {
     private String memberTicketId;
     private String ownerTicketId;
     private String memberTicketKey;
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     @BeforeEach
     void setUpTwoAgentsWithARunEach() throws Exception {
@@ -287,20 +281,12 @@ class AgentRunListIT extends AbstractAgentRunIT {
      * Lists the first page of the given size as the OWNER and counts the SQL statements the listing ran.
      */
     private long countStatementsOfListing(int amount) throws Exception {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
-        try {
-            // Statistics are on for the listing only, so the setup statements are not counted.
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
             mockMvc.perform(in(tenant, get(RUNS).param("amount", String.valueOf(amount)).param("page", "1"),
                             ownerJwt(tenant), null))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.length()").value(amount));
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(statisticsWereEnabled);
-        }
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
     }
 
     /**

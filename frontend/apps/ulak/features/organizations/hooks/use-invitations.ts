@@ -10,6 +10,7 @@ import {
 } from "../api";
 import type { CreateInvitationForm } from "@oba/shared/features/organizations/schemas";
 import { INVITATION_KEYS } from "./query-keys";
+import { emailPolicyRefusalOfError } from "../lib/email-policy";
 
 /**
  * Query keys live in the boundary-safe `./query-keys` module (no "use client").
@@ -39,6 +40,8 @@ export function useCreateInvitation(organizationId: string) {
       });
     },
     onError: (error: Error) => {
+      // An address outside the e-mail policy is shown on the dialog's field.
+      if (emailPolicyRefusalOfError(error)) return;
       toast.error(error.message || t("invitations.createError"));
     },
   });

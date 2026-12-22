@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -181,6 +182,44 @@ class DeviceInventoryRepositoryIT extends ObaIntegrationTest {
 
             // Assert
             assertThat(refusal.getMostSpecificCause().getMessage()).contains(DEVICE_FOREIGN_KEY);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Reading every answer of one kind of an organization, for the device rules.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("Finding the answers of an organization")
+    class FindByOrganizationIdAndKind {
+
+        @Test
+        @DisplayName("Answers the organization's rows of the kind, and none of another kind or organization")
+        void rowsOfTheKind_areFoundInTheirOrganizationOnly() {
+            // Arrange: the Mac has a SecurityInfo and a DeviceInformation answer.
+            DeviceInventory securityInfo = deviceInventoryRepository.saveAndFlush(aSecurityAnswer(organization));
+            deviceInventoryRepository.saveAndFlush(DeviceInventory.builder()
+                    .organizationId(organization.getId())
+                    .deviceId(device.getId())
+                    .kind(DeviceInventoryKind.DEVICE_INFORMATION)
+                    .data(Map.of("OSVersion", "15.2"))
+                    .collectedAt(COLLECTED_AT)
+                    .build());
+
+            // Act
+            List<DeviceInventory> found = deviceInventoryRepository.findByOrganizationIdAndKind(organization.getId(),
+                    DeviceInventoryKind.SECURITY_INFO);
+            List<DeviceInventory> foundElsewhere = deviceInventoryRepository.findByOrganizationIdAndKind(
+                    otherOrganization.getId(), DeviceInventoryKind.SECURITY_INFO);
+
+            // Assert
+            assertThat(found).extracting(DeviceInventory::getId).containsExactly(securityInfo.getId());
+            assertThat(foundElsewhere).isEmpty();
         }
     }
 }

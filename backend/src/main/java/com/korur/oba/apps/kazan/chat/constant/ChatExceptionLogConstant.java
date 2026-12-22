@@ -165,6 +165,20 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_PUSH_DISPATCH_FAILED = "Chat push dispatch failed: organizationId={}, channelId={}, threadId={}, messageId={}";
 
     /**
+     * Purpose:
+     * Log message for when the inbox notifications of a new chat message could not be created after commit.
+     *
+     * Bigger picture:
+     * One line covers the mentioned people and the reviewers. The organization is in the logging context.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String CHAT_INBOX_NOTIFY_FAILED = "Chat inbox notification failed: channelId={}, threadId={}, messageId={}";
+
+    /**
      * Log message for when the read push that withdraws a conversation's notifications could not be dispatched.
      */
     public static final String CHAT_READ_PUSH_DISPATCH_FAILED = "Chat read push dispatch failed: organizationId={}, userId={}, channelId={}, threadId={}";

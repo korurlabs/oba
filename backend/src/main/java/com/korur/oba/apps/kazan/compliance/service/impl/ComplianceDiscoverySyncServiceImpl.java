@@ -21,6 +21,7 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceDiscoveryConstant;
 import com.korur.oba.apps.kazan.compliance.dto.derived.ComplianceDiscoveryResult;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceDiscoverySourceResponse;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceDevicePostureService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDiscoveryQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDiscoveryRecordService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDiscoverySyncService;
@@ -39,12 +40,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * A sync takes the source, reads the provider with no transaction open, then writes the finds in one short
  * transaction through {@link ComplianceDiscoveryRecordService}. A provider that refuses or fails is stored as the
  * source's last error, so an outage never makes finds look gone, and every way out of a taken run releases the
- * source, so no failure keeps the next run waiting. The service carries no transaction of its own on purpose.
+ * source, so no failure keeps the next run waiting. After a Ulak run has stored its finds, the Macs are checked
+ * against the device rules; a failure of that check reaches the caller's log like any unexpected failure, with the
+ * finds already stored and the source released. The service carries no transaction of its own on purpose.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-07
+ * @updated 2026-12-21
  */
 @Service
 @RequiredArgsConstructor
@@ -64,6 +67,9 @@ public class ComplianceDiscoverySyncServiceImpl implements ComplianceDiscoverySy
 
     // Refuses a manual sync that comes too soon after the last runs, or that ran no source because each was running.
     private final ComplianceDiscoveryValidator discoveryValidator;
+
+    // Checks the organization's Macs against the device rules after each successful Ulak sync.
+    private final ComplianceDevicePostureService devicePostureService;
 
     // UTC clock that stamps the start of each run.
     private final Clock clock;
@@ -298,6 +304,10 @@ public class ComplianceDiscoverySyncServiceImpl implements ComplianceDiscoverySy
             return;
         }
         storeFinds(organizationId, source, whatTheProviderHolds, runStart);
+        // The Macs a Ulak sync just stored are checked against the device rules with what they last reported.
+        if (source == ComplianceAssetSource.ULAK) {
+            devicePostureService.checkDevices(organizationId);
+        }
     }
 
     /**

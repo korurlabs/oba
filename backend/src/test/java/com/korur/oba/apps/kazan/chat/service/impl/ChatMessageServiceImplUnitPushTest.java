@@ -2,9 +2,12 @@ package com.korur.oba.apps.kazan.chat.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -65,8 +68,8 @@ import com.korur.oba.apps.kazan.chat.event.ChatNotificationsChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatReadStateChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.kazan.chat.helper.ChatSendRateLimiter;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperHelper;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperImpl;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
@@ -97,6 +100,7 @@ import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -161,17 +165,18 @@ class ChatMessageServiceImplUnitPushTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         ChatMessageMapperImpl mapper = new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl());
-        ChatTokenParser tokenParser = new ChatTokenParser();
+        MentionParser mentionParser = new MentionParser(loggingService);
+        ChatTextHelper textHelper = new ChatTextHelper(mentionParser, loggingService);
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
                 dailyUpdateQueryService, null, appAccessValidator, loggingService);
-        ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, tokenParser,
+        ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, mentionParser, textHelper,
                 resourceAccessQueryService, chatMessageRepository, chatMessageMentionRepository,
                 chatThreadMemberRepository, ticketQueryService, userQueryService, organizationMemberQueryService,
                 attachmentQueryService, dailyUpdateQueryService, null);
         ChatSendRateLimiter rateLimiter = new ChatSendRateLimiter(new ChatSendRateProperties(), loggingService);
         service = new ChatMessageServiceImpl(chatMessageRepository, chatThreadRepository, chatThreadMemberRepository,
-                chatChannelMemberRepository, validator, mapper, mapperHelper, tokenParser, new ChatThreadStatusResolver(),
-                rateLimiter,
+                chatChannelMemberRepository, validator, mapper, mapperHelper, mentionParser, textHelper,
+                new ChatThreadStatusResolver(), rateLimiter,
                 chatChannelQueryService, organizationMemberQueryService, ticketQueryService, attachmentService,
                 attachmentQueryService, resourceAccessQueryService, realtimeSessionRegistry, realtimeSignalBus, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), loggingService);
@@ -290,6 +295,22 @@ class ChatMessageServiceImplUnitPushTest {
             assertThat(event.senderName()).isEqualTo("Ada Lovelace");
             assertThat(event.text()).doesNotContain("<@").contains("ping").contains("now");
             assertThat(event.attachmentsOnly()).isFalse();
+        }
+
+        @ParameterizedTest
+        @DisplayName("A ticket beside a mention reads as its key and title in the push, in either form")
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        void ticketBesideAMention_pushesTheLabelToTheMentionedUser(String ticketForm) {
+            // Arrange: the author can open the ticket.
+            Ticket ticket = ChatMocks.ticket("ACME-1", "Fix login");
+            when(ticketQueryService.getAccessibleTickets(any(), any(), anyList())).thenReturn(List.of(ticket));
+
+            // Act: the author names a colleague and the ticket.
+            post(ChatMocks.userToken(colleague.getId()) + " " + ticketForm.formatted(ticket.getId()), null, null);
+
+            // Assert: only the colleague is notified, with a readable text.
+            assertThat(pushEvent().recipients()).isEqualTo(Map.of(colleague.getId(), PushKind.MENTION));
+            assertThat(pushEvent().text()).isEqualTo("@Alan Turing ACME-1 Fix login");
         }
 
         @Test

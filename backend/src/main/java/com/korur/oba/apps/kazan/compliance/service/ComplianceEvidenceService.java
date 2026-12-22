@@ -66,19 +66,20 @@ public interface ComplianceEvidenceService {
      * comes in the same {@link ComplianceEvidenceUpdateRequest} as the fields, so one write keeps the
      * client's view and the stored links equal. The version the
      * client read must be the stored one, so an edit from an older screen is refused with 409 instead of
-     * overwriting a newer change.
+     * overwriting a newer change. DEVICE_POSTURE evidence is refused with 409 as well, so it keeps saying what the
+     * device check saw.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-22
      * @param user the authenticated user, recorded as last editor
      * @param organizationId the organization of the request
      * @param evidenceId the evidence
      * @param request the new fields, the IDs of the controls the evidence proves and the version they are based on
      * @return the updated evidence
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the evidence changed since the
-     *         client read it
+     *         client read it, or if it is DEVICE_POSTURE evidence, which Kazan recorded from a device check
      */
     ComplianceEvidenceDetailResponse updateEvidence(User user, UUID organizationId, UUID evidenceId,
                                               ComplianceEvidenceUpdateRequest request);

@@ -6,6 +6,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -20,9 +22,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
@@ -40,6 +44,7 @@ import org.hibernate.exception.ConstraintViolationException;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -56,6 +61,7 @@ import com.korur.oba.apps.kazan.chat.dto.signal.ChatTypingSignal;
 import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessageMention;
+import com.korur.oba.apps.kazan.chat.entity.ChatMessageTicketRef;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
@@ -66,8 +72,8 @@ import com.korur.oba.apps.kazan.chat.event.ChatNotificationsChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatReadStateChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.kazan.chat.helper.ChatSendRateLimiter;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperHelper;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperImpl;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
@@ -99,6 +105,7 @@ import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -162,17 +169,18 @@ class ChatMessageServiceImplUnitTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         ChatMessageMapperImpl mapper = new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl());
-        ChatTokenParser tokenParser = new ChatTokenParser();
+        MentionParser mentionParser = new MentionParser(loggingService);
+        ChatTextHelper textHelper = new ChatTextHelper(mentionParser, loggingService);
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
                 dailyUpdateQueryService, null, appAccessValidator, loggingService);
-        ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, tokenParser,
+        ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, mentionParser, textHelper,
                 resourceAccessQueryService, chatMessageRepository, chatMessageMentionRepository,
                 chatThreadMemberRepository, ticketQueryService, userQueryService, organizationMemberQueryService,
                 attachmentQueryService, dailyUpdateQueryService, null);
         ChatSendRateLimiter rateLimiter = new ChatSendRateLimiter(new ChatSendRateProperties(), loggingService);
         service = new ChatMessageServiceImpl(chatMessageRepository, chatThreadRepository, chatThreadMemberRepository,
-                chatChannelMemberRepository, validator, mapper, mapperHelper, tokenParser, new ChatThreadStatusResolver(),
-                rateLimiter,
+                chatChannelMemberRepository, validator, mapper, mapperHelper, mentionParser, textHelper,
+                new ChatThreadStatusResolver(), rateLimiter,
                 chatChannelQueryService, organizationMemberQueryService, ticketQueryService, attachmentService,
                 attachmentQueryService, resourceAccessQueryService, realtimeSessionRegistry, realtimeSignalBus, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), loggingService);
@@ -595,19 +603,82 @@ class ChatMessageServiceImplUnitTest {
             verify(chatMessageRepository, never()).saveAndFlush(any());
         }
 
-        @Test
-        void inaccessibleTicket_isNotFound() {
+        @ParameterizedTest
+        @DisplayName("A ticket the author cannot open is refused in either form, and nothing is saved")
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        void inaccessibleTicket_isNotFound(String ticketForm) {
             // Arrange
             Ticket ticket = ChatMocks.ticket("SEC-1", "Hidden");
             when(ticketQueryService.getAccessibleTickets(eq(author.getId()), eq(organizationId), anyList())).thenReturn(List.of());
             ChatMessageCreateRequest request = new ChatMessageCreateRequest(
-                    "see " + ChatMocks.ticketToken(ticket.getId()), channelId, null, null, null, null, "n");
+                    "see " + ticketForm.formatted(ticket.getId()), channelId, null, null, null, null, "n");
 
             // Act and Assert
             assertThatThrownBy(() -> service.postMessage(author, organizationId, request, null))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_TICKET_FOUND.getCode());
             verify(chatMessageRepository, never()).saveAndFlush(any());
+        }
+
+        @ParameterizedTest
+        @DisplayName("A posted ticket is stored as the same reference in either form")
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        void openableTicket_isStoredAsOneReference(String ticketForm) {
+            // Arrange: the author can open the ticket.
+            Ticket ticket = ChatMocks.ticket("ACME-1", "Fix login");
+            when(ticketQueryService.getAccessibleTickets(author.getId(), organizationId, List.of(ticket.getId())))
+                    .thenReturn(List.of(ticket));
+
+            // Act: the author posts the ticket.
+            ChatMessage stored = postAndReadStored("see " + ticketForm.formatted(ticket.getId()));
+
+            // Assert: the message refers to the ticket once, with its key and title.
+            assertThat(stored.getTicketRefs()).extracting(ChatMessageTicketRef::getTicketId,
+                    ChatMessageTicketRef::getTicketKey, ChatMessageTicketRef::getTicketTitle,
+                    ChatMessageTicketRef::getPosition).containsExactly(tuple(ticket.getId(), "ACME-1", "Fix login", 0));
+        }
+
+        @Test
+        @DisplayName("A page token is kept as written and refers to no ticket")
+        void pageToken_isKeptWithoutReference() {
+            // Arrange: a text that names a page.
+            String content = "see <#kalkan_page:" + UUID.randomUUID() + ">";
+
+            // Act: the author posts it.
+            ChatMessage stored = postAndReadStored(content);
+
+            // Assert: the text is unchanged, and no ticket was stored or looked up.
+            assertThat(stored.getContent()).isEqualTo(content);
+            assertThat(stored.getTicketRefs()).isEmpty();
+            verifyNoInteractions(ticketQueryService);
+        }
+
+        @Test
+        @DisplayName("Ten tickets are accepted when one of them is written in both forms")
+        void tenTicketsOneInBothForms_areAccepted() {
+            // Arrange: ten openable tickets, the last one written in both forms.
+            List<Ticket> tickets = new ArrayList<>();
+            String content = "";
+            for (int number = 1; number <= 10; number++) {
+                tickets.add(ChatMocks.ticket("ACME-" + number, "Ticket"));
+                content += ChatMocks.ticketToken(tickets.getLast().getId());
+            }
+            content += "<#ticket:" + tickets.getLast().getId() + ">";
+            when(ticketQueryService.getAccessibleTickets(any(), any(), anyList())).thenReturn(tickets);
+
+            // Act: the author posts all of them.
+            ChatMessage stored = postAndReadStored(content);
+
+            // Assert: each ticket is stored once.
+            assertThat(stored.getTicketRefs()).hasSize(10);
+        }
+
+        private ChatMessage postAndReadStored(String content) {
+            service.postMessage(author, organizationId,
+                    new ChatMessageCreateRequest(content, channelId, null, null, null, null, "n"), null);
+            ArgumentCaptor<ChatMessage> stored = ArgumentCaptor.captor();
+            verify(chatMessageRepository).saveAndFlush(stored.capture());
+            return stored.getValue();
         }
 
         @Test
@@ -914,6 +985,22 @@ class ChatMessageServiceImplUnitTest {
             assertThat(notifications.userIds()).containsExactly(colleague.getId());
             assertThat(notifications.threadId()).isEqualTo(thread.getId());
             assertThat(notifications.broadcast()).isFalse();
+        }
+
+        @ParameterizedTest
+        @DisplayName("An edit that names a ticket the author cannot open is refused in either form")
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        void inaccessibleTicket_isNotFoundAndKeepsTheText(String ticketForm) {
+            // Arrange: a stored message, and a ticket the author cannot open.
+            ChatMessage message = givenStored(ChatMocks.message(author, organizationId, "before"));
+            ChatMessageUpdateRequest request = new ChatMessageUpdateRequest(ticketForm.formatted(UUID.randomUUID()));
+
+            // Act and Assert: the edit is refused, and the message stays as it was.
+            assertThatThrownBy(() -> service.editMessage(author, organizationId, message.getId(), request))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_TICKET_FOUND.getCode());
+            assertThat(message.getContent()).isEqualTo("before");
+            verify(chatMessageRepository, never()).save(any());
         }
 
         @Test
@@ -1333,6 +1420,9 @@ class ChatMessageServiceImplUnitTest {
     @DisplayName("Forward a message")
     class ForwardMessage {
 
+        private final Ticket sharedTicket = ChatMocks.ticket("ACME-1", "Fix login");
+        private final Ticket foreignTicket = ChatMocks.ticket("ACME-9", "Secret plan");
+
         @Test
         @DisplayName("A forward to a voice channel is refused before anything is written")
         void voiceTarget_isRefusedWithVal113() {
@@ -1349,6 +1439,197 @@ class ChatMessageServiceImplUnitTest {
                     .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_TEXT.getCode());
             verify(chatMessageRepository, never()).saveAndFlush(any());
             verify(chatMessageRepository, never()).save(any());
+        }
+
+        @ParameterizedTest
+        @DisplayName("A ticket the source refers to and the forwarder can open stays as written")
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        void openableTicket_keepsItsTokenAndReference(String ticketForm) {
+            // Arrange: the source refers to a ticket that the forwarder can open.
+            String content = "see " + ticketForm.formatted(sharedTicket.getId());
+
+            // Act: the message is forwarded.
+            ChatMessage copy = forwardAndReadCopy(content, List.of(sharedTicket), List.of(sharedTicket));
+
+            // Assert: the copy holds the same token and its own reference.
+            assertThat(copy.getContent()).isEqualTo(content);
+            assertThat(copy.getTicketRefs()).extracting(ChatMessageTicketRef::getTicketId)
+                    .containsExactly(sharedTicket.getId());
+        }
+
+        @ParameterizedTest
+        @DisplayName("A ticket the forwarder cannot open becomes its key, also when its ID is in upper case")
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>", "<#%S>", "<#ticket:%S>"})
+        void ticketThatCannotBeOpened_becomesItsKey(String ticketForm) {
+            // Arrange: the source refers to a ticket that the forwarder cannot open.
+            String content = "see " + ticketForm.formatted(sharedTicket.getId());
+
+            // Act: the message is forwarded.
+            ChatMessage copy = forwardAndReadCopy(content, List.of(sharedTicket), List.of());
+
+            // Assert: the copy names the key and refers to no ticket.
+            assertThat(copy.getContent()).isEqualTo("see ACME-1");
+            assertThat(copy.getTicketRefs()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @DisplayName("A ticket without a stored reference becomes unknown and is never looked up")
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        void ticketWithoutReference_becomesUnknown(String ticketForm) {
+            // Arrange: the source names a ticket that it stored no reference to.
+            String content = "see " + ticketForm.formatted(foreignTicket.getId());
+
+            // Act: someone who could open the ticket forwards the message.
+            ChatMessage copy = forwardAndReadCopy(content, List.of(), List.of(foreignTicket));
+
+            // Assert: the copy does not tell which ticket it was.
+            assertThat(copy.getContent()).isEqualTo("see #unknown ticket");
+            assertForeignTicketStaysOut(copy);
+            verify(ticketQueryService, never()).getAccessibleTickets(any(), any(), anyList());
+        }
+
+        @ParameterizedTest
+        @DisplayName("A ticket token in code and a page token stay as written")
+        @ValueSource(strings = {"`<#%s>`", "`<#ticket:%s>`", "```\n<#%s>\n```", "<#kalkan_page:%s>"})
+        void codeAndPageTokens_stayAsWritten(String text) {
+            // Arrange: a text whose token refers to no ticket.
+            String content = "see " + text.formatted(foreignTicket.getId());
+
+            // Act: the message is forwarded.
+            ChatMessage copy = forwardAndReadCopy(content, List.of(), List.of(foreignTicket));
+
+            // Assert: the text is unchanged and refers to no ticket.
+            assertThat(copy.getContent()).isEqualTo(content);
+            assertForeignTicketStaysOut(copy);
+        }
+
+        @ParameterizedTest
+        @DisplayName("Nested brackets around everyone or here notify nobody")
+        @ValueSource(strings = {"everyone", "here"})
+        void nestedBroadcast_notifiesNobody(String audience) {
+            // Arrange: three brackets, because replacing the mention twice already clears two.
+            String content = "<<<@" + audience + ">>>";
+
+            // Act: the message is forwarded.
+            ChatMessage copy = forwardAndReadCopy(content, List.of(), List.of());
+
+            // Assert: the word stays readable, but mentions nobody.
+            assertThat(copy.getContent()).isEqualTo("‹@" + audience + ">");
+            assertNobodyIsMentioned(copy);
+        }
+
+        @Test
+        @DisplayName("A member name that holds a user token notifies nobody")
+        void nameWithUserToken_notifiesNobody() {
+            // Arrange: the source mentions a member whose name holds the token of a colleague.
+            User eve = aMemberNamed("Eve " + ChatMocks.userToken(colleague.getId()));
+
+            // Act: the message is forwarded.
+            ChatMessage copy = forwardAndReadCopy("hi " + ChatMocks.userToken(eve.getId()), List.of(), List.of());
+
+            // Assert: the name is shown, but the colleague is not mentioned.
+            assertThat(copy.getContent()).isEqualTo("hi @Eve ‹@" + colleague.getId() + "> Moss");
+            assertNobodyIsMentioned(copy);
+        }
+
+        @ParameterizedTest
+        @DisplayName("A ticket that only a member name brings in becomes unknown")
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        void ticketInName_becomesUnknown(String ticketForm) {
+            // Arrange: the source mentions a member whose name holds the token of a ticket.
+            User eve = aMemberNamed("Eve " + ticketForm.formatted(foreignTicket.getId()));
+
+            // Act: someone who could open that ticket forwards the message.
+            ChatMessage copy = forwardAndReadCopy("hi " + ChatMocks.userToken(eve.getId()), List.of(),
+                    List.of(foreignTicket));
+
+            // Assert: the forwarder's rights do not bring the ticket into the copy.
+            assertThat(copy.getContent()).isEqualTo("hi @Eve #unknown ticket Moss");
+            assertForeignTicketStaysOut(copy);
+        }
+
+        @ParameterizedTest
+        @DisplayName("A ticket that a backtick in a member name frees from code becomes unknown")
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        void ticketFreedFromCode_becomesUnknown(String ticketForm) {
+            // Arrange: the source shows a ticket in code, after a member whose name holds one backtick.
+            User eve = aMemberNamed("Eve `");
+            String content = ChatMocks.userToken(eve.getId()) + " `" + ticketForm.formatted(foreignTicket.getId()) + "`";
+
+            // Act: someone who could open that ticket forwards the message.
+            ChatMessage copy = forwardAndReadCopy(content, List.of(), List.of(foreignTicket));
+
+            // Assert: the token that left the code is not live in the copy.
+            assertThat(copy.getContent()).isEqualTo("@Eve ` Moss `#unknown ticket`");
+            assertForeignTicketStaysOut(copy);
+        }
+
+        @ParameterizedTest
+        @DisplayName("A referenced ticket stays while a ticket from a member name becomes unknown")
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        void referencedTicketBesideOneInName_staysAlone(String ticketForm) {
+            // Arrange: the source refers to one ticket, only names another, and a member's name holds that other one.
+            User eve = aMemberNamed("Eve " + ticketForm.formatted(foreignTicket.getId()));
+            String sharedToken = ticketForm.formatted(sharedTicket.getId());
+
+            // Act: someone who can open both tickets forwards the message.
+            String content = sharedToken + " " + ticketForm.formatted(foreignTicket.getId()) + " "
+                    + ChatMocks.userToken(eve.getId());
+            ChatMessage copy = forwardAndReadCopy(content, List.of(sharedTicket),
+                    List.of(sharedTicket, foreignTicket));
+
+            // Assert: only the ticket the source refers to is live and referred to.
+            assertThat(copy.getContent()).isEqualTo(sharedToken + " #unknown ticket @Eve #unknown ticket Moss");
+            assertThat(copy.getTicketRefs()).extracting(ChatMessageTicketRef::getTicketId)
+                    .containsExactly(sharedTicket.getId());
+            assertForeignTicketStaysOut(copy);
+        }
+
+        private User aMemberNamed(String firstName) {
+            User member = ChatMocks.user(firstName, "Moss");
+            when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any()))
+                    .thenReturn(List.of(ChatMocks.member(author), ChatMocks.member(colleague),
+                            ChatMocks.member(member)));
+            return member;
+        }
+
+        private ChatMessage forwardAndReadCopy(String content, List<Ticket> referencedTickets,
+                                               List<Ticket> openableTickets) {
+            // A colleague wrote the source, which refers to the given tickets.
+            ChatMessage source = givenStored(ChatMocks.message(colleague, organizationId, content));
+            for (Ticket ticket : referencedTickets) {
+                ChatMocks.ticketRef(source, ticket, source.getTicketRefs().size());
+            }
+            // The forwarder gets those of the requested tickets that are openable.
+            lenient().when(ticketQueryService.getAccessibleTickets(eq(author.getId()), eq(organizationId), anyList()))
+                    .thenAnswer(invocation -> {
+                        List<UUID> requestedTickets = invocation.getArgument(2);
+                        List<Ticket> foundTickets = new ArrayList<>();
+                        for (Ticket ticket : openableTickets) {
+                            if (requestedTickets.contains(ticket.getId())) {
+                                foundTickets.add(ticket);
+                            }
+                        }
+                        return foundTickets;
+                    });
+            service.forwardMessage(author, organizationId, source.getId(),
+                    new ChatMessageForwardRequest(List.of(UUID.randomUUID())));
+            ArgumentCaptor<ChatMessage> copy = ArgumentCaptor.captor();
+            verify(chatMessageRepository).saveAndFlush(copy.capture());
+            return copy.getValue();
+        }
+
+        private void assertNobodyIsMentioned(ChatMessage copy) {
+            assertThat(copy.getMentions()).isEmpty();
+            assertThat(copy.isMentionsEveryone()).isFalse();
+            assertThat(copy.isMentionsHere()).isFalse();
+        }
+
+        private void assertForeignTicketStaysOut(ChatMessage copy) {
+            assertThat(copy.getTicketRefs()).extracting(ChatMessageTicketRef::getTicketId)
+                    .doesNotContain(foreignTicket.getId());
+            verify(ticketQueryService, never()).getAccessibleTickets(any(), any(),
+                    argThat((List<UUID> tickets) -> tickets.contains(foreignTicket.getId())));
         }
     }
 

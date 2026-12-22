@@ -46,7 +46,7 @@ import {
 import {
   EVIDENCE_DESCRIPTION_MAX_LENGTH,
   EVIDENCE_TITLE_MAX_LENGTH,
-  EVIDENCE_TYPES,
+  CREATABLE_EVIDENCE_TYPES,
   EvidenceType,
   SortDirection,
   createEvidenceFormSchema,
@@ -285,7 +285,7 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
   }, [target?.controls, drillControl, controlsQuery.data?.data]);
   const typeOptions = useMemo(
     (): SelectOption[] =>
-      EVIDENCE_TYPES.map((value) => ({ value, label: tEvidence(`types.${value}`) })),
+      CREATABLE_EVIDENCE_TYPES.map((value) => ({ value, label: tEvidence(`types.${value}`) })),
     [tEvidence]
   );
 
