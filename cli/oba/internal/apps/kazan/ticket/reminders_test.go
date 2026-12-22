@@ -25,10 +25,13 @@ func TestRecipientNamesFallsBackToTheIdWhenNoNameIsPrintable(t *testing.T) {
 }
 
 func TestPrintRemindersShowsTheRecipientIdWhenTheSentNameIsOnlyControlCharacters(t *testing.T) {
-	controlOnly := "\x1b\x07\t"
+	controlOnly, alsoControl := "\x1b\x07\t", "\x07"
+	ada, lovelace := "Ada", "Lovelace"
 	rem := client.TicketExpirationReminders{Sent: []client.TicketSentReminder{
-		{RecipientID: "u-control", RecipientName: &controlOnly, LeadDays: 30,
-			ExpiresAt: "2027-01-31T00:00:00Z", SentAt: "2027-01-01T08:00:00Z"},
+		{RecipientID: "u-control", RecipientFirstName: &controlOnly, RecipientLastName: &alsoControl,
+			LeadDays: 30, ExpiresAt: "2027-01-31T00:00:00Z", SentAt: "2027-01-01T08:00:00Z"},
+		{RecipientID: "u-ada", RecipientFirstName: &ada, RecipientLastName: &lovelace, LeadDays: 7,
+			ExpiresAt: "2027-01-31T00:00:00Z", SentAt: "2027-01-24T08:00:00Z"},
 		{RecipientID: "u-nil", LeadDays: 1, ExpiresAt: "2027-01-31T00:00:00Z", SentAt: "2027-01-30T08:00:00Z"},
 	}}
 	var out bytes.Buffer
@@ -37,6 +40,9 @@ func TestPrintRemindersShowsTheRecipientIdWhenTheSentNameIsOnlyControlCharacters
 		t.Fatalf("PrintReminders: %v", err)
 	}
 
+	if strings.Contains(out.String(), "u-ada") || !strings.Contains(out.String(), "Ada Lovelace") {
+		t.Errorf("output does not name the recipient by first and last name:\n%s", out.String())
+	}
 	for _, id := range []string{"u-control", "u-nil"} {
 		if !strings.Contains(out.String(), id) {
 			t.Errorf("output lacks recipient %q:\n%s", id, out.String())

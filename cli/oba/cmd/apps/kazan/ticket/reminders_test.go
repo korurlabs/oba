@@ -33,8 +33,8 @@ func local(t *testing.T, value, layout string) string {
 
 func TestRemindersPrintsTheTables(t *testing.T) {
 	const minutes = "2006-01-02 15:04"
-	sent := `[{"recipientId":"u1","recipientName":"Ada Lovelace","leadDays":30,"expiresAt":"2099-03-31T21:59:59Z","sentAt":"2099-03-01T07:00:00Z"},` +
-		`{"recipientId":"u2","recipientName":null,"leadDays":0,"expiresAt":"2098-03-31T21:59:59Z","sentAt":"2098-04-01T07:00:00Z"}]`
+	sent := `[{"recipientId":"u1","recipientFirstName":"Ada","recipientLastName":"Lovelace","leadDays":30,"expiresAt":"2099-03-31T21:59:59Z","sentAt":"2099-03-01T07:00:00Z"},` +
+		`{"recipientId":"u2","recipientFirstName":null,"recipientLastName":null,"leadDays":0,"expiresAt":"2098-03-31T21:59:59Z","sentAt":"2098-04-01T07:00:00Z"}]`
 	planned := `[{"leadDays":7,"dueAt":"2020-03-24T21:59:59Z","recipients":[{"userId":"u1","firstName":"Ada","lastName":"Lovelace"},` +
 		`{"userId":"u3","firstName":null,"lastName":null}]},` +
 		`{"leadDays":1,"dueAt":"2099-03-30T21:59:59Z","recipients":[{"userId":"u2","firstName":"Alan","lastName":null}]}]`
@@ -83,8 +83,8 @@ func TestRemindersRowsAreInTheAPIOrder(t *testing.T) {
 	api := newTicketAPI(t)
 	expiringTicketKey(api)
 	api.Respond("GET "+remindersURL, http.StatusOK, `{"data":{"sent":[`+
-		`{"recipientId":"u1","recipientName":"Newest","leadDays":7,"expiresAt":"2099-03-31T21:59:59Z","sentAt":"2099-03-24T07:00:00Z"},`+
-		`{"recipientId":"u1","recipientName":"Oldest","leadDays":30,"expiresAt":"2099-03-31T21:59:59Z","sentAt":"2099-03-01T07:00:00Z"}],"planned":[]}}`)
+		`{"recipientId":"u1","recipientFirstName":"Newest","recipientLastName":null,"leadDays":7,"expiresAt":"2099-03-31T21:59:59Z","sentAt":"2099-03-24T07:00:00Z"},`+
+		`{"recipientId":"u1","recipientFirstName":"Oldest","recipientLastName":null,"leadDays":30,"expiresAt":"2099-03-31T21:59:59Z","sentAt":"2099-03-01T07:00:00Z"}],"planned":[]}}`)
 	out, _, err := runCLI(t, "", "kazan", "ticket", "reminders", "OPS-42")
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +135,7 @@ func TestRemindersOfAMissingTicketExitsTwo(t *testing.T) {
 func TestRemindersJSONPrintsTheAPIData(t *testing.T) {
 	api := newTicketAPI(t)
 	expiringTicketKey(api)
-	data := `{"sent":[{"recipientId":"u1","recipientName":"Ada Lovelace","leadDays":30,"expiresAt":"2099-03-31T21:59:59Z",` +
+	data := `{"sent":[{"recipientId":"u1","recipientFirstName":"Ada","recipientLastName":"Lovelace","leadDays":30,"expiresAt":"2099-03-31T21:59:59Z",` +
 		`"sentAt":"2099-03-01T07:00:00Z"}],"planned":[{"leadDays":7,"dueAt":"2099-03-24T21:59:59Z",` +
 		`"recipients":[{"userId":"u1","firstName":"Ada","lastName":"Lovelace"}]}]}`
 	api.Respond("GET "+remindersURL, http.StatusOK, `{"data":`+data+`}`)

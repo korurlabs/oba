@@ -218,13 +218,14 @@ type TicketExpirationReminders struct {
 // TicketSentReminder is one reminder email. LeadDays is the step, days before the expiry and 0
 // once expired; ExpiresAt is the expiry it was about, which an earlier expiry date makes differ
 // from the ticket's; SentAt is when it was queued. Both are RFC 3339 instants in UTC.
-// RecipientName is nil when the API knows no name.
+// RecipientFirstName and RecipientLastName come from the profile and are nil when it has none.
 type TicketSentReminder struct {
-	RecipientID   string  `json:"recipientId"`
-	RecipientName *string `json:"recipientName"`
-	LeadDays      int     `json:"leadDays"`
-	ExpiresAt     string  `json:"expiresAt"`
-	SentAt        string  `json:"sentAt"`
+	RecipientID        string  `json:"recipientId"`
+	RecipientFirstName *string `json:"recipientFirstName"`
+	RecipientLastName  *string `json:"recipientLastName"`
+	LeadDays           int     `json:"leadDays"`
+	ExpiresAt          string  `json:"expiresAt"`
+	SentAt             string  `json:"sentAt"`
 }
 
 // TicketPlannedReminder is a reminder step still ahead with the people it would go to now. DueAt

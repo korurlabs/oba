@@ -59,7 +59,8 @@ func PrintReminders(out io.Writer, rem client.TicketExpirationReminders) error {
 		w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 		_, _ = fmt.Fprintln(w, "SENT AT\tSTEP\tRECIPIENT\tFOR EXPIRY")
 		for _, s := range rem.Sent {
-			recipient := guardrail.PersonName(optionalText(s.RecipientName), "", s.RecipientID)
+			recipient := guardrail.PersonName(optionalText(s.RecipientFirstName), optionalText(s.RecipientLastName),
+				s.RecipientID)
 			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", dates.FormatInstant(s.SentAt), reminderStep(s.LeadDays),
 				recipient, dates.FormatInstantWithOffset(s.ExpiresAt))
 		}
