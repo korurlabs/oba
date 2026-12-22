@@ -5,6 +5,8 @@ import {
   INLINE_CODE_PATTERN,
   MENTION_TOKEN_PATTERN,
   matchMentionTokenAt,
+  parseMentions,
+  replaceMentions,
   tokenizeMentions,
   type MentionToken,
   type MentionTokenTarget,
@@ -372,5 +374,87 @@ describe("matchMentionTokenAt", () => {
     expect(matchMentionTokenAt(text, 8)).toBeNull();
     expect(matchMentionTokenAt(text, 8)).toBeNull();
     expect(matchMentionTokenAt(text, 0)).toEqual(expected);
+  });
+});
+
+describe("parseMentions", () => {
+  test("gives each target once, in text order, over both ticket forms and letter cases", () => {
+    const text: string =
+      entityToken("TICKET", SECOND_TICKET_ID) +
+      userToken(SECOND_USER_ID) +
+      legacyTicketToken(TICKET_ID) +
+      entityToken("KALKAN_PAGE", POLICY_ID) +
+      userToken(USER_ID.toUpperCase()) +
+      legacyTicketToken(SECOND_TICKET_ID.toUpperCase()) +
+      `<#ticket:${TICKET_ID.toUpperCase()}>` +
+      userToken(USER_ID) +
+      "<@here>";
+
+    expect(parseMentions(text)).toEqual({
+      userIds: [SECOND_USER_ID, USER_ID],
+      mentionsEveryone: false,
+      mentionsHere: true,
+      entities: [
+        { type: "TICKET", id: SECOND_TICKET_ID },
+        { type: "TICKET", id: TICKET_ID },
+        { type: "KALKAN_PAGE", id: POLICY_ID },
+      ],
+    });
+  });
+
+  test("keeps items of different types apart when they share one ID", () => {
+    const text: string = entityToken("DOCUMENT", TICKET_ID) + legacyTicketToken(TICKET_ID);
+
+    expect(parseMentions(text).entities).toEqual([
+      { type: "DOCUMENT", id: TICKET_ID },
+      { type: "TICKET", id: TICKET_ID },
+    ]);
+  });
+
+  test("skips tokens inside code", () => {
+    const tokens: string = `${userToken(USER_ID)}<@here>${entityToken("TICKET", TICKET_ID)}`;
+
+    expect(parseMentions(`\`${tokens}\` <@everyone>\n\`\`\`\n${tokens}\n\`\`\``)).toEqual({
+      userIds: [],
+      mentionsEveryone: true,
+      mentionsHere: false,
+      entities: [],
+    });
+  });
+});
+
+describe("replaceMentions", () => {
+  test("passes each target with its token as written", () => {
+    const upperToken: string = `<#ticket:${TICKET_ID.toUpperCase()}>`;
+    const seen: [MentionTokenTarget, string][] = [];
+
+    const result: string = replaceMentions(
+      `a ${upperToken}${legacyTicketToken(TICKET_ID)} b <@here>`,
+      (target: MentionTokenTarget, token: string) => {
+        seen.push([target, token]);
+        return `[${seen.length}]`;
+      }
+    );
+
+    expect(result).toBe("a [1][2] b [3]");
+    expect(seen).toEqual([
+      [ticket(TICKET_ID), upperToken],
+      [ticket(TICKET_ID), legacyTicketToken(TICKET_ID)],
+      [HERE, "<@here>"],
+    ]);
+  });
+
+  test("keeps code, a cut token and the tokens the callback returns", () => {
+    const token: string = entityToken("KALKAN_PAGE", POLICY_ID);
+    const cutToken: string = token.slice(0, -5);
+    const text = (item: string): string =>
+      `${userToken(USER_ID)} ${item} \`${token}\`\n\`\`\`\n${token}\n\`\`\` ${cutToken}`;
+
+    const result: string = replaceMentions(
+      text(token),
+      (target: MentionTokenTarget, written: string) => (target.kind === "entity" ? "#x" : written)
+    );
+
+    expect(result).toBe(text("#x"));
   });
 });
