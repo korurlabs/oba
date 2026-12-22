@@ -736,7 +736,7 @@
       "noMembers": "Aktif üye bulunamadı",
       "membersLoadError": "Üyeler yüklenemedi",
       "groupsLoadError": "Gruplar yüklenemedi",
-      "ownerNote": "Sahip, erişim verilmeden tüm uygulamaları kullanır. Kaya ve Otak için Üye veya daha yüksek bir rol gerekir.",
+      "ownerNote": "Sahip, erişim verilmeden tüm uygulamaları kullanır. Kaya, Otak ve Aru için Üye veya daha yüksek bir rol gerekir.",
       "grantSuccess": "Erişim verildi",
       "grantError": "Erişim verilemedi. Lütfen tekrar deneyin.",
       "revokeSuccess": "Erişim geri alındı",
@@ -753,6 +753,37 @@
       "searchMembersLabel": "Üye ara",
       "grantsFilteredTitle": "Bu aramaya uyan erişim yok",
       "membersFilteredTitle": "Bu aramaya uyan üye yok"
+    },
+    "emailPolicy": {
+      "title": "Üye e-posta alan adları",
+      "description": "Yalnızca bu alan adlarındaki adresler üye olabilir. Mevcut üyeler rollerini korur. Bu kuralın reddettiği bir adrese gönderilen bekleyen davet artık kabul edilemez.",
+      "domains": "İzin verilen alan adları",
+      "domainsHint": "Örneğin korur.com. Alan adı yoksa her adres katılabilir.",
+      "domainPlaceholder": "korur.com",
+      "addDomain": "Ekle",
+      "removeDomain": "{domain} alan adını kaldır",
+      "noDomains": "Alan adı yok: her e-posta adresi katılabilir.",
+      "guestPolicy": "Misafirler",
+      "guestPolicies": {
+        "ANY_DOMAIN": "Her alan adından misafir",
+        "ALLOWED_DOMAINS": "Yalnızca izin verilen alan adlarından misafir",
+        "NO_GUESTS": "Misafir yok"
+      },
+      "needsDomains": "önce bir alan adı ekleyin",
+      "domainFormat": "@ olmadan korur.com gibi bir alan adı girin",
+      "domainDuplicate": "Bu alan adı zaten listede",
+      "domainsMax": "En fazla 20 alan adı ekleyin",
+      "guestPolicyNeedsDomains": "Misafirleri kısıtlamadan önce en az bir alan adı ekleyin",
+      "loading": "E-posta alan adları yükleniyor",
+      "loadError": "E-posta alan adları yüklenemedi. Tekrar denemek için sayfayı yenileyin.",
+      "updateSuccess": "E-posta alan adları kaydedildi",
+      "updateError": "E-posta alan adları kaydedilemedi. Lütfen tekrar deneyin.",
+      "inviteHint": "İzin verilen alan adları: {domains}",
+      "refusals": {
+        "memberDomain": "Üyelerin izin verilen alan adlarından birinde bir adresi olmalı",
+        "guestDomain": "Misafirlerin izin verilen alan adlarından birinde bir adresi olmalı",
+        "noGuests": "Bu organizasyon misafir kabul etmiyor"
+      }
     }
   },
   "onboarding": {
@@ -938,6 +969,37 @@
       "ownerNotFound": "Bu kişi kuruluşun etkin bir üyesi değil",
       "ownerError": "Sahip atanamadı"
     },
+    "profiles": {
+      "title": "Profiller",
+      "loading": "Profiller yükleniyor",
+      "emptyTitle": "Henüz profil yok",
+      "emptyDescription": "Kuruluşunuzun Mac'lere gönderdiği profiller burada görünür.",
+      "versionCurrent": "v{version}",
+      "versionInstalled": "v{version} içinden v{installed}",
+      "versionNotInstalled": "v{version}, yüklü değil",
+      "versionNotConfirmed": "v{version}, doğrulanmadı",
+      "columns": {
+        "displayName": "Profil",
+        "state": "Durum",
+        "version": "Sürüm",
+        "installStatus": "Son işlem",
+        "reportedAt": "Bildirildi"
+      },
+      "states": {
+        "CURRENT": "Güncel",
+        "OUTDATED": "Eski",
+        "MISSING": "Eksik",
+        "NOT_REPORTED": "Bildirilmedi"
+      },
+      "installStatuses": {
+        "INSTALL_PENDING": "Yükleme kuyrukta",
+        "INSTALLED": "Yüklendi",
+        "INSTALL_FAILED": "Yükleme başarısız",
+        "REMOVE_PENDING": "Kaldırma kuyrukta",
+        "REMOVED": "Kaldırıldı",
+        "REMOVE_FAILED": "Kaldırma başarısız"
+      }
+    },
     "commands": {
       "title": "Komut geçmişi",
       "loading": "Komutlar yükleniyor",
@@ -967,6 +1029,7 @@
         "DEVICE_INFORMATION": "Cihaz bilgisi",
         "SECURITY_INFO": "Güvenlik bilgisi",
         "INSTALLED_APPLICATION_LIST": "Yüklü uygulamalar",
+        "PROFILE_LIST": "Yüklü profiller",
         "INSTALL_PROFILE": "Profil yükle",
         "REMOVE_PROFILE": "Profil kaldır",
         "INSTALL_ENTERPRISE_APPLICATION": "Uygulama yükle",
@@ -994,6 +1057,65 @@
         "deviceCaNotAfter": "Cihaz CA",
         "profileSigningNotAfter": "Profil imzalama sertifikası",
         "filevaultEscrowNotAfter": "FileVault emanet sertifikası"
+      }
+    },
+    "actions": {
+      "title": "İşlemler",
+      "needsEnrollment": "Kilitleme, silme ve kullanımdan kaldırma için etkin bir kayıt gerekir.",
+      "serialNumber": "Seri numarası",
+      "reason": "Gerekçe",
+      "message": "Kilitli ekranda gösterilecek mesaj",
+      "cancel": "İptal",
+      "sending": "Gönderiliyor...",
+      "serialMismatch": "Bu Mac'in seri numarasını yazın",
+      "reasonRequired": "Bir gerekçe girin",
+      "reasonTooLong": "En fazla 500 karakter kullanın",
+      "messageTooLong": "En fazla 200 karakter kullanın",
+      "noEnrollment": "Bu Mac'in etkin kaydı yok",
+      "alreadyRetiring": "Bu Mac zaten kullanımdan kaldırılıyor",
+      "noRecoveryKey": "Bu Mac bir kurtarma anahtarı emanet etmedi",
+      "noAppleConnection": "Kuruluşun Apple bağlantısı yok",
+      "budgetSpent": "Bu saat içinde çok fazla işlem yapıldı. Daha sonra tekrar deneyin.",
+      "error": "İşlem gönderilemedi",
+      "lock": {
+        "button": "Kilitle",
+        "title": "Bu Mac'i kilitle",
+        "description": "{serial} Mac'i, Ulak'ın oluşturduğu altı haneli bir PIN ile kilitlenir. Onaylamak için seri numarasını yazın.",
+        "confirm": "Mac'i kilitle",
+        "success": "Kilitleme sıraya alındı"
+      },
+      "erase": {
+        "button": "Sil",
+        "title": "Bu Mac'i sil",
+        "description": "{serial} Mac'indeki tüm dosyalar silinir. Bu işlem iptal edilemez ve geri alınamaz. Onaylamak için seri numarasını yazın.",
+        "confirm": "Mac'i sil",
+        "success": "Silme sıraya alındı"
+      },
+      "retire": {
+        "button": "Kullanımdan kaldır",
+        "title": "Bu Mac'i kullanımdan kaldır",
+        "description": "Ulak, {serial} Mac'indeki profillerini kaldırır ve sahip bağlantısını sonlandırır. Mac, Apple Business'ta atanmış olarak kalır. Onaylamak için seri numarasını yazın.",
+        "confirm": "Mac'i kullanımdan kaldır",
+        "success": "Kullanımdan kaldırma sıraya alındı"
+      },
+      "reveal": {
+        "button": "FileVault anahtarını göster",
+        "title": "FileVault kurtarma anahtarını göster",
+        "description": "{serial} Mac'inin kurtarma anahtarı bir kez gösterilir. Gösterim gerekçenizle birlikte kaydedilir ve her sahibe e-posta gönderilir.",
+        "confirm": "Anahtarı göster",
+        "recoveryKey": "Kurtarma anahtarı",
+        "escrowedAt": "{date} tarihinde emanet edildi",
+        "close": "Kapat"
+      },
+      "sync": {
+        "button": "Şimdi eşitle",
+        "title": "Bu Mac'i eşitle",
+        "description": "{serial} Mac'inden cihaz bilgileri, güvenlik durumu, yüklü uygulamalar ve profiller istenir. Mac'in her isteği ne zaman yanıtladığı geçmişte görünür.",
+        "confirm": "Şimdi eşitle",
+        "sending": "Eşitleniyor...",
+        "success": "Mac'ten envanter istendi",
+        "alreadyWaiting": "Mac için bekleyen bir envanter isteği zaten var",
+        "needsEnrollment": "Eşitleme için etkin bir kayıt gerekir."
       }
     }
   }

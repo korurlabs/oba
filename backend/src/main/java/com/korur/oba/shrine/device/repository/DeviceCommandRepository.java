@@ -213,4 +213,71 @@ public interface DeviceCommandRepository
      */
     Optional<DeviceCommand> findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
             UUID enrollmentId, UUID organizationId, Collection<DeviceCommandStatus> statuses);
+
+    /**
+     * Purpose:
+     * Serialises the locks and erases of one organization until the caller's transaction ends.
+     *
+     * Bigger picture:
+     * Under READ COMMITTED parallel requests would all count the same budget and all pass; with this
+     * lock they count one after another. Taken before the device-row lock, and works before any command
+     * exists.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param lockKey the key of the lock, derived from the organization's ID
+     * @return always 1
+     */
+    @Query(value = "SELECT count(*) FROM (SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))) AS destructive_lock",
+            nativeQuery = true)
+    long lockDestructiveActions(@Param("lockKey") String lockKey);
+
+    /**
+     * Purpose:
+     * Counts the organization's commands of the given kinds created since a time, for the lock and erase
+     * budget.
+     *
+     * @param organizationId the organization of the request
+     * @param requestTypes   the kinds of command that count
+     * @param since          the start of the budget window, inclusive
+     * @return the number of commands
+     */
+    long countByOrganizationIdAndRequestTypeInAndCreatedAtGreaterThanEqual(UUID organizationId,
+            Collection<DeviceCommandRequestType> requestTypes, Instant since);
+
+    /**
+     * Purpose:
+     * Counts the organization's retirements created since a time, for the retirement budget: the
+     * commands of the kind that carry a deadline, which only a retirement's removal does.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization of the request
+     * @param requestType    REMOVE_PROFILE
+     * @param since          the start of the budget window, inclusive
+     * @return the number of retirements
+     */
+    long countByOrganizationIdAndRequestTypeAndDeadlineAtIsNotNullAndCreatedAtGreaterThanEqual(UUID organizationId,
+            DeviceCommandRequestType requestType, Instant since);
+
+    /**
+     * Purpose:
+     * Tells whether an enrollment has a retirement in one of the statuses: a command of the kind that
+     * carries a deadline, which only a retirement's removal does.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param enrollmentId the enrollment
+     * @param requestType  REMOVE_PROFILE
+     * @param statuses     the statuses that count
+     * @return true when the enrollment has such a command
+     */
+    boolean existsByEnrollmentIdAndRequestTypeAndDeadlineAtIsNotNullAndStatusIn(UUID enrollmentId,
+            DeviceCommandRequestType requestType, Collection<DeviceCommandStatus> statuses);
 }

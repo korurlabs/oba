@@ -26,6 +26,8 @@ export const API_ROUTES = {
       `/kazan/boards/${boardId}/tickets/${ticketId}/restore`,
     comments: (boardId: string, ticketId: string) =>
       `/kazan/boards/${boardId}/tickets/${ticketId}/comments`,
+    expirationReminders: (boardId: string, ticketId: string) =>
+      `/kazan/boards/${boardId}/tickets/${ticketId}/expiration-reminders`,
   },
   sprints: {
     list: (boardId: string) => `/kazan/boards/${boardId}/sprints`,

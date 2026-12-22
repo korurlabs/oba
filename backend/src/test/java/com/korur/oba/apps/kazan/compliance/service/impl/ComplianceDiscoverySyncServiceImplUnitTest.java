@@ -6,12 +6,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.mockito.InOrder;
 
 // 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -33,6 +35,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceDiscoverySource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceDiscoverySourceRepository;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceDevicePostureService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDiscoveryQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDiscoveryRecordService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceDiscoveryValidator;
@@ -78,6 +81,12 @@ class ComplianceDiscoverySyncServiceImplUnitTest {
     // Answers the states of the sources after a manual sync.
     private final ComplianceDiscoveryQueryService queryService = mock(ComplianceDiscoveryQueryService.class);
 
+    // Checks the Macs after a Ulak sync.
+    private final ComplianceDevicePostureService devicePostureService = mock(ComplianceDevicePostureService.class);
+
+    // Reads the Ulak source.
+    private final ComplianceDiscoveryCollector ulak = mock(ComplianceDiscoveryCollector.class);
+
     // Records each run.
     private final LoggingService loggingService = mock(LoggingService.class);
 
@@ -87,9 +96,9 @@ class ComplianceDiscoverySyncServiceImplUnitTest {
 
     // The service under test, with the real validator, so the refusals of a manual sync are the real rules.
     private final ComplianceDiscoverySyncServiceImpl service = new ComplianceDiscoverySyncServiceImpl(
-            List.of(azure, github), recordService, queryService,
+            List.of(azure, github, ulak), recordService, queryService,
             new ComplianceDiscoveryValidator(sourceRepository, Clock.fixed(NOW, ZoneOffset.UTC), loggingService),
-            Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
+            devicePostureService, Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
 
     /**
      * Purpose:
@@ -107,6 +116,7 @@ class ComplianceDiscoverySyncServiceImplUnitTest {
     void setUp() {
         when(azure.source()).thenReturn(ComplianceAssetSource.AZURE);
         when(github.source()).thenReturn(ComplianceAssetSource.GITHUB);
+        when(ulak.source()).thenReturn(ComplianceAssetSource.ULAK);
     }
 
     /**
@@ -145,6 +155,43 @@ class ComplianceDiscoverySyncServiceImplUnitTest {
             // Assert: the run took the source and stored the finds stamped with its start.
             assertThat(sourceTaken).isTrue();
             verify(recordService).recordSucceeded(organizationId, azureFinds, NOW);
+            verify(devicePostureService, never()).checkDevices(any());
+        }
+
+        @Test
+        @DisplayName("A successful Ulak sync checks the organization's Macs after their finds are stored")
+        void ulakSyncSucceeds_checksTheMacsAfterStoring() {
+            // Arrange
+            // Ulak is connected and free, and lists no Mac.
+            when(ulak.isAvailable(organizationId)).thenReturn(true);
+            when(recordService.claim(organizationId, ComplianceAssetSource.ULAK, NOW)).thenReturn(true);
+            ComplianceDiscoveryResult ulakFinds = new ComplianceDiscoveryResult(ComplianceAssetSource.ULAK, List.of());
+            when(ulak.collect(organizationId)).thenReturn(ulakFinds);
+
+            // Act: the Ulak source is synced.
+            service.sync(organizationId, ComplianceAssetSource.ULAK);
+
+            // Assert: the finds were stored first, then the Macs were checked.
+            InOrder storeThenCheck = inOrder(recordService, devicePostureService);
+            storeThenCheck.verify(recordService).recordSucceeded(organizationId, ulakFinds, NOW);
+            storeThenCheck.verify(devicePostureService).checkDevices(organizationId);
+        }
+
+        @Test
+        @DisplayName("A Ulak sync the provider refuses checks no Mac")
+        void ulakProviderRefuses_checksNoMac() {
+            // Arrange
+            // Ulak is connected and free, but its read fails with an error code.
+            when(ulak.isAvailable(organizationId)).thenReturn(true);
+            when(recordService.claim(organizationId, ComplianceAssetSource.ULAK, NOW)).thenReturn(true);
+            when(ulak.collect(organizationId))
+                    .thenThrow(new BadGatewayException(ExceptionDomainAzureError.UPS_AZURE_ARM_CREDENTIALS_REFUSED));
+
+            // Act: the Ulak source is synced.
+            service.sync(organizationId, ComplianceAssetSource.ULAK);
+
+            // Assert: no Mac was checked against stale finds.
+            verify(devicePostureService, never()).checkDevices(any());
         }
 
         @Test

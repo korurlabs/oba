@@ -21,7 +21,7 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  * @see com.korur.oba.shrine.device.service.impl.DeviceFileVaultKeyServiceImpl
  */
 public interface DeviceFileVaultKeyService {
@@ -34,13 +34,15 @@ public interface DeviceFileVaultKeyService {
      * The CMS is stored as received, never decrypted, and wrapped again with the application
      * encryption key. A key equal to the current one stores nothing, as the Mac reports its key at every
      * security check; a different key replaces the current one, which is kept with its superseded
-     * time. Takes the device-row lock and joins the caller's transaction, so the check-in that carried
-     * the key stores it with the rest of the answer or not at all. The key is never logged.
+     * time. A key the device had before, one of its superseded keys, is ignored and the current key
+     * stays current, so a stale report never undoes a rotation. Takes the device-row lock and joins
+     * the caller's transaction, so the check-in that carried the key stores it with the rest of the
+     * answer or not at all. The key is never logged.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      * @param organizationId the organization that manages the Mac
      * @param deviceId       the device ID
      * @param recoveryKeyCms the FDE_PersonalRecoveryKeyCMS value the Mac sent, base64 CMS, never blank

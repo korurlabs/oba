@@ -98,6 +98,38 @@ public interface DeviceCheckInService {
 
     /**
      * Purpose:
+     * Answers a DeclarativeManagement check-in with the JSON body Apple specifies for the tokens,
+     * declaration-items and declaration/{class}/{identifier} endpoints, and stores the report sent to the
+     * status endpoint, which is answered with an empty body.
+     *
+     * Bigger picture:
+     * Only a managed Mac is answered, and only with its own organization's declarations; the organization
+     * and device come from the verified signer and never from the message, so a report is filed under the
+     * Mac that signed it. A renewal not promoted yet is promoted first, like on
+     * any other signed message but Authenticate, so the Mac's first sync on its new certificate is answered.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-22
+     * @param principal the verified signer
+     * @param message   the DeclarativeManagement message, with an endpoint Ulak answers
+     * @return the JSON body of the TokensResponse, DeclarationItemsResponse or declaration; empty for a
+     *         status report
+     * @throws com.korur.oba.dojo.exception.internal.auth.UnauthorizedException when the device or
+     *         enrollment is missing, the enrollment is neither ACTIVE nor a renewal, or the renewed
+     *         enrollment does not allow the promotion
+     * @throws com.korur.oba.dojo.exception.internal.business.GoneException DEV_STA_003 for a message of a
+     *         user channel
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_005 for a
+     *         declaration the organization does not have
+     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException DEV_API_002 for a status
+     *         report that is not JSON
+     */
+    Optional<byte[]> answerDeclarativeManagement(UlakDevicePrincipal principal, DeviceCheckInMessage message);
+
+    /**
+     * Purpose:
      * Applies a connect: records the Mac's status for the command it reports on and hands out its next
      * command.
      *
@@ -110,13 +142,14 @@ public interface DeviceCheckInService {
      * so the Mac is never handed back what it declined while it is still busy. A command whose stored
      * payload cannot be decrypted or read ends as COMMAND_FORMAT_ERROR and the next one is taken, so one
      * broken payload never blocks the queue, nor loses the report of the same connect.
-     * An acknowledged DeviceInformation or SecurityInfo answer is stored as the device's inventory in the
-     * same transaction, so the command is never acknowledged without its answer.
+     * An acknowledged DeviceInformation, SecurityInfo, InstalledApplicationList or ProfileList answer is
+     * stored as the device's inventory in the same transaction, so the command is never acknowledged
+     * without its answer.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-21
+     * @updated 2026-12-22
      * @param principal the verified signer
      * @param message   the connect message read from the body
      * @return the next command as the property list body the Mac receives, now SENT; empty when the Mac

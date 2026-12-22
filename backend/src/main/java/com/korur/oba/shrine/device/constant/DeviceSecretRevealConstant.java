@@ -48,6 +48,7 @@ public final class DeviceSecretRevealConstant {
     // ── Audit ───────────────────────────────────────────────────────────────
     public static final String AUDIT_ACTION_FILEVAULT_KEY_REVEALED = "DEVICE_FILEVAULT_KEY_REVEALED";
     public static final String AUDIT_FIELD_REASON = "reason";
+    public static final String AUDIT_FIELD_ROTATION_REQUESTED = "rotationRequested";
 
     // ── Email ───────────────────────────────────────────────────────────────
     public static final String EMAIL_VARIABLE_REVEALED_BY = "revealedBy";

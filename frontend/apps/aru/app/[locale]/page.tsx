@@ -17,7 +17,9 @@ const HOME_PATH = "/documents";
 
 /**
  * A failed sign-in renders this route as the "Signing in failed" screen, so
- * the tab carries its title. Every other outcome of this page is a redirect.
+ * the tab carries its title. A signed-in user with `error` is redirected to
+ * the clean URL, and the onboarding and refresh errors are redirected too, so
+ * any other `error` here means the screen.
  */
 export async function generateMetadata({
   searchParams,
@@ -29,8 +31,7 @@ export async function generateMetadata({
     const t = await getTranslations("errors.signInFailed");
     return { title: t("title") };
   }
-  const t = await getTranslations("documents");
-  return { title: t("title") };
+  return {};
 }
 
 /**

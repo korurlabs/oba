@@ -96,6 +96,10 @@ export function DataTable<T>({
     data,
     getRowId: (row: T) => getRowId(row),
     getCoreRowModel: getCoreRowModel(),
+    // TanStack fills a `size` of 150 into every column that names none, which
+    // would give such a column a fixed width; clearing the default keeps
+    // `columnDef.size` to what the caller wrote.
+    defaultColumn: { size: undefined },
   });
   // Fixed widths hold only when a column names one; otherwise the browser sizes them to the text.
   const fixedLayout = columns.some((column: ColumnDef<T, unknown>) => column.size !== undefined);

@@ -28,11 +28,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.document.enums.DocumentEntityType;
+import com.korur.oba.apps.aru.document.service.DocumentService;
 import com.korur.oba.apps.otak.campaign.service.CampaignQueryService;
 import com.korur.oba.apps.otak.event.service.EventQueryService;
+import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.icp.service.IcpQueryService;
 import com.korur.oba.apps.otak.mail.service.MailQueryService;
-import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.relation.dto.request.RelationCreateRequest;
 import com.korur.oba.apps.otak.relation.dto.request.RelationUpdateRequest;
 import com.korur.oba.apps.otak.relation.dto.response.RelationDetailResponse;
@@ -53,8 +55,6 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
-import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
-import com.korur.oba.shrine.document.service.document.DocumentService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;

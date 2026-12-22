@@ -40,6 +40,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 class TicketAgentRoutineListenerUnitTest {
 
     private static final String TICKET_KEY = "KZN-311";
+    private static final String TICKET_TITLE = "Renew the certificate";
 
     @Mock
     private AgentTicketChangePublisher agentTicketChangePublisher;
@@ -175,8 +176,8 @@ class TicketAgentRoutineListenerUnitTest {
     }
 
     private TicketAssigneesAddedEvent added(List<UUID> userIds, List<UUID> agentIds, UserKind actorKind) {
-        return new TicketAssigneesAddedEvent(organizationId, ticketId, TICKET_KEY, userIds, agentIds, actorId,
-                actorKind);
+        return new TicketAssigneesAddedEvent(organizationId, ticketId, TICKET_KEY, TICKET_TITLE, userIds, agentIds,
+                actorId, actorKind);
     }
 
     private AgentTicketAssignedEvent assigned(UUID assigneeUserId, UserKind actorKind) {

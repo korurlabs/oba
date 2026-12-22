@@ -5,13 +5,15 @@
  * create/edit form. Shared by BOTH shells that host the form, and both use
  * the same two-pane layout for create AND edit:
  *
- *   - left:  Title, Description, Attachments, Sub-tickets, Danger zone
+ *   - left:  Title, Description, Attachments, Sub-tickets, Mentioned in,
+ *            Danger zone
  *   - right: a ~20rem properties panel of label-left / value-right rows
  *
  * The only difference between the shells is `withTabs`: the full page
  * (`variant="page"`) splits the left pane into Details / Attachments /
- * Comments tabs (Comments for a saved ticket only),
- * the dialog (`variant="dialog"`) shows it as one column.
+ * Comments tabs (Comments for a saved ticket only), where "Mentioned in"
+ * sits below the comments; the dialog (`variant="dialog"`) shows it as one
+ * column.
  *
  * Must be rendered inside a <Form> (FormProvider) to access useFormContext.
  *
@@ -48,6 +50,7 @@ import {
   StorageEntityType,
   parseAttachmentIds,
 } from "@oba/shared/features/attachments";
+import { MentionedInPanel } from "@oba/shared/features/mentions";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { AgentBadge } from "@/components/shared/agent-badge";
 import { isAgent } from "@/lib/agent-member";
@@ -70,6 +73,7 @@ import { useMemo, useCallback, type ReactNode } from "react";
 import { PANEL_CONTROL_CLASS, PanelSection } from "./ticket-panel-section";
 import { TicketDrillSection } from "./ticket-drill-section";
 import { TicketExpirationSection } from "./ticket-expiration-section";
+import { TicketExpirationReminders } from "./ticket-expiration-reminders";
 import { TicketVulnerabilityField } from "./ticket-vulnerability-field";
 import { useLabels, useCreateLabel } from "@/features/labels/hooks/use-labels";
 import { useProjects, useCreateProject } from "@/features/projects/hooks/use-projects";
@@ -1064,6 +1068,13 @@ export function TicketFormFields({
       {watchedType === TicketType.EXPIRATION && shows("expiration") && (
         <TicketExpirationSection control={control} ticket={ticket} disabled={isReadOnly} />
       )}
+      {mode === "edit" && ticket?.expiration && ticket.board && (
+        <TicketExpirationReminders
+          boardId={ticket.board.id}
+          ticketId={ticket.id}
+          expiration={ticket.expiration}
+        />
+      )}
       <PanelSection title={t("ticket.sections.planning")}>
         {shows("milestone") && milestoneField}
         {shows("control") && controlField}
@@ -1170,6 +1181,17 @@ export function TicketFormFields({
   /** Comments (edit mode only): read-only, so the create page has nothing to show. */
   const commentsSection = mode === "edit" && ticket?.board && (
     <TicketComments boardId={ticket.board.id} ticketId={ticket.id} />
+  );
+
+  /**
+   * What mentions this ticket (edit mode only): a new ticket has no id yet.
+   * The panel renders nothing for a member who may not read the ticket's
+   * mentions, so an empty wrapper hides its separator too.
+   */
+  const mentionedInSection = mode === "edit" && ticket && (
+    <div className="border-border border-t pt-3 empty:hidden">
+      <MentionedInPanel type="TICKET" id={ticket.id} />
+    </div>
   );
 
   /** Sub-tickets (edit mode only, not for sub-tickets — depth limited to 1) */
@@ -1321,8 +1343,13 @@ export function TicketFormFields({
                 </TabsContent>
 
                 {commentsSection && (
-                  <TabsContent value="comments" forceMount className="data-[state=inactive]:hidden">
+                  <TabsContent
+                    value="comments"
+                    forceMount
+                    className="space-y-4 data-[state=inactive]:hidden"
+                  >
                     {commentsSection}
+                    {mentionedInSection}
                   </TabsContent>
                 )}
               </Tabs>
@@ -1355,6 +1382,7 @@ export function TicketFormFields({
             {descriptionField}
             {attachmentsSection}
             {subTicketsSection}
+            {mentionedInSection}
             {dangerZone}
           </div>
         </div>

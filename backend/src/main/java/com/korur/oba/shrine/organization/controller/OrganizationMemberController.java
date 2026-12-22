@@ -212,7 +212,7 @@ public class OrganizationMemberController {
             @ApiResponse(responseCode = "403", description = "The caller is below ADMIN (GEN_SEC_003), changes their own role (ORG_SEC_004), is an ADMIN acting on an OWNER (ORG_SEC_006) or an ADMIN granting OWNER (ORG_SEC_007)"),
             @ApiResponse(responseCode = "404", description = "Member not found in the organization"),
             @ApiResponse(responseCode = "409", description = "The member is the last active owner (ORG_STA_008)"),
-            @ApiResponse(responseCode = "422", description = "The member is an agent (AGT_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "The member is an agent (AGT_VAL_001), or a raise the organization's e-mail policy refuses: a MEMBER or higher outside the allowed domains (ORG_VAL_004), a GUEST outside them (ORG_VAL_005) or a GUEST when guests are not accepted (ORG_VAL_006)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<OrganizationMemberResponse>> changeMemberRole(
@@ -290,6 +290,13 @@ public class OrganizationMemberController {
     @PatchMapping("/{userId}/restore")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Restore organization member")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "403", description = "The caller is below ADMIN (GEN_SEC_003), or an ADMIN restoring an OWNER (ORG_SEC_006)"),
+            @ApiResponse(responseCode = "404", description = "No removed membership of the user in the organization (ORG_NOT_003)"),
+            @ApiResponse(responseCode = "422", description = "The member is an agent (AGT_VAL_001), or the organization's e-mail policy refuses the restored role (ORG_VAL_004, ORG_VAL_005, ORG_VAL_006)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
     public ResponseEntity<CustomResponse<Void>> restoreMember(
             @Parameter(hidden = true) @GetUser User user,
             @PathVariable UUID organizationId,

@@ -40,7 +40,6 @@ import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser.ChatTokens;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.kazan.chat.repository.ChatThreadRepository;
@@ -61,6 +60,9 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.mention.dto.internal.MentionToken;
+import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 @ExtendWith(MockitoExtension.class)
@@ -90,16 +92,16 @@ class ChatValidatorUnitTest {
                 dailyUpdateQueryService, null, appAccessValidator, new LoggingService());
     }
 
-    private static ChatTokens tokens(int users, int tickets) {
+    private static ParsedMentions tokens(int users, int tickets) {
         List<UUID> userIds = new ArrayList<>();
         for (int index = 0; index < users; index++) {
             userIds.add(UUID.randomUUID());
         }
-        List<UUID> ticketIds = new ArrayList<>();
+        List<MentionToken> ticketMentions = new ArrayList<>();
         for (int index = 0; index < tickets; index++) {
-            ticketIds.add(UUID.randomUUID());
+            ticketMentions.add(new MentionToken(MentionEntityType.TICKET, UUID.randomUUID()));
         }
-        return new ChatTokens(userIds, false, false, ticketIds);
+        return new ParsedMentions(userIds, false, false, ticketMentions);
     }
 
     private static void assertInvalidMessage(Throwable thrown) {
@@ -157,6 +159,27 @@ class ChatValidatorUnitTest {
         void elevenTicketRefs_throwsValidationException() {
             assertInvalidMessage(catchThrowable(
                     () -> validator.ensureWithinLimits(author.getId(), "hi", 0, tokens(0, 11), null, null)));
+        }
+
+        @Test
+        @DisplayName("Tickets and pages count together: ten are accepted, eleven are refused")
+        void mixedEntities_shareOneLimit() {
+            // Arrange: a message names nine tickets and a page.
+            List<MentionToken> entities = new ArrayList<>(tokens(0, 9).entities());
+            entities.add(new MentionToken(MentionEntityType.KALKAN_PAGE, UUID.randomUUID()));
+            ParsedMentions mentions = new ParsedMentions(List.of(), false, false, entities);
+
+            // Act: it is checked as it is, and once more with a second page.
+            Throwable ten = catchThrowable(
+                    () -> validator.ensureWithinLimits(author.getId(), "hi", 0, mentions, null, null));
+            entities.add(new MentionToken(MentionEntityType.KALKAN_PAGE, UUID.randomUUID()));
+            Throwable eleven = catchThrowable(
+                    () -> validator.ensureWithinLimits(author.getId(), "hi", 0, mentions, null, null));
+
+            // Assert: only eleven are refused, and the refusal names the limit on references.
+            assertThat(ten).isNull();
+            assertInvalidMessage(eleven);
+            assertThat(eleven).extracting("errorValues").isEqualTo(Map.of(ChatConstant.FIELD_TICKET_REFS, 10));
         }
     }
 
