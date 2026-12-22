@@ -37,9 +37,14 @@ describe("appPathUrl", () => {
     expect(appPathUrl(app, "/items/1")).toBe(`${origin}/items/1`);
   });
 
-  test("leads every grant back to the app that asks for it", () => {
+  test("links CHAT into Kazan, which holds chat until Chat has a web app of its own", () => {
+    expect(appPathUrl("CHAT", "/chat/channels/c-1")).toBe(`${ORIGINS.KAZAN_URL}/chat/channels/c-1`);
+  });
+
+  test("leads every grant of a web app back to the app that asks for it", () => {
     const entries = Object.entries(GRANTED_APP_OF);
-    expect(entries.map(([, grant]) => grant).sort()).toEqual([...grantedAppSchema.options].sort());
+    const webAppGrants = grantedAppSchema.options.filter((grant) => grant !== "CHAT");
+    expect(entries.map(([, grant]) => grant).sort()).toEqual([...webAppGrants].sort());
 
     for (const [appId, grant] of entries) {
       expect(appPathUrl(grant, "/items/1")).toBe(`${appUrl(appId as ObaAppId)}/items/1`);

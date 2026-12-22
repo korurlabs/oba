@@ -116,6 +116,9 @@
       "name": "Aru",
       "description": "Dosyalar, klasörler ve belge şablonları"
     },
+    "chat": {
+      "name": "Chat"
+    },
     "ulak": {
       "name": "Ulak",
       "description": "Ajanlar, insanlar ve yetkiler"
