@@ -807,11 +807,13 @@ export const ticketExpirationResponseSchema = z.object({
 /**
  * One reminder email of an EXPIRATION ticket: who got it, at which step
  * (days before the expiry), for which expiry and when it was queued. The
- * name is null when the person has none or was deleted; no email is sent.
+ * names come from the profile, also after the person was deleted, and each
+ * is null when the profile has none; no email is sent.
  */
 export const ticketExpirationReminderResponseSchema = z.object({
   recipientId: z.string(),
-  recipientName: z.string().nullable(),
+  recipientFirstName: z.string().nullable(),
+  recipientLastName: z.string().nullable(),
   leadDays: z.number(),
   expiresAt: instantSchema,
   sentAt: instantSchema,

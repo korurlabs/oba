@@ -7,7 +7,7 @@ import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTicketExpirationReminders } from "../hooks/use-tickets";
-import type { TicketExpirationRecipientResponse, TicketExpirationResponse } from "../schemas";
+import type { TicketExpirationResponse } from "../schemas";
 import { PanelSection } from "./ticket-panel-section";
 import { TicketKeyLink } from "./ticket-key-link";
 
@@ -30,8 +30,8 @@ function LinkRow({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function recipientName(recipient: TicketExpirationRecipientResponse): string {
-  return [recipient.firstName, recipient.lastName].filter(Boolean).join(" ");
+function fullName(firstName: string | null, lastName: string | null): string {
+  return [firstName, lastName].filter(Boolean).join(" ");
 }
 
 /**
@@ -100,7 +100,8 @@ export function TicketExpirationReminders({
                   className={ROW_CLASS}
                 >
                   <span className="text-foreground font-medium">
-                    {reminder.recipientName ?? t("unknownPerson")}
+                    {fullName(reminder.recipientFirstName, reminder.recipientLastName) ||
+                      t("unknownPerson")}
                   </span>
                   <span className="text-muted-foreground">{stepLabel(reminder.leadDays)}</span>
                   <span className="text-muted-foreground">
@@ -130,7 +131,10 @@ export function TicketExpirationReminders({
                   </time>
                   <span className="text-muted-foreground">
                     {step.recipients
-                      .map((recipient) => recipientName(recipient) || t("unknownPerson"))
+                      .map(
+                        (recipient) =>
+                          fullName(recipient.firstName, recipient.lastName) || t("unknownPerson"),
+                      )
                       .join(", ")}
                   </span>
                 </li>

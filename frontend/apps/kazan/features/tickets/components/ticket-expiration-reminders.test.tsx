@@ -73,14 +73,16 @@ describe("TicketExpirationReminders", () => {
       sent: [
         {
           recipientId: "u1",
-          recipientName: "Ada Lovelace",
+          recipientFirstName: "Ada",
+          recipientLastName: "Lovelace",
           leadDays: 90,
           expiresAt: "2099-03-31T21:59:59.999Z",
           sentAt: "2098-12-31T07:00:12Z",
         },
         {
           recipientId: "u2",
-          recipientName: null,
+          recipientFirstName: null,
+          recipientLastName: null,
           leadDays: 0,
           expiresAt: "2098-03-31T21:59:59.999Z",
           sentAt: "2098-04-01T07:00:00Z",
