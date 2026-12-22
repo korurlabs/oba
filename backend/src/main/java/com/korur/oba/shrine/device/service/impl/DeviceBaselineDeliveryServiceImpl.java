@@ -94,54 +94,44 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
         // The Macs to reach, in device order, so the device-row locks below are always taken in one order.
         List<DeviceEnrollment> activeEnrollments = deviceEnrollmentRepository
                 .findByOrganizationIdAndStatusOrderByDeviceIdAsc(organizationId, DeviceEnrollmentStatus.ACTIVE);
-        // Without a managed Mac nothing is regenerated, so an organization that never set up Apple can still
-        // change its baseline.
-        if (activeEnrollments.isEmpty()) {
-            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                    DeviceBaselineDeliveryServiceLogConstant.NO_ACTIVE_ENROLLMENT);
-            return 0;
-        }
-        // The versions before the change tell a regenerated profile from an unchanged one.
-        Map<String, Integer> versionsBefore = readProfileVersions(organizationId);
-        List<DeviceProfile> savedProfiles = deviceBaselineProfileService.saveBaselineProfiles(organizationId);
-        List<DeviceProfile> changedProfiles = selectChangedProfiles(savedProfiles, versionsBefore);
-        boolean declarationsChanged = deviceUpdateDeclarationService.saveUpdateDeclarations(organizationId);
-        int queuedCommands = 0;
-        // Every Mac gets the same changed payloads.
-        for (DeviceEnrollment activeEnrollment : activeEnrollments) {
-            queuedCommands += queueOnDevice(organizationId, activeEnrollment.getDeviceId(), changedProfiles,
-                    declarationsChanged);
-        }
+        // Regenerate the profiles and keep the ones whose content changed, which the Macs must install.
+        List<DeviceProfile> changedProfiles = findChangedProfiles(organizationId, activeEnrollments);
+        // Regenerate the declarations; a changed one needs one synchronisation on each Mac.
+        boolean declarationsChanged = isDeclarationChanged(organizationId, activeEnrollments);
+        // Every Mac gets the same changed payloads and one push after its last command.
+        int queuedCommands = queueOnEachMac(organizationId, activeEnrollments, changedProfiles, declarationsChanged);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.BASELINE_DELIVERED,
                 activeEnrollments.size(), queuedCommands);
         return queuedCommands;
     }
 
-    /** The stored version of each baseline profile by its identifier; a profile never stored has no entry. */
-    private Map<String, Integer> readProfileVersions(UUID organizationId) {
+    /**
+     * The regenerated profiles whose version the save raised, a first save included; without a managed Mac
+     * nothing is regenerated, so an organization that never set up Apple can still change its baseline.
+     */
+    private List<DeviceProfile> findChangedProfiles(UUID organizationId, List<DeviceEnrollment> activeEnrollments) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_STARTING,
-                "readProfileVersions");
-        Map<String, Integer> versions = new HashMap<>();
-        // Each baseline profile is looked up by its fixed identifier.
+                "findChangedProfiles");
+        List<DeviceProfile> changedProfiles = new ArrayList<>();
+        // No Mac would receive a regenerated profile, and signing one needs an Apple connection.
+        if (activeEnrollments.isEmpty()) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceBaselineDeliveryServiceLogConstant.NO_ACTIVE_ENROLLMENT);
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED, "findChangedProfiles");
+            return changedProfiles;
+        }
+        Map<String, Integer> versionsBefore = new HashMap<>();
+        // Each baseline profile is looked up by its fixed identifier; a profile never stored has no entry.
         for (String identifier : DeviceConstant.BASELINE_PROFILE_IDENTIFIERS) {
             Optional<DeviceProfile> storedProfile =
                     deviceProfileRepository.findByOrganizationIdAndIdentifier(organizationId, identifier);
             // The version is copied now, as saving the profile may change the same managed row.
             if (storedProfile.isPresent()) {
-                versions.put(identifier, storedProfile.get().getVersion());
+                versionsBefore.put(identifier, storedProfile.get().getVersion());
             }
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
-                "readProfileVersions");
-        return versions;
-    }
-
-    /** The saved profiles whose version differs from the one before; a profile stored for the first time counts. */
-    private List<DeviceProfile> selectChangedProfiles(List<DeviceProfile> savedProfiles,
-            Map<String, Integer> versionsBefore) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_STARTING,
-                "selectChangedProfiles");
-        List<DeviceProfile> changedProfiles = new ArrayList<>();
+        List<DeviceProfile> savedProfiles = deviceBaselineProfileService.saveBaselineProfiles(organizationId);
         // Each saved profile is compared with the version it had before the change.
         for (DeviceProfile savedProfile : savedProfiles) {
             Integer versionBefore = versionsBefore.get(savedProfile.getIdentifier());
@@ -151,93 +141,108 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
             }
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
-                "selectChangedProfiles");
+                "findChangedProfiles");
         return changedProfiles;
+    }
+
+    /** Regenerates the declarations and tells whether one changed; without a managed Mac nothing is regenerated. */
+    private boolean isDeclarationChanged(UUID organizationId, List<DeviceEnrollment> activeEnrollments) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_STARTING,
+                "isDeclarationChanged");
+        boolean declarationsChanged = false;
+        // Only a managed Mac would synchronise a regenerated declaration.
+        if (!activeEnrollments.isEmpty()) {
+            declarationsChanged = deviceUpdateDeclarationService.saveUpdateDeclarations(organizationId);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
+                "isDeclarationChanged");
+        return declarationsChanged;
     }
 
     /**
      * Purpose:
-     * Queues the changed payloads on one Mac under its device-row lock, after cancelling the commands they
-     * supersede, and wakes the Mac with one push for all of them.
+     * Queues the changed payloads on each Mac under its device-row lock, after cancelling the commands they
+     * supersede, and wakes each Mac with one push after its last command.
      *
      * Bigger picture:
      * A Mac retired or unenrolled since the list was read is skipped, so the change still commits for the
-     * other Macs.
+     * other Macs. A change that alters no payload locks no Mac.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-22
-     * @param organizationId      the organization that manages the Mac
-     * @param deviceId            the device ID
+     * @param organizationId      the organization that manages the Macs
+     * @param activeEnrollments   the Macs Ulak manages, in device order
      * @param changedProfiles     the baseline profiles whose version the change raised
      * @param declarationsChanged whether the change altered a declaration
-     * @return how many commands were queued on the Mac
+     * @return how many commands were queued across all Macs
      */
-    private int queueOnDevice(UUID organizationId, UUID deviceId, List<DeviceProfile> changedProfiles,
-            boolean declarationsChanged) {
+    private int queueOnEachMac(UUID organizationId, List<DeviceEnrollment> activeEnrollments,
+            List<DeviceProfile> changedProfiles, boolean declarationsChanged) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_STARTING,
-                "queueOnDevice");
+                "queueOnEachMac");
         int queuedCommands = 0;
         // Nothing changed for the Macs, so no device row is locked.
         if (changedProfiles.isEmpty() && !declarationsChanged) {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                    DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED, "queueOnDevice");
+                    DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED, "queueOnEachMac");
             return queuedCommands;
         }
-        // Lock the device row, in the device order of the list, before its commands change.
-        Optional<Device> lockedDevice = deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
-        // A Mac retired since the list was read gets nothing, and the change still commits for the other Macs.
-        if (lockedDevice.isEmpty()) {
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.DEVICE_RETIRED,
-                    deviceId);
-            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                    DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED, "queueOnDevice");
-            return queuedCommands;
-        }
-        // Re-read under the lock: its enrollment may have ended since the list was read.
-        Optional<DeviceEnrollment> activeEnrollment = deviceEnrollmentRepository
-                .findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId, DeviceEnrollmentStatus.ACTIVE);
-        // A Mac no longer managed gets nothing, and the change still commits for the other Macs.
-        if (activeEnrollment.isEmpty()) {
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.ENROLLMENT_ENDED,
-                    deviceId);
-            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                    DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED, "queueOnDevice");
-            return queuedCommands;
-        }
-        UUID enrollmentId = activeEnrollment.get().getId();
         Instant now = Instant.now();
-        // Each changed profile replaces the waiting install it supersedes.
-        for (DeviceProfile changedProfile : changedProfiles) {
-            // Only a waiting command for this baseline profile is replaced; a sent one or another profile's stays.
-            int canceled = deviceCommandRepository.cancelWaitingProfileCommands(enrollmentId,
-                    DeviceCommandRequestType.INSTALL_PROFILE, changedProfile.getIdentifier(),
-                    DeviceBaselineConstant.WAITING_COMMAND_STATUSES, DeviceCommandStatus.CANCELED, now);
-            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                    DeviceBaselineDeliveryServiceLogConstant.WAITING_COMMANDS_CANCELED, enrollmentId,
-                    DeviceCommandRequestType.INSTALL_PROFILE, canceled);
-            deviceProfileService.installProfile(organizationId, deviceId, changedProfile.getId(), false);
-            queuedCommands++;
+        // Every Mac, in the device order of the list, gets the same changed payloads.
+        for (DeviceEnrollment listedEnrollment : activeEnrollments) {
+            UUID deviceId = listedEnrollment.getDeviceId();
+            // Lock the device row before its commands change; a Mac retired since the list was read is not found.
+            Optional<Device> lockedDevice =
+                    deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
+            // A retired Mac gets nothing, and the change still commits for the other Macs.
+            if (lockedDevice.isEmpty()) {
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                        DeviceBaselineDeliveryServiceLogConstant.DEVICE_RETIRED, deviceId);
+                continue;
+            }
+            // Re-read under the lock: its enrollment may have ended since the list was read.
+            Optional<DeviceEnrollment> activeEnrollment = deviceEnrollmentRepository
+                    .findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId, DeviceEnrollmentStatus.ACTIVE);
+            // A Mac no longer managed gets nothing, and the change still commits for the other Macs.
+            if (activeEnrollment.isEmpty()) {
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                        DeviceBaselineDeliveryServiceLogConstant.ENROLLMENT_ENDED, deviceId);
+                continue;
+            }
+            UUID enrollmentId = activeEnrollment.get().getId();
+            // Each changed profile replaces the waiting install it supersedes.
+            for (DeviceProfile changedProfile : changedProfiles) {
+                // Only a waiting command for this baseline profile is replaced; a sent one or another profile's stays.
+                int canceled = deviceCommandRepository.cancelWaitingProfileCommands(enrollmentId,
+                        DeviceCommandRequestType.INSTALL_PROFILE, changedProfile.getIdentifier(),
+                        DeviceBaselineConstant.WAITING_COMMAND_STATUSES, DeviceCommandStatus.CANCELED, now);
+                loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                        DeviceBaselineDeliveryServiceLogConstant.WAITING_COMMANDS_CANCELED, enrollmentId,
+                        DeviceCommandRequestType.INSTALL_PROFILE, canceled);
+                deviceProfileService.installProfile(organizationId, deviceId, changedProfile.getId(), false);
+                queuedCommands++;
+            }
+            // A changed declaration needs one synchronisation; unchanged ones need none.
+            if (declarationsChanged) {
+                // One synchronisation covers every changed declaration, so an older waiting one is redundant.
+                int canceled = deviceCommandRepository.cancelWaitingCommands(enrollmentId,
+                        DeviceCommandRequestType.DECLARATIVE_MANAGEMENT,
+                        DeviceBaselineConstant.WAITING_COMMAND_STATUSES, DeviceCommandStatus.CANCELED, now);
+                loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                        DeviceBaselineDeliveryServiceLogConstant.WAITING_COMMANDS_CANCELED, enrollmentId,
+                        DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, canceled);
+                deviceCommandService.enqueueProfileCommand(organizationId, deviceId,
+                        DeviceCommandRequestType.DECLARATIVE_MANAGEMENT,
+                        deviceActionCommandBuilder.buildDeclarativeManagement(), null, false);
+                queuedCommands++;
+            }
+            // The Mac got at least one command; one push wakes it for all of them.
+            deviceCommandService.requestPush(organizationId, enrollmentId);
         }
-        // A changed declaration needs one synchronisation; unchanged ones need none.
-        if (declarationsChanged) {
-            // One synchronisation covers every changed declaration, so an older waiting one is redundant.
-            int canceled = deviceCommandRepository.cancelWaitingCommands(enrollmentId,
-                    DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, DeviceBaselineConstant.WAITING_COMMAND_STATUSES,
-                    DeviceCommandStatus.CANCELED, now);
-            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                    DeviceBaselineDeliveryServiceLogConstant.WAITING_COMMANDS_CANCELED, enrollmentId,
-                    DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, canceled);
-            deviceCommandService.enqueueProfileCommand(organizationId, deviceId,
-                    DeviceCommandRequestType.DECLARATIVE_MANAGEMENT,
-                    deviceActionCommandBuilder.buildDeclarativeManagement(), null, false);
-            queuedCommands++;
-        }
-        // Something changed, so the Mac got at least one command; one push wakes it for all of them.
-        deviceCommandService.requestPush(organizationId, enrollmentId);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
-                "queueOnDevice");
+                "queueOnEachMac");
         return queuedCommands;
     }
 }

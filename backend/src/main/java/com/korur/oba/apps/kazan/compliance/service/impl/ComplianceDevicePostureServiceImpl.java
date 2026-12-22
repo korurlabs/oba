@@ -35,7 +35,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
-import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
@@ -65,6 +64,9 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
 
     // Tags every log line of this service with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceDevicePostureServiceImpl.class);
+
+    // The baseline installs no profiles yet, so no profile can be required and the rule answers UNKNOWN.
+    private static final Set<String> NO_BASELINE_PROFILES = Set.of();
 
     // Reads the enrolled Macs and what they last reported.
     private final DeviceQueryService deviceQueryService;
@@ -251,7 +253,7 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
                     mac.fileVaultEnabled(), mac.firewallEnabled(), mac.osVersion(), mac.installedProfileIdentifiers(),
                     mac.systemIntegrityProtectionEnabled(), mac.gatekeeperEnabled(), mac.lastCheckInAt());
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, baseline,
-                    DeviceConstant.BASELINE_PROFILE_IDENTIFIERS, securityReleases, today, now);
+                    NO_BASELINE_PROFILES, securityReleases, today, now);
             int failed = 0;
             int unknown = 0;
             // Count the rules the Mac failed and the ones that could not be judged.

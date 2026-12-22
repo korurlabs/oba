@@ -175,6 +175,7 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
      * @param pushAfterCommit whether the command asks for its own push
      */
     private void requestPushWhenAsked(UUID organizationId, UUID enrollmentId, boolean pushAfterCommit) {
+        // A caller that queues several commands on one Mac wakes it itself after the last one.
         if (pushAfterCommit) {
             requestPush(organizationId, enrollmentId);
         }

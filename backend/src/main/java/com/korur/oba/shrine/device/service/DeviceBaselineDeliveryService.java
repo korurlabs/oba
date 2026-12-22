@@ -26,7 +26,8 @@ public interface DeviceBaselineDeliveryService {
      * row is locked after it, in device order, so a baseline change never deadlocks with an enrollment change.
      * Queueing a command cancels the same enrollment's older command for the same profile, or its older
      * DeclarativeManagement, while it is still QUEUED or NOT_NOW, so repeated changes never build a backlog
-     * ahead of a lock or an erase. Each queued command requests its own push. An organization without an
+     * ahead of a lock or an erase. The commands are queued without their own push; each Mac gets one push
+     * after its last command. An organization without an
      * ACTIVE enrollment gets nothing regenerated: no Mac would receive it.
      *
      * @docType STANDARD
