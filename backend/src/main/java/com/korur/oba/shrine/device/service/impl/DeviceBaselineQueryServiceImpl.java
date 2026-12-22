@@ -62,12 +62,14 @@ public class DeviceBaselineQueryServiceImpl implements DeviceBaselineQueryServic
     public DeviceBaselineResponse getBaseline(UUID organizationId) {
         // Record what was asked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineQueryServiceLogConstant.BASELINE_GETTING);
-        // The row when there is one, the defaults otherwise; nothing is written.
-        DeviceBaselineEntry effectiveBaseline = getEffectiveBaseline(organizationId);
+        // The baseline the organization set, if any; nothing is written.
+        Optional<DeviceBaseline> baseline = deviceBaselineRepository.findByOrganizationId(organizationId);
+        // The row with its editor and change time when there is one, the defaults otherwise.
+        DeviceBaselineResponse response = buildBaselineResponse(baseline);
         // Record whether the defaults apply.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineQueryServiceLogConstant.BASELINE_GOT,
-                effectiveBaseline.defaults());
-        return deviceBaselineMapper.toResponse(effectiveBaseline);
+                baseline.isEmpty());
+        return response;
     }
 
     // The organization's own baseline wins; an organization that never set one follows the defaults.
@@ -76,5 +78,13 @@ public class DeviceBaselineQueryServiceImpl implements DeviceBaselineQueryServic
             return deviceBaselineMapper.toEntry(baseline.get());
         }
         return deviceBaselineMapper.toDefaultEntry();
+    }
+
+    // The Policy tab shows who changed the organization's own baseline and when; the defaults have no editor.
+    private DeviceBaselineResponse buildBaselineResponse(Optional<DeviceBaseline> baseline) {
+        if (baseline.isPresent()) {
+            return deviceBaselineMapper.toResponse(baseline.get());
+        }
+        return deviceBaselineMapper.toDefaultResponse();
     }
 }

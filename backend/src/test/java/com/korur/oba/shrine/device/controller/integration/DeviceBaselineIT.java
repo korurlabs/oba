@@ -58,12 +58,13 @@ class DeviceBaselineIT extends ObaIntegrationTest {
         @Test
         @DisplayName("An ADMIN reads the defaults of an organization without a baseline, and no row is written")
         void admin_readsTheDefaults() throws Exception {
-            // Act and Assert: the defaults, flagged as such.
+            // Act and Assert: the defaults, with no editor and no change time.
             getBaseline(admin)
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.screenLockSeconds").value(300))
                     .andExpect(jsonPath("$.data.updateDeadlineDays").value(14))
-                    .andExpect(jsonPath("$.data.defaults").value(true));
+                    .andExpect(jsonPath("$.data.updatedAt").doesNotExist())
+                    .andExpect(jsonPath("$.data.updatedBy").doesNotExist());
             assertEquals(0L, count(BASELINES, organization.getId()));
         }
 

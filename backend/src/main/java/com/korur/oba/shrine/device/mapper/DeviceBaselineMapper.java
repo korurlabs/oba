@@ -73,24 +73,50 @@ public class DeviceBaselineMapper {
 
     /**
      * Purpose:
-     * Maps the effective baseline to the admin API response, field by field.
+     * Maps the organization's own baseline to the admin API response, field by field, with who changed it last
+     * and when.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-22
-     * @param baseline the effective baseline
-     * @return the response, saying whether the defaults apply
+     * @param baseline the organization's baseline row
+     * @return the response
      */
-    public DeviceBaselineResponse toResponse(DeviceBaselineEntry baseline) {
+    public DeviceBaselineResponse toResponse(DeviceBaseline baseline) {
         return DeviceBaselineResponse.builder()
-                .fileVaultRequired(baseline.fileVaultRequired())
-                .firewallEnabled(baseline.firewallEnabled())
-                .screenLockSeconds(baseline.screenLockSeconds())
-                .minimumPasswordLength(baseline.minimumPasswordLength())
-                .updateDeadlineDays(baseline.updateDeadlineDays())
-                .minimumMacosVersion(baseline.minimumMacosVersion())
-                .defaults(baseline.defaults())
+                .fileVaultRequired(baseline.isFileVaultRequired())
+                .firewallEnabled(baseline.isFirewallEnabled())
+                .screenLockSeconds(baseline.getScreenLockSeconds())
+                .minimumPasswordLength(baseline.getMinimumPasswordLength())
+                .updateDeadlineDays(baseline.getUpdateDeadlineDays())
+                .minimumMacosVersion(baseline.getMinimumMacosVersion())
+                .updatedAt(baseline.getUpdatedAt())
+                .updatedBy(baseline.getUpdatedByUserId())
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps the defaults to the admin API response, for an organization that has not set its own baseline. The
+     * defaults were never changed by anyone, so the change time and the editor stay null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @return the response of the defaults
+     */
+    public DeviceBaselineResponse toDefaultResponse() {
+        return DeviceBaselineResponse.builder()
+                .fileVaultRequired(DeviceBaselineConstant.DEFAULT_FILEVAULT_REQUIRED)
+                .firewallEnabled(DeviceBaselineConstant.DEFAULT_FIREWALL_ENABLED)
+                .screenLockSeconds(DeviceBaselineConstant.DEFAULT_SCREEN_LOCK_SECONDS)
+                .minimumPasswordLength(DeviceBaselineConstant.DEFAULT_MINIMUM_PASSWORD_LENGTH)
+                .updateDeadlineDays(DeviceBaselineConstant.DEFAULT_UPDATE_DEADLINE_DAYS)
+                .minimumMacosVersion(DeviceBaselineConstant.DEFAULT_MINIMUM_MACOS_VERSION)
+                .updatedAt(null)
+                .updatedBy(null)
                 .build();
     }
 }

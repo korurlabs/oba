@@ -4,10 +4,14 @@ package com.korur.oba.shrine.device.dto.response;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 
+// 3. Java SDK
+import java.time.Instant;
+import java.util.UUID;
+
 /**
  * Purpose:
  * The organization's effective device baseline, as the admin API returns it: the baseline it set, or the
- * defaults while it has set none.
+ * defaults while it has set none. The defaults carry no change time and no editor.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -26,8 +30,11 @@ public record DeviceBaselineResponse(
         @Schema(description = "Days a Mac may stay behind a new security release", example = "14")
         int updateDeadlineDays,
         @Schema(description = "The lowest macOS version accepted", example = "14.0") String minimumMacosVersion,
-        @Schema(description = "True while the organization follows the defaults and has set no baseline of its own",
-                example = "true")
-        boolean defaults
+        @Schema(description = "When the organization last changed its baseline (ISO 8601, UTC); null for the "
+                + "defaults", example = "2026-12-22T09:30:00Z", nullable = true)
+        Instant updatedAt,
+        @Schema(description = "ID of the user who last changed the baseline; null for the defaults or once that "
+                + "user is gone", example = "6f1c2b7e-3d4a-4f5b-9c8d-1e2f3a4b5c6d", nullable = true)
+        UUID updatedBy
 ) {
 }

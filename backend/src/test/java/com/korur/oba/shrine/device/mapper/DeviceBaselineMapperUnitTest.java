@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
@@ -85,18 +86,48 @@ class DeviceBaselineMapperUnitTest {
     }
 
     @Nested
-    @DisplayName("Building the Policy tab answer")
+    @DisplayName("Building the Policy tab answer from the organization's row")
     class ToResponse {
 
         @Test
-        @DisplayName("The answer repeats every setting and whether the defaults apply")
-        void entry_givesEveryField() {
-            // Act: an organization's own baseline is mapped.
-            DeviceBaselineResponse baseline = mapper.toResponse(
-                    new DeviceBaselineEntry(false, true, 900, 8, 30, "13.6", false));
+        @DisplayName("The answer repeats every setting, who changed it last and when")
+        void row_givesEveryField() {
+            // Arrange: an organization's own baseline, last changed by one of its OWNERs.
+            UUID editorId = UUID.randomUUID();
+            Instant changedAt = Instant.parse("2026-12-22T09:30:00Z");
+            DeviceBaseline row = DeviceBaseline.builder()
+                    .organizationId(UUID.randomUUID())
+                    .fileVaultRequired(false)
+                    .firewallEnabled(true)
+                    .screenLockSeconds(900)
+                    .minimumPasswordLength(8)
+                    .updateDeadlineDays(30)
+                    .minimumMacosVersion("13.6")
+                    .updatedByUserId(editorId)
+                    .updatedAt(changedAt)
+                    .build();
 
-            // Assert: every field is carried over.
-            assertThat(baseline).isEqualTo(new DeviceBaselineResponse(false, true, 900, 8, 30, "13.6", false));
+            // Act: the row is mapped.
+            DeviceBaselineResponse baseline = mapper.toResponse(row);
+
+            // Assert: every field is carried over, the editor and the change time included.
+            assertThat(baseline).isEqualTo(
+                    new DeviceBaselineResponse(false, true, 900, 8, 30, "13.6", changedAt, editorId));
+        }
+    }
+
+    @Nested
+    @DisplayName("Building the Policy tab answer from the defaults")
+    class ToDefaultResponse {
+
+        @Test
+        @DisplayName("The defaults have no change time and no editor")
+        void defaults_haveNoEditor() {
+            // Act: the defaults are mapped.
+            DeviceBaselineResponse baseline = mapper.toDefaultResponse();
+
+            // Assert: the default settings, with both null.
+            assertThat(baseline).isEqualTo(new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null));
         }
     }
 }

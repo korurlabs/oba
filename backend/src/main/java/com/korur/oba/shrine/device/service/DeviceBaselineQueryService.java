@@ -49,7 +49,7 @@ public interface DeviceBaselineQueryService {
      * @since 2026-12-22
      * @updated 2026-12-22
      * @param organizationId the organization
-     * @return the effective baseline, saying whether the defaults apply
+     * @return the effective baseline, with who changed it last and when (both null for the defaults)
      */
     DeviceBaselineResponse getBaseline(UUID organizationId);
 }

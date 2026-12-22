@@ -86,9 +86,8 @@ public class DeviceBaselineController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceBaselineControllerLogConstant.GET_REQUEST);
         // Read the baseline in force without writing a row.
         DeviceBaselineResponse response = deviceBaselineQueryService.getBaseline(organizationId);
-        // Record whether the defaults apply.
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceBaselineControllerLogConstant.GET_COMPLETED,
-                response.defaults());
+        // Record the outcome.
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceBaselineControllerLogConstant.GET_COMPLETED);
         return ResponseUtil.ok(DeviceBaselineControllerResponseConstant.RESPONSE_BASELINE_RETRIEVED, response);
     }
 }

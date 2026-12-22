@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -101,7 +102,7 @@ class DeviceBaselineQueryServiceImplUnitTest {
     class GetBaseline {
 
         @Test
-        @DisplayName("An organization without a baseline sees the defaults, marked as such, and no row is written")
+        @DisplayName("An organization without a baseline sees the defaults without an editor, and no row is written")
         void noRow_answersDefaults() {
             // Arrange: the organization never set a baseline.
             when(deviceBaselineRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
@@ -109,16 +110,18 @@ class DeviceBaselineQueryServiceImplUnitTest {
             // Act: an admin opens the Policy tab.
             DeviceBaselineResponse baseline = service.getBaseline(organizationId);
 
-            // Assert: the defaults come back flagged, and the only repository call is the read.
-            assertThat(baseline).isEqualTo(new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", true));
+            // Assert: the defaults come back without an editor or change time, and the repository is only read.
+            assertThat(baseline).isEqualTo(new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null));
             verify(deviceBaselineRepository).findByOrganizationId(organizationId);
             verifyNoMoreInteractions(deviceBaselineRepository);
         }
 
         @Test
-        @DisplayName("An organization's own baseline is shown with every field and not flagged as the defaults")
+        @DisplayName("An organization's own baseline is shown with every field, who changed it last and when")
         void ownRow_answersRow() {
             // Arrange: the organization set its own baseline.
+            UUID editorId = UUID.randomUUID();
+            Instant changedAt = Instant.parse("2026-12-22T09:30:00Z");
             DeviceBaseline row = DeviceBaseline.builder()
                     .organizationId(organizationId)
                     .fileVaultRequired(true)
@@ -127,14 +130,17 @@ class DeviceBaselineQueryServiceImplUnitTest {
                     .minimumPasswordLength(16)
                     .updateDeadlineDays(5)
                     .minimumMacosVersion("15.2")
+                    .updatedByUserId(editorId)
+                    .updatedAt(changedAt)
                     .build();
             when(deviceBaselineRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(row));
 
             // Act: an admin opens the Policy tab.
             DeviceBaselineResponse baseline = service.getBaseline(organizationId);
 
-            // Assert: every field is the organization's.
-            assertThat(baseline).isEqualTo(new DeviceBaselineResponse(true, false, 600, 16, 5, "15.2", false));
+            // Assert: every field is the organization's, the editor and the change time included.
+            assertThat(baseline).isEqualTo(
+                    new DeviceBaselineResponse(true, false, 600, 16, 5, "15.2", changedAt, editorId));
         }
     }
 }
