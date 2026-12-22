@@ -4,12 +4,8 @@ package com.korur.oba.apps.kaya.version.integration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 
 // 2. Third-party
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
@@ -25,6 +21,7 @@ import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
+import com.korur.oba.support.RequestStatements;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -40,9 +37,6 @@ class VersionReadIT extends AbstractVersionIT {
 
     private static final String SKILL = "---\nname: tool\ndescription: Use for the tool\n---\n# Tool\n";
     private static final String SKILL_LINK = ".claude/skills/tool";
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     @BeforeEach
     void setUp() {
@@ -83,36 +77,28 @@ class VersionReadIT extends AbstractVersionIT {
      * statements it ran.
      *
      * Bigger picture:
-     * Counts with the Hibernate statistics of the running application, and leaves them switched on or off
-     * as it found them, so the other tests of the class run as before.
+     * Only the statements of the request itself count, so a scheduled job that runs at the same time does
+     * not change the number.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      * @param packId the pack whose versions are listed
      * @param amount the page size
      * @return the number of prepared statements
      * @throws Exception if the request fails
      */
     private long countStatementsOfListing(UUID packId, int amount) throws Exception {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
-        try {
-            // Statistics are on for the listing only, so the setup statements are not counted.
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
             mockMvc.perform(in(tenant, get("/kaya/versions")
                                     .param("packId", packId.toString())
                                     .param("amount", String.valueOf(amount))
                                     .param("page", "1"),
                             member, null))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.length()").value(amount));
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(statisticsWereEnabled);
-        }
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
     }
 
     // --- GET /versions ---
