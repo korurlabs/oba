@@ -421,6 +421,15 @@ describe("mark all as read", () => {
 
     expect(sent("PUT")).toEqual([]);
   });
+
+  test("is offered for a shown unread row that the polled count does not hold yet", async () => {
+    countAnswer = counted(0);
+    const screen = await mount();
+
+    await press(screen, markAll(screen));
+
+    expect(sent("PUT")).toEqual([MARK_ALL]);
+  });
 });
 
 describe("the states", () => {
