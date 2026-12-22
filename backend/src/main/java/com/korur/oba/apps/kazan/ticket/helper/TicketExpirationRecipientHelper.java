@@ -82,7 +82,7 @@ public class TicketExpirationRecipientHelper {
         // Someone who lost Kazan access cannot open the ticket, as a renewal takes over only those who can.
         UUID organizationId = ticket.getBoard().getOrganizationId();
         Set<UUID> peopleWithKazanAccess = appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
-                findPersonIds(peopleWhoCanReadEmail));
+                selectPeopleToCheckForKazanAccess(peopleWhoCanReadEmail));
         // Only a person who can still open the ticket is reminded.
         List<User> peopleWhoCanAct = selectPeopleWithKazanAccess(peopleWhoCanReadEmail, peopleWithKazanAccess);
         // Nobody on the ticket who can act: the roles that run the organization are told instead.
@@ -105,25 +105,25 @@ public class TicketExpirationRecipientHelper {
             people.add(reviewer.getUser());
         }
         List<User> activeHumans = new ArrayList<>();
-        List<UUID> activeHumanIds = new ArrayList<>();
+        List<UUID> peopleAlreadyListed = new ArrayList<>();
         // A deleted user reads as null, an agent reads no email, and a disabled account cannot sign in to act.
         for (User person : people) {
             if (person != null && person.getKind() != UserKind.AGENT && person.getStatus() == UserStatus.ACTIVE
-                    && !activeHumanIds.contains(person.getId())) {
-                activeHumanIds.add(person.getId());
+                    && !peopleAlreadyListed.contains(person.getId())) {
+                peopleAlreadyListed.add(person.getId());
                 activeHumans.add(person);
             }
         }
         return activeHumans;
     }
 
-    private static List<UUID> findPersonIds(List<User> people) {
-        List<UUID> personIds = new ArrayList<>();
+    private static List<UUID> selectPeopleToCheckForKazanAccess(List<User> people) {
+        List<UUID> peopleToCheck = new ArrayList<>();
         // The ids in the same order as the people.
         for (User person : people) {
-            personIds.add(person.getId());
+            peopleToCheck.add(person.getId());
         }
-        return personIds;
+        return peopleToCheck;
     }
 
     private static List<User> selectPeopleWithKazanAccess(List<User> people, Set<UUID> peopleWithKazanAccess) {
@@ -142,11 +142,11 @@ public class TicketExpirationRecipientHelper {
         if (!peopleWhoCanAct.isEmpty()) {
             return peopleWhoCanAct;
         }
-        Set<UUID> adminIds = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
+        Set<UUID> organizationAdmins = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
                 Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN));
         // The switch is traceable, so a reminder an admin received can be explained by the ticket it came from.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
-                TicketExpirationRecipientHelperLogConstant.FALLING_BACK_TO_ADMINS, ticketId, adminIds.size());
-        return userQueryService.getUserEntitiesByIds(new ArrayList<>(adminIds));
+                TicketExpirationRecipientHelperLogConstant.FALLING_BACK_TO_ADMINS, ticketId, organizationAdmins.size());
+        return userQueryService.getUserEntitiesByIds(new ArrayList<>(organizationAdmins));
     }
 }
