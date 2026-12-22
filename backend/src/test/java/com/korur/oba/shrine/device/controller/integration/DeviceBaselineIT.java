@@ -63,6 +63,7 @@ class DeviceBaselineIT extends ObaIntegrationTest {
     private static final Instant TEN_YEARS_ON = Instant.now().plus(3650, ChronoUnit.DAYS);
     private static final Credential PROFILE_SIGNER = AppleCredentialTestData.rsa("Ulak Profile Signing",
             TEN_YEARS_ON);
+    private static final Credential ESCROW = AppleCredentialTestData.rsa("Ulak FileVault Escrow", TEN_YEARS_ON);
     private static final String INSTALLS_OF_DEVICE = "SELECT count(*) FROM shrine.device_commands "
             + "WHERE device_id = ? AND request_type = 'INSTALL_PROFILE'";
     private static final String QUEUED_INSTALLS_OF_PROFILE = "SELECT count(*) FROM shrine.device_commands "
@@ -71,6 +72,8 @@ class DeviceBaselineIT extends ObaIntegrationTest {
     private static final String CANCELED_INSTALLS_OF_PROFILE = "SELECT count(*) FROM shrine.device_commands "
             + "WHERE device_id = ? AND request_type = 'INSTALL_PROFILE' AND profile_identifier = ? "
             + "AND status = 'CANCELED'";
+    private static final String PUSHES = "SELECT count(*) FROM shrine.outbox_events "
+            + "WHERE event_type = 'ULAK_DEVICE_PUSH' AND payload LIKE ?";
     private static final String FIREWALL_PROFILE = "com.korur.ulak.baseline.firewall";
     private static final String PASSCODE_PROFILE = "com.korur.ulak.baseline.passcode";
 
@@ -286,10 +289,13 @@ class DeviceBaselineIT extends ObaIntegrationTest {
         private Device managedMac;
         private Device secondManagedMac;
         private Device retiredMac;
+        private DeviceEnrollment managedEnrollment;
+        private DeviceEnrollment secondManagedEnrollment;
+        private DeviceEnrollment inactiveEnrollment;
 
         @BeforeEach
         void setUpMacs() {
-            // The organization's Apple connection holds a real profile signer, generated at test time.
+            // The organization's Apple connection holds a real profile signer and escrow certificate, made here.
             appleConnectionRepository.saveAndFlush(AppleConnection.builder()
                     .organizationId(organization.getId())
                     .deviceCaCertificate("device-ca-certificate")
@@ -298,8 +304,8 @@ class DeviceBaselineIT extends ObaIntegrationTest {
                     .profileSigningCertificate(PROFILE_SIGNER.certificatePem())
                     .profileSigningKeyEncrypted(aesEncryptionService.encrypt(PROFILE_SIGNER.pkcs8KeyPem()))
                     .profileSigningNotAfter(TEN_YEARS_ON)
-                    .filevaultEscrowCertificate("filevault-escrow-certificate")
-                    .filevaultEscrowKeyEncrypted("filevault-escrow-key")
+                    .filevaultEscrowCertificate(ESCROW.certificatePem())
+                    .filevaultEscrowKeyEncrypted(aesEncryptionService.encrypt(ESCROW.pkcs8KeyPem()))
                     .filevaultEscrowNotAfter(TEN_YEARS_ON)
                     .abmCertificate("abm-certificate")
                     .abmKeyEncrypted("abm-key")
@@ -308,9 +314,9 @@ class DeviceBaselineIT extends ObaIntegrationTest {
             managedMac = aMac();
             secondManagedMac = aMac();
             retiredMac = aMac();
-            anEnrollment(managedMac, DeviceEnrollmentStatus.ACTIVE);
-            anEnrollment(secondManagedMac, DeviceEnrollmentStatus.ACTIVE);
-            anEnrollment(retiredMac, DeviceEnrollmentStatus.INACTIVE);
+            managedEnrollment = anEnrollment(managedMac, DeviceEnrollmentStatus.ACTIVE);
+            secondManagedEnrollment = anEnrollment(secondManagedMac, DeviceEnrollmentStatus.ACTIVE);
+            inactiveEnrollment = anEnrollment(retiredMac, DeviceEnrollmentStatus.INACTIVE);
         }
 
         private Device aMac() {
@@ -321,7 +327,7 @@ class DeviceBaselineIT extends ObaIntegrationTest {
         }
 
         // An INACTIVE enrollment carries its deactivation, as device_enrollments_inactive_ck requires.
-        private void anEnrollment(Device mac, DeviceEnrollmentStatus status) {
+        private DeviceEnrollment anEnrollment(Device mac, DeviceEnrollmentStatus status) {
             DeviceEnrollment.DeviceEnrollmentBuilder<?, ?> enrollment = DeviceEnrollment.builder()
                     .organizationId(organization.getId())
                     .deviceId(mac.getId())
@@ -335,7 +341,7 @@ class DeviceBaselineIT extends ObaIntegrationTest {
             if (status == DeviceEnrollmentStatus.INACTIVE) {
                 enrollment.deactivatedAt(Instant.now()).deactivationReason(DeviceDeactivationReason.REPLACED);
             }
-            deviceEnrollmentRepository.saveAndFlush(enrollment.build());
+            return deviceEnrollmentRepository.saveAndFlush(enrollment.build());
         }
 
         @Test
@@ -344,14 +350,27 @@ class DeviceBaselineIT extends ObaIntegrationTest {
             // Act
             putBaseline(owner, aBody(600, 7)).andExpect(status().isOk());
 
-            // Assert: each managed Mac waits for both profiles; the retired Mac gets no command at all.
+            // Assert: each managed Mac waits for all four profiles, stored for the first time; the retired Mac gets
+            // no command at all.
             for (Device mac : new Device[] {managedMac, secondManagedMac}) {
                 assertEquals(1L, count(QUEUED_INSTALLS_OF_PROFILE, mac.getId(), FIREWALL_PROFILE));
                 assertEquals(1L, count(QUEUED_INSTALLS_OF_PROFILE, mac.getId(), PASSCODE_PROFILE));
-                assertEquals(2L, count(INSTALLS_OF_DEVICE, mac.getId()));
+                assertEquals(4L, count(INSTALLS_OF_DEVICE, mac.getId()));
             }
             assertEquals(0L, count("SELECT count(*) FROM shrine.device_commands WHERE device_id = ?",
                     retiredMac.getId()));
+        }
+
+        @Test
+        @DisplayName("A change creates exactly one push per ACTIVE enrollment, however many commands it queued")
+        void change_createsOnePushPerActiveEnrollment() throws Exception {
+            // Act: the first change stores every profile, so each Mac gets more than one command.
+            putBaseline(owner, aBody(600, 7)).andExpect(status().isOk());
+
+            // Assert: each ACTIVE enrollment is pushed once; the INACTIVE one is not pushed.
+            assertEquals(1L, count(PUSHES, "%" + managedEnrollment.getId() + "%"));
+            assertEquals(1L, count(PUSHES, "%" + secondManagedEnrollment.getId() + "%"));
+            assertEquals(0L, count(PUSHES, "%" + inactiveEnrollment.getId() + "%"));
         }
 
         @Test
@@ -368,7 +387,7 @@ class DeviceBaselineIT extends ObaIntegrationTest {
         @Test
         @DisplayName("A second change cancels the waiting install it supersedes and leaves one queued per profile")
         void secondChange_replacesTheWaitingInstall() throws Exception {
-            // Arrange: a first change queues both profiles.
+            // Arrange: a first change queues every profile.
             putBaseline(owner, aBody(600, 7)).andExpect(status().isOk());
 
             // Act: a second change, based on the stored version 1, alters only the screen lock.

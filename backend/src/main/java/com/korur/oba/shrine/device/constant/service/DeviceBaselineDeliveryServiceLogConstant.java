@@ -20,6 +20,7 @@ public final class DeviceBaselineDeliveryServiceLogConstant {
     public static final String NO_ACTIVE_ENROLLMENT = "No Mac has an active enrollment; nothing is regenerated";
     public static final String ENROLLMENT_ENDED = "The Mac's enrollment ended before its baseline was queued: "
             + "deviceId={}";
+    public static final String DEVICE_RETIRED = "The Mac was retired before its baseline was queued: deviceId={}";
     public static final String WAITING_COMMANDS_CANCELED = "Cancelled superseded baseline commands: "
             + "enrollmentId={}, requestType={}, canceled={}";
     public static final String STEP_STARTING = "Starting a device baseline delivery step: step={}";

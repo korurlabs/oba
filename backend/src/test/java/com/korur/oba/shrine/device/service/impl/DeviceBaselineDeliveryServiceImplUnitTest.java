@@ -12,10 +12,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -28,6 +29,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.apple.mdm.helper.DeviceActionCommandBuilder;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceProfile;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
@@ -36,16 +38,17 @@ import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
+import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceBaselineProfileService;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DeviceProfileService;
 import com.korur.oba.shrine.device.service.DeviceUpdateDeclarationService;
-import com.korur.oba.shrine.device.validator.DeviceValidator;
 
 /**
  * Purpose:
  * Pins how a changed baseline reaches the Macs: only changed profiles are installed, only on ACTIVE
- * enrollments, each Mac under its device lock in device order, and a waiting older command is cancelled first.
+ * enrollments, each Mac under its device lock in device order, a waiting older command is cancelled first, each
+ * Mac gets one push however many commands it got, and a Mac retired meanwhile is skipped.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -58,6 +61,8 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
 
     private static final String FIREWALL_IDENTIFIER = "com.korur.ulak.baseline.firewall";
     private static final String PASSCODE_IDENTIFIER = "com.korur.ulak.baseline.passcode";
+    private static final String FILEVAULT_IDENTIFIER = "com.korur.ulak.baseline.filevault";
+    private static final String FILEVAULT_ESCROW_IDENTIFIER = "com.korur.ulak.baseline.filevault-escrow";
     private static final String DECLARATIVE_MANAGEMENT_PLIST = "<plist>DeclarativeManagement</plist>";
 
     private final UUID organizationId = UUID.randomUUID();
@@ -87,7 +92,7 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
     private DeviceActionCommandBuilder deviceActionCommandBuilder;
 
     @Mock
-    private DeviceValidator deviceValidator;
+    private DeviceRepository deviceRepository;
 
     @Mock
     private LoggingService loggingService;
@@ -98,7 +103,7 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
     void setUp() {
         service = new DeviceBaselineDeliveryServiceImpl(deviceEnrollmentRepository, deviceProfileRepository,
                 deviceCommandRepository, deviceBaselineProfileService, deviceUpdateDeclarationService,
-                deviceProfileService, deviceCommandService, deviceActionCommandBuilder, deviceValidator,
+                deviceProfileService, deviceCommandService, deviceActionCommandBuilder, deviceRepository,
                 loggingService);
     }
 
@@ -112,22 +117,29 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
                 .version(version).build();
     }
 
-    // The organization's Macs, listed in device order and still ACTIVE when each is re-read under its lock.
+    // The organization's Macs, listed in device order, still live and ACTIVE when each is re-read under its lock.
     private void macsWithActiveEnrollments(DeviceEnrollment... enrollments) {
         when(deviceEnrollmentRepository.findByOrganizationIdAndStatusOrderByDeviceIdAsc(organizationId,
                 DeviceEnrollmentStatus.ACTIVE)).thenReturn(List.of(enrollments));
         for (DeviceEnrollment enrollment : enrollments) {
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(enrollment.getDeviceId(), organizationId))
+                    .thenReturn(Optional.of(Device.builder().id(enrollment.getDeviceId()).build()));
             when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(enrollment.getDeviceId(),
                     organizationId, DeviceEnrollmentStatus.ACTIVE)).thenReturn(Optional.of(enrollment));
         }
     }
 
-    // The stored profile versions before the change; a null version means the profile was never stored.
+    // The stored profile versions before the change; a null version means the profile was never stored. The
+    // FileVault profiles stay at version 1, as the saves in these tests return only the firewall and passcode ones.
     private void storedVersions(Integer firewallVersion, Integer passcodeVersion) {
         when(deviceProfileRepository.findByOrganizationIdAndIdentifier(organizationId, FIREWALL_IDENTIFIER))
                 .thenReturn(storedProfile(FIREWALL_IDENTIFIER, firewallVersion));
         when(deviceProfileRepository.findByOrganizationIdAndIdentifier(organizationId, PASSCODE_IDENTIFIER))
                 .thenReturn(storedProfile(PASSCODE_IDENTIFIER, passcodeVersion));
+        when(deviceProfileRepository.findByOrganizationIdAndIdentifier(organizationId, FILEVAULT_IDENTIFIER))
+                .thenReturn(storedProfile(FILEVAULT_IDENTIFIER, 1));
+        when(deviceProfileRepository.findByOrganizationIdAndIdentifier(organizationId, FILEVAULT_ESCROW_IDENTIFIER))
+                .thenReturn(storedProfile(FILEVAULT_ESCROW_IDENTIFIER, 1));
     }
 
     private Optional<DeviceProfile> storedProfile(String identifier, Integer version) {
@@ -154,7 +166,7 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
             // Assert: no profile is signed, so an organization without Apple can still change its baseline.
             assertThat(queued).isZero();
             verifyNoInteractions(deviceBaselineProfileService, deviceUpdateDeclarationService, deviceProfileService,
-                    deviceCommandService, deviceValidator);
+                    deviceCommandService, deviceRepository);
         }
 
         @Test
@@ -175,16 +187,18 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
             // Act
             int queued = service.deliverBaseline(organizationId);
 
-            // Assert: each Mac gets both profiles and one DeclarativeManagement.
+            // Assert: each Mac gets both profiles and one DeclarativeManagement, all woken by a single push.
             assertThat(queued).isEqualTo(6);
             for (DeviceEnrollment enrollment : List.of(first, second)) {
                 verify(deviceProfileService).installProfile(organizationId, enrollment.getDeviceId(),
-                        firewall.getId());
+                        firewall.getId(), false);
                 verify(deviceProfileService).installProfile(organizationId, enrollment.getDeviceId(),
-                        passcode.getId());
-                verify(deviceCommandService).enqueue(organizationId, enrollment.getDeviceId(),
-                        DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, DECLARATIVE_MANAGEMENT_PLIST);
+                        passcode.getId(), false);
+                verify(deviceCommandService).enqueueProfileCommand(organizationId, enrollment.getDeviceId(),
+                        DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, DECLARATIVE_MANAGEMENT_PLIST, null, false);
+                verify(deviceCommandService, times(1)).requestPush(organizationId, enrollment.getId());
             }
+            verify(deviceProfileService, never()).installProfile(any(), any(), any(), eq(true));
         }
 
         @Test
@@ -203,12 +217,14 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
             // Act
             int queued = service.deliverBaseline(organizationId);
 
-            // Assert: one install of the passcode profile and no DeclarativeManagement.
+            // Assert: one install of the passcode profile, no DeclarativeManagement, and one push.
             assertThat(queued).isEqualTo(1);
-            verify(deviceProfileService).installProfile(organizationId, enrollment.getDeviceId(), passcode.getId());
+            verify(deviceProfileService).installProfile(organizationId, enrollment.getDeviceId(),
+                    passcode.getId(), false);
             verify(deviceProfileService, never()).installProfile(organizationId, enrollment.getDeviceId(),
-                    firewall.getId());
-            verifyNoInteractions(deviceCommandService);
+                    firewall.getId(), false);
+            verify(deviceCommandService, never()).enqueueProfileCommand(any(), any(), any(), any(), any(), eq(false));
+            verify(deviceCommandService).requestPush(organizationId, enrollment.getId());
         }
 
         @Test
@@ -228,7 +244,7 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
 
             // Assert
             assertThat(queued).isZero();
-            verifyNoInteractions(deviceValidator, deviceProfileService, deviceCommandService,
+            verifyNoInteractions(deviceRepository, deviceProfileService, deviceCommandService,
                     deviceCommandRepository);
         }
 
@@ -248,22 +264,23 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
             // Act
             service.deliverBaseline(organizationId);
 
-            // Assert: lock, cancel the waiting install, install, cancel the waiting sync, sync.
-            InOrder order = inOrder(deviceValidator, deviceCommandRepository, deviceProfileService,
+            // Assert: lock, cancel the waiting install, install, cancel the waiting sync, sync, then one push.
+            InOrder order = inOrder(deviceRepository, deviceCommandRepository, deviceProfileService,
                     deviceCommandService);
-            order.verify(deviceValidator).ensureDeviceExistsForUpdate(organizationId, enrollment.getDeviceId());
+            order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(enrollment.getDeviceId(), organizationId);
             order.verify(deviceCommandRepository).cancelWaitingProfileCommands(eq(enrollment.getId()),
                     eq(DeviceCommandRequestType.INSTALL_PROFILE), eq(PASSCODE_IDENTIFIER),
                     eq(List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.NOT_NOW)),
                     eq(DeviceCommandStatus.CANCELED), any());
             order.verify(deviceProfileService).installProfile(organizationId, enrollment.getDeviceId(),
-                    passcode.getId());
+                    passcode.getId(), false);
             order.verify(deviceCommandRepository).cancelWaitingCommands(eq(enrollment.getId()),
                     eq(DeviceCommandRequestType.DECLARATIVE_MANAGEMENT),
                     eq(List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.NOT_NOW)),
                     eq(DeviceCommandStatus.CANCELED), any());
-            order.verify(deviceCommandService).enqueue(organizationId, enrollment.getDeviceId(),
-                    DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, DECLARATIVE_MANAGEMENT_PLIST);
+            order.verify(deviceCommandService).enqueueProfileCommand(organizationId, enrollment.getDeviceId(),
+                    DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, DECLARATIVE_MANAGEMENT_PLIST, null, false);
+            order.verify(deviceCommandService).requestPush(organizationId, enrollment.getId());
         }
 
         @Test
@@ -282,9 +299,9 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
             service.deliverBaseline(organizationId);
 
             // Assert
-            InOrder order = inOrder(deviceValidator);
-            order.verify(deviceValidator).ensureDeviceExistsForUpdate(organizationId, first.getDeviceId());
-            order.verify(deviceValidator).ensureDeviceExistsForUpdate(organizationId, second.getDeviceId());
+            InOrder order = inOrder(deviceRepository);
+            order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(first.getDeviceId(), organizationId);
+            order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(second.getDeviceId(), organizationId);
         }
 
         @Test
@@ -294,6 +311,8 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
             DeviceEnrollment enrollment = anActiveEnrollment(UUID.randomUUID());
             when(deviceEnrollmentRepository.findByOrganizationIdAndStatusOrderByDeviceIdAsc(organizationId,
                     DeviceEnrollmentStatus.ACTIVE)).thenReturn(List.of(enrollment));
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(enrollment.getDeviceId(), organizationId))
+                    .thenReturn(Optional.of(Device.builder().id(enrollment.getDeviceId()).build()));
             when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(enrollment.getDeviceId(),
                     organizationId, DeviceEnrollmentStatus.ACTIVE)).thenReturn(Optional.empty());
             storedVersions(null, null);
@@ -304,10 +323,42 @@ class DeviceBaselineDeliveryServiceImplUnitTest {
             // Act
             int queued = service.deliverBaseline(organizationId);
 
-            // Assert
+            // Assert: nothing is queued or pushed for the Mac.
             assertThat(queued).isZero();
-            verify(deviceProfileService, never()).installProfile(any(), any(), any());
-            verify(deviceCommandService, never()).enqueue(any(), any(), any(), anyString());
+            verifyNoInteractions(deviceProfileService, deviceCommandService);
+        }
+
+        @Test
+        @DisplayName("A Mac retired before its lock was taken is skipped, and the next Mac still gets its commands")
+        void retiredMac_isSkippedAndTheNextMacIsServed() {
+            // Arrange: the first Mac was retired (soft-deleted) between the listing and its lock.
+            DeviceEnrollment retired = anActiveEnrollment(UUID.randomUUID());
+            DeviceEnrollment managed = anActiveEnrollment(UUID.randomUUID());
+            when(deviceEnrollmentRepository.findByOrganizationIdAndStatusOrderByDeviceIdAsc(organizationId,
+                    DeviceEnrollmentStatus.ACTIVE)).thenReturn(List.of(retired, managed));
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(retired.getDeviceId(), organizationId))
+                    .thenReturn(Optional.empty());
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(managed.getDeviceId(), organizationId))
+                    .thenReturn(Optional.of(Device.builder().id(managed.getDeviceId()).build()));
+            when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(managed.getDeviceId(),
+                    organizationId, DeviceEnrollmentStatus.ACTIVE)).thenReturn(Optional.of(managed));
+            storedVersions(1, 1);
+            DeviceProfile firewall = aProfile(FIREWALL_IDENTIFIER, 2);
+            when(deviceBaselineProfileService.saveBaselineProfiles(organizationId))
+                    .thenReturn(List.of(firewall, aProfile(PASSCODE_IDENTIFIER, 1)));
+            when(deviceUpdateDeclarationService.saveUpdateDeclarations(organizationId)).thenReturn(false);
+
+            // Act
+            int queued = service.deliverBaseline(organizationId);
+
+            // Assert: the retired Mac gets no command and no push, so the change does not fail; the other is served.
+            assertThat(queued).isEqualTo(1);
+            verify(deviceProfileService, never()).installProfile(eq(organizationId),
+                    eq(retired.getDeviceId()), any(), anyBoolean());
+            verify(deviceCommandService, never()).requestPush(organizationId, retired.getId());
+            verify(deviceProfileService).installProfile(organizationId, managed.getDeviceId(),
+                    firewall.getId(), false);
+            verify(deviceCommandService).requestPush(organizationId, managed.getId());
         }
     }
 }

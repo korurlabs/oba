@@ -59,16 +59,17 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
     public DeviceCommand enqueue(UUID organizationId, UUID deviceId, DeviceCommandRequestType requestType,
             String payloadPlist) {
         // Every command takes the one queue path; only a profile command names the profile it acts on.
-        return enqueueProfileCommand(organizationId, deviceId, requestType, payloadPlist, null);
+        return enqueueProfileCommand(organizationId, deviceId, requestType, payloadPlist, null, true);
     }
 
     @Override
     @Transactional
     public DeviceCommand enqueueProfileCommand(UUID organizationId, UUID deviceId,
-            DeviceCommandRequestType requestType, String payloadPlist, String profileIdentifier) {
+            DeviceCommandRequestType requestType, String payloadPlist, String profileIdentifier,
+            boolean pushAfterCommit) {
         // A profile command Ulak queues on its own has no requester and no deadline.
         return enqueueRequestedProfileCommand(organizationId, deviceId, requestType, payloadPlist, profileIdentifier,
-                null, null);
+                null, null, pushAfterCommit);
     }
 
     @Override
@@ -77,14 +78,14 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
             DeviceCommandRequestType requestType, String payloadPlist, UUID requestedByUserId) {
         // Every command takes the one queue path; this one names who asked and has no deadline.
         return enqueueRequestedProfileCommand(organizationId, deviceId, requestType, payloadPlist, null,
-                requestedByUserId, null);
+                requestedByUserId, null, true);
     }
 
     @Override
     @Transactional
     public DeviceCommand enqueueRequestedProfileCommand(UUID organizationId, UUID deviceId,
             DeviceCommandRequestType requestType, String payloadPlist, String profileIdentifier,
-            UUID requestedByUserId, Instant deadlineAt) {
+            UUID requestedByUserId, Instant deadlineAt, boolean pushAfterCommit) {
         // Record what was asked; the payload is never logged, as it can carry secrets of the Mac.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUEING,
                 deviceId, requestType);
@@ -104,13 +105,22 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
         // Record the queued command by its ids, so the Mac's later answer can be traced to it.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUED,
                 savedCommand.getCommandUuid(), deviceId, activeEnrollment.getId(), requestType);
-        // Wake the Mac once the command is committed; the event carries only ids, never the token or magic.
-        UlakDevicePushPayload pushPayload = new UlakDevicePushPayload(organizationId, activeEnrollment.getId());
+        // Wake the Mac once the command is committed, unless the caller wakes it once after several commands.
+        requestPushWhenAsked(organizationId, activeEnrollment.getId(), pushAfterCommit);
+        return savedCommand;
+    }
+
+    @Override
+    @Transactional
+    public void requestPush(UUID organizationId, UUID enrollmentId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.PUSH_REQUESTING,
+                enrollmentId);
+        // The event carries only ids, never the token or magic, and leaves only after the commit.
+        UlakDevicePushPayload pushPayload = new UlakDevicePushPayload(organizationId, enrollmentId);
         outboxEventService.create(new OutboxCreateDTO(pushPayload, OutboxEventType.ULAK_DEVICE_PUSH,
                 ConnectOutboxSystem.APPLE));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.PUSH_REQUESTED,
-                activeEnrollment.getId());
-        return savedCommand;
+                enrollmentId);
     }
 
     @Override
@@ -133,12 +143,8 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
         DeviceCommand savedCommand = deviceCommandRepository.save(queuedCommand);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.COMMAND_QUEUED,
                 savedCommand.getCommandUuid(), deviceId, activeEnrollment.getId(), requestType);
-        // Wake the Mac once the command is committed; the event carries only ids, never the token or magic.
-        UlakDevicePushPayload pushPayload = new UlakDevicePushPayload(organizationId, activeEnrollment.getId());
-        outboxEventService.create(new OutboxCreateDTO(pushPayload, OutboxEventType.ULAK_DEVICE_PUSH,
-                ConnectOutboxSystem.APPLE));
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.PUSH_REQUESTED,
-                activeEnrollment.getId());
+        // Wake the Mac once the command is committed.
+        requestPush(organizationId, activeEnrollment.getId());
         return savedCommand;
     }
 
@@ -154,6 +160,24 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCommandServiceLogConstant.PUSH_TOKEN_CLEARED,
                 enrollmentId, cleared);
         return cleared;
+    }
+
+    /**
+     * Purpose:
+     * Asks for the push of one queued command, unless its caller wakes the Mac once after several commands.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId  the organization that manages the Mac
+     * @param enrollmentId    the enrollment the command was queued for
+     * @param pushAfterCommit whether the command asks for its own push
+     */
+    private void requestPushWhenAsked(UUID organizationId, UUID enrollmentId, boolean pushAfterCommit) {
+        if (pushAfterCommit) {
+            requestPush(organizationId, enrollmentId);
+        }
     }
 
     /**

@@ -24,6 +24,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceBaselineConstant;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceBaselineDeliveryServiceLogConstant;
+import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceProfile;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
@@ -32,12 +33,12 @@ import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceProfileRepository;
+import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceBaselineDeliveryService;
 import com.korur.oba.shrine.device.service.DeviceBaselineProfileService;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DeviceProfileService;
 import com.korur.oba.shrine.device.service.DeviceUpdateDeclarationService;
-import com.korur.oba.shrine.device.validator.DeviceValidator;
 
 /**
  * Purpose:
@@ -47,7 +48,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * A profile counts as changed when saving it raised its version, so a change that leaves the profile content
  * alone (such as the minimum macOS version, which is never pushed) installs nothing. The DeclarativeManagement
  * command carries no tokens: the Mac reads the current ones when it runs it, so a waiting command never points
- * at declarations that changed again.
+ * at declarations that changed again. Each Mac is pushed once per change, however many commands it got.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -74,13 +75,13 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
     private final DeviceBaselineProfileService deviceBaselineProfileService;
     private final DeviceUpdateDeclarationService deviceUpdateDeclarationService;
 
-    // Queues the commands, each with its push.
+    // Queues the commands without their own push, then wakes each Mac once.
     private final DeviceProfileService deviceProfileService;
     private final DeviceCommandService deviceCommandService;
     private final DeviceActionCommandBuilder deviceActionCommandBuilder;
 
-    // Locks each Mac's device row.
-    private final DeviceValidator deviceValidator;
+    // Locks each Mac's device row; a Mac retired meanwhile is no longer found.
+    private final DeviceRepository deviceRepository;
 
     // Records the start, the cancellations and the outcome.
     private final LoggingService loggingService;
@@ -155,9 +156,22 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
     }
 
     /**
+     * Purpose:
      * Queues the changed payloads on one Mac under its device-row lock, after cancelling the commands they
-     * supersede.
+     * supersede, and wakes the Mac with one push for all of them.
      *
+     * Bigger picture:
+     * A Mac retired or unenrolled since the list was read is skipped, so the change still commits for the
+     * other Macs.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId      the organization that manages the Mac
+     * @param deviceId            the device ID
+     * @param changedProfiles     the baseline profiles whose version the change raised
+     * @param declarationsChanged whether the change altered a declaration
      * @return how many commands were queued on the Mac
      */
     private int queueOnDevice(UUID organizationId, UUID deviceId, List<DeviceProfile> changedProfiles,
@@ -171,8 +185,17 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
                     DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED, "queueOnDevice");
             return queuedCommands;
         }
-        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
-        // Re-read under the lock: the Mac may have been retired or re-enrolled since the list was read.
+        // Lock the device row, in the device order of the list, before its commands change.
+        Optional<Device> lockedDevice = deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
+        // A Mac retired since the list was read gets nothing, and the change still commits for the other Macs.
+        if (lockedDevice.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.DEVICE_RETIRED,
+                    deviceId);
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED, "queueOnDevice");
+            return queuedCommands;
+        }
+        // Re-read under the lock: its enrollment may have ended since the list was read.
         Optional<DeviceEnrollment> activeEnrollment = deviceEnrollmentRepository
                 .findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId, DeviceEnrollmentStatus.ACTIVE);
         // A Mac no longer managed gets nothing, and the change still commits for the other Macs.
@@ -194,7 +217,7 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                     DeviceBaselineDeliveryServiceLogConstant.WAITING_COMMANDS_CANCELED, enrollmentId,
                     DeviceCommandRequestType.INSTALL_PROFILE, canceled);
-            deviceProfileService.installProfile(organizationId, deviceId, changedProfile.getId());
+            deviceProfileService.installProfile(organizationId, deviceId, changedProfile.getId(), false);
             queuedCommands++;
         }
         // A changed declaration needs one synchronisation; unchanged ones need none.
@@ -206,10 +229,13 @@ public class DeviceBaselineDeliveryServiceImpl implements DeviceBaselineDelivery
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                     DeviceBaselineDeliveryServiceLogConstant.WAITING_COMMANDS_CANCELED, enrollmentId,
                     DeviceCommandRequestType.DECLARATIVE_MANAGEMENT, canceled);
-            deviceCommandService.enqueue(organizationId, deviceId, DeviceCommandRequestType.DECLARATIVE_MANAGEMENT,
-                    deviceActionCommandBuilder.buildDeclarativeManagement());
+            deviceCommandService.enqueueProfileCommand(organizationId, deviceId,
+                    DeviceCommandRequestType.DECLARATIVE_MANAGEMENT,
+                    deviceActionCommandBuilder.buildDeclarativeManagement(), null, false);
             queuedCommands++;
         }
+        // Something changed, so the Mac got at least one command; one push wakes it for all of them.
+        deviceCommandService.requestPush(organizationId, enrollmentId);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineDeliveryServiceLogConstant.STEP_FINISHED,
                 "queueOnDevice");
         return queuedCommands;
