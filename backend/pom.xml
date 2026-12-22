@@ -9,7 +9,7 @@
             - Plugin management
             - Build configuration defaults
             Ensures consistency across Spring Boot modules and simplifies version management.
-            Date: Nov 29, 2026 -->
+            Date: Dec 17, 2026 -->
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
         <version>4.2.1</version>
