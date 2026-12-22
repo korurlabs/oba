@@ -18,6 +18,10 @@ const actualSelector = {
 const actualProfile = { ...(await import("@oba/shared/components/app-header/profile-dropdown")) };
 const actualDarkMode = { ...(await import("@oba/shared/features/users/hooks/use-dark-mode")) };
 const actualLanguage = { ...(await import("@oba/shared/components/language-switcher")) };
+const actualInbox = { ...(await import("@oba/shared/features/inbox")) };
+const actualOrganizationId = {
+  ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")),
+};
 const actualSync = { ...(await import("./account-session-sync")) };
 
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
@@ -31,7 +35,7 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
 }));
 mock.module("@oba/shared/components/app-header/app-switcher", () => ({
   ...actualSwitcher,
-  AppSwitcher: () => null,
+  AppSwitcher: ({ currentAppId }: { currentAppId: string }) => <div data-switcher={currentAppId} />,
 }));
 mock.module("@oba/shared/components/app-header/organization-selector", () => ({
   ...actualSelector,
@@ -51,6 +55,17 @@ mock.module("@oba/shared/components/language-switcher", () => ({
   ...actualLanguage,
   LanguageSwitcherSubMenu: () => null,
 }));
+mock.module("@oba/shared/features/inbox", () => ({
+  ...actualInbox,
+  InboxBell: ({ organizationId }: { organizationId: string | null }) => (
+    <div data-bell={organizationId} />
+  ),
+}));
+// The real hook reads the session, which a test renders without.
+mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => ({
+  ...actualOrganizationId,
+  useOrganizationId: () => "org-1",
+}));
 mock.module("./account-session-sync", () => ({ ...actualSync, AccountSessionSync: () => null }));
 
 afterAll(() => {
@@ -60,6 +75,11 @@ afterAll(() => {
   mock.module("@oba/shared/components/app-header/profile-dropdown", () => actualProfile);
   mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => actualDarkMode);
   mock.module("@oba/shared/components/language-switcher", () => actualLanguage);
+  mock.module("@oba/shared/features/inbox", () => actualInbox);
+  mock.module(
+    "@oba/shared/features/organizations/hooks/use-organization-id",
+    () => actualOrganizationId
+  );
   mock.module("./account-session-sync", () => actualSync);
 });
 
@@ -88,6 +108,12 @@ function activeHrefs(html: string): string[] {
 
 beforeEach(() => {
   pathname = "/";
+});
+
+describe("AccountShell top bar", () => {
+  test("holds the bell of the organization in use directly before the switcher marking Account", () => {
+    expect(render()).toContain('<div data-bell="org-1"></div><div data-switcher="account"></div>');
+  });
 });
 
 describe("AccountShell menu", () => {

@@ -8,8 +8,8 @@ import {
   StorageEntityType,
   type AttachmentResponse,
 } from "@oba/shared/features/attachments/schemas";
-import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
+import { aruDocumentUrl } from "@/lib/aru-links";
 import { useInvalidateMailAttachments } from "../hooks/use-document-snapshots";
 import { isDocumentSnapshot } from "../lib/document-snapshots";
 import { DocumentSnapshotPicker } from "./document-snapshot-picker";
@@ -28,7 +28,7 @@ export interface EntityAttachmentsProps {
 
 /**
  * The attachments of a mail in two sections. "Documents" holds the copies of
- * the relation's documents, each with a link to its document, and adds one;
+ * the relation's documents, each with a link to its document in Aru, and adds one;
  * "Additional attachments" holds the files uploaded to the mail itself.
  */
 export function EntityAttachments({ mailId, relationId, readOnly }: EntityAttachmentsProps) {
@@ -40,10 +40,10 @@ export function EntityAttachments({ mailId, relationId, readOnly }: EntityAttach
   const openDocument = (attachment: AttachmentResponse) =>
     attachment.documentId && (
       <Button asChild variant="ghost" size="sm">
-        <Link href={`/documents/${attachment.documentId}`}>
+        <a href={aruDocumentUrl(attachment.documentId)}>
           <ExternalLink aria-hidden="true" />
           {t("openDocument")}
-        </Link>
+        </a>
       </Button>
     );
 

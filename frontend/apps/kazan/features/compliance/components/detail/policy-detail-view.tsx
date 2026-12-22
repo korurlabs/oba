@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Pencil, Trash2 } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { formatMemberPositions } from "@oba/shared/features/organizations/lib/member-positions";
+import { MentionedInPanel } from "@oba/shared/features/mentions";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
@@ -34,10 +35,12 @@ import { ItemKeyLink } from "./item-link";
 
 /**
  * A policy's page: its owner, the owner's positions and dates in the properties column, its text
- * rendered from Markdown and the controls it covers, each a link to the
- * control's page. The row carries no text and no controls, so the page reads
- * the policy by id once its key found it. Admins edit or delete it; after a
- * delete the page goes back to the register.
+ * rendered from Markdown, the controls it covers, each a link to the
+ * control's page, and what mentions the policy. The row carries no text and no
+ * controls, so the page reads the policy by id once its key found it. What
+ * mentions it needs only that id, so it also shows when the text cannot be
+ * read. Admins edit or delete it; after a delete the page goes back to the
+ * register.
  */
 export function PolicyDetailView({ policyKey }: { policyKey: string }) {
   const t = useTranslations("compliance.policies");
@@ -144,6 +147,8 @@ export function PolicyDetailView({ policyKey }: { policyKey: string }) {
           </DetailSection>
         </>
       )}
+
+      <MentionedInPanel type="COMPLIANCE_POLICY" id={policy.id} />
 
       {canManage && (
         <>

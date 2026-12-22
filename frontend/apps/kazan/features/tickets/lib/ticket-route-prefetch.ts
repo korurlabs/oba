@@ -1,8 +1,9 @@
 /**
  * Server prefetch for the ticket routes (boundary-safe, server-only use).
  *
- * The three ticket routes that hydrate anything — both full pages and the
- * intercepted detail — draw from the same two queries. (The intercepted
+ * The ticket routes that hydrate anything (the full detail page and the full
+ * create page) draw from the same queries: the ticket with the items that
+ * mention it, and the board tree. (The intercepted
  * create route prefetches nothing: every page able to open it has already
  * cached the board tree.) Keeping the fetch + exact-key + best-effort-failure
  * logic here means the route files cannot drift apart on a cache key, and the
@@ -13,6 +14,8 @@
  */
 
 import { dehydrate, type DehydratedState } from "@tanstack/react-query";
+import { prefetchMentionedIn } from "@oba/shared/features/mentions/api/prefetch-mentioned-in";
+import { auth } from "@oba/shared/libs/auth";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { getTicketById } from "@/features/tickets/api";
 import { listBoards } from "@/features/boards/api";
@@ -24,7 +27,8 @@ const BOARD_TREE_QUERY_PARAMS = BOARD_TREE_PARAMS as unknown as Record<string, u
 
 export interface TicketRoutePrefetchOptions {
   /**
-   * Edit routes: the ticket to hydrate. The key matches `useTicket` exactly —
+   * Edit routes: the ticket to hydrate, with the items that mention it for
+   * the "Mentioned in" panel of its comments tab. The key matches `useTicket` exactly:
    * on these routes the form has no ticket list to resolve a foreign board
    * from, so `useTicketForm` falls back to the route's own `boardId`.
    */
@@ -54,11 +58,17 @@ export async function ticketRouteHydrationState({
   const queryClient = makeQueryClient();
   if (await isKazanClosedOnServer()) return dehydrate(queryClient);
 
+  const organizationId = detail ? (await auth())?.user?.defaultOrganizationId : undefined;
+
   try {
-    // Independent fetches -> run them together.
+    // Independent fetches -> run them together. The mentions prefetch logs its
+    // own failure and never rejects.
     const [detailResponse, boardTreeResponse] = await Promise.all([
       detail ? getTicketById(detail.boardId, detail.ticketId) : undefined,
       boardTree ? listBoards(BOARD_TREE_QUERY_PARAMS) : undefined,
+      detail && organizationId
+        ? prefetchMentionedIn(queryClient, organizationId, "TICKET", detail.ticketId, label)
+        : undefined,
     ]);
 
     if (detail && detailResponse) {

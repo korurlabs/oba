@@ -9,7 +9,8 @@ import com.korur.oba.shrine.device.entity.DeviceProfile;
 
 /**
  * Purpose:
- * Stores the firewall and passcode profiles that enforce an organization's device baseline on its Macs.
+ * Stores the firewall, passcode, FileVault and FileVault escrow profiles that enforce an organization's
+ * device baseline on its Macs.
  *
  * Bigger picture:
  * The profiles are built from the effective baseline: the organization's own row, or the defaults when it
@@ -30,15 +31,18 @@ public interface DeviceBaselineProfileService {
      * fixed identifier, signed, as a new version when its content changed.
      *
      * Bigger picture:
-     * Joins the caller's transaction. An unchanged baseline keeps both versions, so nothing new reaches the
-     * Macs. A caller saving for one organization from parallel requests serialises them itself.
+     * Joins the caller's transaction. An unchanged baseline keeps every version, so nothing new reaches the
+     * Macs. The escrow profile comes before the FileVault profile, because macOS escrows only a recovery key
+     * created after the escrow profile is installed; a caller installs them in the returned order. A caller
+     * saving for one organization from parallel requests serialises them itself.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-22
      * @param organizationId the organization whose Macs receive the profiles
-     * @return the stored firewall profile, then the stored passcode profile, each with its current version
+     * @return the stored firewall, passcode, FileVault escrow and FileVault profiles, in that order, each with
+     *         its current version
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException APL_NOT_001 when the
      *         organization has no Apple connection to sign with
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException APL_INT_005

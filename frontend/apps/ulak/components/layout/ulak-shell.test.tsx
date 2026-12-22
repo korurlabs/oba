@@ -2,18 +2,24 @@ import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { SessionOrganizationState } from "@/lib/organization-id";
 import en from "@/locales/en.json";
 
-// The menu, the shell and the messages are real. The router's path and link are
-// fixed values; the header's shared parts, the gates and the session sync are
-// stand-ins, and the organization gate shows which organization the shell
-// handed to the pages below it.
+// The menu, the shell and the messages are real. The router's path and link and
+// the session are fixed values; the header's shared parts, the gates and the
+// session sync are stand-ins, and the organization gate shows which
+// organization the shell handed to the pages below it.
 let pathname: string;
+let session: {
+  data: SessionOrganizationState["session"];
+  status: SessionOrganizationState["status"];
+};
 
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualNext = { ...(await import("next/navigation")) };
 const actualId = { ...(await import("@/hooks/use-organization-id")) };
 const actualAuth = { ...(await import("next-auth/react")) };
+const actualInbox = { ...(await import("@oba/shared/features/inbox")) };
 const actualSwitcher = { ...(await import("@oba/shared/components/app-header/app-switcher")) };
 const actualSelector = {
   ...(await import("@oba/shared/components/app-header/organization-selector")),
@@ -35,9 +41,15 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ),
 }));
 mock.module("next/navigation", () => ({ ...actualNext, usePathname: () => pathname }));
+mock.module("@oba/shared/features/inbox", () => ({
+  ...actualInbox,
+  InboxBell: ({ organizationId }: { organizationId: string | null }) => (
+    <div data-bell={organizationId} />
+  ),
+}));
 mock.module("@oba/shared/components/app-header/app-switcher", () => ({
   ...actualSwitcher,
-  AppSwitcher: () => null,
+  AppSwitcher: ({ currentAppId }: { currentAppId: string }) => <div data-switcher={currentAppId} />,
 }));
 mock.module("@oba/shared/components/app-header/organization-selector", () => ({
   ...actualSelector,
@@ -68,16 +80,12 @@ mock.module("./organization-gate", () => ({
     return <section data-gate={String(organizationId)}>{children}</section>;
   },
 }));
-// The first render, before the browser has read the session: the hook answers
-// with the organization the server rendered with.
-mock.module("next-auth/react", () => ({
-  ...actualAuth,
-  useSession: () => ({ data: null, status: "loading" }),
-}));
+mock.module("next-auth/react", () => ({ ...actualAuth, useSession: () => session }));
 
 afterAll(() => {
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("next/navigation", () => actualNext);
+  mock.module("@oba/shared/features/inbox", () => actualInbox);
   mock.module("@oba/shared/components/app-header/app-switcher", () => actualSwitcher);
   mock.module("@oba/shared/components/app-header/organization-selector", () => actualSelector);
   mock.module("@oba/shared/components/app-header/profile-dropdown", () => actualProfile);
@@ -114,6 +122,9 @@ function activeHrefs(html: string): string[] {
 
 beforeEach(() => {
   pathname = "/humans";
+  // The first render, before the browser has read the session: the hook answers
+  // with the organization the server rendered with.
+  session = { data: null, status: "loading" };
 });
 
 describe("UlakShell menu", () => {
@@ -209,5 +220,30 @@ describe("UlakShell organization", () => {
     const html = render();
     expect(html).toContain("<section");
     expect(html).toContain("the page");
+  });
+});
+
+describe("UlakShell notification bell", () => {
+  test("shows the organization in use directly before the app switcher", () => {
+    expect(render("org-7")).toContain(
+      '<div data-bell="org-7"></div><div data-switcher="ulak"></div>'
+    );
+  });
+
+  test("gets no id when there is no organization", () => {
+    // React leaves out an attribute that is null, so the stand-in shows no id.
+    const html = render(null);
+    expect(html).toContain('<div></div><div data-switcher="ulak"></div>');
+    expect(html).not.toContain("data-bell");
+  });
+
+  test("follows the session's organization over the one the server rendered with", () => {
+    session = {
+      data: { user: { defaultOrganizationId: "org-session" } },
+      status: "authenticated",
+    };
+    const html = render("org-7");
+    expect(html).toContain('data-bell="org-session"');
+    expect(html).not.toContain('data-bell="org-7"');
   });
 });
