@@ -8,22 +8,31 @@ import { cn } from "@oba/ui/lib/utils";
 
 import { appPathUrl } from "../features/inbox/lib/app-path-url";
 import { useResolveMentions } from "../features/mentions/hooks/use-mentions";
+import { isAccessRefused } from "../features/mentions/lib/access-refused";
 import type { MentionTarget } from "../features/mentions/schemas";
 import { useOrganizationId } from "../features/organizations/hooks/use-organization-id";
+import { useMarkdownEditorComponents } from "./markdown-editor-components";
 import { collectMentionKeys, entityMentionTarget } from "./markdown-editor-mention";
 
 /** The most distinct targets one text resolves, so that a hostile text cannot flood the server. */
 export const MENTION_RESOLVE_MAX_TARGETS = 500;
 
-/** The answers of the server, by type and id. */
-type MentionAnswers = ReadonlyMap<string, MentionTarget>;
+interface MentionAnswers {
+  /** The answers of the server, by type and id. */
+  targets: ReadonlyMap<string, MentionTarget>;
+  /** What a chip without an answer says: only `restricted` is a statement about access. */
+  missing: "loading" | "notLoaded" | "restricted";
+}
 
 /**
  * A context rather than props, because Tiptap renders the chips itself. It
  * portals them under `EditorContent`, so they still see the context and update
  * when the answer arrives, although their node did not change.
  */
-const MentionAnswersContext = React.createContext<MentionAnswers>(new Map());
+const MentionAnswersContext = React.createContext<MentionAnswers>({
+  targets: new Map(),
+  missing: "restricted",
+});
 
 /**
  * Asks once for all chips of an editor what the current member may see of them.
@@ -33,6 +42,8 @@ export function MentionTargetsProvider({
   editor,
   children,
 }: React.PropsWithChildren<{ editor: Editor }>): React.JSX.Element {
+  const t = useTranslations("mentions");
+  const { Button } = useMarkdownEditorComponents();
   const organizationId = useOrganizationId() ?? "";
   // Reads the given editor and not the snapshot, which stays on the earlier
   // editor until a transaction. The default comparison of `useEditorState` is
@@ -42,16 +53,40 @@ export function MentionTargetsProvider({
     [editor]
   );
   const keys = useEditorState({ editor, selector: selectKeys });
-  // A failure shows as "Restricted item" on every chip, also when an earlier
-  // answer is still held. The error is deliberately not logged: its cause
-  // carries the request with the member's bearer token.
-  const { data, isError } = useResolveMentions(organizationId, keys);
-  const answers = React.useMemo<MentionAnswers>(
-    () => new Map(isError ? null : data?.map((answer) => [`${answer.type}:${answer.id}`, answer])),
-    [data, isError]
-  );
+  // After a failure no chip shows a label, also when an earlier answer is still
+  // held. The error is deliberately not logged: its cause carries the request
+  // with the member's bearer token.
+  const { data, error, isError, isFetching, isPending, isPlaceholderData, refetch } =
+    useResolveMentions(organizationId, keys);
+  // A retry cannot help a member without access, so a refusal is no failure here.
+  const hasFailed = isError && !isAccessRefused(error);
+  const isLoading = isPending || isPlaceholderData || (!isError && !data && isFetching);
+  const missing = hasFailed ? "notLoaded" : isLoading ? "loading" : "restricted";
+  const answers = React.useMemo<MentionAnswers>(() => {
+    const shown = isError ? [] : (data ?? []);
+    return {
+      targets: new Map(shown.map((answer) => [`${answer.type}:${answer.id}`, answer])),
+      missing,
+    };
+  }, [data, isError, missing]);
   return (
-    <MentionAnswersContext.Provider value={answers}>{children}</MentionAnswersContext.Provider>
+    <MentionAnswersContext.Provider value={answers}>
+      {hasFailed && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 p-2">
+          <p className="text-destructive text-sm">{t("loadError")}</p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+          >
+            {t("retry")}
+          </Button>
+        </div>
+      )}
+      {children}
+    </MentionAnswersContext.Provider>
   );
 }
 
@@ -69,12 +104,12 @@ function cancelSurroundingLink(event: React.MouseEvent): void {
  */
 export function MentionChip({ type, id }: { type: unknown; id: unknown }): React.JSX.Element {
   const t = useTranslations("mentions");
-  const answers = React.useContext(MentionAnswersContext);
+  const { targets, missing } = React.useContext(MentionAnswersContext);
   const target = entityMentionTarget(type, id);
   const typeName = target?.kind === "entity" ? target.type : "USER";
-  const answer = target ? answers.get(`${typeName}:${target.id}`) : undefined;
+  const answer = target ? targets.get(`${typeName}:${target.id}`) : undefined;
 
-  const content = answer ? answer.label : t("restricted");
+  const content = answer ? answer.label : t(target ? missing : "restricted");
   let href: string | null = null;
   // A member has no page, whatever the answer holds.
   if (answer?.app && typeName !== "USER") href = appPathUrl(answer.app, answer.path);

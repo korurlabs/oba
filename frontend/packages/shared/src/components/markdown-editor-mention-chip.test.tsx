@@ -36,6 +36,8 @@ const { MentionChipNodeView, MentionTargetsProvider } =
   await import("./markdown-editor-mention-chip");
 
 const RESTRICTED = "Restricted item";
+const LOADING = "Loading…";
+const NOT_LOADED = "Not loaded";
 /** The name the author picked, which no reader may see. */
 const PICKED = "Secret";
 const KAZAN = readRuntimeConfig().appUrls.kazan;
@@ -130,10 +132,10 @@ const labels = (screen: Screen) =>
   screen.byAttribute("data-node-view-wrapper", "").map((wrapper) => wrapper.text);
 
 /** How many elements around the whole text of the only chip cancel a press. */
-async function cancelledBy(screen: Screen, button: number): Promise<number> {
+async function cancelledBy(screen: Screen, button: number, label = screen.text()): Promise<number> {
   const preventDefault = mock();
   const around = [...screen.byTag("span"), ...screen.byTag("a")].filter(
-    (element: Handle) => element.text === screen.text()
+    (element: Handle) => element.text === label
   );
   for (const element of around) await element.click({ button, preventDefault });
   return preventDefault.mock.calls.length;
@@ -180,17 +182,17 @@ describe("a chip the member may read", () => {
 });
 
 describe("a chip without an answer", () => {
-  test.each<[string, typeof answer, JSONContent, number]>([
-    ["unresolved", resolveNone, chip(idAt(1)), 1],
-    ["loading", neverAnswer, chip(idAt(1)), 1],
-    ["failed with 500", failWith(500), chip(idAt(1)), 1],
-    ["refused with 401", failWith(401), chip(idAt(1)), 1],
-    ["refused with 403", failWith(403), chip(idAt(1)), 1],
-    ["failed without a status", failWith(), chip(idAt(1)), 1],
-    ["an answer for another type", answerWith({ type: "DOCUMENT" }), chip(idAt(1)), 1],
-    ["an unknown type", resolveAll, chip(idAt(1), "constructor"), 0],
-    ["a malformed id", resolveAll, chip("1"), 0],
-  ])("%s logs nothing", async (_name, nextAnswer, content, requests) => {
+  test.each<[string, typeof answer, JSONContent, number, string]>([
+    ["unresolved", resolveNone, chip(idAt(1)), 1, RESTRICTED],
+    ["loading", neverAnswer, chip(idAt(1)), 1, LOADING],
+    ["failed with 500", failWith(500), chip(idAt(1)), 1, NOT_LOADED],
+    ["refused with 401", failWith(401), chip(idAt(1)), 1, RESTRICTED],
+    ["refused with 403", failWith(403), chip(idAt(1)), 1, RESTRICTED],
+    ["failed without a status", failWith(), chip(idAt(1)), 1, NOT_LOADED],
+    ["another type", answerWith({ type: "DOCUMENT" }), chip(idAt(1)), 1, RESTRICTED],
+    ["an unknown type", resolveAll, chip(idAt(1), "constructor"), 0, RESTRICTED],
+    ["a malformed id", resolveAll, chip("1"), 0, RESTRICTED],
+  ])("%s logs nothing", async (_name, nextAnswer, content, requests, shown) => {
     const methods = ["debug", "dir", "error", "info", "log", "table", "trace", "warn"] as const;
     const spies = methods.map((name) => spyOn(console, name));
     try {
@@ -198,14 +200,24 @@ describe("a chip without an answer", () => {
       const screen = await show(content);
 
       expect(sent).toHaveLength(requests);
-      expect(screen.text()).toBe(RESTRICTED);
+      expect(labels(screen)).toEqual([shown]);
+      expect(screen.byAttribute("role", "alert")).toHaveLength(shown === NOT_LOADED ? 1 : 0);
       expect([...screen.byTag("a"), ...screen.byTag("svg")]).toEqual([]);
       expect(renderToStaticMarkup(tree("org-a"))).not.toContain(PICKED);
-      for (const button of [0, 1]) expect(await cancelledBy(screen, button)).toBe(1);
+      for (const button of [0, 1]) expect(await cancelledBy(screen, button, shown)).toBe(1);
       expect(spies.flatMap((spy) => spy.mock.calls)).toEqual([]);
     } finally {
       for (const spy of spies) spy.mockRestore();
     }
+  });
+
+  test("a retry after a failure loads the label", async () => {
+    answer = failWith(500);
+    const screen = await show(chip(idAt(1)));
+    answer = resolveAll;
+    await screen.byTag("button")[0]!.click();
+    await screen.settle();
+    expect(screen.text()).toBe("No 1");
   });
 });
 
@@ -243,7 +255,7 @@ describe("the answers while the text or the reader changes", () => {
     answer = (items) =>
       new Promise((resolve) => (release = () => void resolveAll(items).then(resolve)));
     await edit(screen, addSecond);
-    expect(labels(screen)).toEqual(["No 1", RESTRICTED]);
+    expect(labels(screen)).toEqual(["No 1", LOADING]);
 
     await edit(screen, () => release());
     expect(labels(screen)).toEqual(["No 1", "No 2"]);
@@ -251,15 +263,15 @@ describe("the answers while the text or the reader changes", () => {
 
   // A refusal may mean lost access, so it also outlives the chip that met it.
   test.each([
-    [500, "No 1"],
-    [401, RESTRICTED],
-    [403, RESTRICTED],
-  ])("no old label after a failure %p", async (status, afterRemoval) => {
+    [500, NOT_LOADED, "No 1"],
+    [401, RESTRICTED, LOADING],
+    [403, RESTRICTED, LOADING],
+  ])("no old label after a failure %p", async (status, afterFailure, afterRemoval) => {
     const screen = await show(chip(idAt(1)));
     expect(labels(screen)).toEqual(["No 1"]);
     answer = failWith(status);
     await edit(screen, addSecond);
-    expect(labels(screen)).toEqual([RESTRICTED, RESTRICTED]);
+    expect(labels(screen)).toEqual([afterFailure, afterFailure]);
 
     answer = neverAnswer;
     await edit(screen, () => void editor.commands.deleteRange({ from: 2, to: 3 }));
@@ -271,7 +283,7 @@ describe("the answers while the text or the reader changes", () => {
     answer = failWith(500);
     await edit(screen, () => void client.invalidateQueries());
     expect(sent).toHaveLength(2);
-    expect(labels(screen)).toEqual([RESTRICTED]);
+    expect(labels(screen)).toEqual([NOT_LOADED]);
   });
 
   test("another organization never sees the earlier label", async () => {
@@ -279,7 +291,7 @@ describe("the answers while the text or the reader changes", () => {
     expect(labels(screen)).toEqual(["No 1"]);
     answer = neverAnswer;
     await screen.rerender(tree("org-b"));
-    expect(labels(screen)).toEqual([RESTRICTED]);
+    expect(labels(screen)).toEqual([LOADING]);
     expect(sent.map(({ organizationId }) => organizationId)).toEqual(["org-a", "org-b"]);
   });
 

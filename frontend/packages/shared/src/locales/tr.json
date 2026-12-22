@@ -160,6 +160,8 @@
     "loadError": "Bahsetmeler yüklenemedi. Lütfen tekrar deneyin.",
     "retry": "Tekrar dene",
     "restricted": "Kısıtlı öğe",
+    "loading": "Yükleniyor…",
+    "notLoaded": "Yüklenemedi",
     "types": {
       "USER": "Üye",
       "TICKET": "Bilet",
