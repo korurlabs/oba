@@ -26,4 +26,14 @@ public final class InboxQueryServiceLogConstant {
 
     public static final String NOTIFICATIONS_MAPPING = "Mapping inbox notifications: count={}";
     public static final String NOTIFICATIONS_MAPPED = "Mapped inbox notifications: count={}, actors={}";
+
+    public static final String ACTORS_SELECTING = "Selecting inbox actors: notifications={}";
+    public static final String ACTORS_SELECTED = "Selected inbox actors: count={}";
+
+    public static final String ACTOR_NAMES_FINDING = "Finding inbox actor names: actors={}";
+    public static final String NO_ACTOR_TO_NAME = "No inbox actor to name, no user looked up";
+    public static final String ACTOR_NAMES_FOUND = "Found inbox actor names: profiles={}";
+
+    public static final String RESPONSES_BUILDING = "Building inbox responses: notifications={}, profiles={}";
+    public static final String RESPONSES_BUILT = "Built inbox responses: count={}";
 }

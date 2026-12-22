@@ -4,6 +4,7 @@ package com.korur.oba.connect.inbox.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -24,6 +25,7 @@ import java.util.UUID;
  * @param id          the user id
  * @param displayName first and last name; null when the profile has no name or the account was deleted
  */
+@Builder
 @Schema(description = "Person whose action caused a notification")
 public record InboxActorResponse(
 

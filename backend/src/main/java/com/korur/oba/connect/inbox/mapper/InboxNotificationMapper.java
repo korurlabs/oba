@@ -82,6 +82,8 @@ public class InboxNotificationMapper {
 
     // The people who caused the notifications, each once, in the order first seen.
     private List<UUID> selectActors(List<InboxNotification> notifications) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, InboxQueryServiceLogConstant.ACTORS_SELECTING,
+                notifications.size());
         Set<UUID> actors = new LinkedHashSet<>();
         // Look at every notification of the page.
         for (InboxNotification notification : notifications) {
@@ -90,14 +92,19 @@ public class InboxNotificationMapper {
                 actors.add(notification.getActorId());
             }
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, InboxQueryServiceLogConstant.ACTORS_SELECTED,
+                actors.size());
         return new ArrayList<>(actors);
     }
 
     // The name of each person found; one without a filled-in name has null, never their email.
     private Map<UUID, String> findActorNames(List<UUID> actors) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, InboxQueryServiceLogConstant.ACTOR_NAMES_FINDING,
+                actors.size());
         Map<UUID, String> actorNames = new HashMap<>();
         // Without an actor there is no name to read, so the database is not asked.
         if (actors.isEmpty()) {
+            loggingService.observe(LOG_PREFIX, LogLayer.HELPER, InboxQueryServiceLogConstant.NO_ACTOR_TO_NAME);
             return actorNames;
         }
         // Note the name of every person who still has an account.
@@ -110,19 +117,26 @@ public class InboxNotificationMapper {
                         UserFullNameMapper.fullNameOf(profile.getFirstName(), profile.getLastName(), null));
             }
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, InboxQueryServiceLogConstant.ACTOR_NAMES_FOUND,
+                actorNames.size());
         return actorNames;
     }
 
     // One response per notification, in the given order, so the list stays sorted as it was read.
     private List<InboxNotificationResponse> buildResponses(List<InboxNotification> notifications,
                                                            Map<UUID, String> actorNames) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, InboxQueryServiceLogConstant.RESPONSES_BUILDING,
+                notifications.size(), actorNames.size());
         List<InboxNotificationResponse> responses = new ArrayList<>();
         // Describe every notification of the page.
         for (InboxNotification notification : notifications) {
             InboxActorResponse actor = null;
             // Keep the id of an actor without a known name, so the client can still tell a person from the system.
             if (notification.getActorId() != null) {
-                actor = new InboxActorResponse(notification.getActorId(), actorNames.get(notification.getActorId()));
+                actor = InboxActorResponse.builder()
+                        .id(notification.getActorId())
+                        .displayName(actorNames.get(notification.getActorId()))
+                        .build();
             }
             responses.add(InboxNotificationResponse.builder()
                     .id(notification.getId())
@@ -135,6 +149,8 @@ public class InboxNotificationMapper {
                     .readAt(notification.getReadAt())
                     .build());
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, InboxQueryServiceLogConstant.RESPONSES_BUILT,
+                responses.size());
         return responses;
     }
 }
