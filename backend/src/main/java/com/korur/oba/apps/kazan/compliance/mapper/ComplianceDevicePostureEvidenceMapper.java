@@ -193,7 +193,7 @@ public class ComplianceDevicePostureEvidenceMapper {
      *
      * Bigger picture:
      * Written in Markdown like every evidence description. A value the Mac did not report reads "not reported", and
-     * a pipe in a reported value is escaped so it cannot break the table.
+     * a reported value is made safe for its table cell by {@link #toTableCell}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -210,9 +210,9 @@ public class ComplianceDevicePostureEvidenceMapper {
         // One table row per rule, in the order of the snapshot.
         for (ComplianceDevicePostureRuleEntry entry : snapshot.getResults()) {
             String observed = NOT_REPORTED;
-            // A reported value is shown as it was reported, with its pipes escaped.
+            // A reported value is shown as it was reported, made safe for its table cell.
             if (entry.observed() != null) {
-                observed = entry.observed().replace(PIPE, ESCAPED_PIPE);
+                observed = toTableCell(entry.observed());
             }
             description.append(ROW_START).append(entry.ruleKey().name())
                     .append(CELL_SEPARATOR).append(entry.outcome().name())
@@ -229,5 +229,29 @@ public class ComplianceDevicePostureEvidenceMapper {
                 .append(BASELINE_MINIMUM_MACOS).append(baseline.minimumMacosVersion())
                 .append(SENTENCE_END)
                 .toString();
+    }
+
+    /**
+     * Purpose:
+     * Makes a value the Mac reported safe for one Markdown table cell: pipes are escaped and every line break
+     * (CRLF, CR or LF) becomes a space.
+     *
+     * Bigger picture:
+     * The Mac controls these values, so a pipe would end the cell and a line break would end the row, and either
+     * would let a reported value reshape the table an auditor reads.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param reported the value as the Mac reported it
+     * @return the value with its pipes escaped and its line breaks replaced
+     */
+    private static String toTableCell(String reported) {
+        return reported
+                .replace(PIPE, ESCAPED_PIPE)
+                .replace(CARRIAGE_RETURN_LINE_FEED, LINE_BREAK_REPLACEMENT)
+                .replace(CARRIAGE_RETURN, LINE_BREAK_REPLACEMENT)
+                .replace(LINE_FEED, LINE_BREAK_REPLACEMENT);
     }
 }

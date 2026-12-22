@@ -34,6 +34,12 @@ public final class ComplianceDevicePostureEvidenceConstant {
     public static final String PIPE = "|";
     public static final String ESCAPED_PIPE = "\\|";
 
+    // A line break in a value the Mac reported would end its table row, so each one becomes a space.
+    public static final String CARRIAGE_RETURN_LINE_FEED = "\r\n";
+    public static final String CARRIAGE_RETURN = "\r";
+    public static final String LINE_FEED = "\n";
+    public static final String LINE_BREAK_REPLACEMENT = " ";
+
     // The baseline sentence after the table.
     public static final String BASELINE_FILEVAULT = "\n\nChecked against the baseline: FileVault required ";
     public static final String BASELINE_FIREWALL = ", firewall enabled ";

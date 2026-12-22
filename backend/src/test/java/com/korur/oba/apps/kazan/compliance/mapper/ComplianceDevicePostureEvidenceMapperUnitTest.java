@@ -257,5 +257,28 @@ class ComplianceDevicePostureEvidenceMapperUnitTest {
             // Assert
             assertThat(evidence.getDescription()).contains("| OS_MINIMUM | UNKNOWN | 15\\|2 |");
         }
+
+        @Test
+        @DisplayName("A line break in a value the Mac reported becomes a space, so the row stays one table row")
+        void lineBreakInReportedValue_isReplacedBySpace() {
+            // Arrange: a snapshot whose reported version holds a CRLF, a CR, an LF and a pipe.
+            ComplianceDevicePostureSnapshot snapshot = ComplianceDevicePostureSnapshot.builder()
+                    .organizationId(organizationId)
+                    .serialNumber("C02TEST0001")
+                    .checkedAt(CHECKED_AT)
+                    .results(List.of(ComplianceDevicePostureRuleEntry.builder()
+                            .ruleKey(ComplianceDeviceRuleKey.OS_MINIMUM)
+                            .outcome(ComplianceDeviceRuleOutcome.UNKNOWN)
+                            .observed("a\r\nb\rc\nd|e")
+                            .build()))
+                    .baseline(ComplianceDevicePostureBaselineEntry.builder().minimumMacosVersion("14.0").build())
+                    .build();
+
+            // Act: build the evidence of the snapshot.
+            ComplianceEvidence evidence = mapper.toEvidence(snapshot);
+
+            // Assert: the value stays on its row with one space per line break and its pipe escaped.
+            assertThat(evidence.getDescription()).contains("\n| OS_MINIMUM | UNKNOWN | a b c d\\|e |\n");
+        }
     }
 }
