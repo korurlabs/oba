@@ -89,7 +89,7 @@ class ComplianceDevicePostureEvidenceMapperUnitTest {
                 .serialNumber("C02TEST0001")
                 .results(results)
                 .observation(new ComplianceDeviceObservationInternal(false, true, "15.2",
-                        Set.of("com.korur.wifi", "com.korur.baseline"), true, null, LAST_CHECK_IN))
+                        Set.of("com.korur.wifi", "com.korur.baseline"), true, null, LAST_CHECK_IN, true))
                 .baseline(BASELINE)
                 .checkedAt(CHECKED_AT)
                 .build();
@@ -152,6 +152,7 @@ class ComplianceDevicePostureEvidenceMapperUnitTest {
 
             // Assert
             assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.FILEVAULT)).isEqualTo("false");
+            assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.FILEVAULT_KEY_ESCROW)).isEqualTo("true");
             assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.FIREWALL)).isEqualTo("true");
             assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.OS_UPDATE)).isEqualTo("15.2");
             assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.OS_MINIMUM)).isEqualTo("15.2");
@@ -171,7 +172,8 @@ class ComplianceDevicePostureEvidenceMapperUnitTest {
                     .serialNumber("C02TEST0002")
                     .results(List.of(new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.BASELINE_PROFILES,
                             ComplianceDeviceRuleOutcome.UNKNOWN)))
-                    .observation(new ComplianceDeviceObservationInternal(null, null, null, null, null, null, null))
+                    .observation(new ComplianceDeviceObservationInternal(null, null, null, null, null, null, null,
+                            false))
                     .baseline(BASELINE)
                     .checkedAt(CHECKED_AT)
                     .build();
