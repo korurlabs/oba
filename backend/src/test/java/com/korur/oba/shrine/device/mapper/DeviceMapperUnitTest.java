@@ -793,18 +793,22 @@ class DeviceMapperUnitTest {
         void reportedSwitches_areKeptAndTheRestStayNull() {
             // Arrange: one Mac reported FileVault on, the firewall off, SIP as text; the other reported nothing.
             Instant lastCheckInAt = Instant.parse("2026-12-20T09:00:00Z");
-            Device reporting = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0001").osVersion("15.2")
-                    .lastCheckInAt(lastCheckInAt).build();
-            Device silent = Device.builder().id(UUID.randomUUID()).serialNumber("C02TEST0002").build();
+            UUID organizationId = UUID.randomUUID();
+            Device reporting = Device.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .serialNumber("C02TEST0001").osVersion("15.2").lastCheckInAt(lastCheckInAt).build();
+            Device silent = Device.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .serialNumber("C02TEST0002").build();
             DeviceInventory securityInfo = DeviceInventory.builder().deviceId(reporting.getId())
                     .kind(DeviceInventoryKind.SECURITY_INFO)
                     .data(Map.of("FDE_Enabled", true, "FirewallSettings.FirewallEnabled", false,
                             "SystemIntegrityProtectionEnabled", "yes"))
                     .build();
+            List<UUID> macIds = List.of(reporting.getId(), silent.getId());
+            when(deviceInventoryQueryService.findInventories(organizationId, macIds,
+                    DeviceInventoryKind.SECURITY_INFO)).thenReturn(Map.of(reporting.getId(), securityInfo));
 
             // Act: the Macs are mapped for the device rules.
-            List<DevicePostureEntry> entries = mapper.toPostureEntries(List.of(reporting, silent),
-                    Map.of(reporting.getId(), securityInfo));
+            List<DevicePostureEntry> entries = mapper.toPostureEntries(List.of(reporting, silent));
 
             // Assert: booleans are kept, the text value and every unreported value are null.
             assertThat(entries).containsExactly(

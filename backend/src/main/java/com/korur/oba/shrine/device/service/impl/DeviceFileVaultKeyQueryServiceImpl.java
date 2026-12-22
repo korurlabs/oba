@@ -45,16 +45,27 @@ public class DeviceFileVaultKeyQueryServiceImpl implements DeviceFileVaultKeyQue
         // Record what was asked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceFileVaultKeyQueryServiceLogConstant.USABLE_KEYS_FINDING, organizationId, deviceIds.size());
-        Set<UUID> devicesWithUsableKey = new HashSet<>();
-        // No Macs have no keys, so the database is asked only for some.
-        if (!deviceIds.isEmpty()) {
-            devicesWithUsableKey.addAll(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId,
-                    deviceIds));
-        }
+        // Read which of the Macs have a key that counts.
+        Set<UUID> devicesWithUsableKey = findMacsWithUsableKey(organizationId, deviceIds);
         // Record how many of the Macs have a key that counts.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceFileVaultKeyQueryServiceLogConstant.USABLE_KEYS_FOUND, organizationId, deviceIds.size(),
                 devicesWithUsableKey.size());
         return devicesWithUsableKey;
+    }
+
+    /**
+     * Reads which of the given Macs have a key that counts. No Macs have no keys, so the database is asked only
+     * when some are given.
+     */
+    private Set<UUID> findMacsWithUsableKey(UUID organizationId, Collection<UUID> deviceIds) {
+        Set<UUID> macsWithUsableKey = new HashSet<>();
+        // Without Macs there is nothing to read.
+        if (deviceIds.isEmpty()) {
+            return macsWithUsableKey;
+        }
+        // Read the Macs of the organization whose key counts, all at once.
+        macsWithUsableKey.addAll(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, deviceIds));
+        return macsWithUsableKey;
     }
 }

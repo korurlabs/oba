@@ -100,8 +100,9 @@ public class DeviceMapper {
         Map<UUID, DeviceOwnerEmbeddedResponse> ownersById = buildPeopleById(ownerUserIds);
 
         // The security state each Mac on the page last reported and the Macs whose key counts, one lookup each
-        Map<UUID, DeviceInventory> securityInfoForEachMac = findSecurityInfoForEachMac(devices);
-        Set<UUID> macsWithEscrowedKey = findMacsWithUsableKey(devices);
+        List<UUID> macsOnThePage = selectDeviceIds(devices);
+        Map<UUID, DeviceInventory> securityInfoForEachMac = findSecurityInfoForEachMac(devices, macsOnThePage);
+        Set<UUID> macsWithEscrowedKey = findMacsWithUsableKey(devices, macsOnThePage);
 
         // One row per Mac with its owner and whether its disk is encrypted without an escrowed key
         List<DeviceListResponse> rows = buildListRows(devices, ownersById, securityInfoForEachMac,
@@ -148,22 +149,23 @@ public class DeviceMapper {
      * Bigger picture:
      * Only a protection value the Mac reported as a boolean is kept; a missing or malformed one stays null, so the
      * rule that reads it answers UNKNOWN. Gatekeeper and the installed profiles are not recorded yet and stay null.
-     * The SecurityInfo answers come in as an argument because the inventory query service reads one Mac at a
-     * time: the caller reads them for the whole organization in one query, so checking every Mac costs one read
+     * The SecurityInfo answers of all the Macs are read in one lookup, so checking every Mac costs one read
      * however many Macs there are.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-21
-     * @param devices                the Macs, in the order to keep
-     * @param securityInfoForEachMac the SecurityInfo answer of each Mac that has one, by device ID
+     * @updated 2026-12-22
+     * @param devices the Macs, in the order to keep
      * @return one entry per Mac, in the same order
      */
-    public List<DevicePostureEntry> toPostureEntries(List<Device> devices,
-                                                     Map<UUID, DeviceInventory> securityInfoForEachMac) {
+    public List<DevicePostureEntry> toPostureEntries(List<Device> devices) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.MAPPING_POSTURE_ENTRIES,
                 devices.size());
+
+        // The security state each Mac last reported, in one lookup
+        List<UUID> macsToCheck = selectDeviceIds(devices);
+        Map<UUID, DeviceInventory> securityInfoForEachMac = findSecurityInfoForEachMac(devices, macsToCheck);
 
         // One entry per Mac with the protection switches it reported; a Mac that reported none keeps them null
         List<DevicePostureEntry> entries = buildPostureEntries(devices, securityInfoForEachMac);
@@ -235,7 +237,8 @@ public class DeviceMapper {
         Boolean belowMinimumMacos = isBelowMinimumMacos(device.getOsVersion(), baseline.minimumMacosVersion());
 
         // An encrypted disk whose recovery key Ulak does not hold, as on a Mac encrypted before enrollment
-        boolean recoveryKeyEscrowed = findMacsWithUsableKey(List.of(device)).contains(device.getId());
+        boolean recoveryKeyEscrowed = deviceFileVaultKeyQueryService.findDevicesWithUsableKey(
+                device.getOrganizationId(), List.of(device.getId())).contains(device.getId());
         Boolean fileVaultKeyMissing = deviceHelper.isFileVaultKeyMissing(securityInventory.orElse(null),
                 recoveryKeyEscrowed);
 
@@ -322,12 +325,12 @@ public class DeviceMapper {
      * Reads the SecurityInfo answer of each device that has one, by device ID, in one lookup. The devices of
      * one call all belong to the organization that asked, so the first one names it.
      */
-    private Map<UUID, DeviceInventory> findSecurityInfoForEachMac(List<Device> devices) {
+    private Map<UUID, DeviceInventory> findSecurityInfoForEachMac(List<Device> devices, List<UUID> deviceIds) {
         Map<UUID, DeviceInventory> securityInfoForEachMac = new HashMap<>();
         // No Macs have no answers to read.
         if (!devices.isEmpty()) {
             securityInfoForEachMac = deviceInventoryQueryService.findInventories(devices.get(0).getOrganizationId(),
-                    selectDeviceIds(devices), DeviceInventoryKind.SECURITY_INFO);
+                    deviceIds, DeviceInventoryKind.SECURITY_INFO);
         }
         return securityInfoForEachMac;
     }
@@ -336,12 +339,12 @@ public class DeviceMapper {
      * Reads which devices have a recovery key that counts, in one lookup. The devices of one call all belong to
      * the organization that asked, so the first one names it.
      */
-    private Set<UUID> findMacsWithUsableKey(List<Device> devices) {
+    private Set<UUID> findMacsWithUsableKey(List<Device> devices, List<UUID> deviceIds) {
         Set<UUID> macsWithUsableKey = new HashSet<>();
         // No Macs have no keys to read.
         if (!devices.isEmpty()) {
             macsWithUsableKey = deviceFileVaultKeyQueryService.findDevicesWithUsableKey(
-                    devices.get(0).getOrganizationId(), selectDeviceIds(devices));
+                    devices.get(0).getOrganizationId(), deviceIds);
         }
         return macsWithUsableKey;
     }

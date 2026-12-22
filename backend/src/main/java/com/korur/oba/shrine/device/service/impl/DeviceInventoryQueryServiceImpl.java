@@ -64,21 +64,33 @@ public class DeviceInventoryQueryServiceImpl implements DeviceInventoryQueryServ
         // Record what was asked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceInventoryQueryServiceLogConstant.INVENTORIES_FINDING, deviceIds.size(), kind);
-        Map<UUID, DeviceInventory> inventoryByDeviceId = new HashMap<>();
-        // No Macs have no answers, so the database is asked only for some.
-        if (!deviceIds.isEmpty()) {
-            // Read the rows of that kind of all the devices at once, in the organization only.
-            List<DeviceInventory> inventories = deviceInventoryRepository.findByOrganizationIdAndKindAndDeviceIdIn(
-                    organizationId, kind, deviceIds);
-            // A Mac holds at most one answer of a kind, so each answer is filed under its own device.
-            for (DeviceInventory inventory : inventories) {
-                inventoryByDeviceId.put(inventory.getDeviceId(), inventory);
-            }
-        }
+        // Read the answer of that kind of each of the Macs, filed under its own device.
+        Map<UUID, DeviceInventory> inventoryByDeviceId = findAnswerForEachMac(organizationId, deviceIds, kind);
         // Record how many of the Macs have answered that kind.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceInventoryQueryServiceLogConstant.INVENTORIES_FOUND, deviceIds.size(), kind,
                 inventoryByDeviceId.size());
         return inventoryByDeviceId;
+    }
+
+    /**
+     * Reads the answer of the given kind of each Mac that has one, by device ID. No Macs have no answers, so the
+     * database is asked only when some are given.
+     */
+    private Map<UUID, DeviceInventory> findAnswerForEachMac(UUID organizationId, Collection<UUID> deviceIds,
+            DeviceInventoryKind kind) {
+        Map<UUID, DeviceInventory> answerForEachMac = new HashMap<>();
+        // Without Macs there is nothing to read.
+        if (deviceIds.isEmpty()) {
+            return answerForEachMac;
+        }
+        // Read the rows of that kind of all the devices at once, in the organization only.
+        List<DeviceInventory> inventories = deviceInventoryRepository.findByOrganizationIdAndKindAndDeviceIdIn(
+                organizationId, kind, deviceIds);
+        // A Mac holds at most one answer of a kind, so each answer is filed under its own device.
+        for (DeviceInventory inventory : inventories) {
+            answerForEachMac.put(inventory.getDeviceId(), inventory);
+        }
+        return answerForEachMac;
     }
 }
