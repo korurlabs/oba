@@ -61,6 +61,7 @@ import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
+import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
@@ -119,6 +120,8 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private DeviceDeclarationQueryService deviceDeclarationQueryService;
     @Mock
+    private DeviceDeclarationStatusService deviceDeclarationStatusService;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -132,7 +135,7 @@ class DeviceCheckInServiceImplUnitTest {
                 deviceEnrollmentRequestRepository, new DeviceEnrollmentMapper(),
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
                 aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, deviceDeclarationQueryService,
-                loggingService);
+                deviceDeclarationStatusService, loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -167,26 +170,27 @@ class DeviceCheckInServiceImplUnitTest {
 
     private static DeviceCheckInMessage authenticate(String serialNumber, String udid) {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.AUTHENTICATE, TOPIC, serialNumber, udid,
-                "Mac14,2", "15.2", "24C101", "Test Mac", null, null, false, false, null);
+                "Mac14,2", "15.2", "24C101", "Test Mac", null, null, false, false, null, null);
     }
 
     private static DeviceCheckInMessage tokenUpdate(String topic, boolean userChannel) {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.TOKEN_UPDATE, topic, null, null, null, null, null,
-                null, PUSH_TOKEN, PUSH_MAGIC, true, userChannel, null);
+                null, PUSH_TOKEN, PUSH_MAGIC, true, userChannel, null, null);
     }
 
     private static DeviceCheckInMessage declarativeManagement(boolean userChannel) {
-        return declarativeManagement(userChannel, "tokens");
+        return declarativeManagement(userChannel, "tokens", null);
     }
 
-    private static DeviceCheckInMessage declarativeManagement(boolean userChannel, String endpoint) {
+    private static DeviceCheckInMessage declarativeManagement(boolean userChannel, String endpoint,
+            String statusReport) {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, null, null, null, null,
-                null, null, null, null, null, false, userChannel, endpoint);
+                null, null, null, null, null, false, userChannel, endpoint, statusReport);
     }
 
     private static DeviceCheckInMessage checkOut() {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.CHECK_OUT, null, null, null, null, null, null,
-                null, null, null, false, false, null);
+                null, null, null, false, false, null, null);
     }
 
     @Nested
@@ -220,7 +224,7 @@ class DeviceCheckInServiceImplUnitTest {
             // Arrange
             DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
             DeviceCheckInMessage message = new DeviceCheckInMessage(DeviceCheckInMessageType.USER_AUTHENTICATE,
-                    TOPIC, null, null, null, null, null, null, null, null, false, false, null);
+                    TOPIC, null, null, null, null, null, null, null, null, false, false, null, null);
 
             // Act and Assert
             assertThrows(GoneException.class, () -> service.authenticate(principal(active), message));
@@ -539,10 +543,11 @@ class DeviceCheckInServiceImplUnitTest {
                     .thenReturn(answer);
 
             // Act
-            byte[] body = service.answerDeclarativeManagement(principal(active), declarativeManagement(false));
+            Optional<byte[]> body = service.answerDeclarativeManagement(principal(active),
+                    declarativeManagement(false));
 
             // Assert
-            assertEquals(answer, body);
+            assertEquals(answer, body.orElseThrow());
             assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
             assertNotNull(device.getLastCheckInAt());
             verify(deviceCommandRepository, never()).moveRenewedCommands(any(), any(), anyCollection(), any(),
@@ -561,16 +566,35 @@ class DeviceCheckInServiceImplUnitTest {
                     .thenReturn(answer);
 
             // Act
-            byte[] body = service.answerDeclarativeManagement(principal(renewal), declarativeManagement(false));
+            Optional<byte[]> body = service.answerDeclarativeManagement(principal(renewal),
+                    declarativeManagement(false));
 
             // Assert
-            assertEquals(answer, body);
+            assertEquals(answer, body.orElseThrow());
             assertEquals(DeviceEnrollmentStatus.ACTIVE, renewal.getStatus());
             assertEquals(DeviceEnrollmentStatus.INACTIVE, renewed.getStatus());
             assertEquals(DeviceDeactivationReason.RENEWED, renewed.getDeactivationReason());
             assertEquals(PUSH_TOKEN, renewal.getPushToken());
             verify(deviceCommandRepository).moveRenewedCommands(eq(renewed.getId()), eq(renewal.getId()),
                     anyCollection(), eq(DeviceCommandStatus.EXPIRED), any());
+        }
+
+        @Test
+        @DisplayName("A status report is stored under the signer's organization and device, with no answer body")
+        void statusReport_isStoredWithoutBody() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            String report = "{\"StatusItems\":{}}";
+
+            // Act
+            Optional<byte[]> body = service.answerDeclarativeManagement(principal(active),
+                    declarativeManagement(false, "status", report));
+
+            // Assert
+            assertTrue(body.isEmpty());
+            verify(deviceDeclarationStatusService).saveStatusReport(ORGANIZATION_ID, DEVICE_ID, report);
+            verifyNoInteractions(deviceDeclarationQueryService);
+            assertNotNull(device.getLastCheckInAt());
         }
 
         @Test
@@ -582,12 +606,25 @@ class DeviceCheckInServiceImplUnitTest {
             when(deviceDeclarationQueryService.buildDeclarationAnswer(ORGANIZATION_ID, endpoint)).thenReturn(answer);
 
             // Act
-            byte[] body = service.answerDeclarativeManagement(principal(active),
-                    declarativeManagement(false, endpoint));
+            Optional<byte[]> body = service.answerDeclarativeManagement(principal(active),
+                    declarativeManagement(false, endpoint, null));
 
             // Assert
-            assertEquals(answer, body);
+            assertEquals(answer, body.orElseThrow());
             verify(deviceDeclarationQueryService, never()).buildDeclarativeManagementAnswer(any(), any());
+            verifyNoInteractions(deviceDeclarationStatusService);
+        }
+
+        @Test
+        @DisplayName("A status report of a Mac without a managed enrollment answers 401 and stores nothing")
+        void statusReportOfAuthenticatedEnrollment_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class, () -> service.answerDeclarativeManagement(
+                    principal(authenticated), declarativeManagement(false, "status", "{}")));
+            verifyNoInteractions(deviceDeclarationStatusService);
         }
 
         @Test

@@ -129,26 +129,31 @@ public class AppleMdmRequestValidator {
     /**
      * Purpose:
      * Ensures a DeclarativeManagement check-in asks for an endpoint Ulak answers: tokens,
-     * declaration-items, or declaration/{class}/{identifier} for one of the four declaration classes.
+     * declaration-items, declaration/{class}/{identifier} for one of the four declaration classes, or
+     * status with the report attached.
      *
      * Bigger picture:
-     * Status reports are not stored yet, so a request for one, like any other endpoint, is refused as an
-     * unreadable message before the device domain runs. Other message types pass unchecked.
+     * Any other endpoint, or a status request without its report, is refused as an unreadable message before
+     * the device domain runs, so the domain never guesses what was asked. Other message types pass unchecked.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
      * @updated 2026-12-22
-     * @param messageType the type of the check-in
-     * @param endpoint    the Endpoint value of the message, null when absent
+     * @param messageType  the type of the check-in
+     * @param endpoint     the Endpoint value of the message, null when absent
+     * @param statusReport the status report of the message, null when absent
      * @throws BadRequestException APL_API_017 when the endpoint is missing or not answered
      */
-    public void ensureDeclarativeEndpointSupported(DeviceCheckInMessageType messageType, String endpoint) {
+    public void ensureDeclarativeEndpointSupported(DeviceCheckInMessageType messageType, String endpoint,
+            String statusReport) {
         if (messageType == DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT) {
             boolean listEndpoint = DeviceDeclarationConstant.ENDPOINT_TOKENS.equals(endpoint)
                     || DeviceDeclarationConstant.ENDPOINT_DECLARATION_ITEMS.equals(endpoint);
             boolean declarationEndpoint = endpoint != null && DECLARATION_ENDPOINT.matcher(endpoint).matches();
-            ensureMessageReadable(listEndpoint || declarationEndpoint,
+            boolean statusWithReport = DeviceDeclarationConstant.ENDPOINT_STATUS.equals(endpoint)
+                    && statusReport != null;
+            ensureMessageReadable(listEndpoint || declarationEndpoint || statusWithReport,
                     AppleMdmRequestValidatorLogConstant.REASON_UNSUPPORTED_ENDPOINT);
         }
     }

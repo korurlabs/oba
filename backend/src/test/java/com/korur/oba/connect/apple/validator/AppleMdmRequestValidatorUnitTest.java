@@ -203,9 +203,9 @@ class AppleMdmRequestValidatorUnitTest {
         void listEndpoint_passes() {
             // Act and Assert
             assertDoesNotThrow(() -> validator.ensureDeclarativeEndpointSupported(
-                    DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, "tokens"));
+                    DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, "tokens", null));
             assertDoesNotThrow(() -> validator.ensureDeclarativeEndpointSupported(
-                    DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, "declaration-items"));
+                    DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, "declaration-items", null));
         }
 
         @Test
@@ -213,9 +213,32 @@ class AppleMdmRequestValidatorUnitTest {
         void declarationEndpoint_passes() {
             // Act and Assert
             assertDoesNotThrow(() -> validator.ensureDeclarativeEndpointSupported(
-                    DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, "declaration/configuration/com.example.update"));
+                    DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, "declaration/configuration/com.example.update",
+                    null));
             assertDoesNotThrow(() -> validator.ensureDeclarativeEndpointSupported(
-                    DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, "declaration/activation/com.example.activation"));
+                    DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, "declaration/activation/com.example.activation",
+                    null));
+        }
+
+        @Test
+        @DisplayName("A DeclarativeManagement for status with its report attached goes on")
+        void statusWithReport_passes() {
+            // Act and Assert
+            assertDoesNotThrow(() -> validator.ensureDeclarativeEndpointSupported(
+                    DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, "status", "{}"));
+        }
+
+        @Test
+        @DisplayName("A status request without its report is refused with 400")
+        void statusWithoutReport_throwsBadRequest() {
+            // Act
+            BadRequestException refusal = assertThrows(BadRequestException.class,
+                    () -> validator.ensureDeclarativeEndpointSupported(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT,
+                            "status", null));
+
+            // Assert
+            assertEquals(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE.getCode(),
+                    refusal.getErrorCode());
         }
 
         @Test
@@ -224,10 +247,10 @@ class AppleMdmRequestValidatorUnitTest {
             // Act
             BadRequestException classRefusal = assertThrows(BadRequestException.class,
                     () -> validator.ensureDeclarativeEndpointSupported(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT,
-                            "declaration/profile/com.example.update"));
+                            "declaration/profile/com.example.update", null));
             BadRequestException identifierRefusal = assertThrows(BadRequestException.class,
                     () -> validator.ensureDeclarativeEndpointSupported(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT,
-                            "declaration/configuration/"));
+                            "declaration/configuration/", null));
 
             // Assert
             assertEquals(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE.getCode(),
@@ -237,15 +260,15 @@ class AppleMdmRequestValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A DeclarativeManagement for status or another endpoint, or with no endpoint, is refused with 400")
+        @DisplayName("A DeclarativeManagement for another endpoint, or with no endpoint, is refused with 400")
         void unansweredEndpoint_throwsBadRequest() {
             // Act
             BadRequestException otherRefusal = assertThrows(BadRequestException.class,
                     () -> validator.ensureDeclarativeEndpointSupported(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT,
-                            "status"));
+                            "assets/com.example.asset", null));
             BadRequestException missingRefusal = assertThrows(BadRequestException.class,
                     () -> validator.ensureDeclarativeEndpointSupported(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT,
-                            null));
+                            null, null));
 
             // Assert
             assertEquals(ExceptionDomainAppleError.API_APPLE_MDM_MESSAGE_UNREADABLE.getCode(),
@@ -259,7 +282,7 @@ class AppleMdmRequestValidatorUnitTest {
         void otherType_passes() {
             // Act and Assert
             assertDoesNotThrow(() -> validator.ensureDeclarativeEndpointSupported(
-                    DeviceCheckInMessageType.CHECK_OUT, null));
+                    DeviceCheckInMessageType.CHECK_OUT, null, null));
         }
     }
 }
