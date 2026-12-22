@@ -14,7 +14,7 @@ import com.korur.oba.shrine.device.dto.DeviceSyncTokens;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  * @see com.korur.oba.shrine.device.service.impl.DeviceDeclarationQueryServiceImpl
  */
 public interface DeviceDeclarationQueryService {
@@ -54,4 +54,25 @@ public interface DeviceDeclarationQueryService {
      * @return the JSON body of the TokensResponse or DeclarationItemsResponse
      */
     byte[] buildDeclarativeManagementAnswer(UUID organizationId, String endpoint);
+
+    /**
+     * Purpose:
+     * Builds the JSON body Apple specifies for the declaration/{class}/{identifier} endpoint of a
+     * DeclarativeManagement check-in: the one declaration the Mac asks for.
+     *
+     * Bigger picture:
+     * The caller passes the organization of the verified signer, so a Mac never reads another
+     * organization's declaration; the request reader admits only an endpoint of that form.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization of the verified signer
+     * @param endpoint       the endpoint the Mac asked for, declaration/{class}/{identifier}
+     * @return the JSON body of the declaration
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_005 when the
+     *         organization has no such declaration of that class
+     */
+    byte[] buildDeclarationAnswer(UUID organizationId, String endpoint);
 }

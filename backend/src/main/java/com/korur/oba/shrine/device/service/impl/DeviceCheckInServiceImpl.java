@@ -26,6 +26,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.service.AESEncryptionService;
 import com.korur.oba.shrine.device.constant.DeviceCheckInConstant;
+import com.korur.oba.shrine.device.constant.DeviceDeclarationConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceCheckInServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
@@ -310,9 +311,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         moveCommandsToPromotedEnrollment(enrollment, enrollmentToEnd, now);
         // Make the renewal ACTIVE, unless the enrollment already is.
         activateEnrollment(device, enrollment, enrollmentToEnd, oldValues, now);
-        // The organization comes from the verified signer, so a Mac only ever sees its own organization's list.
-        byte[] answer = deviceDeclarationQueryService.buildDeclarativeManagementAnswer(principal.organizationId(),
-                message.endpoint());
+        // Answer the endpoint the Mac asked for.
+        byte[] answer = answerEndpoint(principal, message);
         device.setLastCheckInAt(now);
         // Record the outcome by ids only; every Mac syncs often, so this read stays out of the info log.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
@@ -686,5 +686,25 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
                 "updateDeviceDetails", device.getId());
+    }
+
+    // The organization comes from the verified signer, so a Mac only ever reads its own organization's
+    // declarations.
+    private byte[] answerEndpoint(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
+                "answerEndpoint", principal.enrollmentId());
+        byte[] answer;
+        if (message.endpoint().startsWith(DeviceDeclarationConstant.ENDPOINT_DECLARATION_PREFIX)) {
+            // Serve the one declaration the Mac asks for.
+            answer = deviceDeclarationQueryService.buildDeclarationAnswer(principal.organizationId(),
+                    message.endpoint());
+        } else {
+            // Answer the tokens or the declaration-items lists.
+            answer = deviceDeclarationQueryService.buildDeclarativeManagementAnswer(principal.organizationId(),
+                    message.endpoint());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
+                "answerEndpoint", principal.enrollmentId());
+        return answer;
     }
 }

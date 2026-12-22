@@ -98,8 +98,8 @@ public interface DeviceCheckInService {
 
     /**
      * Purpose:
-     * Answers a DeclarativeManagement check-in for the tokens or declaration-items endpoint with the JSON
-     * body Apple specifies.
+     * Answers a DeclarativeManagement check-in with the JSON body Apple specifies for the tokens,
+     * declaration-items and declaration/{class}/{identifier} endpoints.
      *
      * Bigger picture:
      * Only a managed Mac is answered, and only with its own organization's declarations, taken from the
@@ -109,15 +109,17 @@ public interface DeviceCheckInService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-21
+     * @updated 2026-12-22
      * @param principal the verified signer
      * @param message   the DeclarativeManagement message, with an endpoint Ulak answers
-     * @return the JSON body of the TokensResponse or DeclarationItemsResponse
+     * @return the JSON body of the TokensResponse, DeclarationItemsResponse or declaration
      * @throws com.korur.oba.dojo.exception.internal.auth.UnauthorizedException when the device or
      *         enrollment is missing, the enrollment is neither ACTIVE nor a renewal, or the renewed
      *         enrollment does not allow the promotion
      * @throws com.korur.oba.dojo.exception.internal.business.GoneException DEV_STA_003 for a message of a
      *         user channel
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_005 for a
+     *         declaration the organization does not have
      */
     byte[] answerDeclarativeManagement(UlakDevicePrincipal principal, DeviceCheckInMessage message);
 
