@@ -15,7 +15,7 @@ A mention in text is the only way to relate two objects: there are no manual lin
 Unit dependency graph (each node is one PR and one Kazan sub-ticket; details in section 7):
 
 ```text
-P1-U1 -> P1-U1b ; P1-U1 -> P1-U2 ; P1-U1b + P1-U2 -> P1-U3 -> P1-U5 -> P1-U6 ; P1-U1b -> P1-U4
+P1-U1 -> P1-U1b ; P1-U1 -> P1-U2 ; P1-U1b + P1-U2 -> P1-U3 -> P1-U3b ; P1-U3 + P1-U3b -> P1-U5 -> P1-U6 ; P1-U1b -> P1-U4
 P2-U1 -> P2-U2 ; P2-U1 -> P2-U3 ; P2-U1 -> P2-U4 ; P2-U2 + P2-U3 -> P2-U5 ; P2-U4 + P2-U5 -> P2-U6
 P2-U1 -> P3-U1 -> P3-U7 ; P3-U1 + P1-U1b + P2-U2 -> P3-U2 -> P3-U3 (+P2-U3), P3-U4 (+P2-U4)
 P3-U7 + P3-U2 + P2-U3 -> P3-U8 -> P3-U9 -> P3-U10 -> P3-U11 -> (next release) P3-U12
@@ -179,7 +179,7 @@ Mentions: `shrine/mention` owns the table, the `MentionEntityType` enum, the par
 
 All endpoints need `X-Organization-ID`, take `@GetUser User user` and answer `CustomResponse` via `ResponseUtil`.
 
-Inbox, `@Tag(name = "Inbox | Notification Management")`, GUEST: `GET /inbox/notifications` (`InboxNotificationQueryRequest extends QueryRequest`: `unread` Boolean, `app` App; sort `createdAt` desc then `id`), `GET /inbox/notifications/unread-count`, `PUT /inbox/notifications/{notificationId}/read` (404 `INB_NOT_001`), `PUT /inbox/notifications/read-all`.
+Inbox, `@Tag(name = "Inbox | Notification Management")`, GUEST: `GET /inbox/notifications` (`InboxNotificationQueryRequest extends QueryRequest`: `unread` Boolean, `app` App; sort `createdAt` desc then `id`), `GET /inbox/notifications/unread-count`, `PUT /inbox/notifications/{notificationId}/read` (404 `INB_NOT_001`), `PUT /inbox/notifications/read-all`. Both `PUT` endpoints answer `InboxUnreadCountResponse`, the count after the change.
 
 ```java
 record InboxNotificationResponse(UUID id, App app, InboxNotificationKind kind, String subject, String path,
@@ -205,7 +205,7 @@ record MentionSourceResponse(MentionTargetResponse source, Instant mentionedAt) 
 ### 4.5 Service layer
 
 ```java
-interface InboxService { void notify(InboxNotifyCommand c); InboxNotificationResponse markRead(UUID orgId, UUID userId, UUID id);
+interface InboxService { void notify(InboxNotifyCommand c); InboxUnreadCountResponse markRead(UUID orgId, UUID userId, UUID id);
                          InboxUnreadCountResponse markAllRead(UUID orgId, UUID userId); }
 interface InboxQueryService { Page<InboxNotificationResponse> list(UUID orgId, UUID userId, InboxNotificationQueryRequest r);
                               int countUnread(UUID orgId, UUID userId); }
@@ -281,13 +281,21 @@ Every unit below is one PR and one Kazan sub-ticket, in merge order inside its p
 - **Verification:** `mvn test -Dtest='Inbox*UnitTest,RequiredUserAccessCoverageUnitTest'`; `mvn verify -Dit.test='InboxQueryIT'` green.
 - **Size estimate:** 560.
 
-#### P1-U3 Mark read and live badge signal
-- **Goal:** read state changes and the unread count reaches the user's open sessions.
-- **Scope:** oba, backend. `markRead`, `markAllRead`, the two `PUT` endpoints, `InboxRealtimeListener`, `InboxUnreadSignal`, `InboxRealtimeDestinationAuthorizer`. Out: frontend.
+#### P1-U3 Mark read
+- **Goal:** a member marks one or all notifications as read, and each change is announced inside the backend.
+- **Scope:** oba, backend. `markRead`, `markAllRead`, the two `PUT` endpoints, one `InboxChangedEvent` per change, published inside its transaction. Out: the live signal (P1-U3b), frontend.
 - **Depends on:** P1-U1b, P1-U2.
-- **Acceptance criteria:** `PUT .../{id}/read` 200 and idempotent, 404 `INB_NOT_001` for a foreign row; `PUT .../read-all` returns 0; each change publishes one signal per affected user to `/queue/inbox`; a bus failure is logged, not thrown; the authorizer claims only `/user/queue/inbox`.
+- **Acceptance criteria:** `PUT .../{id}/read` 200 and idempotent, a repeated read keeps the first read time; 404 `INB_NOT_001` for a foreign row or an app the user cannot open now; `PUT .../read-all` returns the count after the change, 0 unless a notification arrives at that moment, and leaves rows of closed apps unread; each change publishes one `InboxChangedEvent` that names the affected user, and a request that changes nothing publishes none.
 - **Verification:** `mvn test -Dtest='Inbox*UnitTest'`; `mvn verify -Dit.test='InboxCommandIT'` green.
-- **Size estimate:** 520.
+- **Size estimate:** 365 counted lines, tests not counted.
+
+#### P1-U3b Live badge signal
+- **Goal:** every inbox change sends the new unread count to the affected users' open realtime sessions.
+- **Scope:** oba, backend. `InboxUnreadSignal`, `InboxRealtimeListener` with its log constants, `InboxRealtimeDestinationAuthorizer`, the queue and signal names in `InboxConstant`; `RealtimeSignalBus` as a spy in `ObaIntegrationTest`, signal assertions in `InboxCommandIT`. Out: frontend, producers, the notification list.
+- **Depends on:** P1-U3.
+- **Acceptance criteria:** each change publishes one signal per affected user to `/queue/inbox`, with that user's own count, read at send time and published for the organization of the event, so a session in another organization receives nothing; the payload holds only `type` and `unreadCount`; a failure for one user is logged, not thrown, the next user is still signalled and the endpoint still answers 200; the authorizer claims only `/user/queue/inbox` and its Javadoc says why no app check is needed; the listener's log lines carry a request id and the organization, and no logging context is left behind, also after a failure.
+- **Verification:** `mvn test -Dtest='Inbox*UnitTest'`; `mvn verify -Dit.test='InboxCommandIT'` green.
+- **Size estimate:** 220 counted lines, tests not counted.
 
 #### P1-U4 Kazan producers
 - **Goal:** ticket assignment, chat mentions and review requests create notifications.
@@ -300,7 +308,7 @@ Every unit below is one PR and one Kazan sub-ticket, in merge order inside its p
 #### P1-U5 Shared inbox feature
 - **Goal:** every app can render the bell and its popover.
 - **Scope:** oba, frontend. `packages/shared/src/features/inbox/**`, export in `packages/shared/package.json`, `inbox` strings in shared locales (4.6). Out: shell wiring.
-- **Depends on:** P1-U2, P1-U3.
+- **Depends on:** P1-U2, P1-U3, P1-U3b.
 - **Acceptance criteria:** US-1 badge rules; popover shows 10 items; click marks read and navigates to `appPathUrl`; mark all invalidates the count; errors show a toast.
 - **Verification:** `cd packages/shared && bun test` green; `npx eslint packages/shared/src/features/inbox` clean.
 - **Size estimate:** 560.
@@ -511,6 +519,7 @@ Assumptions to confirm (the spec is written on the first option):
 23. (PR #408 review.) A soft delete keeps the source's mention rows for every source type, and providers hide deleted sources, so a restore (Kalkan pages with their subpages, tickets) needs no re-sync and `MentionService` has no delete method. Alternative: delete rows on soft delete and call `syncMentions` again in every restore path (`restorePage` for each restored page, `restoreTicket` for the ticket and its comments), more code and a gap if a future restore path forgets it.
 24. (PR #408 review.) Autocomplete is the list endpoint `GET /mentions/targets` with `MentionTargetQueryRequest extends QueryRequest`, where `amount` is the maximum per type (1 to 20) and `page` and sort are ignored, because a cross-type result has no single order to page through. Alternative: true paging over a merged, label-sorted list, which needs every provider to count and offset its matches.
 25. P1-U1 is split into P1-U1 (table, entity, executor) and P1-U1b (`notify`), because with tests counted, as `pr-size-limit` counts them, the unit came to about 1,000 lines against the earlier 560. The existing ticket of P1-U1 keeps the table part; P1-U1b needs a new ticket. Alternative: none under 600 lines.
+26. P1-U3 is split into P1-U3 (mark read and its event) and P1-U3b (signal, listener and authorizer), because the whole unit is about 1,870 changed lines with tests, above the 1,500 up to which an agent pull request merges automatically. OBA-188 keeps the first part; P1-U3b needs a new ticket. Until P1-U3b is merged nothing listens to the event, and the badge changes only when the client asks for the count again. Alternative: one pull request, which a person must merge.
 
 Risks: migration numbers may collide with parallel branches (renumber at merge). Kalkan pushes pages to Git (`KalkanPage.pushedVersion`) and the mobile ticket views show raw tokens: tokens appear as `<#type:uuid>` there until those renderers learn them (mobile chat learns them in P3-U13). The chat backfill (P3-U9) runs inside a Flyway migration over all chat messages; on a large chat history it lengthens the deploy. Mention notifications duplicate chat's unread badge until preferences (L-U1).
 
@@ -525,3 +534,5 @@ Risks: migration numbers may collide with parallel branches (renumber at merge).
 2026-12-19 (run 5): User decision supersedes assumption 8 of runs 3 and 4, which kept `chat_message_mentions` and `chat_message_ticket_refs` as chat-owned projections because they held `@here` rows, reviewer rows and ticket snapshots that the mention table did not store. The mention table now stores them (`viaBroadcast`, `targetLabel`, `position`, added in `V1_2_221` in Phase 3), chat moves in through dual write, backfill (`V1_2_222`), read switch and removal, and `V1_2_223` drops both tables a release later. Phase 3 re-ided to P3-U1 to P3-U13 (old U1 split into parser U1 and sync U2; old U2 to U8 became U3 to U7 and U13; U8 to U12 are new). P2-U3 gains the ticket label format `{key} {title}`; no other Phase 1 or 2 unit changed. Assumptions 16 to 22 are new.
 
 2026-12-19 (run 6): PR #408 review fixes. (1) `CompliancePolicyMentionProvider` requires role MEMBER, as the policy read endpoints do. (2) `KalkanPageMentionProvider` loads pages through the new organization-scoped `KalkanPageQueryService.getEntities` before `resolveLevels`; `getEntityById` is no longer cited. (3) One deletion rule for every source: a soft delete keeps the mention rows, providers hide deleted sources, a restore needs no re-sync; `deleteAllForSource` is removed and the chat backfill copies soft-deleted messages too. (4) `GET /mentions/search` became the list endpoint `GET /mentions/targets` with `MentionTargetQueryRequest` (`search`, `types`, `amount`); the client hook is `useMentionTargets`. (5) `InboxMapperHelper` became the `@Component` `InboxNotificationMapper`, and the mention mapper is named `EntityMentionMapper`. (6) `InboxNotificationValidator` moved to `connect/inbox/validator/`. (7) Invalid paging answers 422 `GEN_VAL_001`; every status code in the criteria was checked against `GlobalExceptionHandler`. (8) Every constraint in the new tables is named and every foreign key has an index (`entity_mentions_created_by_id_idx` added). P1-U1 was split into P1-U1 and P1-U1b (assumption 25); P1-U3, P1-U4 and P3-U2 now depend on P1-U1b. Size estimates of P2-U3 (570) and P2-U4 (560) were raised for the new criteria. Verification commands use `mvn`, not `./mvnw`. Assumptions 23 to 25 are new.
+
+2026-12-21 (run 7): P1-U3 was split into P1-U3 (mark read) and P1-U3b (live badge signal) (assumption 26); P1-U3b depends on P1-U3, and P1-U5 now depends on both. `markRead` answers `InboxUnreadCountResponse` instead of `InboxNotificationResponse`, as `markAllRead` does, because the client only needs the new count and refetches the list. The P1-U3 criteria now name the event, the app access rule and the request that changes nothing. Assumption 26 is new.

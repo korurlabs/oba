@@ -189,7 +189,7 @@ public final class ChatConstant {
     public static final int MAX_USER_MENTIONS = 20;
 
     /**
-     * Most distinct tickets one message may reference.
+     * Most distinct entities, tickets included, one message may reference.
      */
     public static final int MAX_TICKET_REFS = 10;
 
@@ -495,16 +495,6 @@ public final class ChatConstant {
     // ── Content tokens ───────────────────────────────────────────────────────
 
     /**
-     * Token that mentions every member of the organization.
-     */
-    public static final String TOKEN_EVERYONE = "<@everyone>";
-
-    /**
-     * Token that mentions the members online at send time.
-     */
-    public static final String TOKEN_HERE = "<@here>";
-
-    /**
      * Start of every token: no mention or ticket reference can form in a text without it.
      */
     public static final String TOKEN_START = "<";
@@ -515,29 +505,26 @@ public final class ChatConstant {
     public static final String TOKEN_USER_PREFIX = "<@";
 
     /**
-     * Start of a ticket reference token, followed by the ticket ID and TOKEN_SUFFIX.
-     */
-    public static final String TOKEN_TICKET_PREFIX = "<#";
-
-    /**
      * End of every token.
      */
     public static final String TOKEN_SUFFIX = ">";
 
     /**
-     * Target of the everyone mention inside its token.
-     */
-    public static final String MENTION_EVERYONE = "everyone";
-
-    /**
-     * Target of the here mention inside its token.
-     */
-    public static final String MENTION_HERE = "here";
-
-    /**
      * Prefix of a mention rendered as plain text, for example "@Ada Lovelace".
      */
     public static final String RENDERED_MENTION_PREFIX = "@";
+
+    /**
+     * Replaces TOKEN_USER_PREFIX in a forwarded copy that would still mention
+     * someone. It looks like the start of a token but is none, so the text
+     * stays readable and notifies nobody.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    public static final String RENDERED_USER_TOKEN_PREFIX = "‹@";
 
     /**
      * Plain text of a mention whose user is no longer a member.
@@ -583,6 +570,37 @@ public final class ChatConstant {
      * Title of the push of a group chat without a name.
      */
     public static final String PUSH_GROUP_FALLBACK_TITLE = "Group chat";
+
+    // ── Inbox notifications ──────────────────────────────────────────────────
+
+    /**
+     * Purpose:
+     * Page a notification of a channel message opens: its channel, then the message to scroll to.
+     *
+     * Bigger picture:
+     * The web app leads the channel id to the channel's own page and keeps the message id.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String INBOX_CHANNEL_MESSAGE_PATH = "/chats?channelId=%s&jump=%s";
+
+    /**
+     * Purpose:
+     * Page a notification of a thread reply opens: its channel, the thread, then the reply.
+     *
+     * Bigger picture:
+     * The web app scrolls to a message inside a thread only through threadMessage; jump looks in the
+     * channel, where a reply is not shown.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String INBOX_THREAD_MESSAGE_PATH = "/chats?channelId=%s&thread=%s&threadMessage=%s";
 
     // ── Direct messages ──────────────────────────────────────────────────────
 
@@ -648,41 +666,10 @@ public final class ChatConstant {
     public static final String SEND_RATE_PROPERTIES_PREFIX = "oba.chat.send-rate";
 
     /**
-     * A user mention token. Group 1 is the user ID, "everyone" or "here".
-     */
-    public static final Pattern USER_TOKEN_PATTERN = Pattern.compile(
-            "<@(everyone|here|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})>");
-
-    /**
-     * A ticket reference token. Group 1 is the ticket ID.
-     */
-    public static final Pattern TICKET_TOKEN_PATTERN = Pattern.compile(
-            "<#([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})>");
-
-    /**
-     * The start and end of a ticket token as stored: "<#" + ticket ID + ">".
-     */
-    public static final String TICKET_TOKEN_START = "<#";
-    public static final String TOKEN_END = ">";
-
-    /**
      * A ticket key typed as plain text: a board prefix of at most 10 characters,
      * a hyphen and a number, as ticket keys are generated.
      */
     public static final Pattern TICKET_KEY_PATTERN = Pattern.compile("\\b[A-Za-z][A-Za-z0-9]{0,9}-\\d{1,9}\\b");
-
-    /**
-     * A fenced code block, from an opening fence to the closing fence or the end
-     * of the text. It is masked before tokens are read, so nothing inside code
-     * is a mention, a reference or a ticket key.
-     */
-    public static final Pattern FENCED_CODE_PATTERN = Pattern.compile("```[\\s\\S]*?(?:```|\\z)");
-
-    /**
-     * An inline code span between single backticks on one line. Masked after
-     * the fenced blocks, for the same reason.
-     */
-    public static final Pattern INLINE_CODE_PATTERN = Pattern.compile("`[^`\\n]+`");
 
     /**
      * A run of whitespace, line breaks included. A default thread title folds

@@ -2,6 +2,7 @@
 export const API_ROUTES = {
   organizations: {
     detail: (id: string) => `/organizations/${id}`,
+    emailPolicy: (id: string) => `/organizations/${id}/email-policy`,
   },
   organizationMembers: {
     list: (orgId: string) => `/organizations/${orgId}/members`,

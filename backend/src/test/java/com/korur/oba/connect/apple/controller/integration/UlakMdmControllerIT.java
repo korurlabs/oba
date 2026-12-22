@@ -8,6 +8,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 // 2. Third-party
+import com.dd.plist.NSArray;
 import com.dd.plist.NSData;
 import com.dd.plist.NSDictionary;
 import com.dd.plist.NSNumber;
@@ -254,7 +255,7 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
             List<String> queuedTypes = jdbcTemplate.queryForList(
                     "SELECT request_type FROM shrine.device_commands WHERE enrollment_id = ? AND status = 'QUEUED' "
                             + "ORDER BY request_type", String.class, enrollment.getId());
-            assertEquals(List.of("DEVICE_INFORMATION", "SECURITY_INFO"), queuedTypes);
+            assertEquals(List.of("DEVICE_INFORMATION", "SECURITY_INFO", "INSTALLED_APPLICATION_LIST"), queuedTypes);
 
             // Act
             ResultActions checkOut = sendSigned(identity, checkOutBody());
@@ -665,6 +666,36 @@ class UlakMdmControllerIT extends ObaIntegrationTest {
             assertTrue(stored.contains("\"SystemIntegrityProtectionEnabled\": true"));
             assertTrue(stored.contains("\"FDE_Enabled\": false"));
             assertFalse(stored.contains("RemoteDesktopEnabled"));
+        }
+
+        @Test
+        @DisplayName("An acknowledged InstalledApplicationList replaces the device's installed apps")
+        void acknowledgedInstalledApplicationList_replacesApps() throws Exception {
+            // Arrange
+            activateEnrollment();
+            jdbcTemplate.update("INSERT INTO shrine.device_installed_apps (organization_id, device_id, name, "
+                    + "collected_at) VALUES (?, ?, 'Removed App', now())", device.getOrganizationId(), device.getId());
+            DeviceCommand sent = saveCommand(enrollment, DeviceCommandRequestType.INSTALLED_APPLICATION_LIST,
+                    DeviceCommandStatus.SENT, Instant.now(), null);
+            NSDictionary safari = new NSDictionary();
+            safari.put("Identifier", "com.apple.Safari");
+            safari.put("Name", "Safari");
+            safari.put("ShortVersion", "18.2");
+            NSDictionary helper = new NSDictionary();
+            helper.put("Name", "Legacy Helper");
+            helper.put("Version", "7");
+
+            // Act
+            ResultActions report = connectSigned(identity, connectBody("Acknowledged", sent.getCommandUuid(),
+                    "InstalledApplicationList", new NSArray(safari, helper)));
+
+            // Assert
+            report.andExpect(status().isOk());
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, reloadCommand(sent).getStatus());
+            List<String> storedApps = jdbcTemplate.queryForList("SELECT concat_ws('|', bundle_id, name, version) "
+                    + "FROM shrine.device_installed_apps WHERE device_id = ? ORDER BY name", String.class,
+                    device.getId());
+            assertEquals(List.of("Legacy Helper|7", "com.apple.Safari|Safari|18.2"), storedApps);
         }
 
         @Test

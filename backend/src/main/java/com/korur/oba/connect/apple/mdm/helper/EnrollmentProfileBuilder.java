@@ -8,35 +8,13 @@ import com.dd.plist.NSArray;
 import com.dd.plist.NSDictionary;
 import com.dd.plist.NSString;
 import lombok.RequiredArgsConstructor;
-import org.bouncycastle.cert.jcajce.JcaCertStore;
-import org.bouncycastle.cms.CMSException;
-import org.bouncycastle.cms.CMSProcessableByteArray;
-import org.bouncycastle.cms.CMSSignedData;
-import org.bouncycastle.cms.CMSSignedDataGenerator;
-import org.bouncycastle.cms.jcajce.JcaSignerInfoGeneratorBuilder;
-import org.bouncycastle.jce.provider.BouncyCastleProvider;
-import org.bouncycastle.operator.ContentSigner;
-import org.bouncycastle.operator.OperatorCreationException;
-import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
-import org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder;
 
 // 3. Java SDK
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.PrivateKey;
-import java.security.Provider;
-import java.security.cert.X509Certificate;
-import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.connect.apple.constant.AppleConnectionKeyConstant;
 import com.korur.oba.connect.apple.entity.AppleConnection;
-import com.korur.oba.connect.apple.enums.AppleConnectionKeyRole;
-import com.korur.oba.connect.apple.enums.AppleCredentialSource;
-import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
-import com.korur.oba.connect.apple.helper.AppleCredentialHelper;
 import com.korur.oba.connect.apple.mdm.constant.EnrollmentProfileConstant;
 import com.korur.oba.connect.apple.mdm.constant.helper.EnrollmentProfileBuilderLogConstant;
 import com.korur.oba.connect.apple.mdm.validator.EnrollmentProfileValidator;
@@ -45,7 +23,6 @@ import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorE
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.dojo.security.service.AESEncryptionService;
 
 /**
  * Purpose:
@@ -65,25 +42,21 @@ import com.korur.oba.dojo.security.service.AESEncryptionService;
  * 10.15 and later only stops the user removing a profile installed by hand; a Mac enrolled through
  * Automated Device Enrollment stays managed because its Apple Business Manager enrollment profile is not
  * MDM-removable. Either way the server ends an enrollment through an unenroll, which checks the Mac out.
- * The signed bytes are a CMS SignedData with the profile
- * encapsulated and the signer certificate included. Bouncy Castle is used as a provider instance of its
- * own and never registered with the JCA.
+ * {@link ConfigurationProfileSigner} signs it, as it signs every profile Ulak sends.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @Component
 @RequiredArgsConstructor
 public class EnrollmentProfileBuilder {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(EnrollmentProfileBuilder.class);
-    private static final Provider BOUNCY_CASTLE = new BouncyCastleProvider();
 
     private final ApplePlatformSettings applePlatformSettings;
-    private final AppleCredentialHelper appleCredentialHelper;
-    private final AESEncryptionService aesEncryptionService;
+    private final ConfigurationProfileSigner configurationProfileSigner;
     private final EnrollmentProfileValidator enrollmentProfileValidator;
     private final LoggingService loggingService;
 
@@ -98,7 +71,7 @@ public class EnrollmentProfileBuilder {
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_APPLE_ACME_NOT_CONFIGURED
      *         when the public device origin is not configured, STA_APPLE_APNS_TOPIC_MISSING when the
      *         connection has no push topic
-     * @throws InternalServerErrorException INT_APPLE_ENROLLMENT_PROFILE_FAILED when signing fails, or a
+     * @throws InternalServerErrorException INT_APPLE_PROFILE_SIGNING_FAILED when signing fails, or a
      *                                      code of AppleCredentialHelper when the stored signer does not read
      */
     public byte[] buildSignedProfile(AppleConnection connection, String clientIdentifier) {
@@ -110,16 +83,6 @@ public class EnrollmentProfileBuilder {
         enrollmentProfileValidator.ensureApnsTopicPresent(connection);
         // Every device URL starts with the configured origin, because behind the proxy a request's host is internal.
         String origin = applePlatformSettings.getAcmeBaseUrl().toString();
-        // The profile signer's certificate travels inside the signature.
-        X509Certificate signerCertificate = appleCredentialHelper.readCertificate(AppleCredentialSource.STORED,
-                String.format(AppleConnectionKeyConstant.CERTIFICATE_LABEL_FORMAT,
-                        AppleConnectionKeyRole.PROFILE_SIGNER.getLabel()),
-                connection.getProfileSigningCertificate());
-        // The signer key is decrypted only in memory, for this signature.
-        PrivateKey signerKey = appleCredentialHelper.readPrivateKey(AppleCredentialSource.STORED,
-                String.format(AppleConnectionKeyConstant.PRIVATE_KEY_LABEL_FORMAT,
-                        AppleConnectionKeyRole.PROFILE_SIGNER.getLabel()),
-                aesEncryptionService.decrypt(connection.getProfileSigningKeyEncrypted()));
         // The MDM payload names the ACME payload as its identity by this UUID.
         String identityPayloadUuid = UUID.randomUUID().toString();
         // The Secure Enclave identity, issued by the connection's ACME directory.
@@ -131,7 +94,7 @@ public class EnrollmentProfileBuilder {
         // The whole profile as the XML plist the Mac reads.
         byte[] profile = buildProfile(connection.getId(), acmePayload, mdmPayload);
         // Sign it with the connection's profile signer.
-        byte[] signedProfile = signProfile(connection.getId(), profile, signerCertificate, signerKey);
+        byte[] signedProfile = configurationProfileSigner.sign(connection, profile);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, EnrollmentProfileBuilderLogConstant.PROFILE_BUILT,
                 connection.getId(), signedProfile.length);
         return signedProfile;
@@ -214,33 +177,5 @@ public class EnrollmentProfileBuilder {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, EnrollmentProfileBuilderLogConstant.PROFILE_PLIST_BUILT,
                 connectionId);
         return profileBytes;
-    }
-
-    private byte[] signProfile(UUID connectionId, byte[] profile, X509Certificate signerCertificate,
-                               PrivateKey signerKey) {
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, EnrollmentProfileBuilderLogConstant.SIGNING_PROFILE,
-                connectionId);
-        // The profile is encapsulated, so the Mac reads it from the signature, and the signer certificate
-        // is included so the Mac can show who signed it.
-        try {
-            ContentSigner contentSigner = new JcaContentSignerBuilder(EnrollmentProfileConstant.SIGNATURE_ALGORITHM)
-                    .setProvider(BOUNCY_CASTLE)
-                    .build(signerKey);
-            CMSSignedDataGenerator generator = new CMSSignedDataGenerator();
-            generator.addSignerInfoGenerator(new JcaSignerInfoGeneratorBuilder(
-                    new JcaDigestCalculatorProviderBuilder().setProvider(BOUNCY_CASTLE).build())
-                    .build(contentSigner, signerCertificate));
-            generator.addCertificates(new JcaCertStore(List.of(signerCertificate)));
-            CMSSignedData signedData = generator.generate(new CMSProcessableByteArray(profile), true);
-            byte[] signedProfile = signedData.getEncoded();
-            loggingService.observe(LOG_PREFIX, LogLayer.HELPER, EnrollmentProfileBuilderLogConstant.PROFILE_SIGNED,
-                    connectionId);
-            return signedProfile;
-        } catch (GeneralSecurityException | OperatorCreationException | CMSException | IOException exception) {
-            // The exception names an algorithm or encoding fault and never the key, so it is logged in full.
-            loggingService.error(LOG_PREFIX, LogLayer.HELPER,
-                    EnrollmentProfileBuilderLogConstant.PROFILE_SIGNING_FAILED, exception, connectionId);
-            throw new InternalServerErrorException(ExceptionDomainAppleError.INT_APPLE_ENROLLMENT_PROFILE_FAILED);
-        }
     }
 }

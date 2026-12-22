@@ -36,6 +36,8 @@ interface AllTicketsListProps {
   search?: string | null;
   /** The disaster drill register shows the Drill type column. */
   showDrillType?: boolean;
+  /** The Expirations page shows the Expiration type and Expires columns. */
+  showExpiration?: boolean;
 }
 
 // ── Main Component ───────────────────────────────────────────────────
@@ -52,10 +54,11 @@ export function AllTicketsList({
   onColumnOrderChange,
   search,
   showDrillType = false,
+  showExpiration = false,
 }: AllTicketsListProps) {
   const subRowFilter = useSearchPathFilter<TicketListResponse>(search);
   const t = useTranslations();
-  const columns = useTicketColumns({ onCopyLink, showDrillType });
+  const columns = useTicketColumns({ onCopyLink, showDrillType, showExpiration });
 
   // Filter to parent tickets only (sub-tickets rendered as hierarchy)
   const parentTickets = useMemo(() => {

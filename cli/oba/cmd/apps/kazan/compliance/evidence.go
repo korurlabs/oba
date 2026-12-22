@@ -22,7 +22,8 @@ func newEvidenceCmd() *cobra.Command {
 		Short: "List, read, create, change, delete, link and import the evidence behind the controls",
 		Long: "An evidence item is proof that a control works: its key (such as KEVD-03, handed out by the API), " +
 			"title, what it proves, its type and source (a pull request share or a backup run by id, a ticket, or for " +
-			"DRILL a drill ticket, by key or id, or FILE for attached files), when it was collected and how long it is valid. It links to the controls it " +
+			"DRILL a drill ticket, by key or id, or FILE for attached files; DEVICE_POSTURE is recorded by Kazan only, " +
+			"from a device check), when it was collected and how long it is valid. It links to the controls it " +
 			"proves.\n\n" + evidenceRefHelp,
 	}
 	cmd.AddCommand(newEvidenceListCmd(), newEvidenceGetCmd(), newEvidenceCreateCmd(), newEvidenceUpdateCmd(),
@@ -107,7 +108,8 @@ needs the id of that pull request share or backup run in pullRequestId or backup
 and DRILL need the ticket in ticketId, by id or by key (such as OPS-42, resolved through the exact
 key filter to exactly one ticket on a board you can read, else exit 2); DRILL takes only a ticket
 of type DRILL, and the API refuses any other with KAZ_VAL_087. FILE takes no source, its files
-are attachments. Link the item to controls with evidence link. Only an owner or admin may create
+are attachments. DEVICE_POSTURE is recorded by Kazan only, from a device check, and the API
+refuses it here with KAZ_VAL_074. Link the item to controls with evidence link. Only an owner or admin may create
 one.
 
 Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the

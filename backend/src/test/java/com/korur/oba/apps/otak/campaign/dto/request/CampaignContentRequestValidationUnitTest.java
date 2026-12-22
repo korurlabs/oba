@@ -19,9 +19,9 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
 import com.korur.oba.apps.otak.campaign.constant.CampaignConstant;
 import com.korur.oba.apps.otak.campaign.enums.CampaignChannel;
-import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 
 class CampaignContentRequestValidationUnitTest {
 

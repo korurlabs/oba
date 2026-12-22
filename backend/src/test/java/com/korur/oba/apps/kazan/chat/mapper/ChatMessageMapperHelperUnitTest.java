@@ -2,9 +2,13 @@ package com.korur.oba.apps.kazan.chat.mapper;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -44,8 +48,7 @@ import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessageMention;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessageTicketRef;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
-import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser.ChatTokens;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.chat.repository.ChatMessageMentionRepository;
 import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
@@ -55,10 +58,15 @@ import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateQueryService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketEmbeddedMapperImpl;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.dto.internal.MentionToken;
+import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
@@ -102,8 +110,11 @@ class ChatMessageMapperHelperUnitTest {
 
     @BeforeEach
     void setUp() {
+        LoggingService loggingService = new LoggingService();
         helper = new ChatMessageMapperHelper(new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl()),
-                new ChatTokenParser(), resourceAccessQueryService, chatMessageRepository,
+                new MentionParser(loggingService),
+                new ChatTextHelper(new MentionParser(loggingService), loggingService),
+                resourceAccessQueryService, chatMessageRepository,
                 chatMessageMentionRepository, chatThreadMemberRepository, ticketQueryService, userQueryService,
                 organizationMemberQueryService, attachmentQueryService, dailyUpdateQueryService, null);
         lenient().when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any()))
@@ -230,6 +241,29 @@ class ChatMessageMapperHelperUnitTest {
             assertThat(response.replyTo().authorId()).isEqualTo(author.getId());
             assertThat(response.replyTo().snippet()).startsWith("Thanks @Alan Turing x").hasSize(200);
             assertThat(response.users()).containsKey(author.getId());
+        }
+
+        @ParameterizedTest
+        @DisplayName("A quoted ticket reads as its key and title in either form, on the page or loaded separately")
+        @ValueSource(strings = {"<#%s>", "<#ticket:%s>"})
+        void quotedTicket_readsAsItsLabel(String ticketForm) {
+            // Arrange: a reply quotes a message that refers to a ticket.
+            Ticket ticket = ChatMocks.ticket("ACME-1", "Fix login");
+            ChatMessage quoted = ChatMocks.message(author, organizationId, ticketForm.formatted(ticket.getId()));
+            ChatMocks.ticketRef(quoted, ticket, 0);
+            ChatMessage reply = ChatMocks.message(reader, organizationId, "answer");
+            reply.setReplyToMessageId(quoted.getId());
+            when(chatMessageRepository.findReplyPreviewsByIds(Set.of(quoted.getId()), organizationId))
+                    .thenReturn(List.of(ChatMocks.replyPreview(quoted, false)));
+            when(chatMessageRepository.findAllById(Set.of(quoted.getId()))).thenReturn(List.of(quoted));
+
+            // Act: the reply is read together with the quoted message, and on its own.
+            String onThePage = helper.toResponses(List.of(quoted, reply), reader, organizationId).getLast()
+                    .replyTo().snippet();
+            String loadedSeparately = map(reply).replyTo().snippet();
+
+            // Assert: both snippets show the ticket's key and title.
+            assertThat(List.of(onThePage, loadedSeparately)).containsOnly("ACME-1 Fix login");
         }
 
         @Test
@@ -718,7 +752,8 @@ class ChatMessageMapperHelperUnitTest {
             UUID online = UUID.randomUUID();
             Ticket ticket = ChatMocks.ticket("ACME-1", "Ticket");
             ChatMessage message = ChatMessage.builder().content("x").build();
-            ChatTokens tokens = new ChatTokens(List.of(direct), false, true, List.of(ticket.getId()));
+            ParsedMentions tokens = new ParsedMentions(List.of(direct), false, true,
+                    List.of(new MentionToken(MentionEntityType.TICKET, ticket.getId())));
 
             // Act
             helper.setCreateRelations(message, author, organizationId, null, tokens,
@@ -751,7 +786,8 @@ class ChatMessageMapperHelperUnitTest {
             ChatMocks.mention(message, dropped, false);
             ChatMessageTicketRef keptRef = ChatMocks.ticketRef(message, ticket, 0);
             ticket.setTitle("New title");
-            ChatTokens tokens = new ChatTokens(List.of(kept), false, false, List.of(ticket.getId()));
+            ParsedMentions tokens = new ParsedMentions(List.of(kept), false, false,
+                    List.of(new MentionToken(MentionEntityType.TICKET, ticket.getId())));
 
             // Act
             helper.setUpdateRelations(message, tokens, Map.of(ticket.getId(), ticket), List.of());
@@ -768,7 +804,7 @@ class ChatMessageMapperHelperUnitTest {
             ChatMessage message = ChatMocks.message(author, organizationId, "<@here>");
             message.setMentionsHere(true);
             ChatMessageMention reachedMention = ChatMocks.mention(message, reached, true);
-            ChatTokens tokens = new ChatTokens(List.of(), false, true, List.of());
+            ParsedMentions tokens = new ParsedMentions(List.of(), false, true, List.of());
 
             helper.setUpdateRelations(message, tokens, Map.of(), List.of(UUID.randomUUID()));
 
@@ -779,7 +815,7 @@ class ChatMessageMapperHelperUnitTest {
         void update_hereAdded_reachesUsersOnlineNow() {
             UUID online = UUID.randomUUID();
             ChatMessage message = ChatMocks.message(author, organizationId, "old");
-            ChatTokens tokens = new ChatTokens(List.of(), false, true, List.of());
+            ParsedMentions tokens = new ParsedMentions(List.of(), false, true, List.of());
 
             helper.setUpdateRelations(message, tokens, Map.of(), List.of(online, author.getId()));
 
@@ -792,7 +828,7 @@ class ChatMessageMapperHelperUnitTest {
             ChatMessage message = ChatMocks.message(author, organizationId, "<@here>");
             message.setMentionsHere(true);
             ChatMocks.mention(message, UUID.randomUUID(), true);
-            ChatTokens tokens = new ChatTokens(List.of(), false, false, List.of());
+            ParsedMentions tokens = new ParsedMentions(List.of(), false, false, List.of());
 
             helper.setUpdateRelations(message, tokens, Map.of(), List.of());
 
@@ -806,7 +842,7 @@ class ChatMessageMapperHelperUnitTest {
             ChatMessage message = ChatMocks.message(author, organizationId, "<@here>");
             message.setMentionsHere(true);
             ChatMessageMention mention = ChatMocks.mention(message, user, true);
-            ChatTokens tokens = new ChatTokens(List.of(user), false, true, List.of());
+            ParsedMentions tokens = new ParsedMentions(List.of(user), false, true, List.of());
 
             helper.setUpdateRelations(message, tokens, Map.of(), List.of());
 
@@ -871,6 +907,17 @@ class ChatMessageMapperHelperUnitTest {
             verifyNoInteractions(chatMessageRepository);
         }
 
+        @ParameterizedTest
+        @CsvSource({"<#%s>, false", "<#ticket:%s>, false", "<#kalkan_page:%s>, true"})
+        @DisplayName("Only a ticket token, in either form, keeps a message from having one copy for every reader")
+        void entityToken_decidesOnTheNeutralCopy(String tokenForm, boolean hasNeutralCopy) {
+            // Arrange: a text that names an entity, stored without a reference.
+            ChatMessage message = ChatMocks.message(author, organizationId, tokenForm.formatted(UUID.randomUUID()));
+
+            // Act and Assert: a page leaves the copy possible, a ticket does not.
+            assertThat(helper.toNeutralResponse(message, null).isPresent()).isEqualTo(hasNeutralCopy);
+        }
+
         @Test
         void typedTicketKey_needsPerReaderRead() {
             ChatMessage message = ChatMocks.message(author, organizationId, "see ACME-1");
@@ -914,6 +961,44 @@ class ChatMessageMapperHelperUnitTest {
             message.setUpdatedAt(updatedAt);
 
             assertThat(map(message).version()).isEqualTo(updatedAt);
+        }
+    }
+
+    @Nested
+    @DisplayName("Labelling the tickets a message refers to")
+    class TicketLabelsByTicketId {
+
+        @Test
+        @DisplayName("A message that is not there has no ticket labels")
+        void noMessage_hasNoLabels() {
+            // Arrange: a quoted message that was not loaded.
+            ChatMessage notLoaded = null;
+
+            // Act: its ticket labels are asked for.
+            Map<UUID, String> ticketLabels = ChatMessageMapperHelper.ticketLabelsByTicketId(notLoaded);
+
+            // Assert: there are none.
+            assertThat(ticketLabels).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A stored reference that lost its ticket gets no label, and the other tickets keep theirs")
+        void referenceWithoutTicketId_isSkipped() {
+            // Arrange
+            // A message refers to two tickets.
+            Ticket kept = ChatMocks.ticket("ACME-1", "Fix login");
+            Ticket removed = ChatMocks.ticket("ACME-2", "Old work");
+            ChatMessage message = ChatMocks.message(author, organizationId, "two tickets");
+            ChatMocks.ticketRef(message, removed, 0);
+            ChatMocks.ticketRef(message, kept, 1);
+            // The first ticket was removed later, which clears the ID in its reference.
+            message.getTicketRefs().getFirst().setTicketId(null);
+
+            // Act: the ticket labels of the message are asked for.
+            Map<UUID, String> ticketLabels = ChatMessageMapperHelper.ticketLabelsByTicketId(message);
+
+            // Assert: only the ticket that still exists is labelled, with its key and title.
+            assertThat(ticketLabels).containsExactly(Map.entry(kept.getId(), "ACME-1 Fix login"));
         }
     }
 }

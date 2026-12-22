@@ -111,6 +111,7 @@
     "./features/document-templates/constants/*": "./src/features/document-templates/constants/*.ts",
     "./features/document-templates/hooks/*": "./src/features/document-templates/hooks/*.ts",
     "./features/document-templates/lib/*": "./src/features/document-templates/lib/*.ts",
+    "./features/inbox": "./src/features/inbox/index.ts",
     "./features/organizations/lib/*": "./src/features/organizations/lib/*.ts",
     "./features/organizations/hooks/*": "./src/features/organizations/hooks/*.tsx",
     "./features/organizations/schemas": "./src/features/organizations/schemas/index.ts",

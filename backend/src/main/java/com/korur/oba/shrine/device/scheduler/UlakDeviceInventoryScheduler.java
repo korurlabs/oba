@@ -25,7 +25,8 @@ import com.korur.oba.shrine.device.service.DeviceInventoryService;
 
 /**
  * Purpose:
- * Asks every managed Mac for its inventory once a day: DeviceInformation and SecurityInfo.
+ * Asks every managed Mac for its inventory once a day: DeviceInformation, SecurityInfo and
+ * InstalledApplicationList.
  *
  * Bigger picture:
  * Runs every hour and queues for the enrollments that are due, at most one batch per run, so a new

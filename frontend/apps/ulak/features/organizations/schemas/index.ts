@@ -56,6 +56,23 @@ export type LegalEntityOptionalField = (typeof LEGAL_ENTITY_OPTIONAL_FIELDS)[num
 export const GITHUB_LOGIN_PATTERN = /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$/;
 export const GITHUB_LOGIN_MAX_LENGTH = 39;
 
+/**
+ * An allowed e-mail domain as the API accepts it: a lower-case DNS name of at
+ * most 253 characters, labels of 1 to 63 letters, digits and inner hyphens,
+ * without the "@". The same expression as the API's, so the form refuses what
+ * the API would; at most 20 domains, as the API allows.
+ */
+export const EMAIL_DOMAIN_PATTERN =
+  /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+export const EMAIL_DOMAINS_MAX = 20;
+
+// ── Enums ───────────────────────────────────────────────────────────
+
+/** What a guest's address must meet once the organization lists domains. */
+export const GuestEmailPolicySchema = z.enum(["ANY_DOMAIN", "ALLOWED_DOMAINS", "NO_GUESTS"]);
+export type GuestEmailPolicy = z.infer<typeof GuestEmailPolicySchema>;
+export const GuestEmailPolicy = GuestEmailPolicySchema.enum;
+
 // ── Request Schemas ─────────────────────────────────────────────────
 
 /**
@@ -92,6 +109,15 @@ export const memberGithubLoginRequestSchema = z.object({
  */
 export const organizationMemberUpdateRequestSchema = z.object({
   positions: z.array(MemberPositionSchema).max(MemberPositionSchema.options.length),
+});
+
+/**
+ * Body of PUT /organizations/{organizationId}/email-policy: the whole rule,
+ * which replaces the stored one. An empty list allows every domain.
+ */
+export const organizationEmailPolicyRequestSchema = z.object({
+  allowedDomains: z.array(z.string()).max(EMAIL_DOMAINS_MAX),
+  guestPolicy: GuestEmailPolicySchema,
 });
 
 // ── Form Schemas ────────────────────────────────────────────────────
@@ -166,7 +192,36 @@ export const memberPositionsFormSchema = z.object({
   positions: z.array(MemberPositionSchema),
 });
 
+/**
+ * E-mail policy form. The domains are held normalized (lower case, no "@"),
+ * because the add field normalizes each one before it joins the list. A
+ * restricted guest policy needs at least one domain, as the API requires.
+ */
+export const emailPolicyFormSchema = (t: (key: string) => string) =>
+  z
+    .object({
+      allowedDomains: z
+        .array(z.string().regex(EMAIL_DOMAIN_PATTERN, t("emailPolicy.domainFormat")))
+        .max(EMAIL_DOMAINS_MAX, t("emailPolicy.domainsMax"))
+        .refine((domains) => new Set(domains).size === domains.length, t("emailPolicy.domainDuplicate")),
+      guestPolicy: GuestEmailPolicySchema,
+    })
+    .refine(
+      (policy) =>
+        policy.allowedDomains.length > 0 || policy.guestPolicy === GuestEmailPolicy.ANY_DOMAIN,
+      { path: ["guestPolicy"], message: t("emailPolicy.guestPolicyNeedsDomains") }
+    );
+
 // ── Response Schemas ────────────────────────────────────────────────
+
+/**
+ * GET and PUT /organizations/{organizationId}/email-policy: the domains in
+ * alphabetical order (empty allows every domain) and the guest policy.
+ */
+export const organizationEmailPolicySchema = z.object({
+  allowedDomains: z.array(z.string()),
+  guestPolicy: GuestEmailPolicySchema,
+});
 
 /**
  * A row of GET /organizations/{organizationId}/members as Ulak reads it: the
@@ -218,3 +273,6 @@ export type MemberGithubLoginRequest = z.infer<typeof memberGithubLoginRequestSc
 export type MemberGithubLoginFormValues = z.infer<ReturnType<typeof memberGithubLoginFormSchema>>;
 export type OrganizationMemberUpdateRequest = z.infer<typeof organizationMemberUpdateRequestSchema>;
 export type MemberPositionsFormValues = z.infer<typeof memberPositionsFormSchema>;
+export type OrganizationEmailPolicy = z.infer<typeof organizationEmailPolicySchema>;
+export type OrganizationEmailPolicyRequest = z.infer<typeof organizationEmailPolicyRequestSchema>;
+export type EmailPolicyFormValues = z.infer<ReturnType<typeof emailPolicyFormSchema>>;

@@ -24,6 +24,8 @@ import type {
   MemberGithubLoginRequest,
   OrganizationMemberUpdateRequest,
   OrganizationMemberRow,
+  OrganizationEmailPolicy,
+  OrganizationEmailPolicyRequest,
 } from "../schemas";
 
 export async function getOrganization(organizationId: string) {
@@ -39,6 +41,26 @@ export async function updateOrganization(
 ) {
   const res = await api.put<ApiResponse<OrganizationDetail>>(
     API_ROUTES.organizations.detail(organizationId),
+    data,
+  );
+  return res.data;
+}
+
+// -- E-mail Policy ------------------------------------------------------------
+
+export async function getEmailPolicy(organizationId: string) {
+  const res = await api.get<ApiResponse<OrganizationEmailPolicy>>(
+    API_ROUTES.organizations.emailPolicy(organizationId),
+  );
+  return res.data;
+}
+
+export async function updateEmailPolicy(
+  organizationId: string,
+  data: OrganizationEmailPolicyRequest,
+) {
+  const res = await api.put<ApiResponse<OrganizationEmailPolicy>>(
+    API_ROUTES.organizations.emailPolicy(organizationId),
     data,
   );
   return res.data;
