@@ -21,7 +21,7 @@ import com.korur.oba.shrine.device.entity.DeviceProfileInstall;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Repository
 public interface DeviceProfileInstallRepository
@@ -60,5 +60,17 @@ public interface DeviceProfileInstallRepository
      */
     Optional<DeviceProfileInstall> findByLastCommandIdAndOrganizationId(UUID lastCommandId, UUID organizationId);
 
+    /**
+     * Purpose:
+     * Finds every profile row of a device of the organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param deviceId       the device ID
+     * @param organizationId the organization of the request
+     * @return the rows; empty when no profile command was ever queued for the device
+     */
     List<DeviceProfileInstall> findByDeviceIdAndOrganizationId(UUID deviceId, UUID organizationId);
 }

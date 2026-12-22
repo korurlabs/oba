@@ -125,7 +125,7 @@ class DeviceProfileStatusQueryServiceImplUnitTest {
      * @updated 2026-12-22
      */
     @Nested
-    @DisplayName("listProfileStatuses")
+    @DisplayName("Listing where each expected profile stands on a Mac")
     class ListProfileStatuses {
 
         @Test
@@ -152,10 +152,10 @@ class DeviceProfileStatusQueryServiceImplUnitTest {
             when(deviceProfileMapper.toStatusResponses(statuses)).thenReturn(rows);
 
             // Act: the statuses are listed.
-            List<DeviceProfileStatusResponse> result = service.listProfileStatuses(organizationId, deviceId);
+            List<DeviceProfileStatusResponse> profileStatuses = service.listProfileStatuses(organizationId, deviceId);
 
             // Assert: the mapped rows of the comparison come back.
-            assertThat(result).isSameAs(rows);
+            assertThat(profileStatuses).isSameAs(rows);
         }
 
         @Test
