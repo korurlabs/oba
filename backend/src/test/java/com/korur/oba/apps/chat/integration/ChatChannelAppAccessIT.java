@@ -17,6 +17,8 @@ import com.korur.oba.connect.realtime.dto.RealtimePrincipal;
 import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
 import com.korur.oba.support.AbstractTenantIT;
 
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -31,13 +33,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * two apps reads only that app's channels, over HTTP and over the realtime channel topics, and the other
  * app's channels answer as if they did not exist.
  *
- * The message endpoints themselves follow the app of the path: /chat needs Chat and /kazan/chat needs
- * Kazan, and either serves every channel the caller may read.
+ * The message, channel list and thread endpoints themselves follow the app of the path: /chat needs Chat
+ * and /kazan/chat needs Kazan, and either serves every channel the caller may read.
  */
 class ChatChannelAppAccessIT extends AbstractTenantIT {
 
     private static final String APP_ACCESS_DENIED = "APP_SEC_001";
-    private static final String[] MESSAGE_READ_PATHS = {"/messages", "/pins", "/search", "/members", "/unread"};
+    private static final String[] READ_PATHS = {"/messages", "/pins", "/search", "/members", "/unread",
+            "/channels", "/channels/latest-messages", "/threads"};
 
     @Autowired
     private ChatRealtimeDestinationAuthorizer chatAuthorizer;
@@ -81,12 +84,19 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
     }
 
     private void expectAppAccessDenied(String prefix) throws Exception {
-        for (String path : MESSAGE_READ_PATHS) {
+        for (String path : READ_PATHS) {
             mockMvc.perform(in(tenant, get(prefix + path), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
         }
         mockMvc.perform(in(tenant, put(prefix + "/read-state"), jwtOf(tenant.member().getUser()), "{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
+        mockMvc.perform(in(tenant, post(prefix + "/threads"), jwtOf(tenant.member().getUser()), "{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
+        mockMvc.perform(in(tenant, get(prefix + "/threads/" + UUID.randomUUID() + "/messages"),
+                        jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value(APP_ACCESS_DENIED));
     }
@@ -131,6 +141,18 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isNotFound());
 
+        // Assert: the channel list and the thread list of /kazan/chat show the purpose channels only.
+        mockMvc.perform(in(tenant, get("/kazan/chat/channels"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(hasItem(updatesChannelId)))
+                .andExpect(jsonPath("$.data[*].id").value(not(hasItem(generalChannelId))));
+        mockMvc.perform(in(tenant, get("/kazan/chat/threads").param("channelId", updatesChannelId),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, get("/kazan/chat/threads").param("channelId", generalChannelId),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isNotFound());
+
         // Assert: the purpose channel topics are open, the general channel topic is not.
         assertTrue(chatAuthorizer.authorizeSubscribe(member(), channelTopic(updatesChannelId)));
         assertTrue(chatAuthorizer.authorizeSubscribe(member(), channelTopic(pullRequestsChannelId)));
@@ -150,22 +172,22 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("The /kazan/chat message endpoints need Kazan: a member with only Chat is refused there")
+    @DisplayName("The /kazan/chat message, channel list and thread endpoints need Kazan: a member with only Chat is refused there")
     void kazanChatMessageEndpoints_withoutKazan_answer403AppAccessDenied() throws Exception {
         // Arrange: the organization withholds Kazan.
         revokeFromEveryone("KAZAN");
 
-        // Act and Assert: every message endpoint of /kazan/chat refuses before any channel is looked at.
+        // Act and Assert: every message, channel list and thread endpoint of /kazan/chat refuses before any channel is looked at.
         expectAppAccessDenied("/kazan/chat");
     }
 
     @Test
-    @DisplayName("The /chat message endpoints need Chat: a member with only Kazan is refused there")
+    @DisplayName("The /chat message, channel list and thread endpoints need Chat: a member with only Kazan is refused there")
     void chatMessageEndpoints_withoutChat_answer403AppAccessDenied() throws Exception {
         // Arrange: the organization withholds Chat.
         revokeFromEveryone("CHAT");
 
-        // Act and Assert: every message endpoint of /chat refuses, the purpose channels included.
+        // Act and Assert: every message, channel list and thread endpoint of /chat refuses, the purpose channels included.
         expectAppAccessDenied("/chat");
         mockMvc.perform(in(tenant, get("/chat/messages").param("channelId", updatesChannelId),
                         jwtOf(tenant.member().getUser()), null))
