@@ -102,6 +102,8 @@ public class AppleMdmPlistHelper {
     private static final int MAX_NAME_LENGTH = 255;
     // declaration/{class}/ in front of an identifier as long as its column.
     private static final int MAX_ENDPOINT_LENGTH = 512;
+    // A status report can be no larger than the body that carries it.
+    private static final int MAX_STATUS_REPORT_BYTES = 1024 * 1024;
     // The push token column holds 255 hex characters; an APNs token is 32 bytes today.
     private static final int MAX_PUSH_TOKEN_BYTES = 127;
     private static final String KEY_MESSAGE_TYPE = "MessageType";
@@ -118,6 +120,7 @@ public class AppleMdmPlistHelper {
     private static final String KEY_USER_ID = "UserID";
     private static final String KEY_USER_SHORT_NAME = "UserShortName";
     private static final String KEY_ENDPOINT = "Endpoint";
+    private static final String KEY_DATA = "Data";
     private static final String KEY_STATUS = "Status";
     private static final String KEY_COMMAND_UUID = "CommandUUID";
     private static final String KEY_ERROR_CHAIN = "ErrorChain";
@@ -194,7 +197,7 @@ public class AppleMdmPlistHelper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      * @param body the raw request body
      * @return the check-in message
      * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException APL_API_017 when the body
@@ -215,10 +218,11 @@ public class AppleMdmPlistHelper {
         String pushToken = readHexData(message, KEY_TOKEN, MAX_PUSH_TOKEN_BYTES);
         String pushMagic = readString(message, KEY_PUSH_MAGIC, MAX_IDENTIFIER_LENGTH);
         String endpoint = readString(message, KEY_ENDPOINT, MAX_ENDPOINT_LENGTH);
+        String statusReport = readText(message, KEY_DATA, MAX_STATUS_REPORT_BYTES);
         // Each type needs its own keys; a message without them is refused before the device domain runs.
         appleMdmRequestValidator.ensureCheckInComplete(messageType, topic, serialNumber, udid, pushToken, pushMagic);
         // A declarative management endpoint Ulak does not answer is refused the same way.
-        appleMdmRequestValidator.ensureDeclarativeEndpointSupported(messageType, endpoint);
+        appleMdmRequestValidator.ensureDeclarativeEndpointSupported(messageType, endpoint, statusReport);
         // A user ID or short name marks a message of a user channel.
         boolean userChannel = message.containsKey(KEY_USER_ID) || message.containsKey(KEY_USER_SHORT_NAME);
         DeviceCheckInMessage checkIn = new DeviceCheckInMessage(messageType, topic, serialNumber, udid,
@@ -226,7 +230,7 @@ public class AppleMdmPlistHelper {
                 readString(message, KEY_OS_VERSION, MAX_VERSION_LENGTH),
                 readString(message, KEY_BUILD_VERSION, MAX_VERSION_LENGTH),
                 readString(message, KEY_DEVICE_NAME, MAX_NAME_LENGTH), pushToken, pushMagic,
-                readBoolean(message, KEY_AWAITING_CONFIGURATION), userChannel, endpoint);
+                readBoolean(message, KEY_AWAITING_CONFIGURATION), userChannel, endpoint, statusReport);
         // Record the outcome by type only.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.CHECK_IN_READ,
                 messageType);
@@ -744,6 +748,30 @@ public class AppleMdmPlistHelper {
         boolean readable = value instanceof NSData data && data.length() > 0 && data.length() <= maxBytes;
         appleMdmRequestValidator.ensureMessageReadable(readable, AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE);
         return HexFormat.of().formatHex(((NSData) value).bytes());
+    }
+
+    /**
+     * Purpose:
+     * Reads an optional data value as UTF-8 text, refusing one of another type or too long.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param message  the message dictionary
+     * @param key      the key
+     * @param maxBytes the most bytes accepted
+     * @return the text, or null when the key is absent
+     */
+    private String readText(NSDictionary message, String key, int maxBytes) {
+        NSObject value = message.objectForKey(key);
+        // An absent value is not an error here; the validator refuses a status endpoint without its report.
+        if (value == null) {
+            return null;
+        }
+        boolean readable = value instanceof NSData data && data.length() <= maxBytes;
+        appleMdmRequestValidator.ensureMessageReadable(readable, AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE);
+        return new String(((NSData) value).bytes(), StandardCharsets.UTF_8);
     }
 
     /**

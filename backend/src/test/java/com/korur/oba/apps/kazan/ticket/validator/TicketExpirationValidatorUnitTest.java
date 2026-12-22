@@ -27,6 +27,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketExpirationRequest;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.enums.TicketExpirationType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
@@ -171,6 +172,46 @@ class TicketExpirationValidatorUnitTest {
             // Act and Assert
             assertRefusedWith(ExceptionDomainKazanError.VAL_TICKET_EXPIRATION_ASSET_NOT_FOUND,
                     () -> validator.ensureChangedAssetUsable(organizationId, certificateOn(newAsset), stored));
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking that a ticket has expiry reminders to read")
+    class EnsureExpirationTicket {
+
+        @Test
+        @DisplayName("An EXPIRATION ticket with its expiration details passes")
+        void expirationTicket_passes() {
+            // Arrange
+            Ticket ticket = Ticket.builder().type(TicketType.EXPIRATION)
+                    .expiration(TicketExpiration.builder().expiresAt(Instant.parse("2027-03-31T21:59:59Z")).build())
+                    .build();
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensureExpirationTicket(ticket)).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = TicketType.class, mode = EnumSource.Mode.EXCLUDE, names = "EXPIRATION")
+        @DisplayName("A ticket of another type is refused with KAZ_VAL_119")
+        void otherType_throwsNotExpiration(TicketType type) {
+            // Arrange
+            Ticket ticket = Ticket.builder().type(type).build();
+
+            // Act and Assert
+            assertRefusedWith(ExceptionDomainKazanError.VAL_TICKET_NOT_EXPIRATION,
+                    () -> validator.ensureExpirationTicket(ticket));
+        }
+
+        @Test
+        @DisplayName("An EXPIRATION ticket without expiration details is refused with KAZ_VAL_119")
+        void expirationWithoutDetails_throwsNotExpiration() {
+            // Arrange
+            Ticket ticket = Ticket.builder().type(TicketType.EXPIRATION).build();
+
+            // Act and Assert
+            assertRefusedWith(ExceptionDomainKazanError.VAL_TICKET_NOT_EXPIRATION,
+                    () -> validator.ensureExpirationTicket(ticket));
         }
     }
 }

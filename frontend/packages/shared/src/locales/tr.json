@@ -112,6 +112,10 @@
       "name": "Otak",
       "description": "Sözleşmeler, SLA'lar ve ilişkiler"
     },
+    "aru": {
+      "name": "Aru",
+      "description": "Dosyalar, klasörler ve belge şablonları"
+    },
     "ulak": {
       "name": "Ulak",
       "description": "Ajanlar, insanlar ve yetkiler"

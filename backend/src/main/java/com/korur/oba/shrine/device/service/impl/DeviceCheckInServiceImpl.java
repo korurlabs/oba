@@ -50,6 +50,7 @@ import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceCheckInService;
 import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
+import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 
@@ -107,6 +108,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     private final AppleMdmPlistHelper appleMdmPlistHelper;
     private final DeviceInventoryService deviceInventoryService;
     private final DeviceDeclarationQueryService deviceDeclarationQueryService;
+    private final DeviceDeclarationStatusService deviceDeclarationStatusService;
     private final LoggingService loggingService;
 
     @Override
@@ -277,7 +279,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
 
     @Override
     @Transactional
-    public byte[] answerDeclarativeManagement(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
+    public Optional<byte[]> answerDeclarativeManagement(UlakDevicePrincipal principal,
+            DeviceCheckInMessage message) {
         // Record what was asked by ids only.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.CHECK_IN_RECEIVED,
                 principal.enrollmentId(), message.messageType());
@@ -311,8 +314,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
         moveCommandsToPromotedEnrollment(enrollment, enrollmentToEnd, now);
         // Make the renewal ACTIVE, unless the enrollment already is.
         activateEnrollment(device, enrollment, enrollmentToEnd, oldValues, now);
-        // Answer the endpoint the Mac asked for.
-        byte[] answer = answerEndpoint(principal, message);
+        // Answer the endpoint the Mac asked for, or store its status report.
+        Optional<byte[]> answer = answerEndpoint(principal, message);
         device.setLastCheckInAt(now);
         // Record the outcome by ids only; every Mac syncs often, so this read stays out of the info log.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
@@ -688,20 +691,25 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
                 "updateDeviceDetails", device.getId());
     }
 
-    // The organization comes from the verified signer, so a Mac only ever reads its own organization's
-    // declarations.
-    private byte[] answerEndpoint(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
+    // The organization and device come from the verified signer, so a Mac only ever reads its own
+    // organization's declarations and files a report under itself. A status report has no answer body.
+    private Optional<byte[]> answerEndpoint(UlakDevicePrincipal principal, DeviceCheckInMessage message) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_STARTING,
                 "answerEndpoint", principal.enrollmentId());
-        byte[] answer;
-        if (message.endpoint().startsWith(DeviceDeclarationConstant.ENDPOINT_DECLARATION_PREFIX)) {
+        Optional<byte[]> answer;
+        if (DeviceDeclarationConstant.ENDPOINT_STATUS.equals(message.endpoint())) {
+            // Store what the Mac reports about its declarations.
+            deviceDeclarationStatusService.saveStatusReport(principal.organizationId(), principal.deviceId(),
+                    message.statusReport());
+            answer = Optional.empty();
+        } else if (message.endpoint().startsWith(DeviceDeclarationConstant.ENDPOINT_DECLARATION_PREFIX)) {
             // Serve the one declaration the Mac asks for.
-            answer = deviceDeclarationQueryService.buildDeclarationAnswer(principal.organizationId(),
-                    message.endpoint());
+            answer = Optional.of(deviceDeclarationQueryService.buildDeclarationAnswer(principal.organizationId(),
+                    message.endpoint()));
         } else {
             // Answer the tokens or the declaration-items lists.
-            answer = deviceDeclarationQueryService.buildDeclarativeManagementAnswer(principal.organizationId(),
-                    message.endpoint());
+            answer = Optional.of(deviceDeclarationQueryService.buildDeclarativeManagementAnswer(
+                    principal.organizationId(), message.endpoint()));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.STEP_FINISHED,
                 "answerEndpoint", principal.enrollmentId());

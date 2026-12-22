@@ -196,6 +196,8 @@ class AppleMdmPlistHelperUnitTest {
                         AppleMdmRequestValidatorLogConstant.REASON_UNSUPPORTED_TYPE),
                 Arguments.of(UlakMdmPlistTestData.message("DeclarativeManagement", "Endpoint", "status"),
                         AppleMdmRequestValidatorLogConstant.REASON_UNSUPPORTED_ENDPOINT),
+                Arguments.of(UlakMdmPlistTestData.message("DeclarativeManagement", "Endpoint", "status",
+                        "Data", "not-data"), AppleMdmRequestValidatorLogConstant.REASON_BAD_VALUE),
                 Arguments.of(UlakMdmPlistTestData.message("Authenticate", "Topic", "topic", "SerialNumber", "C02"),
                         AppleMdmRequestValidatorLogConstant.REASON_MISSING_KEY),
                 Arguments.of(UlakMdmPlistTestData.message("TokenUpdate", "Topic", "topic", "PushMagic", "magic"),
@@ -277,6 +279,22 @@ class AppleMdmPlistHelperUnitTest {
 
             // Assert
             assertEquals(endpoint, message.endpoint());
+        }
+
+        @Test
+        @DisplayName("A DeclarativeManagement to the status endpoint is read with its report as text")
+        void statusReport_returnsReportText() {
+            // Arrange
+            String report = "{\"StatusItems\":{}}";
+            byte[] body = UlakMdmPlistTestData.body(UlakMdmPlistTestData.message("DeclarativeManagement",
+                    "Endpoint", "status", "Data", new NSData(report.getBytes(StandardCharsets.UTF_8))));
+
+            // Act
+            DeviceCheckInMessage message = helper.readCheckIn(body);
+
+            // Assert
+            assertEquals("status", message.endpoint());
+            assertEquals(report, message.statusReport());
         }
 
         @ParameterizedTest(name = "{1}")

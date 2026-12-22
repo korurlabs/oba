@@ -17,6 +17,7 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketExpirationRequest;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -26,7 +27,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Checks the expiration details a ticket create or update sends.
+ * Checks the expiration details a ticket create or update sends, and that a ticket has expiry reminders to read.
  *
  * Bigger picture:
  * Only an EXPIRATION ticket carries expiration details, and it always does, since its reminders run from them. A
@@ -138,5 +139,29 @@ public class TicketExpirationValidator {
             return;
         }
         ensureAssetUsable(organizationId, expiration);
+    }
+
+    /**
+     * Purpose:
+     * Refuses the reminders read of a ticket that is no EXPIRATION ticket.
+     *
+     * Bigger picture:
+     * Only that type has an expiry to be reminded of, so any other ticket has no reminders to show.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param ticket the stored ticket
+     * @throws ValidationException 422 KAZ_VAL_119
+     */
+    public void ensureExpirationTicket(Ticket ticket) {
+        // An EXPIRATION ticket always holds its expiration details, so its reminders can be read.
+        if (ticket.getType() == TicketType.EXPIRATION && ticket.getExpiration() != null) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_NOT_EXPIRATION,
+                ticket.getId(), ticket.getType());
+        throw new ValidationException(ExceptionDomainKazanError.VAL_TICKET_NOT_EXPIRATION);
     }
 }

@@ -22,13 +22,11 @@ import java.util.UUID;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.access.enums.App;
-import com.korur.oba.shrine.access.enums.ResourceAccessAction;
-import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.document.constant.helper.DocumentMentionProviderLogConstant;
 import com.korur.oba.shrine.document.entity.document.Document;
-import com.korur.oba.shrine.document.enums.document.DocumentEntityType;
+import com.korur.oba.shrine.document.enums.document.DocumentReadScope;
+import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
@@ -42,22 +40,23 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 /**
  * Purpose:
  * Finds the documents of one organization as mention targets, labelled with the document title and
- * linked to the document page under Otak.
+ * linked to the document page.
  *
  * Bigger picture:
  * A document title can reveal what an organization agrees with its relations, so this provider checks
- * access itself, with the rule the document endpoints apply to the library: the app and the read role
- * of a relation's documents, taken from {@link DocumentEntityType#RELATION}. Only an active member whose
- * role reaches that read role and who may open that app gets search or resolve results or counts as a
- * reader, and anyone else costs no document query. A guest never sees a document title through a
- * mention. Because the rule is read from the access type and not written here again, a raised read
- * role reaches mentions too. Every document read is scoped to the organization, and an unknown or
- * deleted document is left out, never thrown for.
+ * access itself, with the rule the document endpoints apply, taken from {@link DocumentAccessHelper}:
+ * every document needs Aru, the documents app, with its minimum role, and a document with an owner (a
+ * relation's document) also needs the relation's app (Otak) with its read role. A member who opens Aru
+ * but not Otak finds, resolves and reads only the documents without an owner, as the document list shows
+ * them. Anyone who may not open Aru gets nothing and costs no document query, and a guest never sees a
+ * document title through a mention. Because the rule is read from the helper and not written here
+ * again, a changed library or relation rule reaches mentions too. Every document read is scoped to the
+ * organization, and an unknown or deleted document is left out, never thrown for.
  *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -65,23 +64,20 @@ public class DocumentMentionProvider implements MentionProvider {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DocumentMentionProvider.class);
 
-    // Documents are read with the rights of a relation's documents, as the library endpoints read them.
-    private static final ResourceAccessType DOCUMENT_ACCESS = DocumentEntityType.RELATION.getResourceAccessType();
+    // Every organization role that reads the library, for reading the readers of a document without an owner in one query.
+    private static final Set<OrganizationMemberRole> LIBRARY_READER_ROLES =
+            buildReaderRoles(DocumentAccessHelper.LIBRARY_ROLE);
 
-    // The app a document reader must be able to open.
-    private static final App DOCUMENT_APP = DOCUMENT_ACCESS.getApp();
+    // Every organization role that reads both the library and a relation's documents, for a document with an owner.
+    private static final Set<OrganizationMemberRole> RELATION_DOCUMENT_READER_ROLES =
+            buildReaderRoles(DocumentAccessHelper.LIBRARY_ROLE, DocumentAccessHelper.RELATION_DOCUMENT_READ_ROLE);
 
-    // The lowest organization role that may read documents.
-    private static final OrganizationMemberRole DOCUMENT_READ_ROLE =
-            DOCUMENT_ACCESS.minimumRole(ResourceAccessAction.READ);
-
-    // Every organization role at or above the read role, for reading the readers in one query.
-    private static final Set<OrganizationMemberRole> DOCUMENT_READER_ROLES = buildReaderRoles(DOCUMENT_READ_ROLE);
-
-    // The document page inside Otak; the document id follows it.
+    // The document page; the document id follows it.
     private static final String DOCUMENT_PATH_PREFIX = "/documents/";
 
     private final DocumentQueryService documentQueryService;
+
+    private final DocumentAccessHelper documentAccessHelper;
 
     private final AppAccessQueryService appAccessQueryService;
 
@@ -95,17 +91,17 @@ public class DocumentMentionProvider implements MentionProvider {
         return MentionEntityType.DOCUMENT;
     }
 
-    /** {@inheritDoc} Empty for a user who may not read documents; the search text is never logged. */
+    /** {@inheritDoc} Empty for a user who may not open Aru; the search text is never logged. */
     @Override
     public List<MentionTargetSummary> search(User user, UUID orgId, String search, int amount) {
         // Record what was asked; the search text is left out because it may hold a name.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.TARGETS_SEARCHING, amount);
         // A picker without room for a target needs no access check and no document.
         boolean targetsWanted = amount >= 1;
-        // Find out whether the user's membership, role and app access open the documents.
-        boolean documentReader = isDocumentReader(orgId, user, targetsWanted);
-        // Read the matching documents in title order, unless the user may not read them or none is wanted.
-        List<Document> readableDocuments = findReadableDocuments(orgId, search, amount, documentReader);
+        // Find out which documents the user's membership, role and app access open.
+        DocumentReadScope readScope = findReadScope(orgId, user, targetsWanted);
+        // Read the matching documents the user may read in title order, unless none may be read or none is wanted.
+        List<Document> readableDocuments = findReadableDocuments(orgId, search, amount, readScope);
         // Describe every document as a mention target with its title and page.
         List<MentionTargetSummary> documentTargets = buildDocumentTargets(readableDocuments);
         // Record how many targets the picker gets.
@@ -113,17 +109,17 @@ public class DocumentMentionProvider implements MentionProvider {
         return documentTargets;
     }
 
-    /** {@inheritDoc} Empty for a user who may not read documents. */
+    /** {@inheritDoc} Empty for a user who may not open Aru; a relation's document needs Otak as well. */
     @Override
     public Map<UUID, MentionTargetSummary> resolveReadable(User user, UUID orgId, Collection<UUID> ids) {
         // Record how many documents were asked for.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.TARGETS_RESOLVING, ids.size());
         // A request without ids needs no access check and no document.
         boolean targetsWanted = !ids.isEmpty();
-        // Find out whether the user's membership, role and app access open the documents.
-        boolean documentReader = isDocumentReader(orgId, user, targetsWanted);
-        // Read the asked documents of the organization, unless the user may not read them or none was asked.
-        List<Document> requestedDocuments = findRequestedDocuments(orgId, ids, documentReader);
+        // Find out which documents the user's membership, role and app access open.
+        DocumentReadScope readScope = findReadScope(orgId, user, targetsWanted);
+        // Read the asked documents of the organization that the user may read, unless none may be read or none was asked.
+        List<Document> requestedDocuments = findRequestedDocuments(orgId, ids, readScope);
         // Describe every document as a mention target with its title and page.
         List<MentionTargetSummary> documentTargets = buildDocumentTargets(requestedDocuments);
         // Keep only the documents that were asked for; any other id has no target.
@@ -134,15 +130,18 @@ public class DocumentMentionProvider implements MentionProvider {
         return requestedTargets;
     }
 
-    /** {@inheritDoc} Readers are active members whose role reaches the read role and who may open the app. */
+    /**
+     * {@inheritDoc} Readers are active members who may open Aru with its minimum role; for a relation's
+     * document they must also reach the relation read role and open Otak.
+     */
     @Override
     public Set<UUID> filterReaders(UUID orgId, UUID entityId, Collection<UUID> userIds) {
         // Record which document's mention is checked and for how many users.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READERS_FILTERING, entityId, userIds.size());
-        // Find out whether the mentioned document exists in the organization, unless no user is to be checked.
-        boolean documentFound = isMentionedDocumentFound(orgId, entityId, userIds);
-        // Keep the given users who hold a reader role and may open the app, in the given order.
-        Set<UUID> readers = findReaders(orgId, userIds, documentFound);
+        // Read the mentioned document of the organization, whose owner decides the rule, unless no user is to be checked.
+        Document mentionedDocument = findMentionedDocument(orgId, entityId, userIds);
+        // Keep the given users who may read that document by the rule of its kind, in the given order.
+        Set<UUID> readers = findReaders(orgId, userIds, mentionedDocument);
         // Record how many of the given users may read the mention.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READERS_FILTERED,
                 entityId, userIds.size(), readers.size());
@@ -150,14 +149,20 @@ public class DocumentMentionProvider implements MentionProvider {
     }
 
     /**
-     * Collects every organization role at or above the read role, so the readers query asks for exactly
-     * the roles the read check lets through and a guest is never among them.
+     * Collects every organization role that reaches all the given roles, so the readers query asks for
+     * exactly the roles the read check lets through and a guest is never among them.
      */
-    private static Set<OrganizationMemberRole> buildReaderRoles(OrganizationMemberRole readRole) {
+    private static Set<OrganizationMemberRole> buildReaderRoles(OrganizationMemberRole... requiredRoles) {
         Set<OrganizationMemberRole> readerRoles = EnumSet.noneOf(OrganizationMemberRole.class);
-        // Keep each role that grants at least the read role.
+        // Keep each role that grants at least every required role.
         for (OrganizationMemberRole role : OrganizationMemberRole.values()) {
-            if (role.isAtLeast(readRole)) {
+            boolean reachesEveryRequiredRole = true;
+            for (OrganizationMemberRole requiredRole : requiredRoles) {
+                if (!role.isAtLeast(requiredRole)) {
+                    reachesEveryRequiredRole = false;
+                }
+            }
+            if (reachesEveryRequiredRole) {
                 readerRoles.add(role);
             }
         }
@@ -165,11 +170,12 @@ public class DocumentMentionProvider implements MentionProvider {
     }
 
     /**
-     * True for an active member whose role reaches the read role and who may open the app. Nothing is
-     * read when no target is wanted. The access check takes ids, because this provider runs outside a
-     * transaction and the membership's organization is lazy.
+     * Tells which documents the user may read. An active member whose role reaches the library role and
+     * who may open Aru reads the library; one who also reaches the relation read role and may open Otak
+     * reads every document. Nothing is read when no target is wanted. The access checks take ids, because
+     * this provider runs outside a transaction and the membership's organization is lazy.
      */
-    private boolean isDocumentReader(UUID orgId, User user, boolean targetsWanted) {
+    private DocumentReadScope findReadScope(UUID orgId, User user, boolean targetsWanted) {
         UUID userId = null;
         // A call for no user has no id to check.
         if (user != null) {
@@ -181,74 +187,116 @@ public class DocumentMentionProvider implements MentionProvider {
         if (targetsWanted && userId != null) {
             membership = organizationMemberQueryService.findMember(orgId, userId).orElse(null);
         }
-        boolean documentReader = false;
-        // Only an active membership whose role reaches the read role may open the documents of the app.
+        DocumentReadScope readScope = DocumentReadScope.NONE;
+        // Only an active membership whose role reaches the library role may open the library, and only with Aru.
         if (membership != null
                 && membership.getStatus() == OrganizationMemberStatus.ACTIVE
-                && membership.getRole().isAtLeast(DOCUMENT_READ_ROLE)) {
-            documentReader = appAccessQueryService.hasAppAccess(orgId, userId, DOCUMENT_APP);
+                && membership.getRole().isAtLeast(DocumentAccessHelper.LIBRARY_ROLE)
+                && appAccessQueryService.hasAppAccess(orgId, userId, DocumentAccessHelper.LIBRARY_APP)) {
+            readScope = DocumentReadScope.LIBRARY;
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READER_CHECKED, userId, documentReader);
-        return documentReader;
+        // A library reader who also reaches the relation read role and opens Otak reads a relation's documents too.
+        if (readScope == DocumentReadScope.LIBRARY
+                && membership.getRole().isAtLeast(DocumentAccessHelper.RELATION_DOCUMENT_READ_ROLE)
+                && documentAccessHelper.isRelationDocumentReader(user, orgId)) {
+            readScope = DocumentReadScope.EVERY_DOCUMENT;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READER_CHECKED, userId, readScope);
+        return readScope;
     }
 
-    /** Reads the first amount matching documents in title order; a non-reader or amount below 1 reads nothing. */
-    private List<Document> findReadableDocuments(UUID orgId, String search, int amount, boolean documentReader) {
+    /**
+     * Reads the first amount matching documents in title order that the read scope opens. A library reader
+     * gets only the documents without an owner, narrowed in the query so the page still holds up to amount
+     * documents. Nobody who may read nothing, and no amount below 1, costs a query.
+     */
+    private List<Document> findReadableDocuments(UUID orgId, String search, int amount, DocumentReadScope readScope) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.DOCUMENTS_FINDING, amount);
         List<Document> readableDocuments = List.of();
-        // Only a reader who wants at least one target costs a query.
-        if (documentReader && amount >= 1) {
+        // Only a reader who wants at least one target costs a query; a relation's document needs Otak as well.
+        if (readScope == DocumentReadScope.EVERY_DOCUMENT && amount >= 1) {
             readableDocuments = documentQueryService.searchEntities(orgId, search, amount);
+        } else if (readScope == DocumentReadScope.LIBRARY && amount >= 1) {
+            readableDocuments = documentQueryService.searchLibraryEntities(orgId, search, amount);
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.DOCUMENTS_FOUND, readableDocuments.size());
         return readableDocuments;
     }
 
-    /** Reads the asked documents of the organization; a non-reader or an empty request reads nothing. */
-    private List<Document> findRequestedDocuments(UUID orgId, Collection<UUID> ids, boolean documentReader) {
+    /**
+     * Reads the asked documents of the organization that the read scope opens. A library reader gets only
+     * the documents without an owner. Nobody who may read nothing, and no empty request, costs a query.
+     */
+    private List<Document> findRequestedDocuments(UUID orgId, Collection<UUID> ids, DocumentReadScope readScope) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.DOCUMENTS_FINDING, ids.size());
-        List<Document> requestedDocuments = List.of();
+        List<Document> requestedDocuments = new ArrayList<>();
         // Only a reader who asks for at least one document costs a query.
-        if (documentReader && !ids.isEmpty()) {
-            requestedDocuments = documentQueryService.getEntitiesByIds(orgId, ids);
+        if (readScope != DocumentReadScope.NONE && !ids.isEmpty()) {
+            List<Document> askedDocuments = documentQueryService.getEntitiesByIds(orgId, ids);
+            // Keep every document the scope opens; a document with an owner is a relation's document.
+            for (Document document : askedDocuments) {
+                if (readScope == DocumentReadScope.EVERY_DOCUMENT || document.getEntityType() == null) {
+                    requestedDocuments.add(document);
+                }
+            }
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.DOCUMENTS_FOUND, requestedDocuments.size());
         return requestedDocuments;
     }
 
-    /** True when the mentioned document exists in the organization; without users to check nothing is read. */
-    private boolean isMentionedDocumentFound(UUID orgId, UUID entityId, Collection<UUID> userIds) {
+    /**
+     * Reads the mentioned document of the organization, or null when it is unknown, deleted or another
+     * organization's. Without users to check nothing is read.
+     */
+    private Document findMentionedDocument(UUID orgId, UUID entityId, Collection<UUID> userIds) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 DocumentMentionProviderLogConstant.MENTIONED_DOCUMENT_FINDING, entityId, userIds.size());
-        boolean documentFound = false;
+        Document mentionedDocument = null;
         // Only a mention with users to check costs a query.
         if (!userIds.isEmpty()) {
-            documentFound = !documentQueryService.getEntitiesByIds(orgId, List.of(entityId)).isEmpty();
+            List<Document> foundDocuments = documentQueryService.getEntitiesByIds(orgId, List.of(entityId));
+            // The organization holds at most one document with this id.
+            if (!foundDocuments.isEmpty()) {
+                mentionedDocument = foundDocuments.get(0);
+            }
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
-                DocumentMentionProviderLogConstant.MENTIONED_DOCUMENT_FOUND, entityId, documentFound);
-        return documentFound;
+                DocumentMentionProviderLogConstant.MENTIONED_DOCUMENT_FOUND, entityId, mentionedDocument != null);
+        return mentionedDocument;
     }
 
     /**
-     * Picks the given users who are active with a reader role and may open the app, in the given order.
-     * A mention of a document that was not found has no readers and costs no member or access query.
+     * Picks the given users who may read the mentioned document, in the given order: active with a library
+     * role and Aru for every document, and for a relation's document also with the relation read role and
+     * Otak. A mention of a document that was not found has no readers and costs no member or access query.
      */
-    private Set<UUID> findReaders(UUID orgId, Collection<UUID> userIds, boolean documentFound) {
+    private Set<UUID> findReaders(UUID orgId, Collection<UUID> userIds, Document mentionedDocument) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READERS_FINDING,
-                userIds.size(), documentFound);
+                userIds.size(), mentionedDocument != null);
         Set<UUID> readers = new LinkedHashSet<>();
         // A mention of a document that is gone has no readers to look up.
-        if (!documentFound) {
+        if (mentionedDocument == null) {
             loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DocumentMentionProviderLogConstant.READERS_FOUND, readers.size());
             return readers;
         }
-        Set<UUID> appUsers = appAccessQueryService.findUserIdsWithAppAccess(orgId, DOCUMENT_APP, userIds);
-        Set<UUID> readerRoleUsers =
-                organizationMemberQueryService.findActiveUserIdsByRoles(orgId, DOCUMENT_READER_ROLES);
-        // Keep each given user found among both the app users and the reader roles, in the given order.
+        // A document with an owner is a relation's document, which needs Otak beside Aru.
+        boolean relationDocument = mentionedDocument.getEntityType() != null;
+        Set<UUID> libraryAppUsers =
+                appAccessQueryService.findUserIdsWithAppAccess(orgId, DocumentAccessHelper.LIBRARY_APP, userIds);
+        Set<UUID> readerRoleUsers;
+        Set<UUID> relationAppUsers = Set.of();
+        if (relationDocument) {
+            relationAppUsers = appAccessQueryService.findUserIdsWithAppAccess(orgId,
+                    DocumentAccessHelper.RELATION_DOCUMENT_APP, userIds);
+            readerRoleUsers = organizationMemberQueryService.findActiveUserIdsByRoles(orgId, RELATION_DOCUMENT_READER_ROLES);
+        } else {
+            readerRoleUsers = organizationMemberQueryService.findActiveUserIdsByRoles(orgId, LIBRARY_READER_ROLES);
+        }
+        // Keep each given user who holds a reader role and every app the document needs, in the given order.
         for (UUID userId : userIds) {
-            if (appUsers.contains(userId) && readerRoleUsers.contains(userId)) {
+            if (libraryAppUsers.contains(userId)
+                    && readerRoleUsers.contains(userId)
+                    && (!relationDocument || relationAppUsers.contains(userId))) {
                 readers.add(userId);
             }
         }

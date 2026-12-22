@@ -238,13 +238,13 @@ public class ComplianceEvidenceController {
      * Number, key and collector never change, so audit records that cite the item stay valid. One item may
      * prove several controls; the control list travels in the same body as a full replace, described on
      * {@link ComplianceEvidenceUpdateRequest}, so the client sends what it shows. An edit based on another
-     * version than the stored one is refused with 409 and the stored version. The work is done by
-     * {@link ComplianceEvidenceService#updateEvidence}.
+     * version than the stored one is refused with 409 and the stored version, and so is DEVICE_POSTURE evidence,
+     * which Kazan recorded from a device check. The work is done by {@link ComplianceEvidenceService#updateEvidence}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-22
      * @param user the admin who makes the change
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param evidenceId the evidence to change
@@ -265,7 +265,8 @@ public class ComplianceEvidenceController {
             @ApiResponse(responseCode = "404", description = "Evidence not found or of another organization "
                     + "(KAZ_NOT_028)"),
             @ApiResponse(responseCode = "409", description = "The evidence changed since the client read it "
-                    + "(KAZ_STA_034, error values carry the stored version)"),
+                    + "(KAZ_STA_034, error values carry the stored version), or it is DEVICE_POSTURE evidence, "
+                    + "which Kazan recorded from a device check (KAZ_STA_044)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as a missing "
                     + "control list; KAZ_VAL_074 or KAZ_VAL_075 as on create; a control of no or another "
                     + "organization (KAZ_VAL_076)"),

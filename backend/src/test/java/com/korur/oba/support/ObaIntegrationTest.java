@@ -28,6 +28,7 @@ import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.mock_data.GithubWebhookMocks;
+import com.korur.oba.connect.realtime.service.RealtimeSignalBus;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.repository.UserRepository;
@@ -67,6 +68,9 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
  * - {@link GithubClient}, {@link GithubApprovalsClient} and {@link GithubReviewerClient} spies, which
  *   delegate to the real beans, and so call no GitHub, until a test stubs them, and are reset after every
  *   test; the pull request approval and agent review tests stub them to stand in for GitHub;
+ * - a {@link RealtimeSignalBus} spy, which delegates to the real bean until a test stubs it and is reset
+ *   after every test, so a test can see which signals a change publishes without opening a socket. Other
+ *   tests and background work publish through it too, so a test matches on its own user and organization ids;
  * - an approval list of one repository, {@link #APPROVAL_REPOSITORY}, for those tests.
  * - a Euro Office editor secret generated for the run, with its addresses, so the editor's download
  *   and save callback are tested end to end; the editor's file cache is {@link EuroOfficeFileServerStub}.
@@ -84,7 +88,7 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
 @AutoConfigureMockMvc
 @Import({TestJwtDecoderConfiguration.class, RequestStatementsConfiguration.class})
 @MockitoSpyBean(types = {SettingsService.class, GithubClient.class, GithubApprovalsClient.class,
-        GithubReviewerClient.class})
+        GithubReviewerClient.class, RealtimeSignalBus.class})
 public abstract class ObaIntegrationTest {
 
     protected static final String SIGNING_KEY_ID = "test-current";

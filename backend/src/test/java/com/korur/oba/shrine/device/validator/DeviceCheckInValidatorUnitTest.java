@@ -90,12 +90,12 @@ class DeviceCheckInValidatorUnitTest {
     private static DeviceCheckInMessage message(DeviceCheckInMessageType messageType, String topic,
             boolean userChannel) {
         return new DeviceCheckInMessage(messageType, topic, SERIAL, UDID, null, null, null, null, null, null, false,
-                userChannel, null);
+                userChannel, null, null);
     }
 
     private static DeviceCheckInMessage authenticate(String serialNumber, String udid) {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.AUTHENTICATE, TOPIC, serialNumber, udid, null, null,
-                null, null, null, null, false, false, null);
+                null, null, null, null, false, false, null, null);
     }
 
     private static AppleMdmConnection connection(String topic) {

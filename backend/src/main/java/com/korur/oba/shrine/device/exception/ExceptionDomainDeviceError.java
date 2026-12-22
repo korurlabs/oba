@@ -50,6 +50,8 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     // never locks or wipes another Mac.
     API_SERIAL_NUMBER_MISMATCH("DEV_API_001", "The serial number does not match the device.",
             ExceptionCategory.API),
+    // A status report is JSON; one that does not parse cannot be stored.
+    API_STATUS_REPORT_UNREADABLE("DEV_API_002", "The status report is not readable JSON.", ExceptionCategory.API),
 
     // ── State (DEV_STA) ─────────────────────────────────────────────────────
     // A command is always sent to the Mac's current enrollment; without one there is nobody to send it to.

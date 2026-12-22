@@ -5,9 +5,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.messaging.MessageDeliveryException;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -15,6 +19,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 
 // 3. Java SDK
 import java.sql.Timestamp;
@@ -23,8 +34,15 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.inbox.dto.InboxNotifyCommand;
+import com.korur.oba.connect.inbox.dto.signal.InboxUnreadSignal;
 import com.korur.oba.connect.inbox.enums.InboxNotificationKind;
 import com.korur.oba.connect.inbox.event.InboxChangedEvent;
+import com.korur.oba.connect.inbox.service.InboxService;
+import com.korur.oba.connect.realtime.dto.RealtimeFrameDecision;
+import com.korur.oba.connect.realtime.dto.RealtimePrincipal;
+import com.korur.oba.connect.realtime.helper.RealtimeDestinationAuthorizerRegistry;
+import com.korur.oba.connect.realtime.service.RealtimeSignalBus;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
@@ -34,12 +52,15 @@ import com.korur.oba.support.AbstractTenantIT;
 
 /**
  * Purpose:
- * Runs the endpoints that mark inbox notifications as read against the Flyway-migrated PostgreSQL schema,
- * with the access interceptor and the real app grants.
+ * Changes the inbox, by marking notifications as read and by notifying members, against the
+ * Flyway-migrated PostgreSQL schema, with the access interceptor and the real app grants.
  *
  * Bigger picture:
  * Only the real stack shows that a member changes no notification but their own, that the returned count
  * already includes the change, and that each change is announced once and an unchanged inbox never.
+ * Only a real commit shows that the new unread count is signalled after it, and not after a rollback.
+ * The signals are sent on another thread, so a test waits for them, and other tests share the bus, so
+ * a test looks only at the signals of its own members.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -47,7 +68,7 @@ import com.korur.oba.support.AbstractTenantIT;
  * @updated 2026-12-22
  */
 @RecordApplicationEvents
-@DisplayName("Marking the notifications of the signed-in member as read")
+@DisplayName("Changing the inbox of a member")
 class InboxCommandIT extends AbstractTenantIT {
 
     private static final String READ_PATH = "/inbox/notifications/{notificationId}/read";
@@ -56,9 +77,24 @@ class InboxCommandIT extends AbstractTenantIT {
     private static final String ERROR_CODE = "$.error.code";
     private static final String NOTIFICATION_NOT_FOUND = "INB_NOT_001";
     private static final Instant READ_AT = Instant.parse("2026-03-04T05:06:07Z");
+    // Clients use these names, so the tests spell them out.
+    private static final String INBOX_QUEUE = "/queue/inbox";
+    private static final String INBOX_SUBSCRIPTION = "/user/queue/inbox";
+    // How long a signal may take to arrive, in milliseconds.
+    private static final long SIGNAL_DEADLINE = 10_000;
+    // How long no signal may arrive before a test accepts that none was sent, in milliseconds.
+    private static final long QUIET_PERIOD = 1_500;
 
     @Autowired
     private ApplicationEvents applicationEvents;
+    @Autowired
+    private RealtimeSignalBus realtimeSignalBus;
+    @Autowired
+    private RealtimeDestinationAuthorizerRegistry realtimeDestinationAuthorizerRegistry;
+    @Autowired
+    private InboxService inboxService;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Nested
     @DisplayName("PUT /inbox/notifications/{notificationId}/read")
@@ -85,6 +121,11 @@ class InboxCommandIT extends AbstractTenantIT {
             // The change is announced once, for this member in this organization.
             assertThat(applicationEvents.stream(InboxChangedEvent.class).toList()).containsExactly(
                     new InboxChangedEvent(tenant.organization().getId(), List.of(member.getId())));
+            // The member's open sessions are told that one is left.
+            verify(realtimeSignalBus, timeout(SIGNAL_DEADLINE)).publishToUser(
+                    member.getId(), tenant.organization().getId(), INBOX_QUEUE, InboxUnreadSignal.of(1));
+            // That is the only signal the member gets.
+            verify(realtimeSignalBus).publishToUser(eq(member.getId()), any(), any(), any());
         }
 
         @Test
@@ -105,6 +146,34 @@ class InboxCommandIT extends AbstractTenantIT {
             assertThat(findReadTime(alreadyRead)).isEqualTo(Timestamp.from(READ_AT));
             // The inbox did not change, so nothing is announced.
             assertThat(applicationEvents.stream(InboxChangedEvent.class).toList()).isEmpty();
+            // The member's open sessions are told nothing.
+            verify(realtimeSignalBus, after(QUIET_PERIOD).never()).publishToUser(
+                    eq(member.getId()), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("When the member cannot be told the new count, the request still succeeds and the reading stays")
+        void failingSignal_keepsTheReading() throws Exception {
+            // Arrange
+            // An unread notification waits for the member.
+            Tenant tenant = newTenant();
+            User member = tenant.member().getUser();
+            UUID opened = anUnreadNotification(tenant.organization(), member, App.KAZAN);
+            // No signal reaches this member.
+            doThrow(new MessageDeliveryException("broker down")).when(realtimeSignalBus).publishToUser(
+                    eq(member.getId()), eq(tenant.organization().getId()), any(), any());
+
+            // Act: the member reads the notification.
+            ResultActions answer = mockMvc.perform(in(tenant, put(READ_PATH, opened), jwtOf(member), null));
+
+            // Assert
+            // The request succeeds and nothing is left to read.
+            answer.andExpect(status().isOk()).andExpect(jsonPath(UNREAD_COUNT).value(0));
+            // Telling the member was tried, so the failure did happen.
+            verify(realtimeSignalBus, timeout(SIGNAL_DEADLINE)).publishToUser(
+                    member.getId(), tenant.organization().getId(), INBOX_QUEUE, InboxUnreadSignal.of(0));
+            // The notification stays read.
+            assertThat(findReadTime(opened)).isNotNull();
         }
 
         @Test
@@ -219,6 +288,11 @@ class InboxCommandIT extends AbstractTenantIT {
             // Two notifications are one change of the inbox, so it is announced once, for this member.
             assertThat(applicationEvents.stream(InboxChangedEvent.class).toList()).containsExactly(
                     new InboxChangedEvent(tenant.organization().getId(), List.of(member.getId())));
+            // The member's open sessions are told that nothing is left.
+            verify(realtimeSignalBus, timeout(SIGNAL_DEADLINE)).publishToUser(
+                    member.getId(), tenant.organization().getId(), INBOX_QUEUE, InboxUnreadSignal.of(0));
+            // That is the only signal the member gets.
+            verify(realtimeSignalBus).publishToUser(eq(member.getId()), any(), any(), any());
         }
 
         @Test
@@ -239,6 +313,9 @@ class InboxCommandIT extends AbstractTenantIT {
             assertThat(findReadTime(alreadyRead)).isEqualTo(Timestamp.from(READ_AT));
             // The inbox did not change, so nothing is announced.
             assertThat(applicationEvents.stream(InboxChangedEvent.class).toList()).isEmpty();
+            // The member's open sessions are told nothing.
+            verify(realtimeSignalBus, after(QUIET_PERIOD).never()).publishToUser(
+                    eq(member.getId()), any(), any(), any());
         }
 
         @Test
@@ -287,7 +364,98 @@ class InboxCommandIT extends AbstractTenantIT {
             assertThat(findReadTime(ownInTheFirst)).isNotNull();
             assertThat(findReadTime(ownInTheSecond)).isNull();
             assertThat(findReadTime(ofTheColleague)).isNull();
+            // The member is told that nothing is left in the first organization.
+            verify(realtimeSignalBus, timeout(SIGNAL_DEADLINE)).publishToUser(
+                    member.getId(), first.organization().getId(), INBOX_QUEUE, InboxUnreadSignal.of(0));
+            // The member is told nothing in the second organization, whose inbox did not change.
+            verify(realtimeSignalBus, after(QUIET_PERIOD).never()).publishToUser(
+                    eq(member.getId()), eq(second.organization().getId()), any(), any());
+            // The colleague is told nothing either; the wait above covers this check too.
+            verify(realtimeSignalBus, never()).publishToUser(eq(colleague.getId()), any(), any(), any());
         }
+    }
+
+    @Nested
+    @DisplayName("Notifying members")
+    class Notify {
+
+        @Test
+        @DisplayName("Each recipient is told their own unread count, which includes the new notification")
+        void severalRecipients_eachReceiveTheirOwnCount() {
+            // Arrange: one unread notification already waits for the member and none for the admin.
+            Tenant tenant = newTenant();
+            User member = tenant.member().getUser();
+            User admin = tenant.admin().getUser();
+            anUnreadNotification(tenant.organization(), member, App.KAZAN);
+
+            // Act: the owner's action notifies the member and the admin.
+            inboxService.notify(aMentionByTheOwnerOf(tenant, member, admin));
+
+            // Assert
+            // The member now has two to read.
+            verify(realtimeSignalBus, timeout(SIGNAL_DEADLINE)).publishToUser(
+                    member.getId(), tenant.organization().getId(), INBOX_QUEUE, InboxUnreadSignal.of(2));
+            // The admin has only the new one.
+            verify(realtimeSignalBus, timeout(SIGNAL_DEADLINE)).publishToUser(
+                    admin.getId(), tenant.organization().getId(), INBOX_QUEUE, InboxUnreadSignal.of(1));
+        }
+
+        @Test
+        @DisplayName("When the notification is rolled back, nobody is told anything")
+        void rolledBackNotification_signalsNobody() {
+            // Arrange: a member and an admin with an empty inbox.
+            Tenant tenant = newTenant();
+            User member = tenant.member().getUser();
+            User admin = tenant.admin().getUser();
+            InboxNotifyCommand mention = aMentionByTheOwnerOf(tenant, member, admin);
+
+            // Act: both are notified in a transaction that is then undone.
+            new TransactionTemplate(transactionManager).executeWithoutResult((TransactionStatus transaction) -> {
+                // The owner's action notifies the member and the admin.
+                inboxService.notify(mention);
+                // The action itself fails afterwards, so nothing of it may remain.
+                transaction.setRollbackOnly();
+            });
+
+            // Assert
+            // The change was announced, so only the rollback can keep the signals back.
+            assertThat(applicationEvents.stream(InboxChangedEvent.class).toList()).containsExactly(
+                    new InboxChangedEvent(tenant.organization().getId(), List.of(member.getId(), admin.getId())));
+            // Nobody in the organization is told anything.
+            verify(realtimeSignalBus, after(QUIET_PERIOD).never()).publishToUser(
+                    any(), eq(tenant.organization().getId()), any(), any());
+            // No notification is stored.
+            assertThat(count("SELECT count(*) FROM shrine.inbox_notifications WHERE organization_id = ?",
+                    tenant.organization().getId())).isZero();
+        }
+    }
+
+    @Nested
+    @DisplayName("Subscribing to the inbox queue")
+    class Subscribe {
+
+        @Test
+        @DisplayName("A member may subscribe to their own inbox queue, and no other part of the application claims it")
+        void inboxQueue_isOpenToTheMember() {
+            // Arrange: the member has an open session in the organization.
+            Tenant tenant = newTenant();
+            RealtimePrincipal session = new RealtimePrincipal(tenant.member().getUser().getId(),
+                    tenant.organization().getId(), Instant.now().plusSeconds(300));
+
+            // Act: the session subscribes to the inbox queue.
+            RealtimeFrameDecision decision =
+                    realtimeDestinationAuthorizerRegistry.authorizeSubscribe(session, INBOX_SUBSCRIPTION);
+
+            // Assert: the subscription goes through, which a second claim on the queue would prevent.
+            assertThat(decision.passes()).isTrue();
+        }
+    }
+
+    // A mention of the two recipients in Kazan, an app both can open, caused by the owner.
+    private InboxNotifyCommand aMentionByTheOwnerOf(Tenant tenant, User firstRecipient, User secondRecipient) {
+        return new InboxNotifyCommand(tenant.organization().getId(), tenant.owner().getUser().getId(),
+                List.of(firstRecipient.getId(), secondRecipient.getId()), App.KAZAN,
+                InboxNotificationKind.MENTIONED, "Access policy", "/pages/1");
     }
 
     // An organization that grants its member Kazan and nothing else, so every other app stays closed.
@@ -309,7 +477,8 @@ class InboxCommandIT extends AbstractTenantIT {
         return insertNotification(organization, recipient, app, Timestamp.from(READ_AT));
     }
 
-    // Nothing writes notifications through the application here, so the row goes straight into the table.
+    // The notification is there before the change under test, so its row goes straight into the table:
+    // through the application it would be announced and signalled as a change of its own.
     private UUID insertNotification(Organization organization, User recipient, App app, Timestamp readAt) {
         UUID notificationId = UUID.randomUUID();
         jdbcTemplate.update("""
