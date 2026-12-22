@@ -160,14 +160,16 @@ class DeviceBaselineControllerUnitTest {
             // Arrange: the service stores the change.
             when(deviceBaselineService.updateBaseline(eq(user), eq(organizationId),
                     any(DeviceBaselineUpdateRequest.class)))
-                    .thenReturn(new DeviceBaselineResponse(true, true, 600, 16, 7, "15.1", CHANGED_AT, user.getId()));
+                    .thenReturn(new DeviceBaselineResponse(true, true, 600, 16, 7, "15.1", CHANGED_AT, user.getId(),
+                            "Ayse", "Yilmaz"));
 
             // Act and Assert: the stored values come back.
             mockMvc.perform(put(PATH).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId)
                             .contentType(MediaType.APPLICATION_JSON).content(aBody(600, 16, 7, "15.1")))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.screenLockSeconds").value(600))
-                    .andExpect(jsonPath("$.data.updatedBy").value(user.getId().toString()))
+                    .andExpect(jsonPath("$.data.updatedById").value(user.getId().toString()))
+                    .andExpect(jsonPath("$.data.updatedByFirstName").value("Ayse"))
                     .andExpect(jsonPath("$.data.updatedAt").value("2026-12-22T09:30:00Z"));
         }
 

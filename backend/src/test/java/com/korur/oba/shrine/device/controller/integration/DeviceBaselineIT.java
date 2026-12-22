@@ -128,7 +128,7 @@ class DeviceBaselineIT extends ObaIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.screenLockSeconds").value(600))
                     .andExpect(jsonPath("$.data.updateDeadlineDays").value(7))
-                    .andExpect(jsonPath("$.data.updatedBy").value(owner.getId().toString()))
+                    .andExpect(jsonPath("$.data.updatedById").value(owner.getId().toString()))
                     .andExpect(jsonPath("$.data.updatedAt").exists());
 
             // Assert: one row, one audit row and one email to the organization's only OWNER.
@@ -161,7 +161,7 @@ class DeviceBaselineIT extends ObaIntegrationTest {
             // Act and Assert: the defaults come back, still without an editor.
             putBaseline(owner, aBody(300, 14))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.updatedBy").doesNotExist());
+                    .andExpect(jsonPath("$.data.updatedById").doesNotExist());
             assertEquals(0L, count(BASELINES, organization.getId()));
             assertEquals(0L, count(BASELINE_AUDITS, organization.getId()));
             assertEquals(0L, count(OWNER_EMAILS, anEmailTo(owner)));

@@ -71,7 +71,7 @@ class DeviceBaselineServiceImplUnitTest {
 
     private static final DeviceBaselineEntry DEFAULTS = new DeviceBaselineEntry(true, true, 300, 12, 14, "14.0", true);
     private static final DeviceBaselineResponse DEFAULT_RESPONSE =
-            new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null);
+            new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null, null, null);
 
     private final UUID organizationId = UUID.randomUUID();
 
@@ -110,7 +110,7 @@ class DeviceBaselineServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        DeviceBaselineMapper mapper = new DeviceBaselineMapper(loggingService);
+        DeviceBaselineMapper mapper = new DeviceBaselineMapper(userQueryService, loggingService);
         service = new DeviceBaselineServiceImpl(deviceBaselineRepository, deviceBaselineQueryService, mapper,
                 auditService, auditLogMapper, organizationMemberQueryService, userQueryService, outboxEventService,
                 loggingService);
@@ -292,7 +292,7 @@ class DeviceBaselineServiceImplUnitTest {
             DeviceBaselineUpdateRequest request = aStricterRequest();
             anOrganizationOnTheDefaultsWhoseRowIsSavedAs(UUID.randomUUID(), request);
             DeviceBaselineResponse stored = new DeviceBaselineResponse(true, true, 600, 12, 7, "14.0",
-                    Instant.parse("2026-12-22T09:30:00Z"), actor.getId());
+                    Instant.parse("2026-12-22T09:30:00Z"), actor.getId(), "Ayse", "Yilmaz");
             when(deviceBaselineQueryService.getBaseline(organizationId)).thenReturn(stored);
 
             // Act: the OWNER saves a stricter baseline.
