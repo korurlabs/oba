@@ -6,6 +6,8 @@ import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { TicketTypeBadge } from "../components/ticket-type-badge";
 import { DrillTypeBadge } from "../components/drill-type-badge";
+import { ExpirationTypeBadge } from "../components/expiration-type-badge";
+import { ExpiresAtLabel } from "../components/expires-at-label";
 import { getPriorityLabel, TicketPriorityIcon } from "../components/ticket-priority-icon";
 import { TicketStatusIcon } from "../components/ticket-status-icon";
 import { UserAvatar, UserMultipleAvatar } from "@/components/ui/user-avatar";
@@ -49,6 +51,11 @@ interface UseTicketColumnsOptions {
    * sends their drill type.
    */
   showDrillType?: boolean;
+  /**
+   * Adds the Expiration type and Expires columns after Type. Only the
+   * Expirations page sets it: its rows are all EXPIRATION tickets.
+   */
+  showExpiration?: boolean;
 }
 
 // ── Hook ───────────────────────────────────────────────────────────
@@ -91,6 +98,30 @@ export const useTicketColumns = (options?: UseTicketColumnsOptions) => {
               cell: ({ row }: { row: Row<TicketListResponse> }) =>
                 row.original.drillType ? (
                   <DrillTypeBadge drillType={row.original.drillType} />
+                ) : null,
+              sortingFn: "alphanumeric",
+            } satisfies ColumnDef<TicketListResponse, unknown>,
+          ]
+        : []),
+      ...(options?.showExpiration
+        ? [
+            {
+              id: "expirationType",
+              accessorFn: (row: TicketListResponse) => row.expirationType ?? "",
+              header: t("ticket.table.expirationType"),
+              cell: ({ row }: { row: Row<TicketListResponse> }) =>
+                row.original.expirationType ? (
+                  <ExpirationTypeBadge expirationType={row.original.expirationType} />
+                ) : null,
+              sortingFn: "alphanumeric",
+            } satisfies ColumnDef<TicketListResponse, unknown>,
+            {
+              id: "expiresAt",
+              accessorFn: (row: TicketListResponse) => row.expiresAt ?? "",
+              header: t("ticket.table.expiresAt"),
+              cell: ({ row }: { row: Row<TicketListResponse> }) =>
+                row.original.expiresAt ? (
+                  <ExpiresAtLabel expiresAt={row.original.expiresAt} />
                 ) : null,
               sortingFn: "alphanumeric",
             } satisfies ColumnDef<TicketListResponse, unknown>,
@@ -374,6 +405,6 @@ export const useTicketColumns = (options?: UseTicketColumnsOptions) => {
         ]
         : []),
     ],
-    [t, formatDate, hasActions, options?.boardId, options?.onMoveToSprint, options?.onMoveToBacklog, options?.onDelete, options?.onEdit, options?.onCopyLink, options?.sprints, options?.currentSprintId, options?.onBulkAction, options?.showDrillType]
+    [t, formatDate, hasActions, options?.boardId, options?.onMoveToSprint, options?.onMoveToBacklog, options?.onDelete, options?.onEdit, options?.onCopyLink, options?.sprints, options?.currentSprintId, options?.onBulkAction, options?.showDrillType, options?.showExpiration]
   );
 };

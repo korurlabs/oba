@@ -77,7 +77,7 @@ import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -138,6 +138,9 @@ public class AppleMdmPlistHelper {
     private static final String KEY_APP_NAME = "Name";
     private static final String KEY_APP_SHORT_VERSION = "ShortVersion";
     private static final String KEY_APP_VERSION = "Version";
+    // The keys of a ProfileList answer that the inventory reads.
+    private static final String KEY_PROFILE_LIST = "ProfileList";
+    private static final String KEY_PAYLOAD_IDENTIFIER = "PayloadIdentifier";
     // A real ErrorChain is a few entries of under 1 KiB each; 64 KiB keeps a crafted one out of the
     // unencrypted column.
     private static final int MAX_ERROR_CHAIN_LENGTH = 64 * 1024;
@@ -451,6 +454,66 @@ public class AppleMdmPlistHelper {
             apps.add(new DeviceInstalledAppReport(bundleId, name.getContent(), version));
         }
         return apps;
+    }
+
+    /**
+     * Purpose:
+     * Reads the ProfileList of an acknowledged ProfileList answer as the identifiers of the profiles
+     * installed on the Mac.
+     *
+     * Bigger picture:
+     * Only the PayloadIdentifier of each profile is passed on: the comparison with the organization's
+     * profiles needs nothing else, and the signer certificates and payload content of the answer stay
+     * here. An entry that is not a dictionary or has no identifier is left out rather than refusing the
+     * answer. The answer was already read whole when the Mac sent it, so it is not refused here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param resultPlist the acknowledged connect message as XML
+     * @return the listed identifiers in the Mac's order; empty when the answer has no list
+     */
+    public List<String> readProfileList(String resultPlist) {
+        // Record what was asked, by size only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READING,
+                KEY_PROFILE_LIST, resultPlist.length());
+        NSDictionary message = readMessage(resultPlist.getBytes(StandardCharsets.UTF_8));
+        // Keep the identifier of each listed profile, in the Mac's order.
+        List<String> profileIdentifiers = selectListedProfileIdentifiers(message);
+        // Record the outcome by count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.ANSWER_READ,
+                KEY_PROFILE_LIST, profileIdentifiers.size());
+        return profileIdentifiers;
+    }
+
+    /**
+     * Purpose:
+     * The PayloadIdentifier of each profile of the answer's list that is a dictionary with a non-blank
+     * identifier.
+     *
+     * @param message the acknowledged connect message
+     * @return the identifiers in the Mac's order; empty when the answer has no list
+     */
+    private List<String> selectListedProfileIdentifiers(NSDictionary message) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.STEP_STARTING,
+                "selectListedProfileIdentifiers");
+        List<String> profileIdentifiers = new ArrayList<>();
+        // An answer without a list names no profile, so the Mac reads as having none.
+        if (message.objectForKey(KEY_PROFILE_LIST) instanceof NSArray listedProfiles) {
+            // Look at every listed profile, in the Mac's order.
+            for (NSObject listedProfile : listedProfiles.getArray()) {
+                // Keep a profile that is a dictionary with an identifier; anything else names no profile.
+                if (listedProfile instanceof NSDictionary profile
+                        && profile.objectForKey(KEY_PAYLOAD_IDENTIFIER) instanceof NSString identifier
+                        && !identifier.getContent().isBlank()) {
+                    profileIdentifiers.add(identifier.getContent());
+                }
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleMdmPlistHelperLogConstant.STEP_FINISHED,
+                "selectListedProfileIdentifiers");
+        return profileIdentifiers;
     }
 
     /**

@@ -3,7 +3,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
-import type { DocumentTemplateDetail } from "../schemas";
+import type { DocumentTemplateDetail } from "@oba/shared/features/document-templates/schemas";
 
 // The dialog shell is fixed: a Radix portal needs a browser, so its parts render in
 // place, the content shows only while the dialog is open, and a close button stands
@@ -21,9 +21,9 @@ const DialogState = createContext<{ open: boolean; set: (open: boolean) => void 
 });
 
 const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
-const actualTemplates = { ...(await import("../hooks/use-document-templates")) };
+const actualTemplates = { ...(await import("@oba/shared/features/document-templates/hooks/use-document-templates")) };
 const actualFilterParams = { ...(await import("../hooks/use-document-template-filter-params")) };
-const actualLegalEntities = { ...(await import("@/features/documents/hooks/use-legal-entities")) };
+const actualLegalEntities = { ...(await import("@oba/shared/features/documents/hooks/use-legal-entities")) };
 const actualAdmin = { ...(await import("@/hooks/use-is-organization-admin")) };
 const actualDataTable = { ...(await import("@/components/data-table")) };
 const actualFileField = { ...(await import("./document-template-file-field")) };
@@ -61,7 +61,7 @@ let loadFails: boolean;
 const refetched: string[] = [];
 const idle = { isPending: false, mutate: () => undefined };
 
-mock.module("../hooks/use-document-templates", () => ({
+mock.module("@oba/shared/features/document-templates/hooks/use-document-templates", () => ({
   ...actualTemplates,
   useDocumentTemplates: () => ({
     data: {
@@ -96,7 +96,7 @@ mock.module("../hooks/use-document-template-filter-params", () => ({
     () => Promise.resolve(),
   ],
 }));
-mock.module("@/features/documents/hooks/use-legal-entities", () => ({
+mock.module("@oba/shared/features/documents/hooks/use-legal-entities", () => ({
   ...actualLegalEntities,
   useLegalEntities: () => ({
     data: { data: [] },
@@ -137,9 +137,9 @@ mock.module("./document-template-file-field", () => ({
 
 afterAll(() => {
   mock.module("@oba/ui/sky/dialog", () => actualDialog);
-  mock.module("../hooks/use-document-templates", () => actualTemplates);
+  mock.module("@oba/shared/features/document-templates/hooks/use-document-templates", () => actualTemplates);
   mock.module("../hooks/use-document-template-filter-params", () => actualFilterParams);
-  mock.module("@/features/documents/hooks/use-legal-entities", () => actualLegalEntities);
+  mock.module("@oba/shared/features/documents/hooks/use-legal-entities", () => actualLegalEntities);
   mock.module("@/hooks/use-is-organization-admin", () => actualAdmin);
   mock.module("@/components/data-table", () => actualDataTable);
   mock.module("./document-template-file-field", () => actualFileField);

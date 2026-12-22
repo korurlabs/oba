@@ -3,8 +3,8 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import type { SelectOption } from "@oba/shared/features/form";
-import { useDocumentTemplates } from "@/features/document-templates/hooks/use-document-templates";
-import type { DocumentLanguage } from "@/features/document-templates/schemas";
+import { useDocumentTemplates } from "@oba/shared/features/document-templates/hooks/use-document-templates";
+import type { DocumentLanguage } from "@oba/shared/features/document-templates/schemas";
 import { signatureOptions, signatureTemplateQuery } from "../lib/signature";
 
 /**

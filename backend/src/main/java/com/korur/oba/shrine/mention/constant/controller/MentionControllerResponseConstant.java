@@ -19,5 +19,6 @@ public final class MentionControllerResponseConstant {
     }
 
     public static final String RESPONSE_MENTIONED_IN_RETRIEVED = "Mentioned-in sources retrieved successfully";
+    public static final String RESPONSE_MENTION_TARGETS_RETRIEVED = "Mention targets retrieved successfully";
     public static final String RESPONSE_MENTIONS_RESOLVED = "Mentions resolved successfully";
 }

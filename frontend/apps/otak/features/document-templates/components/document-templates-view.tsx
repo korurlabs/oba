@@ -13,12 +13,15 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable } from "@/components/data-table";
 import { useFilterPopoverLabels, useSearchClearLabel } from "@/components/list-labels";
-import { useLegalEntities } from "@/features/documents/hooks/use-legal-entities";
+import { useLegalEntities } from "@oba/shared/features/documents/hooks/use-legal-entities";
 import { useIsOrganizationAdmin } from "@/hooks/use-is-organization-admin";
 import { useDocumentTemplateColumns } from "../hooks/use-document-template-columns";
 import { useDocumentTemplateFilterParams } from "../hooks/use-document-template-filter-params";
-import { useDeleteDocumentTemplate, useDocumentTemplates } from "../hooks/use-document-templates";
-import { documentTemplateErrorText } from "../lib/document-template-error";
+import {
+  useDeleteDocumentTemplate,
+  useDocumentTemplates,
+} from "@oba/shared/features/document-templates/hooks/use-document-templates";
+import { documentTemplateErrorText } from "@oba/shared/features/document-templates/lib/document-template-error";
 import {
   hasActiveDocumentTemplateFilter,
   toDocumentTemplateQuery,
@@ -27,7 +30,7 @@ import {
   DocumentLanguageSchema,
   DocumentTypeSchema,
   type DocumentTemplateListItem,
-} from "../schemas";
+} from "@oba/shared/features/document-templates/schemas";
 import { DocumentTemplateFormDialog } from "./document-template-form-dialog";
 import { DocumentTemplatePreviewDialog } from "./document-template-preview-dialog";
 

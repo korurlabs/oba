@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { useOrganizationId } from "@/hooks/use-organization-id";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { createMailSender, deleteMailSender, listMailSenders } from "../api";
 import { mailSenderErrorText } from "../lib/mail-sender-error";
 import type { MailSenderRequest } from "../schemas";

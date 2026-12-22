@@ -12,6 +12,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.inbox.constant.InboxConstant;
+import com.korur.oba.connect.inbox.dto.request.InboxNotificationQueryRequest;
 import com.korur.oba.connect.inbox.entity.InboxNotification;
 import com.korur.oba.shrine.access.enums.App;
 
@@ -22,12 +23,13 @@ import com.korur.oba.shrine.access.enums.App;
  * Bigger picture:
  * The organization, the recipient and the apps the member can open form one visibility rule, so every
  * inbox query answers for the same rows. None of them is optional: a missing value matches nothing
- * instead of showing the notifications of another organization, person or closed app.
+ * instead of showing the notifications of another organization, person or closed app. The filters of a list
+ * are optional and are added to that rule, so they can only narrow it.
  *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 public final class InboxNotificationSpecification {
 
@@ -60,6 +62,38 @@ public final class InboxNotificationSpecification {
     // Keeps the notifications the recipient has not read yet.
     private static Specification<InboxNotification> byUnread() {
         return (root, query, cb) -> cb.isNull(root.get(InboxConstant.FIELD_READ_AT));
+    }
+
+    // Keeps every notification; stands in for a list filter the member did not set.
+    private static Specification<InboxNotification> noOp() {
+        return (root, query, cb) -> cb.conjunction();
+    }
+
+    // Keeps the unread notifications for true, the read ones for false, and both without a value.
+    private static Specification<InboxNotification> byUnreadFilter(Boolean unread) {
+        if (unread == null) {
+            return noOp();
+        }
+        if (unread) {
+            return byUnread();
+        }
+        return (root, query, cb) -> cb.isNotNull(root.get(InboxConstant.FIELD_READ_AT));
+    }
+
+    // Keeps the notifications of this app, or of every app without a value.
+    private static Specification<InboxNotification> byAppFilter(App app) {
+        if (app == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(InboxConstant.FIELD_APP), app);
+    }
+
+    // Keeps the visible notifications that also pass every filter of the list request.
+    public static Specification<InboxNotification> filterBy(
+            UUID organizationId, UUID recipientId, List<App> accessibleApps, InboxNotificationQueryRequest request) {
+        return visibleTo(organizationId, recipientId, accessibleApps)
+                .and(byUnreadFilter(request.getUnread()))
+                .and(byAppFilter(request.getApp()));
     }
 
     // Keeps the visible notifications that are still unread.

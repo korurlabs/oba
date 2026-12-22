@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { SelectOption } from "@oba/shared/features/form";
 import { useRelation, useRelations } from "@/features/relations/hooks/use-relations";
-import { relationPickerQuery } from "../lib/picker-queries";
+import { relationPickerQuery } from "@/features/relations/lib/picker-queries";
 
 /**
  * The options of a relation select. The organization may hold thousands of

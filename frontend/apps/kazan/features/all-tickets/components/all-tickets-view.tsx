@@ -15,6 +15,14 @@ import { AddTicketButton } from "@/components/ui/add-ticket-button";
 import { IncidentCloseDialog } from "@/features/tickets/components/incident-close-dialog";
 import { useTicketColumnToggleItems } from "@/features/tickets/hooks/use-ticket-column-toggle-items";
 
+/** The empty state of each page that creates its own kind of ticket. */
+const KIND_EMPTY_STATE_KEYS = {
+  tickets: null,
+  drills: "drills",
+  incidents: "incidentsPage",
+  expirations: "expirationsPage",
+} as const satisfies Record<AllTicketsVariant, string | null>;
+
 interface AllTicketsViewProps {
   variant?: AllTicketsVariant;
 }
@@ -22,8 +30,9 @@ interface AllTicketsViewProps {
 export function AllTicketsView({ variant = "tickets" }: AllTicketsViewProps) {
   const t = useTranslations();
   const page = useAllTicketsPage(variant);
-  const isIncidents = variant === "incidents";
   const isDrills = variant === "drills";
+  const isExpirations = variant === "expirations";
+  const emptyStateKey = KIND_EMPTY_STATE_KEYS[variant];
 
   // Column visibility/order persisted via user preferences under the page's key
   const { boardPrefs } = page;
@@ -34,7 +43,10 @@ export function AllTicketsView({ variant = "tickets" }: AllTicketsViewProps) {
     setColumnOrder,
   } = boardPrefs;
 
-  const columnToggleItems = useTicketColumnToggleItems({ showDrillType: isDrills });
+  const columnToggleItems = useTicketColumnToggleItems({
+    showDrillType: isDrills,
+    showExpiration: isExpirations,
+  });
 
   return (
     <div className="flex h-full flex-col">
@@ -58,24 +70,13 @@ export function AllTicketsView({ variant = "tickets" }: AllTicketsViewProps) {
           </div>
         ) : page.tickets.length === 0 && page.activeFilterCount === 0 ? (
           <div className="p-4 lg:p-6">
-            {isDrills ? (
+            {emptyStateKey ? (
               <EmptyState
-                title={t("drills.emptyTitle")}
-                description={t("drills.emptyDescription")}
+                title={t(`${emptyStateKey}.emptyTitle`)}
+                description={t(`${emptyStateKey}.emptyDescription`)}
                 action={
                   <AddTicketButton
-                    label={t("drills.create")}
-                    onClick={() => page.openCreateTicketDialog()}
-                  />
-                }
-              />
-            ) : isIncidents ? (
-              <EmptyState
-                title={t("incidentsPage.emptyTitle")}
-                description={t("incidentsPage.emptyDescription")}
-                action={
-                  <AddTicketButton
-                    label={t("incidentsPage.create")}
+                    label={t(`${emptyStateKey}.create`)}
                     onClick={() => page.openCreateTicketDialog()}
                   />
                 }
@@ -107,6 +108,7 @@ export function AllTicketsView({ variant = "tickets" }: AllTicketsViewProps) {
             columnOrder={columnOrder}
             onColumnOrderChange={setColumnOrder}
             showDrillType={isDrills}
+            showExpiration={isExpirations}
           />
         ) : (
           <AllTicketsKanban

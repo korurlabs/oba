@@ -5,9 +5,9 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { ATTACHMENT_KEYS } from "@oba/shared/features/attachments/hooks";
 import { StorageEntityType } from "@oba/shared/features/attachments/schemas";
-import { DOCUMENT_KEYS } from "@/features/documents/hooks/query-keys";
+import { DOCUMENT_KEYS } from "@oba/shared/features/documents/hooks/query-keys";
 import { RELATION_KEYS } from "@/features/relations/hooks/query-keys";
-import { useOrganizationId } from "@/hooks/use-organization-id";
+import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { attachDocumentSnapshot } from "../api";
 import { documentSnapshotErrorText } from "../lib/document-snapshots";
 

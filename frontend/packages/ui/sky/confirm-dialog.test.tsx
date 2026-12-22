@@ -67,4 +67,11 @@ describe("ConfirmDialog", () => {
     markup({ open: true });
     expect(contentProps.onCloseAutoFocus).toBeUndefined();
   });
+
+  test("holds the confirm button back, and only that one, while the caller passes confirmDisabled", () => {
+    const html = markup({ open: true, confirmDisabled: true });
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Remove<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Cancel<\/button>/);
+    expect(markup({ open: true })).not.toContain('disabled=""');
+  });
 });

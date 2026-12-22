@@ -20,6 +20,8 @@ export type ConfirmDialogProps = {
   description: ReactNode;
   confirmLabel: string;
   destructive?: boolean;
+  /** Holds the confirm button back while the action cannot run, such as deleting a folder that still holds files. */
+  confirmDisabled?: boolean;
   /** Runs the action; a rejection keeps the dialog open with the refusal shown. */
   onConfirm: () => Promise<unknown>;
   /** The sentence shown for a rejection; the app passes the one that reads its API's error codes. */
@@ -57,6 +59,7 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   destructive = false,
+  confirmDisabled = false,
   onConfirm,
   describeError = errorMessage,
   cancelLabel = "Cancel",
@@ -111,7 +114,7 @@ export function ConfirmDialog({
           <Button
             variant={destructive ? "destructive" : "default"}
             onClick={() => void confirm()}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
           >
             {confirmLabel}
           </Button>

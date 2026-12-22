@@ -14,8 +14,8 @@ import {
 import { Button } from "@oba/ui/sky/button";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { cn } from "@/lib/utils";
-import { documentErrorText } from "@/features/documents/lib/document-error";
-import type { DocumentListItem } from "@/features/documents/schemas";
+import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
+import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 import {
   useAssignDocumentFolder,
   useDocumentFolders,
