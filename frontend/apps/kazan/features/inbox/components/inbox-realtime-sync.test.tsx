@@ -82,15 +82,21 @@ describe("the inbox signal", () => {
     expect(screen.text()).toBe("");
   });
 
-  test("stores exactly the count, without its type", async () => {
-    seed("org-a", 1);
-    await renderLive(tree("org-a"));
+  // Zero is what "Mark all as read" sends.
+  test.each([3, 0])(
+    "stores exactly a count of %d, without its type or a refetch",
+    async (count) => {
+      seed("org-a", 1);
+      const invalidate = spyOn(client, "invalidateQueries");
+      await renderLive(tree("org-a"));
 
-    deliver({ type: "INBOX_UNREAD_CHANGED", unreadCount: 3 });
+      deliver({ type: "INBOX_UNREAD_CHANGED", unreadCount: count });
 
-    expect(cached("org-a")).toStrictEqual({ unreadCount: 3 });
-    expect(errorLog).not.toHaveBeenCalled();
-  });
+      expect(cached("org-a")).toStrictEqual({ unreadCount: count });
+      expect(invalidate).not.toHaveBeenCalled();
+      expect(errorLog).not.toHaveBeenCalled();
+    }
+  );
 
   test.each([
     ["another type", { type: "CHAT_UNREAD_CHANGED", unreadCount: 3 }],

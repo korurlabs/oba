@@ -215,6 +215,7 @@ describe("KazanAppShell top bar", () => {
     expect(bell).toBeGreaterThan(selector);
     expect(switcher).toBeGreaterThan(bell);
     expect(profile).toBeGreaterThan(switcher);
+    expect(header).toContain('<div data-bell="org-1"></div><div data-switcher="kazan"></div>');
   });
 
   test("points the profile menu's Profile at the account app, and the menu has no Settings link", () => {
