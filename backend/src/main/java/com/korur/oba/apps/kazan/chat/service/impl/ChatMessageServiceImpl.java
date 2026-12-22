@@ -51,6 +51,7 @@ import com.korur.oba.apps.kazan.chat.event.ChatNotificationsChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatPushRequestedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.kazan.chat.helper.ChatSendRateLimiter;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver;
 import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser.ChatTokens;
@@ -143,6 +144,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final ChatMessageMapper chatMessageMapper;
     private final ChatMessageMapperHelper chatMessageMapperHelper;
     private final ChatTokenParser chatTokenParser;
+    private final ChatTextHelper chatTextHelper;
     private final ChatThreadStatusResolver chatThreadStatusResolver;
     private final ChatSendRateLimiter chatSendRateLimiter;
     private final ChatChannelQueryService chatChannelQueryService;
@@ -370,7 +372,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         ChatTokens sourceTokens = chatTokenParser.parse(source.getContent());
         Map<UUID, ChatUserResponse> users = chatMessageMapperHelper.resolveUsers(organizationId,
                 sourceTokens.userIds());
-        String content = chatTokenParser.renderUsersPlain(source.getContent(), users);
+        String content = chatTextHelper.renderUsersPlain(source.getContent(), users);
         if (sourceTokens.ticketIds().isEmpty()) {
             return content;
         }
@@ -865,7 +867,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         Set<UUID> namedUserIds = new LinkedHashSet<>(tokens.userIds());
         namedUserIds.add(user.getId());
         Map<UUID, ChatUserResponse> users = chatMessageMapperHelper.resolveUsers(organizationId, namedUserIds);
-        String text = chatTokenParser.renderPlain(message.getContent(), users, ticketRefsByTicketId(message)).strip();
+        String text = chatTextHelper.renderPlain(message.getContent(), users,
+                ChatMessageMapperHelper.ticketLabelsByTicketId(message)).strip();
         boolean attachmentsOnly = hasFiles && text.isEmpty() && pullRequestShare == null
                 && message.getDailyUpdateId() == null;
         applicationEventPublisher.publishEvent(new ChatPushRequestedEvent(
@@ -921,20 +924,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         return author.email() != null && !author.email().isBlank()
                 ? author.email()
                 : ChatConstant.PUSH_UNKNOWN_SENDER;
-    }
-
-    /**
-     * The message's ticket snapshots by ticket ID, which render its ticket
-     * tokens as key and title.
-     */
-    private static Map<UUID, ChatMessageTicketRef> ticketRefsByTicketId(ChatMessage message) {
-        Map<UUID, ChatMessageTicketRef> ticketRefs = new HashMap<>();
-        for (ChatMessageTicketRef ticketRef : message.getTicketRefs()) {
-            if (ticketRef.getTicketId() != null) {
-                ticketRefs.put(ticketRef.getTicketId(), ticketRef);
-            }
-        }
-        return ticketRefs;
     }
 
     /**

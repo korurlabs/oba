@@ -65,6 +65,7 @@ import com.korur.oba.apps.kazan.chat.event.ChatNotificationsChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatReadStateChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.kazan.chat.helper.ChatSendRateLimiter;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver;
 import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapperHelper;
@@ -97,6 +98,7 @@ import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -162,16 +164,17 @@ class ChatMessageServiceImplUnitPushTest {
         LoggingService loggingService = new LoggingService();
         ChatMessageMapperImpl mapper = new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl());
         ChatTokenParser tokenParser = new ChatTokenParser();
+        ChatTextHelper textHelper = new ChatTextHelper(new MentionParser(loggingService), loggingService);
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
                 dailyUpdateQueryService, null, appAccessValidator, loggingService);
-        ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, tokenParser,
+        ChatMessageMapperHelper mapperHelper = new ChatMessageMapperHelper(mapper, tokenParser, textHelper,
                 resourceAccessQueryService, chatMessageRepository, chatMessageMentionRepository,
                 chatThreadMemberRepository, ticketQueryService, userQueryService, organizationMemberQueryService,
                 attachmentQueryService, dailyUpdateQueryService, null);
         ChatSendRateLimiter rateLimiter = new ChatSendRateLimiter(new ChatSendRateProperties(), loggingService);
         service = new ChatMessageServiceImpl(chatMessageRepository, chatThreadRepository, chatThreadMemberRepository,
-                chatChannelMemberRepository, validator, mapper, mapperHelper, tokenParser, new ChatThreadStatusResolver(),
-                rateLimiter,
+                chatChannelMemberRepository, validator, mapper, mapperHelper, tokenParser, textHelper,
+                new ChatThreadStatusResolver(), rateLimiter,
                 chatChannelQueryService, organizationMemberQueryService, ticketQueryService, attachmentService,
                 attachmentQueryService, resourceAccessQueryService, realtimeSessionRegistry, realtimeSignalBus, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), loggingService);

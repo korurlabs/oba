@@ -39,6 +39,7 @@ import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessageMention;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessageTicketRef;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser.ChatTokens;
 import com.korur.oba.apps.kazan.chat.mapper.ChatMessageMapper.ChatMessageParts;
@@ -93,6 +94,7 @@ public class ChatMessageMapperHelper {
 
     private final ChatMessageMapper chatMessageMapper;
     private final ChatTokenParser chatTokenParser;
+    private final ChatTextHelper chatTextHelper;
     private final ResourceAccessQueryService resourceAccessQueryService;
     private final ChatMessageRepository chatMessageRepository;
     private final ChatMessageMentionRepository chatMessageMentionRepository;
@@ -339,7 +341,7 @@ public class ChatMessageMapperHelper {
         Map<UUID, List<String>> typedKeysById = new HashMap<>();
         for (ChatMessage message : live) {
             tokensById.put(message.getId(), chatTokenParser.parse(message.getContent()));
-            typedKeysById.put(message.getId(), chatTokenParser.extractTicketKeys(message.getContent()));
+            typedKeysById.put(message.getId(), chatTextHelper.extractTicketKeys(message.getContent()));
         }
 
         Map<UUID, ChatReplyPreviewProjection> previews = loadReplyPreviews(live, organizationId);
@@ -550,11 +552,11 @@ public class ChatMessageMapperHelper {
                     ? pageById.get(replyToMessageId)
                     : quotedWithTickets.get(replyToMessageId);
             text = quotedTokens.containsKey(replyToMessageId)
-                    ? chatTokenParser.renderPlain(preview.getContent(), users, ticketRefsByTicketId(quoted))
+                    ? chatTextHelper.renderPlain(preview.getContent(), users, ticketLabelsByTicketId(quoted))
                     : ChatConstant.EMPTY_CONTENT;
         }
         return chatMessageMapper.toReplyPreviewResponse(replyToMessageId, false, preview.getAuthorId(),
-                chatTokenParser.truncate(text, ChatConstant.REPLY_SNIPPET_LENGTH, ChatConstant.REPLY_SNIPPET_SUFFIX),
+                chatTextHelper.truncate(text, ChatConstant.REPLY_SNIPPET_LENGTH, ChatConstant.REPLY_SNIPPET_SUFFIX),
                 attachmentsById.getOrDefault(replyToMessageId, List.of()));
     }
 
@@ -570,7 +572,7 @@ public class ChatMessageMapperHelper {
                                                            Map<String, Ticket> openableTicketsByKey) {
         List<ChatLinkedTicketResponse> linked = new ArrayList<>();
         for (String typedKey : typedKeys) {
-            Ticket ticket = openableTicketsByKey.get(chatTokenParser.normalizeTicketKey(typedKey));
+            Ticket ticket = openableTicketsByKey.get(chatTextHelper.normalizeTicketKey(typedKey));
             if (ticket != null) {
                 linked.add(chatMessageMapper.toLinkedTicketResponse(typedKey, ticket));
             }
@@ -662,7 +664,7 @@ public class ChatMessageMapperHelper {
         Set<String> keys = new LinkedHashSet<>();
         for (List<String> messageKeys : typedKeys) {
             for (String typedKey : messageKeys) {
-                keys.add(chatTokenParser.normalizeTicketKey(typedKey));
+                keys.add(chatTextHelper.normalizeTicketKey(typedKey));
             }
         }
         if (keys.isEmpty()) {
@@ -901,6 +903,23 @@ public class ChatMessageMapperHelper {
         return users;
     }
 
+    /**
+     * Gives the label, key and title, of every ticket a message refers to, for writing its text plain.
+     * Labels come only from the references stored with the message, so no ticket is looked up with the
+     * rights of one reader and shown to others.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param message the message; null reads as one without tickets
+     * @return the labels by ticket ID; never null
+     */
+    public static Map<UUID, String> ticketLabelsByTicketId(ChatMessage message) {
+        // Label every ticket the message still refers to.
+        return buildTicketLabels(message);
+    }
+
     // -------------Building blocks-----------//
 
     /**
@@ -978,17 +997,20 @@ public class ChatMessageMapperHelper {
         message.getTicketRefs().addAll(ticketRefs);
     }
 
-    private static Map<UUID, ChatMessageTicketRef> ticketRefsByTicketId(ChatMessage message) {
+    private static Map<UUID, String> buildTicketLabels(ChatMessage message) {
+        Map<UUID, String> ticketLabels = new HashMap<>();
+        // A message that is not there names no ticket.
         if (message == null) {
-            return Map.of();
+            return ticketLabels;
         }
-        Map<UUID, ChatMessageTicketRef> ticketRefs = new HashMap<>();
         for (ChatMessageTicketRef ticketRef : message.getTicketRefs()) {
+            // A removed ticket leaves its reference without an ID, so no mention can match it.
             if (ticketRef.getTicketId() != null) {
-                ticketRefs.put(ticketRef.getTicketId(), ticketRef);
+                ticketLabels.put(ticketRef.getTicketId(), ticketRef.getTicketKey()
+                        + ChatConstant.RENDERED_TICKET_SEPARATOR + ticketRef.getTicketTitle());
             }
         }
-        return ticketRefs;
+        return ticketLabels;
     }
 
     /**
@@ -1003,7 +1025,7 @@ public class ChatMessageMapperHelper {
                 || message.getPullRequestShareId() != null
                 || !message.getTicketRefs().isEmpty()
                 || !chatTokenParser.parse(message.getContent()).ticketIds().isEmpty()
-                || !chatTokenParser.extractTicketKeys(message.getContent()).isEmpty();
+                || !chatTextHelper.extractTicketKeys(message.getContent()).isEmpty();
     }
 
     private static boolean quotesDailyUpdate(List<ChatMessage> live,

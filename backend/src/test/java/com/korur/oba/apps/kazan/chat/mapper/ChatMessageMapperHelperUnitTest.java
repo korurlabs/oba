@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.chat.mapper;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,6 +45,7 @@ import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessageMention;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessageTicketRef;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
+import com.korur.oba.apps.kazan.chat.helper.ChatTextHelper;
 import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser;
 import com.korur.oba.apps.kazan.chat.helper.ChatTokenParser.ChatTokens;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
@@ -55,10 +57,12 @@ import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateQueryService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketEmbeddedMapperImpl;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
@@ -102,8 +106,10 @@ class ChatMessageMapperHelperUnitTest {
 
     @BeforeEach
     void setUp() {
+        LoggingService loggingService = new LoggingService();
         helper = new ChatMessageMapperHelper(new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl()),
-                new ChatTokenParser(), resourceAccessQueryService, chatMessageRepository,
+                new ChatTokenParser(), new ChatTextHelper(new MentionParser(loggingService), loggingService),
+                resourceAccessQueryService, chatMessageRepository,
                 chatMessageMentionRepository, chatThreadMemberRepository, ticketQueryService, userQueryService,
                 organizationMemberQueryService, attachmentQueryService, dailyUpdateQueryService, null);
         lenient().when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any()))
@@ -914,6 +920,44 @@ class ChatMessageMapperHelperUnitTest {
             message.setUpdatedAt(updatedAt);
 
             assertThat(map(message).version()).isEqualTo(updatedAt);
+        }
+    }
+
+    @Nested
+    @DisplayName("Labelling the tickets a message refers to")
+    class TicketLabelsByTicketId {
+
+        @Test
+        @DisplayName("A message that is not there has no ticket labels")
+        void noMessage_hasNoLabels() {
+            // Arrange: a quoted message that was not loaded.
+            ChatMessage notLoaded = null;
+
+            // Act: its ticket labels are asked for.
+            Map<UUID, String> ticketLabels = ChatMessageMapperHelper.ticketLabelsByTicketId(notLoaded);
+
+            // Assert: there are none.
+            assertThat(ticketLabels).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A stored reference that lost its ticket gets no label, and the other tickets keep theirs")
+        void referenceWithoutTicketId_isSkipped() {
+            // Arrange
+            // A message refers to two tickets.
+            Ticket kept = ChatMocks.ticket("ACME-1", "Fix login");
+            Ticket removed = ChatMocks.ticket("ACME-2", "Old work");
+            ChatMessage message = ChatMocks.message(author, organizationId, "two tickets");
+            ChatMocks.ticketRef(message, removed, 0);
+            ChatMocks.ticketRef(message, kept, 1);
+            // The first ticket was removed later, which clears the ID in its reference.
+            message.getTicketRefs().getFirst().setTicketId(null);
+
+            // Act: the ticket labels of the message are asked for.
+            Map<UUID, String> ticketLabels = ChatMessageMapperHelper.ticketLabelsByTicketId(message);
+
+            // Assert: only the ticket that still exists is labelled, with its key and title.
+            assertThat(ticketLabels).containsExactly(Map.entry(kept.getId(), "ACME-1 Fix login"));
         }
     }
 }
