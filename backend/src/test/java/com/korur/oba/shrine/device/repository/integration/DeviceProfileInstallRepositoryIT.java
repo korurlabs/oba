@@ -48,7 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 class DeviceProfileInstallRepositoryIT extends ObaIntegrationTest {
 
@@ -148,12 +148,16 @@ class DeviceProfileInstallRepositoryIT extends ObaIntegrationTest {
 
         Optional<DeviceProfileInstall> byDeviceAndProfile = deviceProfileInstallRepository
                 .findByDeviceIdAndProfileIdAndOrganizationId(device.getId(), profile.getId(), organization.getId());
+        Optional<DeviceProfileInstall> inOtherOrganization = deviceProfileInstallRepository
+                .findByDeviceIdAndProfileIdAndOrganizationId(device.getId(), profile.getId(),
+                        otherOrganization.getId());
         Optional<DeviceProfileInstall> byCommand = deviceProfileInstallRepository
                 .findByLastCommandIdAndOrganizationId(saved.getLastCommandId(), organization.getId());
         Optional<DeviceProfileInstall> byCommandInOtherOrganization = deviceProfileInstallRepository
                 .findByLastCommandIdAndOrganizationId(saved.getLastCommandId(), otherOrganization.getId());
 
         assertEquals(saved.getId(), byDeviceAndProfile.orElseThrow().getId());
+        assertTrue(inOtherOrganization.isEmpty());
         assertEquals(saved.getId(), byCommand.orElseThrow().getId());
         assertTrue(byCommandInOtherOrganization.isEmpty());
     }

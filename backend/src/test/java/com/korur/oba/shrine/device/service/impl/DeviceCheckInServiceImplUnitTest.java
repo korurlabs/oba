@@ -82,7 +82,7 @@ import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -992,6 +992,33 @@ class DeviceCheckInServiceImplUnitTest {
             // Assert
             assertFalse(delivery.isPresent());
             assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, broken.getStatus());
+            verifyNoInteractions(appleMdmPlistHelper);
+        }
+
+        @Test
+        @DisplayName("An unreadable profile command is ended and handed to the profile domain, so its row does "
+                + "not stay pending")
+        void unreadableProfileCommand_handsEndedCommandToProfileService() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand install = command(active, DeviceCommandStatus.QUEUED, null);
+            install.setRequestType(DeviceCommandRequestType.INSTALL_PROFILE);
+            install.setPayloadPlistEncrypted("encrypted-with-a-lost-key");
+            when(deviceCommandRepository.findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+                    eq(active.getId()), eq(ORGANIZATION_ID), anyCollection()))
+                    .thenReturn(Optional.of(install), Optional.empty());
+            when(aesEncryptionService.decrypt("encrypted-with-a-lost-key"))
+                    .thenThrow(new RuntimeException("Failed to decrypt data"));
+
+            // Act
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
+
+            // Assert
+            assertFalse(delivery.isPresent());
+            assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, install.getStatus());
+            assertNotNull(install.getCompletedAt());
+            // No answer from the Mac follows, so the ended command reaches the profile domain at once.
+            verify(deviceProfileService).recordCommandResult(install);
             verifyNoInteractions(appleMdmPlistHelper);
         }
 

@@ -71,7 +71,7 @@ import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -611,8 +611,10 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
      * Marks the oldest deliverable command SENT and returns the body the Mac receives; nothing when there is
      * none. A command whose stored payload or PIN cannot be decrypted, or whose payload cannot be read, is
      * ended as COMMAND_FORMAT_ERROR without an ErrorChain, which tells it apart from one the Mac refused to
-     * read, and the next one is taken, so one broken command never blocks the commands behind it. A lock or
-     * an erase is destructive, so it is delivered only when every stored secret of it was decrypted.
+     * read, and the next one is taken, so one broken command never blocks the commands behind it. Such a
+     * command is also handed to the profile domain, since no answer from the Mac will ever end the profile
+     * row it decides. A lock or an erase is destructive, so it is delivered only when every stored secret of
+     * it was decrypted.
      */
     private Optional<byte[]> deliverCommand(DeviceEnrollment enrollment, List<DeviceCommandStatus> deliverableStatuses,
             Instant now) {
@@ -651,11 +653,14 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
                 loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceCheckInServiceLogConstant.COMMAND_SENT,
                         command.getCommandUuid(), command.getRequestType());
             } else {
+                // The command is ended here, as the Mac will never answer one it was not given.
                 command.setStatus(DeviceCommandStatus.COMMAND_FORMAT_ERROR);
                 command.setCompletedAt(now);
                 loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
                         DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNREADABLE, command.getCommandUuid(),
                         command.getRequestType(), command.getEnrollmentId());
+                // No answer follows, so a profile command's row learns of the failure now or never.
+                deviceProfileService.recordCommandResult(command);
                 // The query flushes the ended command first, so it no longer counts as deliverable.
                 nextCommand = deviceCommandRepository
                         .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
