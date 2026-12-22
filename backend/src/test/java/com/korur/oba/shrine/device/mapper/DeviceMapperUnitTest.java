@@ -806,15 +806,19 @@ class DeviceMapperUnitTest {
             List<UUID> macIds = List.of(reporting.getId(), silent.getId());
             when(deviceInventoryQueryService.findInventories(organizationId, macIds,
                     DeviceInventoryKind.SECURITY_INFO)).thenReturn(Map.of(reporting.getId(), securityInfo));
+            when(deviceFileVaultKeyQueryService.findDevicesWithUsableKey(organizationId, macIds))
+                    .thenReturn(Set.of(reporting.getId()));
 
             // Act: the Macs are mapped for the device rules.
             List<DevicePostureEntry> entries = mapper.toPostureEntries(List.of(reporting, silent));
 
-            // Assert: booleans are kept, the text value and every unreported value are null.
+            // Assert: booleans are kept, the text value and every unreported value are null; only the first
+            // Mac's recovery key is held by Ulak.
             assertThat(entries).containsExactly(
-                    new DevicePostureEntry(reporting.getId(), "C02TEST0001", "15.2", lastCheckInAt, true, false, null, null, null),
+                    new DevicePostureEntry(reporting.getId(), "C02TEST0001", "15.2", lastCheckInAt, true, false, null,
+                            null, null, true),
                     new DevicePostureEntry(silent.getId(), "C02TEST0002", null, null, null, null, null, null,
-                            null));
+                            null, false));
         }
     }
 
