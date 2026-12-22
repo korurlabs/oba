@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Add Entity Mention Snapshot Columns
--- V1_2_264__Shrine_Add_Entity_Mention_Snapshot_Columns.sql
+-- V1_2_265__Shrine_Add_Entity_Mention_Snapshot_Columns.sql
 --
 -- A mention row keeps what the mention looked like at the last save of its
 -- source: whether the user was reached only by a broadcast, the label of the
