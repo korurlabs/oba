@@ -70,6 +70,7 @@ import { useMemo, useCallback, type ReactNode } from "react";
 import { PANEL_CONTROL_CLASS, PanelSection } from "./ticket-panel-section";
 import { TicketDrillSection } from "./ticket-drill-section";
 import { TicketExpirationSection } from "./ticket-expiration-section";
+import { TicketExpirationReminders } from "./ticket-expiration-reminders";
 import { TicketVulnerabilityField } from "./ticket-vulnerability-field";
 import { useLabels, useCreateLabel } from "@/features/labels/hooks/use-labels";
 import { useProjects, useCreateProject } from "@/features/projects/hooks/use-projects";
@@ -1063,6 +1064,13 @@ export function TicketFormFields({
       )}
       {watchedType === TicketType.EXPIRATION && shows("expiration") && (
         <TicketExpirationSection control={control} ticket={ticket} disabled={isReadOnly} />
+      )}
+      {mode === "edit" && ticket?.expiration && ticket.board && (
+        <TicketExpirationReminders
+          boardId={ticket.board.id}
+          ticketId={ticket.id}
+          expiration={ticket.expiration}
+        />
       )}
       <PanelSection title={t("ticket.sections.planning")}>
         {shows("milestone") && milestoneField}
