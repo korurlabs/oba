@@ -17,6 +17,8 @@ public final class TicketServiceLogConstant {
     public static final String TICKET_UPDATING = "Updating ticket {} from version {}";
     public static final String TICKET_STATUS_UPDATING = "Changing the status of ticket {} to {}";
     public static final String TICKET_STATUS_UPDATED = "Changed the status of ticket {} from {} to {}";
+    public static final String TICKET_MENTIONS_SYNCING = "Syncing the description mentions of updated ticket {}";
+    public static final String TICKET_MENTIONS_SYNC_HANDLED = "Description mentions of updated ticket {} handled: synced={}";
     public static final String TICKET_DELETED = "Ticket deleted: {}";
     public static final String TICKET_MOVING_FOR_AGENT_RUN =
             "Moving a ticket for an agent run: ticketId={}, agentUserId={}, from={}, to={}";
