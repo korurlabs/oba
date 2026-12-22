@@ -124,6 +124,12 @@
       "name": "Account"
     }
   },
+  "inbox": {
+    "errors": {
+      "markRead": "Could not mark the notification as read.",
+      "markAllRead": "Could not mark all notifications as read."
+    }
+  },
   "markdownEditor": {
     "bold": "Bold",
     "italic": "Italic",

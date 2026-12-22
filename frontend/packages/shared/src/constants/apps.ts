@@ -60,6 +60,9 @@ export const ACCOUNT_LINKS = {
   get onboarding(): string {
     return `${appUrl("account")}/onboarding`;
   },
+  get notifications(): string {
+    return `${appUrl("account")}/notifications`;
+  },
 };
 
 /**
