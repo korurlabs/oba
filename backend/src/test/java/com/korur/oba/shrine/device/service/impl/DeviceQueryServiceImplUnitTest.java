@@ -283,7 +283,7 @@ class DeviceQueryServiceImplUnitTest {
             UUID deviceId = UUID.randomUUID();
             Device device = Device.builder().id(deviceId).serialNumber("C02TEST0001").build();
             DevicePostureEntry entry = new DevicePostureEntry(deviceId, "C02TEST0001", null, null, true, null, null,
-                    null, null);
+                    null, null, true);
             when(deviceRepository.findByOrganizationIdAndStatusOrderBySerialNumberAsc(organizationId,
                     DeviceStatus.ENROLLED)).thenReturn(List.of(device));
             when(deviceMapper.toPostureEntries(List.of(device))).thenReturn(List.of(entry));
