@@ -1,0 +1,38 @@
+{
+  "metadata": {
+    "description": "Documents, folders and templates of your organization"
+  },
+  "sidebar": {
+    "navigation": "Navigation",
+    "documents": "Document",
+    "templates": "Template",
+    "language": "Language"
+  },
+  "errors": {
+    "somethingWentWrong": "Something went wrong",
+    "unexpectedError": "An unexpected error occurred. Please try refreshing the page or contact support if the problem persists.",
+    "tryAgain": "Try Again",
+    "goHome": "Go Home",
+    "errorDetails": "Error Details (Development Only):",
+    "notFound": {
+      "title": "Page not found",
+      "description": "This page does not exist, or you do not have access to it. Check the link, or go back to Home."
+    },
+    "signInFailed": {
+      "title": "Signing in failed",
+      "description": "Your sign-in could not be completed. Try again; if it keeps failing, contact support.",
+      "action": "Sign in again",
+      "code": "Error code: {code}"
+    }
+  },
+  "organizationGate": {
+    "title": "No organization yet",
+    "description": "Aru keeps the documents of an organization. Create or join one in your account first.",
+    "action": "Open your account"
+  },
+  "noAppAccess": {
+    "title": "Aru is not open to you in this organization",
+    "description": "An owner or admin of the organization grants Aru in Ulak.",
+    "openAccount": "Open account"
+  }
+}

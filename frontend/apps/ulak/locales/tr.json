@@ -998,6 +998,7 @@
         "DEVICE_INFORMATION": "Cihaz bilgisi",
         "SECURITY_INFO": "Güvenlik bilgisi",
         "INSTALLED_APPLICATION_LIST": "Yüklü uygulamalar",
+        "PROFILE_LIST": "Yüklü profiller",
         "INSTALL_PROFILE": "Profil yükle",
         "REMOVE_PROFILE": "Profil kaldır",
         "INSTALL_ENTERPRISE_APPLICATION": "Uygulama yükle",

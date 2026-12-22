@@ -37,6 +37,7 @@ public final class InboxConstant {
     public static final String FIELD_RECIPIENT_ID = "recipientId";
     public static final String FIELD_APP = "app";
     public static final String FIELD_READ_AT = "readAt";
+    public static final String FIELD_CREATED_AT = "createdAt";
 
     // --- Validation ---
     // The database checks the same rules.

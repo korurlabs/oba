@@ -310,6 +310,21 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
                     "SELECT request_type::text || '/' || status::text FROM shrine.device_commands WHERE id = ?",
                     String.class, saved.getId()));
         }
+
+        @Test
+        @DisplayName("A ProfileList is stored as PROFILE_LIST in the PostgreSQL enum")
+        void profileListCommand_isStoredInTheNativeEnum() {
+            // Arrange: a ProfileList for the Mac, asked with its daily inventory.
+            DeviceCommand command = aCommand(organization, device, enrollment);
+            command.setRequestType(DeviceCommandRequestType.PROFILE_LIST);
+
+            // Act: the command is saved.
+            DeviceCommand saved = deviceCommandRepository.saveAndFlush(command);
+
+            // Assert: the column holds PROFILE_LIST.
+            assertEquals("PROFILE_LIST", jdbcTemplate.queryForObject(
+                    "SELECT request_type::text FROM shrine.device_commands WHERE id = ?", String.class, saved.getId()));
+        }
     }
 
     /**
