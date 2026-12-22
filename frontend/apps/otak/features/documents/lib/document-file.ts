@@ -9,7 +9,11 @@ import {
   Presentation,
   type LucideIcon,
 } from "lucide-react";
-import { DOCUMENT_LIMITS, DocumentKind, type DocumentListItem } from "../schemas";
+import {
+  DOCUMENT_LIMITS,
+  DocumentKind,
+  type DocumentListItem,
+} from "@oba/shared/features/documents/schemas";
 
 /** The icon of each family of files, by the extensions a library usually holds. */
 const ICON_BY_EXTENSION: Partial<Record<string, LucideIcon>> = {

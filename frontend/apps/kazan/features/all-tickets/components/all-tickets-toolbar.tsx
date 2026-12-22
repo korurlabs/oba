@@ -14,14 +14,15 @@ import type { AllTicketsPageState, AllTicketsVariant } from "../hooks/use-all-ti
 import type { useBoardPreferences } from "@/hooks/use-board-preferences";
 
 /**
- * The create button's text per page. The Drills and Incidents pages create
- * only their own kind, so the button names it; the ticket list keeps the
- * generic text.
+ * The create button's text per page. The Drills, Incidents and Expirations
+ * pages create only their own kind, so the button names it; the ticket list
+ * keeps the generic text.
  */
 const CREATE_LABEL_KEY = {
   tickets: null,
   drills: "drills.create",
   incidents: "incidentsPage.create",
+  expirations: "expirationsPage.create",
 } as const satisfies Record<AllTicketsVariant, string | null>;
 
 /** The search placeholder per page, naming what the page lists. */
@@ -29,6 +30,7 @@ const SEARCH_PLACEHOLDER_KEY = {
   tickets: "ticket.searchPlaceholder",
   drills: "drills.searchPlaceholder",
   incidents: "incidentsPage.searchPlaceholder",
+  expirations: "expirationsPage.searchPlaceholder",
 } as const satisfies Record<AllTicketsVariant, string>;
 
 interface AllTicketsToolbarProps {

@@ -20,7 +20,7 @@ import {
 } from "@oba/ui/sky/dialog";
 import { Button } from "@oba/ui/sky/button";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { DocumentLanguageSchema } from "@/features/document-templates/schemas";
+import { DocumentLanguageSchema } from "@oba/shared/features/document-templates/schemas";
 import {
   useCreateMailTemplate,
   useMailTemplate,

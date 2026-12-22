@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { listDocumentTemplates } from "../api";
-import { DOCUMENT_TEMPLATE_KEYS } from "../hooks/query-keys";
-import type { DocumentTemplateQueryRequest } from "../schemas";
+import { listDocumentTemplates } from "@oba/shared/features/document-templates/api";
+import { DOCUMENT_TEMPLATE_KEYS } from "@oba/shared/features/document-templates/hooks/query-keys";
+import type { DocumentTemplateQueryRequest } from "@oba/shared/features/document-templates/schemas";
 
 /**
  * Server-side prefetch of a page of templates, under the key and with the

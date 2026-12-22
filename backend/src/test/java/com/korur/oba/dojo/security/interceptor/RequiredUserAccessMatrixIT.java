@@ -27,7 +27,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -102,16 +101,12 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
         }
 
         /**
-         * The app that the handler's package belongs to: the segment after com.korur.oba.apps, or the app
-         * of a shared package such as Aru for the documents, or null for any other handler.
+         * The app that the handler's package belongs to, the segment after com.korur.oba.apps, or null
+         * for any other handler.
          */
         App app() {
-            String packageName = handler.getBeanType().getPackageName();
-            Optional<App> sharedApp = App.fromSharedPackage(packageName);
-            if (sharedApp.isPresent()) {
-                return sharedApp.get();
-            }
             String prefix = "com.korur.oba.apps.";
+            String packageName = handler.getBeanType().getPackageName();
             if (!packageName.startsWith(prefix)) {
                 return null;
             }

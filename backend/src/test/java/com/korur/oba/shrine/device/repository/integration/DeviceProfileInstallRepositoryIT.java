@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -218,5 +219,27 @@ class DeviceProfileInstallRepositoryIT extends ObaIntegrationTest {
                 () -> deviceProfileInstallRepository.saveAndFlush(install));
 
         assertTrue(refusalReason(refusal).contains(PROFILE_FOREIGN_KEY));
+    }
+
+    @Test
+    @DisplayName("The install records of a device are found in its organization only")
+    void deviceInstalls_areFoundInTheirOrganizationOnly() {
+        // Arrange: the device has a confirmed install of the profile.
+        DeviceProfileInstall install = deviceProfileInstallRepository.saveAndFlush(
+                anInstall(profile, DeviceProfileInstallStatus.INSTALLED, 1, 1));
+
+        // Act: the device's records are read in its organization, in another one, and for another device.
+        List<DeviceProfileInstall> deviceInstalls =
+                deviceProfileInstallRepository.findByDeviceIdAndOrganizationId(device.getId(), organization.getId());
+        List<DeviceProfileInstall> inOtherOrganization = deviceProfileInstallRepository
+                .findByDeviceIdAndOrganizationId(device.getId(), otherOrganization.getId());
+        List<DeviceProfileInstall> ofOtherDevice =
+                deviceProfileInstallRepository.findByDeviceIdAndOrganizationId(UUID.randomUUID(), organization.getId());
+
+        // Assert: only the device's own record in its organization comes back.
+        assertEquals(List.of(install.getId()), List.of(deviceInstalls.getFirst().getId()));
+        assertEquals(1, deviceInstalls.size());
+        assertTrue(inOtherOrganization.isEmpty());
+        assertTrue(ofOtherDevice.isEmpty());
     }
 }

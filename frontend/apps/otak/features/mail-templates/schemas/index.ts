@@ -1,7 +1,10 @@
 import { z } from "zod";
 import type { ApiResponse } from "@oba/shared/schema";
 import { instantSchema } from "@oba/shared/lib/date-schemas";
-import { DocumentLanguage, DocumentLanguageSchema } from "@/features/document-templates/schemas";
+import {
+  DocumentLanguage,
+  DocumentLanguageSchema,
+} from "@oba/shared/features/document-templates/schemas";
 import { relationPaginationSchema } from "@/features/relations/schemas";
 
 // A mail template is a reusable mail of the organization: a subject and a

@@ -145,4 +145,13 @@ describe("DeviceDetailView", () => {
     result = { isLoading: false, error: new ApiError("Boom", { status: 500 }) };
     expect(render()).toContain("load-error");
   });
+
+  test("offers the device actions to an owner only", () => {
+    expect(render()).not.toContain("lock.button");
+
+    const html = renderToStaticMarkup(
+      <DeviceDetailView organizationId="org-1" deviceId="dev-1" isOwner />
+    );
+    expect(html).toContain("lock.button");
+  });
 });

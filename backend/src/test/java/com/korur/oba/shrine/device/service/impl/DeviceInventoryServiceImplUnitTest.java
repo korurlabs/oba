@@ -72,7 +72,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Recording a Mac's inventory")
@@ -225,16 +225,16 @@ class DeviceInventoryServiceImplUnitTest {
 
         /**
          * Purpose:
-         * A Mac with nothing waiting gets both commands, in order, after the lock.
+         * A Mac with nothing waiting gets every inventory command, in order, after the lock.
          *
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-20
-         * @updated 2026-12-20
+         * @updated 2026-12-22
          */
         @Test
-        @DisplayName("A Mac with nothing waiting gets DeviceInformation, SecurityInfo and InstalledApplicationList, "
-                + "after the device lock")
+        @DisplayName("A Mac with nothing waiting gets DeviceInformation, SecurityInfo, InstalledApplicationList and "
+                + "ProfileList, after the device lock")
         void nothingWaiting_queuesEveryCommandAfterLock() {
             // Arrange
             aManagedMac();
@@ -243,7 +243,7 @@ class DeviceInventoryServiceImplUnitTest {
             int queued = service.queueInventory(organizationId, deviceId);
 
             // Assert
-            assertThat(queued).isEqualTo(3);
+            assertThat(queued).isEqualTo(4);
             InOrder order = inOrder(deviceRepository, deviceCommandRepository, deviceCommandService);
             order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
             order.verify(deviceCommandRepository).existsByEnrollmentIdAndRequestTypeAndStatusIn(
@@ -255,6 +255,8 @@ class DeviceInventoryServiceImplUnitTest {
             order.verify(deviceCommandService).enqueue(organizationId, deviceId,
                     DeviceCommandRequestType.INSTALLED_APPLICATION_LIST,
                     DeviceInventoryConstant.INSTALLED_APPLICATION_LIST_COMMAND);
+            order.verify(deviceCommandService).enqueue(organizationId, deviceId, DeviceCommandRequestType.PROFILE_LIST,
+                    DeviceInventoryConstant.PROFILE_LIST_COMMAND);
         }
 
         /**
@@ -278,7 +280,7 @@ class DeviceInventoryServiceImplUnitTest {
             int queued = service.queueInventory(organizationId, deviceId);
 
             // Assert
-            assertThat(queued).isEqualTo(2);
+            assertThat(queued).isEqualTo(3);
             verify(deviceCommandService, never()).enqueue(any(), any(),
                     eq(DeviceCommandRequestType.DEVICE_INFORMATION), anyString());
             verify(deviceCommandService).enqueue(organizationId, deviceId, DeviceCommandRequestType.SECURITY_INFO,
@@ -747,6 +749,181 @@ class DeviceInventoryServiceImplUnitTest {
             assertThatThrownBy(() -> service.recordInstalledApplications(organizationId, deviceId, apps))
                     .isInstanceOf(NotFoundException.class);
             verify(deviceInstalledAppRepository, never()).deleteByDeviceIdAndOrganizationId(any(), any());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Storing a ProfileList answer.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    @Nested
+    @DisplayName("Storing the profiles a Mac listed")
+    class RecordProfileList {
+
+        @Test
+        @DisplayName("The listed identifiers replace the stored answer after the device lock, with the read time")
+        void listedProfiles_replaceStoredAnswerAfterLock() {
+            // Arrange: the Mac answered a ProfileList before.
+            DeviceInventory storedAnswer = DeviceInventory.builder().organizationId(organizationId).deviceId(deviceId)
+                    .kind(DeviceInventoryKind.PROFILE_LIST)
+                    .data(Map.of(DeviceInventoryConstant.FIELD_PROFILE_IDENTIFIERS, List.of("com.example.old")))
+                    .collectedAt(NOW.minusSeconds(86400)).build();
+            aMacWithInventory(DeviceInventoryKind.PROFILE_LIST, Optional.of(storedAnswer));
+
+            // Act: the Mac now lists two profiles.
+            service.recordProfileList(organizationId, deviceId, List.of("com.example.firewall", "com.example.passcode"));
+
+            // Assert: the stored row holds only the new identifiers, in the Mac's order, read now.
+            InOrder order = inOrder(deviceRepository, deviceInventoryRepository);
+            order.verify(deviceRepository).findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
+            order.verify(deviceInventoryRepository).save(storedAnswer);
+            assertThat(savedInventory().getData()).containsExactly(Map.entry(
+                    DeviceInventoryConstant.FIELD_PROFILE_IDENTIFIERS,
+                    List.of("com.example.firewall", "com.example.passcode")));
+            assertThat(savedInventory().getCollectedAt()).isEqualTo(NOW);
+        }
+
+        @Test
+        @DisplayName("A first answer starts the device's PROFILE_LIST row in its organization")
+        void firstAnswer_startsTheRow() {
+            // Arrange: the Mac never answered a ProfileList.
+            aMacWithInventory(DeviceInventoryKind.PROFILE_LIST, Optional.empty());
+
+            // Act: the Mac lists one profile.
+            service.recordProfileList(organizationId, deviceId, List.of("com.example.firewall"));
+
+            // Assert: a new row of the device and kind is stored.
+            DeviceInventory saved = savedInventory();
+            assertThat(saved.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(saved.getDeviceId()).isEqualTo(deviceId);
+            assertThat(saved.getKind()).isEqualTo(DeviceInventoryKind.PROFILE_LIST);
+        }
+
+        @Test
+        @DisplayName("An identifier longer than a profile identifier is left out, and a repeated one is kept once")
+        void overlongOrRepeatedIdentifier_isKeptOnlyWhenItFits() {
+            // Arrange: the answer repeats one identifier and holds one too long for the column.
+            aMacWithInventory(DeviceInventoryKind.PROFILE_LIST, Optional.empty());
+            String overlongIdentifier = "p".repeat(DeviceInventoryConstant.PROFILE_IDENTIFIER_MAX_LENGTH + 1);
+
+            // Act: the Mac's answer is stored.
+            service.recordProfileList(organizationId, deviceId,
+                    List.of("com.example.firewall", overlongIdentifier, "com.example.firewall"));
+
+            // Assert: only the fitting identifier is kept, once.
+            assertThat(savedInventory().getData().get(DeviceInventoryConstant.FIELD_PROFILE_IDENTIFIERS))
+                    .isEqualTo(List.of("com.example.firewall"));
+        }
+
+        @Test
+        @DisplayName("Only the first identifiers up to the cap are stored")
+        void moreProfilesThanCap_storesUpToCap() {
+            // Arrange: the answer lists one profile more than the cap.
+            aMacWithInventory(DeviceInventoryKind.PROFILE_LIST, Optional.empty());
+            List<String> listedProfiles = new ArrayList<>();
+            for (int index = 0; index <= DeviceInventoryConstant.PROFILES_MAX_COUNT; index++) {
+                listedProfiles.add("com.example.profile" + index);
+            }
+
+            // Act: the Mac's answer is stored.
+            service.recordProfileList(organizationId, deviceId, listedProfiles);
+
+            // Assert: the identifiers past the cap are left out.
+            assertThat((List<?>) savedInventory().getData().get(DeviceInventoryConstant.FIELD_PROFILE_IDENTIFIERS))
+                    .hasSize(DeviceInventoryConstant.PROFILES_MAX_COUNT);
+        }
+
+        @Test
+        @DisplayName("A device of another organization is refused and nothing is stored")
+        void unknownDevice_throwsNotFound() {
+            // Arrange: the organization has no such device.
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.empty());
+            List<String> listedProfiles = List.of("com.example.firewall");
+
+            // Act and Assert: the answer is refused and no row is written.
+            assertThatThrownBy(() -> service.recordProfileList(organizationId, deviceId, listedProfiles))
+                    .isInstanceOf(NotFoundException.class);
+            verify(deviceInventoryRepository, never()).save(any());
+        }
+    }
+
+    /**
+     * Purpose:
+     * Recording the update state a Mac reports in its status report.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    @Nested
+    @DisplayName("Recording a Mac's macOS update state")
+    class RecordSoftwareUpdateState {
+
+        @Test
+        @DisplayName("A Mac's first report is stored as its update inventory with the time it was read")
+        void firstReport_isStored() {
+            // Arrange: the Mac has no update inventory yet and reports its install state and version.
+            aMacWithInventory(DeviceInventoryKind.SOFTWARE_UPDATE, Optional.empty());
+            Map<String, Object> reportedState = Map.of("softwareupdate.install-state", "downloading",
+                    "device.operating-system.version", "14.6");
+
+            // Act: the report is recorded.
+            service.recordSoftwareUpdateState(organizationId, deviceId, reportedState);
+
+            // Assert: a new row of the device holds exactly the reported values.
+            DeviceInventory inventory = savedInventory();
+            assertThat(inventory.getKind()).isEqualTo(DeviceInventoryKind.SOFTWARE_UPDATE);
+            assertThat(inventory.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(inventory.getDeviceId()).isEqualTo(deviceId);
+            assertThat(inventory.getCollectedAt()).isEqualTo(NOW);
+            assertThat(inventory.getData()).isEqualTo(reportedState);
+        }
+
+        @Test
+        @DisplayName("A later report replaces the values it names, removes the ones it reports gone and keeps the rest")
+        void laterReport_updatesOnlyWhatItNames() {
+            // Arrange: the stored state has a pending version; the Mac now reports the install done.
+            Map<String, Object> storedState = new HashMap<>();
+            storedState.put("softwareupdate.install-state", "downloading");
+            storedState.put("softwareupdate.pending-version.os-version", "15.2");
+            storedState.put("device.operating-system.version", "14.6");
+            DeviceInventory stored = DeviceInventory.builder().organizationId(organizationId).deviceId(deviceId)
+                    .kind(DeviceInventoryKind.SOFTWARE_UPDATE).data(storedState).collectedAt(NOW).build();
+            aMacWithInventory(DeviceInventoryKind.SOFTWARE_UPDATE, Optional.of(stored));
+            Map<String, Object> reportedState = new HashMap<>();
+            reportedState.put("softwareupdate.install-state", "none");
+            reportedState.put("softwareupdate.pending-version.os-version", null);
+
+            // Act: the report is recorded.
+            service.recordSoftwareUpdateState(organizationId, deviceId, reportedState);
+
+            // Assert: the stored row is updated; the running version it did not name stays.
+            DeviceInventory inventory = savedInventory();
+            assertThat(inventory).isSameAs(stored);
+            assertThat(inventory.getData()).containsOnly(Map.entry("softwareupdate.install-state", "none"),
+                    Map.entry("device.operating-system.version", "14.6"));
+        }
+
+        @Test
+        @DisplayName("A device of another organization is refused and nothing is stored")
+        void unknownDevice_throwsNotFound() {
+            // Arrange: the organization has no device with the ID.
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.empty());
+            Map<String, Object> reportedState = Map.of("softwareupdate.install-state", "none");
+
+            // Act and Assert: the refusal reaches the caller and no row is written.
+            assertThatThrownBy(() -> service.recordSoftwareUpdateState(organizationId, deviceId, reportedState))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode").isEqualTo("DEV_NOT_001");
+            verify(deviceInventoryRepository, never()).save(any());
         }
     }
 }

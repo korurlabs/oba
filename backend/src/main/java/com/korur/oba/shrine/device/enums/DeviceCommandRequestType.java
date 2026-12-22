@@ -12,7 +12,7 @@ package com.korur.oba.shrine.device.enums;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 public enum DeviceCommandRequestType {
 
@@ -47,5 +47,8 @@ public enum DeviceCommandRequestType {
     DECLARATIVE_MANAGEMENT,
 
     // RotateFileVaultKey: replaces the FileVault recovery key and escrows the new one.
-    ROTATE_FILEVAULT_KEY
+    ROTATE_FILEVAULT_KEY,
+
+    // ProfileList: the configuration profiles installed on the Mac, asked with the daily inventory.
+    PROFILE_LIST
 }

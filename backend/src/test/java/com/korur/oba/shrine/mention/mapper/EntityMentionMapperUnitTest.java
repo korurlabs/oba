@@ -13,27 +13,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.mention.dto.internal.MentionSyncCommand;
 import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
 import com.korur.oba.shrine.mention.dto.response.MentionSourceResponse;
 import com.korur.oba.shrine.mention.dto.response.MentionTargetResponse;
+import com.korur.oba.shrine.mention.entity.EntityMention;
 import com.korur.oba.shrine.mention.enums.MentionEntityType;
 
 /**
  * Purpose:
- * Pins that the mapper copies every field of a provider summary and derives the app from the type.
+ * Pins that the mapper copies every field of a provider summary and derives the app from the type, and that a
+ * new mention row takes its fields from the sync command and the target.
  *
  * Bigger picture:
- * The mention responses reach the caller through this mapper, so a dropped field would show as a blank link.
+ * The mention responses and new rows are built by this mapper, so a dropped field would show as a blank link.
  *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Mapping entity mentions")
@@ -116,6 +121,36 @@ class EntityMentionMapperUnitTest {
             assertThat(response.source().label()).isEqualTo("Grace Hopper");
             assertThat(response.source().app()).isNull();
             assertThat(response.source().path()).isEqualTo("/p");
+        }
+    }
+
+    @Nested
+    @DisplayName("Mapping a new mention row")
+    class ToEntity {
+
+        @Test
+        @DisplayName("A new row takes the source and author from the command and the target and label from the summary")
+        void commandAndTarget_fillEveryField() {
+            // Arrange: a saved source and a target that its author can read.
+            MentionSyncCommand command = new MentionSyncCommand(UUID.randomUUID(), MentionEntityType.TICKET,
+                    UUID.randomUUID(), UUID.randomUUID(), "text", List.of(), Set.of());
+            MentionTargetSummary target = new MentionTargetSummary(MentionEntityType.USER, UUID.randomUUID(),
+                    "Ada Lovelace", "");
+
+            // Act
+            EntityMention mention = mapper.toEntity(command, target);
+
+            // Assert: every field of the command and the target is copied.
+            assertThat(mention.getOrganizationId()).isEqualTo(command.organizationId());
+            assertThat(mention.getSourceType()).isEqualTo(MentionEntityType.TICKET);
+            assertThat(mention.getSourceId()).isEqualTo(command.sourceId());
+            assertThat(mention.getCreatedById()).isEqualTo(command.actorId());
+            assertThat(mention.getTargetType()).isEqualTo(MentionEntityType.USER);
+            assertThat(mention.getTargetId()).isEqualTo(target.id());
+            assertThat(mention.getTargetLabel()).isEqualTo("Ada Lovelace");
+            // The caller sets these two, because they depend on the other targets of the text.
+            assertThat(mention.getPosition()).isZero();
+            assertThat(mention.isViaBroadcast()).isFalse();
         }
     }
 }
