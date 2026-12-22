@@ -20,10 +20,6 @@ import com.korur.oba.shrine.device.constant.DevicePackageConstant;
  * @author Merthan Tukus
  * @since 2026-12-22
  * @updated 2026-12-22
- * @param bundleVersion    the Company Portal version the package installs
- * @param packageUrl       the HTTPS address the Macs download the package from
- * @param packageSha256    the lowercase hex SHA-256 of the whole package
- * @param packageSizeBytes the size of the package in bytes
  */
 @Builder
 @Schema(description = "Company Portal package registration request")

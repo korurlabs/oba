@@ -16,13 +16,6 @@ import java.util.UUID;
  * @author Merthan Tukus
  * @since 2026-12-22
  * @updated 2026-12-22
- * @param id               the device package ID
- * @param identifier       the bundle identifier of the app the package installs
- * @param displayName      the name the app is shown under
- * @param bundleVersion    the version of the app the package installs
- * @param packageUrl       the HTTPS address the Macs download the package from
- * @param packageSha256    the lowercase hex SHA-256 of the whole package
- * @param packageSizeBytes the size of the package in bytes
  */
 @Builder
 @Schema(description = "Device package")
