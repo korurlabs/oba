@@ -51,16 +51,9 @@ public final class DeviceBaselineConstant {
     public static final String MINIMUM_MACOS_VERSION_FORMAT_MESSAGE =
             "Minimum macOS version must be two or three numbers separated by dots, such as 14.0";
 
-    // ── Audit ───────────────────────────────────────────────────────────────
-    public static final String AUDIT_ENTITY_TYPE = "DeviceBaseline";
-    public static final String AUDIT_ACTION_BASELINE_CHANGED = "DEVICE_BASELINE_CHANGED";
-    public static final String AUDIT_FIELD_FILEVAULT_REQUIRED = "fileVaultRequired";
-    public static final String AUDIT_FIELD_FIREWALL_ENABLED = "firewallEnabled";
-    public static final String AUDIT_FIELD_SCREEN_LOCK_SECONDS = "screenLockSeconds";
-    public static final String AUDIT_FIELD_MINIMUM_PASSWORD_LENGTH = "minimumPasswordLength";
-    public static final String AUDIT_FIELD_UPDATE_DEADLINE_DAYS = "updateDeadlineDays";
-    public static final String AUDIT_FIELD_MINIMUM_MACOS_VERSION = "minimumMacosVersion";
-
-    // ── Email ───────────────────────────────────────────────────────────────
-    public static final String EMAIL_VARIABLE_CHANGED_BY = "changedBy";
+    // ── Version ─────────────────────────────────────────────────────────────
+    // The defaults have no row, so they carry version 0; a stored row starts at 1, so a change made from the
+    // defaults after another owner stored the first row is refused.
+    public static final long DEFAULTS_VERSION = 0L;
+    public static final String FIELD_VERSION = "version";
 }

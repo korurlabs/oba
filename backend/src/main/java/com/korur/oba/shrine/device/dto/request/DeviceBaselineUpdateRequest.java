@@ -17,7 +17,8 @@ import com.korur.oba.shrine.device.constant.DeviceBaselineConstant;
  *
  * Bigger picture:
  * Every value is required. The booleans and numbers are primitives, so a missing or null value is refused
- * with 422 instead of being read as false or 0, which would switch a protection off unnoticed.
+ * with 422 instead of being read as false or 0, which would switch a protection off unnoticed. The version the
+ * client read is required too, so a change made from an older copy is refused with 409.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -66,6 +67,11 @@ public record DeviceBaselineUpdateRequest(
         @NotBlank(message = DeviceBaselineConstant.MINIMUM_MACOS_VERSION_REQUIRED_MESSAGE)
         @Pattern(regexp = DeviceBaselineConstant.MINIMUM_MACOS_VERSION_REGEX,
                 message = DeviceBaselineConstant.MINIMUM_MACOS_VERSION_FORMAT_MESSAGE)
-        String minimumMacosVersion
+        String minimumMacosVersion,
+
+        // The version the client read; a missing one is refused with 422, any other than the stored one with 409.
+        @Schema(description = "The baseline version the change is based on, 0 while the organization follows the "
+                + "defaults", requiredMode = Schema.RequiredMode.REQUIRED, example = "3")
+        long version
 ) {
 }

@@ -115,14 +115,16 @@ public class DeviceBaselineController {
      */
     @PutMapping
     @RequiredUserAccess(OrganizationMemberRole.OWNER)
-    @Operation(summary = "Update device baseline", description = "Replaces the device baseline as a whole; a "
-            + "change is audited and emailed to every owner, a request equal to the baseline in force stores "
-            + "nothing; organization owners only")
+    @Operation(summary = "Update device baseline", description = "Replaces the device baseline as a whole, based "
+            + "on the version the client read; a request equal to the baseline in force stores nothing; "
+            + "organization owners only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "Not an owner of the organization (ORG_SEC_003), "
                     + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "409", description = "The baseline was changed since the client read it "
+                    + "(DEV_STA_005)"),
             @ApiResponse(responseCode = "422", description = "A value missing, out of its bounds or malformed"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -132,7 +134,7 @@ public class DeviceBaselineController {
             @Valid @RequestBody DeviceBaselineUpdateRequest request) {
         // Record what was asked; the caller is on every line of the request already.
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceBaselineControllerLogConstant.UPDATE_REQUEST);
-        // Store a change, audit it and email the owners.
+        // Store a change.
         DeviceBaselineResponse response = deviceBaselineService.updateBaseline(user, organizationId, request);
         // Record the outcome.
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceBaselineControllerLogConstant.UPDATE_COMPLETED);

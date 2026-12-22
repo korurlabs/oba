@@ -30,7 +30,6 @@ public enum EmailTemplateType {
     DEVICE_LOCK_REQUESTED("device-lock-requested"),
     DEVICE_ERASE_REQUESTED("device-erase-requested"),
     DEVICE_RETIRE_REQUESTED("device-retire-requested"),
-    DEVICE_BASELINE_CHANGED("device-baseline-changed"),
     APPLE_CREDENTIAL_ENDING("apple-credential-ending"),
 
     // Kazan tickets

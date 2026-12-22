@@ -45,6 +45,8 @@ public record DeviceBaselineResponse(
         @Schema(description = "Last name of the user who last changed the baseline, also after they left; null "
                 + "for the defaults, when no editor is recorded or the editor cannot be found, or for a user "
                 + "without one", example = "Tukus", nullable = true)
-        String updatedByLastName
+        String updatedByLastName,
+        @Schema(description = "The version a change must send back; 0 for the defaults", example = "3")
+        long version
 ) {
 }

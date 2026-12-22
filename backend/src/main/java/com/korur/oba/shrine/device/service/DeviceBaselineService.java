@@ -26,10 +26,10 @@ public interface DeviceBaselineService {
      * Replaces the organization's device baseline as a whole.
      *
      * Bigger picture:
-     * Runs in one transaction under the organization's baseline lock. A request that differs from the effective
-     * baseline is stored in the organization's one row, writes one audit row with the old and new values and
-     * emails every active OWNER through the outbox, all committed together. A request equal to the effective
-     * baseline writes nothing, so an organization on the defaults keeps following them.
+     * Runs in one transaction under the organization's baseline lock. The request must carry the version of the
+     * baseline the OWNER read, so a change made from an older copy is refused instead of overwriting a newer one. A
+     * request that differs from the effective baseline is stored in the organization's one row. A request equal to
+     * the effective baseline writes nothing, so an organization on the defaults keeps following them.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -39,6 +39,8 @@ public interface DeviceBaselineService {
      * @param organizationId the organization whose Macs follow the baseline
      * @param request        the complete new baseline
      * @return the effective baseline after the request
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_005 when the baseline was
+     *                                                                           changed since the OWNER read it
      */
     DeviceBaselineResponse updateBaseline(User actor, UUID organizationId, DeviceBaselineUpdateRequest request);
 }

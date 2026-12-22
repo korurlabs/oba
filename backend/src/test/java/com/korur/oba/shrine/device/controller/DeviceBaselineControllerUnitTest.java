@@ -104,7 +104,7 @@ class DeviceBaselineControllerUnitTest {
             String minimumMacosVersion) {
         return "{\"fileVaultRequired\":true,\"firewallEnabled\":true,\"screenLockSeconds\":" + screenLockSeconds
                 + ",\"minimumPasswordLength\":" + minimumPasswordLength + ",\"updateDeadlineDays\":"
-                + updateDeadlineDays + ",\"minimumMacosVersion\":\"" + minimumMacosVersion + "\"}";
+                + updateDeadlineDays + ",\"minimumMacosVersion\":\"" + minimumMacosVersion + "\",\"version\":0}";
     }
 
     @Nested
@@ -127,7 +127,7 @@ class DeviceBaselineControllerUnitTest {
         void request_answersTheBaseline() throws Exception {
             // Arrange: the organization follows the defaults.
             when(deviceBaselineQueryService.getBaseline(organizationId))
-                    .thenReturn(new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null, null, null));
+                    .thenReturn(new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null, null, null, 0L));
 
             // Act and Assert: the defaults come back without an editor.
             mockMvc.perform(get(PATH).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
@@ -161,7 +161,7 @@ class DeviceBaselineControllerUnitTest {
             when(deviceBaselineService.updateBaseline(eq(user), eq(organizationId),
                     any(DeviceBaselineUpdateRequest.class)))
                     .thenReturn(new DeviceBaselineResponse(true, true, 600, 16, 7, "15.1", CHANGED_AT, user.getId(),
-                            "Ayse", "Yilmaz"));
+                            "Ayse", "Yilmaz", 2L));
 
             // Act and Assert: the stored values come back.
             mockMvc.perform(put(PATH).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId)
@@ -170,7 +170,8 @@ class DeviceBaselineControllerUnitTest {
                     .andExpect(jsonPath("$.data.screenLockSeconds").value(600))
                     .andExpect(jsonPath("$.data.updatedById").value(user.getId().toString()))
                     .andExpect(jsonPath("$.data.updatedByFirstName").value("Ayse"))
-                    .andExpect(jsonPath("$.data.updatedAt").value("2026-12-22T09:30:00Z"));
+                    .andExpect(jsonPath("$.data.updatedAt").value("2026-12-22T09:30:00Z"))
+                    .andExpect(jsonPath("$.data.version").value(2));
         }
 
         @ParameterizedTest
@@ -205,6 +206,19 @@ class DeviceBaselineControllerUnitTest {
             mockMvc.perform(put(PATH).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"firewallEnabled\":true,\"screenLockSeconds\":300,"
+                                    + "\"minimumPasswordLength\":12,\"updateDeadlineDays\":14,"
+                                    + "\"minimumMacosVersion\":\"14.0\",\"version\":0}"))
+                    .andExpect(status().isUnprocessableEntity());
+            verifyNoInteractions(deviceBaselineService);
+        }
+
+        @Test
+        @DisplayName("A missing version answers 422, so no change skips the check against the stored baseline")
+        void missingVersion_answersUnprocessable() throws Exception {
+            // Act and Assert: a body without the version it is based on is refused before the service.
+            mockMvc.perform(put(PATH).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"fileVaultRequired\":true,\"firewallEnabled\":true,\"screenLockSeconds\":300,"
                                     + "\"minimumPasswordLength\":12,\"updateDeadlineDays\":14,"
                                     + "\"minimumMacosVersion\":\"14.0\"}"))
                     .andExpect(status().isUnprocessableEntity());
