@@ -2,13 +2,14 @@ package com.korur.oba.shrine.mention.constant.service;
 
 /**
  * Purpose:
- * Log messages of mention reads and response mapping: types, ids and counts, never a label or a name.
+ * Log messages of mention reads, the target search and response mapping: types, ids and counts, never a label,
+ * a name or the search text.
  * Kept final with a private constructor to prevent instantiation or extension.
  *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 public final class MentionQueryServiceLogConstant {
 
@@ -37,6 +38,22 @@ public final class MentionQueryServiceLogConstant {
 
     public static final String TARGET_ROWS_BUILDING = "Building mentioned item rows: items={}";
     public static final String TARGET_ROWS_BUILT = "Built mentioned item rows: shown={}";
+
+    public static final String TARGETS_LISTING = "Listing mention targets: requested types={}, amount={}";
+    public static final String TARGETS_LISTED = "Listed mention targets: open types={}, amount={}, shown={}";
+
+    public static final String SEARCHED_TYPES_SELECTING = "Selecting mention types to search: requested types={}";
+    public static final String SEARCHED_TYPES_SELECTED = "Selected mention types to search: types={}";
+
+    public static final String OPEN_TYPES_SELECTING = "Selecting mention types open to the caller: types={}";
+    public static final String OPEN_TYPES_SELECTED = "Selected mention types open to the caller: types={}";
+    public static final String SEARCH_TYPE_APP_CLOSED = "Skipping mention type in search, app closed: type={}, app={}";
+
+    public static final String MATCHING_TARGETS_FINDING = "Finding matching mention targets: types={}, amount={}";
+    public static final String MATCHING_TARGETS_FOUND = "Found matching mention targets: types={}, targets={}";
+
+    public static final String MATCHING_ROWS_BUILDING = "Building matching mention target rows: targets={}";
+    public static final String MATCHING_ROWS_BUILT = "Built matching mention target rows: rows={}";
 
     public static final String MAPPING_TARGET = "Mapping mention target: type={}, id={}";
     public static final String TARGET_MAPPED = "Mapped mention target: type={}, id={}";

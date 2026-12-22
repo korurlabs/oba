@@ -22,8 +22,10 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +41,7 @@ import com.korur.oba.shrine.mention.constant.MentionConstant;
 import com.korur.oba.shrine.mention.dto.internal.MentionTargetSummary;
 import com.korur.oba.shrine.mention.dto.request.MentionKeyRequest;
 import com.korur.oba.shrine.mention.dto.request.MentionResolveRequest;
+import com.korur.oba.shrine.mention.dto.request.MentionTargetQueryRequest;
 import com.korur.oba.shrine.mention.dto.request.MentionedInQueryRequest;
 import com.korur.oba.shrine.mention.dto.response.MentionSourceResponse;
 import com.korur.oba.shrine.mention.dto.response.MentionTargetResponse;
@@ -55,19 +58,20 @@ import com.korur.oba.shrine.mention.validator.MentionValidator;
  * Purpose:
  * Pins that the mentioned-in list shows only sources the caller may read, newest first, and refuses an
  * unreadable target before any mention row is read. Pins too that resolving mentioned items to their names
- * answers only the items the caller may read, in the order asked, and leaves out the rest without a hint.
+ * answers only the items the caller may read, in the order asked, and leaves out the rest without a hint. Pins
+ * too that searching for items to mention asks only the types asked for in apps open to the caller.
  *
  * Bigger picture:
  * Readability is decided by app access and the provider of each type, scoped to the caller's organization, so
- * an object of another organization or a deleted object never shows in either answer.
+ * an object of another organization or a deleted object never shows in any answer.
  *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Listing where an object is mentioned and resolving mentioned items to their names")
+@DisplayName("Listing where an object is mentioned, resolving mentioned items and searching for items to mention")
 class MentionQueryServiceImplUnitTest {
 
     // The organization the request acts in.
@@ -524,6 +528,211 @@ class MentionQueryServiceImplUnitTest {
         }
     }
 
+    @Nested
+    @DisplayName("Searching for items to mention")
+    class ListMentionTargets {
+
+        // One recording provider per type, so a case sees which types were searched.
+        private final Map<MentionEntityType, TestMentionProvider> providers = new EnumMap<>(MentionEntityType.class);
+
+        // The service built over the recording providers.
+        private MentionQueryServiceImpl searchService;
+
+        @BeforeEach
+        void setUpSearch() {
+            for (MentionEntityType type : MentionEntityType.values()) {
+                providers.put(type, new TestMentionProvider(type));
+            }
+            MentionProviderRegistry registry =
+                    new MentionProviderRegistry(new ArrayList<>(providers.values()), loggingService);
+            searchService = new MentionQueryServiceImpl(entityMentionRepository,
+                    new MentionValidator(registry, appAccessQueryService, loggingService), registry,
+                    appAccessQueryService, new EntityMentionMapper(loggingService), loggingService);
+        }
+
+        @Test
+        @DisplayName("Results are grouped in the declared order of the types, whatever order they were asked in")
+        void typesAskedInAnotherOrder_resultsFollowDeclaredOrder() {
+            // Arrange
+            // Every app is open, and the caller asks for three types in reverse order.
+            givenEveryAppOpen();
+            UUID member = givenMatch(MentionEntityType.USER, "Ada");
+            UUID ticket = givenMatch(MentionEntityType.TICKET, "OBA-1 Ada");
+            UUID page = givenMatch(MentionEntityType.KALKAN_PAGE, "Ada notes");
+
+            // Act: the caller searches.
+            List<MentionTargetResponse> targets = search(aSearch(MentionEntityType.KALKAN_PAGE,
+                    MentionEntityType.TICKET, MentionEntityType.USER));
+
+            // Assert: the answer follows the declared order.
+            assertThat(targets).extracting(MentionTargetResponse::id).containsExactly(member, ticket, page);
+        }
+
+        @Test
+        @DisplayName("Within a type the results keep the order of its provider, with label, app and path")
+        void severalMatchesOfAType_keepProviderOrder() {
+            // Arrange
+            // The provider answers two tickets in the reverse of their label order.
+            givenEveryAppOpen();
+            UUID first = givenMatch(MentionEntityType.TICKET, "OBA-9 Zulu");
+            UUID second = givenMatch(MentionEntityType.TICKET, "OBA-2 Alpha");
+
+            // Act: the caller searches the tickets.
+            List<MentionTargetResponse> targets = search(aSearch(MentionEntityType.TICKET));
+
+            // Assert: both come as the provider ordered them.
+            assertThat(targets).extracting(MentionTargetResponse::id).containsExactly(first, second);
+            assertThat(targets.get(0).label()).isEqualTo("OBA-9 Zulu");
+            assertThat(targets.get(0).app()).isEqualTo(App.KAZAN);
+            assertThat(targets.get(0).path()).isEqualTo("/path/" + first);
+        }
+
+        @Test
+        @DisplayName("Each type asked for is searched once, and a type not asked for is not searched")
+        void askedTypes_areEachSearchedOnce() {
+            // Arrange
+            // The caller asks for two of the types.
+            givenEveryAppOpen();
+
+            // Act: the caller searches.
+            search(aSearch(MentionEntityType.USER, MentionEntityType.DOCUMENT));
+
+            // Assert: one search for each of the two, none for the rest.
+            for (MentionEntityType type : MentionEntityType.values()) {
+                int expectedSearches = 0;
+                if (type == MentionEntityType.USER || type == MentionEntityType.DOCUMENT) {
+                    expectedSearches = 1;
+                }
+                assertThat(providers.get(type).recordedSearches).as(type.name()).hasSize(expectedSearches);
+            }
+        }
+
+        @Test
+        @DisplayName("Naming no type searches every type once")
+        void noTypes_searchesEveryType() {
+            // Arrange
+            // The request leaves the types out.
+            givenEveryAppOpen();
+            MentionTargetQueryRequest request = aSearch();
+            request.setTypes(null);
+
+            // Act: the caller searches.
+            search(request);
+
+            // Assert: every provider was asked once.
+            for (MentionEntityType type : MentionEntityType.values()) {
+                assertThat(providers.get(type).recordedSearches).as(type.name()).hasSize(1);
+            }
+        }
+
+        @Test
+        @DisplayName("An empty set of types searches every type once")
+        void emptyTypes_searchesEveryType() {
+            // Arrange
+            // The request names an empty set of types.
+            givenEveryAppOpen();
+
+            // Act: the caller searches.
+            search(aSearch());
+
+            // Assert: every provider was asked once.
+            for (MentionEntityType type : MentionEntityType.values()) {
+                assertThat(providers.get(type).recordedSearches).as(type.name()).hasSize(1);
+            }
+        }
+
+        @Test
+        @DisplayName("Types of a closed app are left out without asking their providers, and others are still found")
+        void closedApp_typesLeftOutAndUsersStillAnswered() {
+            // Arrange
+            // Every provider would answer, but Kazan is closed to the caller.
+            givenEveryAppOpen();
+            when(appAccessQueryService.hasAppAccess(organizationId, user.getId(), App.KAZAN)).thenReturn(false);
+            UUID member = givenMatch(MentionEntityType.USER, "Ada");
+            givenMatch(MentionEntityType.TICKET, "OBA-1 Ada");
+            givenMatch(MentionEntityType.COMPLIANCE_POLICY, "POL-1 Ada");
+            // A relation is searched after the closed types and belongs to an open app.
+            UUID relation = givenMatch(MentionEntityType.RELATION, "Ada Ltd");
+
+            // Act: the caller searches every type.
+            List<MentionTargetResponse> targets = search(aSearch());
+
+            // Assert: the member and the relation are answered, and the Kazan providers were not asked.
+            assertThat(targets).extracting(MentionTargetResponse::id).containsExactly(member, relation);
+            assertThat(providers.get(MentionEntityType.TICKET).recordedSearches).isEmpty();
+            assertThat(providers.get(MentionEntityType.COMPLIANCE_POLICY).recordedSearches).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A search for members only asks for no app access, as a user belongs to no app")
+        void usersOnly_appAccessIsNotAsked() {
+            // Arrange
+            // One member matches.
+            UUID member = givenMatch(MentionEntityType.USER, "Ada");
+
+            // Act: the caller searches the members.
+            List<MentionTargetResponse> targets = search(aSearch(MentionEntityType.USER));
+
+            // Assert: the member is answered and no app was checked.
+            assertThat(targets).extracting(MentionTargetResponse::id).containsExactly(member);
+            verifyNoInteractions(appAccessQueryService);
+        }
+
+        @Test
+        @DisplayName("The provider gets the caller, organization, text and amount of the request unchanged")
+        void providerSearch_receivesCallerOrganizationTextAndAmount() {
+            // Arrange
+            // The request has its own text and amount.
+            MentionTargetQueryRequest request = aSearch(MentionEntityType.USER);
+            request.setSearch("onboarding");
+            request.setAmount(7);
+
+            // Act: the caller searches.
+            search(request);
+
+            // Assert: the one call carries the values as given.
+            assertThat(providers.get(MentionEntityType.USER).recordedSearches)
+                    .containsExactly(new SearchCall(user, organizationId, "onboarding", 7));
+        }
+
+        @Test
+        @DisplayName("When nothing matches, the answer is an empty list")
+        void noMatch_returnsEmptyList() {
+            // Arrange
+            // No provider has a match.
+            givenEveryAppOpen();
+
+            // Act: the caller searches every type.
+            List<MentionTargetResponse> targets = search(aSearch());
+
+            // Assert: the answer is empty.
+            assertThat(targets).isEmpty();
+        }
+
+        private List<MentionTargetResponse> search(MentionTargetQueryRequest request) {
+            return searchService.listMentionTargets(organizationId, user, request);
+        }
+
+        // The types keep the order given here, so a case can ask in another order than the declared one.
+        private MentionTargetQueryRequest aSearch(MentionEntityType... types) {
+            MentionTargetQueryRequest request = new MentionTargetQueryRequest();
+            request.setSearch("ada");
+            request.setTypes(new LinkedHashSet<>(List.of(types)));
+            return request;
+        }
+
+        private UUID givenMatch(MentionEntityType type, String label) {
+            UUID id = UUID.randomUUID();
+            providers.get(type).searchResults.add(new MentionTargetSummary(type, id, label, "/path/" + id));
+            return id;
+        }
+
+        private void givenEveryAppOpen() {
+            when(appAccessQueryService.hasAppAccess(eq(organizationId), eq(user.getId()), any(App.class)))
+                    .thenReturn(true);
+        }
+    }
+
     private MentionResolveRequest aResolveRequest(MentionKeyRequest... items) {
         return new MentionResolveRequest(List.of(items));
     }
@@ -591,13 +800,13 @@ class MentionQueryServiceImplUnitTest {
     }
 
     /**
-     * Serves one mention type from a readable set per organization that a test can change, and records the
-     * organization and ids of every call.
+     * Serves one mention type from a readable set per organization and prepared search results that a test can
+     * change, and records what every call asked for.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-21
-     * @updated 2026-12-21
+     * @updated 2026-12-22
      */
     private static final class TestMentionProvider implements MentionProvider {
 
@@ -605,6 +814,8 @@ class MentionQueryServiceImplUnitTest {
         private final Map<UUID, Set<UUID>> readableByOrganization = new HashMap<>();
         private final List<UUID> recordedOrganizations = new ArrayList<>();
         private final List<List<UUID>> recordedIds = new ArrayList<>();
+        private final List<MentionTargetSummary> searchResults = new ArrayList<>();
+        private final List<SearchCall> recordedSearches = new ArrayList<>();
 
         private TestMentionProvider(MentionEntityType servedType) {
             this.servedType = servedType;
@@ -633,7 +844,8 @@ class MentionQueryServiceImplUnitTest {
 
         @Override
         public List<MentionTargetSummary> search(User user, UUID orgId, String search, int amount) {
-            return List.of();
+            recordedSearches.add(new SearchCall(user, orgId, search, amount));
+            return searchResults;
         }
 
         @Override
@@ -657,6 +869,10 @@ class MentionQueryServiceImplUnitTest {
         public Set<UUID> filterReaders(UUID orgId, UUID entityId, Collection<UUID> userIds) {
             return Set.of();
         }
+    }
+
+    // What one search call of a provider was given.
+    private record SearchCall(User user, UUID organizationId, String search, int amount) {
     }
 
     /**

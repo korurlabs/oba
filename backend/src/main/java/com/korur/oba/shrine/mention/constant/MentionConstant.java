@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 public final class MentionConstant {
 
@@ -73,6 +73,19 @@ public final class MentionConstant {
     // Most items one request may ask for, counted as sent, before repeats are dropped.
     public static final int RESOLVE_ITEMS_MAX_SIZE = 100;
 
+    // --- Targets request ---
+    // Fewest characters of a search text; a single one matches too much to be useful.
+    public static final int TARGETS_SEARCH_MIN_LENGTH = 2;
+    // Most characters of a search text.
+    public static final int TARGETS_SEARCH_MAX_LENGTH = 100;
+    // Refuses control characters: the providers trim them away, so a text of only those would match
+    // everything, and PostgreSQL text can not hold NUL.
+    public static final String TARGETS_SEARCH_REGEX = "^\\P{Cntrl}*$";
+    // Most results per type, not over all types together.
+    public static final int TARGETS_MAX_AMOUNT = 20;
+    // Results per type when the request names no amount.
+    public static final int TARGETS_DEFAULT_AMOUNT = 10;
+
     // --- Validation messages ---
     public static final String TYPE_REQUIRED_MESSAGE = "A mention type is required";
     public static final String ID_REQUIRED_MESSAGE = "An id is required";
@@ -80,4 +93,10 @@ public final class MentionConstant {
     public static final String ITEMS_SIZE_MESSAGE =
             "Give " + RESOLVE_ITEMS_MIN_SIZE + " to " + RESOLVE_ITEMS_MAX_SIZE + " mention items";
     public static final String ITEM_REQUIRED_MESSAGE = "A mention item can not be empty";
+    public static final String TARGETS_SEARCH_REQUIRED_MESSAGE = "A search text is required";
+    public static final String TARGETS_SEARCH_SIZE_MESSAGE =
+            "Search must be " + TARGETS_SEARCH_MIN_LENGTH + " to " + TARGETS_SEARCH_MAX_LENGTH + " characters";
+    public static final String TARGETS_SEARCH_CONTROL_CHARACTER_MESSAGE = "Search can not contain control characters";
+    public static final String TARGETS_AMOUNT_MAX_MESSAGE = "amount cannot exceed " + TARGETS_MAX_AMOUNT;
+    public static final String TARGETS_TYPE_EMPTY_MESSAGE = "A mention type can not be empty";
 }
