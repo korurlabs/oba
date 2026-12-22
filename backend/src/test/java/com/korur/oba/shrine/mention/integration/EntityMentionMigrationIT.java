@@ -29,13 +29,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Bigger picture:
  * Mentions are rebuilt from the source text and hard deleted, so the database alone keeps a source from
  * mentioning a target twice or itself, and removes or keeps mentions when their organization or author
- * goes. Each test makes its own organization and random ids, so a database shared with other tests is not
- * disturbed.
+ * goes. The snapshot columns must also accept rows written without them, as a release that does not know
+ * them writes. Each test makes its own organization and random ids, so a database shared with other tests
+ * is not disturbed.
  *
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @DisplayName("The entity mentions table in the migrated schema")
 class EntityMentionMigrationIT extends ObaIntegrationTest {
@@ -146,6 +147,101 @@ class EntityMentionMigrationIT extends ObaIntegrationTest {
 
             // Assert: the mention is stored.
             assertThat(count("SELECT count(*) FROM shrine.entity_mentions WHERE id = ?", id)).isEqualTo(1L);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the checks of the broadcast flag, label and position that a mention row keeps.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     */
+    @Nested
+    @DisplayName("Keeping the snapshot of a mention")
+    class SnapshotColumns {
+
+        @Test
+        @DisplayName("A row written without the snapshot columns is direct, unlabelled and at position 0")
+        void rowWithoutSnapshotColumns_getsTheDefaults() {
+            // Arrange: an organization the mention belongs to.
+            Organization organization = createOrganization();
+
+            // Act: the row is inserted without naming the three columns.
+            UUID id = insertUserMention(organization.getId(), UUID.randomUUID(), UUID.randomUUID());
+
+            // Assert: the database filled the defaults.
+            assertThat(count("SELECT count(*) FROM shrine.entity_mentions WHERE id = ? AND via_broadcast = FALSE "
+                    + "AND target_label IS NULL AND position = 0", id)).isEqualTo(1L);
+        }
+
+        @Test
+        @DisplayName("A negative position is refused")
+        void negativePosition_isRefusedByThePositionCheck() {
+            // Arrange: a stored mention.
+            UUID id = insertUserMention(createOrganization().getId(), UUID.randomUUID(), UUID.randomUUID());
+
+            // Act and Assert: its position is set below zero and the check constraint refuses it.
+            assertThatThrownBy(() -> jdbcTemplate.update(
+                    "UPDATE shrine.entity_mentions SET position = -1 WHERE id = ?", id))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("entity_mentions_position_ck");
+        }
+
+        @Test
+        @DisplayName("A label of 600 characters is stored")
+        void labelOf600Characters_isStored() {
+            // Arrange: a stored mention and the longest label the column takes.
+            UUID id = insertUserMention(createOrganization().getId(), UUID.randomUUID(), UUID.randomUUID());
+            String label = "a".repeat(600);
+
+            // Act
+            jdbcTemplate.update("UPDATE shrine.entity_mentions SET target_label = ? WHERE id = ?", label, id);
+
+            // Assert: nothing was cut.
+            assertThat(jdbcTemplate.queryForObject("SELECT target_label FROM shrine.entity_mentions WHERE id = ?",
+                    String.class, id)).isEqualTo(label);
+        }
+
+        @Test
+        @DisplayName("A label of 601 characters is refused")
+        void labelOf601Characters_isRefused() {
+            // Arrange: a stored mention and a label one character too long.
+            UUID id = insertUserMention(createOrganization().getId(), UUID.randomUUID(), UUID.randomUUID());
+            String label = "a".repeat(601);
+
+            // Act and Assert: the column refuses the label instead of cutting it.
+            assertThatThrownBy(() -> jdbcTemplate.update(
+                    "UPDATE shrine.entity_mentions SET target_label = ? WHERE id = ?", label, id))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("character varying(600)");
+        }
+
+        @Test
+        @DisplayName("The broadcast flag, label and position saved on an entity read back unchanged")
+        void savedSnapshotFields_readBackThroughTheRepository() {
+            // Arrange: a mention with all three fields away from their defaults.
+            EntityMention built = EntityMention.builder()
+                    .organizationId(createOrganization().getId())
+                    .sourceType(MentionEntityType.USER)
+                    .sourceId(UUID.randomUUID())
+                    .targetType(MentionEntityType.USER)
+                    .targetId(UUID.randomUUID())
+                    .viaBroadcast(true)
+                    .targetLabel("Ada Lovelace")
+                    .position(3)
+                    .build();
+
+            // Act: the mention is saved and read again from the database.
+            EntityMention saved = entityMentionRepository.saveAndFlush(built);
+            EntityMention found = entityMentionRepository.findById(saved.getId()).orElseThrow();
+
+            // Assert
+            assertThat(found.isViaBroadcast()).isTrue();
+            assertThat(found.getTargetLabel()).isEqualTo("Ada Lovelace");
+            assertThat(found.getPosition()).isEqualTo(3);
         }
     }
 

@@ -4,6 +4,8 @@ package com.korur.oba.shrine.mention.repository;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.mention.constant.MentionConstant;
 import com.korur.oba.shrine.mention.entity.EntityMention;
 import com.korur.oba.shrine.mention.enums.MentionEntityType;
 
@@ -25,7 +28,7 @@ import com.korur.oba.shrine.mention.enums.MentionEntityType;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Repository
 public interface EntityMentionRepository
@@ -46,4 +49,34 @@ public interface EntityMentionRepository
      */
     List<EntityMention> findByOrganizationIdAndTargetTypeAndTargetIdOrderByCreatedAtDescIdDesc(
             UUID organizationId, MentionEntityType targetType, UUID targetId, Limit limit);
+
+    /**
+     * Every mention that one source of an organization holds, in no particular order; uses entity_mentions_uk.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization the source belongs to
+     * @param sourceType     the kind of entity whose text holds the mentions
+     * @param sourceId       the entity whose text holds the mentions
+     * @return the mentions of the source, empty when it has none
+     */
+    List<EntityMention> findByOrganizationIdAndSourceTypeAndSourceId(
+            UUID organizationId, MentionEntityType sourceType, UUID sourceId);
+
+    /**
+     * Serialises the syncs of one source until the caller's transaction ends, so parallel saves of the
+     * same source cannot both rebuild its mentions from the same old rows. Works before any row exists.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param lockKey the key of the lock, built from {@link MentionConstant#SYNC_LOCK_KEY}
+     * @return always 1
+     */
+    @Query(value = "SELECT count(*) FROM (SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))) AS sync_lock",
+            nativeQuery = true)
+    long lockSource(@Param("lockKey") String lockKey);
 }

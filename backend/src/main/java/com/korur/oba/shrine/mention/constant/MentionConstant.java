@@ -10,8 +10,8 @@ import java.util.regex.Pattern;
 // 4. Internal
 
 /**
- * Column sizes, read and request bounds, startup messages, token grammar and validation messages of
- * the entity mention domain.
+ * Column sizes, read, sync and request bounds, the sync lock key, startup messages, token grammar and
+ * validation messages of the entity mention domain.
  * Kept final with a private constructor to prevent instantiation or extension.
  *
  * @docType STANDARD
@@ -28,6 +28,8 @@ public final class MentionConstant {
     // --- Columns ---
     // The width of the source_type and target_type columns.
     public static final int TYPE_MAX_LENGTH = 32;
+    // The width of the target_label column; wide enough for a ticket's key and title.
+    public static final int TARGET_LABEL_MAX_LENGTH = 600;
 
     // --- MentionProviderRegistry ---
     public static final String PROVIDER_DUPLICATE =
@@ -66,6 +68,13 @@ public final class MentionConstant {
     // --- Mentioned in ---
     // Most mention rows read for one target, so one request cannot load unbounded rows and provider lookups.
     public static final int MENTIONED_IN_MAX_ROWS = 500;
+
+    // --- Sync ---
+    // Most targets stored from one text, so one save cannot cause unbounded rows and provider lookups.
+    public static final int SYNC_MAX_TEXT_TARGETS = 500;
+    // Names the lock of one source (organization, source type, source id), so two saves of the same source
+    // cannot both insert the same mention.
+    public static final String SYNC_LOCK_KEY = "entity-mentions:%s:%s:%s";
 
     // --- Resolve request ---
     // Fewest items one request may ask for; a request without items has nothing to resolve.
