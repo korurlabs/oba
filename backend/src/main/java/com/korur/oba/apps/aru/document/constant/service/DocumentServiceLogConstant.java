@@ -28,6 +28,11 @@ public final class DocumentServiceLogConstant {
     public static final String FOLDER_ASSIGNED = "Document filed in folder: id={}, folderId={}, updatedBy={}";
     public static final String CHECKING_FOLDER_IN_USE = "Checking whether folder {} holds documents";
     public static final String FOLDER_IN_USE_CHECKED = "Folder {} holds documents: {}";
+    // Never carries the search text, which is what a user typed.
+    public static final String SEARCHING_DOCUMENTS = "Searching documents by title: organizationId={}, amount={}";
+    public static final String DOCUMENTS_SEARCHED = "Documents searched by title: organizationId={}, found={}";
+    public static final String READING_DOCUMENTS_BY_IDS = "Reading documents by ids: organizationId={}, requested={}";
+    public static final String DOCUMENTS_BY_IDS_READ = "Documents by ids read: organizationId={}, found={}";
     public static final String READING_EDITOR = "Reading document editor config: id={}, organizationId={}, mode={}";
     public static final String EDITOR_READ = "Document editor config read: id={}, mode={}";
     public static final String FINDING_FILE_TYPE = "Finding document file type: id={}";

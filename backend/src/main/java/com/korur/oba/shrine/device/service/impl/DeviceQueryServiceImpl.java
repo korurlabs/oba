@@ -10,7 +10,9 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -20,12 +22,16 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.service.DeviceQueryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
+import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceInventory;
+import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.mapper.DeviceMapper;
+import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceQueryService;
 import com.korur.oba.shrine.device.specification.DeviceSpecification;
@@ -42,7 +48,7 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 @Service
 @RequiredArgsConstructor
@@ -52,6 +58,7 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceQueryServiceImpl.class);
 
     private final DeviceRepository deviceRepository;
+    private final DeviceInventoryRepository deviceInventoryRepository;
     private final DeviceMapper deviceMapper;
     private final DeviceValidator deviceValidator;
     private final SortResolver sortResolver;
@@ -107,6 +114,24 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
     }
 
     @Override
+    public List<DevicePostureEntry> listPostureDevices(UUID organizationId) {
+        // Record which organization's Macs are asked for to be checked.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.POSTURE_DEVICES_LISTING,
+                organizationId);
+        // Only an enrolled Mac is under management; pending, unenrolled and deleted ones are left out.
+        List<Device> enrolledDevices = deviceRepository.findByOrganizationIdAndStatusOrderBySerialNumberAsc(
+                organizationId, DeviceStatus.ENROLLED);
+        // Read the protection state each Mac of the organization last reported, in one query for all of them.
+        Map<UUID, DeviceInventory> securityInfoForEachMac = findSecurityInfoForEachMac(organizationId);
+        // Keep only what the device rules read about each Mac.
+        List<DevicePostureEntry> entries = deviceMapper.toPostureEntries(enrolledDevices, securityInfoForEachMac);
+        // Record how many Macs are checked and how many have reported their protection state.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.POSTURE_DEVICES_LISTED,
+                organizationId, entries.size(), securityInfoForEachMac.size());
+        return entries;
+    }
+
+    @Override
     public boolean hasEverHadDevices(UUID organizationId) {
         // Record which organization is asked about.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICE_HISTORY_CHECKING,
@@ -130,5 +155,20 @@ public class DeviceQueryServiceImpl implements DeviceQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeviceQueryServiceLogConstant.DEVICE_ORGANIZATIONS_LISTED,
                 organizationIds.size());
         return organizationIds;
+    }
+
+    /**
+     * Finds the SecurityInfo answer of every Mac of the organization, by device ID. The device rules check all
+     * Macs at once, so the answers are read in one query rather than one per Mac.
+     */
+    private Map<UUID, DeviceInventory> findSecurityInfoForEachMac(UUID organizationId) {
+        List<DeviceInventory> securityInfos = deviceInventoryRepository.findByOrganizationIdAndKind(organizationId,
+                DeviceInventoryKind.SECURITY_INFO);
+        Map<UUID, DeviceInventory> securityInfoForEachMac = new HashMap<>();
+        // A Mac holds at most one SecurityInfo answer, so each answer is filed under its own device.
+        for (DeviceInventory securityInfo : securityInfos) {
+            securityInfoForEachMac.put(securityInfo.getDeviceId(), securityInfo);
+        }
+        return securityInfoForEachMac;
     }
 }

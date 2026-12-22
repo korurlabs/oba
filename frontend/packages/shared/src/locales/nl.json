@@ -112,6 +112,10 @@
       "name": "Otak",
       "description": "Contracten, SLA's en relaties"
     },
+    "aru": {
+      "name": "Aru",
+      "description": "Bestanden, mappen en documentsjablonen"
+    },
     "ulak": {
       "name": "Ulak",
       "description": "Agents, mensen en rechten"

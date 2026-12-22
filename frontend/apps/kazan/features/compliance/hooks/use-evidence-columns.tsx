@@ -10,7 +10,7 @@ import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
 import { ItemKeyLink, ItemTitleLink } from "../components/detail/item-link";
 import { controlHref, evidenceHref } from "../lib/compliance-routes";
-import type { EvidenceListResponse } from "../schemas";
+import { isEvidenceEditable, type EvidenceListResponse } from "../schemas";
 import { NO_VALUE } from "../lib/display";
 import { EvidenceSource } from "../components/evidence-source";
 
@@ -119,18 +119,20 @@ export function useEvidenceColumns({ canManage, today, onEdit, onDelete }: Evide
         enableSorting: false,
         cell: ({ row }) => (
           <div className="flex justify-end gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t("editTitle", { key: row.original.key })}
-              onClick={(event) => {
-                // The row leads to the item's page; the button only edits.
-                event.stopPropagation();
-                onEdit(row.original);
-              }}
-            >
-              <Pencil className="size-4" aria-hidden />
-            </Button>
+            {isEvidenceEditable(row.original.type) && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("editTitle", { key: row.original.key })}
+                onClick={(event) => {
+                  // The row leads to the item's page; the button only edits.
+                  event.stopPropagation();
+                  onEdit(row.original);
+                }}
+              >
+                <Pencil className="size-4" aria-hidden />
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"

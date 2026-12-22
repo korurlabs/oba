@@ -2957,6 +2957,7 @@
       },
       "source": {
         "backupRun": "Backup run",
+        "devicePosture": "Device check",
         "files": "Attached files",
         "ticket": "Ticket",
         "ticketHidden": "A ticket on a board you are not on"
@@ -2985,7 +2986,8 @@
         "TICKET": "Ticket",
         "DRILL": "Drill",
         "BACKUP_RUN": "Backup run",
-        "FILE": "File"
+        "FILE": "File",
+        "DEVICE_POSTURE": "Device check"
       },
       "errors": {
         "titleRequired": "Enter a title.",
@@ -2995,6 +2997,7 @@
         "ticketRequired": "Choose a ticket.",
         "drillTicketRequired": "Choose a drill ticket.",
         "backupRunRequired": "Choose a backup run.",
+        "systemType": "Kazan records this type itself; choose another type.",
         "fileRequired": "Add at least one file.",
         "tooManyControls": "Too many controls are linked.",
         "tooLong": "This text is too long.",

@@ -153,6 +153,32 @@ public class ComplianceEvidenceValidator {
 
     /**
      * Purpose:
+     * Ensures a member may edit the evidence item: every type but DEVICE_POSTURE.
+     *
+     * Bigger picture:
+     * DEVICE_POSTURE evidence records what Kazan saw when it checked a Mac. An edit could change its words, controls
+     * or type and make it certify a fleet that was never checked, so it is refused with 409; the next check records
+     * new evidence. It can still be deleted, which leaves the snapshot and the deleted row in place.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param evidence the loaded evidence item
+     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN} if
+     *         the evidence is DEVICE_POSTURE evidence
+     */
+    public void ensureEditableByMember(ComplianceEvidence evidence) {
+        // Only evidence a member recorded may be changed by a member.
+        if (evidence.getType() == ComplianceEvidenceType.DEVICE_POSTURE) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ComplianceEvidenceExceptionLogConstant.EVIDENCE_RECORDED_BY_KAZAN, evidence.getId());
+            throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN);
+        }
+    }
+
+    /**
+     * Purpose:
      * Ensures evidence with the ID exists in any organization and returns it, for the attachment access check, which
      * compares its organization afterwards.
      *
@@ -214,12 +240,13 @@ public class ComplianceEvidenceValidator {
      *
      * Bigger picture:
      * Runs before any source is read, so an item never points at a source its type does not show. The database check
-     * enforces the same shape.
+     * enforces the same shape. DEVICE_POSTURE is refused whatever the IDs: only Kazan records it, from its own check
+     * of a Mac, so no member can present a device posture that was never checked.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-08
+     * @updated 2026-12-22
      * @param type the evidence type of the request
      * @param pullRequestId the pull request share the request names, or null
      * @param ticketId the ticket the request names, or null
@@ -233,7 +260,8 @@ public class ComplianceEvidenceValidator {
         boolean backupRunGiven = backupRunId != null;
         boolean matches = pullRequestGiven == (type == ComplianceEvidenceType.PULL_REQUEST)
                 && ticketGiven == (type == ComplianceEvidenceType.TICKET || type == ComplianceEvidenceType.DRILL)
-                && backupRunGiven == (type == ComplianceEvidenceType.BACKUP_RUN);
+                && backupRunGiven == (type == ComplianceEvidenceType.BACKUP_RUN)
+                && type != ComplianceEvidenceType.DEVICE_POSTURE;
         // Exactly the type's own source is set, so the item can be stored as it is and the database check holds.
         if (matches) {
             return;

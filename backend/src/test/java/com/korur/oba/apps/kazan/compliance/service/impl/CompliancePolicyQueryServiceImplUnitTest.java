@@ -7,8 +7,12 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.invocation.Invocation;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -16,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -24,12 +29,15 @@ import static org.mockito.Mockito.when;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.CompliancePolicyConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.CompliancePolicyQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.CompliancePolicyListResponse;
@@ -433,6 +441,146 @@ class CompliancePolicyQueryServiceImplUnitTest {
             assertThatThrownBy(() -> service.getPolicy(organizationId, policyId))
                     .isInstanceOf(NotFoundException.class);
             verifyNoInteractions(userQueryService);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Pins the mention search of policies.
+     *
+     * Bigger picture:
+     * The picker types into this search, so it must stay inside the organization, take only the first page
+     * and never put what is typed into a log line.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("Searching the policies of an organization for a mention")
+    class SearchEntities {
+
+        @Test
+        @DisplayName("The first page of the asked amount is read, sorted by number then ID, with the organization filter")
+        void matchingSearch_readsFirstPageSortedByNumberThenId() {
+            // Arrange: the repository answers two policies for the page.
+            CompliancePolicy first = aPolicy(1);
+            CompliancePolicy second = aPolicy(2);
+            when(policyRepository.findAll(any(Specification.class), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of(first, second)));
+
+            // Act: a mention searches for "pol" with room for five policies.
+            List<CompliancePolicy> policies = service.searchEntities(organizationId, "pol", 5);
+
+            // Assert: the policies come back in the order read.
+            assertThat(policies).containsExactly(first, second);
+            // The page is the first one, of the asked amount, sorted by number then ID.
+            ArgumentCaptor<Pageable> pageCaptor = ArgumentCaptor.forClass(Pageable.class);
+            verify(policyRepository).findAll(any(Specification.class), pageCaptor.capture());
+            Pageable page = pageCaptor.getValue();
+            assertThat(page.getPageNumber()).isZero();
+            assertThat(page.getPageSize()).isEqualTo(5);
+            assertThat(page.getSort().toList()).extracting(Sort.Order::getProperty)
+                    .containsExactly(CompliancePolicyConstant.FIELD_NUMBER, CompliancePolicyConstant.FIELD_ID);
+        }
+
+        @Test
+        @DisplayName("An amount below one reads nothing")
+        void amountZero_readsNothing() {
+            // Arrange: nothing to prepare.
+
+            // Act: a mention searches with room for no policy.
+            List<CompliancePolicy> policies = service.searchEntities(organizationId, "pol", 0);
+
+            // Assert: nothing comes back and the repository was not used.
+            assertThat(policies).isEmpty();
+            verifyNoInteractions(policyRepository);
+        }
+
+        @Test
+        @DisplayName("A search longer than the register's limit reads nothing")
+        void searchLongerThanMaxLength_readsNothing() {
+            // Arrange: a search one character over the limit.
+            String longSearch = "a".repeat(CompliancePolicyConstant.SEARCH_MAX_LENGTH + 1);
+
+            // Act: a mention searches with that text.
+            List<CompliancePolicy> policies = service.searchEntities(organizationId, longSearch, 5);
+
+            // Assert: nothing comes back and the repository was not used.
+            assertThat(policies).isEmpty();
+            verifyNoInteractions(policyRepository);
+        }
+
+        @Test
+        @DisplayName("No log line carries the search text")
+        void logLines_neverCarryTheSearchText() {
+            // Arrange: the repository answers no policy.
+            when(policyRepository.findAll(any(Specification.class), any(Pageable.class)))
+                    .thenReturn(new PageImpl<CompliancePolicy>(List.of()));
+
+            // Act: a mention searches for a distinctive text.
+            service.searchEntities(organizationId, "zorbquill", 5);
+
+            // Assert: every value given to the logger is collected, lowercased.
+            List<String> loggedValues = new ArrayList<>();
+            for (Invocation invocation : mockingDetails(loggingService).getInvocations()) {
+                for (Object argument : invocation.getArguments()) {
+                    loggedValues.add(String.valueOf(argument).toLowerCase());
+                }
+            }
+            // Something was logged, and no value holds the text.
+            assertThat(loggedValues).isNotEmpty();
+            for (String loggedValue : loggedValues) {
+                assertThat(loggedValue).doesNotContain("zorbquill");
+            }
+        }
+    }
+
+    /**
+     * Purpose:
+     * Pins the read of policies by ID for a mention.
+     *
+     * Bigger picture:
+     * A mention resolves only to policies of the organization of the request.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    @Nested
+    @DisplayName("Reading policies by ID for a mention")
+    class GetEntitiesByIds {
+
+        @Test
+        @DisplayName("The organization and the IDs are passed to the repository, and its answer is returned")
+        void ids_passOrganizationAndIds() {
+            // Arrange: two IDs and the policies the repository answers for them.
+            CompliancePolicy first = aPolicy(1);
+            CompliancePolicy second = aPolicy(2);
+            List<UUID> ids = List.of(first.getId(), second.getId());
+            when(policyRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId,
+                    new LinkedHashSet<>(ids))).thenReturn(List.of(first, second));
+
+            // Act: a mention reads the policies.
+            List<CompliancePolicy> policies = service.getEntitiesByIds(organizationId, ids);
+
+            // Assert: the policies come back in the order read.
+            assertThat(policies).containsExactly(first, second);
+        }
+
+        @Test
+        @DisplayName("No IDs read nothing")
+        void emptyIds_readsNothing() {
+            // Arrange: nothing to prepare.
+
+            // Act: a mention reads no policy.
+            List<CompliancePolicy> policies = service.getEntitiesByIds(organizationId, List.of());
+
+            // Assert: nothing comes back and the repository was not used.
+            assertThat(policies).isEmpty();
+            verifyNoInteractions(policyRepository);
         }
     }
 }

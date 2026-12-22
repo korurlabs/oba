@@ -32,6 +32,20 @@ public final class DocumentConstant {
     public static final int TITLE_MAX_LENGTH = 200;
     public static final int SEARCH_MAX_LENGTH = 100;
 
+    // -------------Search-----------//
+
+    // Wildcard that makes the search match anywhere in the text.
+    public static final String LIKE_WILDCARD = "%";
+
+    // Escape character, so a percent or underscore typed by the user matches itself.
+    public static final char LIKE_ESCAPE = '\\';
+
+    // Characters that LIKE would read as wildcards or escapes.
+    public static final String LIKE_SPECIAL_CHARACTERS_PATTERN = "([\\\\%_])";
+
+    // Replacement that puts the escape character in front of each special character.
+    public static final String LIKE_ESCAPED_REPLACEMENT = "\\\\$1";
+
     // -------------Display-----------//
 
     public static final String NAME_SEPARATOR = " ";

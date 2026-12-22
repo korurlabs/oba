@@ -7,6 +7,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.web.servlet.MvcResult;
 
 // 2. Third-party
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -17,6 +18,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunSweepServiceLogConstant;
@@ -70,49 +72,81 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A transaction of the test holds the ticket row. A person's move of the ticket to DONE waits on it
-     * first, then the sweep's time-out of the ticket's overdue run waits behind the move. Once the row is
-     * free, the move takes it, cancels the run and commits, and the time-out then finds the run ended. A
-     * time-out that ended the run before it took the ticket would end it TIMED_OUT under the waiting move,
-     * or hold the run row the move needs while it waits for the ticket the move holds. PostgreSQL ends one
-     * side of such a deadlock, the move with a 500 or the sweep with an error that it logs and swallows,
-     * so the test also reads the log.
+     * Purpose:
+     * A transaction of the test holds the ticket row while a person's move of the ticket to DONE and the
+     * sweep's time-out of the ticket's run both come to need it. The run is overdue only once a session waits
+     * on the row, so no sweep can queue before that.
+     *
+     * Bigger picture:
+     * PostgreSQL serves the waiters of a row in the order they queue, so the move normally goes first: it
+     * cancels the run, and the time-out then finds the run ended. A background write of the application that
+     * references the ticket can still be the first waiter, and the move and the sweep then queue behind it in
+     * either order. Both orders are correct, because both sides take the ticket before the run. A time-out
+     * that goes first ends the run and reports it on the ticket, and the move then finds no open run.
+     *
+     * A time-out that ended the run before it took the ticket would hold the run row the move needs while it
+     * waits for the ticket the move holds. PostgreSQL ends one side of such a deadlock, the move with a 500 or
+     * the sweep with an error that it logs and swallows, so the test also reads the log.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @author oba-agent-1
+     * @since 2026-12-02
+     * @updated 2026-12-22
      */
     @Test
+    @DisplayName("A person's move to DONE and the time-out of the ticket's run both finish, and the run ends once")
     @ExtendWith(OutputCaptureExtension.class)
     void endOverdueRuns_whileAPersonMovesItsTicketToDone_bothFinishWithoutADeadlock(CapturedOutput output)
             throws Exception {
         // Arrange
+        // An agent's run on its ticket was fired.
         String agentId = fireableAgent();
         String ticketId = createTicket(agentId);
         String runId = runIdOf(ticketId, agentId);
         awaitFired(runId);
+        // The run is still within its deadline, so the application's own sweep cannot end it yet.
         jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'RUNNING'::kaya_agent_run_state_enum, "
-                + "started_at = now() - interval '2 hours', deadline_at = now() - interval '1 minute' "
+                + "started_at = now() - interval '2 hours', deadline_at = now() + interval '1 hour' "
                 + "WHERE id = ?::uuid", runId);
+        // No fire may still be under way, or it could wait on the ticket row too.
         awaitFireRoundsDone();
         ExecutorService executor = pool(2);
+        AtomicInteger holderPid = new AtomicInteger();
         MvcResult update;
 
         // Act
         try {
-            Holder ticketRow = hold(executor, () -> jdbcTemplate.queryForList(
-                    "SELECT id FROM kazan.tickets WHERE id = ?::uuid FOR UPDATE", ticketId), false);
+            // Hold the ticket row, and note which session holds it.
+            Holder ticketRow = hold(executor, () -> {
+                holderPid.set(backendPid());
+                jdbcTemplate.queryForList("SELECT id FROM kazan.tickets WHERE id = ?::uuid FOR UPDATE", ticketId);
+            }, false);
+            // The person's move comes first and waits for the row; the first waiter is normally the move.
             Future<MvcResult> moveToDone = executor.submit(() -> updateTicketStatus(ticketId, "DONE"));
-            awaitBlockedSessions(1);
+            int firstWaiterPid = awaitSessionBlockedBy(holderPid.get());
+            // Only now is the run overdue. Nobody holds the run row yet, so this update does not wait.
+            jdbcTemplate.update("UPDATE kaya.agent_runs SET deadline_at = now() - interval '1 minute' "
+                    + "WHERE id = ?::uuid", runId);
+            // The sweep finds the overdue run and queues behind the first waiter.
             Future<Integer> sweep = executor.submit(() -> agentRunSweepService.endOverdueRuns());
-            awaitBlockedSessions(2);
+            awaitSessionBlockedBy(firstWaiterPid);
+            // Free the row, and let both sides finish.
             ticketRow.end();
             update = moveToDone.get(60, TimeUnit.SECONDS);
             sweep.get(60, TimeUnit.SECONDS);
         } finally {
+            // End the threads after a failure too, so none keeps the ticket row.
             executor.shutdownNow();
         }
 
         // Assert
+        // The person's move succeeded.
         assertEquals(200, update.getResponse().getStatus(), update.getResponse().getContentAsString());
         assertEquals("DONE", ticketStatus(ticketId));
-        assertEquals("CANCELLED", run(runId).get("state"), "the move went first and cancelled the run");
+        // The run ended once, by the side that went first.
+        assertRunEndedByTheMoveOrTheTimeOut(runId, ticketId, agentId);
+        // Neither side was ended to break a deadlock; the sweep only logs its own failure.
         assertFalse(output.getAll().contains(DEADLOCK_DETECTED), "no statement ended as a deadlock");
         assertFalse(output.getAll().contains(AgentRunSweepServiceLogConstant.RUN_FAILED.replace("{}", runId)), "the sweep did not fail on the run");
     }
@@ -207,6 +241,37 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
             }
         } finally {
             executor.shutdownNow();
+        }
+    }
+
+    /**
+     * Purpose:
+     * Checks that the state, the reason and the ticket's time-out comments all tell of the same end.
+     *
+     * Bigger picture:
+     * Either side may end the run first, but a mix of the two would mean that both ended it. Only the
+     * agent's time-out comments are counted, so another comment on the ticket does not change the outcome.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param runId    the run both sides wanted to end
+     * @param ticketId the ticket of the run
+     * @param agentId  the agent of the run, who signs the time-out comment
+     */
+    private void assertRunEndedByTheMoveOrTheTimeOut(String runId, String ticketId, String agentId) {
+        Map<String, Object> run = run(runId);
+        long timeOutComments = agentCommentsContaining(ticketId, agentId, "timed out");
+        if ("CANCELLED".equals(run.get("state"))) {
+            // The move went first, so the time-out found the run ended and reported nothing.
+            assertEquals("TICKET_DONE", run.get("failure_reason"));
+            assertEquals(0L, timeOutComments, "a cancelled run is not reported as timed out");
+        } else {
+            // The time-out went first, so it is reported once and the move found no open run to cancel.
+            assertEquals("TIMED_OUT", run.get("state"));
+            assertEquals("DEADLINE_PASSED", run.get("failure_reason"));
+            assertEquals(1L, timeOutComments, "the time-out is reported on the ticket once");
         }
     }
 
