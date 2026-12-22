@@ -102,12 +102,13 @@ class AppleConnectionQueryServiceImplUnitTest {
                                                          ApplePlatformSettings platformSettings) {
         AppleCredentialValidator credentialValidator = new AppleCredentialValidator(loggingService);
         AppleCredentialHelper credentialHelper = new AppleCredentialHelper(credentialValidator, loggingService);
-        return new AppleConnectionQueryServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
-                validator, credentialHelper,
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        return new AppleConnectionQueryServiceImpl(appleConnectionRepository,
+                new AppleConnectionMapper(credentialHelper, clock), validator, credentialHelper,
                 new FileVaultRecoveryKeyDecryptor(credentialValidator, loggingService),
                 new ConfigurationProfileSigner(credentialHelper, aesEncryptionService, loggingService),
                 new EnrollmentProfileValidator(platformSettings, loggingService), platformSettings,
-                aesEncryptionService, JsonMapper.builder().build(), Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
+                aesEncryptionService, JsonMapper.builder().build(), clock, loggingService);
     }
 
     private AppleConnection aConnection() {
@@ -238,9 +239,9 @@ class AppleConnectionQueryServiceImplUnitTest {
             AppleConnection connection = aDeviceConnection();
             connection.setStatus(AppleConnectionStatus.CONNECTED);
             connection.setAbmServerTokenEncrypted("encrypted-server-token");
-            connection.setAbmTokenNotAfter(Instant.now().plusSeconds(86_400));
+            connection.setAbmTokenNotAfter(NOW.plusSeconds(86_400));
             connection.setApnsKeyEncrypted("encrypted-push-key");
-            connection.setApnsCertificateNotAfter(Instant.now().plusSeconds(86_400));
+            connection.setApnsCertificateNotAfter(NOW.plusSeconds(86_400));
             return connection;
         }
 
@@ -263,7 +264,7 @@ class AppleConnectionQueryServiceImplUnitTest {
         void expiredPushCertificate_closesEnrollment() {
             // Arrange: the push certificate expired a minute ago.
             AppleConnection connection = aConnectedConnection();
-            connection.setApnsCertificateNotAfter(Instant.now().minusSeconds(60));
+            connection.setApnsCertificateNotAfter(NOW.minusSeconds(60));
             when(appleConnectionRepository.findById(connectionId)).thenReturn(Optional.of(connection));
 
             // Act: the device path's connection is resolved.

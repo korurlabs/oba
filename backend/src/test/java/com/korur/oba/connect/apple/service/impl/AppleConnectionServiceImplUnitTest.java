@@ -158,7 +158,8 @@ class AppleConnectionServiceImplUnitTest {
         // The real decryptor, so the upload is tested with tokens built the way Apple Business builds them.
         AbmServerTokenDecryptor abmServerTokenDecryptor = new AbmServerTokenDecryptor(appleCredentialValidator,
                 objectMapper, loggingService);
-        service = new AppleConnectionServiceImpl(appleConnectionRepository, new AppleConnectionMapper(),
+        service = new AppleConnectionServiceImpl(appleConnectionRepository,
+                new AppleConnectionMapper(appleCredentialHelper, CLOCK),
                 appleConnectionValidator, appleConnectionKeyGenerator, apnsCsrSigner, appleCredentialHelper,
                 abmServerTokenDecryptor, abmClient, aesEncryptionService, objectMapper,
                 new TransactionTemplate(transactionManager), CLOCK, organizationQueryService, auditService,
