@@ -2,8 +2,8 @@ package com.korur.oba.shrine.mention.constant.service;
 
 /**
  * Purpose:
- * Log messages of mention reads, the target search and response mapping: types, ids and counts, never a label,
- * a name or the search text.
+ * Log messages of mention reads, the target search and mapping, both of responses and of new rows: types, ids
+ * and counts, never a label, a name or the search text.
  * Kept final with a private constructor to prevent instantiation or extension.
  *
  * @docType STANDARD
@@ -60,4 +60,7 @@ public final class MentionQueryServiceLogConstant {
 
     public static final String MAPPING_SOURCE = "Mapping mention source: type={}, id={}";
     public static final String SOURCE_MAPPED = "Mapped mention source: type={}, id={}";
+
+    public static final String MAPPING_MENTION = "Mapping new mention row: target type={}, id={}";
+    public static final String MENTION_MAPPED = "Mapped new mention row: target type={}, id={}";
 }
