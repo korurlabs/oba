@@ -21,7 +21,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.request.ChatChannelCreateRequest;
-import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatChannelUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
@@ -80,7 +79,7 @@ class ChatChannelControllerUnitTest {
     void createChannel_returns201WithTheCreatedChannel() {
         // Arrange
         ChatChannelCreateRequest request = new ChatChannelCreateRequest("release", ChatChannelVisibility.PUBLIC,
-                ChatChannelPurpose.GENERAL, null, null);
+                ChatChannelPurpose.GENERAL, null);
         when(chatChannelService.createChannel(user, organizationId, request)).thenReturn(channelResponse);
 
         // Act
@@ -96,7 +95,7 @@ class ChatChannelControllerUnitTest {
     void updateChannel_returns200WithTheUpdatedChannel() {
         // Arrange
         ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("release", ChatChannelVisibility.PUBLIC,
-                ChatChannelPurpose.GENERAL, null);
+                ChatChannelPurpose.GENERAL);
         when(chatChannelService.updateChannel(user, organizationId, channelId, request)).thenReturn(channelResponse);
 
         // Act
@@ -115,35 +114,6 @@ class ChatChannelControllerUnitTest {
 
         // Assert
         verify(chatChannelService).deleteChannel(user, organizationId, channelId);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-    }
-
-    @Test
-    void addMembers_returns200WithTheChannel() {
-        // Arrange
-        ChatChannelMembersRequest request = new ChatChannelMembersRequest(List.of(UUID.randomUUID()));
-        when(chatChannelService.addMembers(user, organizationId, channelId, request)).thenReturn(channelResponse);
-
-        // Act
-        ResponseEntity<CustomResponse<ChatChannelResponse>> response =
-                controller.addMembers(user, organizationId, channelId, request);
-
-        // Assert
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody().data()).isEqualTo(channelResponse);
-    }
-
-    @Test
-    void removeMember_delegatesAndReturns200() {
-        // Arrange
-        UUID memberId = UUID.randomUUID();
-
-        // Act
-        ResponseEntity<CustomResponse<Void>> response =
-                controller.removeMember(user, organizationId, channelId, memberId);
-
-        // Assert
-        verify(chatChannelService).removeMember(user, organizationId, channelId, memberId);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 

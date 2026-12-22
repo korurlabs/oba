@@ -28,7 +28,6 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.chat.constant.controller.ChatControllerResponseConstant;
 import com.korur.oba.apps.chat.dto.request.ChatChannelCreateRequest;
-import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.chat.dto.request.ChatChannelUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatChannelLatestMessageResponse;
 import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
@@ -48,17 +47,16 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * REST controller for chat channels: list, create, change and delete a
- * channel, and manage a private channel's member list.
+ * channel.
  *
  * The organization is the request's X-Organization-ID header, which is
  * required. Listing needs an ACTIVE membership of any role in an ACTIVE
- * organization; every change needs an OWNER or ADMIN, except that any member
- * may leave a private channel. A channel of another organization, and a
- * private channel a member is not on, is reported as not found.
+ * organization; every change needs an OWNER or ADMIN. A channel of another
+ * organization is reported as not found.
  *
  * The two lists are served for the Kazan clients by
  * {@link com.korur.oba.apps.kazan.chat.controller.KazanChatChannelController} on /kazan/chat/channels.
- * Creating, changing and deleting a channel and its member list also answer on /kazan/chat/channels,
+ * Creating, changing and deleting a channel also answer on /kazan/chat/channels,
  * because the installed Kazan mobile app still manages channels there.
  */
 @RestController
@@ -137,17 +135,15 @@ public class ChatChannelController {
     @PostMapping({CHAT_CHANNELS_PATH, KAZAN_CHAT_CHANNELS_PATH})
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Create chat channel",
-            description = "OWNER or ADMIN only; a private channel's members are the creator plus memberIds; "
-                    + "a purpose other than GENERAL (DAILY_UPDATES, PULL_REQUESTS) needs a public channel and is "
-                    + "refused while another live channel holds it. The server derives the channel's URL slug from "
-                    + "its name")
+            description = "OWNER or ADMIN only; every channel is public. A purpose other than GENERAL "
+                    + "(DAILY_UPDATES, PULL_REQUESTS) is refused while another live channel holds it. The server "
+                    + "derives the channel's URL slug from its name")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "422", description = "A member is no active member of the organization (KAZ_VAL_044) or may not open Chat (APP_VAL_002), "
-                    + "memberIds on a public channel (KAZ_VAL_051), or a purpose other than GENERAL on a private "
-                    + "channel (KAZ_VAL_053)"),
+            @ApiResponse(responseCode = "422", description = "Visibility DIRECT (KAZ_VAL_065), or a voice channel with a purpose "
+                    + "other than GENERAL (KAZ_VAL_112)"),
             @ApiResponse(responseCode = "409", description = "Another live channel holds the requested purpose (KAZ_STA_016), "
                     + "or a concurrent write took the channel's slug; retrying succeeds (KAZ_STA_017)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -166,14 +162,12 @@ public class ChatChannelController {
     }
 
     /**
-     * Applies a full update of name, visibility and purpose.
+     * Applies a full update of name and purpose.
      */
     @PutMapping({CHAT_CHANNELS_PATH + "/{channelId}", KAZAN_CHAT_CHANNELS_PATH + "/{channelId}"})
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Update chat channel",
-            description = "OWNER or ADMIN only; the type never changes. Public to private makes the caller plus "
-                    + "memberIds the members; private to public removes the member list and shows every message to "
-                    + "the organization. Taking a purpose other than GENERAL (DAILY_UPDATES, PULL_REQUESTS) is "
+            description = "OWNER or ADMIN only; the type and the visibility never change. Taking a purpose other than GENERAL (DAILY_UPDATES, PULL_REQUESTS) is "
                     + "refused while another live channel holds it; the channel holding it keeps it. A rename moves "
                     + "the channel's slug unless the slug already has the new name's base")
     @ApiResponses(value = {
@@ -181,9 +175,8 @@ public class ChatChannelController {
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Channel not found (KAZ_NOT_015)"),
-            @ApiResponse(responseCode = "422", description = "A member is no active member of the organization (KAZ_VAL_044) or may not open Chat (APP_VAL_002), "
-                    + "memberIds outside a switch to private (KAZ_VAL_051), or a private channel with a purpose "
-                    + "other than GENERAL (KAZ_VAL_053)"),
+            @ApiResponse(responseCode = "422", description = "Visibility DIRECT (KAZ_VAL_065), or a voice channel with a purpose "
+                    + "other than GENERAL (KAZ_VAL_112)"),
             @ApiResponse(responseCode = "409", description = "Another live channel holds the requested purpose (KAZ_STA_016), "
                     + "or a concurrent write took the channel's new slug; retrying succeeds (KAZ_STA_017)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -227,70 +220,5 @@ public class ChatChannelController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_CHANNEL_DELETE_COMPLETED);
 
         return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_CHANNEL_DELETED);
-    }
-
-    /**
-     * Adds users to a private channel's member list.
-     */
-    @PutMapping({CHAT_CHANNELS_PATH + "/{channelId}/members", KAZAN_CHAT_CHANNELS_PATH + "/{channelId}/members"})
-    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Add chat channel members",
-            description = "OWNER or ADMIN only; users already on the list stay as they are")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
-            @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "404", description = "Channel not found (KAZ_NOT_015)"),
-            @ApiResponse(responseCode = "422", description = "A user is no active member of the organization (KAZ_VAL_044) or may not open Chat (APP_VAL_002), "
-                    + "or the channel is public (KAZ_VAL_052)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<ChatChannelResponse>> addMembers(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID channelId,
-            @Valid @RequestBody ChatChannelMembersRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ChatControllerLogConstant.CHAT_CHANNEL_MEMBERS_ADD_REQUEST);
-
-        ChatChannelResponse response = chatChannelService.addMembers(user, organizationId, channelId, request);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ChatControllerLogConstant.CHAT_CHANNEL_MEMBERS_ADD_COMPLETED);
-
-        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_CHANNEL_MEMBERS_ADDED, response);
-    }
-
-    /**
-     * Removes a user from a private channel's member list; a member removing
-     * themselves leaves the channel.
-     */
-    @DeleteMapping({CHAT_CHANNELS_PATH + "/{channelId}/members/{userId}",
-            KAZAN_CHAT_CHANNELS_PATH + "/{channelId}/members/{userId}"})
-    @RequiredUserAccess(OrganizationMemberRole.GUEST)
-    @Operation(summary = "Remove chat channel member",
-            description = "OWNER or ADMIN removes anyone; any member may remove themselves to leave")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Removing another user without OWNER or ADMIN (KAZ_SEC_011), membership or organization disabled (ORG_SEC_003)"),
-            @ApiResponse(responseCode = "404", description = "Channel not found (KAZ_NOT_015)"),
-            @ApiResponse(responseCode = "422", description = "The channel is public (KAZ_VAL_052)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<Void>> removeMember(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID channelId,
-            @PathVariable UUID userId) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ChatControllerLogConstant.CHAT_CHANNEL_MEMBER_REMOVE_REQUEST);
-
-        chatChannelService.removeMember(user, organizationId, channelId, userId);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ChatControllerLogConstant.CHAT_CHANNEL_MEMBER_REMOVE_COMPLETED);
-
-        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_CHANNEL_MEMBER_REMOVED);
     }
 }

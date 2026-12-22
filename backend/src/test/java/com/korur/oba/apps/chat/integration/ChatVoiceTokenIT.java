@@ -61,19 +61,6 @@ class ChatVoiceTokenIT extends AbstractTenantIT {
     }
 
     @Test
-    @DisplayName("A private voice channel the caller is not on is not found")
-    void issueToken_forPrivateChannelWithoutMembership_answers404() throws Exception {
-        // Arrange
-        String channelId = createChannel("{\"name\":\"Board\",\"visibility\":\"PRIVATE\","
-                + "\"purpose\":\"GENERAL\",\"type\":\"VOICE\"}");
-
-        // Act and Assert
-        mockMvc.perform(in(tenant, post(tokenPath(channelId)), member, null))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_015"));
-    }
-
-    @Test
     @DisplayName("A channel that does not exist is not found")
     void issueToken_forMissingChannel_answers404() throws Exception {
         // Act and Assert

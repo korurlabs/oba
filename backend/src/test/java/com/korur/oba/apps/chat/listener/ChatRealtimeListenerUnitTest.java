@@ -72,7 +72,6 @@ import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 @ExtendWith(MockitoExtension.class)
@@ -714,10 +713,10 @@ class ChatRealtimeListenerUnitTest {
     class ChannelReaders {
 
         @Test
-        void createdMessageInPrivateChannel_pushesUnreadOnlyToOnlineMembers() {
+        void createdMessageInGroupChat_pushesUnreadOnlyToOnlineMembers() {
             // Arrange
             UUID outsiderId = UUID.randomUUID();
-            channelIs(ChatChannelVisibility.PRIVATE);
+            channelIs(ChatChannelVisibility.DIRECT);
             when(chatChannelMemberRepository.findUserIdsByChannelId(channelId))
                     .thenReturn(List.of(authorId, readerId, offlineId));
             when(realtimeSessionRegistry.onlineUserIds(organizationId))
@@ -735,10 +734,10 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
-        void threadMessageInPrivateChannel_skipsThreadMembersNoLongerOnTheMemberList() {
+        void threadMessageInGroupChat_skipsThreadMembersNoLongerOnTheMemberList() {
             // Arrange
             UUID formerMemberId = UUID.randomUUID();
-            channelIs(ChatChannelVisibility.PRIVATE);
+            channelIs(ChatChannelVisibility.DIRECT);
             when(chatChannelMemberRepository.findUserIdsByChannelId(channelId)).thenReturn(List.of(authorId, readerId));
             when(chatThreadMemberRepository.findUserIdsByThreadId(threadId))
                     .thenReturn(List.of(authorId, readerId, formerMemberId));
@@ -787,8 +786,6 @@ class ChatRealtimeListenerUnitTest {
 
         private final UUID memberId = UUID.randomUUID();
         private final UUID removedId = UUID.randomUUID();
-        private final UUID onlineAdminId = UUID.randomUUID();
-        private final UUID offlineAdminId = UUID.randomUUID();
         private final ChatChannelSignal signal =
                 new ChatChannelSignal(ChatConstant.SIGNAL_CHANNEL_CHANGED, channelId);
 
@@ -797,12 +794,8 @@ class ChatRealtimeListenerUnitTest {
             return new ChatChannelChangedEvent(type, organizationId, channelId, visibility, affected);
         }
 
-        private void privateAudience(Set<UUID> online) {
+        private void groupAudience() {
             when(chatChannelMemberRepository.findUserIdsByChannelId(channelId)).thenReturn(List.of(memberId));
-            when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
-                    Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)))
-                    .thenReturn(Set.of(onlineAdminId, offlineAdminId));
-            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(online);
         }
 
         @Test
@@ -819,32 +812,30 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
-        void privateChannelUpdated_goesToMembersAndOnlineOwnersAndAdmins() {
+        void groupChatUpdated_goesToItsMembersOnly() {
             // Arrange
-            privateAudience(Set.of(memberId, onlineAdminId));
+            groupAudience();
 
             // Act
             listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.UPDATED,
-                    ChatChannelVisibility.PRIVATE, List.of()));
+                    ChatChannelVisibility.DIRECT, List.of()));
 
             // Assert
             verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
-            verify(realtimeSignalBus).publishToUser(onlineAdminId, organizationId, ChatConstant.CHAT_USER_QUEUE,
-                    signal);
-            verify(realtimeSignalBus, never()).publishToUser(eq(offlineAdminId), any(), any(), any());
             verify(realtimeSignalBus, never()).publishToTopic(any(), any());
             verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection());
+            verifyNoInteractions(organizationMemberQueryService);
         }
 
         @Test
-        void privateMembersAdded_alsoTellsTheAddedUsers() {
+        void groupMembersAdded_alsoTellsTheAddedUsers() {
             // Arrange
             UUID addedId = UUID.randomUUID();
-            privateAudience(Set.of());
+            groupAudience();
 
             // Act
             listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.MEMBERS_ADDED,
-                    ChatChannelVisibility.PRIVATE, List.of(addedId)));
+                    ChatChannelVisibility.DIRECT, List.of(addedId)));
 
             // Assert
             verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
@@ -853,38 +844,35 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
-        void privateMembersRemoved_tellsTheRemovedUsersAndRevalidatesOnlyThem() {
+        void groupMembersRemoved_tellsTheRemovedUsersAndRevalidatesOnlyThem() {
             // Arrange
-            privateAudience(Set.of(onlineAdminId));
+            groupAudience();
 
             // Act
             listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.MEMBERS_REMOVED,
-                    ChatChannelVisibility.PRIVATE, List.of(removedId)));
+                    ChatChannelVisibility.DIRECT, List.of(removedId)));
 
             // Assert
             verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(removedId));
             verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
             verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
-            verify(realtimeSignalBus).publishToUser(onlineAdminId, organizationId, ChatConstant.CHAT_USER_QUEUE,
-                    signal);
             verify(realtimeSignalBus, never()).publishToTopic(any(), any());
         }
 
         @Test
-        void privateChannelDeleted_revalidatesEveryOnlineUserAndTellsTheAudience() {
+        void groupChatDeleted_revalidatesEveryOnlineUserAndTellsTheMembers() {
             // Arrange
-            Set<UUID> online = Set.of(memberId, onlineAdminId, readerId);
-            privateAudience(online);
+            Set<UUID> online = Set.of(memberId, readerId);
+            groupAudience();
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(online);
 
             // Act
             listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.DELETED,
-                    ChatChannelVisibility.PRIVATE, List.of()));
+                    ChatChannelVisibility.DIRECT, List.of()));
 
             // Assert
             verify(realtimeSessionRegistry).revalidateSubscriptions(online);
             verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
-            verify(realtimeSignalBus).publishToUser(onlineAdminId, organizationId, ChatConstant.CHAT_USER_QUEUE,
-                    signal);
             verify(realtimeSignalBus, never()).publishToUser(eq(readerId), any(), any(), any());
             verify(realtimeSignalBus, never()).publishToTopic(any(), any());
         }
@@ -905,33 +893,6 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
-        void switchedToPrivate_goesToTheOrganizationAndRevalidatesEveryOnlineUser() {
-            // Arrange
-            Set<UUID> online = Set.of(memberId, readerId);
-            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(online);
-
-            // Act
-            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.VISIBILITY_CHANGED,
-                    ChatChannelVisibility.PRIVATE, List.of(memberId)));
-
-            // Assert
-            verify(realtimeSessionRegistry).revalidateSubscriptions(online);
-            verify(realtimeSignalBus).publishToTopic(chatTopic, signal);
-            verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
-        }
-
-        @Test
-        void switchedToPublic_goesToTheOrganizationWithoutRevalidation() {
-            // Act
-            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.VISIBILITY_CHANGED,
-                    ChatChannelVisibility.PUBLIC, List.of(memberId)));
-
-            // Assert
-            verify(realtimeSignalBus).publishToTopic(chatTopic, signal);
-            verifyNoInteractions(realtimeSessionRegistry);
-        }
-
-        @Test
         void failingAudienceQuery_isLoggedAndSwallowed() {
             // Arrange
             when(chatChannelMemberRepository.findUserIdsByChannelId(channelId))
@@ -939,20 +900,20 @@ class ChatRealtimeListenerUnitTest {
 
             // Act and Assert
             assertThatCode(() -> listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.UPDATED,
-                    ChatChannelVisibility.PRIVATE, List.of()))).doesNotThrowAnyException();
+                    ChatChannelVisibility.DIRECT, List.of()))).doesNotThrowAnyException();
             verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
         }
 
         @Test
         void failingRevalidation_isLoggedAndTheSignalStillSent() {
             // Arrange
-            privateAudience(Set.of());
+            groupAudience();
             doThrow(new IllegalStateException("broker down")).when(realtimeSessionRegistry)
                     .revalidateSubscriptions(anyCollection());
 
             // Act and Assert
             assertThatCode(() -> listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.MEMBERS_REMOVED,
-                    ChatChannelVisibility.PRIVATE, List.of(removedId)))).doesNotThrowAnyException();
+                    ChatChannelVisibility.DIRECT, List.of(removedId)))).doesNotThrowAnyException();
             verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
         }
     }
@@ -1011,22 +972,6 @@ class ChatRealtimeListenerUnitTest {
                     ChatConstant.SIGNAL_VOICE_STATE, channelId,
                     List.of(new ChatVoiceStateSignal.Participant(readerId, joinedAt))));
             verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
-        }
-
-        @Test
-        void privateChannel_sendsOnlyToItsMembers() {
-            // Arrange: a private voice channel; only the reader is on its list.
-            voiceChannelIs(ChatChannelVisibility.PRIVATE);
-            when(chatChannelMemberRepository.findUserIdsByChannelId(channelId)).thenReturn(List.of(readerId));
-
-            // Act
-            listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId, List.of(), false));
-
-            // Assert: the member's queue gets the list; no topic and no owner or admin gets it.
-            verify(realtimeSignalBus).publishToUser(eq(readerId), eq(organizationId), eq(ChatConstant.CHAT_USER_QUEUE),
-                    any(ChatVoiceStateSignal.class));
-            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
-            verifyNoInteractions(organizationMemberQueryService);
         }
 
         @Test

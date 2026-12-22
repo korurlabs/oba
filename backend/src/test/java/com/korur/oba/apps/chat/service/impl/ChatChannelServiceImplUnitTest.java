@@ -77,11 +77,7 @@ class ChatChannelServiceImplUnitTest {
     @Mock
     private ChatChannelRepository chatChannelRepository;
     @Mock
-    private AppAccessValidator appAccessValidator;
-    @Mock
     private ChatChannelMemberRepository chatChannelMemberRepository;
-    @Mock
-    private ChatChannelQueryService chatChannelQueryService;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
@@ -102,7 +98,8 @@ class ChatChannelServiceImplUnitTest {
         LoggingService loggingService = new LoggingService();
         ChatValidator validator = new ChatValidator(null, null, null, null, loggingService);
         service = new ChatChannelServiceImpl(chatChannelRepository, chatChannelMemberRepository,
-                chatChannelQueryService, chatVoiceService, new ChatChannelMapperImpl(), validator, organizationMemberQueryService, appAccessValidator, applicationEventPublisher, loggingService);
+                chatVoiceService, new ChatChannelMapperImpl(), validator, organizationMemberQueryService,
+                applicationEventPublisher, loggingService);
 
         lenient().when(chatChannelRepository.saveAndFlush(any(ChatChannel.class))).thenAnswer(invocation -> {
             ChatChannel saved = invocation.getArgument(0);
@@ -112,9 +109,6 @@ class ChatChannelServiceImplUnitTest {
             return saved;
         });
         lenient().when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(5L);
-        lenient().when(organizationMemberQueryService.findActiveUserIdsByRoles(eq(organizationId), any()))
-                .thenReturn(Set.of(admin.getId(), colleague.getId()));
-        lenient().when(chatChannelMemberRepository.insertIfAbsent(any(), any())).thenReturn(1);
     }
 
     private ChatChannel stored(ChatChannelVisibility visibility, ChatChannelPurpose purpose) {
@@ -154,13 +148,13 @@ class ChatChannelServiceImplUnitTest {
     }
 
     private static ChatChannelCreateRequest createRequest(ChatChannelVisibility visibility,
-                                                          ChatChannelPurpose purpose, List<UUID> memberIds) {
-        return new ChatChannelCreateRequest("  release  ", visibility, purpose, memberIds, null);
+                                                          ChatChannelPurpose purpose) {
+        return new ChatChannelCreateRequest("  release  ", visibility, purpose, null);
     }
 
     private static ChatChannelUpdateRequest updateRequest(ChatChannelVisibility visibility,
-                                                          ChatChannelPurpose purpose, List<UUID> memberIds) {
-        return new ChatChannelUpdateRequest("renamed", visibility, purpose, memberIds);
+                                                          ChatChannelPurpose purpose) {
+        return new ChatChannelUpdateRequest("renamed", visibility, purpose);
     }
 
     @Nested
@@ -170,7 +164,7 @@ class ChatChannelServiceImplUnitTest {
         void publicChannel_savesTrimmedNameAndPublishesCreatedWithoutMemberRows() {
             // Arrange
             ChatChannelCreateRequest request = createRequest(ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.GENERAL, null);
+                    ChatChannelPurpose.GENERAL);
 
             // Act
             ChatChannelResponse response = service.createChannel(admin, organizationId, request);
@@ -191,24 +185,33 @@ class ChatChannelServiceImplUnitTest {
         }
 
         @Test
-        void privateChannel_putsTheAdminAndTheNamedUsersOnTheList() {
+        @DisplayName("A request without a visibility creates a public channel")
+        void withoutVisibility_savesPublicChannel() {
             // Arrange
-            ChatChannelCreateRequest request = createRequest(ChatChannelVisibility.PRIVATE,
-                    ChatChannelPurpose.GENERAL, List.of(colleague.getId(), admin.getId()));
-            when(chatChannelMemberRepository.existsByChannelIdAndUserId(any(), eq(admin.getId()))).thenReturn(true);
-            ChatChannelMemberCountProjection count = mock(ChatChannelMemberCountProjection.class);
-            when(count.getMemberCount()).thenReturn(2);
-            when(chatChannelMemberRepository.countMembersByChannelIds(any())).thenReturn(List.of(count));
+            ChatChannelCreateRequest request = createRequest(null, ChatChannelPurpose.GENERAL);
 
             // Act
             ChatChannelResponse response = service.createChannel(admin, organizationId, request);
 
             // Assert
-            verify(chatChannelMemberRepository).insertIfAbsent(response.id(), admin.getId());
-            verify(chatChannelMemberRepository).insertIfAbsent(response.id(), colleague.getId());
-            verify(chatChannelMemberRepository, times(2)).insertIfAbsent(any(), any());
-            assertThat(response.member()).isTrue();
-            assertThat(response.memberCount()).isEqualTo(2);
+            ArgumentCaptor<ChatChannel> saved = ArgumentCaptor.forClass(ChatChannel.class);
+            verify(chatChannelRepository).saveAndFlush(saved.capture());
+            assertThat(saved.getValue().getVisibility()).isEqualTo(ChatChannelVisibility.PUBLIC);
+            assertThat(response.visibility()).isEqualTo(ChatChannelVisibility.PUBLIC);
+        }
+
+        @Test
+        @DisplayName("A request asking for a direct conversation is refused and nothing is saved")
+        void directVisibility_isRefusedWithVal065() {
+            // Arrange
+            ChatChannelCreateRequest request = createRequest(ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.createChannel(admin, organizationId, request))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_DIRECT_NOT_ALLOWED.getCode());
+            verify(chatChannelRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -216,7 +219,7 @@ class ChatChannelServiceImplUnitTest {
         void withoutType_savesTextChannel() {
             // Arrange
             ChatChannelCreateRequest request = createRequest(ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.GENERAL, null);
+                    ChatChannelPurpose.GENERAL);
 
             // Act
             ChatChannelResponse response = service.createChannel(admin, organizationId, request);
@@ -233,7 +236,7 @@ class ChatChannelServiceImplUnitTest {
         void voiceGeneral_savesVoiceChannel() {
             // Arrange
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("lounge", ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.GENERAL, null, ChatChannelType.VOICE);
+                    ChatChannelPurpose.GENERAL, ChatChannelType.VOICE);
 
             // Act
             ChatChannelResponse response = service.createChannel(admin, organizationId, request);
@@ -250,55 +253,13 @@ class ChatChannelServiceImplUnitTest {
         void voiceDailyUpdates_isRefusedWithVal112() {
             // Arrange
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("lounge", ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.DAILY_UPDATES, null, ChatChannelType.VOICE);
+                    ChatChannelPurpose.DAILY_UPDATES, ChatChannelType.VOICE);
 
             // Act and Assert
             assertThatThrownBy(() -> service.createChannel(admin, organizationId, request))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_VOICE_PURPOSE.getCode());
-            verify(chatChannelRepository, never()).saveAndFlush(any());
-        }
-
-        @Test
-        void membersOnAPublicChannel_areRefusedWithVal051() {
-            // Arrange
-            ChatChannelCreateRequest request = createRequest(ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.GENERAL, List.of(colleague.getId()));
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.createChannel(admin, organizationId, request))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_MEMBERS_NOT_EXPECTED.getCode());
-            verify(chatChannelRepository, never()).saveAndFlush(any());
-        }
-
-        @Test
-        void privateDailyUpdatesChannel_isRefusedWithVal053() {
-            // Arrange
-            ChatChannelCreateRequest request = createRequest(ChatChannelVisibility.PRIVATE,
-                    ChatChannelPurpose.DAILY_UPDATES, null);
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.createChannel(admin, organizationId, request))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_PURPOSE_PRIVATE.getCode());
-            verify(chatChannelRepository, never()).saveAndFlush(any());
-        }
-
-        @Test
-        void privatePullRequestsChannel_isRefusedWithVal053() {
-            // Arrange
-            ChatChannelCreateRequest request = createRequest(ChatChannelVisibility.PRIVATE,
-                    ChatChannelPurpose.PULL_REQUESTS, null);
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.createChannel(admin, organizationId, request))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_PURPOSE_PRIVATE.getCode());
             verify(chatChannelRepository, never()).saveAndFlush(any());
         }
 
@@ -310,7 +271,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.createChannel(admin, organizationId,
-                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS, null)))
+                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN.getCode());
@@ -326,7 +287,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act
             ChatChannelResponse response = service.createChannel(admin, organizationId,
-                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS, null));
+                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS));
 
             // Assert
             assertThat(response.purpose()).isEqualTo(ChatChannelPurpose.PULL_REQUESTS);
@@ -343,25 +304,11 @@ class ChatChannelServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.createChannel(admin, organizationId,
-                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS, null)))
+                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN.getCode());
             verifyNoInteractions(applicationEventPublisher);
-        }
-
-        @Test
-        void memberWhoLeftTheOrganization_isRefusedWithVal044() {
-            // Arrange
-            ChatChannelCreateRequest request = createRequest(ChatChannelVisibility.PRIVATE,
-                    ChatChannelPurpose.GENERAL, List.of(outsider.getId()));
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.createChannel(admin, organizationId, request))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_MENTION_NOT_MEMBER.getCode());
-            verify(chatChannelRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -372,7 +319,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.createChannel(admin, organizationId,
-                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES, null)))
+                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN.getCode());
@@ -387,7 +334,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act
             ChatChannelResponse response = service.createChannel(admin, organizationId,
-                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES, null));
+                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES));
 
             // Assert
             assertThat(response.purpose()).isEqualTo(ChatChannelPurpose.DAILY_UPDATES);
@@ -400,7 +347,7 @@ class ChatChannelServiceImplUnitTest {
         void generalPurpose_looksUpNoDailyUpdatesHolder() {
             // Act
             service.createChannel(admin, organizationId,
-                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null));
+                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL));
 
             // Assert
             verify(chatChannelRepository, never()).findChannelIdByPurpose(any(), any());
@@ -415,7 +362,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.createChannel(admin, organizationId,
-                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES, null)))
+                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN.getCode());
@@ -430,7 +377,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.createChannel(admin, organizationId,
-                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null)))
+                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL)))
                     .isSameAs(failure);
         }
     }
@@ -446,7 +393,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null)))
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL)))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.NOT_CHAT_CHANNEL_FOUND.getCode());
@@ -461,10 +408,41 @@ class ChatChannelServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS, null)))
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS)))
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_VOICE_PURPOSE.getCode());
+            verify(chatChannelRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("An update without a visibility keeps the channel public")
+        void withoutVisibility_keepsTheChannelPublic() {
+            // Arrange
+            ChatChannel channel = stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+
+            // Act
+            service.updateChannel(admin, organizationId, channelId,
+                    updateRequest(null, ChatChannelPurpose.GENERAL));
+
+            // Assert
+            assertThat(channel.getVisibility()).isEqualTo(ChatChannelVisibility.PUBLIC);
+            assertThat(publishedEvents()).extracting(ChatChannelChangedEvent::type)
+                    .containsExactly(ChatChannelChangedEvent.Type.UPDATED);
+        }
+
+        @Test
+        @DisplayName("An update asking for a direct conversation is refused and nothing is saved")
+        void directVisibility_isRefusedWithVal065() {
+            // Arrange
+            stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
+                    updateRequest(ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL)))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_DIRECT_NOT_ALLOWED.getCode());
             verify(chatChannelRepository, never()).saveAndFlush(any());
         }
 
@@ -475,7 +453,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act
             ChatChannelResponse response = service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null));
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL));
 
             // Assert
             assertThat(channel.getName()).isEqualTo("renamed");
@@ -483,129 +461,6 @@ class ChatChannelServiceImplUnitTest {
             verifyNoInteractions(chatChannelMemberRepository);
             assertThat(publishedEvents()).extracting(ChatChannelChangedEvent::type)
                     .containsExactly(ChatChannelChangedEvent.Type.UPDATED);
-        }
-
-        @Test
-        void publicToPrivate_putsTheAdminAndNamedUsersOnTheListAndPublishesVisibilityChanged() {
-            // Arrange
-            stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
-
-            // Act
-            service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL,
-                            List.of(colleague.getId())));
-
-            // Assert
-            verify(chatChannelMemberRepository).insertIfAbsent(channelId, admin.getId());
-            verify(chatChannelMemberRepository).insertIfAbsent(channelId, colleague.getId());
-            List<ChatChannelChangedEvent> events = publishedEvents();
-            assertThat(events).hasSize(1);
-            assertThat(events.get(0).type()).isEqualTo(ChatChannelChangedEvent.Type.VISIBILITY_CHANGED);
-            assertThat(events.get(0).visibility()).isEqualTo(ChatChannelVisibility.PRIVATE);
-            assertThat(events.get(0).affectedUserIds()).containsExactlyInAnyOrder(admin.getId(), colleague.getId());
-        }
-
-        @Test
-        void publicToPrivateWithoutNamedUsers_leavesOnlyTheAdminOnTheList() {
-            // Arrange
-            stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
-
-            // Act
-            service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL, null));
-
-            // Assert
-            verify(chatChannelMemberRepository).insertIfAbsent(channelId, admin.getId());
-            verify(chatChannelMemberRepository, times(1)).insertIfAbsent(any(), any());
-        }
-
-        @Test
-        void privateToPublic_deletesTheListAndPublishesTheFormerMembers() {
-            // Arrange
-            stored(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-            when(chatChannelMemberRepository.findUserIdsByChannelId(channelId))
-                    .thenReturn(List.of(admin.getId(), colleague.getId()));
-
-            // Act
-            service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null));
-
-            // Assert
-            verify(chatChannelMemberRepository).deleteAllByChannelId(channelId);
-            List<ChatChannelChangedEvent> events = publishedEvents();
-            assertThat(events).hasSize(1);
-            assertThat(events.get(0).type()).isEqualTo(ChatChannelChangedEvent.Type.VISIBILITY_CHANGED);
-            assertThat(events.get(0).visibility()).isEqualTo(ChatChannelVisibility.PUBLIC);
-            assertThat(events.get(0).affectedUserIds()).containsExactly(admin.getId(), colleague.getId());
-        }
-
-        @Test
-        void membersOnAChannelThatStaysPrivate_areRefusedWithVal051() {
-            // Arrange
-            stored(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL,
-                            List.of(colleague.getId()))))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_MEMBERS_NOT_EXPECTED.getCode());
-            verify(chatChannelRepository, never()).saveAndFlush(any());
-        }
-
-        @Test
-        void membersOnAChannelThatStaysPublic_areRefusedWithVal051() {
-            // Arrange
-            stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL,
-                            List.of(colleague.getId()))))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_MEMBERS_NOT_EXPECTED.getCode());
-        }
-
-        @Test
-        void dailyUpdatesChannelMadePrivate_isRefusedWithVal053() {
-            // Arrange
-            stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES);
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.DAILY_UPDATES, null)))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_PURPOSE_PRIVATE.getCode());
-            verify(chatChannelRepository, never()).saveAndFlush(any());
-        }
-
-        @Test
-        void dailyUpdatesChannelMadePrivateWhileMovingThePurpose_succeeds() {
-            // Arrange
-            stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES);
-
-            // Act and Assert
-            assertThatCode(() -> service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL, null)))
-                    .doesNotThrowAnyException();
-            verify(chatChannelRepository, never()).findChannelIdByPurpose(any(), any());
-        }
-
-        @Test
-        void pullRequestsChannelMadePrivate_isRefusedWithVal053() {
-            // Arrange
-            stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS);
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.PULL_REQUESTS, null)))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_PURPOSE_PRIVATE.getCode());
-            verify(chatChannelRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -617,7 +472,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS, null)))
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN.getCode());
@@ -633,7 +488,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act
             service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS, null));
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS));
 
             // Assert
             assertThat(channel.getPurpose()).isEqualTo(ChatChannelPurpose.PULL_REQUESTS);
@@ -649,7 +504,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act
             service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS, null));
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS));
 
             // Assert
             assertThat(channel.getPurpose()).isEqualTo(ChatChannelPurpose.PULL_REQUESTS);
@@ -667,26 +522,11 @@ class ChatChannelServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS, null)))
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN.getCode());
             verifyNoInteractions(applicationEventPublisher);
-        }
-
-        @Test
-        void nonActiveMemberOnTheNewList_isRefusedWithVal044() {
-            // Arrange
-            stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL,
-                            List.of(outsider.getId()))))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_MENTION_NOT_MEMBER.getCode());
-            verify(chatChannelMemberRepository, never()).insertIfAbsent(any(), any());
         }
 
         @Test
@@ -698,7 +538,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES, null)))
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN.getCode());
@@ -714,7 +554,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act
             service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES, null));
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES));
 
             // Assert
             assertThat(channel.getName()).isEqualTo("renamed");
@@ -737,9 +577,9 @@ class ChatChannelServiceImplUnitTest {
 
             // Act
             service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null));
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL));
             service.updateChannel(admin, organizationId, otherId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES, null));
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES));
 
             // Assert
             assertThat(holder.getPurpose()).isEqualTo(ChatChannelPurpose.GENERAL);
@@ -754,7 +594,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act
             service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES, null));
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES));
 
             // Assert
             assertThat(channel.getPurpose()).isEqualTo(ChatChannelPurpose.DAILY_UPDATES);
@@ -771,7 +611,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES, null)))
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES)))
                     .isInstanceOf(ConflictException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.STA_CHAT_PURPOSE_TAKEN.getCode());
@@ -785,7 +625,7 @@ class ChatChannelServiceImplUnitTest {
         @Test
         void admin_deletesTheChannelAndPublishesDeleted() {
             // Arrange
-            ChatChannel channel = stored(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
+            ChatChannel channel = stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
 
             // Act
             service.deleteChannel(admin, organizationId, channelId);
@@ -809,202 +649,6 @@ class ChatChannelServiceImplUnitTest {
             assertThatThrownBy(() -> service.deleteChannel(admin, organizationId, channelId))
                     .isInstanceOf(NotFoundException.class);
             verify(chatChannelRepository, never()).delete(any(ChatChannel.class));
-        }
-    }
-
-    @Nested
-    class AddMembers {
-
-        @Test
-        void publicChannel_isRefusedWithVal052() {
-            // Arrange
-            stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.addMembers(admin, organizationId, channelId,
-                    new ChatChannelMembersRequest(List.of(colleague.getId()))))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_PRIVATE.getCode());
-            verify(chatChannelMemberRepository, never()).insertIfAbsent(any(), any());
-        }
-
-        @Test
-        void privateChannel_publishesOnlyTheUsersNewlyAdded() {
-            // Arrange
-            stored(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-            when(chatChannelMemberRepository.insertIfAbsent(channelId, admin.getId())).thenReturn(0);
-            when(chatChannelMemberRepository.insertIfAbsent(channelId, colleague.getId())).thenReturn(1);
-
-            // Act
-            service.addMembers(admin, organizationId, channelId,
-                    new ChatChannelMembersRequest(List.of(admin.getId(), colleague.getId())));
-
-            // Assert
-            List<ChatChannelChangedEvent> events = publishedEvents();
-            assertThat(events).hasSize(1);
-            assertThat(events.get(0).type()).isEqualTo(ChatChannelChangedEvent.Type.MEMBERS_ADDED);
-            assertThat(events.get(0).affectedUserIds()).containsExactly(colleague.getId());
-        }
-
-        @Test
-        void usersAlreadyOnTheList_publishNothing() {
-            // Arrange
-            stored(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-            when(chatChannelMemberRepository.insertIfAbsent(any(), any())).thenReturn(0);
-
-            // Act
-            service.addMembers(admin, organizationId, channelId,
-                    new ChatChannelMembersRequest(List.of(colleague.getId())));
-
-            // Assert
-            verifyNoInteractions(applicationEventPublisher);
-        }
-
-        @Test
-        void userOutsideTheOrganization_isRefusedWithVal044() {
-            // Arrange
-            stored(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.addMembers(admin, organizationId, channelId,
-                    new ChatChannelMembersRequest(List.of(outsider.getId()))))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_MENTION_NOT_MEMBER.getCode());
-            verify(chatChannelMemberRepository, never()).insertIfAbsent(any(), any());
-        }
-
-        @Test
-        void colleagueWithoutChat_isRefusedWithApp002AndAddsNobody() {
-            // Arrange
-            stored(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-            doThrow(new ValidationException(ExceptionDomainAccessError.VAL_MEMBER_WITHOUT_APP_ACCESS))
-                    .when(appAccessValidator)
-                    .ensureUsersHaveAppAccess(organizationId, App.CHAT, List.of(colleague.getId()));
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.addMembers(admin, organizationId, channelId,
-                    new ChatChannelMembersRequest(List.of(colleague.getId()))))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainAccessError.VAL_MEMBER_WITHOUT_APP_ACCESS.getCode());
-            verify(chatChannelMemberRepository, never()).insertIfAbsent(any(), any());
-            verifyNoInteractions(applicationEventPublisher);
-        }
-    }
-
-    @Nested
-    class RemoveMember {
-
-        @Test
-        void adminRemovingAnotherUser_publishesMembersRemoved() {
-            // Arrange
-            givenRole(admin, OrganizationMemberRole.ADMIN);
-            stored(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-            when(chatChannelMemberRepository.deleteByChannelIdAndUserId(channelId, colleague.getId()))
-                    .thenReturn(1);
-
-            // Act
-            service.removeMember(admin, organizationId, channelId, colleague.getId());
-
-            // Assert
-            List<ChatChannelChangedEvent> events = publishedEvents();
-            assertThat(events).hasSize(1);
-            assertThat(events.get(0).type()).isEqualTo(ChatChannelChangedEvent.Type.MEMBERS_REMOVED);
-            assertThat(events.get(0).affectedUserIds()).containsExactly(colleague.getId());
-        }
-
-        @Test
-        void ownerRemovingAnotherUser_isAllowed() {
-            // Arrange
-            givenRole(admin, OrganizationMemberRole.OWNER);
-            stored(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-            when(chatChannelMemberRepository.deleteByChannelIdAndUserId(channelId, colleague.getId()))
-                    .thenReturn(1);
-
-            // Act
-            service.removeMember(admin, organizationId, channelId, colleague.getId());
-
-            // Assert
-            verify(chatChannelMemberRepository).deleteByChannelIdAndUserId(channelId, colleague.getId());
-        }
-
-        @Test
-        void memberRemovingAnotherUser_isRefusedWithSec011() {
-            // Arrange
-            givenRole(colleague, OrganizationMemberRole.MEMBER);
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.removeMember(colleague, organizationId, channelId, admin.getId()))
-                    .isInstanceOf(ForbiddenException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.SEC_CANNOT_REMOVE_CHANNEL_MEMBER.getCode());
-            verifyNoInteractions(chatChannelMemberRepository);
-            verify(chatChannelRepository, never()).findByIdAndOrganizationId(any(), any());
-        }
-
-        @Test
-        void selfLeave_needsOnlyReadAccessToTheChannel() {
-            // Arrange
-            ChatChannel channel = ChatChannel.builder().name("release").organizationId(organizationId)
-                    .visibility(ChatChannelVisibility.PRIVATE).purpose(ChatChannelPurpose.GENERAL).build();
-            channel.setId(channelId);
-            when(chatChannelQueryService.verifyChannelAccess(organizationId, colleague.getId(), channelId))
-                    .thenReturn(channel);
-            when(chatChannelMemberRepository.deleteByChannelIdAndUserId(channelId, colleague.getId()))
-                    .thenReturn(1);
-
-            // Act
-            service.removeMember(colleague, organizationId, channelId, colleague.getId());
-
-            // Assert
-            verify(organizationMemberQueryService, never()).findMember(any(), any());
-            List<ChatChannelChangedEvent> events = publishedEvents();
-            assertThat(events).extracting(ChatChannelChangedEvent::type)
-                    .containsExactly(ChatChannelChangedEvent.Type.MEMBERS_REMOVED);
-            assertThat(events.get(0).affectedUserIds()).containsExactly(colleague.getId());
-        }
-
-        @Test
-        void selfLeaveOfAPrivateChannelTheUserIsNotOn_isNotFound() {
-            // Arrange
-            when(chatChannelQueryService.verifyChannelAccess(organizationId, outsider.getId(), channelId))
-                    .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_CHANNEL_FOUND));
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.removeMember(outsider, organizationId, channelId, outsider.getId()))
-                    .isInstanceOf(NotFoundException.class);
-            verifyNoInteractions(chatChannelMemberRepository);
-        }
-
-        @Test
-        void publicChannel_isRefusedWithVal052() {
-            // Arrange
-            givenRole(admin, OrganizationMemberRole.ADMIN);
-            stored(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
-
-            // Act and Assert
-            assertThatThrownBy(() -> service.removeMember(admin, organizationId, channelId, colleague.getId()))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_NOT_PRIVATE.getCode());
-            verify(chatChannelMemberRepository, never()).deleteByChannelIdAndUserId(any(), any());
-        }
-
-        @Test
-        void userNotOnTheList_publishesNothing() {
-            // Arrange
-            givenRole(admin, OrganizationMemberRole.ADMIN);
-            stored(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-            when(chatChannelMemberRepository.deleteByChannelIdAndUserId(channelId, colleague.getId()))
-                    .thenReturn(0);
-
-            // Act
-            service.removeMember(admin, organizationId, channelId, colleague.getId());
-
-            // Assert
-            verifyNoInteractions(applicationEventPublisher);
         }
     }
 
@@ -1052,7 +696,7 @@ class ChatChannelServiceImplUnitTest {
         void create_freeBase_savesBaseSlugOfTheName() {
             // Act
             service.createChannel(admin, organizationId,
-                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null));
+                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL));
 
             // Assert
             assertThat(savedChannel().getSlug()).isEqualTo("release");
@@ -1066,7 +710,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act
             service.createChannel(admin, organizationId,
-                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null));
+                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL));
 
             // Assert
             assertThat(savedChannel().getSlug()).isEqualTo("release-2");
@@ -1076,7 +720,7 @@ class ChatChannelServiceImplUnitTest {
         void create_turkishName_isTransliterated() {
             // Act
             service.createChannel(admin, organizationId, new ChatChannelCreateRequest("Çalışma Odası",
-                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null, null));
+                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null));
 
             // Assert
             assertThat(savedChannel().getSlug()).isEqualTo("calisma-odasi");
@@ -1086,7 +730,7 @@ class ChatChannelServiceImplUnitTest {
         void create_nameWithoutLettersOrDigits_usesFallbackSlug() {
             // Act
             service.createChannel(admin, organizationId, new ChatChannelCreateRequest("🚀",
-                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null, null));
+                    ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null));
 
             // Assert
             assertThat(savedChannel().getSlug()).isEqualTo(ChatConstant.CHANNEL_SLUG_FALLBACK);
@@ -1100,7 +744,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.createChannel(admin, organizationId,
-                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null)))
+                    createRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL)))
                     .isInstanceOfSatisfying(ConflictException.class, exception -> {
                         assertThat(exception.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.STA_SLUG_TAKEN.getCode());
@@ -1119,7 +763,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act
             service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null));
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL));
 
             // Assert
             assertThat(channel.getSlug()).isEqualTo("renamed-1");
@@ -1135,7 +779,7 @@ class ChatChannelServiceImplUnitTest {
             // Act
             service.updateChannel(admin, organizationId, channelId,
                     new ChatChannelUpdateRequest("RENAMED!", ChatChannelVisibility.PUBLIC,
-                            ChatChannelPurpose.GENERAL, null));
+                            ChatChannelPurpose.GENERAL));
 
             // Assert
             assertThat(channel.getSlug()).isEqualTo("renamed-3");
@@ -1152,7 +796,7 @@ class ChatChannelServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.updateChannel(admin, organizationId, channelId,
-                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL, null)))
+                    updateRequest(ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL)))
                     .isInstanceOfSatisfying(ConflictException.class, exception -> {
                         assertThat(exception.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.STA_SLUG_TAKEN.getCode());
@@ -1188,22 +832,6 @@ class ChatChannelServiceImplUnitTest {
 
             // Assert
             verifyNoInteractions(chatVoiceService);
-        }
-
-        @Test
-        void removingAMemberOfAPrivateVoiceChannel_takesLostReadersOutOfTheCall() {
-            // Arrange
-            givenRole(admin, OrganizationMemberRole.ADMIN);
-            ChatChannel channel = stored(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-            channel.setType(ChatChannelType.VOICE);
-            when(chatChannelMemberRepository.deleteByChannelIdAndUserId(channelId, colleague.getId()))
-                    .thenReturn(1);
-
-            // Act
-            service.removeMember(admin, organizationId, channelId, colleague.getId());
-
-            // Assert
-            verify(chatVoiceService).removeLostReaders(organizationId, channelId);
         }
     }
 }

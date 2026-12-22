@@ -33,7 +33,7 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * Messages, threads and read states belong to exactly one channel. A
  * {@link ChatChannelVisibility#PUBLIC} channel is read by every active member
  * of the organization and has no member rows; a
- * {@link ChatChannelVisibility#PRIVATE} channel is read only by the users in
+ * {@link ChatChannelVisibility#DIRECT} channel is read only by the users in
  * {@link ChatChannelMember}. Deleting a channel is soft, so its content is
  * kept and only hidden. A purpose other than
  * {@link ChatChannelPurpose#GENERAL} is held by at most one live

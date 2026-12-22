@@ -105,15 +105,13 @@ class KazanBatchReadsIT extends AbstractTenantIT {
         var admin = jwtOf(tenant.owner().getUser());
         String busy = createChannel(admin, "busy", "PUBLIC");
         String quiet = createChannel(admin, "quiet", "PUBLIC");
-        String hidden = createChannel(admin, "hidden", "PRIVATE");
         send(admin, busy, "older");
         String newest = send(admin, busy, "newer");
-        send(admin, hidden, "secret");
 
         MvcResult result = mockMvc.perform(in(tenant, get("/kazan/chat/channels/latest-messages"), owner.jwt(), null))
                 .andExpect(status().isOk()).andReturn();
         String body = result.getResponse().getContentAsString();
-        assertThat(ids(result, "$.data[*].channelId")).contains(busy, quiet).doesNotContain(hidden);
+        assertThat(ids(result, "$.data[*].channelId")).contains(busy, quiet);
         assertThat((List<String>) JsonPath.read(body, "$.data[?(@.channelId == '" + busy + "')].message.id"))
                 .containsExactly(newest);
         assertThat((List<Object>) JsonPath.read(body, "$.data[?(@.channelId == '" + quiet + "')].message"))

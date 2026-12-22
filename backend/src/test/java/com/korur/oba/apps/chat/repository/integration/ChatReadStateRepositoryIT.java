@@ -120,9 +120,9 @@ class ChatReadStateRepositoryIT extends ObaIntegrationTest {
     }
 
     @Test
-    void privateChannel_listsOnlyItsMembersFromTheLaterJoin() {
+    void groupChat_listsOnlyItsMembersFromTheLaterJoin() {
         // Arrange
-        UUID channelId = insertChannel("PRIVATE");
+        UUID channelId = insertGroupChat();
         insertChannelMember(channelId, ada, CHANNEL_JOIN);
         insertChannelMember(channelId, alan, ORGANIZATION_JOIN.minusSeconds(3600));
 
@@ -165,14 +165,14 @@ class ChatReadStateRepositoryIT extends ObaIntegrationTest {
     @Test
     void thread_listsItsMembersWhoStillReadTheChannelWithTheThreadPosition() {
         // Arrange
-        UUID channelId = insertChannel("PRIVATE");
+        UUID channelId = insertGroupChat();
         insertChannelMember(channelId, ada, CHANNEL_JOIN);
         insertChannelMember(channelId, alan, CHANNEL_JOIN);
         UUID root = insertMessage(channelId, null, ada, THREAD_CREATED);
         UUID threadId = insertThread(channelId, root, ada);
         insertThreadMember(threadId, ada);
         insertThreadMember(threadId, alan);
-        // Grace follows the thread but left the private channel, so she no longer reads it.
+        // Grace follows the thread but left the group, so she no longer reads it.
         insertThreadMember(threadId, grace);
         UUID reply = insertMessage(channelId, threadId, ada, READ_AT);
         insertThreadReadState(alan, channelId, threadId, reply, READ_AT);
@@ -256,6 +256,16 @@ class ChatReadStateRepositoryIT extends ObaIntegrationTest {
                 INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, organization_id)
                 VALUES (?, ?, ?, 'TEXT', 'GENERAL', CAST(? AS kazan_chat_channel_visibility_enum), ?)
                 """, id, "c " + id, "c-" + id, visibility, organizationId);
+        return id;
+    }
+
+    private UUID insertGroupChat() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, organization_id,
+                    direct_kind)
+                VALUES (?, ?, ?, 'TEXT', 'GENERAL', 'DIRECT', ?, 'GROUP')
+                """, id, "g " + id, "g-" + id, organizationId);
         return id;
     }
 

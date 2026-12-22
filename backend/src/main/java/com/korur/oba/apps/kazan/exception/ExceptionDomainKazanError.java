@@ -22,7 +22,6 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     SEC_CANNOT_POST_OTHERS_UPDATE("KAZ_SEC_008", "Only the author can post their update.", ExceptionCategory.SEC),
     SEC_CANNOT_EDIT_OTHERS_SHARE("KAZ_SEC_009", "Only the author can edit or delete this pull request share.", ExceptionCategory.SEC),
     SEC_NOT_PULL_REQUEST_REVIEWER("KAZ_SEC_010", "Only a reviewer of this pull request share can approve it or withdraw the approval.", ExceptionCategory.SEC),
-    SEC_CANNOT_REMOVE_CHANNEL_MEMBER("KAZ_SEC_011", "Only an organization owner or admin can remove another member from a channel.", ExceptionCategory.SEC),
     SEC_CHAT_NOT_GROUP_OWNER("KAZ_SEC_014", "Only the owner of this group can do this.", ExceptionCategory.SEC),
     // ISO/IEC 27001 6.1.3 f: the risk owner, accountable for the risk, approves its treatment plan and accepts its residual risk; errorValues riskId names the risk.
     SEC_COMPLIANCE_RISK_NOT_OWNER("KAZ_SEC_015", "Only the owner of this risk can approve it.", ExceptionCategory.SEC),
@@ -77,9 +76,6 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_CHAT_PIN_LIMIT_REACHED("KAZ_VAL_048", "This channel already has 50 pinned messages.", ExceptionCategory.VAL),
     VAL_CHAT_CURSOR_CONFLICT("KAZ_VAL_049", "Use only one of before, after or around.", ExceptionCategory.VAL),
     VAL_CHAT_THREAD_INVALID("KAZ_VAL_050", "A thread starts on a live channel message and archives after 60, 1440, 4320 or 10080 minutes.", ExceptionCategory.VAL),
-    VAL_CHAT_CHANNEL_MEMBERS_NOT_EXPECTED("KAZ_VAL_051", "Members can be set only when a channel becomes private.", ExceptionCategory.VAL),
-    VAL_CHAT_CHANNEL_NOT_PRIVATE("KAZ_VAL_052", "Members are managed only in a private channel.", ExceptionCategory.VAL),
-    VAL_CHAT_CHANNEL_PURPOSE_PRIVATE("KAZ_VAL_053", "Set this channel to General before making it private.", ExceptionCategory.VAL),
     VAL_CHAT_DAILY_UPDATE_CHANNEL("KAZ_VAL_054", "A daily update can be posted only in the daily updates channel.", ExceptionCategory.VAL),
     VAL_PULL_REQUEST_SHARE_INVALID("KAZ_VAL_055", "A pull request share allows a note of at most 500 characters and up to 10 different reviewers, who are active members, admins or owners of the organization and not the author, and up to 10 different related tickets. A search allows at most 100 characters and pages start at 1.", ExceptionCategory.VAL),
     VAL_PULL_REQUEST_CHANNEL_ABSENT("KAZ_VAL_056", "This organization has no pull requests channel. Set a channel's purpose to Pull requests first.", ExceptionCategory.VAL),

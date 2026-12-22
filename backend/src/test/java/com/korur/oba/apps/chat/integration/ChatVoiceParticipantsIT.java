@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -34,52 +33,13 @@ class ChatVoiceParticipantsIT extends AbstractTenantIT {
 
     private Tenant tenant;
     private RequestPostProcessor owner;
-    private RequestPostProcessor admin;
     private RequestPostProcessor member;
 
     @BeforeEach
     void setUp() {
         tenant = newTenant();
         owner = jwtOf(tenant.owner().getUser());
-        admin = jwtOf(tenant.admin().getUser());
         member = jwtOf(tenant.member().getUser());
-    }
-
-    @Test
-    @DisplayName("A private voice channel's participants are hidden from a member and an admin who are not on its list")
-    void listParticipants_hidesPrivateChannelsFromUsersOffTheList() throws Exception {
-        // Arrange: the owner creates a public and a private channel; the private list holds the owner only.
-        String publicChannelId = createChannel("{\"name\":\"Lounge\",\"visibility\":\"PUBLIC\","
-                + "\"purpose\":\"GENERAL\",\"type\":\"VOICE\"}");
-        String privateChannelId = createChannel("{\"name\":\"Board\",\"visibility\":\"PRIVATE\","
-                + "\"purpose\":\"GENERAL\",\"type\":\"VOICE\"}");
-        insertParticipant(publicChannelId, tenant.owner().getUser().getId(), "PA_public");
-        insertParticipant(privateChannelId, tenant.owner().getUser().getId(), "PA_private");
-
-        // Act and Assert: the off-list member and the off-list admin see only the public channel.
-        assertOnlyChannel(member, publicChannelId);
-        assertOnlyChannel(admin, publicChannelId);
-
-        // Act and Assert: the owner, on the list, sees both.
-        mockMvc.perform(in(tenant, get(PARTICIPANTS_PATH), owner, null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[*].channelId", containsInAnyOrder(publicChannelId, privateChannelId)));
-    }
-
-    @Test
-    @DisplayName("A private voice channel's participants are shown to a member who is on its list")
-    void listParticipants_showsPrivateChannelToListedMember() throws Exception {
-        // Arrange
-        String privateChannelId = createChannel("{\"name\":\"Board\",\"visibility\":\"PRIVATE\","
-                + "\"purpose\":\"GENERAL\",\"type\":\"VOICE\",\"memberIds\":[\""
-                + tenant.member().getUser().getId() + "\"]}");
-        insertParticipant(privateChannelId, tenant.owner().getUser().getId(), "PA_private");
-
-        // Act and Assert
-        assertOnlyChannel(member, privateChannelId);
-        mockMvc.perform(in(tenant, get(PARTICIPANTS_PATH), admin, null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data", hasSize(0)));
     }
 
     @Test

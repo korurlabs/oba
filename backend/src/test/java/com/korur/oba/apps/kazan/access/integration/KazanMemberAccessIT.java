@@ -184,15 +184,6 @@ class KazanMemberAccessIT extends AbstractTenantIT {
     }
 
     @Test
-    void createPrivateChannel_memberWithoutKazan_answers422() throws Exception {
-        mockMvc.perform(in(tenant, post("/kazan/chat/channels"), owner,
-                        "{\"name\":\"private" + uniqueSuffix() + "\",\"visibility\":\"PRIVATE\",\"purpose\":\"GENERAL\","
-                                + "\"memberIds\":[\"" + memberId + "\"]}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value(MEMBER_WITHOUT_APP_ACCESS));
-    }
-
-    @Test
     void chatMessage_mentionInAGeneralChannelOfMemberWithoutChat_answers422() throws Exception {
         // Arrange
         String channelId = read(mockMvc.perform(in(tenant, post("/kazan/chat/channels"), owner,

@@ -43,13 +43,9 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_READ_STATE_SKIPPED_NOT_MEMBER = "Chat read state not stored, user is no member of the thread: user {}, organization {}, thread {}";
     public static final String CHAT_TYPING_PUBLISHED = "Chat typing signal published: user {}, organization {}, channel {}, thread {}";
 
-    public static final String CHAT_CHANNEL_CREATED = "Chat channel created: {} in organization {}. Type: {}, visibility: {}, purpose: {}, members: {}";
+    public static final String CHAT_CHANNEL_CREATED = "Chat channel created: {} in organization {}. Type: {}, visibility: {}, purpose: {}";
     public static final String CHAT_CHANNEL_UPDATED = "Chat channel updated: {}. Visibility: {}, purpose: {}";
-    public static final String CHAT_CHANNEL_VISIBILITY_CHANGED = "Chat channel visibility changed: {} from {} to {}";
     public static final String CHAT_CHANNEL_DELETED = "Chat channel deleted: {} by {}";
-    public static final String CHAT_CHANNEL_MEMBERS_ADDED = "Chat channel {} gained members: {}";
-    public static final String CHAT_CHANNEL_MEMBER_REMOVED = "Chat channel {} lost member {}, removed by {}";
-    public static final String CHAT_CHANNEL_MEMBER_REMOVE_UNCHANGED = "Chat channel member not on the list, nothing removed: channel {}, user {}";
     public static final String CHAT_CHANNELS_LISTED = "Chat channels listed for user {} in organization {}: {}";
     public static final String CHAT_INITIAL_CHANNELS_CREATED = "Chat initial channels created for organization {}: {}";
     public static final String CHAT_DAILY_UPDATE_CHANNEL_ABSENT = "Chat daily update card skipped: organization {} has no daily updates channel, daily update {}";

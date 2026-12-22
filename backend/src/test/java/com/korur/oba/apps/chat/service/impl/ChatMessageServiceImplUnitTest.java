@@ -593,9 +593,9 @@ class ChatMessageServiceImplUnitTest {
         }
 
         @Test
-        void privateChannel_mentionOfAMemberOffTheList_isRefused() {
+        void groupChat_mentionOfAMemberOffTheList_isRefused() {
             // Arrange
-            givenChannel(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
+            givenChannel(ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
             when(chatChannelMemberRepository.findUserIdsByChannelId(channelId)).thenReturn(List.of(author.getId()));
             ChatMessageCreateRequest request = new ChatMessageCreateRequest(
                     "hi " + ChatMocks.userToken(colleague.getId()), channelId, null, null, null, null, "n");

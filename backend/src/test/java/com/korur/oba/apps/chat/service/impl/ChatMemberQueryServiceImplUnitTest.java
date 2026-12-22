@@ -162,9 +162,9 @@ class ChatMemberQueryServiceImplUnitTest {
     }
 
     @Test
-    void privateChannel_listsOnlyItsMembers() {
+    void groupChat_listsOnlyItsMembers() {
         // Arrange
-        ChatChannel channel = channel(ChatChannelVisibility.PRIVATE);
+        ChatChannel channel = channel(ChatChannelVisibility.DIRECT);
         when(chatChannelQueryService.verifyChannelAccess(organizationId, reader.getId(), channel.getId()))
                 .thenReturn(channel);
         when(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId()))

@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 // 3. Java SDK
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -24,10 +23,10 @@ class ChatChannelMapperUnitTest {
     private final ChatChannelMapper mapper = new ChatChannelMapperImpl();
 
     @Test
-    void toEntity_createRequest_trimsTheNameAndKeepsTheTextType() {
+    void toEntity_createRequest_trimsTheNameAndLeavesTheVisibilityToTheService() {
         // Arrange
-        ChatChannelCreateRequest request = new ChatChannelCreateRequest("  release  ", ChatChannelVisibility.PRIVATE,
-                ChatChannelPurpose.GENERAL, List.of(UUID.randomUUID()), null);
+        ChatChannelCreateRequest request = new ChatChannelCreateRequest("  release  ", ChatChannelVisibility.PUBLIC,
+                ChatChannelPurpose.GENERAL, null);
 
         // Act
         ChatChannel channel = mapper.toEntity(request);
@@ -35,14 +34,14 @@ class ChatChannelMapperUnitTest {
         // Assert
         assertThat(channel.getName()).isEqualTo("release");
         assertThat(channel.getType()).isEqualTo(ChatChannelType.TEXT);
-        assertThat(channel.getVisibility()).isEqualTo(ChatChannelVisibility.PRIVATE);
+        assertThat(channel.getVisibility()).isNull();
         assertThat(channel.getPurpose()).isEqualTo(ChatChannelPurpose.GENERAL);
         assertThat(channel.getOrganizationId()).isNull();
         assertThat(channel.getCreatedBy()).isNull();
     }
 
     @Test
-    void updateEntity_fullUpdate_replacesNameVisibilityAndPurposeOnly() {
+    void updateEntity_fullUpdate_replacesNameAndPurposeOnly() {
         // Arrange
         UUID organizationId = UUID.randomUUID();
         UUID creatorId = UUID.randomUUID();
@@ -57,8 +56,8 @@ class ChatChannelMapperUnitTest {
                 .position(2)
                 .topic("Everything")
                 .build();
-        ChatChannelUpdateRequest request = new ChatChannelUpdateRequest(" Updates ", ChatChannelVisibility.PUBLIC,
-                ChatChannelPurpose.DAILY_UPDATES, null);
+        ChatChannelUpdateRequest request = new ChatChannelUpdateRequest(" Updates ", null,
+                ChatChannelPurpose.DAILY_UPDATES);
 
         // Act
         mapper.updateEntity(channel, request);
@@ -66,6 +65,7 @@ class ChatChannelMapperUnitTest {
         // Assert
         assertThat(channel.getName()).isEqualTo("Updates");
         assertThat(channel.getPurpose()).isEqualTo(ChatChannelPurpose.DAILY_UPDATES);
+        assertThat(channel.getVisibility()).isEqualTo(ChatChannelVisibility.PUBLIC);
         assertThat(channel.getType()).isEqualTo(ChatChannelType.TEXT);
         assertThat(channel.getOrganizationId()).isEqualTo(organizationId);
         assertThat(channel.getCreatedBy()).isEqualTo(creatorId);
@@ -82,7 +82,7 @@ class ChatChannelMapperUnitTest {
         ChatChannel channel = ChatChannel.builder()
                 .name("Release")
                 .slug("release")
-                .visibility(ChatChannelVisibility.PRIVATE)
+                .visibility(ChatChannelVisibility.PUBLIC)
                 .purpose(ChatChannelPurpose.GENERAL)
                 .spaceId(spaceId)
                 .spaceGroupId(spaceGroupId)
@@ -97,7 +97,7 @@ class ChatChannelMapperUnitTest {
 
         // Assert
         assertThat(response).isEqualTo(new ChatChannelResponse(channel.getId(), "Release", "release", ChatChannelType.TEXT,
-                ChatChannelPurpose.GENERAL, ChatChannelVisibility.PRIVATE, spaceId, spaceGroupId, 4, "Release planning", false, 5,
+                ChatChannelPurpose.GENERAL, ChatChannelVisibility.PUBLIC, spaceId, spaceGroupId, 4, "Release planning", false, 5,
                 channel.getCreatedAt()));
     }
 }

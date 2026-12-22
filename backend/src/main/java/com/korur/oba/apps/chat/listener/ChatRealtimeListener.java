@@ -211,18 +211,14 @@ public class ChatRealtimeListener {
      * Signals a created, changed or deleted channel, or a changed member list,
      * so the clients that list the channel reload their channel list.
      *
-     * A public channel's change goes to the organization topic. So does every
-     * visibility change: until it, or from it on, every member lists the
-     * channel, and a member who no longer may see it must drop it. Any other
-     * change of a private channel goes to the user queues of its members, of
-     * the users just added or removed, and of the online owners and admins,
-     * who list every private channel.
+     * A public channel's change goes to the organization topic. A change of
+     * a direct message or group chat goes to the user queues of its members
+     * and of the users just added or removed.
      *
-     * A removal, a switch to private and a deletion can end a user's right to
-     * read the channel while subscribed to its topic, so the open
-     * subscriptions of the users concerned are checked again: the removed
-     * users, or for the other two every user online in the organization. A
-     * switch to public ends nobody's right and checks nothing.
+     * A removal and a deletion can end a user's right to read the channel
+     * while subscribed to its topic, so the open subscriptions of the users
+     * concerned are checked again: the removed users, or for a deletion every
+     * user online in the organization.
      *
      * @param event the committed change
      */
@@ -232,8 +228,7 @@ public class ChatRealtimeListener {
         revalidate(event);
 
         ChatChannelSignal signal = ChatChannelSignal.of(event);
-        if (event.visibility() == ChatChannelVisibility.PUBLIC
-                || event.type() == ChatChannelChangedEvent.Type.VISIBILITY_CHANGED) {
+        if (event.visibility() == ChatChannelVisibility.PUBLIC) {
             publishToTopic(organizationChatTopic(event.organizationId()), event.organizationId(), signal,
                     ChatConstant.SIGNAL_CHANNEL_CHANGED, event.channelId());
             return;
@@ -484,11 +479,6 @@ public class ChatRealtimeListener {
             switch (event.type()) {
                 case MEMBERS_REMOVED -> users = event.affectedUserIds();
                 case DELETED -> users = realtimeSessionRegistry.onlineUserIds(event.organizationId());
-                case VISIBILITY_CHANGED -> {
-                    if (event.visibility() == ChatChannelVisibility.PRIVATE) {
-                        users = realtimeSessionRegistry.onlineUserIds(event.organizationId());
-                    }
-                }
                 default -> {
                     // Creations, renames and additions end nobody's right to read.
                 }

@@ -102,19 +102,13 @@ class ChatChannelQueryServiceImplUnitTest {
     class ListChannels {
 
         @Test
-        void member_seesPublicChannelsAndOwnPrivateOnesInCreationOrder() {
+        void member_seesPublicChannelsInCreationOrder() {
             // Arrange
             ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
             ChatChannel updates = channel("Updates", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES);
-            ChatChannel joined = channel("Release", ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-            ChatChannel hidden = channel("Board", ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
             givenRole(OrganizationMemberRole.MEMBER);
             when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
-                    .thenReturn(List.of(general, updates, joined, hidden));
-            when(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(user.getId(),
-                    List.of(joined.getId(), hidden.getId()))).thenReturn(List.of(joined.getId()));
-            when(chatChannelMemberRepository.countMembersByChannelIds(List.of(joined.getId(), hidden.getId())))
-                    .thenReturn(List.of(new MemberCount(joined.getId(), 3), new MemberCount(hidden.getId(), 2)));
+                    .thenReturn(List.of(general, updates));
             when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(12L);
 
             // Act
@@ -122,34 +116,10 @@ class ChatChannelQueryServiceImplUnitTest {
 
             // Assert
             assertThat(channels).extracting(ChatChannelResponse::id)
-                    .containsExactly(general.getId(), updates.getId(), joined.getId());
+                    .containsExactly(general.getId(), updates.getId());
             assertThat(channels.get(0).member()).isTrue();
             assertThat(channels.get(0).memberCount()).isEqualTo(12);
             assertThat(channels.get(1).purpose()).isEqualTo(ChatChannelPurpose.DAILY_UPDATES);
-            assertThat(channels.get(2).member()).isTrue();
-            assertThat(channels.get(2).memberCount()).isEqualTo(3);
-        }
-
-        @Test
-        void admin_seesEveryPrivateChannelWithMemberFalseWhereNotOnTheList() {
-            // Arrange
-            ChatChannel hidden = channel("Board", ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-            givenRole(OrganizationMemberRole.ADMIN);
-            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
-                    .thenReturn(List.of(hidden));
-            when(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(user.getId(),
-                    List.of(hidden.getId()))).thenReturn(List.of());
-            when(chatChannelMemberRepository.countMembersByChannelIds(List.of(hidden.getId())))
-                    .thenReturn(List.of(new MemberCount(hidden.getId(), 2)));
-
-            // Act
-            List<ChatChannelResponse> channels = service.listChannels(user, organizationId);
-
-            // Assert
-            assertThat(channels).hasSize(1);
-            assertThat(channels.getFirst().member()).isFalse();
-            assertThat(channels.getFirst().memberCount()).isEqualTo(2);
-            verify(organizationMemberQueryService, never()).countActiveMembers(any());
         }
 
         @Test
@@ -227,9 +197,9 @@ class ChatChannelQueryServiceImplUnitTest {
         }
 
         @Test
-        void privateChannel_memberReads() {
+        void groupChat_memberReads() {
             // Arrange
-            ChatChannel release = channel("Release", ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
+            ChatChannel release = channel("Release", ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
             when(chatChannelRepository.findByIdAndOrganizationId(release.getId(), organizationId))
                     .thenReturn(Optional.of(release));
             when(chatChannelMemberRepository.existsByChannelIdAndUserId(release.getId(), user.getId()))
@@ -243,9 +213,9 @@ class ChatChannelQueryServiceImplUnitTest {
         }
 
         @Test
-        void privateChannel_nonMemberGetsNotFound() {
+        void groupChat_nonMemberGetsNotFound() {
             // Arrange
-            ChatChannel release = channel("Release", ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
+            ChatChannel release = channel("Release", ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
             when(chatChannelRepository.findByIdAndOrganizationId(release.getId(), organizationId))
                     .thenReturn(Optional.of(release));
             when(chatChannelMemberRepository.existsByChannelIdAndUserId(release.getId(), user.getId()))

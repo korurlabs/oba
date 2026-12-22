@@ -72,13 +72,9 @@ class ChatUnreadCountsRepositoryIT extends ObaIntegrationTest {
     }
 
     @Test
-    void readerGetsPublicChannelsAndOnlyTheirOwnPrivateAndDirectOnes() {
+    void readerGetsPublicChannelsAndOnlyTheirOwnDirectOnes() {
         // Arrange
         UUID general = insertChannel("PUBLIC", null);
-        UUID privateMine = insertChannel("PRIVATE", null);
-        insertChannelMember(privateMine, ada, CHANNEL_JOIN);
-        UUID privateOthers = insertChannel("PRIVATE", null);
-        insertChannelMember(privateOthers, alan, CHANNEL_JOIN);
         UUID directMine = insertChannel("DIRECT", "GROUP");
         insertChannelMember(directMine, ada, CHANNEL_JOIN);
         insertChannelMember(directMine, alan, CHANNEL_JOIN);
@@ -88,12 +84,11 @@ class ChatUnreadCountsRepositoryIT extends ObaIntegrationTest {
         UUID deleted = insertChannel("PUBLIC", null);
         jdbc.update("UPDATE kazan.chat_channels SET deleted = true WHERE id = ?", deleted);
 
-        // A message before ada joined the private channel does not count there; one after does.
-        insertMessage(privateMine, alan, CHANNEL_JOIN.minusSeconds(60));
-        insertMessage(privateMine, alan, CHANNEL_JOIN.plusSeconds(60));
+        // A message before ada joined the group does not count there; one after does.
+        insertMessage(directMine, alan, CHANNEL_JOIN.minusSeconds(60));
+        insertMessage(directMine, alan, CHANNEL_JOIN.plusSeconds(60));
         insertMessage(general, alan, CHANNEL_JOIN.plusSeconds(60));
         insertMessage(general, alan, CHANNEL_JOIN.plusSeconds(120));
-        insertMessage(directMine, alan, CHANNEL_JOIN.plusSeconds(60));
 
         // Act
         List<ChatUnreadCountProjection> rows = chatMessageRepository.findUnreadCountsByUsers(organizationId,
@@ -105,10 +100,9 @@ class ChatUnreadCountsRepositoryIT extends ObaIntegrationTest {
                         ChatUnreadCountProjection::getMentionCount)
                 .containsExactlyInAnyOrder(
                         tuple(general, 2, 0),
-                        tuple(privateMine, 1, 0),
                         tuple(directMine, 1, 1));
         assertThat(rows).extracting(ChatUnreadCountProjection::getChannelId)
-                .doesNotContain(privateOthers, directOthers, deleted);
+                .doesNotContain(directOthers, deleted);
     }
 
     private UUID insertOrganization() {

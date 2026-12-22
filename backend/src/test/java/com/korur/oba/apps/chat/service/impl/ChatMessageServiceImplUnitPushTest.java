@@ -426,9 +426,9 @@ class ChatMessageServiceImplUnitPushTest {
         }
 
         @Test
-        void privateChannel_everyoneReachesOnlyTheChannelMembers() {
+        void groupChat_everyoneReachesOnlyTheChannelMembers() {
             // Arrange
-            givenChannel(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
+            givenChannel(ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
             when(chatChannelMemberRepository.findUserIdsByChannelId(channelId))
                     .thenReturn(List.of(author.getId(), colleague.getId()));
 
@@ -440,9 +440,9 @@ class ChatMessageServiceImplUnitPushTest {
         }
 
         @Test
-        void privateChannel_repliedAuthorWhoLeftTheChannelHearsNothing() {
+        void groupChat_repliedAuthorWhoLeftTheChannelHearsNothing() {
             // Arrange
-            givenChannel(ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
+            givenChannel(ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
             when(chatChannelMemberRepository.findUserIdsByChannelId(channelId)).thenReturn(List.of(author.getId()));
             ChatMessage target = givenStored(ChatMocks.message(colleague, organizationId, "question"));
 
