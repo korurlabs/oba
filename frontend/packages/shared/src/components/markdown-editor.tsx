@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRef, useCallback, useEffect, useState } from "react";
+import { createRef, useRef, useCallback, useEffect, useState } from "react";
 import { FieldValues, Control, Path } from "react-hook-form";
 import { cn } from "@oba/ui/lib/utils";
 import {
@@ -63,6 +63,12 @@ import {
 } from "./markdown-editor-components";
 import { EntityMention } from "./markdown-editor-mention";
 import { MentionChipNodeView, MentionTargetsProvider } from "./markdown-editor-mention-chip";
+import { MentionSuggestionList } from "./markdown-editor-mention-list";
+import {
+  mentionSuggestions,
+  type ActiveMentionSuggestion,
+  type MentionKeyHandler,
+} from "./markdown-editor-mention-suggestions";
 import {
   closeHtmlBlock,
   LINE_SERIALIZERS,
@@ -512,8 +518,10 @@ interface MarkdownEditorBaseProps {
   components?: Partial<MarkdownEditorComponents>;
   /**
    * Shows the mention tokens in the text as chips and saves them as the same
-   * tokens. Needs a session and a query client around the editor. Read once,
-   * when the editor mounts: to switch it, give the editor another `key`.
+   * tokens. Typing `@` offers the members of the organization and `#` its items,
+   * such as tickets and documents. Needs a session and a query client around the
+   * editor. Read once, when the editor mounts: to switch it, give the editor
+   * another `key`.
    */
   mentions?: boolean;
 }
@@ -545,8 +553,7 @@ interface MarkdownEditorFormProps<
 }
 
 export type MarkdownEditorProps<TFieldValues extends FieldValues = FieldValues> =
-  | MarkdownEditorStandaloneProps
-  | MarkdownEditorFormProps<TFieldValues>;
+  MarkdownEditorStandaloneProps | MarkdownEditorFormProps<TFieldValues>;
 
 // ── URL title resolution ──────────────────────────────────────────
 
@@ -1012,6 +1019,20 @@ function MarkdownEditorInner({
   const [linkPopoverOpen, setLinkPopoverOpen] = useState(false);
   // The editor keeps the extensions it was created with, so the rest follows that first value.
   const [hasMentions] = useState(mentions);
+  const [suggestion, setSuggestion] = useState<ActiveMentionSuggestion | null>(null);
+  // Read once as well, so the callbacks use only what every render shares.
+  const [mentionSetup] = useState(() => {
+    if (!hasMentions) return null;
+    const keyHandler = createRef<MentionKeyHandler>();
+    const suggestions = mentionSuggestions({
+      onOpen: setSuggestion,
+      // The other trigger can have opened already, and its list must stay.
+      onClose: (trigger) =>
+        setSuggestion((current) => (current?.trigger === trigger ? null : current)),
+      keyHandler,
+    });
+    return { extension: mentionChipExtension.configure({ suggestions }), keyHandler };
+  });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragCounterRef = useRef(0);
   // The value the editor was created with, then the last one editor and form agreed on.
@@ -1123,7 +1144,7 @@ function MarkdownEditorInner({
         transformCopiedText: true,
       }),
       createSlashLinkExtension(handleOpenLinkPopover),
-      ...(hasMentions ? [mentionChipExtension] : []),
+      ...(mentionSetup ? [mentionSetup.extension] : []),
     ],
     content: value || "",
     editable: !disabled && !readOnly,
@@ -1155,8 +1176,7 @@ function MarkdownEditorInner({
     if (!editor) return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const imageStorage = (editor.storage as any).image as
-      | { onImageDelete?: (src: string) => void }
-      | undefined;
+      { onImageDelete?: (src: string) => void } | undefined;
     if (imageStorage) {
       imageStorage.onImageDelete = onImageDelete;
     }
@@ -1389,8 +1409,22 @@ function MarkdownEditorInner({
 
   const renderContent = (contentClassName: string) => {
     const content = <EditorContent editor={editor} className={contentClassName} />;
-    if (!hasMentions || !editor) return content;
-    return <MentionTargetsProvider editor={editor}>{content}</MentionTargetsProvider>;
+    if (!mentionSetup || !editor) return content;
+    // Making the editor read-only does not close its suggestion, so it is hidden here.
+    const canSuggest = !disabled && !readOnly;
+    return (
+      <MentionTargetsProvider editor={editor}>
+        {content}
+        {canSuggest && suggestion && (
+          <MentionSuggestionList
+            key={suggestion.trigger}
+            editor={editor}
+            suggestion={suggestion}
+            keyHandler={mentionSetup.keyHandler}
+          />
+        )}
+      </MentionTargetsProvider>
+    );
   };
 
   if (readOnly) {
