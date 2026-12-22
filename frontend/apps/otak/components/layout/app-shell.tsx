@@ -5,8 +5,6 @@ import {
   Building2,
   CalendarDays,
   Crosshair,
-  FileText,
-  LayoutTemplate,
   Mail,
   Megaphone,
   Send,
@@ -41,17 +39,6 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
 ) {
   return <Link ref={ref} href={href} {...props} />;
 });
-
-/**
- * The office editor draws its own toolbars and scrolls its own document, so
- * its page takes the whole area beside the menu, edge to edge.
- */
-const FILL_PATH = /^\/documents\/[^/]+\/edit$/;
-
-/** Whether the page at this locale-stripped path fills the shell instead of the centred column. */
-export function fillsShell(pathname: string): boolean {
-  return FILL_PATH.test(pathname);
-}
 
 /**
  * The notification bell of the organization in use. It is a component of its
@@ -100,8 +87,6 @@ export function OtakAppShell({
           { label: t("outreaches"), href: "/outreaches", icon: Send },
           { label: t("mail"), href: "/mail", icon: Mail },
           { label: t("icps"), href: "/icps", icon: Crosshair },
-          { label: t("documents"), href: "/documents", icon: FileText },
-          { label: t("templates"), href: "/templates", icon: LayoutTemplate },
           { label: t("events"), href: "/events", icon: CalendarDays },
           { label: t("campaigns"), href: "/campaigns", icon: Megaphone },
         ],
@@ -136,7 +121,6 @@ export function OtakAppShell({
         sections={sections}
         pathname={pathname}
         linkComponent={LocaleLink}
-        fill={fillsShell(pathname)}
       >
         <AccountSessionSync />
         <OrganizationGate>{children}</OrganizationGate>
