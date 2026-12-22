@@ -1042,6 +1042,8 @@
       "messageTooLong": "Gebruik maximaal 200 tekens",
       "noEnrollment": "Deze Mac heeft geen actieve aanmelding",
       "alreadyRetiring": "Deze Mac wordt al uit gebruik genomen",
+      "noRecoveryKey": "Deze Mac heeft geen herstelsleutel in bewaring gegeven",
+      "noAppleConnection": "De organisatie heeft geen Apple-koppeling",
       "budgetSpent": "Te veel acties dit uur. Probeer het later opnieuw.",
       "error": "De actie kon niet worden verstuurd",
       "lock": {
@@ -1064,6 +1066,15 @@
         "description": "Ulak verwijdert zijn profielen van de Mac {serial} en ontkoppelt de eigenaar. De Mac blijft toegewezen in Apple Business. Typ het serienummer ter bevestiging.",
         "confirm": "Mac uit gebruik nemen",
         "success": "Uit gebruik nemen in de wachtrij gezet"
+      },
+      "reveal": {
+        "button": "FileVault-sleutel tonen",
+        "title": "FileVault-herstelsleutel tonen",
+        "description": "De herstelsleutel van de Mac {serial} wordt eenmalig getoond. Het tonen wordt met je reden vastgelegd en elke eigenaar krijgt een e-mail.",
+        "confirm": "Sleutel tonen",
+        "recoveryKey": "Herstelsleutel",
+        "escrowedAt": "In bewaring gegeven op {date}",
+        "close": "Sluiten"
       }
     }
   }

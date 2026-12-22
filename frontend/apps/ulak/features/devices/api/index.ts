@@ -7,11 +7,13 @@ import type {
   DeviceCommand,
   DeviceCommandQueryRequest,
   DeviceDetail,
+  DeviceFileVaultKey,
   DeviceListItem,
   DeviceLockRequest,
   DeviceOwnerResult,
   DeviceOwnerUpdateRequest,
   DeviceQueryRequest,
+  DeviceSecretRevealRequest,
 } from "../schemas";
 
 /** One page of the organization's Macs, with the page block in `pagination`. */
@@ -72,6 +74,22 @@ export async function runDeviceAction(
 ) {
   const res = await api.post<ApiResponse<DeviceActionResult>>(
     API_ROUTES.devices[action](deviceId),
+    data,
+    {
+      headers: { "X-Organization-ID": organizationId },
+    }
+  );
+  return res.data;
+}
+
+/** Reveals the Mac's current FileVault recovery key; the API marks the answer not to be cached. */
+export async function revealFileVaultKey(
+  organizationId: string,
+  deviceId: string,
+  data: DeviceSecretRevealRequest
+) {
+  const res = await api.post<ApiResponse<DeviceFileVaultKey>>(
+    API_ROUTES.devices.fileVaultKeyReveal(deviceId),
     data,
     {
       headers: { "X-Organization-ID": organizationId },

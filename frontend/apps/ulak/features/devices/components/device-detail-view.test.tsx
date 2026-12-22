@@ -147,11 +147,11 @@ describe("DeviceDetailView", () => {
   });
 
   test("offers the device actions to an owner only", () => {
-    expect(render()).not.toContain("lock.button");
+    expect(render()).not.toContain("reveal.button");
 
     const html = renderToStaticMarkup(
       <DeviceDetailView organizationId="org-1" deviceId="dev-1" isOwner />
     );
-    expect(html).toContain("lock.button");
+    expect(html).toContain("reveal.button");
   });
 });

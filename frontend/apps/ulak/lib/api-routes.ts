@@ -55,6 +55,7 @@ export const API_ROUTES = {
     lock: (deviceId: string) => `/devices/${deviceId}/lock`,
     erase: (deviceId: string) => `/devices/${deviceId}/erase`,
     retire: (deviceId: string) => `/devices/${deviceId}/retire`,
+    fileVaultKeyReveal: (deviceId: string) => `/devices/${deviceId}/filevault-key/reveal`,
   },
   invitations: {
     list: "/invitations",

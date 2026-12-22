@@ -8,6 +8,7 @@ import { DEVICE_KEYS } from "./query-keys";
 // which caches an action refreshes and which toast the user sees.
 type Key = readonly unknown[];
 type MutationOptions = {
+  gcTime?: number;
   onSuccess: (data: unknown, variables: never) => unknown;
   onError: (error: Error, variables: never) => unknown;
 };
@@ -123,5 +124,34 @@ describe("useDeviceAction", () => {
     expect(toasts).toEqual([{ kind: "error", message: "detail.notFound" }]);
     expect(removed).toEqual([DEVICE_KEYS.detail(ORG, ID)]);
     expect(invalidated).toEqual([DEVICE_KEYS.lists(ORG)]);
+  });
+});
+
+describe("useRevealFileVaultKey", () => {
+  test("keeps no revealed key after the dialog unmounts and refreshes the history", async () => {
+    const reveal = build(() => hooks.useRevealFileVaultKey(ORG, ID));
+    expect(reveal.gcTime).toBe(0);
+
+    await reveal.onSuccess(undefined, undefined as never);
+
+    expect(toasts).toEqual([]);
+    expect(invalidated).toEqual([DEVICE_KEYS.deviceCommands(ORG, ID)]);
+  });
+
+  test("explains a Mac without a key and a missing Apple connection", async () => {
+    const reveal = build(() => hooks.useRevealFileVaultKey(ORG, ID));
+    await reveal.onError(
+      new ApiError("Not found", { status: 404, code: "DEV_NOT_003" }),
+      undefined as never
+    );
+    await reveal.onError(
+      new ApiError("Not found", { status: 404, code: "APL_NOT_001" }),
+      undefined as never
+    );
+
+    expect(toasts.map((toast) => toast.message)).toEqual([
+      "actions.noRecoveryKey",
+      "actions.noAppleConnection",
+    ]);
   });
 });
