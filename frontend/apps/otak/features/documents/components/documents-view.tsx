@@ -18,7 +18,7 @@ import {
   DocumentLanguageSchema,
   DOCUMENT_TYPES,
   DocumentTypeSchema,
-} from "@/features/document-templates/schemas";
+} from "@oba/shared/features/document-templates/schemas";
 import { DocumentNewMenu } from "@/features/document-folders/components/document-new-menu";
 import { FolderBreadcrumb } from "@/features/document-folders/components/folder-breadcrumb";
 import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
@@ -26,11 +26,14 @@ import { documentFolderHref } from "@/features/document-folders/lib/folder-tree"
 import { relationErrorText } from "@/features/relations/lib/relation-error";
 import { useDocumentColumns } from "../hooks/use-document-columns";
 import { useDocumentFilterParams } from "../hooks/use-document-filter-params";
-import { useDocuments, useDownloadDocumentFile } from "../hooks/use-documents";
-import { useLegalEntities } from "../hooks/use-legal-entities";
+import {
+  useDocuments,
+  useDownloadDocumentFile,
+} from "@oba/shared/features/documents/hooks/use-documents";
+import { useLegalEntities } from "@oba/shared/features/documents/hooks/use-legal-entities";
 import { useRelationOptions } from "../hooks/use-relation-options";
 import { useUploadDocumentFiles } from "../hooks/use-upload-document-files";
-import { documentErrorText } from "../lib/document-error";
+import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
 import { isEditableInOffice } from "../lib/document-file";
 import { hasActiveDocumentFilter, toDocumentQuery } from "../lib/document-filters";
 import {
@@ -38,7 +41,7 @@ import {
   documentLibraryRowId,
   type DocumentLibraryRow,
 } from "../lib/document-library-rows";
-import { isFileDocument } from "../schemas";
+import { isFileDocument } from "@oba/shared/features/documents/schemas";
 import { DocumentCreateDialog } from "./document-create-dialog";
 import { DocumentLibraryDnd, DraggableLibraryRow } from "./document-library-dnd";
 import { DocumentDropZone } from "./document-drop-zone";

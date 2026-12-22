@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { instantSchema } from "@oba/shared/lib/date-schemas";
-import { documentUserSchema } from "@/features/documents/schemas";
+import { documentUserSchema } from "@oba/shared/features/documents/schemas";
 
 // ── Constants ───────────────────────────────────────────────────────
 

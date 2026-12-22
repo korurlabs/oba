@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
   BookOpen,
+  CalendarClock,
   DatabaseBackup,
   GitPullRequest,
   House,
@@ -49,7 +50,8 @@ export interface KazanNavGroups {
  * left out for a guest of the organization, whom the API refuses all five,
  * and so is Drills, whose drills name the systems to recover. Runbooks and
  * Playbooks follow Drills, whose drills run them; a playbook groups runbooks,
- * so it shares their access rule. Each channel row shows only once its channel
+ * so it shares their access rule. Expirations follows Vulnerabilities and,
+ * like Incidents, shows to every member. Each channel row shows only once its channel
  * exists. The chat rows follow channel changes on every page, not only in
  * the chat view.
  */
@@ -85,6 +87,10 @@ export function useKazanNavGroups(): KazanNavGroups {
             ),
           },
         ]),
+    {
+      id: "expirations",
+      node: <SidebarItem href="/expirations" label={t("expirations")} icon={CalendarClock} />,
+    },
     ...(drillsClosed
       ? []
       : [

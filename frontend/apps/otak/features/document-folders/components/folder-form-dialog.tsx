@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@oba/ui/sky/dialog";
 import { Button } from "@oba/ui/sky/button";
-import { applyDocumentFieldErrors } from "@/features/documents/components/apply-document-field-errors";
+import { applyDocumentFieldErrors } from "@oba/shared/features/documents/components/apply-document-field-errors";
 import { useCreateDocumentFolder, useRenameDocumentFolder } from "../hooks/use-document-folders";
 import {
   createDocumentFolderFormSchema,

@@ -1,4 +1,4 @@
-import { apiErrorText, validationFieldErrors } from "@/lib/api-error-text";
+import { apiErrorText, validationFieldErrors } from "@oba/shared/lib/api-error-text";
 
 /** Refusals of the contact endpoints that have a text of their own. */
 const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { FolderPickerTarget } from "../components/folder-picker-dialog";
 import type { DocumentFolder } from "../schemas";
-import type { DocumentListItem } from "@/features/documents/schemas";
+import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 import { canMoveInto, resolveLibraryDrop } from "./folder-drop";
 
 // Korur

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
-import type { DocumentListItem } from "@/features/documents/schemas";
+import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 import type { DocumentFolder } from "../schemas";
 import type { FolderPickerTarget } from "./folder-picker-dialog";
 

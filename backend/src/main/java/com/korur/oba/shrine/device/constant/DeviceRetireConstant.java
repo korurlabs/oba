@@ -27,8 +27,10 @@ public final class DeviceRetireConstant {
     public static final String AUDIT_ACTION_DEVICE_RETIRED = "DEVICE_RETIRED";
 
     // ── Retirement asked ───────────────────────────────────────────────────
-    // Any queued removal the Mac did not refuse marks the Mac as being retired, so none is queued twice.
+    // An enrollment counts as being retired once its removal was queued, whatever happened to it since,
+    // unless the Mac refused it: so the OWNER cannot queue a second removal, and the CheckOut that ends
+    // the enrollment still finds the retirement after it canceled the removal it no longer needs.
     public static final List<DeviceCommandStatus> RETIREMENT_ASKED_STATUSES = List.of(
             DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW,
-            DeviceCommandStatus.ACKNOWLEDGED, DeviceCommandStatus.EXPIRED);
+            DeviceCommandStatus.ACKNOWLEDGED, DeviceCommandStatus.EXPIRED, DeviceCommandStatus.CANCELED);
 }

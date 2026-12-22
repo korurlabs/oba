@@ -360,6 +360,8 @@
       "key": "Key",
       "type": "Type",
       "drillType": "Drill type",
+      "expirationType": "Expiration type",
+      "expiresAt": "Expires",
       "title": "Title",
       "priority": "Priority",
       "assignee": "Assignee",
@@ -471,6 +473,22 @@
       "firstReminderRange": "Enter a whole number of days from 1 to 365.",
       "renewalRange": "Enter a whole number of months from 1 to 120.",
       "assetNotFound": "This asset is no longer an active asset. Choose another asset.",
+      "expired": "expired",
+      "previousTicket": "Previous expiration",
+      "nextTicket": "Next expiration",
+      "reminders": {
+        "section": "Reminders",
+        "sent": "Sent",
+        "planned": "Planned",
+        "noneSent": "No reminders sent yet",
+        "nonePlanned": "Nothing planned",
+        "daysBefore": "{days, plural, one {# day before} other {# days before}}",
+        "atExpiry": "At expiry",
+        "expiryOf": "expiry {date}",
+        "nextRun": "Next daily run",
+        "unknownPerson": "Unknown person",
+        "loadError": "The reminders could not be loaded."
+      },
       "types": {
         "CERTIFICATE": "Certificate",
         "DOMAIN": "Domain",
@@ -1163,6 +1181,7 @@
     "tickets": "Tickets",
     "incidents": "Incidents",
     "vulnerabilities": "Vulnerabilities",
+    "expirations": "Expirations",
     "drills": "Drills",
     "runbooks": "Runbooks",
     "playbooks": "Playbooks",
@@ -1232,6 +1251,12 @@
     "defaultSaveError": "Failed to save the default column layout",
     "defaultCleared": "Default column layout removed; tables use the built-in layout",
     "defaultClearError": "Failed to remove the default column layout"
+  },
+  "expirationsPage": {
+    "searchPlaceholder": "Search expirations…",
+    "emptyTitle": "No expirations yet",
+    "emptyDescription": "Record a certificate, domain, subscription or contract that runs out, and it appears here with the soonest expiry on top.",
+    "create": "Create Expiration"
   },
   "incidentsPage": {
     "searchPlaceholder": "Search incidents…",

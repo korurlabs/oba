@@ -13,7 +13,7 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable } from "@/components/data-table";
 import { useFilterPopoverLabels, useSearchClearLabel } from "@/components/list-labels";
-import { DocumentLanguageSchema } from "@/features/document-templates/schemas";
+import { DocumentLanguageSchema } from "@oba/shared/features/document-templates/schemas";
 import { useIsOrganizationAdmin } from "@/hooks/use-is-organization-admin";
 import { useMailTemplateColumns } from "../hooks/use-mail-template-columns";
 import { useMailTemplateFilterParams } from "../hooks/use-mail-template-filter-params";
