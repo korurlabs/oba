@@ -25,6 +25,9 @@ public final class AccessConstant {
     // Package of every app; the segment after it names the app of a request handler.
     public static final String APP_PACKAGE_PREFIX = SecurityConstant.OBA_PACKAGE_PREFIX + "apps.";
 
+    // Shared package of the Aru documents app; its handlers and every package below it belong to Aru.
+    public static final String ARU_PACKAGE = SecurityConstant.OBA_PACKAGE_PREFIX + "shrine.document";
+
     // Name of the group that every organization has for all of its members.
     public static final String EVERYONE_GROUP_NAME = "Everyone";
 

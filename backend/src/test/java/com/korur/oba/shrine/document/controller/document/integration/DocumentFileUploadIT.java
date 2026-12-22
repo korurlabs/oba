@@ -48,10 +48,10 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Proves POST /documents/files through the real security chain, the database and Azurite: an upload
  * creates a FILE document that downloads byte for byte through the detail URL, a folder of another
  * organization answers 404, a declared body above the limit answers 413, a failed blob write leaves no
- * row, and a member without Otak access is refused.
+ * row, and a member without Aru access is refused.
  *
  * Bigger picture:
- * This endpoint is how the oba CLI moves a document library into Otak, file by file.
+ * This endpoint is how the oba CLI moves a document library into Aru, file by file.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -262,10 +262,10 @@ class DocumentFileUploadIT extends AbstractDocumentFolderIT {
 
     /**
      * Purpose:
-     * Proves that a missing file part answers 422 and a member without Otak access 403 APP_SEC_001.
+     * Proves that a missing file part answers 422 and a member without Aru access 403 APP_SEC_001.
      *
      * Bigger picture:
-     * Access is checked before the input, and a FILE document follows the library's Otak rule.
+     * Access is checked before the input, and a FILE document follows the library's Aru rule.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -274,14 +274,14 @@ class DocumentFileUploadIT extends AbstractDocumentFolderIT {
      * @throws Exception when a request fails
      */
     @Test
-    @DisplayName("A missing file answers 422; without Otak access the upload answers 403 APP_SEC_001")
-    void missingFileAndMissingOtakAccess_areRefused() throws Exception {
+    @DisplayName("A missing file answers 422; without Aru access the upload answers 403 APP_SEC_001")
+    void missingFileAndMissingAruAccess_areRefused() throws Exception {
         // Act and assert
         mockMvc.perform(in(tenant, multipart(UPLOAD_PATH).param("title", "x"), member.jwt(), null))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         jdbcTemplate.update("UPDATE shrine.organization_app_grants SET deleted = TRUE WHERE organization_id = ? "
-                + "AND app = 'OTAK'::shrine_app_grant_app_enum", tenant.organization().getId());
+                + "AND app = 'ARU'::shrine_app_grant_app_enum", tenant.organization().getId());
         mockMvc.perform(in(tenant, multipart(UPLOAD_PATH).file(filePart("a.pdf")), member.jwt(), null))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("APP_SEC_001"));

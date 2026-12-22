@@ -34,7 +34,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Purpose:
  * Proves, through the real security chain, the database and the blob store, what
  * GET /documents/{documentId}/editor answers: a config signed with the editor secret for EDIT and VIEW,
- * 403 without Otak access, 404 for another organization's document, 422 for a file or document the editor
+ * 403 without Aru access, 404 for another organization's document, 422 for a file or document the editor
  * cannot open and 409 when the editor is not configured.
  *
  * Bigger picture:
@@ -154,7 +154,7 @@ class DocumentEditorIT extends AbstractDocumentFolderIT {
 
     /**
      * Purpose:
-     * Proves that a member who may open Otak gets a signed config that lets the editor edit the file.
+     * Proves that a member who may open Aru gets a signed config that lets the editor edit the file.
      *
      * Bigger picture:
      * The editor receives the file address, the caller as user and a signature over the whole config.
@@ -231,10 +231,10 @@ class DocumentEditorIT extends AbstractDocumentFolderIT {
 
     /**
      * Purpose:
-     * Proves that a member without Otak access is refused the config in both modes.
+     * Proves that a member without Aru access is refused the config in both modes.
      *
      * Bigger picture:
-     * The organization's Otak access guards the library, so it guards its editor too.
+     * The organization's Aru access guards the library, so it guards its editor too.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -243,12 +243,12 @@ class DocumentEditorIT extends AbstractDocumentFolderIT {
      * @throws Exception when a request fails
      */
     @Test
-    @DisplayName("A member without Otak access is refused with 403 in EDIT and VIEW mode")
-    void memberWithoutOtakAccess_isRefusedInBothModes() throws Exception {
+    @DisplayName("A member without Aru access is refused with 403 in EDIT and VIEW mode")
+    void memberWithoutAruAccess_isRefusedInBothModes() throws Exception {
         // Arrange
         String documentId = insertFileDocument(FILE_NAME);
         jdbcTemplate.update("UPDATE shrine.organization_app_grants SET deleted = TRUE WHERE organization_id = ? "
-                + "AND app = 'OTAK'::shrine_app_grant_app_enum", tenant.organization().getId());
+                + "AND app = 'ARU'::shrine_app_grant_app_enum", tenant.organization().getId());
 
         // Act and assert
         mockMvc.perform(in(tenant, get(DOCUMENTS_PATH + "/" + documentId + "/editor"), member.jwt(), null))

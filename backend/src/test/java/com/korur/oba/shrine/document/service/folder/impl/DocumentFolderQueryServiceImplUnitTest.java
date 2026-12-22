@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -29,22 +30,20 @@ import java.util.UUID;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
-import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.document.dto.projection.folder.DocumentFolderCountProjection;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
+import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.document.mapper.folder.DocumentFolderMapper;
 import com.korur.oba.shrine.document.repository.folder.DocumentFolderRepository;
 import com.korur.oba.shrine.document.validator.folder.DocumentFolderValidator;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
  * Purpose:
- * Proves that the folder query service checks Otak read access before it reads anything, hands
+ * Proves that the folder query service checks Aru access before it reads anything, hands
  * the folders and their document counts to the mapper, and reads one folder only through the
  * folder validator.
  *
@@ -72,7 +71,7 @@ class DocumentFolderQueryServiceImplUnitTest {
     private DocumentFolderMapper documentFolderMapper;
 
     @Mock
-    private OrganizationAccessService organizationAccessService;
+    private DocumentAccessHelper documentAccessHelper;
 
     @Mock
     private LoggingService loggingService;
@@ -100,7 +99,7 @@ class DocumentFolderQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new DocumentFolderQueryServiceImpl(documentFolderRepository, documentFolderValidator,
-                documentFolderMapper, organizationAccessService, loggingService);
+                documentFolderMapper, documentAccessHelper, loggingService);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }
@@ -152,11 +151,11 @@ class DocumentFolderQueryServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Proves that listing folders checks the role that reading a relation needs, with Otak access.
+         * Proves that listing folders checks the library's rule, Aru access.
          *
          * Bigger picture:
          * Folders have no grants of their own, so the relation read check is what keeps a user without
-         * Otak access out of the library.
+         * Aru access out of the library.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -164,8 +163,8 @@ class DocumentFolderQueryServiceImplUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("Reading folders needs the role that reading a relation needs, with Otak access")
-        void list_checksOtakReadAccess() {
+        @DisplayName("Reading folders follows the library's rule, Aru access")
+        void list_checksAruAccess() {
             // Arrange
             when(documentFolderRepository.findAllOfOrganization(organizationId)).thenReturn(List.of());
             when(documentFolderRepository.countDocumentsPerFolder(organizationId)).thenReturn(List.of());
@@ -175,8 +174,7 @@ class DocumentFolderQueryServiceImplUnitTest {
             service.list(user, organizationId);
 
             // Assert
-            verify(organizationAccessService).verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK);
+            verify(documentAccessHelper).verifyLibraryAccess(user, organizationId, ResourceAccessAction.READ);
         }
 
         /**
@@ -193,12 +191,11 @@ class DocumentFolderQueryServiceImplUnitTest {
          * @updated 2026-12-11
          */
         @Test
-        @DisplayName("Without Otak access nothing is read")
+        @DisplayName("Without Aru access nothing is read")
         void accessRefused_readsNothing() {
             // Arrange
-            when(organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                    ResourceAccessType.RELATION.minimumRole(ResourceAccessAction.READ), App.OTAK))
-                    .thenThrow(mock(ForbiddenException.class));
+            doThrow(mock(ForbiddenException.class)).when(documentAccessHelper)
+                    .verifyLibraryAccess(user, organizationId, ResourceAccessAction.READ);
 
             // Act and assert
             assertThatThrownBy(() -> service.list(user, organizationId)).isInstanceOf(ForbiddenException.class);

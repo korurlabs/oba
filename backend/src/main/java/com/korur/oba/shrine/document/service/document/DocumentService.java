@@ -77,7 +77,7 @@ public interface DocumentService {
      * in the given folder.
      *
      * Bigger picture:
-     * A FILE document has no owner, so access is the library's rule (Otak write access). The file is
+     * A FILE document has no owner, so access is the library's rule (Aru access). The file is
      * streamed to Blob Storage, and when the row can not be written the new blob is deleted again.
      *
      * @docType STANDARD
@@ -87,7 +87,7 @@ public interface DocumentService {
      * @param title the title, or null or blank for the file name
      * @param file  the file part, or null when the client left it out
      * @return the created document with a signed download URL; refusals: APP_SEC_001 or ORG_SEC_003
-     *         without Otak write access, DOC_NOT_003 for a folder of another organization, GEN_VAL_001 for
+     *         without Aru access, DOC_NOT_003 for a folder of another organization, GEN_VAL_001 for
      *         a missing file, an unusable name or a title over 255, 413 GEN_API_008 over 250 MiB
      */
     DocumentDetailResponse upload(UUID organizationId, User user, UUID folderId, String title, MultipartFile file);

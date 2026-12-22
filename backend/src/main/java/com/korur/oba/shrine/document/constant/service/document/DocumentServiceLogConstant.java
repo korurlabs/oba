@@ -64,6 +64,10 @@ public final class DocumentServiceLogConstant {
     public static final String READING_DOCUMENT = "Reading document: id={}, organizationId={}";
     public static final String VERIFYING_LIBRARY_ACCESS = "Verifying library access: organizationId={}, action={}";
     public static final String LIBRARY_ACCESS_VERIFIED = "Library access verified: organizationId={}, action={}";
+    public static final String CHECKING_RELATION_DOCUMENT_READER =
+            "Checking whether the caller reads relation documents: organizationId={}";
+    public static final String RELATION_DOCUMENT_READER_CHECKED =
+            "Relation document reader checked: organizationId={}, reader={}";
     public static final String VERIFYING_ACCESS = "Verifying access to document: id={}, kind={}, action={}";
     public static final String ACCESS_VERIFIED = "Access to document verified: id={}, action={}";
 

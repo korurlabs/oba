@@ -19,8 +19,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * The write side of document folders, kept apart from the reads in {@link DocumentFolderQueryService}.
  *
  * Bigger picture:
- * Folders file the documents of relations and have no grants of their own, so every write checks
- * the Otak access that writing a relation needs, and a folder of another organization answers 404.
+ * Folders file the documents of the library and have no grants of their own, so every write checks
+ * Aru access, the documents app with its minimum role, and a folder of another organization answers 404.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -46,7 +46,7 @@ public interface DocumentFolderService {
      * @param user           the caller
      * @param request        the name and the optional parent
      * @return the new folder, with no documents
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Otak access
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Aru access
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_003 when the
      *         organization has no folder with the parent id
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DOC_STA_003 when a
@@ -71,7 +71,7 @@ public interface DocumentFolderService {
      * @param folderId       the folder to rename
      * @param request        the new name
      * @return the renamed folder
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Otak access
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Aru access
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_003 when the
      *         organization has no folder with the id
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DOC_STA_003 when
@@ -97,7 +97,7 @@ public interface DocumentFolderService {
      * @param folderId       the folder to move
      * @param request        the new parent, null for the root
      * @return the moved folder
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Otak access
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Aru access
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_003 when the
      *         organization has no folder with the id or the parent id
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException DOC_VAL_006 when the
@@ -122,7 +122,7 @@ public interface DocumentFolderService {
      * @param organizationId the organization from the checked request header
      * @param user           the caller
      * @param folderId       the folder to delete
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Otak access
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Aru access
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_003 when the
      *         organization has no folder with the id
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DOC_STA_004 when the

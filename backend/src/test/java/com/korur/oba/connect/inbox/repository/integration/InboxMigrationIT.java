@@ -42,10 +42,10 @@ import com.korur.oba.support.ScratchDatabases;
 
 /**
  * Proves V1_2_246 (inbox notifications) on scratch databases: it applies to a database at 1.2.242 and to an empty
- * one, its enum types hold the same values as the Java enums, its checks refuse a path a browser would turn into
- * another host and an empty subject, and its foreign keys remove or keep rows as the delete rules say. The entity
- * group saves and reloads a notification on the application database, whose start under ddl-auto=validate already
- * proves the mapping.
+ * one, its checks refuse a path a browser would turn into another host and an empty subject, and its foreign keys
+ * remove or keep rows as the delete rules say. The entity group works on the application database, whose start under
+ * ddl-auto=validate already proves the mapping: it saves and reloads a notification, and it compares the enum types
+ * with the Java enums there, because a later migration (such as V1_2_258) may add a value the Java enum already has.
  *
  * The schema at 1.2.242 is built once for the class and every migration, constraint and delete rule test migrates
  * its own copy of it (see ScratchDatabases), so the database the application runs on is touched only by the entity
@@ -153,31 +153,6 @@ class InboxMigrationIT extends ObaIntegrationTest {
                     fresh.drop(copy);
                 }
             }
-        }
-
-        @Test
-        @DisplayName("The app and kind enum types hold the same values as the Java enums, in order")
-        void enumTypes_matchTheJavaEnums() {
-            // Arrange: migrate the copy and list the names of both Java enums.
-            databases.migrate(scratchName, AFTER);
-            List<String> apps = new ArrayList<>();
-            for (App app : App.values()) {
-                apps.add(app.name());
-            }
-            List<String> kinds = new ArrayList<>();
-            for (InboxNotificationKind kind : InboxNotificationKind.values()) {
-                kinds.add(kind.name());
-            }
-
-            // Act: read the values of both database enum types.
-            List<String> appValues = jdbc.queryForList(
-                    "SELECT unnest(enum_range(NULL::shrine_inbox_notification_app_enum))::text", String.class);
-            List<String> kindValues = jdbc.queryForList(
-                    "SELECT unnest(enum_range(NULL::shrine_inbox_notification_kind_enum))::text", String.class);
-
-            // Assert: each database type holds exactly the Java values.
-            assertEquals(apps, appValues);
-            assertEquals(kinds, kindValues);
         }
     }
 
@@ -318,6 +293,31 @@ class InboxMigrationIT extends ObaIntegrationTest {
             assertEquals(readAt, loaded.getReadAt());
             assertNotNull(loaded.getCreatedAt());
             assertNotNull(loaded.getUpdatedAt());
+        }
+
+        @Test
+        @DisplayName("The app and kind enum types hold the same values as the Java enums, in order")
+        void enumTypes_matchTheJavaEnums() {
+            // Arrange: list the names of both Java enums. A later migration may add a value, so the types are read
+            // on the application database, which holds every migration, and not on a copy stopped at this version.
+            List<String> apps = new ArrayList<>();
+            for (App app : App.values()) {
+                apps.add(app.name());
+            }
+            List<String> kinds = new ArrayList<>();
+            for (InboxNotificationKind kind : InboxNotificationKind.values()) {
+                kinds.add(kind.name());
+            }
+
+            // Act: read the values of both database enum types.
+            List<String> appValues = jdbcTemplate.queryForList(
+                    "SELECT unnest(enum_range(NULL::shrine_inbox_notification_app_enum))::text", String.class);
+            List<String> kindValues = jdbcTemplate.queryForList(
+                    "SELECT unnest(enum_range(NULL::shrine_inbox_notification_kind_enum))::text", String.class);
+
+            // Assert: each database type holds exactly the Java values.
+            assertEquals(apps, appValues);
+            assertEquals(kinds, kindValues);
         }
     }
 

@@ -36,7 +36,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Proves, through the real security chain, the database and the blob store, what a FILE document
  * answers: its kind and file fields in the list and the detail, a download URL that names the
  * original file, DOC_VAL_007 for the actions only an HTML document has, filing and deleting with
- * its stored file, and the organization's Otak access instead of an owner check.
+ * its stored file, and the organization's Aru access instead of an owner check.
  *
  * Bigger picture:
  * FILE documents come from the library import and have no owner, legal entity, type or language.
@@ -292,10 +292,10 @@ class DocumentFileKindIT extends AbstractDocumentFolderIT {
 
     /**
      * Purpose:
-     * Proves that a member without Otak access is refused a FILE document.
+     * Proves that a member without Aru access is refused a FILE document.
      *
      * Bigger picture:
-     * A FILE document has no owner, so the organization's Otak access guards it.
+     * A FILE document has no owner, so the organization's Aru access guards it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -304,12 +304,12 @@ class DocumentFileKindIT extends AbstractDocumentFolderIT {
      * @throws Exception when a request fails
      */
     @Test
-    @DisplayName("A member without Otak access is refused a FILE document with 403")
-    void memberWithoutOtakAccess_isRefused() throws Exception {
+    @DisplayName("A member without Aru access is refused a FILE document with 403")
+    void memberWithoutAruAccess_isRefused() throws Exception {
         // Arrange
         String documentId = insertFileDocument(null);
         jdbcTemplate.update("UPDATE shrine.organization_app_grants SET deleted = TRUE WHERE organization_id = ? "
-                + "AND app = 'OTAK'::shrine_app_grant_app_enum", tenant.organization().getId());
+                + "AND app = 'ARU'::shrine_app_grant_app_enum", tenant.organization().getId());
 
         // Act and assert
         mockMvc.perform(in(tenant, get(DOCUMENTS_PATH + "/" + documentId), member.jwt(), null))

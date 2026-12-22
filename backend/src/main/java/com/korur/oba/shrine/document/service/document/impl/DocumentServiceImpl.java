@@ -177,7 +177,7 @@ public class DocumentServiceImpl implements DocumentService {
                                          MultipartFile file) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, UPLOADING_FILE_DOCUMENT, organizationId, folderId);
 
-        // The library's rule comes first, so a caller without Otak access learns nothing about folders
+        // The library's rule comes first, so a caller without Aru access learns nothing about folders
         documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.WRITE);
         // The folder must be one of the organization; no folder files the document at the root
         verifyFolder(organizationId, folderId);

@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -65,22 +66,6 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
 
     private static final Pattern PATH_VARIABLE = Pattern.compile("\\{(\\w+)(?::[^}]*)?}");
     private static final Set<String> INTERCEPTOR_CODES = Set.of("ORG_SEC_001", "ORG_SEC_003", "ORG_SEC_005", "GEN_SEC_004", "APP_SEC_001");
-    /**
-     * Handlers outside the app packages whose service checks the app before it reads any record,
-     * because everything they list belongs to records of that app. Listing documents without a
-     * relation filter needs Otak access, since every document is owned by an Otak relation and
-     * relations have no per-user visibility. Listing document folders needs the same Otak access,
-     * since folders file the documents of relations and have no grants of their own. Moving or
-     * deleting a document folder checks Otak access before it reads the folder, and uploading a file
-     * document checks it before it reads the folder or the file. Keyed by
-     * controller simple name and method name.
-     */
-    private static final Map<String, App> APP_CHECKED_BY_THE_SERVICE = Map.of(
-            "DocumentController#listDocuments", App.OTAK,
-            "DocumentController#uploadDocumentFile", App.OTAK,
-            "DocumentFolderController#listDocumentFolders", App.OTAK,
-            "DocumentFolderController#moveDocumentFolder", App.OTAK,
-            "DocumentFolderController#deleteDocumentFolder", App.OTAK);
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
     private static final Configuration NULL_WHEN_MISSING =
             Configuration.defaultConfiguration().addOptions(Option.DEFAULT_PATH_LEAF_TO_NULL);
@@ -117,18 +102,16 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
         }
 
         /**
-         * The app that the handler's package belongs to, the app its service checks for a handler
-         * outside the app packages listed in {@link RequiredUserAccessMatrixIT#APP_CHECKED_BY_THE_SERVICE},
-         * or null for any other handler.
+         * The app that the handler's package belongs to: the segment after com.korur.oba.apps, or the app
+         * of a shared package such as Aru for the documents, or null for any other handler.
          */
         App app() {
-            App checkedByTheService = APP_CHECKED_BY_THE_SERVICE.get(
-                    handler.getBeanType().getSimpleName() + "#" + handler.getMethod().getName());
-            if (checkedByTheService != null) {
-                return checkedByTheService;
+            String packageName = handler.getBeanType().getPackageName();
+            Optional<App> sharedApp = App.fromSharedPackage(packageName);
+            if (sharedApp.isPresent()) {
+                return sharedApp.get();
             }
             String prefix = "com.korur.oba.apps.";
-            String packageName = handler.getBeanType().getPackageName();
             if (!packageName.startsWith(prefix)) {
                 return null;
             }

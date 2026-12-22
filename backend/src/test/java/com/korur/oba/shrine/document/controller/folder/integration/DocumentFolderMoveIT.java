@@ -21,7 +21,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Purpose:
  * Proves that PATCH /document-folders/{folderId}/parent moves a folder to the root or under another
  * folder, never into its own subtree and never onto a taken name, and answers 404 for a missing or
- * foreign folder or parent and 403 to a GUEST and to a member without Otak access.
+ * foreign folder or parent and 403 to a GUEST and to a member without Aru access.
  *
  * Bigger picture:
  * Runs through the real security chain and database, so the locking tree read and the name check are real.
@@ -362,10 +362,10 @@ class DocumentFolderMoveIT extends AbstractDocumentFolderIT {
 
     /**
      * Purpose:
-     * Proves that a member of an organization without Otak access is refused with 403 APP_SEC_001 on a move.
+     * Proves that a member of an organization without Aru access is refused with 403 APP_SEC_001 on a move.
      *
      * Bigger picture:
-     * Folders belong to Otak, so the app grant guards them like documents.
+     * Folders belong to Aru, so the app grant guards them like documents.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -373,12 +373,12 @@ class DocumentFolderMoveIT extends AbstractDocumentFolderIT {
      * @updated 2026-12-11
      */
     @Test
-    @DisplayName("A member without Otak access is refused with 403 and APP_SEC_001 on move")
-    void memberWithoutOtakAccess_move_answers403() throws Exception {
+    @DisplayName("A member without Aru access is refused with 403 and APP_SEC_001 on move")
+    void memberWithoutAruAccess_move_answers403() throws Exception {
         // Arrange
         UUID folderId = createFolder(tenant, admin, uniqueName("Guarded"), null);
         jdbcTemplate.update("UPDATE shrine.organization_app_grants SET deleted = TRUE "
-                + "WHERE organization_id = ? AND app = 'OTAK'::shrine_app_grant_app_enum",
+                + "WHERE organization_id = ? AND app = 'ARU'::shrine_app_grant_app_enum",
                 tenant.organization().getId());
 
         // Act and assert

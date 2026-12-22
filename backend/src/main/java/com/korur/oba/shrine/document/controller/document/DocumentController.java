@@ -69,7 +69,8 @@ import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
  * organization-wide records used by apps, so they live in shrine and not under an app path.
  *
  * Access. Every endpoint needs {@link OrganizationMemberRole#MEMBER} through
- * {@link RequiredUserAccess}; the rest is access to the owner, which the services check
+ * {@link RequiredUserAccess} and the Aru app, which the interceptor checks for every handler of
+ * this package; the rest is access to the owner, which the services check
  * through {@link com.korur.oba.shrine.access.service.ResourceAccessQueryService}: READ to see
  * a document, WRITE to create or change one, DELETE to delete one. For a relation owner that
  * means Otak access. A document of another organization answers 404 like a missing one.
@@ -84,7 +85,7 @@ import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
  * through {@link ResponseUtil}. Errors are turned into the error response by
  * {@link com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler}.
  *
- * Clients: the document pages of the Otak web app and the oba CLI.
+ * Clients: the document pages of the Aru web app and the oba CLI.
  */
 @RestController
 @RequiredArgsConstructor
@@ -126,7 +127,8 @@ public class DocumentController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "No Otak access (APP_SEC_001), relation filter of "
+            @ApiResponse(responseCode = "403", description = "No Aru access, or no Otak access to the relation "
+                    + "filter (APP_SEC_001), relation filter of "
                     + "another organization (APP_SEC_002), GUEST role (ORG_SEC_003), or membership or organization "
                     + "disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Relation filter not found (OTK_NOT_001), or folder "
@@ -176,7 +178,8 @@ public class DocumentController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "No write access to the owner (APP_SEC_001, "
+            @ApiResponse(responseCode = "403", description = "No Aru access, or no write access to the "
+                    + "owner (APP_SEC_001, "
                     + "ORG_SEC_003), owner of another organization (APP_SEC_002), or membership or organization "
                     + "disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Owner not found (OTK_NOT_001), or legal entity "
@@ -220,11 +223,11 @@ public class DocumentController {
     @Operation(summary = "Upload file document",
             description = "Multipart: part 'file', any type, at most 250 MiB; optional 'folderId' (otherwise the "
                     + "root) and 'title' (default the file name). The stored content type follows the file name's "
-                    + "extension. Needs Otak write access.")
+                    + "extension. Needs Aru access.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Malformed X-Organization-ID header or folderId"),
-            @ApiResponse(responseCode = "403", description = "No Otak write access (APP_SEC_001, ORG_SEC_003), or "
+            @ApiResponse(responseCode = "403", description = "No Aru access (APP_SEC_001, ORG_SEC_003), or "
                     + "membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Folder missing or of another org (DOC_NOT_003)"),
             @ApiResponse(responseCode = "413", description = "File over 250 MiB (GEN_API_008)"),
@@ -268,7 +271,8 @@ public class DocumentController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "No read access to the owner (APP_SEC_001, "
+            @ApiResponse(responseCode = "403", description = "No Aru access, or no read access to the "
+                    + "owner (APP_SEC_001, "
                     + "ORG_SEC_003), or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Document not found or of another organization "
                     + "(DOC_NOT_002)"),
@@ -315,7 +319,8 @@ public class DocumentController {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or "
                     + "an unknown mode"),
-            @ApiResponse(responseCode = "403", description = "No Otak access for the mode (APP_SEC_001, "
+            @ApiResponse(responseCode = "403", description = "No Aru access, or no access to the owner for the "
+                    + "mode (APP_SEC_001, "
                     + "ORG_SEC_003), or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Document not found or of another organization "
                     + "(DOC_NOT_002)"),
@@ -358,7 +363,8 @@ public class DocumentController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "No write access to the owner (APP_SEC_001, "
+            @ApiResponse(responseCode = "403", description = "No Aru access, or no write access to the "
+                    + "owner (APP_SEC_001, "
                     + "ORG_SEC_003), or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Document (DOC_NOT_002) or legal entity (LGE_NOT_001) "
                     + "not found or of another organization"),
@@ -405,7 +411,8 @@ public class DocumentController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "No write access to the owner (APP_SEC_001, "
+            @ApiResponse(responseCode = "403", description = "No Aru access, or no write access to the "
+                    + "owner (APP_SEC_001, "
                     + "ORG_SEC_003), or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Document (DOC_NOT_002) or folder (DOC_NOT_003) not "
                     + "found or of another organization"),
@@ -451,7 +458,8 @@ public class DocumentController {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or a "
                     + "missing part"),
-            @ApiResponse(responseCode = "403", description = "No write access to the owner (APP_SEC_001, "
+            @ApiResponse(responseCode = "403", description = "No Aru access, or no write access to the "
+                    + "owner (APP_SEC_001, "
                     + "ORG_SEC_003), or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Document not found or of another organization "
                     + "(DOC_NOT_002)"),
@@ -494,7 +502,8 @@ public class DocumentController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "No delete access to the owner (APP_SEC_001, "
+            @ApiResponse(responseCode = "403", description = "No Aru access, or no delete access to the "
+                    + "owner (APP_SEC_001, "
                     + "ORG_SEC_003), or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Document not found or of another organization "
                     + "(DOC_NOT_002)"),
@@ -535,7 +544,8 @@ public class DocumentController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "No read access to the owner or write access to the "
+            @ApiResponse(responseCode = "403", description = "No Aru access, or no read access to the owner "
+                    + "or write access to the "
                     + "mail (APP_SEC_001, ORG_SEC_003), or a mail of another organization (APP_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "Document not found or of another organization "
                     + "(DOC_NOT_002), or mail not found (OTK_NOT_011)"),

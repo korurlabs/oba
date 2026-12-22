@@ -51,7 +51,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Serves the folders of an organization's document library under /document-folders, beside /documents.
  *
  * Bigger picture:
- * Members of the header organization with Otak access reach it, and each method delegates to the query or write service.
+ * Members of the header organization with Aru access reach it, and each method delegates to the query or write service.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -95,7 +95,7 @@ public class DocumentFolderController {
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GUEST role, not a member of the organization, or no "
-                    + "access to Otak"),
+                    + "access to Aru"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<DocumentFolderResponse>>> listDocumentFolders(
@@ -138,7 +138,7 @@ public class DocumentFolderController {
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GUEST role, not a member of the organization, or no "
-                    + "access to Otak"),
+                    + "access to Aru"),
             @ApiResponse(responseCode = "404", description = "Parent folder not found or of another organization "
                     + "(DOC_NOT_003)"),
             @ApiResponse(responseCode = "409", description = "A sibling has this name, case ignored (DOC_STA_003)"),
@@ -188,7 +188,7 @@ public class DocumentFolderController {
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GUEST role, not a member of the organization, or no "
-                    + "access to Otak"),
+                    + "access to Aru"),
             @ApiResponse(responseCode = "404", description = "Folder not found or of another organization "
                     + "(DOC_NOT_003)"),
             @ApiResponse(responseCode = "409", description = "Another sibling has this name, case ignored "
@@ -240,7 +240,7 @@ public class DocumentFolderController {
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GUEST role, not a member of the organization, or no "
-                    + "access to Otak"),
+                    + "access to Aru"),
             @ApiResponse(responseCode = "404", description = "Folder or parent folder not found or of another "
                     + "organization (DOC_NOT_003)"),
             @ApiResponse(responseCode = "409", description = "A folder under the new parent has this name, case "
@@ -291,7 +291,7 @@ public class DocumentFolderController {
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GUEST role, not a member of the organization, or no "
-                    + "access to Otak"),
+                    + "access to Aru"),
             @ApiResponse(responseCode = "404", description = "Folder not found or of another organization "
                     + "(DOC_NOT_003)"),
             @ApiResponse(responseCode = "409", description = "The folder holds subfolders or documents (DOC_STA_004)"),

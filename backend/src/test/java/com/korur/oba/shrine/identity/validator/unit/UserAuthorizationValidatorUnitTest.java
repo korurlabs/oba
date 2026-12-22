@@ -369,6 +369,49 @@ class UserAuthorizationValidatorUnitTest {
 
             verify(appAccessQueryService).hasAppAccess(member, App.KAYA);
         }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "com.korur.oba.shrine.document",
+                "com.korur.oba.shrine.document.controller.document",
+                "com.korur.oba.shrine.document.controller.template"})
+        void documentsPackageWithoutAru_throwsAppAccessDeniedNamingAru(String handlerPackage) {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            OrganizationMember member = member(organizationId, OrganizationMemberStatus.ACTIVE, OrganizationStatus.ACTIVE);
+            when(appAccessQueryService.hasAppAccess(member, App.ARU)).thenReturn(false);
+
+            // Act
+            ForbiddenException exception = assertThrows(ForbiddenException.class,
+                    () -> validator.ensureAppAccess(member, handlerPackage, PATH));
+
+            // Assert
+            assertEquals("APP_SEC_001", exception.getErrorCode());
+            assertEquals("ARU", exception.getErrorValues().get(AccessConstant.FIELD_APP));
+            assertEquals(organizationId, exception.getErrorValues().get(OrganizationConstant.FIELD_ORGANIZATION_ID));
+        }
+
+        @Test
+        void documentsPackageWithAru_passes() {
+            // Arrange
+            OrganizationMember member = member(UUID.randomUUID(), OrganizationMemberStatus.ACTIVE, OrganizationStatus.ACTIVE);
+            when(appAccessQueryService.hasAppAccess(member, App.ARU)).thenReturn(true);
+
+            // Act and Assert
+            assertDoesNotThrow(() -> validator.ensureAppAccess(member, "com.korur.oba.shrine.document.controller.folder",
+                    PATH));
+            verify(appAccessQueryService).hasAppAccess(member, App.ARU);
+        }
+
+        @Test
+        void packageThatOnlyStartsLikeTheDocuments_passesWithoutAnyCheck() {
+            // Arrange
+            OrganizationMember member = member(UUID.randomUUID(), OrganizationMemberStatus.ACTIVE, OrganizationStatus.ACTIVE);
+
+            // Act and Assert
+            assertDoesNotThrow(() -> validator.ensureAppAccess(member, "com.korur.oba.shrine.documentation", PATH));
+            verifyNoInteractions(appAccessQueryService);
+        }
     }
 
     @Nested

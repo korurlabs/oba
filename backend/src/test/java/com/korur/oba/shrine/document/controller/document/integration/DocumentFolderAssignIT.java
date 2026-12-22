@@ -24,7 +24,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Purpose:
  * Proves that the document list filters by folderId and rootOnly, that a document is created in a
  * folder, and that PATCH /documents/{documentId}/folder files a document in a folder or at the
- * root, with 404 for a foreign folder or document and 403 to a GUEST or a member without Otak.
+ * root, with 404 for a foreign folder or document and 403 to a GUEST or a member without Aru.
  *
  * Bigger picture:
  * Runs through the real security chain and database, so the composite foreign key is real too.
@@ -712,10 +712,10 @@ class DocumentFolderAssignIT extends AbstractOtakDocumentsIT {
 
     /**
      * Purpose:
-     * Proves that a member without Otak access is refused with 403 APP_SEC_001.
+     * Proves that a member without Aru access is refused with 403 APP_SEC_001.
      *
      * Bigger picture:
-     * Documents follow Otak access, so the app grant gates every move.
+     * Documents follow Aru access, so the app grant gates every move.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -723,12 +723,12 @@ class DocumentFolderAssignIT extends AbstractOtakDocumentsIT {
      * @updated 2026-12-11
      */
     @Test
-    @DisplayName("A member without Otak access is refused with 403 APP_SEC_001")
-    void assign_withoutOtakAccess_answers403() throws Exception {
+    @DisplayName("A member without Aru access is refused with 403 APP_SEC_001")
+    void assign_withoutAruAccess_answers403() throws Exception {
         // Arrange
         String documentId = createDocument(null);
         jdbcTemplate.update("UPDATE shrine.organization_app_grants SET deleted = TRUE "
-                + "WHERE organization_id = ? AND app = 'OTAK'::shrine_app_grant_app_enum",
+                + "WHERE organization_id = ? AND app = 'ARU'::shrine_app_grant_app_enum",
                 tenant.organization().getId());
 
         // Act and assert

@@ -37,8 +37,8 @@ public interface DocumentFolderQueryService {
      *
      * Bigger picture:
      * Feeds the document library, which builds the folder tree from parentId on the client, so
-     * the whole library is read in one call. Folders follow Otak access: the caller needs the
-     * role and app that reading a relation needs.
+     * the whole library is read in one call. Folders follow Aru access: the caller needs Aru, the
+     * documents app, with its minimum role.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -47,7 +47,7 @@ public interface DocumentFolderQueryService {
      * @param user           the caller
      * @param organizationId the organization from the checked request header
      * @return the folders, each with its direct document count and last editor
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Otak access
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Aru access
      */
     List<DocumentFolderResponse> list(User user, UUID organizationId);
 

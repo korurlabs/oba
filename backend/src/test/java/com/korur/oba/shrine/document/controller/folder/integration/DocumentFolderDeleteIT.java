@@ -20,7 +20,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 /**
  * Purpose:
  * Proves that DELETE /document-folders/{folderId} removes only an empty folder, and answers 404 for
- * a missing or foreign folder and 403 to a GUEST and to a member without Otak access.
+ * a missing or foreign folder and 403 to a GUEST and to a member without Aru access.
  *
  * Bigger picture:
  * Runs through the real security chain and database, so the existsInFolder query and the
@@ -265,10 +265,10 @@ class DocumentFolderDeleteIT extends AbstractDocumentFolderIT {
 
     /**
      * Purpose:
-     * Proves that a member of an organization without Otak access is refused with 403 APP_SEC_001 on a delete.
+     * Proves that a member of an organization without Aru access is refused with 403 APP_SEC_001 on a delete.
      *
      * Bigger picture:
-     * Folders belong to Otak, so the app grant guards them like documents.
+     * Folders belong to Aru, so the app grant guards them like documents.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -276,12 +276,12 @@ class DocumentFolderDeleteIT extends AbstractDocumentFolderIT {
      * @updated 2026-12-11
      */
     @Test
-    @DisplayName("A member without Otak access is refused with 403 and APP_SEC_001 on delete")
-    void memberWithoutOtakAccess_delete_answers403() throws Exception {
+    @DisplayName("A member without Aru access is refused with 403 and APP_SEC_001 on delete")
+    void memberWithoutAruAccess_delete_answers403() throws Exception {
         // Arrange
         UUID folderId = createFolder(tenant, admin, uniqueName("Guarded"), null);
         jdbcTemplate.update("UPDATE shrine.organization_app_grants SET deleted = TRUE "
-                + "WHERE organization_id = ? AND app = 'OTAK'::shrine_app_grant_app_enum",
+                + "WHERE organization_id = ? AND app = 'ARU'::shrine_app_grant_app_enum",
                 tenant.organization().getId());
 
         // Act and assert

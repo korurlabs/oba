@@ -23,7 +23,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Purpose:
  * Proves that POST /document-folders and PUT /document-folders/{folderId} create and rename
  * trimmed, sibling-unique folders, and answer 404 for a missing or foreign folder, 422 for an
- * invalid name and 403 to a GUEST and to a member without Otak access.
+ * invalid name and 403 to a GUEST and to a member without Aru access.
  *
  * Bigger picture:
  * Runs through the real security chain and database, so the unique index and validation are real.
@@ -699,10 +699,10 @@ class DocumentFolderWriteIT extends AbstractDocumentFolderIT {
 
     /**
      * Purpose:
-     * Proves that a member without Otak access is refused with 403 APP_SEC_001 on create and on rename.
+     * Proves that a member without Aru access is refused with 403 APP_SEC_001 on create and on rename.
      *
      * Bigger picture:
-     * Folders follow Otak access, so the app grant gates every write.
+     * Folders follow Aru access, so the app grant gates every write.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -710,12 +710,12 @@ class DocumentFolderWriteIT extends AbstractDocumentFolderIT {
      * @updated 2026-12-11
      */
     @Test
-    @DisplayName("A member without Otak access is refused with 403 and APP_SEC_001 on create and on rename")
-    void memberWithoutOtakAccess_write_answers403() throws Exception {
+    @DisplayName("A member without Aru access is refused with 403 and APP_SEC_001 on create and on rename")
+    void memberWithoutAruAccess_write_answers403() throws Exception {
         // Arrange
         UUID folderId = createFolder(tenant, admin, uniqueName("Guarded"), null);
         jdbcTemplate.update("UPDATE shrine.organization_app_grants SET deleted = TRUE "
-                + "WHERE organization_id = ? AND app = 'OTAK'::shrine_app_grant_app_enum",
+                + "WHERE organization_id = ? AND app = 'ARU'::shrine_app_grant_app_enum",
                 tenant.organization().getId());
 
         // Act and assert

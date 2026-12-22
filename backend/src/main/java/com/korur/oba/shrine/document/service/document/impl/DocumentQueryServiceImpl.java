@@ -6,6 +6,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
@@ -31,7 +32,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
-import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
 import com.korur.oba.shrine.document.constant.document.DocumentConstant;
 import com.korur.oba.shrine.document.dto.internal.DocumentEditorFileInternal;
@@ -52,7 +52,6 @@ import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.specification.document.DocumentSpecification;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
  * Purpose:
@@ -79,7 +78,6 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     private final DocumentValidator documentValidator;
     private final DocumentMapperHelper documentMapperHelper;
     private final ResourceAccessQueryService resourceAccessQueryService;
-    private final OrganizationAccessService organizationAccessService;
     private final LoggingService loggingService;
     private final SortResolver sortResolver;
     private final DocumentFolderQueryService documentFolderQueryService;
@@ -96,13 +94,16 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
      * Bigger picture:
      * Relations are the only owner kind and have no per-user visibility, so one check covers
      * the page: READ on the relation filter, which refuses a relation of another organization, or
-     * else the role and app of a relation read in the organization. A folder filter is checked
-     * after access, so a caller without Otak access learns nothing about folder ids.
+     * else the library's rule, Aru in the organization. Without the relation filter, a caller who
+     * may not read relations (Otak) gets only the documents without an owner, as the detail of a
+     * relation document refuses that caller; the query narrows, so the page and its total agree.
+     * A folder filter is checked after access, so a caller without access learns nothing about
+     * folder ids.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-11-22
-     * @updated 2026-12-11
+     * @updated 2026-12-21
      * @param user           the caller
      * @param organizationId the organization from the checked request header
      * @param request        paging and the optional filters
@@ -112,20 +113,15 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
     public Page<DocumentListResponse> list(User user, UUID organizationId, DocumentQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LISTING_DOCUMENTS, organizationId, request);
 
-        ResourceAccessType ownerAccess = DocumentEntityType.RELATION.getResourceAccessType();
-        if (request.getRelationId() != null) {
-            resourceAccessQueryService.verifyResourceAccess(user, organizationId, ownerAccess,
-                    request.getRelationId(), ResourceAccessAction.READ);
-        } else {
-            organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                    ownerAccess.minimumRole(ResourceAccessAction.READ), ownerAccess.getApp());
-        }
+        // READ on the relation filter, or else the library's rule
+        verifyListAccess(user, organizationId, request);
         // A folder filter must name a folder of the organization, so a foreign id answers 404, not an empty page
         verifyFolderFilter(organizationId, request.getFolderId());
+        // Relation documents are listed only to a caller who may open them one by one
+        Specification<Document> visibleDocuments = buildVisibleDocuments(user, organizationId, request);
 
         Pageable pageable = sortResolver.toPageable(request);
-        Page<Document> documents = documentRepository.findAll(DocumentSpecification.filterBy(organizationId, request),
-                pageable);
+        Page<Document> documents = documentRepository.findAll(visibleDocuments, pageable);
         // Mapped as a whole page, so names and counts are read once per page, not per row.
         return new PageImpl<>(documentMapperHelper.toListResponses(organizationId, documents.getContent()),
                 pageable, documents.getTotalElements());
@@ -258,6 +254,64 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FOLDER_IN_USE_CHECKED, folderId, inUse);
         return inUse;
+    }
+
+    /**
+     * Purpose:
+     * Verifies that the caller may list the documents the request asks for.
+     *
+     * Bigger picture:
+     * A relation filter asks for the documents of one relation, so the caller needs READ on it, which
+     * also refuses a relation of another organization; without it the list is the library's, so the
+     * caller needs the library's rule.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param user           the caller
+     * @param organizationId the organization from the checked request header
+     * @param request        the optional filters
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException when the caller lacks access
+     */
+    private void verifyListAccess(User user, UUID organizationId, DocumentQueryRequest request) {
+        if (request.getRelationId() != null) {
+            resourceAccessQueryService.verifyResourceAccess(user, organizationId,
+                    DocumentEntityType.RELATION.getResourceAccessType(), request.getRelationId(),
+                    ResourceAccessAction.READ);
+        } else {
+            documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.READ);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Builds the query of the documents the caller may see on the list.
+     *
+     * Bigger picture:
+     * The detail of a relation document refuses a caller who may not read relations, so the list
+     * leaves those documents out for that caller in the query itself: paging and the total then
+     * count only what the caller sees. A relation filter has already proved READ on its relation.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param user           the caller
+     * @param organizationId the organization from the checked request header
+     * @param request        the optional filters
+     * @return the organization filter, the request's filters and, when needed, the ownerless condition
+     */
+    private Specification<Document> buildVisibleDocuments(User user, UUID organizationId,
+                                                          DocumentQueryRequest request) {
+        Specification<Document> requestedDocuments = DocumentSpecification.filterBy(organizationId, request);
+        if (request.getRelationId() != null) {
+            return requestedDocuments;
+        }
+        if (documentAccessHelper.isRelationDocumentReader(user, organizationId)) {
+            return requestedDocuments;
+        }
+        return requestedDocuments.and(DocumentSpecification.withoutOwner());
     }
 
     /**

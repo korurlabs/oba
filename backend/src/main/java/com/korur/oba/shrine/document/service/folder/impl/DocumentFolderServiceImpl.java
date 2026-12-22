@@ -17,27 +17,26 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
-import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.document.constant.service.folder.DocumentFolderServiceLogConstant;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderCreateRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderMoveRequest;
 import com.korur.oba.shrine.document.dto.request.folder.DocumentFolderRenameRequest;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
+import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.mapper.folder.DocumentFolderMapper;
 import com.korur.oba.shrine.document.repository.folder.DocumentFolderRepository;
 import com.korur.oba.shrine.document.service.document.DocumentQueryService;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderService;
 import com.korur.oba.shrine.document.validator.folder.DocumentFolderValidator;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
  * Purpose:
  * Implements the writes of document folders defined by {@link DocumentFolderService}.
  *
  * Bigger picture:
- * Checks Otak access, validates the parent and the name through the folder validator, saves
+ * Checks Aru access, validates the parent and the name through the folder validator, saves
  * through the repository and hands the result to the folder mapper.
  *
  * @docType STANDARD
@@ -55,7 +54,7 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
     private final DocumentFolderValidator documentFolderValidator;
     private final DocumentFolderMapper documentFolderMapper;
     private final DocumentQueryService documentQueryService;
-    private final OrganizationAccessService organizationAccessService;
+    private final DocumentAccessHelper documentAccessHelper;
     private final LoggingService loggingService;
 
     /**
@@ -80,8 +79,8 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.CREATING_FOLDER,
                 request.parentId());
 
-        // Folders follow Otak access: the role and app that writing a relation needs
-        verifyWriteAccess(organizationId, user);
+        // Folders follow the library's rule: every member who may open the documents app files them
+        documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.WRITE);
 
         // The parent, when given, is a folder of the organization
         ensureParentExists(organizationId, request.parentId());
@@ -131,8 +130,8 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.RENAMING_FOLDER,
                 folderId);
 
-        // Folders follow Otak access: the role and app that writing a relation needs
-        verifyWriteAccess(organizationId, user);
+        // Folders follow the library's rule: every member who may open the documents app files them
+        documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.WRITE);
 
         // The folder, only when it belongs to the organization
         DocumentFolder folder = documentFolderValidator.ensureFolderExists(organizationId, folderId);
@@ -179,8 +178,8 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.MOVING_FOLDER,
                 folderId, request.parentId());
 
-        // Folders follow Otak access: the role and app that writing a relation needs
-        verifyWriteAccess(organizationId, user);
+        // Folders follow the library's rule: every member who may open the documents app files them
+        documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.WRITE);
 
         // The whole folder tree of the organization, locked so no other move or delete changes it meanwhile
         List<DocumentFolder> folders = documentFolderRepository.findAllOfOrganizationForUpdate(organizationId);
@@ -227,8 +226,8 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.DELETING_FOLDER,
                 folderId);
 
-        // Folders follow Otak access: the role and app that writing a relation needs
-        verifyWriteAccess(organizationId, user);
+        // Folders follow the library's rule: every member who may open the documents app files them
+        documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.WRITE);
 
         // The whole folder tree of the organization, locked so no move puts a folder into this one meanwhile
         documentFolderRepository.findAllOfOrganizationForUpdate(organizationId);
@@ -245,26 +244,6 @@ public class DocumentFolderServiceImpl implements DocumentFolderService {
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.FOLDER_DELETED,
                 folderId);
-    }
-
-    /**
-     * Purpose:
-     * Checks that the caller holds the role and app that writing a relation needs in Otak.
-     *
-     * Bigger picture:
-     * Folders have no grants of their own, so they follow the access of the relations they file.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-11
-     * @updated 2026-12-11
-     * @param organizationId the organization from the checked request header
-     * @param user           the caller
-     */
-    private void verifyWriteAccess(UUID organizationId, User user) {
-        ResourceAccessType ownerAccess = ResourceAccessType.RELATION;
-        organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                ownerAccess.minimumRole(ResourceAccessAction.WRITE), ownerAccess.getApp());
     }
 
     /**

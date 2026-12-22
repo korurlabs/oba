@@ -50,6 +50,25 @@ public final class DocumentSpecification {
         return (root, query, cb) -> cb.equal(root.get(DocumentConstant.FIELD_ORGANIZATION_ID), organizationId);
     }
 
+    /**
+     * Purpose:
+     * Matches the documents without an owner, which are the FILE documents of the library.
+     *
+     * Bigger picture:
+     * Narrows the list of a caller who may open the library but not the owners of documents, so the
+     * page holds only what that caller may open one by one, and its total counts only those rows.
+     * The table check gives every HTML document an owner and no FILE document one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @return the condition that the document has no owner
+     */
+    public static Specification<Document> withoutOwner() {
+        return (root, query, cb) -> cb.isNull(root.get(DocumentConstant.FIELD_ENTITY_TYPE));
+    }
+
     private static Specification<Document> relationSpecification(UUID relationId) {
         if (relationId == null) {
             return noOp();

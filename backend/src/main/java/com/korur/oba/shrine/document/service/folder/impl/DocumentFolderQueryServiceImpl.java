@@ -18,24 +18,23 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
-import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.document.constant.service.folder.DocumentFolderServiceLogConstant;
 import com.korur.oba.shrine.document.dto.projection.folder.DocumentFolderCountProjection;
 import com.korur.oba.shrine.document.dto.response.folder.DocumentFolderResponse;
 import com.korur.oba.shrine.document.entity.folder.DocumentFolder;
+import com.korur.oba.shrine.document.helper.document.DocumentAccessHelper;
 import com.korur.oba.shrine.document.mapper.folder.DocumentFolderMapper;
 import com.korur.oba.shrine.document.repository.folder.DocumentFolderRepository;
 import com.korur.oba.shrine.document.service.folder.DocumentFolderQueryService;
 import com.korur.oba.shrine.document.validator.folder.DocumentFolderValidator;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 
 /**
  * Purpose:
  * Implements the reads of document folders defined by {@link DocumentFolderQueryService}.
  *
  * Bigger picture:
- * Checks Otak access, reads the folders and their document counts through the repository and
+ * Checks Aru access, reads the folders and their document counts through the repository and
  * hands them to the folder mapper. The class-wide read-only transaction keeps the folders, the
  * counts and the editor lookup of the mapper on one consistent state.
  *
@@ -54,16 +53,16 @@ public class DocumentFolderQueryServiceImpl implements DocumentFolderQueryServic
     private final DocumentFolderRepository documentFolderRepository;
     private final DocumentFolderValidator documentFolderValidator;
     private final DocumentFolderMapper documentFolderMapper;
-    private final OrganizationAccessService organizationAccessService;
+    private final DocumentAccessHelper documentAccessHelper;
     private final LoggingService loggingService;
 
     /**
      * Purpose:
      * Lists every folder of the organization with its direct document count and last editor,
-     * after checking that the caller may read relations in Otak.
+     * after checking that the caller may open Aru, the documents app.
      *
      * Bigger picture:
-     * Folders file the documents of relations and have no grants of their own, so the check is
+     * Folders file the documents of the library and have no grants of their own, so the check is
      * the one the document list makes without a relation filter. The counts come from one grouped
      * query for the whole library, never one query per folder.
      *
@@ -74,16 +73,14 @@ public class DocumentFolderQueryServiceImpl implements DocumentFolderQueryServic
      * @param user           the caller
      * @param organizationId the organization from the checked request header
      * @return the folders, each with its direct document count and last editor
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Otak access
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException without the role or Aru access
      */
     @Override
     public List<DocumentFolderResponse> list(User user, UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DocumentFolderServiceLogConstant.LISTING_FOLDERS);
 
-        // Folders follow Otak access: the role and app that reading a relation needs
-        ResourceAccessType ownerAccess = ResourceAccessType.RELATION;
-        organizationAccessService.verifyOrganizationAccess(organizationId, user.getId(),
-                ownerAccess.minimumRole(ResourceAccessAction.READ), ownerAccess.getApp());
+        // Folders follow the library's rule: every member who may open the documents app reads them
+        documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.READ);
 
         // Every folder of the organization, by name
         List<DocumentFolder> folders = documentFolderRepository.findAllOfOrganization(organizationId);
