@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,6 +27,9 @@ import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 import com.korur.oba.shrine.device.entity.DeviceBaseline;
 import com.korur.oba.shrine.device.mapper.DeviceBaselineMapper;
 import com.korur.oba.shrine.device.repository.DeviceBaselineRepository;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
@@ -46,13 +50,16 @@ class DeviceBaselineQueryServiceImplUnitTest {
     private DeviceBaselineRepository deviceBaselineRepository;
 
     @Mock
+    private UserQueryService userQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     private DeviceBaselineQueryServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        DeviceBaselineMapper mapper = new DeviceBaselineMapper(loggingService);
+        DeviceBaselineMapper mapper = new DeviceBaselineMapper(userQueryService, loggingService);
         service = new DeviceBaselineQueryServiceImpl(deviceBaselineRepository, mapper, loggingService);
     }
 
@@ -111,7 +118,8 @@ class DeviceBaselineQueryServiceImplUnitTest {
             DeviceBaselineResponse baseline = service.getBaseline(organizationId);
 
             // Assert: the defaults come back without an editor or change time, and the repository is only read.
-            assertThat(baseline).isEqualTo(new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null));
+            assertThat(baseline).isEqualTo(
+                    new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null, null, null));
             verify(deviceBaselineRepository).findByOrganizationId(organizationId);
             verifyNoMoreInteractions(deviceBaselineRepository);
         }
@@ -134,13 +142,17 @@ class DeviceBaselineQueryServiceImplUnitTest {
                     .updatedAt(changedAt)
                     .build();
             when(deviceBaselineRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(row));
+            User editor = User.builder().id(editorId)
+                    .profile(UserProfile.builder().firstName("Ayse").lastName("Yilmaz").build()).build();
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(editorId)))
+                    .thenReturn(List.of(editor));
 
             // Act: an admin opens the Policy tab.
             DeviceBaselineResponse baseline = service.getBaseline(organizationId);
 
             // Assert: every field is the organization's, the editor and the change time included.
-            assertThat(baseline).isEqualTo(
-                    new DeviceBaselineResponse(true, false, 600, 16, 5, "15.2", changedAt, editorId));
+            assertThat(baseline).isEqualTo(new DeviceBaselineResponse(true, false, 600, 16, 5, "15.2", changedAt,
+                    editorId, "Ayse", "Yilmaz"));
         }
     }
 }

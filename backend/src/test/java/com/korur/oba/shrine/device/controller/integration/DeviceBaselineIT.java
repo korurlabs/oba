@@ -23,8 +23,14 @@ import com.korur.oba.support.ObaIntegrationTest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
+ * Purpose:
  * Reads the device baseline through the API against the Flyway-migrated schema: who may read it, and that
  * reading writes no row.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-22
  */
 class DeviceBaselineIT extends ObaIntegrationTest {
 
@@ -64,21 +70,23 @@ class DeviceBaselineIT extends ObaIntegrationTest {
                     .andExpect(jsonPath("$.data.screenLockSeconds").value(300))
                     .andExpect(jsonPath("$.data.updateDeadlineDays").value(14))
                     .andExpect(jsonPath("$.data.updatedAt").doesNotExist())
-                    .andExpect(jsonPath("$.data.updatedBy").doesNotExist());
+                    .andExpect(jsonPath("$.data.updatedById").doesNotExist())
+                    .andExpect(jsonPath("$.data.updatedByFirstName").doesNotExist());
+            // Assert: reading stored no baseline for the organization.
             assertEquals(0L, count(BASELINES, organization.getId()));
         }
 
         @Test
         @DisplayName("An OWNER reads the baseline too")
         void owner_readsTheBaseline() throws Exception {
-            // Act and Assert
+            // Act and Assert: the OWNER reads the baseline.
             getBaseline(owner).andExpect(status().isOk());
         }
 
         @Test
         @DisplayName("A MEMBER is refused with 403")
         void member_isRefused() throws Exception {
-            // Act and Assert
+            // Act and Assert: the MEMBER is refused.
             getBaseline(member).andExpect(status().isForbidden());
         }
     }

@@ -11,7 +11,8 @@ import java.util.UUID;
 /**
  * Purpose:
  * The organization's effective device baseline, as the admin API returns it: the baseline it set, or the
- * defaults while it has set none. The defaults carry no change time and no editor.
+ * defaults while it has set none, with who changed it last by name, so the Policy tab needs no second request.
+ * The defaults carry no change time and no editor.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -33,8 +34,14 @@ public record DeviceBaselineResponse(
         @Schema(description = "When the organization last changed its baseline (ISO 8601, UTC); null for the "
                 + "defaults", example = "2026-12-22T09:30:00Z", nullable = true)
         Instant updatedAt,
-        @Schema(description = "ID of the user who last changed the baseline; null for the defaults or once that "
-                + "user is gone", example = "6f1c2b7e-3d4a-4f5b-9c8d-1e2f3a4b5c6d", nullable = true)
-        UUID updatedBy
+        @Schema(description = "ID of the user who last changed the baseline; null for the defaults",
+                example = "6f1c2b7e-3d4a-4f5b-9c8d-1e2f3a4b5c6d", nullable = true)
+        UUID updatedById,
+        @Schema(description = "First name of the user who last changed the baseline, also after they left; null "
+                + "for the defaults or a user without one", example = "Merthan", nullable = true)
+        String updatedByFirstName,
+        @Schema(description = "Last name of the user who last changed the baseline, also after they left; null "
+                + "for the defaults or a user without one", example = "Tukus", nullable = true)
+        String updatedByLastName
 ) {
 }

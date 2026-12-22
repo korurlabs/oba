@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -17,6 +19,9 @@ import com.korur.oba.shrine.device.constant.service.DeviceBaselineQueryServiceLo
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 import com.korur.oba.shrine.device.entity.DeviceBaseline;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
@@ -34,6 +39,7 @@ public class DeviceBaselineMapper {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceBaselineMapper.class);
 
+    private final UserQueryService userQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -74,7 +80,8 @@ public class DeviceBaselineMapper {
     /**
      * Purpose:
      * Maps the organization's own baseline to the admin API response, field by field, with who changed it last
-     * and when.
+     * and when. The editor is looked up with their name, a person who left included, so the Policy tab shows
+     * who made the change without a second request.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -84,7 +91,10 @@ public class DeviceBaselineMapper {
      * @return the response
      */
     public DeviceBaselineResponse toResponse(DeviceBaseline baseline) {
-        return DeviceBaselineResponse.builder()
+        // The person who changed the baseline last, kept after they left the organization
+        UserProfile editorProfile = findEditorProfile(baseline);
+
+        DeviceBaselineResponse.DeviceBaselineResponseBuilder response = DeviceBaselineResponse.builder()
                 .fileVaultRequired(baseline.isFileVaultRequired())
                 .firewallEnabled(baseline.isFirewallEnabled())
                 .screenLockSeconds(baseline.getScreenLockSeconds())
@@ -92,8 +102,12 @@ public class DeviceBaselineMapper {
                 .updateDeadlineDays(baseline.getUpdateDeadlineDays())
                 .minimumMacosVersion(baseline.getMinimumMacosVersion())
                 .updatedAt(baseline.getUpdatedAt())
-                .updatedBy(baseline.getUpdatedByUserId())
-                .build();
+                .updatedById(baseline.getUpdatedByUserId());
+        if (editorProfile != null) {
+            response.updatedByFirstName(editorProfile.getFirstName());
+            response.updatedByLastName(editorProfile.getLastName());
+        }
+        return response.build();
     }
 
     /**
@@ -116,7 +130,23 @@ public class DeviceBaselineMapper {
                 .updateDeadlineDays(DeviceBaselineConstant.DEFAULT_UPDATE_DEADLINE_DAYS)
                 .minimumMacosVersion(DeviceBaselineConstant.DEFAULT_MINIMUM_MACOS_VERSION)
                 .updatedAt(null)
-                .updatedBy(null)
+                .updatedById(null)
+                .updatedByFirstName(null)
+                .updatedByLastName(null)
                 .build();
+    }
+
+    // Only a baseline with a recorded editor is looked up; an editor not found, or without a profile, has no name.
+    private UserProfile findEditorProfile(DeviceBaseline baseline) {
+        UUID editorId = baseline.getUpdatedByUserId();
+        if (editorId == null) {
+            return null;
+        }
+        List<User> editors = userQueryService.getUserEntitiesByIdsIncludingDeleted(baseline.getOrganizationId(),
+                List.of(editorId));
+        if (editors.isEmpty()) {
+            return null;
+        }
+        return editors.get(0).getProfile();
     }
 }

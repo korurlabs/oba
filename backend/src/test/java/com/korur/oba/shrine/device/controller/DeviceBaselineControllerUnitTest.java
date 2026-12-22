@@ -82,14 +82,14 @@ class DeviceBaselineControllerUnitTest {
         void request_answersTheBaseline() throws Exception {
             // Arrange: the organization follows the defaults.
             when(deviceBaselineQueryService.getBaseline(organizationId))
-                    .thenReturn(new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null));
+                    .thenReturn(new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null, null, null));
 
             // Act and Assert: the defaults come back without an editor.
             mockMvc.perform(get(PATH).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.screenLockSeconds").value(300))
                     .andExpect(jsonPath("$.data.minimumMacosVersion").value("14.0"))
-                    .andExpect(jsonPath("$.data.updatedBy").doesNotExist());
+                    .andExpect(jsonPath("$.data.updatedById").doesNotExist());
         }
     }
 }

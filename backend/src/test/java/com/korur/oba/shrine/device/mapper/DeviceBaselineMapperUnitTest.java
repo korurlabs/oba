@@ -10,9 +10,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -20,6 +23,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 import com.korur.oba.shrine.device.entity.DeviceBaseline;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
@@ -35,13 +41,16 @@ import com.korur.oba.shrine.device.entity.DeviceBaseline;
 class DeviceBaselineMapperUnitTest {
 
     @Mock
+    private UserQueryService userQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     private DeviceBaselineMapper mapper;
 
     @BeforeEach
     void setUp() {
-        mapper = new DeviceBaselineMapper(loggingService);
+        mapper = new DeviceBaselineMapper(userQueryService, loggingService);
     }
 
     @Nested
@@ -90,13 +99,14 @@ class DeviceBaselineMapperUnitTest {
     class ToResponse {
 
         @Test
-        @DisplayName("The answer repeats every setting, who changed it last and when")
+        @DisplayName("The answer repeats every setting, who changed it last by name and when")
         void row_givesEveryField() {
-            // Arrange: an organization's own baseline, last changed by one of its OWNERs.
+            // Arrange: an organization's own baseline, last changed by one of its OWNERs, found with deleted people.
+            UUID organizationId = UUID.randomUUID();
             UUID editorId = UUID.randomUUID();
             Instant changedAt = Instant.parse("2026-12-22T09:30:00Z");
             DeviceBaseline row = DeviceBaseline.builder()
-                    .organizationId(UUID.randomUUID())
+                    .organizationId(organizationId)
                     .fileVaultRequired(false)
                     .firewallEnabled(true)
                     .screenLockSeconds(900)
@@ -107,12 +117,42 @@ class DeviceBaselineMapperUnitTest {
                     .updatedAt(changedAt)
                     .build();
 
+            User editor = User.builder().id(editorId)
+                    .profile(UserProfile.builder().firstName("Ayse").lastName("Yilmaz").build()).build();
+            when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(editorId)))
+                    .thenReturn(List.of(editor));
+
             // Act: the row is mapped.
             DeviceBaselineResponse baseline = mapper.toResponse(row);
 
-            // Assert: every field is carried over, the editor and the change time included.
+            // Assert: every field is carried over, the editor's id and name and the change time included.
+            assertThat(baseline).isEqualTo(new DeviceBaselineResponse(false, true, 900, 8, 30, "13.6", changedAt,
+                    editorId, "Ayse", "Yilmaz"));
+        }
+
+        @Test
+        @DisplayName("A row without a recorded editor looks nobody up and names nobody")
+        void rowWithoutEditor_looksNobodyUp() {
+            // Arrange: an organization's own baseline with no editor recorded.
+            Instant changedAt = Instant.parse("2026-12-22T09:30:00Z");
+            DeviceBaseline row = DeviceBaseline.builder()
+                    .organizationId(UUID.randomUUID())
+                    .fileVaultRequired(true)
+                    .firewallEnabled(true)
+                    .screenLockSeconds(300)
+                    .minimumPasswordLength(12)
+                    .updateDeadlineDays(14)
+                    .minimumMacosVersion("14.0")
+                    .updatedAt(changedAt)
+                    .build();
+
+            // Act: the row is mapped.
+            DeviceBaselineResponse baseline = mapper.toResponse(row);
+
+            // Assert: the editor fields stay null and no user is read.
             assertThat(baseline).isEqualTo(
-                    new DeviceBaselineResponse(false, true, 900, 8, 30, "13.6", changedAt, editorId));
+                    new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", changedAt, null, null, null));
+            verifyNoInteractions(userQueryService);
         }
     }
 
@@ -126,8 +166,9 @@ class DeviceBaselineMapperUnitTest {
             // Act: the defaults are mapped.
             DeviceBaselineResponse baseline = mapper.toDefaultResponse();
 
-            // Assert: the default settings, with both null.
-            assertThat(baseline).isEqualTo(new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null));
+            // Assert: the default settings, with the change time and the editor null.
+            assertThat(baseline).isEqualTo(
+                    new DeviceBaselineResponse(true, true, 300, 12, 14, "14.0", null, null, null, null));
         }
     }
 }
