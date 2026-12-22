@@ -294,14 +294,14 @@ describe.each(["bold", "italic", "strike", "bold italic"])("a chip in %s", (name
 
 // `@` stands for the chip. Only a letter that would break its emphasis is an entity.
 test.each([
-  "&#119808;**@**&#50;",
+  "&#119808;**@**&#50; &#49;**@**&#769; &#173;**@**&#173;",
   "e&#769;~~@~~😀 a.*@*, b",
   "**@**\\\nb **@** b",
-  "**b**@**b** **@***@**a***",
-  "***@*&#98;** **@***&#105;t*",
+  "**b**@**b** **@***@**a*** **b@b** ~~@~~**𝐀**`c`",
+  "***@*&#98;** **@***&#105;t*s **@**&#120;**y**",
   "***&#105;****@*",
   "~~@~~*1*ab ~~@~~*&#98;* c",
-  "<https://x.test/a>**@**",
+  "<https://x.test/a>**@** a[@](https://x.test)b",
   "[&#97;**@**](https://x.test) *@[@](https://x.test)*&#98;",
   "| &#97;**@** |\n| --- |\n| ~~@~~&#98; |\n",
 ])("emphasis is saved as %s", (form) => {
@@ -345,7 +345,7 @@ test.each([
   ["struck text after a quoted line", `> a\n>\n> ~~b~~ ${TICKET}`, ">\n> ~~b~~"],
   ["struck text after a break in a quote", `> a\\\n> ~~b~~ ${TICKET}`, "\\\n> ~~b~~"],
   ["leading spaces", doc(paragraph(text("    "), chip())), `&#32;&#32;&#32;&#32;${TICKET}`],
-  ["a blank line in text", doc(paragraph(text("a\n\n    "), chip())), `a ${TICKET}`],
+  ["a blank line in text", doc(paragraph(text("\n-  a\rc\n\n    "), chip())), `\\-  a c ${TICKET}`],
   ["a tab in a list", doc(tightList([paragraph(text("\ta"), chip())])), `- &#9;a${TICKET}`],
   ["a heading", doc(node("heading", text("a"), node("hardBreak"), text("    "), chip())), "a<br>"],
   ["a line break in a title", `[x](/a "b&#10;~~~")\n\n${TICKET}`, "b&#10;~~~"],

@@ -188,9 +188,9 @@ export const LINE_SERIALIZERS: Record<string, NodeSerializer> = {
   paragraph(state, node) {
     const first = node.firstChild;
     const isCode = first?.marks[0]?.type.name === "code";
-    const indent = /^[ \t]*/.exec((!isCode && first?.text) || "")![0];
-    // Written as they are, four spaces or a tab would make the line code.
-    if (node.textContent.trim()) state.write(toEntities(indent, /[ \t]/g));
+    const indent = /^[ \t\r\n]*/.exec((!isCode && first?.text) || "")![0];
+    // As they are, four spaces or a tab would make code, and a break would hide a list marker.
+    if (node.textContent.trim()) state.write(toEntities(indent.replace(/[\r\n]/g, ""), /[ \t]/g));
     state.renderInline(node.cut(indent.length));
     state.closeBlock(node);
   },
