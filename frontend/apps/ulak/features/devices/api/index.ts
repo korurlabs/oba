@@ -12,6 +12,7 @@ import type {
   DeviceLockRequest,
   DeviceOwnerResult,
   DeviceOwnerUpdateRequest,
+  DeviceProfileStatus,
   DeviceQueryRequest,
   DeviceSecretRevealRequest,
 } from "../schemas";
@@ -43,6 +44,17 @@ export async function listDeviceCommands(
     params,
     headers: { "X-Organization-ID": organizationId },
   });
+  return res.data;
+}
+
+/** Where each of the organization's profiles stands on a Mac, ordered by name. */
+export async function listDeviceProfiles(organizationId: string, deviceId: string) {
+  const res = await api.get<ApiResponse<DeviceProfileStatus[]>>(
+    API_ROUTES.devices.profiles(deviceId),
+    {
+      headers: { "X-Organization-ID": organizationId },
+    }
+  );
   return res.data;
 }
 

@@ -969,6 +969,37 @@
       "ownerNotFound": "Bu kişi kuruluşun etkin bir üyesi değil",
       "ownerError": "Sahip atanamadı"
     },
+    "profiles": {
+      "title": "Profiller",
+      "loading": "Profiller yükleniyor",
+      "emptyTitle": "Henüz profil yok",
+      "emptyDescription": "Kuruluşunuzun Mac'lere gönderdiği profiller burada görünür.",
+      "versionCurrent": "v{version}",
+      "versionInstalled": "v{version} içinden v{installed}",
+      "versionNotInstalled": "v{version}, yüklü değil",
+      "versionNotConfirmed": "v{version}, doğrulanmadı",
+      "columns": {
+        "displayName": "Profil",
+        "state": "Durum",
+        "version": "Sürüm",
+        "installStatus": "Son işlem",
+        "reportedAt": "Bildirildi"
+      },
+      "states": {
+        "CURRENT": "Güncel",
+        "OUTDATED": "Eski",
+        "MISSING": "Eksik",
+        "NOT_REPORTED": "Bildirilmedi"
+      },
+      "installStatuses": {
+        "INSTALL_PENDING": "Yükleme kuyrukta",
+        "INSTALLED": "Yüklendi",
+        "INSTALL_FAILED": "Yükleme başarısız",
+        "REMOVE_PENDING": "Kaldırma kuyrukta",
+        "REMOVED": "Kaldırıldı",
+        "REMOVE_FAILED": "Kaldırma başarısız"
+      }
+    },
     "commands": {
       "title": "Komut geçmişi",
       "loading": "Komutlar yükleniyor",

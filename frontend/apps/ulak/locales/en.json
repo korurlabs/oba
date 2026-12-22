@@ -969,6 +969,37 @@
       "ownerNotFound": "This person is not an active member of the organization",
       "ownerError": "The owner could not be assigned"
     },
+    "profiles": {
+      "title": "Profiles",
+      "loading": "Loading profiles",
+      "emptyTitle": "No profiles yet",
+      "emptyDescription": "The profiles your organization sends to its Macs appear here.",
+      "versionCurrent": "v{version}",
+      "versionInstalled": "v{installed} of v{version}",
+      "versionNotInstalled": "v{version}, not installed",
+      "versionNotConfirmed": "v{version}, not confirmed",
+      "columns": {
+        "displayName": "Profile",
+        "state": "State",
+        "version": "Version",
+        "installStatus": "Last action",
+        "reportedAt": "Reported"
+      },
+      "states": {
+        "CURRENT": "Current",
+        "OUTDATED": "Outdated",
+        "MISSING": "Missing",
+        "NOT_REPORTED": "Not reported"
+      },
+      "installStatuses": {
+        "INSTALL_PENDING": "Install queued",
+        "INSTALLED": "Installed",
+        "INSTALL_FAILED": "Install failed",
+        "REMOVE_PENDING": "Removal queued",
+        "REMOVED": "Removed",
+        "REMOVE_FAILED": "Removal failed"
+      }
+    },
     "commands": {
       "title": "Command history",
       "loading": "Loading commands",

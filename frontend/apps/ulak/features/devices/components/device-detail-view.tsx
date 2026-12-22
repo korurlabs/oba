@@ -12,11 +12,13 @@ import { DeviceActions } from "./device-actions";
 import { DeviceCommands } from "./device-commands";
 import { DeviceDetails } from "./device-details";
 import { DeviceOwnerDialog } from "./device-owner-dialog";
+import { DeviceProfiles } from "./device-profiles";
 
 /**
- * One Mac of the organization: its details with the owner assignment, then
- * its command history. A Mac that is missing, deleted or of another
- * organization reads as not found; any other failure offers a retry.
+ * One Mac of the organization: its details with the owner assignment, the
+ * state of its profiles, then its command history. A Mac that is missing,
+ * deleted or of another organization reads as not found; any other failure
+ * offers a retry.
  */
 export function DeviceDetailView({
   organizationId,
@@ -54,6 +56,7 @@ export function DeviceDetailView({
           </Button>
         }
       />
+      <DeviceProfiles organizationId={organizationId} deviceId={deviceId} />
       <DeviceCommands organizationId={organizationId} deviceId={deviceId} />
       <DeviceOwnerDialog
         organizationId={organizationId}
