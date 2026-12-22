@@ -18,18 +18,18 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.entity.ChatThread;
+import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.chat.enums.ChatChannelType;
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.enums.ChatThreadStatus;
+import com.korur.oba.apps.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.chat.repository.ChatThreadRepository;
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageQueryRequest;
-import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.entity.ChatThread;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
-import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
-import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatThreadRepository;
 import com.korur.oba.apps.kazan.dailyupdate.entity.DailyUpdate;
 import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -524,7 +524,7 @@ public class ChatValidator {
      * reply must then fail like one sent after the close.
      *
      * @param threadId    the thread
-     * @param updatedRows rows changed by {@link com.korur.oba.apps.kazan.chat.repository.ChatThreadRepository#incrementMessageCount}
+     * @param updatedRows rows changed by {@link com.korur.oba.apps.chat.repository.ChatThreadRepository#incrementMessageCount}
      * @throws ConflictException STA_CHAT_THREAD_CLOSED when no row was changed
      */
     public void ensureReplyRecorded(UUID threadId, int updatedRows) {

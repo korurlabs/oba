@@ -20,15 +20,15 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.entity.ChatVoiceParticipant;
+import com.korur.oba.apps.chat.enums.ChatChannelType;
+import com.korur.oba.apps.chat.repository.ChatChannelRepository;
+import com.korur.oba.apps.chat.repository.ChatVoiceParticipantRepository;
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatVoiceTokenResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
-import com.korur.oba.apps.kazan.chat.entity.ChatVoiceParticipant;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.event.ChatVoiceChangedEvent;
-import com.korur.oba.apps.kazan.chat.repository.ChatChannelRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatVoiceParticipantRepository;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatVoiceService;
 import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
@@ -42,8 +42,8 @@ import com.korur.oba.connect.livekit.properties.LiveKitProperties;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Implementation of joining voice channels and of the participants LiveKit reports.

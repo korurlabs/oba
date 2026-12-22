@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
+import com.korur.oba.apps.chat.enums.ChatThreadStatus;
 
 /**
  * A thread as one reader sees it, with its root message and its members.

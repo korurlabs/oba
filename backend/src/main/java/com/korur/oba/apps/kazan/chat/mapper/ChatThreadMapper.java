@@ -13,14 +13,14 @@ import java.time.Instant;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.apps.chat.entity.ChatThread;
+import com.korur.oba.apps.chat.enums.ChatThreadStatus;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadCreateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadPageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatUserResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatThread;
-import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
 
 /**
  * Maps chat threads between requests, entities and responses.
@@ -61,7 +61,7 @@ public interface ChatThreadMapper {
     /**
      * Applies a full update: title and auto-archive window. The status has
      * a request and a statement of its own,
-     * {@link com.korur.oba.apps.kazan.chat.repository.ChatThreadRepository#updateStatus}.
+     * {@link com.korur.oba.apps.chat.repository.ChatThreadRepository#updateStatus}.
      *
      * @param thread  the stored thread
      * @param request the update request

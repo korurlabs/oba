@@ -12,11 +12,11 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.enums.ChatSystemEvent;
 import com.korur.oba.apps.kazan.dailyupdate.dto.response.DailyUpdateResponse;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestShareResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketCreatedByResponse;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
-import com.korur.oba.apps.kazan.chat.enums.ChatSystemEvent;
 
 /**
  * One message as one reader sees it. The reader-specific fields (mentionsMe,

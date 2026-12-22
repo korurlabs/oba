@@ -13,9 +13,9 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 
 /**
  * Full update of a channel: name, visibility and purpose; the type never

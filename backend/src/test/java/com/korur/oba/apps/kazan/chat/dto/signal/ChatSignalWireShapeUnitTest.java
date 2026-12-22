@@ -17,11 +17,11 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatTypingRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatConversationUnreadResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.event.ChatChannelChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatReactionChangedEvent;

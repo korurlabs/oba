@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.enums.ChatDirectKind;
+import com.korur.oba.apps.chat.enums.ChatDirectKind;
 
 /**
  * A direct message or group chat the reader is in, as the inbox lists it. Its

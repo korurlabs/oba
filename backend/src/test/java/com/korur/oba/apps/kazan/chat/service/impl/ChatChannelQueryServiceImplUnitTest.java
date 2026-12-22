@@ -25,17 +25,17 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.projection.ChatChannelMemberCountProjection;
+import com.korur.oba.apps.chat.dto.projection.ChatChannelMemberCountProjection;
+import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
+import com.korur.oba.apps.chat.repository.ChatChannelRepository;
+import com.korur.oba.apps.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.mapper.ChatChannelMapperImpl;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
-import com.korur.oba.apps.kazan.chat.repository.ChatChannelMemberRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatChannelRepository;
-import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;

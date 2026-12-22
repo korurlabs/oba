@@ -16,9 +16,12 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.projection.ChatReactionSummaryProjection;
+import com.korur.oba.apps.chat.dto.projection.ChatThreadSummaryProjection;
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.entity.ChatMessageMention;
+import com.korur.oba.apps.chat.entity.ChatMessageTicketRef;
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
-import com.korur.oba.apps.kazan.chat.dto.projection.ChatReactionSummaryProjection;
-import com.korur.oba.apps.kazan.chat.dto.projection.ChatThreadSummaryProjection;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatLinkedTicketResponse;
@@ -30,9 +33,6 @@ import com.korur.oba.apps.kazan.chat.dto.response.ChatReplyPreviewResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadSummaryResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatTicketRefResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatUserResponse;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessageMention;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessageTicketRef;
 import com.korur.oba.apps.kazan.dailyupdate.dto.response.DailyUpdateResponse;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestShareResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;

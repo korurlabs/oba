@@ -13,10 +13,10 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.chat.enums.ChatChannelType;
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 
 /**
  * Request payload used to create a text or voice channel. A private

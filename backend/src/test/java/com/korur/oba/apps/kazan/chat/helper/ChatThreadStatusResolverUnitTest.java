@@ -12,8 +12,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.entity.ChatThread;
-import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
+import com.korur.oba.apps.chat.entity.ChatThread;
+import com.korur.oba.apps.chat.enums.ChatThreadStatus;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 
 class ChatThreadStatusResolverUnitTest {

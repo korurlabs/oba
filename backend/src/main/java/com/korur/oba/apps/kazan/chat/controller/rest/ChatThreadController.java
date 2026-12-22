@@ -30,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.enums.ChatThreadStatus;
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerResponseConstant;
@@ -40,7 +41,6 @@ import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessagePageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadPageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadResponse;
-import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatThreadQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatThreadService;
