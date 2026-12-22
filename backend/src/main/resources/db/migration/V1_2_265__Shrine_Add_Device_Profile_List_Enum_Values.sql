@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Add Device Profile List Enum Values
--- V1_2_264__Shrine_Add_Device_Profile_List_Enum_Values.sql
+-- V1_2_265__Shrine_Add_Device_Profile_List_Enum_Values.sql
 --
 -- A Mac is asked once a day, with the rest of its inventory, which
 -- configuration profiles it has installed (the MDM ProfileList command), so
