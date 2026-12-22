@@ -80,6 +80,11 @@ export const DEVICE_COMMANDS_PAGE_SIZE = 20;
 /** The backend's longest search, so the list never sends one it refuses. */
 export const DEVICE_SEARCH_MAX_LENGTH = 100;
 
+/** The backend's limits on a device action: the typed serial, the reason and the lock screen text. */
+export const DEVICE_SERIAL_NUMBER_MAX_LENGTH = 64;
+export const DEVICE_ACTION_REASON_MAX_LENGTH = 500;
+export const DEVICE_LOCK_MESSAGE_MAX_LENGTH = 200;
+
 // ── Response Schemas ────────────────────────────────────────────────
 
 /** The person an admin assigned to the Mac. */
@@ -161,6 +166,17 @@ export const DeviceOwnerResultSchema = z.object({
 });
 export type DeviceOwnerResult = z.infer<typeof DeviceOwnerResultSchema>;
 
+/** The answer of a lock, erase or retirement: the command queued for the Mac. */
+export const DeviceActionResultSchema = z.object({
+  deviceId: z.string(),
+  serialNumber: z.string(),
+  commandUuid: z.string(),
+  requestType: DeviceCommandRequestTypeSchema,
+  status: DeviceCommandStatusSchema,
+  deadlineAt: instantSchema,
+});
+export type DeviceActionResult = z.infer<typeof DeviceActionResultSchema>;
+
 // ── Request Schemas ─────────────────────────────────────────────────
 
 /** The query of GET /devices; an empty filter is left out. */
@@ -190,6 +206,19 @@ export const DeviceOwnerUpdateRequestSchema = z.object({
 });
 export type DeviceOwnerUpdateRequest = z.infer<typeof DeviceOwnerUpdateRequestSchema>;
 
+/** The body of POST /devices/{deviceId}/erase and /retire: the serial typed back and why. */
+export const DeviceActionRequestSchema = z.object({
+  serialNumber: z.string().max(DEVICE_SERIAL_NUMBER_MAX_LENGTH),
+  reason: z.string().max(DEVICE_ACTION_REASON_MAX_LENGTH),
+});
+export type DeviceActionRequest = z.infer<typeof DeviceActionRequestSchema>;
+
+/** The body of POST /devices/{deviceId}/lock; the message is left out for none. */
+export const DeviceLockRequestSchema = DeviceActionRequestSchema.extend({
+  message: z.string().max(DEVICE_LOCK_MESSAGE_MAX_LENGTH).optional(),
+});
+export type DeviceLockRequest = z.infer<typeof DeviceLockRequestSchema>;
+
 // ── Form Schemas ────────────────────────────────────────────────────
 
 /**
@@ -201,3 +230,26 @@ export const deviceOwnerFormSchema = (t: (key: string) => string) =>
     ownerUserId: z.guid(t("detail.ownerRequired")),
   });
 export type DeviceOwnerFormValues = z.infer<ReturnType<typeof deviceOwnerFormSchema>>;
+
+/**
+ * The confirmation of a lock, erase or retirement. The serial must be the
+ * Mac's own, compared like the API does (trimmed, case ignored), so a typo is
+ * caught before anything is sent. The reason is required and audited.
+ */
+export const deviceActionFormSchema = (t: (key: string) => string, serialNumber: string) =>
+  z.object({
+    serialNumber: z
+      .string()
+      .trim()
+      .max(DEVICE_SERIAL_NUMBER_MAX_LENGTH)
+      .refine((typed) => typed.toUpperCase() === serialNumber.toUpperCase(), {
+        message: t("actions.serialMismatch"),
+      }),
+    reason: z
+      .string()
+      .trim()
+      .min(1, t("actions.reasonRequired"))
+      .max(DEVICE_ACTION_REASON_MAX_LENGTH, t("actions.reasonTooLong")),
+    message: z.string().trim().max(DEVICE_LOCK_MESSAGE_MAX_LENGTH, t("actions.messageTooLong")),
+  });
+export type DeviceActionFormValues = z.infer<ReturnType<typeof deviceActionFormSchema>>;

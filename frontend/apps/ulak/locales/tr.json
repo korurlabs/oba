@@ -1026,6 +1026,44 @@
         "profileSigningNotAfter": "Profil imzalama sertifikası",
         "filevaultEscrowNotAfter": "FileVault emanet sertifikası"
       }
+    },
+    "actions": {
+      "title": "İşlemler",
+      "needsEnrollment": "Kilitleme, silme ve kullanımdan kaldırma için etkin bir kayıt gerekir.",
+      "serialNumber": "Seri numarası",
+      "reason": "Gerekçe",
+      "message": "Kilitli ekranda gösterilecek mesaj",
+      "cancel": "İptal",
+      "sending": "Gönderiliyor...",
+      "serialMismatch": "Bu Mac'in seri numarasını yazın",
+      "reasonRequired": "Bir gerekçe girin",
+      "reasonTooLong": "En fazla 500 karakter kullanın",
+      "messageTooLong": "En fazla 200 karakter kullanın",
+      "noEnrollment": "Bu Mac'in etkin kaydı yok",
+      "alreadyRetiring": "Bu Mac zaten kullanımdan kaldırılıyor",
+      "budgetSpent": "Bu saat içinde çok fazla işlem yapıldı. Daha sonra tekrar deneyin.",
+      "error": "İşlem gönderilemedi",
+      "lock": {
+        "button": "Kilitle",
+        "title": "Bu Mac'i kilitle",
+        "description": "{serial} Mac'i, Ulak'ın oluşturduğu altı haneli bir PIN ile kilitlenir. Onaylamak için seri numarasını yazın.",
+        "confirm": "Mac'i kilitle",
+        "success": "Kilitleme sıraya alındı"
+      },
+      "erase": {
+        "button": "Sil",
+        "title": "Bu Mac'i sil",
+        "description": "{serial} Mac'indeki tüm dosyalar silinir. Bu işlem iptal edilemez ve geri alınamaz. Onaylamak için seri numarasını yazın.",
+        "confirm": "Mac'i sil",
+        "success": "Silme sıraya alındı"
+      },
+      "retire": {
+        "button": "Kullanımdan kaldır",
+        "title": "Bu Mac'i kullanımdan kaldır",
+        "description": "Ulak, {serial} Mac'indeki profillerini kaldırır ve sahip bağlantısını sonlandırır. Mac, Apple Business'ta atanmış olarak kalır. Onaylamak için seri numarasını yazın.",
+        "confirm": "Mac'i kullanımdan kaldır",
+        "success": "Kullanımdan kaldırma sıraya alındı"
+      }
     }
   }
 }
