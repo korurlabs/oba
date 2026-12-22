@@ -67,6 +67,7 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Pins the reminder run of one expiration ticket: the people to remind are emailed, one email per step and
@@ -89,6 +90,9 @@ class TicketExpirationServiceImplUnitTest {
 
     @Mock
     private TicketExpirationRecipientHelper ticketExpirationRecipientHelper;
+
+    @Mock
+    private UserQueryService userQueryService;
 
     @Mock
     private OutboxEventService outboxEventService;
@@ -117,7 +121,8 @@ class TicketExpirationServiceImplUnitTest {
     void setUp() {
         service = new TicketExpirationServiceImpl(ticketRepository, ticketExpirationReminderRepository,
                 new TicketExpirationReminderPlanner(),
-                new TicketExpirationReminderMapper(new KazanWebProperties(TicketExpirationConstant.WEB_URL_DEFAULT)),
+                new TicketExpirationReminderMapper(new KazanWebProperties(TicketExpirationConstant.WEB_URL_DEFAULT),
+                        userQueryService),
                 ticketExpirationRecipientHelper, outboxEventService, boardValidator,
                 backlogValidator, boardQueryService, appAccessQueryService, ticketCreationHelper, loggingService);
     }
