@@ -74,6 +74,7 @@ class RealtimeSessionRegistryUnitTest {
     private static final String SECOND_SESSION_ID = "session-2";
     private static final String FIRST_DESTINATION = "/topic/organizations/first/scoped";
     private static final String SECOND_DESTINATION = "/user/queue/chat";
+    private static final String ANY_DESTINATION_PREFIX = "/";
     private static final String BUCKET = "bucket";
     private static final String OTHER_BUCKET = "other-bucket";
     private static final int SEND_MAX = 3;
@@ -192,12 +193,29 @@ class RealtimeSessionRegistryUnitTest {
 
         // Act
         subscribe("sub-1", SECOND_DESTINATION);
-        int revoked = registry.revalidateSubscriptions(List.of(principal.userId()));
+        int revoked = registry.revalidateSubscriptions(List.of(principal.userId()), ANY_DESTINATION_PREFIX);
 
         // Assert
         assertThat(registry.subscriptionCount(SESSION_ID)).isEqualTo(1);
         assertThat(revoked).isZero();
         verify(realtimeDestinationAuthorizerRegistry).authorizeSubscribe(principal, FIRST_DESTINATION);
+        verify(realtimeDestinationAuthorizerRegistry, never()).authorizeSubscribe(principal, SECOND_DESTINATION);
+    }
+
+    @Test
+    void revalidateSubscriptions_subscriptionOutsideThePrefix_isNotChecked() {
+        // Arrange
+        subscribe("sub-1", FIRST_DESTINATION);
+        subscribe("sub-2", SECOND_DESTINATION);
+        when(realtimeDestinationAuthorizerRegistry.authorizeSubscribe(principal, FIRST_DESTINATION))
+                .thenReturn(RealtimeFrameDecision.pass());
+
+        // Act
+        int revoked = registry.revalidateSubscriptions(List.of(principal.userId()), FIRST_DESTINATION);
+
+        // Assert
+        assertThat(revoked).isZero();
+        assertThat(registry.subscriptionCount(SESSION_ID)).isEqualTo(2);
         verify(realtimeDestinationAuthorizerRegistry, never()).authorizeSubscribe(principal, SECOND_DESTINATION);
     }
 

@@ -19,10 +19,13 @@ import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
@@ -99,6 +102,95 @@ class TicketUpdateRequestUnitTest {
 
             // Assert
             assertTrue(violations.isEmpty());
+        }
+    }
+
+    private static List<UUID> idsOf(int count) {
+        List<UUID> ids = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            ids.add(UUID.randomUUID());
+        }
+        return ids;
+    }
+
+    private static TicketUpdateRequestBuilder resendingATicket() {
+        Ticket ticket = Ticket.builder().id(UUID.randomUUID()).title("Title").type(TicketType.FEATURE)
+                .status(TicketStatus.TODO).priority(TicketPriority.MEDIUM).missionRank(MissionRank.M).build();
+        return TicketUpdateRequestBuilder.resending(ticket);
+    }
+
+    @Nested
+    @DisplayName("Validating the assignees of a full ticket update")
+    class Assignees {
+
+        @Test
+        @DisplayName("More assignees than a ticket takes are refused, because each one is notified")
+        void moreAssigneesThanTheLimit_returnsAssigneeIdsViolation() {
+            // Arrange: one assignee more than a ticket takes.
+            TicketUpdateRequest request = resendingATicket()
+                    .assigneeIds(idsOf(TicketConstant.ASSIGNEE_IDS_MAX_SIZE + 1)).build();
+
+            // Act
+            Set<ConstraintViolation<TicketUpdateRequest>> violations = validator.validate(request);
+
+            // Assert
+            assertEquals(1, violations.size());
+            ConstraintViolation<TicketUpdateRequest> violation = violations.iterator().next();
+            assertEquals("assigneeIds", violation.getPropertyPath().toString());
+            assertEquals(TicketConstant.ASSIGNEE_IDS_SIZE_MESSAGE, violation.getMessage());
+        }
+
+        @Test
+        @DisplayName("As many assignees as a ticket takes are accepted")
+        void assigneesAtTheLimit_returnsNoViolations() {
+            // Arrange
+            TicketUpdateRequest request = resendingATicket()
+                    .assigneeIds(idsOf(TicketConstant.ASSIGNEE_IDS_MAX_SIZE)).build();
+
+            // Act
+            Set<ConstraintViolation<TicketUpdateRequest>> violations = validator.validate(request);
+
+            // Assert
+            assertTrue(violations.isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("Validating the reviewers and labels of a full ticket update")
+    class ReviewersAndLabels {
+
+        @Test
+        @DisplayName("More reviewers than a ticket takes are refused, because each one is checked in the request")
+        void moreReviewersThanTheLimit_returnsReviewerIdsViolation() {
+            // Arrange: one reviewer more than a ticket takes.
+            TicketUpdateRequest request = resendingATicket()
+                    .reviewerIds(idsOf(TicketConstant.REVIEWER_IDS_MAX_SIZE + 1)).build();
+
+            // Act
+            Set<ConstraintViolation<TicketUpdateRequest>> violations = validator.validate(request);
+
+            // Assert
+            assertEquals(1, violations.size());
+            ConstraintViolation<TicketUpdateRequest> violation = violations.iterator().next();
+            assertEquals("reviewerIds", violation.getPropertyPath().toString());
+            assertEquals(TicketConstant.REVIEWER_IDS_SIZE_MESSAGE, violation.getMessage());
+        }
+
+        @Test
+        @DisplayName("More labels than a ticket takes are refused, because each one is checked in the request")
+        void moreLabelsThanTheLimit_returnsLabelIdsViolation() {
+            // Arrange: one label more than a ticket takes.
+            TicketUpdateRequest request = resendingATicket()
+                    .labelIds(idsOf(TicketConstant.LABEL_IDS_MAX_SIZE + 1)).build();
+
+            // Act
+            Set<ConstraintViolation<TicketUpdateRequest>> violations = validator.validate(request);
+
+            // Assert
+            assertEquals(1, violations.size());
+            ConstraintViolation<TicketUpdateRequest> violation = violations.iterator().next();
+            assertEquals("labelIds", violation.getPropertyPath().toString());
+            assertEquals(TicketConstant.LABEL_IDS_SIZE_MESSAGE, violation.getMessage());
         }
     }
 }

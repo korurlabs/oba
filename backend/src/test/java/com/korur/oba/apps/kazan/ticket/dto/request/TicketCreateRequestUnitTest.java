@@ -17,6 +17,8 @@ import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -74,6 +76,93 @@ class TicketCreateRequestUnitTest {
 
         // Assert
         assertTrue(violations.isEmpty());
+    }
+
+    private static List<UUID> idsOf(int count) {
+        List<UUID> ids = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            ids.add(UUID.randomUUID());
+        }
+        return ids;
+    }
+
+    private static TicketCreateRequest requestWithIds(List<UUID> assigneeIds, List<UUID> reviewerIds,
+            List<UUID> labelIds) {
+        return new TicketCreateRequest("Title", null, TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.TODO,
+                null, MissionRank.M, null, null, null, null, null, null, null, null, null, null, null, assigneeIds,
+                reviewerIds, labelIds, null, null);
+    }
+
+    @Test
+    void validate_moreAssigneesThanTheLimit_returnsAssigneeIdsViolation() {
+        // Arrange: one assignee more than a ticket takes.
+        TicketCreateRequest request = requestWithIds(idsOf(TicketConstant.ASSIGNEE_IDS_MAX_SIZE + 1), null, null);
+
+        // Act
+        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+        // Assert
+        assertEquals(1, violations.size());
+        ConstraintViolation<TicketCreateRequest> violation = violations.iterator().next();
+        assertEquals("assigneeIds", violation.getPropertyPath().toString());
+        assertEquals(TicketConstant.ASSIGNEE_IDS_SIZE_MESSAGE, violation.getMessage());
+    }
+
+    @Test
+    void validate_assigneesAtTheLimit_returnsNoViolations() {
+        // Arrange
+        TicketCreateRequest request = requestWithIds(idsOf(TicketConstant.ASSIGNEE_IDS_MAX_SIZE), null, null);
+
+        // Act
+        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+        // Assert
+        assertTrue(violations.isEmpty());
+    }
+
+    @Test
+    void validate_moreReviewersThanTheLimit_returnsReviewerIdsViolation() {
+        // Arrange: one reviewer more than a ticket takes.
+        TicketCreateRequest request = requestWithIds(null, idsOf(TicketConstant.REVIEWER_IDS_MAX_SIZE + 1), null);
+
+        // Act
+        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+        // Assert
+        assertEquals(1, violations.size());
+        ConstraintViolation<TicketCreateRequest> violation = violations.iterator().next();
+        assertEquals("reviewerIds", violation.getPropertyPath().toString());
+        assertEquals(TicketConstant.REVIEWER_IDS_SIZE_MESSAGE, violation.getMessage());
+    }
+
+    @Test
+    void validate_moreLabelsThanTheLimit_returnsLabelIdsViolation() {
+        // Arrange: one label more than a ticket takes.
+        TicketCreateRequest request = requestWithIds(null, null, idsOf(TicketConstant.LABEL_IDS_MAX_SIZE + 1));
+
+        // Act
+        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+        // Assert
+        assertEquals(1, violations.size());
+        ConstraintViolation<TicketCreateRequest> violation = violations.iterator().next();
+        assertEquals("labelIds", violation.getPropertyPath().toString());
+        assertEquals(TicketConstant.LABEL_IDS_SIZE_MESSAGE, violation.getMessage());
+    }
+
+    @Test
+    void validate_nullAssigneeId_returnsViolation() {
+        // Arrange: a null id would otherwise reach the membership check and fail there.
+        List<UUID> assigneeIds = new ArrayList<>();
+        assigneeIds.add(null);
+        TicketCreateRequest request = requestWithIds(assigneeIds, null, null);
+
+        // Act
+        Set<ConstraintViolation<TicketCreateRequest>> violations = validator.validate(request);
+
+        // Assert
+        assertEquals(1, violations.size());
+        assertEquals("Assignee id must not be null", violations.iterator().next().getMessage());
     }
 
     private TicketCreateRequest drillRequest(Integer intervalMonths) {
