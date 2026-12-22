@@ -68,6 +68,10 @@ public final class ComplianceEvidenceExceptionLogConstant {
     public static final String VERSION_OUTDATED = "Refused a change of evidence item {} in organization {}: version {} "
             + "sent, {} stored";
 
+    // Logged when a member tries to edit evidence Kazan recorded from a device check.
+    public static final String EVIDENCE_RECORDED_BY_KAZAN =
+            "Refused a change of evidence item {}: Kazan recorded it from a device check";
+
     // Logged when evidence names a backup run that did not complete, so it proves no backup.
     public static final String EVIDENCE_BACKUP_RUN_NOT_COMPLETED = "Evidence backup run not completed: runId={}, "
             + "status={}, organizationId={}";

@@ -12,7 +12,7 @@ package com.korur.oba.shrine.device.enums;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-21
  */
 public enum DeviceCheckInMessageType implements DeviceMessageKind {
 
@@ -24,6 +24,9 @@ public enum DeviceCheckInMessageType implements DeviceMessageKind {
 
     // The Mac reports that its management profile was removed.
     CHECK_OUT("CheckOut"),
+
+    // The Mac asks for its declarative management tokens or declaration list.
+    DECLARATIVE_MANAGEMENT("DeclarativeManagement"),
 
     // A user of the Mac asks to authenticate a user channel, which Ulak does not serve.
     USER_AUTHENTICATE("UserAuthenticate");
@@ -41,7 +44,7 @@ public enum DeviceCheckInMessageType implements DeviceMessageKind {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-21
      * @return the MessageType value
      */
     public String getMessageType() {

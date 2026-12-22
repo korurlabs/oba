@@ -20,17 +20,17 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelMembersRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelUpdateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelResponse;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
-import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
-import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
-import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
-import com.korur.oba.apps.kazan.chat.service.ChatChannelService;
-import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
+import com.korur.oba.apps.chat.dto.request.ChatChannelCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
+import com.korur.oba.apps.chat.dto.request.ChatChannelUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
+import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.chat.enums.ChatChannelType;
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.mock_data.ChatMocks;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.chat.service.ChatChannelService;
+import com.korur.oba.apps.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;

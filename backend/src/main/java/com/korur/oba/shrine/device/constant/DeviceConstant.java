@@ -1,5 +1,16 @@
 package com.korur.oba.shrine.device.constant;
 
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.List;
+import java.util.Set;
+
+// 4. Internal
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+
 /**
  * Request paths, audit names and limits of the organization's managed Macs.
  * Kept final with a private constructor to prevent instantiation or extension.
@@ -15,6 +26,9 @@ public final class DeviceConstant {
     public static final String DEVICE_PATH = "/{deviceId}";
     public static final String OWNER_PATH = "/{deviceId}/owner";
     public static final String COMMANDS_PATH = "/{deviceId}/commands";
+    public static final String COMMANDS_REFRESH_PATH = "/{deviceId}/commands/refresh";
+    public static final String INSTALLED_APPS_PATH = "/{deviceId}/installed-apps";
+    public static final String PROFILES_PATH = "/{deviceId}/profiles";
 
     // ── Entity fields the list filters and sorts by ─────────────────────────
     public static final String FIELD_ID = "id";
@@ -32,6 +46,10 @@ public final class DeviceConstant {
     public static final String FIELD_REQUEST_TYPE = "requestType";
     public static final String FIELD_SENT_AT = "sentAt";
     public static final String FIELD_COMPLETED_AT = "completedAt";
+
+    // ── Installed app fields the app list sorts by ─────────────────────────
+    public static final String FIELD_BUNDLE_ID = "bundleId";
+    public static final String FIELD_VERSION = "version";
 
     // ── List search ─────────────────────────────────────────────────────────
     public static final int SEARCH_MAX_LENGTH = 100;
@@ -54,7 +72,29 @@ public final class DeviceConstant {
     public static final String AUDIT_FIELD_SERIAL_NUMBER = "serialNumber";
     public static final String AUDIT_FIELD_OWNER_USER_ID = "ownerUserId";
 
+    // ── Baseline profiles ───────────────────────────────────────────────────
+    // Fixed PayloadIdentifiers: a changed baseline replaces the profile already installed on a Mac.
+    public static final String BASELINE_FIREWALL_PROFILE_IDENTIFIER = "com.korur.ulak.baseline.firewall";
+    public static final String BASELINE_PASSCODE_PROFILE_IDENTIFIER = "com.korur.ulak.baseline.passcode";
+    public static final String BASELINE_FILEVAULT_PROFILE_IDENTIFIER = "com.korur.ulak.baseline.filevault";
+    // The escrow payload has its own profile, so a baseline without FileVault never removes it from a Mac.
+    public static final String BASELINE_FILEVAULT_ESCROW_PROFILE_IDENTIFIER =
+            "com.korur.ulak.baseline.filevault-escrow";
+    // Every profile Ulak builds from the baseline. Kazan's baseline profile rule checks this set once the profiles
+    // are delivered to the Macs; until then a Mac that never received them would fail the rule.
+    public static final Set<String> BASELINE_PROFILE_IDENTIFIERS = Set.of(BASELINE_FIREWALL_PROFILE_IDENTIFIER,
+            BASELINE_PASSCODE_PROFILE_IDENTIFIER, BASELINE_FILEVAULT_PROFILE_IDENTIFIER,
+            BASELINE_FILEVAULT_ESCROW_PROFILE_IDENTIFIER);
+
+    // ── Commands ────────────────────────────────────────────────────────────
+    // A command still waiting for the Mac's answer.
+    public static final List<DeviceCommandStatus> OPEN_COMMAND_STATUSES =
+            List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
+
     // ── Limits ──────────────────────────────────────────────────────────────
+    // The longest minLength Apple's password policy payload accepts; a longer baseline length is enforced
+    // through the payload's customRegex instead, which macOS supports from 14.0.
+    public static final int PASSWORD_POLICY_MAX_MIN_LENGTH = 16;
     // The longest address RFC 5321 allows, and the width of devices.suggested_owner_email.
     public static final int SUGGESTED_OWNER_EMAIL_MAX_LENGTH = 254;
 }

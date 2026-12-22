@@ -49,12 +49,13 @@ class DeviceCheckInMessageUnitTest {
          * @updated 2026-12-21
          */
         @Test
-        @DisplayName("A TokenUpdate prints its type and flags but not the push token, magic or serial number")
+        @DisplayName("A message prints its type and flags, never a push value, serial number or status report")
         void tokenUpdate_printsNoSecrets() {
             // Arrange: a TokenUpdate that carries every value a Mac can send
             DeviceCheckInMessage message = new DeviceCheckInMessage(DeviceCheckInMessageType.TOKEN_UPDATE,
                     "topic-of-the-mac", "serial-of-the-mac", "udid-of-the-mac", "Mac15,3", "15.2", "24C101",
-                    "name-of-the-mac", "token-of-the-mac", "magic-of-the-mac", true, false);
+                    "name-of-the-mac", "token-of-the-mac", "magic-of-the-mac", true, false, null,
+                    "report-of-the-mac");
 
             // Act: format the message as a log line would
             String text = message.toString();
@@ -62,7 +63,8 @@ class DeviceCheckInMessageUnitTest {
             // Assert: only the type and flags are printed
             assertThat(text).isEqualTo(
                     "DeviceCheckInMessage[messageType=TOKEN_UPDATE, awaitingConfiguration=true, userChannel=false]");
-            assertThat(text).doesNotContain("token-of-the-mac", "magic-of-the-mac", "serial-of-the-mac");
+            assertThat(text).doesNotContain("token-of-the-mac", "magic-of-the-mac", "serial-of-the-mac",
+                    "report-of-the-mac");
         }
     }
 }

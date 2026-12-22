@@ -24,4 +24,6 @@ export const TICKET_KEYS = {
     [...TICKET_KEYS.all, "detail", boardId, ticketId] as const,
   comments: (boardId: string, ticketId: string) =>
     [...TICKET_KEYS.all, "comments", boardId, ticketId] as const,
+  expirationReminders: (boardId: string, ticketId: string) =>
+    [...TICKET_KEYS.all, "expiration-reminders", boardId, ticketId] as const,
 };

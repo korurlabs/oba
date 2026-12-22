@@ -248,6 +248,15 @@ export type Screen = {
   unmount: () => Promise<void>;
 };
 
+type ClickInit = {
+  button?: number;
+  metaKey?: boolean;
+  ctrlKey?: boolean;
+  shiftKey?: boolean;
+  altKey?: boolean;
+  preventDefault?: () => void;
+};
+
 export type Handle = {
   text: string;
   disabled: boolean;
@@ -256,8 +265,12 @@ export type Handle = {
   attribute: (name: string) => string | null;
   /** Runs the handler React attached to a change of a form control, with the value chosen. */
   change: (value: string) => Promise<void>;
-  /** Runs the handler React attached to a click, as the browser would. */
-  click: () => Promise<void>;
+  /**
+   * Runs the handler React attached to a click, as the browser would: the main
+   * button (0) unless `button` says otherwise, and any other button runs
+   * `onAuxClick` instead of `onClick`.
+   */
+  click: (event?: ClickInit) => Promise<void>;
   /** Runs the handler React attached to a key press on the element. */
   keyDown: (key: string) => Promise<void>;
   /** Runs the handler React attached to a form's submit. */
@@ -321,15 +334,18 @@ function handleOf(node: FakeNode, press: (work: () => void) => Promise<void>): H
         });
       }),
     focused: () => node.ownerDocument.activeElement === node,
-    click: () =>
+    click: ({ button = 0, preventDefault = () => undefined, ...modifiers }: ClickInit = {}) =>
       press(() => {
         const props = propsOf(node);
         if (props.disabled === true) return;
-        (props.onClick as ((event: unknown) => void) | undefined)?.({
-          type: "click",
+        const handler = button === 0 ? props.onClick : props.onAuxClick;
+        (handler as ((event: unknown) => void) | undefined)?.({
+          ...modifiers,
+          type: button === 0 ? "click" : "auxclick",
+          button,
           target: node,
           currentTarget: node,
-          preventDefault: () => undefined,
+          preventDefault,
           stopPropagation: () => undefined,
         });
       }),

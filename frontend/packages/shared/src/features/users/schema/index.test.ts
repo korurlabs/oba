@@ -35,6 +35,7 @@ describe("grantedAppSchema", () => {
     expect(grantedAppSchema.safeParse("KALKAN").success).toBe(true);
     expect(grantedAppSchema.safeParse("OTAK").success).toBe(true);
     expect(grantedAppSchema.safeParse("ARU").success).toBe(true);
+    expect(grantedAppSchema.safeParse("CHAT").success).toBe(true);
     expect(grantedAppSchema.safeParse("ADMIN").success).toBe(false);
     expect(grantedAppSchema.safeParse("ACCOUNT").success).toBe(false);
   });

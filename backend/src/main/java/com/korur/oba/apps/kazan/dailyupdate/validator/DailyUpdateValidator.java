@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant;
 import com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateExceptionLogConstant;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateTicketRequest;
@@ -311,7 +311,7 @@ public class DailyUpdateValidator {
      * mentions that agent: an agent's own answer would start a loop, an edit or delete changed the words a plan
      * would read, and a reply without the mention talks to the others in the thread. A skip is logged at debug, so
      * a reply the agent never answered can be traced. The service reads the reply through
-     * {@link com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService#getMessageEntityById}.
+     * {@link com.korur.oba.apps.chat.service.ChatChannelQueryService#getMessageEntityById}.
      *
      * @param reply            the reply as the chat stores it now
      * @param agentOfTheThread the agent who wrote the message the reply's thread hangs under; null when the thread

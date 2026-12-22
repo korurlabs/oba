@@ -10,35 +10,45 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceInventoryServiceLogConstant;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
+import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
 import com.korur.oba.shrine.device.entity.Device;
+import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
+import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
-import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
 import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
+import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
+import com.korur.oba.shrine.device.repository.DeviceInstalledAppRepository;
 import com.korur.oba.shrine.device.repository.DeviceInventoryRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.service.DeviceFileVaultKeyService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.validator.DeviceValidator;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -49,24 +59,23 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
 public class DeviceInventoryServiceImpl implements DeviceInventoryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DeviceInventoryServiceImpl.class);
-    // A command still waiting for the Mac's answer.
-    private static final List<DeviceCommandStatus> OPEN_COMMAND_STATUSES =
-            List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
 
     private final DeviceRepository deviceRepository;
     private final DeviceEnrollmentRepository deviceEnrollmentRepository;
     private final DeviceCommandRepository deviceCommandRepository;
     private final DeviceCommandService deviceCommandService;
     private final DeviceInventoryRepository deviceInventoryRepository;
+    private final DeviceInstalledAppRepository deviceInstalledAppRepository;
     private final DeviceValidator deviceValidator;
     private final DeviceFileVaultKeyService deviceFileVaultKeyService;
+    private final DeviceMapper deviceMapper;
     private final LoggingService loggingService;
     private final Clock clock;
 
@@ -80,9 +89,31 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
         Optional<Device> lockedDevice = deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId);
         // A Mac deleted or out of management since it was listed has no enrollment to ask.
         Optional<DeviceEnrollment> activeEnrollment = findActiveEnrollment(lockedDevice, organizationId, deviceId);
-        // Each inventory command is queued unless one of its kind is still waiting for the Mac.
-        int queuedCommands = queueMissingCommands(activeEnrollment, organizationId, deviceId);
-        return queuedCommands;
+        // Each inventory command is queued unless one of its kind is still waiting for the Mac; Ulak asks on
+        // its own, so no one is named as the requester.
+        List<DeviceCommand> queuedCommands = queueMissingCommands(activeEnrollment, organizationId, deviceId, null);
+        return queuedCommands.size();
+    }
+
+    @Override
+    @Transactional
+    public List<DeviceCommandResponse> refreshInventory(User user, UUID organizationId, UUID deviceId) {
+        // Record what was asked by the device id only.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_REFRESHING,
+                deviceId);
+        // Lock the device first, so a refresh and a scheduler run never both queue the same command; a device of
+        // another organization answers like a missing one.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        // Only the Mac's current management identity can be asked; without one the admin is told why.
+        DeviceEnrollment activeEnrollment = deviceValidator.ensureActiveEnrollment(organizationId, deviceId);
+        // Each inventory command is queued unless one of its kind is still waiting, with the admin as requester.
+        List<DeviceCommand> queuedCommands = queueMissingCommands(Optional.of(activeEnrollment), organizationId,
+                deviceId, user.getId());
+        // Answer with what was queued, as the command history shows it.
+        List<DeviceCommandResponse> response = deviceMapper.toCommandResponses(queuedCommands);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_REFRESHED,
+                deviceId, queuedCommands.size());
+        return response;
     }
 
     @Override
@@ -123,6 +154,154 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
                 deviceId, DeviceInventoryKind.SECURITY_INFO, securityFields.size());
     }
 
+    @Override
+    @Transactional
+    public void recordInstalledApplications(UUID organizationId, UUID deviceId, List<DeviceInstalledAppReport> apps) {
+        // Record what was asked by ids and a count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INSTALLED_APPS_RECORDING,
+                deviceId, apps.size());
+        // Lock the device first, so two answers of one Mac never interleave their apps.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        Instant collectedAt = Instant.now(clock);
+        // The newer answer replaces the whole list, so an app removed from the Mac leaves the page.
+        int removedApps = deviceInstalledAppRepository.deleteByDeviceIdAndOrganizationId(deviceId, organizationId);
+        // The Mac controls every value, so an app with a value longer than its column is left out rather than
+        // stored cut or failing the acknowledgement.
+        List<DeviceInstalledAppReport> appsThatFit = selectAppsThatFitTheColumns(apps);
+        List<DeviceInstalledApp> storedApps = buildInstalledApps(organizationId, deviceId, appsThatFit, collectedAt);
+        deviceInstalledAppRepository.saveAll(storedApps);
+        // Record the outcome by counts only; a large left-out count points at a crafted or unusual answer.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INSTALLED_APPS_RECORDED,
+                deviceId, removedApps, storedApps.size(), apps.size() - storedApps.size());
+    }
+
+    @Override
+    @Transactional
+    public void recordProfileList(UUID organizationId, UUID deviceId, List<String> profileIdentifiers) {
+        // Record what was asked by ids and a count only.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_RECORDING,
+                deviceId, DeviceInventoryKind.PROFILE_LIST);
+        // Lock the device first, so two answers of one Mac are stored one after the other.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        Instant collectedAt = Instant.now(clock);
+        // The Mac controls every identifier, so only ones that can name a profile are kept, each once and up
+        // to the cap.
+        List<String> profilesToKeep = selectProfileIdentifiersToKeep(profileIdentifiers);
+        // The inventory keeps the identifiers as of this answer, with the time they were read.
+        Map<String, Object> profileFields = Map.of(DeviceInventoryConstant.FIELD_PROFILE_IDENTIFIERS, profilesToKeep);
+        storeInventory(organizationId, deviceId, DeviceInventoryKind.PROFILE_LIST, profileFields, collectedAt);
+        // Record the outcome by counts only; a large left-out count points at a crafted or unusual answer.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.PROFILE_LIST_RECORDED,
+                deviceId, profilesToKeep.size(), profileIdentifiers.size() - profilesToKeep.size());
+    }
+
+    /**
+     * The listed identifiers that fit a profile identifier, each once, in the Mac's order and up to the cap,
+     * so a crafted answer cannot fill the inventory.
+     */
+    private List<String> selectProfileIdentifiersToKeep(List<String> profileIdentifiers) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.STEP_STARTING,
+                "selectProfileIdentifiersToKeep");
+        Set<String> profilesToKeep = new LinkedHashSet<>();
+        // Look at every listed identifier, in the Mac's order.
+        for (String identifier : profileIdentifiers) {
+            // Stop at the cap; the identifiers past it are left out.
+            if (profilesToKeep.size() >= DeviceInventoryConstant.PROFILES_MAX_COUNT) {
+                break;
+            }
+            // An identifier longer than the column cannot name a profile of the organization.
+            if (identifier.length() <= DeviceInventoryConstant.PROFILE_IDENTIFIER_MAX_LENGTH) {
+                profilesToKeep.add(identifier);
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.STEP_FINISHED,
+                "selectProfileIdentifiersToKeep");
+        return new ArrayList<>(profilesToKeep);
+    }
+
+    @Override
+    @Transactional
+    public void recordSoftwareUpdateState(UUID organizationId, UUID deviceId, Map<String, Object> reportedState) {
+        // Record what was asked by ids only; the reported values stay out of the log.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_RECORDING,
+                deviceId, DeviceInventoryKind.SOFTWARE_UPDATE);
+        // Lock the device first, so two reports of one Mac are stored one after the other.
+        deviceValidator.ensureDeviceExistsForUpdate(organizationId, deviceId);
+        Instant collectedAt = Instant.now(clock);
+        // The reported values replace the stored ones; the values the report leaves out stay.
+        Map<String, Object> updateFields = buildCurrentUpdateState(organizationId, deviceId, reportedState);
+        storeInventory(organizationId, deviceId, DeviceInventoryKind.SOFTWARE_UPDATE, updateFields, collectedAt);
+        // Record the outcome by ids and a count only.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_RECORDED,
+                deviceId, DeviceInventoryKind.SOFTWARE_UPDATE, updateFields.size());
+    }
+
+    /**
+     * The stored update state with the reported values laid over it: a reported value replaces the stored one,
+     * a value reported as gone is removed, and a value the report leaves out stays.
+     */
+    private Map<String, Object> buildCurrentUpdateState(UUID organizationId, UUID deviceId,
+            Map<String, Object> reportedState) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceInventoryServiceLogConstant.UPDATE_STATE_STEP_STARTING, "buildCurrentUpdateState", deviceId);
+        Optional<DeviceInventory> storedInventory = deviceInventoryRepository.findByDeviceIdAndOrganizationIdAndKind(
+                deviceId, organizationId, DeviceInventoryKind.SOFTWARE_UPDATE);
+        Map<String, Object> updateFields = new HashMap<>();
+        // Start from what the Mac reported before, if anything.
+        if (storedInventory.isPresent()) {
+            updateFields.putAll(storedInventory.get().getData());
+        }
+        // Lay each reported value over the stored one.
+        for (Map.Entry<String, Object> reportedField : reportedState.entrySet()) {
+            // A value the Mac reported as gone, such as the pending version after the install, is removed.
+            if (reportedField.getValue() == null) {
+                updateFields.remove(reportedField.getKey());
+            } else {
+                updateFields.put(reportedField.getKey(), reportedField.getValue());
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceInventoryServiceLogConstant.UPDATE_STATE_STEP_FINISHED, "buildCurrentUpdateState", deviceId,
+                updateFields.size());
+        return updateFields;
+    }
+
+    /** The listed apps whose every value fits its column, in the Mac's order. */
+    private List<DeviceInstalledAppReport> selectAppsThatFitTheColumns(List<DeviceInstalledAppReport> apps) {
+        List<DeviceInstalledAppReport> appsThatFit = new ArrayList<>();
+        for (DeviceInstalledAppReport app : apps) {
+            boolean nameFits = app.name().length() <= DeviceInventoryConstant.APP_NAME_MAX_LENGTH;
+            boolean bundleIdFits = app.bundleId() == null
+                    || app.bundleId().length() <= DeviceInventoryConstant.APP_BUNDLE_ID_MAX_LENGTH;
+            boolean versionFits = app.version() == null
+                    || app.version().length() <= DeviceInventoryConstant.APP_VERSION_MAX_LENGTH;
+            if (nameFits && bundleIdFits && versionFits) {
+                appsThatFit.add(app);
+            }
+        }
+        return appsThatFit;
+    }
+
+    /** The apps as rows to store, up to the cap, so a crafted answer cannot fill the table. */
+    private List<DeviceInstalledApp> buildInstalledApps(UUID organizationId, UUID deviceId,
+            List<DeviceInstalledAppReport> apps, Instant collectedAt) {
+        List<DeviceInstalledApp> storedApps = new ArrayList<>();
+        for (DeviceInstalledAppReport app : apps) {
+            if (storedApps.size() >= DeviceInventoryConstant.INSTALLED_APPS_MAX_COUNT) {
+                break;
+            }
+            storedApps.add(DeviceInstalledApp.builder()
+                    .organizationId(organizationId)
+                    .deviceId(deviceId)
+                    .bundleId(app.bundleId())
+                    .name(app.name())
+                    .version(app.version())
+                    .collectedAt(collectedAt)
+                    .build());
+        }
+        return storedApps;
+    }
+
     /** The device's ACTIVE enrollment, read under the device-row lock; none when the device is gone. */
     private Optional<DeviceEnrollment> findActiveEnrollment(Optional<Device> lockedDevice, UUID organizationId,
             UUID deviceId) {
@@ -135,28 +314,28 @@ public class DeviceInventoryServiceImpl implements DeviceInventoryService {
 
     /**
      * Queues each inventory command the enrollment has none of waiting, so an offline Mac keeps one
-     * command of each kind instead of one more every day.
+     * command of each kind instead of one more every day or one more per click. The requester is the
+     * admin who asked, or null when Ulak asks on its own.
      */
-    private int queueMissingCommands(Optional<DeviceEnrollment> activeEnrollment, UUID organizationId,
-            UUID deviceId) {
+    private List<DeviceCommand> queueMissingCommands(Optional<DeviceEnrollment> activeEnrollment,
+            UUID organizationId, UUID deviceId, UUID requestedByUserId) {
+        List<DeviceCommand> queuedCommands = new ArrayList<>();
         if (activeEnrollment.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_SKIPPED,
                     deviceId);
-            return 0;
+            return queuedCommands;
         }
         UUID enrollmentId = activeEnrollment.get().getId();
-        int queuedCommands = 0;
         for (DeviceCommandRequestType requestType : DeviceInventoryConstant.INVENTORY_REQUEST_TYPES) {
             boolean commandWaiting = deviceCommandRepository.existsByEnrollmentIdAndRequestTypeAndStatusIn(
-                    enrollmentId, requestType, OPEN_COMMAND_STATUSES);
+                    enrollmentId, requestType, DeviceConstant.OPEN_COMMAND_STATUSES);
             if (!commandWaiting) {
-                deviceCommandService.enqueue(organizationId, deviceId, requestType,
-                        DeviceInventoryConstant.INVENTORY_COMMANDS.get(requestType));
-                queuedCommands++;
+                queuedCommands.add(deviceCommandService.enqueueRequestedCommand(organizationId, deviceId,
+                        requestType, DeviceInventoryConstant.INVENTORY_COMMANDS.get(requestType), requestedByUserId));
             }
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.INVENTORY_QUEUED,
-                deviceId, enrollmentId, queuedCommands);
+                deviceId, enrollmentId, queuedCommands.size());
         return queuedCommands;
     }
 

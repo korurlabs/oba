@@ -53,13 +53,18 @@ import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
+import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
+import com.korur.oba.shrine.device.service.DeviceFileVaultKeyService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
+import com.korur.oba.shrine.device.service.DeviceRetireService;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
@@ -70,6 +75,7 @@ import com.korur.oba.shrine.device.repository.DeviceCommandRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
 import com.korur.oba.shrine.device.repository.DeviceRepository;
+import com.korur.oba.shrine.device.service.DeviceProfileService;
 import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 
 /**
@@ -78,7 +84,7 @@ import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
  * @docType TEST
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -115,6 +121,16 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private DeviceInventoryService deviceInventoryService;
     @Mock
+    private DeviceDeclarationQueryService deviceDeclarationQueryService;
+    @Mock
+    private DeviceDeclarationStatusService deviceDeclarationStatusService;
+    @Mock
+    private DeviceProfileService deviceProfileService;
+    @Mock
+    private DeviceRetireService deviceRetireService;
+    @Mock
+    private DeviceFileVaultKeyService deviceFileVaultKeyService;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -127,7 +143,9 @@ class DeviceCheckInServiceImplUnitTest {
         service = new DeviceCheckInServiceImpl(deviceRepository, deviceEnrollmentRepository, deviceCommandRepository,
                 deviceEnrollmentRequestRepository, new DeviceEnrollmentMapper(),
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
-                aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, loggingService);
+                aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, deviceDeclarationQueryService,
+                deviceDeclarationStatusService, deviceProfileService, deviceRetireService,
+                deviceFileVaultKeyService, loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -162,17 +180,27 @@ class DeviceCheckInServiceImplUnitTest {
 
     private static DeviceCheckInMessage authenticate(String serialNumber, String udid) {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.AUTHENTICATE, TOPIC, serialNumber, udid,
-                "Mac14,2", "15.2", "24C101", "Test Mac", null, null, false, false);
+                "Mac14,2", "15.2", "24C101", "Test Mac", null, null, false, false, null, null);
     }
 
     private static DeviceCheckInMessage tokenUpdate(String topic, boolean userChannel) {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.TOKEN_UPDATE, topic, null, null, null, null, null,
-                null, PUSH_TOKEN, PUSH_MAGIC, true, userChannel);
+                null, PUSH_TOKEN, PUSH_MAGIC, true, userChannel, null, null);
+    }
+
+    private static DeviceCheckInMessage declarativeManagement(boolean userChannel) {
+        return declarativeManagement(userChannel, "tokens", null);
+    }
+
+    private static DeviceCheckInMessage declarativeManagement(boolean userChannel, String endpoint,
+            String statusReport) {
+        return new DeviceCheckInMessage(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, null, null, null, null,
+                null, null, null, null, null, false, userChannel, endpoint, statusReport);
     }
 
     private static DeviceCheckInMessage checkOut() {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.CHECK_OUT, null, null, null, null, null, null,
-                null, null, null, false, false);
+                null, null, null, false, false, null, null);
     }
 
     @Nested
@@ -206,7 +234,7 @@ class DeviceCheckInServiceImplUnitTest {
             // Arrange
             DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
             DeviceCheckInMessage message = new DeviceCheckInMessage(DeviceCheckInMessageType.USER_AUTHENTICATE,
-                    TOPIC, null, null, null, null, null, null, null, null, false, false);
+                    TOPIC, null, null, null, null, null, null, null, null, false, false, null, null);
 
             // Act and Assert
             assertThrows(GoneException.class, () -> service.authenticate(principal(active), message));
@@ -432,7 +460,8 @@ class DeviceCheckInServiceImplUnitTest {
     class CheckOut {
 
         @Test
-        @DisplayName("Ends the ACTIVE enrollment, voids unpromoted ones, cancels commands and unenrolls the device")
+        @DisplayName("Ends the ACTIVE enrollment, voids unpromoted ones, cancels commands, unenrolls the device "
+                + "and finishes a retirement")
         void activeEnrollment_checksOut() {
             // Arrange
             DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
@@ -453,6 +482,7 @@ class DeviceCheckInServiceImplUnitTest {
             verify(deviceEnrollmentRequestRepository).expireOpenRequests(eq(ORGANIZATION_ID), eq(SERIAL),
                     any(Instant.class));
             assertEquals(DeviceStatus.UNENROLLED, device.getStatus());
+            verify(deviceRetireService).finishRetirement(device, active.getId());
             verify(auditLogMapper).toRequest(eq(ORGANIZATION_ID), eq(null),
                     eq(DeviceCheckInConstant.AUDIT_ACTION_CHECKED_OUT), eq(DeviceCheckInConstant.AUDIT_ENTITY_TYPE),
                     eq(active.getId()), any(), any());
@@ -498,6 +528,20 @@ class DeviceCheckInServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A CheckOut after the acknowledged retirement answers 401 and changes nothing")
+        void enrollmentEndedByRetirement_throwsUnauthorized() {
+            // Arrange: the acknowledgement already ended the enrollment as REMOVED.
+            DeviceEnrollment removed = enrollment(DeviceEnrollmentStatus.INACTIVE, null);
+            removed.setDeactivationReason(DeviceDeactivationReason.REMOVED);
+
+            // Act and Assert: the late CheckOut is refused and finishes nothing a second time.
+            assertThrows(UnauthorizedException.class, () -> service.checkOut(principal(removed), checkOut()));
+            assertEquals(DeviceDeactivationReason.REMOVED, removed.getDeactivationReason());
+            verify(deviceRetireService, never()).finishRetirement(any(), any());
+            verify(deviceCommandRepository, never()).cancelOpenCommands(any(), anyCollection(), any(), any());
+        }
+
+        @Test
         @DisplayName("CheckOut on an AUTHENTICATED first enrollment answers 401")
         void authenticatedFirstEnrollment_throwsUnauthorized() {
             // Arrange
@@ -507,6 +551,131 @@ class DeviceCheckInServiceImplUnitTest {
             assertThrows(UnauthorizedException.class, () -> service.checkOut(principal(authenticated), checkOut()));
             assertEquals(DeviceEnrollmentStatus.AUTHENTICATED, authenticated.getStatus());
             assertEquals(DeviceStatus.PENDING, device.getStatus());
+        }
+    }
+
+    @Nested
+    @DisplayName("answerDeclarativeManagement")
+    class AnswerDeclarativeManagement {
+
+        private final byte[] answer = "{\"SyncTokens\":{}}".getBytes();
+
+        @Test
+        @DisplayName("An ACTIVE enrollment gets its organization's answer and stays as it is")
+        void activeEnrollment_returnsAnswer() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            when(deviceDeclarationQueryService.buildDeclarativeManagementAnswer(ORGANIZATION_ID, "tokens"))
+                    .thenReturn(answer);
+
+            // Act
+            Optional<byte[]> body = service.answerDeclarativeManagement(principal(active),
+                    declarativeManagement(false));
+
+            // Assert
+            assertEquals(answer, body.orElseThrow());
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
+            assertNotNull(device.getLastCheckInAt());
+            verify(deviceCommandRepository, never()).moveRenewedCommands(any(), any(), anyCollection(), any(),
+                    any());
+        }
+
+        @Test
+        @DisplayName("A renewal not promoted yet is promoted with the renewed push values, then answered")
+        void pendingRenewal_promotesThenAnswers() {
+            // Arrange
+            DeviceEnrollment renewed = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            renewed.setPushToken(PUSH_TOKEN);
+            DeviceEnrollment renewal = enrollment(DeviceEnrollmentStatus.PENDING, renewed.getId());
+            activeEnrollmentIs(renewed);
+            when(deviceDeclarationQueryService.buildDeclarativeManagementAnswer(ORGANIZATION_ID, "tokens"))
+                    .thenReturn(answer);
+
+            // Act
+            Optional<byte[]> body = service.answerDeclarativeManagement(principal(renewal),
+                    declarativeManagement(false));
+
+            // Assert
+            assertEquals(answer, body.orElseThrow());
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, renewal.getStatus());
+            assertEquals(DeviceEnrollmentStatus.INACTIVE, renewed.getStatus());
+            assertEquals(DeviceDeactivationReason.RENEWED, renewed.getDeactivationReason());
+            assertEquals(PUSH_TOKEN, renewal.getPushToken());
+            verify(deviceCommandRepository).moveRenewedCommands(eq(renewed.getId()), eq(renewal.getId()),
+                    anyCollection(), eq(DeviceCommandStatus.EXPIRED), any());
+        }
+
+        @Test
+        @DisplayName("A status report is stored under the signer's organization and device, with no answer body")
+        void statusReport_isStoredWithoutBody() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            String report = "{\"StatusItems\":{}}";
+
+            // Act
+            Optional<byte[]> body = service.answerDeclarativeManagement(principal(active),
+                    declarativeManagement(false, "status", report));
+
+            // Assert
+            assertTrue(body.isEmpty());
+            verify(deviceDeclarationStatusService).saveStatusReport(ORGANIZATION_ID, DEVICE_ID, report);
+            verifyNoInteractions(deviceDeclarationQueryService);
+            assertNotNull(device.getLastCheckInAt());
+        }
+
+        @Test
+        @DisplayName("A request for one declaration is answered with that declaration of the signer's organization")
+        void declarationEndpoint_returnsDeclaration() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            String endpoint = "declaration/configuration/com.example.update";
+            when(deviceDeclarationQueryService.buildDeclarationAnswer(ORGANIZATION_ID, endpoint)).thenReturn(answer);
+
+            // Act
+            Optional<byte[]> body = service.answerDeclarativeManagement(principal(active),
+                    declarativeManagement(false, endpoint, null));
+
+            // Assert
+            assertEquals(answer, body.orElseThrow());
+            verify(deviceDeclarationQueryService, never()).buildDeclarativeManagementAnswer(any(), any());
+            verifyNoInteractions(deviceDeclarationStatusService);
+        }
+
+        @Test
+        @DisplayName("A status report of a Mac without a managed enrollment answers 401 and stores nothing")
+        void statusReportOfAuthenticatedEnrollment_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class, () -> service.answerDeclarativeManagement(
+                    principal(authenticated), declarativeManagement(false, "status", "{}")));
+            verifyNoInteractions(deviceDeclarationStatusService);
+        }
+
+        @Test
+        @DisplayName("An AUTHENTICATED first enrollment answers 401 and sees no declaration")
+        void authenticatedFirstEnrollment_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class,
+                    () -> service.answerDeclarativeManagement(principal(authenticated), declarativeManagement(false)));
+            assertEquals(DeviceEnrollmentStatus.AUTHENTICATED, authenticated.getStatus());
+            verifyNoInteractions(deviceDeclarationQueryService);
+        }
+
+        @Test
+        @DisplayName("A declarative management request of a user channel answers 410")
+        void userChannel_throwsGone() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+
+            // Act and Assert
+            assertThrows(GoneException.class,
+                    () -> service.answerDeclarativeManagement(principal(active), declarativeManagement(true)));
+            verifyNoInteractions(deviceDeclarationQueryService);
         }
     }
 
@@ -540,7 +709,7 @@ class DeviceCheckInServiceImplUnitTest {
 
     private void commandBodyIs(DeviceCommand command, String commandPlist, byte[] body) {
         when(appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(command.getCommandUuid(),
-                command.getRequestType(), commandPlist))).thenReturn(Optional.ofNullable(body));
+                command.getRequestType(), commandPlist, null))).thenReturn(Optional.ofNullable(body));
     }
 
     private static DeviceConnectMessage report(DeviceConnectStatus status, DeviceCommand command) {
@@ -596,6 +765,45 @@ class DeviceCheckInServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("An acknowledged InstalledApplicationList replaces the device's installed apps")
+        void acknowledgedInstalledApplicationList_recordsApps() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.INSTALLED_APPLICATION_LIST);
+            nextCommandIs(active, null);
+            List<DeviceInstalledAppReport> listed =
+                    List.of(new DeviceInstalledAppReport("com.apple.Safari", "Safari", "18.2"));
+            when(appleMdmPlistHelper.readInstalledApplications("<plist>result</plist>")).thenReturn(listed);
+
+            // Act
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert
+            verify(deviceInventoryService).recordInstalledApplications(ORGANIZATION_ID, DEVICE_ID, listed);
+            verify(deviceInventoryService, never()).recordSecurityInfo(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("An acknowledged ProfileList stores the identifiers of the profiles the Mac listed")
+        void acknowledgedProfileList_recordsProfileIdentifiers() {
+            // Arrange: a ProfileList was sent to the Mac, and its answer lists one profile.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.PROFILE_LIST);
+            nextCommandIs(active, null);
+            List<String> listedProfiles = List.of("com.example.firewall");
+            when(appleMdmPlistHelper.readProfileList("<plist>result</plist>")).thenReturn(listedProfiles);
+
+            // Act: the Mac acknowledges the ProfileList.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert: the identifiers go to the device's inventory, and no other answer is stored.
+            verify(deviceInventoryService).recordProfileList(ORGANIZATION_ID, DEVICE_ID, listedProfiles);
+            verify(deviceInventoryService, never()).recordInstalledApplications(any(), any(), any());
+        }
+
+        @Test
         @DisplayName("An inventory command that ends in Error stores no inventory")
         void failedDeviceInformation_recordsNoInventory() {
             // Arrange
@@ -609,6 +817,78 @@ class DeviceCheckInServiceImplUnitTest {
             // Assert
             assertEquals(DeviceCommandStatus.ERROR, sent.getStatus());
             verifyNoInteractions(deviceInventoryService);
+        }
+
+        @Test
+        @DisplayName("An acknowledged FileVault key rotation escrows the new key the Mac returned")
+        void acknowledgedRotation_escrowsTheNewKey() {
+            // Arrange: a rotation was sent, and the Mac answers with the new key encrypted to the escrow.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.ROTATE_FILEVAULT_KEY);
+            nextCommandIs(active, null);
+            when(appleMdmPlistHelper.readRotatedRecoveryKey("<plist>result</plist>"))
+                    .thenReturn(Optional.of("rotated-cms-that-must-never-be-printed"));
+
+            // Act: the Mac reports the rotation as done.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert: the new key goes to the escrow, which makes it the device's current key.
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, sent.getStatus());
+            verify(deviceFileVaultKeyService).escrow(ORGANIZATION_ID, DEVICE_ID,
+                    "rotated-cms-that-must-never-be-printed");
+        }
+
+        @Test
+        @DisplayName("An acknowledged rotation without a new key escrows nothing and keeps the replaced key")
+        void acknowledgedRotationWithoutKey_escrowsNothing() {
+            // Arrange: the Mac acknowledges the rotation but returns no new key.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.ROTATE_FILEVAULT_KEY);
+            nextCommandIs(active, null);
+            when(appleMdmPlistHelper.readRotatedRecoveryKey("<plist>result</plist>")).thenReturn(Optional.empty());
+
+            // Act: the Mac reports the rotation as done.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert: the command is acknowledged and the escrow is left as it is.
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, sent.getStatus());
+            verifyNoInteractions(deviceFileVaultKeyService);
+        }
+
+        @Test
+        @DisplayName("A rotation that ends in Error reads no key and escrows nothing")
+        void failedRotation_escrowsNothing() {
+            // Arrange: a rotation was sent.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.ROTATE_FILEVAULT_KEY);
+            nextCommandIs(active, null);
+
+            // Act: the Mac reports that the rotation failed.
+            service.connect(principal(active), report(DeviceConnectStatus.ERROR, sent));
+
+            // Assert: the old key stays the current one.
+            assertEquals(DeviceCommandStatus.ERROR, sent.getStatus());
+            verify(appleMdmPlistHelper, never()).readRotatedRecoveryKey(any());
+            verifyNoInteractions(deviceFileVaultKeyService);
+        }
+
+        @Test
+        @DisplayName("An acknowledged command of another kind escrows no key")
+        void acknowledgedOtherCommand_escrowsNothing() {
+            // Arrange: a DeviceInformation was sent.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            nextCommandIs(active, null);
+
+            // Act: the Mac answers it.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert: no rotation answer is read and the escrow is left as it is.
+            verify(appleMdmPlistHelper, never()).readRotatedRecoveryKey(any());
+            verifyNoInteractions(deviceFileVaultKeyService);
         }
 
         @Test
@@ -666,6 +946,8 @@ class DeviceCheckInServiceImplUnitTest {
             assertEquals(DeviceCommandStatus.ACKNOWLEDGED, sent.getStatus());
             assertEquals("encrypted-result", sent.getResultPlistEncrypted());
             assertNotNull(sent.getCompletedAt());
+            // The answered command is handed on, so a profile command records where its profile stands.
+            verify(deviceProfileService).recordCommandResult(sent);
         }
 
         @Test
@@ -685,6 +967,30 @@ class DeviceCheckInServiceImplUnitTest {
             verify(deviceCommandRepository, times(2))
                     .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(active.getId(),
                             ORGANIZATION_ID, List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT));
+        }
+
+        @Test
+        @DisplayName("A lock's PIN, stored apart from its payload, is decrypted and handed to the command body")
+        void lockWithStoredPin_deliversPinBesidePayload() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand lock = command(active, DeviceCommandStatus.QUEUED, null);
+            lock.setRequestType(DeviceCommandRequestType.DEVICE_LOCK);
+            lock.setLockPinEncrypted("encrypted-pin");
+            nextCommandIs(active, lock);
+            when(aesEncryptionService.decrypt("encrypted-command")).thenReturn("<plist>lock</plist>");
+            when(aesEncryptionService.decrypt("encrypted-pin")).thenReturn("482913");
+            byte[] body = {4, 2};
+            when(appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(lock.getCommandUuid(),
+                    DeviceCommandRequestType.DEVICE_LOCK, "<plist>lock</plist>", "482913")))
+                    .thenReturn(Optional.of(body));
+
+            // Act
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
+
+            // Assert
+            assertEquals(body, delivery.orElseThrow());
+            assertEquals(DeviceCommandStatus.SENT, lock.getStatus());
         }
 
         @Test
@@ -723,6 +1029,41 @@ class DeviceCheckInServiceImplUnitTest {
             verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
                     eq(DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNREADABLE), eq(broken.getCommandUuid()),
                     eq(broken.getRequestType()), eq(active.getId()));
+        }
+
+        @Test
+        @DisplayName("A lock whose payload decrypts and whose PIN does not is ended and never sent, and the next "
+                + "command is sent")
+        void undecryptableLockPin_endsCommandAndSendsNext() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand lock = command(active, DeviceCommandStatus.QUEUED, null);
+            lock.setRequestType(DeviceCommandRequestType.DEVICE_LOCK);
+            lock.setLockPinEncrypted("encrypted-pin-with-a-lost-key");
+            DeviceCommand next = command(active, DeviceCommandStatus.QUEUED, null);
+            nextCommandsAre(active, lock, next);
+            RuntimeException failure = new RuntimeException("Failed to decrypt data");
+            when(aesEncryptionService.decrypt("encrypted-pin-with-a-lost-key")).thenThrow(failure);
+            when(aesEncryptionService.decrypt("encrypted-command")).thenReturn("<plist>command</plist>");
+            byte[] body = {5, 6};
+            commandBodyIs(next, "<plist>command</plist>", body);
+
+            // Act
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
+
+            // Assert
+            assertEquals(body, delivery.orElseThrow());
+            assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, lock.getStatus());
+            assertNotNull(lock.getCompletedAt());
+            assertNull(lock.getSentAt());
+            assertEquals(DeviceCommandStatus.SENT, next.getStatus());
+            // Only the next command's body is written, so the lock never reached the Mac without its PIN.
+            verify(appleMdmPlistHelper, times(1)).writeCommand(any(DeviceCommandDelivery.class));
+            verify(appleMdmPlistHelper).writeCommand(new DeviceCommandDelivery(next.getCommandUuid(),
+                    next.getRequestType(), "<plist>command</plist>", null));
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNDECRYPTABLE), eq(failure),
+                    eq(lock.getCommandUuid()));
         }
 
         @Test
@@ -765,6 +1106,33 @@ class DeviceCheckInServiceImplUnitTest {
             // Assert
             assertFalse(delivery.isPresent());
             assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, broken.getStatus());
+            verifyNoInteractions(appleMdmPlistHelper);
+        }
+
+        @Test
+        @DisplayName("An unreadable profile command is ended and handed to the profile domain, so its row does "
+                + "not stay pending")
+        void unreadableProfileCommand_handsEndedCommandToProfileService() {
+            // Arrange: an install waits in the queue, but its stored payload cannot be decrypted.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand install = command(active, DeviceCommandStatus.QUEUED, null);
+            install.setRequestType(DeviceCommandRequestType.INSTALL_PROFILE);
+            install.setPayloadPlistEncrypted("encrypted-with-a-lost-key");
+            when(deviceCommandRepository.findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(
+                    eq(active.getId()), eq(ORGANIZATION_ID), anyCollection()))
+                    .thenReturn(Optional.of(install), Optional.empty());
+            when(aesEncryptionService.decrypt("encrypted-with-a-lost-key"))
+                    .thenThrow(new RuntimeException("Failed to decrypt data"));
+
+            // Act: the Mac connects and asks for its next command.
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
+
+            // Assert: nothing is delivered and the command is ended.
+            assertFalse(delivery.isPresent());
+            assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, install.getStatus());
+            assertNotNull(install.getCompletedAt());
+            // No answer from the Mac follows, so the ended command reaches the profile domain at once.
+            verify(deviceProfileService).recordCommandResult(install);
             verifyNoInteractions(appleMdmPlistHelper);
         }
 
@@ -884,5 +1252,82 @@ class DeviceCheckInServiceImplUnitTest {
                     .findFirstByEnrollmentIdAndOrganizationIdAndStatusInOrderByCreatedAtAscIdAsc(any(), any(),
                             anyCollection());
         }
+
+        @Test
+        @DisplayName("An acknowledged retirement removal ends the enrollment as REMOVED and finishes the retirement")
+        void acknowledgedRetirementRemoval_endsManagement() {
+            // Arrange: the Mac was sent its retirement's RemoveProfile, and has an unpromoted renewal.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceEnrollment unpromoted = enrollment(DeviceEnrollmentStatus.PENDING, null);
+            DeviceCommand removal = retirementRemoval(active);
+            when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatusIn(eq(DEVICE_ID),
+                    eq(ORGANIZATION_ID), anyCollection())).thenReturn(List.of(unpromoted));
+            nextCommandIs(active, null);
+
+            // Act: the Mac acknowledges the removal.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, removal));
+
+            // Assert: management ends as on a CheckOut, as REMOVED, and the retirement is finished.
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, removal.getStatus());
+            assertEquals(DeviceEnrollmentStatus.INACTIVE, active.getStatus());
+            assertEquals(DeviceDeactivationReason.REMOVED, active.getDeactivationReason());
+            assertNotNull(active.getDeactivatedAt());
+            assertEquals(DeviceDeactivationReason.VOIDED, unpromoted.getDeactivationReason());
+            verify(deviceCommandRepository).cancelOpenCommands(eq(active.getId()), anyCollection(),
+                    eq(DeviceCommandStatus.CANCELED), any());
+            verify(deviceEnrollmentRequestRepository).expireOpenRequests(eq(ORGANIZATION_ID), eq(SERIAL),
+                    any(Instant.class));
+            assertEquals(DeviceStatus.UNENROLLED, device.getStatus());
+            verify(deviceRetireService).finishRetirement(device, active.getId());
+            verify(auditLogMapper).toRequest(eq(ORGANIZATION_ID), eq(null),
+                    eq(DeviceCheckInConstant.AUDIT_ACTION_REMOVED), eq(DeviceCheckInConstant.AUDIT_ENTITY_TYPE),
+                    eq(active.getId()), any(), any());
+        }
+
+        @Test
+        @DisplayName("An error answer to a retirement removal leaves the Mac managed")
+        void failedRetirementRemoval_keepsManagement() {
+            // Arrange: the Mac was sent its retirement's RemoveProfile.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand removal = retirementRemoval(active);
+            nextCommandIs(active, null);
+
+            // Act: the Mac answers with an error.
+            service.connect(principal(active), report(DeviceConnectStatus.ERROR, removal));
+
+            // Assert: the error is stored and nothing of the management ends.
+            assertEquals(DeviceCommandStatus.ERROR, removal.getStatus());
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
+            assertEquals(DeviceStatus.PENDING, device.getStatus());
+            verify(deviceCommandRepository, never()).cancelOpenCommands(any(), anyCollection(), any(), any());
+            verify(deviceRetireService, never()).finishRetirement(any(), any());
+        }
+
+        @Test
+        @DisplayName("An acknowledged removal of a baseline profile leaves the Mac managed")
+        void acknowledgedBaselineRemoval_keepsManagement() {
+            // Arrange: a RemoveProfile without a deadline, as the baseline sends it.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand removal = retirementRemoval(active);
+            removal.setDeadlineAt(null);
+            nextCommandIs(active, null);
+
+            // Act: the Mac acknowledges the removal.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, removal));
+
+            // Assert: the answer is stored and the enrollment stays ACTIVE.
+            assertEquals(DeviceCommandStatus.ACKNOWLEDGED, removal.getStatus());
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
+            verify(deviceRetireService, never()).finishRetirement(any(), any());
+        }
+    }
+
+    /** A SENT RemoveProfile of the enrollment profile with a deadline, as a retirement queues it. */
+    private DeviceCommand retirementRemoval(DeviceEnrollment owner) {
+        DeviceCommand removal = command(owner, DeviceCommandStatus.SENT, Instant.now());
+        removal.setRequestType(DeviceCommandRequestType.REMOVE_PROFILE);
+        removal.setProfileIdentifier("com.korur.ulak.enrollment");
+        removal.setDeadlineAt(Instant.now().plusSeconds(604800));
+        return removal;
     }
 }

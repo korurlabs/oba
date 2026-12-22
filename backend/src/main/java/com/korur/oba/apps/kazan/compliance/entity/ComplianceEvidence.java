@@ -69,7 +69,7 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-06
- * @updated 2026-12-06
+ * @updated 2026-12-22
  */
 @Entity
 @Table(name = "compliance_evidence", schema = "kazan")
@@ -128,6 +128,11 @@ public class ComplianceEvidence extends SoftDeleteBaseEntity {
     // organization refuses a run of another organization.
     @Column(name = "backup_run_id", nullable = true)
     private UUID backupRunId;
+
+    // Device posture snapshot of the same organization, only for DEVICE_POSTURE, as a plain id; its composite foreign
+    // key with the organization refuses a snapshot of another organization.
+    @Column(name = "device_posture_snapshot_id", nullable = true, updatable = false)
+    private UUID devicePostureSnapshotId;
 
     // Member who collected the evidence, as a plain user id; null once that user is deleted, which the foreign
     // key's ON DELETE SET NULL does. The detail shows this member's name.

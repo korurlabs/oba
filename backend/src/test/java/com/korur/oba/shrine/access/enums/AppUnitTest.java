@@ -22,6 +22,7 @@ class AppUnitTest {
         assertEquals(Optional.of(App.KALKAN), App.fromAppPackage("kalkan"));
         assertEquals(Optional.of(App.OTAK), App.fromAppPackage("otak"));
         assertEquals(Optional.of(App.ARU), App.fromAppPackage("aru"));
+        assertEquals(Optional.of(App.CHAT), App.fromAppPackage("chat"));
     }
 
     @Test
@@ -38,20 +39,6 @@ class AppUnitTest {
         assertEquals(OrganizationMemberRole.GUEST, App.KALKAN.getMinimumRole());
         assertEquals(OrganizationMemberRole.MEMBER, App.OTAK.getMinimumRole());
         assertEquals(OrganizationMemberRole.MEMBER, App.ARU.getMinimumRole());
-    }
-
-    @Test
-    void fromSharedPackage_documentsPackageAndBelow_mapToAru() {
-        assertEquals(Optional.of(App.ARU), App.fromSharedPackage("com.korur.oba.shrine.document"));
-        assertEquals(Optional.of(App.ARU), App.fromSharedPackage("com.korur.oba.shrine.document.controller.document"));
-        assertEquals(Optional.of(App.ARU), App.fromSharedPackage("com.korur.oba.shrine.document.controller.template"));
-    }
-
-    @Test
-    void fromSharedPackage_otherOrNullPackage_returnsEmpty() {
-        assertTrue(App.fromSharedPackage("com.korur.oba.shrine.documentation").isEmpty());
-        assertTrue(App.fromSharedPackage("com.korur.oba.shrine.storage.controller").isEmpty());
-        assertTrue(App.fromSharedPackage("com.korur.oba.apps.otak.relation").isEmpty());
-        assertTrue(App.fromSharedPackage(null).isEmpty());
+        assertEquals(OrganizationMemberRole.GUEST, App.CHAT.getMinimumRole());
     }
 }

@@ -519,6 +519,7 @@
       "relationNotFound": "This relation no longer exists.",
       "uploadFailed": "The files could not be stored. Try again later.",
       "noAruAccess": "You need access to Aru to work with documents. An owner or admin of the organization grants Aru in Ulak.",
+      "noOtakAccess": "You do not have access to Otak.",
       "forbidden": "You do not have permission to do this.",
       "validation": "Check the highlighted fields.",
       "loadHint": "Check your connection and try again.",
@@ -943,6 +944,7 @@
         "mailSent": "This mail was sent or is being sent; its attachments can no longer change.",
         "duplicate": "This PDF is already attached to the mail.",
         "noAruAccess": "You need access to Aru to work with documents. An owner or admin of the organization grants Aru in Ulak.",
+        "noOtakAccess": "You do not have access to Otak.",
         "forbidden": "You do not have permission to do this."
       }
     }

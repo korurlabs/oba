@@ -26,16 +26,16 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatChannelCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatChannelMembersRequest;
+import com.korur.oba.apps.chat.dto.request.ChatChannelUpdateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatChannelLatestMessageResponse;
+import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.chat.service.ChatChannelService;
+import com.korur.oba.apps.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerResponseConstant;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelCreateRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelMembersRequest;
-import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelUpdateRequest;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelLatestMessageResponse;
-import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelResponse;
-import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
-import com.korur.oba.apps.kazan.chat.service.ChatChannelService;
-import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;

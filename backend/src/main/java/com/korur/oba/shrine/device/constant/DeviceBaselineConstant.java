@@ -11,7 +11,7 @@ package com.korur.oba.shrine.device.constant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 public final class DeviceBaselineConstant {
 
@@ -25,4 +25,7 @@ public final class DeviceBaselineConstant {
     public static final int DEFAULT_MINIMUM_PASSWORD_LENGTH = 12;
     public static final int DEFAULT_UPDATE_DEADLINE_DAYS = 14;
     public static final String DEFAULT_MINIMUM_MACOS_VERSION = "14.0";
+
+    // ── Path ────────────────────────────────────────────────────────────────
+    public static final String DEVICE_BASELINE_PATH = "/device-baseline";
 }

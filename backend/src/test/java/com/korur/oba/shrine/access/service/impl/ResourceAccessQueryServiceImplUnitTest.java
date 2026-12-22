@@ -15,15 +15,15 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 // 4. Internal
+import com.korur.oba.apps.chat.entity.ChatMessage;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.kalkan.page.entity.KalkanPage;
+import com.korur.oba.apps.kalkan.page.service.KalkanPageQueryService;
 import com.korur.oba.apps.kazan.board.entity.Board;
-import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
-import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
-import com.korur.oba.apps.kalkan.page.entity.KalkanPage;
-import com.korur.oba.apps.kalkan.page.service.KalkanPageQueryService;
 import com.korur.oba.apps.otak.campaign.entity.CampaignContent;
 import com.korur.oba.apps.otak.campaign.service.CampaignContentQueryService;
 import com.korur.oba.apps.otak.mail.entity.Mail;

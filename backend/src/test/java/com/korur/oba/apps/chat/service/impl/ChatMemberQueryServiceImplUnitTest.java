@@ -1,0 +1,267 @@
+package com.korur.oba.apps.chat.service.impl;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.chat.dto.response.ChatMemberResponse;
+import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.mapper.ChatMessageMapperImpl;
+import com.korur.oba.apps.chat.mock_data.ChatMocks;
+import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
+import com.korur.oba.apps.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.kazan.ticket.mapper.TicketEmbeddedMapperImpl;
+import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
+import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.service.AppAccessQueryService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSummaryProjection;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+
+@ExtendWith(MockitoExtension.class)
+class ChatMemberQueryServiceImplUnitTest {
+
+    @Mock
+    private ChatChannelMemberRepository chatChannelMemberRepository;
+    @Mock
+    private AppAccessQueryService appAccessQueryService;
+    @Mock
+    private ChatMessageRepository chatMessageRepository;
+    @Mock
+    private ChatChannelQueryService chatChannelQueryService;
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock
+    private RealtimeSessionRegistry realtimeSessionRegistry;
+
+    private ChatMemberQueryServiceImpl service;
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final User reader = ChatMocks.user("Ada", "Lovelace");
+
+    private final MemberRow ada = new MemberRow(reader.getId(), "ada@example.com", "Ada", "Lovelace", "OWNER");
+    private final MemberRow grace = new MemberRow(UUID.randomUUID(), "grace@example.com", "Grace", "Hopper", "MEMBER");
+    private final MemberRow alan = new MemberRow(UUID.randomUUID(), "turing@example.com", "Alan", "Turing", "GUEST");
+
+    @BeforeEach
+    void setUp() {
+        service = new ChatMemberQueryServiceImpl(chatChannelMemberRepository, chatMessageRepository,
+                chatChannelQueryService, organizationMemberQueryService,
+                appAccessQueryService, realtimeSessionRegistry, new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl()));
+    }
+
+    @Test
+    void noSearch_listsEveryMemberOnlineFirstThenByNameWithKazanAccess() {
+        // Arrange
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(grace, ada, alan));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(grace.getUserId()));
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                List.of(grace.getUserId(), ada.getUserId(), alan.getUserId())))
+                .thenReturn(Set.of(grace.getUserId(), ada.getUserId()));
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false, false);
+
+        // Assert
+        assertThat(members).containsExactly(
+                new ChatMemberResponse(grace.getUserId(), "Grace", "Hopper", "grace@example.com",
+                        OrganizationMemberRole.MEMBER, true, true),
+                new ChatMemberResponse(ada.getUserId(), "Ada", "Lovelace", "ada@example.com",
+                        OrganizationMemberRole.OWNER, false, true),
+                new ChatMemberResponse(alan.getUserId(), "Alan", "Turing", "turing@example.com",
+                        OrganizationMemberRole.GUEST, false, false));
+        verify(organizationMemberQueryService).listActiveMemberKindSummaries(any(UUID.class), any(Instant.class));
+    }
+
+    @Test
+    void search_matchesNamesFullNameAndEmailIgnoringCaseAndPadding() {
+        // Arrange
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(grace, ada, alan));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+
+        // Act and Assert
+        assertThat(service.listMembers(reader, organizationId, "  HOP ", null, false, false))
+                .extracting(ChatMemberResponse::userId).containsExactly(grace.getUserId());
+        assertThat(service.listMembers(reader, organizationId, "ada love", null, false, false))
+                .extracting(ChatMemberResponse::userId).containsExactly(ada.getUserId());
+        assertThat(service.listMembers(reader, organizationId, "turing@", null, false, false))
+                .extracting(ChatMemberResponse::userId).containsExactly(alan.getUserId());
+        assertThat(service.listMembers(reader, organizationId, "a", null, false, false))
+                .extracting(ChatMemberResponse::userId)
+                .containsExactly(ada.getUserId(), alan.getUserId(), grace.getUserId());
+        assertThat(service.listMembers(reader, organizationId, "nobody", null, false, false)).isEmpty();
+    }
+
+    @Test
+    void blankSearch_listsEveryone() {
+        // Arrange
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(grace, ada));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, "   ", null, false, false);
+
+        // Assert
+        assertThat(members).extracting(ChatMemberResponse::userId)
+                .containsExactly(ada.getUserId(), grace.getUserId());
+    }
+
+    @Test
+    void memberWithoutName_sortsFirstAmongTheOfflineAndDoesNotFail() {
+        // Arrange
+        MemberRow nameless = new MemberRow(UUID.randomUUID(), "new@example.com", null, null, "MEMBER");
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(ada, nameless));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, "example", null, false,
+                false);
+
+        // Assert
+        assertThat(members).extracting(ChatMemberResponse::userId)
+                .containsExactly(nameless.getUserId(), ada.getUserId());
+    }
+
+    @Test
+    void memberWithoutName_isMappedWithNullNamesAndItsRole() {
+        // Arrange
+        MemberRow nameless = new MemberRow(UUID.randomUUID(), "new@example.com", null, null, "ADMIN");
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(nameless));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(nameless.getUserId()));
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false, false);
+
+        // Assert
+        assertThat(members).containsExactly(new ChatMemberResponse(nameless.getUserId(), null, null,
+                "new@example.com", OrganizationMemberRole.ADMIN, true, false));
+    }
+
+    @Test
+    void privateChannel_listsOnlyItsMembers() {
+        // Arrange
+        ChatChannel channel = channel(ChatChannelVisibility.PRIVATE);
+        when(chatChannelQueryService.verifyChannelAccess(organizationId, reader.getId(), channel.getId()))
+                .thenReturn(channel);
+        when(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId()))
+                .thenReturn(List.of(ada.getUserId(), grace.getUserId()));
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(grace, ada, alan));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, channel.getId(), false,
+                false);
+
+        // Assert
+        assertThat(members).extracting(ChatMemberResponse::userId)
+                .containsExactly(ada.getUserId(), grace.getUserId());
+    }
+
+    @Test
+    void authorsOnly_listsTheAuthorsOfTheChannel() {
+        // Arrange
+        ChatChannel channel = channel(ChatChannelVisibility.PUBLIC);
+        when(chatChannelQueryService.verifyChannelAccess(organizationId, reader.getId(), channel.getId()))
+                .thenReturn(channel);
+        when(chatMessageRepository.findAuthorIdsByChannelId(channel.getId())).thenReturn(List.of(alan.getUserId()));
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(grace, ada, alan));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, channel.getId(), true,
+                false);
+
+        // Assert
+        assertThat(members).extracting(ChatMemberResponse::userId).containsExactly(alan.getUserId());
+    }
+
+    @Test
+    void agentMember_isLeftOutOfTheListAndTheAccessRead() {
+        // Arrange
+        MemberRow agent = new MemberRow(UUID.randomUUID(), "agent@agents.oba.invalid", "Scout", "Agent", "MEMBER",
+                "AGENT", "CYBERSECURITY_ENGINEER", "ROUTINE", "ANTHROPIC");
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(agent, ada));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(agent.getUserId()));
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(ada.getUserId())))
+                .thenReturn(Set.of(ada.getUserId()));
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false, false);
+
+        // Assert
+        assertThat(members).extracting(ChatMemberResponse::userId).containsExactly(ada.getUserId());
+        verify(appAccessQueryService).findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(ada.getUserId()));
+    }
+
+    /** The mention list offers an agent, with the Kazan access a mention of it is checked against. */
+    @Test
+    void includeAgents_listsTheAgentsWithTheirKazanAccess() {
+        // Arrange: one agent may use Kazan, the other may not.
+        MemberRow scout = new MemberRow(UUID.randomUUID(), "scout@agents.oba.invalid", "Scout", "Agent", "MEMBER",
+                "AGENT", "CYBERSECURITY_ENGINEER", "ROUTINE", "ANTHROPIC");
+        MemberRow keeper = new MemberRow(UUID.randomUUID(), "keeper@agents.oba.invalid", "Keeper", "Agent", "MEMBER",
+                "AGENT", "CYBERSECURITY_ENGINEER", "ROUTINE", "ANTHROPIC");
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(scout, ada, keeper));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
+                List.of(scout.getUserId(), ada.getUserId(), keeper.getUserId())))
+                .thenReturn(Set.of(scout.getUserId(), ada.getUserId()));
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, false, true);
+
+        // Assert: both agents are listed, and only the one with Kazan may be mentioned.
+        assertThat(members).extracting(ChatMemberResponse::userId, ChatMemberResponse::kazanAccess)
+                .containsExactly(
+                        tuple(ada.getUserId(), true),
+                        tuple(keeper.getUserId(), false),
+                        tuple(scout.getUserId(), true));
+    }
+
+    private ChatChannel channel(ChatChannelVisibility visibility) {
+        ChatChannel channel = ChatChannel.builder()
+                .name("Release")
+                .organizationId(organizationId)
+                .visibility(visibility)
+                .build();
+        channel.setId(UUID.randomUUID());
+        return channel;
+    }
+
+    private record MemberRow(UUID getUserId, String getEmail, String getFirstName, String getLastName,
+                             String getRole, String getKind, String getAgentRole, String getAgentFlow,
+                             String getAgentProvider) implements OrganizationMemberKindSummaryProjection {
+
+        private MemberRow(UUID userId, String email, String firstName, String lastName, String role) {
+            this(userId, email, firstName, lastName, role, "HUMAN", null, null, null);
+        }
+    }
+}

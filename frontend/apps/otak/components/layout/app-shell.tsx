@@ -15,11 +15,15 @@ import { OrganizationSelector } from "@oba/shared/components/app-header/organiza
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
+import { InboxBell } from "@oba/shared/features/inbox";
 import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyLinkProps, type SkyNavSection } from "@oba/ui/sky/app-shell";
-import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
+import {
+  OrganizationIdProvider,
+  useOrganizationId,
+} from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
 import { OrganizationGate } from "./organization-gate";
@@ -37,11 +41,23 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
 });
 
 /**
+ * The notification bell of the organization in use. It is a component of its
+ * own because the shell renders the organization's provider itself: only a
+ * component below that provider can read the organization, which follows a
+ * switch in the browser while the shell's own `organizationId` does not.
+ */
+function OrganizationInboxBell() {
+  const organizationId = useOrganizationId();
+  return <InboxBell organizationId={organizationId} />;
+}
+
+/**
  * Page frame of every signed-in Otak page: the shared sky shell with Otak's
  * sections in the floating menu, and the organization selector (offering
- * the organizations that grant Otak), the app switcher and the account menu
- * in the top bar. The account session side effects run on every page, and a
- * user without an organization sees the gate instead of the page.
+ * the organizations that grant Otak), the notification bell of the
+ * organization in use, the app switcher and the account menu in the top bar.
+ * The account session side effects run on every page, and a user without an
+ * organization sees the gate instead of the page.
  * `organizationId` is the default organization of the session the server
  * rendered with; see `useOrganizationId`.
  */
@@ -88,6 +104,7 @@ export function OtakAppShell({
         actions={
           <>
             <OrganizationSelector app={GrantedApp.OTAK} />
+            <OrganizationInboxBell />
             <AppSwitcher currentAppId="otak" />
             <ProfileDropdown
               profileHref={profileHref}
