@@ -2,12 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import type { SelectOption } from "@oba/shared/features/form";
-import { useDocumentTemplates } from "@/features/document-templates/hooks/use-document-templates";
-import {
-  isSignatureType,
-  type DocumentTemplateListItem,
-} from "@/features/document-templates/schemas";
+import type { SelectOption } from "../../form";
+import { useDocumentTemplates } from "../../document-templates/hooks/use-document-templates";
+import { isSignatureType, type DocumentTemplateListItem } from "../../document-templates/schemas";
 import { templatePickerQuery } from "../lib/picker-queries";
 
 /**

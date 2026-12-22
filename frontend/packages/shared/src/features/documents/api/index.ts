@@ -1,8 +1,8 @@
-import { api } from "@/lib/api/client";
-import { API_ROUTES } from "@/lib/api-routes";
-import type { ApiResponse } from "@oba/shared/schema";
-import { documentFilesFormData } from "@/features/document-templates/api";
-import type { DocumentTemplateFiles } from "@/features/document-templates/schemas";
+import { api } from "../../../api/client";
+import { DOCUMENT_ROUTES } from "../constants/api-routes";
+import type { ApiResponse } from "../../../schema";
+import { documentFilesFormData } from "../../document-templates/api";
+import type { DocumentTemplateFiles } from "../../document-templates/schemas";
 import type {
   DocumentCreateRequest,
   DocumentDetail,
@@ -16,17 +16,19 @@ import type {
 import { documentEditorSchema } from "../schemas";
 
 /**
- * One page of the organization's documents, last changed first. Needs Otak
+ * One page of the organization's documents, last changed first. Needs Aru
  * access; a relation filter of another organization answers `APP_SEC_002`.
  */
 export async function listDocuments(params: DocumentQueryRequest) {
-  const res = await api.get<DocumentListApiResponse>(API_ROUTES.documents.list, { params });
+  const res = await api.get<DocumentListApiResponse>(DOCUMENT_ROUTES.documents.list, { params });
   return res.data;
 }
 
 /** One document with its snapshots; the file URLs are signed and short-lived. */
 export async function getDocument(documentId: string) {
-  const res = await api.get<ApiResponse<DocumentDetail>>(API_ROUTES.documents.detail(documentId));
+  const res = await api.get<ApiResponse<DocumentDetail>>(
+    DOCUMENT_ROUTES.documents.detail(documentId)
+  );
   return res.data;
 }
 
@@ -35,14 +37,14 @@ export async function getDocument(documentId: string) {
  * answers `DOC_VAL_002`; a legal entity of another organization `LGE_NOT_001`.
  */
 export async function createDocument(data: DocumentCreateRequest) {
-  const res = await api.post<ApiResponse<DocumentDetail>>(API_ROUTES.documents.list, data);
+  const res = await api.post<ApiResponse<DocumentDetail>>(DOCUMENT_ROUTES.documents.list, data);
   return res.data;
 }
 
 /** Replaces the title, type, language and legal entity; the files stay. */
 export async function updateDocument(documentId: string, data: DocumentUpdateRequest) {
   const res = await api.put<ApiResponse<DocumentDetail>>(
-    API_ROUTES.documents.detail(documentId),
+    DOCUMENT_ROUTES.documents.detail(documentId),
     data
   );
   return res.data;
@@ -55,7 +57,7 @@ export async function updateDocument(documentId: string, data: DocumentUpdateReq
  */
 export async function replaceDocumentFiles(documentId: string, files: DocumentTemplateFiles) {
   const res = await api.put<ApiResponse<DocumentDetail>>(
-    API_ROUTES.documents.files(documentId),
+    DOCUMENT_ROUTES.documents.files(documentId),
     documentFilesFormData(files),
     { headers: { "Content-Type": "multipart/form-data" } }
   );
@@ -82,19 +84,23 @@ export async function uploadDocumentFile(
   const formData = new FormData();
   formData.append("file", file, file.name);
   if (folderId !== null) formData.append("folderId", folderId);
-  const res = await api.post<ApiResponse<DocumentDetail>>(API_ROUTES.documents.upload, formData, {
-    headers: { "Content-Type": "multipart/form-data" },
-    timeout: LIBRARY_UPLOAD_TIMEOUT_MS,
-    onUploadProgress: (event) => {
-      if (event.total) onProgress(event.loaded / event.total);
-    },
-  });
+  const res = await api.post<ApiResponse<DocumentDetail>>(
+    DOCUMENT_ROUTES.documents.upload,
+    formData,
+    {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: LIBRARY_UPLOAD_TIMEOUT_MS,
+      onUploadProgress: (event) => {
+        if (event.total) onProgress(event.loaded / event.total);
+      },
+    }
+  );
   return res.data;
 }
 
 /** Removes the document and its files; the snapshots on mails stay. */
 export async function deleteDocument(documentId: string): Promise<void> {
-  await api.delete(API_ROUTES.documents.detail(documentId));
+  await api.delete(DOCUMENT_ROUTES.documents.detail(documentId));
 }
 
 /**
@@ -106,14 +112,17 @@ export async function deleteDocument(documentId: string): Promise<void> {
  * answer is parsed, as its URL becomes the source of a script.
  */
 export async function getDocumentEditor(documentId: string, mode: DocumentEditorMode) {
-  const res = await api.get<ApiResponse<DocumentEditor>>(API_ROUTES.documents.editor(documentId), {
-    params: { mode },
-  });
+  const res = await api.get<ApiResponse<DocumentEditor>>(
+    DOCUMENT_ROUTES.documents.editor(documentId),
+    {
+      params: { mode },
+    }
+  );
   return { ...res.data, data: documentEditorSchema.parse(res.data.data) };
 }
 
 /** Every legal entity of the organization, by short name; unpaged. */
 export async function listLegalEntities() {
-  const res = await api.get<ApiResponse<LegalEntityListItem[]>>(API_ROUTES.legalEntities.list);
+  const res = await api.get<ApiResponse<LegalEntityListItem[]>>(DOCUMENT_ROUTES.legalEntities.list);
   return res.data;
 }

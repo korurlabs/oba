@@ -1,5 +1,5 @@
-import { isApiError } from "@oba/shared/api/axios";
-import { apiErrorText, validationFieldErrors } from "@/lib/api-error-text";
+import { isApiError } from "../../../api/axios";
+import { apiErrorText, validationFieldErrors } from "../../../lib/api-error-text";
 
 /** Refusals of the document template endpoints that have a text of their own. */
 const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {

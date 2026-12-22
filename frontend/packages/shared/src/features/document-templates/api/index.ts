@@ -1,6 +1,6 @@
-import { api } from "@/lib/api/client";
-import { API_ROUTES } from "@/lib/api-routes";
-import type { ApiResponse } from "@oba/shared/schema";
+import { api } from "../../../api/client";
+import { DOCUMENT_TEMPLATE_ROUTES } from "../constants/api-routes";
+import type { ApiResponse } from "../../../schema";
 import {
   HTML_MEDIA_TYPE,
   PDF_MEDIA_TYPE,
@@ -14,7 +14,7 @@ import {
 
 /** One page of the organization's templates, ordered by name, then language. */
 export async function listDocumentTemplates(params: DocumentTemplateQueryRequest) {
-  const res = await api.get<DocumentTemplateListApiResponse>(API_ROUTES.documentTemplates.list, {
+  const res = await api.get<DocumentTemplateListApiResponse>(DOCUMENT_TEMPLATE_ROUTES.list, {
     params,
   });
   return res.data;
@@ -23,7 +23,7 @@ export async function listDocumentTemplates(params: DocumentTemplateQueryRequest
 /** One template with its content; the file URLs are signed and short-lived. */
 export async function getDocumentTemplate(templateId: string) {
   const res = await api.get<ApiResponse<DocumentTemplateDetail>>(
-    API_ROUTES.documentTemplates.detail(templateId)
+    DOCUMENT_TEMPLATE_ROUTES.detail(templateId)
   );
   return res.data;
 }
@@ -35,7 +35,7 @@ export async function getDocumentTemplate(templateId: string) {
  */
 export async function createDocumentTemplate(data: DocumentTemplateRequest) {
   const res = await api.post<ApiResponse<DocumentTemplateDetail>>(
-    API_ROUTES.documentTemplates.list,
+    DOCUMENT_TEMPLATE_ROUTES.list,
     data
   );
   return res.data;
@@ -44,7 +44,7 @@ export async function createDocumentTemplate(data: DocumentTemplateRequest) {
 /** Replaces every field, the type included; the files are kept. ADMIN or OWNER only. */
 export async function updateDocumentTemplate(templateId: string, data: DocumentTemplateRequest) {
   const res = await api.put<ApiResponse<DocumentTemplateDetail>>(
-    API_ROUTES.documentTemplates.detail(templateId),
+    DOCUMENT_TEMPLATE_ROUTES.detail(templateId),
     data
   );
   return res.data;
@@ -78,7 +78,7 @@ export async function replaceDocumentTemplateFiles(
   files: DocumentTemplateUpload
 ) {
   const res = await api.put<ApiResponse<DocumentTemplateDetail>>(
-    API_ROUTES.documentTemplates.files(templateId),
+    DOCUMENT_TEMPLATE_ROUTES.files(templateId),
     documentFilesFormData(files),
     { headers: { "Content-Type": "multipart/form-data" } }
   );
@@ -87,5 +87,5 @@ export async function replaceDocumentTemplateFiles(
 
 /** Removes the template and its files; attachments copied from it stay. ADMIN or OWNER only. */
 export async function deleteDocumentTemplate(templateId: string): Promise<void> {
-  await api.delete(API_ROUTES.documentTemplates.detail(templateId));
+  await api.delete(DOCUMENT_TEMPLATE_ROUTES.detail(templateId));
 }

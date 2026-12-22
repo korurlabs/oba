@@ -1,5 +1,5 @@
 import { isApiError } from "@oba/shared/api/axios";
-import { apiErrorText, validationFieldErrors } from "@/lib/api-error-text";
+import { apiErrorText, validationFieldErrors } from "@oba/shared/lib/api-error-text";
 
 /**
  * The refusal of a new owner who is an active member without Otak access:

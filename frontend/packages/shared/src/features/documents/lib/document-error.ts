@@ -1,5 +1,5 @@
-import { isApiError } from "@oba/shared/api/axios";
-import { apiErrorText, validationFieldErrors } from "@/lib/api-error-text";
+import { isApiError } from "../../../api/axios";
+import { apiErrorText, validationFieldErrors } from "../../../lib/api-error-text";
 
 /** Refusals of the document, folder and legal entity endpoints that have a text of their own. */
 const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
@@ -17,10 +17,19 @@ const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
   OTK_NOT_001: "errors.relationNotFound",
   AZR_UPS_001: "errors.uploadFailed",
   GEN_API_008: "errors.fileTooLarge",
-  APP_SEC_001: "errors.noOtakAccess",
   APP_SEC_002: "errors.forbidden",
   ORG_SEC_003: "errors.forbidden",
   GEN_VAL_001: "errors.validation",
+};
+
+/**
+ * The text of an APP_SEC_001 for the app the server names in
+ * `errorValues.App`: every document needs Aru, and a document of a relation
+ * also needs Otak, so a member with Aru can still be refused for Otak.
+ */
+const APP_ACCESS_TEXT_KEYS: Partial<Record<string, string>> = {
+  ARU: "errors.noAruAccess",
+  OTAK: "errors.noOtakAccess",
 };
 
 /**
@@ -44,6 +53,12 @@ export function documentErrorText(
   t: (key: string) => string,
   fallbackKey: string
 ): string {
+  if (isApiError(error, "APP_SEC_001")) {
+    const app = error.errorValues.App;
+    const textKey = typeof app === "string" ? APP_ACCESS_TEXT_KEYS[app] : undefined;
+    // Aru is checked first on every document endpoint, so a refusal that names no app is for Aru.
+    return t(textKey ?? "errors.noAruAccess");
+  }
   return apiErrorText(error, t, fallbackKey, ERROR_TEXT_KEYS);
 }
 

@@ -14,10 +14,13 @@ import {
 } from "@oba/ui/sky/dialog";
 import { Button } from "@oba/ui/sky/button";
 import { DocumentTemplateFileField } from "@/features/document-templates/components/document-template-file-field";
-import { HTML_MEDIA_TYPE, PDF_MEDIA_TYPE } from "@/features/document-templates/schemas";
-import { useReplaceDocumentFiles } from "../hooks/use-documents";
-import { createDocumentFilesFormSchema, type DocumentFilesFormValues } from "../schemas";
-import { applyDocumentFieldErrors } from "./apply-document-field-errors";
+import { HTML_MEDIA_TYPE, PDF_MEDIA_TYPE } from "@oba/shared/features/document-templates/schemas";
+import { useReplaceDocumentFiles } from "@oba/shared/features/documents/hooks/use-documents";
+import {
+  createDocumentFilesFormSchema,
+  type DocumentFilesFormValues,
+} from "@oba/shared/features/documents/schemas";
+import { applyDocumentFieldErrors } from "@oba/shared/features/documents/components/apply-document-field-errors";
 
 export interface DocumentFilesDialogProps {
   documentId: string;

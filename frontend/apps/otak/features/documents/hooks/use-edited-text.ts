@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
-import type { DocumentUser } from "../schemas";
+import type { DocumentUser } from "@oba/shared/features/documents/schemas";
 
 /**
  * The text of a document's last change, "Today by Merthan Tukus" or "Nov 3,

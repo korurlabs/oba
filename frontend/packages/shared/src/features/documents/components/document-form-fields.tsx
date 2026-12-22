@@ -3,8 +3,8 @@
 import { useMemo } from "react";
 import { useFormContext } from "react-hook-form";
 import { useTranslations } from "next-intl";
-import { SelectField, TextField, type SelectOption } from "@oba/shared/features/form";
-import { DocumentLanguageSchema, DOCUMENT_TYPES } from "@/features/document-templates/schemas";
+import { SelectField, TextField, type SelectOption } from "../../form";
+import { DocumentLanguageSchema, DOCUMENT_TYPES } from "../../document-templates/schemas";
 import { DOCUMENT_LIMITS, type DocumentEditFormValues, type LegalEntityListItem } from "../schemas";
 
 /** The legal entities as select options, by short name. */

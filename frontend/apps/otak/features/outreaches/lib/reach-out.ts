@@ -1,5 +1,5 @@
 import { ContactEmailType, type ContactListItem } from "@/features/contacts/schemas";
-import type { DocumentLanguage } from "@/features/document-templates/schemas";
+import type { DocumentLanguage } from "@oba/shared/features/document-templates/schemas";
 import type { MailTemplateDetail } from "@/features/mail-templates/schemas";
 import {
   RELATION_LIMITS,

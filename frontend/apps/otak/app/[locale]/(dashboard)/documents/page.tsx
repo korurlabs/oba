@@ -3,7 +3,7 @@ import { auth } from "@oba/shared/libs/auth";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { prefetchDocumentFolders } from "@/features/document-folders/lib/prefetch";
 import { DocumentsView } from "@/features/documents/components/documents-view";
-import { relationPickerQuery } from "@/features/documents/lib/picker-queries";
+import { relationPickerQuery } from "@/features/relations/lib/picker-queries";
 import {
   loadDocumentFilterParams,
   toDocumentQuery,

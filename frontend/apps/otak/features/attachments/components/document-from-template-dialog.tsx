@@ -15,19 +15,19 @@ import {
   DialogTitle,
 } from "@oba/ui/sky/dialog";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { documentTemplateErrorText } from "@/features/document-templates/lib/document-template-error";
-import type { DocumentTemplateListItem } from "@/features/document-templates/schemas";
-import { applyDocumentFieldErrors } from "@/features/documents/components/apply-document-field-errors";
-import { DocumentDetailFields } from "@/features/documents/components/document-form-fields";
-import { useCreateDocument } from "@/features/documents/hooks/use-documents";
-import { useLegalEntities } from "@/features/documents/hooks/use-legal-entities";
-import { useTemplateOptions } from "@/features/documents/hooks/use-template-options";
-import { documentErrorText } from "@/features/documents/lib/document-error";
+import { documentTemplateErrorText } from "@oba/shared/features/document-templates/lib/document-template-error";
+import type { DocumentTemplateListItem } from "@oba/shared/features/document-templates/schemas";
+import { applyDocumentFieldErrors } from "@oba/shared/features/documents/components/apply-document-field-errors";
+import { DocumentDetailFields } from "@oba/shared/features/documents/components/document-form-fields";
+import { useCreateDocument } from "@oba/shared/features/documents/hooks/use-documents";
+import { useLegalEntities } from "@oba/shared/features/documents/hooks/use-legal-entities";
+import { useTemplateOptions } from "@oba/shared/features/documents/hooks/use-template-options";
+import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
 import {
   emptyDocumentCreateFormValues,
   toDocumentCreateRequest,
   type LegalEntityListItem,
-} from "@/features/documents/schemas";
+} from "@oba/shared/features/documents/schemas";
 import { useAttachDocumentSnapshot } from "../hooks/use-document-snapshots";
 import { attachableTemplates } from "../lib/document-snapshots";
 import {

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { ApiResponse } from "@oba/shared/schema";
-import { instantSchema } from "@oba/shared/lib/date-schemas";
+import type { ApiResponse, Pagination } from "../../../schema";
+import { instantSchema } from "../../../lib/date-schemas";
 import {
   DOCUMENT_TEMPLATE_LIMITS,
   DocumentLanguage,
@@ -9,8 +9,7 @@ import {
   DocumentTypeSchema,
   isHtmlFile,
   isPdfFile,
-} from "@/features/document-templates/schemas";
-import { relationPaginationSchema } from "@/features/relations/schemas";
+} from "../../document-templates/schemas";
 
 // ── Enum Schemas ────────────────────────────────────────────────────
 
@@ -20,7 +19,7 @@ export type DocumentEntityType = z.infer<typeof DocumentEntityTypeSchema>;
 export const DocumentEntityType = DocumentEntityTypeSchema.enum;
 
 /**
- * HTML for a document designed in Otak, FILE for one stored file, such as a
+ * HTML for a document designed from a template, FILE for one stored file, such as a
  * file imported from another library. A FILE document has no owner, legal
  * entity, type or language, and the server refuses to edit it, replace its
  * files or attach it to a mail.
@@ -273,7 +272,7 @@ export type LegalEntityListItem = z.infer<typeof legalEntityListItemSchema>;
 
 /** The list envelope, with the API's own paging block. */
 export type DocumentListApiResponse = Omit<ApiResponse<DocumentListItem[]>, "pagination"> & {
-  pagination?: z.infer<typeof relationPaginationSchema>;
+  pagination?: Pagination;
 };
 
 // ── Form Mapping ────────────────────────────────────────────────────

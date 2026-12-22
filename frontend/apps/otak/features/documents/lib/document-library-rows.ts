@@ -1,6 +1,6 @@
 import { childrenOf, subfolderCountsOf } from "@/features/document-folders/lib/folder-tree";
 import type { DocumentFolder } from "@/features/document-folders/schemas";
-import type { DocumentListItem } from "../schemas";
+import type { DocumentListItem } from "@oba/shared/features/documents/schemas";
 import {
   hasPopoverDocumentFilter,
   toDocumentQuery,

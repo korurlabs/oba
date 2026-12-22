@@ -11,8 +11,8 @@ import {
   DOCUMENT_TYPES,
   DocumentTypeSchema,
   type DocumentType,
-} from "@/features/document-templates/schemas";
-import { documentErrorText } from "@/features/documents/lib/document-error";
+} from "@oba/shared/features/document-templates/schemas";
+import { documentErrorText } from "@oba/shared/features/documents/lib/document-error";
 import { useAttachDocumentSnapshot } from "../hooks/use-document-snapshots";
 import { useSnapshotDocumentOptions } from "../hooks/use-snapshot-document-options";
 import { NEW_FROM_TEMPLATE, withNewFromTemplate } from "../lib/document-snapshots";

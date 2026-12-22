@@ -1,7 +1,6 @@
 import { z } from "zod";
-import type { ApiResponse } from "@oba/shared/schema";
-import { instantSchema } from "@oba/shared/lib/date-schemas";
-import { relationPaginationSchema } from "@/features/relations/schemas";
+import type { ApiResponse, Pagination } from "../../../schema";
+import { instantSchema } from "../../../lib/date-schemas";
 
 // ── Enum Schemas ────────────────────────────────────────────────────
 
@@ -214,7 +213,7 @@ export type DocumentTemplateListApiResponse = Omit<
   ApiResponse<DocumentTemplateListItem[]>,
   "pagination"
 > & {
-  pagination?: z.infer<typeof relationPaginationSchema>;
+  pagination?: Pagination;
 };
 
 // ── Form Mapping ────────────────────────────────────────────────────

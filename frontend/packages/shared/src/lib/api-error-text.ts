@@ -1,4 +1,4 @@
-import { isApiError } from "@oba/shared/api/axios";
+import { isApiError } from "../api/axios";
 
 /**
  * The text a failed request shows: the translated text `textKeys` names for
