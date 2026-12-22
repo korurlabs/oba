@@ -211,7 +211,17 @@ public class AppleCredentialHelper {
         return text.toString();
     }
 
-    /** The DER of the certificate; null when it cannot be encoded, so the caller's validator refuses it. */
+    /**
+     * Purpose:
+     * The DER of the certificate; null when it cannot be encoded, so the caller's validator refuses it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param certificate the certificate to encode
+     * @return the DER bytes, or null when the certificate cannot be encoded
+     */
     private byte[] encodeCertificateDer(X509Certificate certificate) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleCredentialHelperLogConstant.ENCODING_CERTIFICATE_DER);
         byte[] der = null;

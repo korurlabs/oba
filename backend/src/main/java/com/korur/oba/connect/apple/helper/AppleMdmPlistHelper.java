@@ -418,6 +418,10 @@ public class AppleMdmPlistHelper {
      * The EncryptedNewRecoveryKey of a RotateResult as base64; empty when it is absent, of another type or
      * empty.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
      * @param rotateResult the RotateResult dictionary of the answer
      * @return the new key as base64 CMS, or empty
      */

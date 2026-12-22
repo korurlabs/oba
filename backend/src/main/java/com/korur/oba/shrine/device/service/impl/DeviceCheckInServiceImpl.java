@@ -581,10 +581,19 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     }
 
     /**
+     * Purpose:
      * Escrows the new recovery key of an acknowledged RotateFileVaultKey through the same path as a key the
      * Mac reports, so it supersedes the key that was revealed. The command always names the escrow
      * certificate, so an acknowledgement without a new key means Ulak cannot reveal the Mac's key until the
      * Mac reports it again; that is logged as a warning, with ids only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param reportedCommand the command the message reports on, if Ulak knows it
+     * @param message         the connect message of the Mac
+     * @param device          the Mac that answered
      */
     private void recordRotatedRecoveryKey(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message,
             Device device) {
