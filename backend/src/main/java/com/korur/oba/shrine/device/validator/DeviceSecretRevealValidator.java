@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.constant.FileVaultEscrowConstant;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
@@ -32,7 +33,7 @@ import com.korur.oba.shrine.device.repository.DeviceFileVaultKeyRepository;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -86,7 +87,7 @@ public class DeviceSecretRevealValidator {
      * @throws InternalServerErrorException APL_INT_001 when the text is not a recovery key
      */
     public void ensureRecoveryKeyFormat(String recoveryKey, UUID deviceId, UUID fileVaultKeyId) {
-        if (DeviceSecretRevealConstant.RECOVERY_KEY_FORMAT.matcher(recoveryKey).matches()) {
+        if (FileVaultEscrowConstant.RECOVERY_KEY_FORMAT.matcher(recoveryKey).matches()) {
             return;
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,

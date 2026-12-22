@@ -8,7 +8,7 @@ import type { DeviceCommandQueryRequest, DeviceQueryRequest } from "../schemas";
  * uses (see `features/organizations/hooks/query-keys.ts`).
  *
  * Keys start with the organization id, so that `organization(orgId)` matches
- * every list, device and command page of that organization, and `lists(orgId)`
+ * every list, device, command page and profile list of that organization, and `lists(orgId)`
  * every page of the list.
  */
 export const DEVICE_KEYS = {
@@ -23,4 +23,6 @@ export const DEVICE_KEYS = {
     [...DEVICE_KEYS.organization(orgId), "commands", deviceId] as const,
   commands: (orgId: string, deviceId: string, params: DeviceCommandQueryRequest) =>
     [...DEVICE_KEYS.deviceCommands(orgId, deviceId), params] as const,
+  profiles: (orgId: string, deviceId: string) =>
+    [...DEVICE_KEYS.organization(orgId), "profiles", deviceId] as const,
 };

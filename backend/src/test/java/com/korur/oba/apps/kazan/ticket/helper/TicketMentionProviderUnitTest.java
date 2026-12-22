@@ -5,6 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.invocation.Invocation;
@@ -53,7 +55,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Tickets as mention targets")
@@ -130,6 +132,28 @@ class TicketMentionProviderUnitTest {
             verify(ticketQueryService).searchAccessibleTickets(userId, orgId, "fix", 10);
             verify(ticketQueryService, never()).findEntityInOrganization(org.mockito.ArgumentMatchers.any(),
                     org.mockito.ArgumentMatchers.<Collection<UUID>>any());
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({
+                "A/B-1, /ticket/A%2FB-1",
+                "../A-1, /ticket/..%2FA-1",
+                "MY BOARD-1, /ticket/MY%20BOARD-1"
+        })
+        @DisplayName("A found ticket whose key holds a slash, dots or a space is linked to its own page only")
+        void unusualKey_isLinkedToItsOwnPage(String ticketKey, String ticketPath) {
+            // Arrange: a member with Kazan access finds one ticket with an unusual key.
+            givenMentioner(OrganizationMemberRole.MEMBER);
+            Ticket unusualTicket = aTicket(ticketKey, "Fix login");
+            when(ticketQueryService.searchAccessibleTickets(userId, orgId, "fix", 10))
+                    .thenReturn(List.of(unusualTicket));
+
+            // Act: the picker searches for "fix".
+            List<MentionTargetSummary> targets = provider.search(aUser(), orgId, "fix", 10);
+
+            // Assert: the label shows the key as written, and the link holds it as one encoded part.
+            assertThat(targets).containsExactly(new MentionTargetSummary(MentionEntityType.TICKET,
+                    unusualTicket.getId(), ticketKey + " Fix login", ticketPath));
         }
 
         @Test
@@ -235,6 +259,30 @@ class TicketMentionProviderUnitTest {
                     first.getId(), "B-1 Fix login", "/ticket/B-1"));
             assertThat(targets.get(second.getId())).isEqualTo(new MentionTargetSummary(MentionEntityType.TICKET,
                     second.getId(), "B-2 Add export", "/ticket/B-2"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({
+                "A/B-1, /ticket/A%2FB-1",
+                "../A-1, /ticket/..%2FA-1",
+                "MY BOARD-1, /ticket/MY%20BOARD-1"
+        })
+        @DisplayName("A mentioned ticket whose key holds a slash, dots or a space is linked to its own page only")
+        void unusualKey_isLinkedToItsOwnPage(String ticketKey, String ticketPath) {
+            // Arrange: a member with Kazan access may read one ticket with an unusual key.
+            givenMentioner(OrganizationMemberRole.MEMBER);
+            Ticket unusualTicket = aTicket(ticketKey, "Fix login");
+            when(ticketQueryService.getAccessibleTickets(userId, orgId, List.of(unusualTicket.getId())))
+                    .thenReturn(List.of(unusualTicket));
+
+            // Act: the ticket is resolved.
+            Map<UUID, MentionTargetSummary> targets = provider.resolveReadable(aUser(), orgId,
+                    List.of(unusualTicket.getId()));
+
+            // Assert: the label shows the key as written, and the link holds it as one encoded part.
+            assertThat(targets).containsOnlyKeys(unusualTicket.getId());
+            assertThat(targets.get(unusualTicket.getId())).isEqualTo(new MentionTargetSummary(
+                    MentionEntityType.TICKET, unusualTicket.getId(), ticketKey + " Fix login", ticketPath));
         }
 
         @Test
