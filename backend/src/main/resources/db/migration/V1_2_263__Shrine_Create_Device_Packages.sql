@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Create Device Packages
--- V1_2_262__Shrine_Create_Device_Packages.sql
+-- V1_2_263__Shrine_Create_Device_Packages.sql
 --
 -- A signed installer package Ulak installs on the organization's Macs with
 -- InstallEnterpriseApplication, such as Company Portal. The package itself stays
