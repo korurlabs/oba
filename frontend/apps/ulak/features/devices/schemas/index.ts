@@ -57,6 +57,27 @@ export const DeviceCommandRequestTypeSchema = z.enum([
 export type DeviceCommandRequestType = z.infer<typeof DeviceCommandRequestTypeSchema>;
 export const DeviceCommandRequestType = DeviceCommandRequestTypeSchema.enum;
 
+/**
+ * Where one of the organization's profiles stands on a Mac, against the Mac's
+ * latest profile list: not listed, listed without a confirmed install of the
+ * current version, current, or no list reported yet.
+ */
+export const DeviceProfileStateSchema = z.enum(["CURRENT", "OUTDATED", "MISSING", "NOT_REPORTED"]);
+export type DeviceProfileState = z.infer<typeof DeviceProfileStateSchema>;
+export const DeviceProfileState = DeviceProfileStateSchema.enum;
+
+/** Where Ulak's last install or removal of a profile on the Mac stands. */
+export const DeviceProfileInstallStatusSchema = z.enum([
+  "INSTALL_PENDING",
+  "INSTALLED",
+  "INSTALL_FAILED",
+  "REMOVE_PENDING",
+  "REMOVED",
+  "REMOVE_FAILED",
+]);
+export type DeviceProfileInstallStatus = z.infer<typeof DeviceProfileInstallStatusSchema>;
+export const DeviceProfileInstallStatus = DeviceProfileInstallStatusSchema.enum;
+
 /** The fields the API sorts a Mac's command history by. */
 export const DeviceCommandSortBySchema = z.enum([
   "createdAt",
@@ -157,6 +178,23 @@ export const DeviceCommandSchema = z.object({
   errorReported: z.boolean(),
 });
 export type DeviceCommand = z.infer<typeof DeviceCommandSchema>;
+
+/**
+ * One profile the Mac is expected to have. The install values are null for a
+ * profile Ulak never queued for the Mac; the report time is null until the
+ * Mac first lists its profiles.
+ */
+export const DeviceProfileStatusSchema = z.object({
+  profileId: z.string(),
+  identifier: z.string(),
+  displayName: z.string(),
+  version: z.number().int(),
+  state: DeviceProfileStateSchema,
+  installStatus: DeviceProfileInstallStatusSchema.nullable(),
+  installedVersion: z.number().int().nullable(),
+  reportedAt: instantSchema.nullable(),
+});
+export type DeviceProfileStatus = z.infer<typeof DeviceProfileStatusSchema>;
 
 /** The answer of an owner assignment. */
 export const DeviceOwnerResultSchema = z.object({

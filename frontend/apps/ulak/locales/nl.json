@@ -969,6 +969,36 @@
       "ownerNotFound": "Deze persoon is geen actief lid van de organisatie",
       "ownerError": "De eigenaar kon niet worden toegewezen"
     },
+    "profiles": {
+      "title": "Profielen",
+      "loading": "Profielen laden",
+      "emptyTitle": "Nog geen profielen",
+      "emptyDescription": "De profielen die je organisatie naar haar Macs stuurt, verschijnen hier.",
+      "versionCurrent": "v{version}",
+      "versionInstalled": "v{installed} van v{version}",
+      "versionNotInstalled": "v{version}, niet geïnstalleerd",
+      "columns": {
+        "displayName": "Profiel",
+        "state": "Status",
+        "version": "Versie",
+        "installStatus": "Laatste actie",
+        "reportedAt": "Gemeld"
+      },
+      "states": {
+        "CURRENT": "Actueel",
+        "OUTDATED": "Verouderd",
+        "MISSING": "Ontbreekt",
+        "NOT_REPORTED": "Niet gemeld"
+      },
+      "installStatuses": {
+        "INSTALL_PENDING": "Installatie in wachtrij",
+        "INSTALLED": "Geïnstalleerd",
+        "INSTALL_FAILED": "Installatie mislukt",
+        "REMOVE_PENDING": "Verwijdering in wachtrij",
+        "REMOVED": "Verwijderd",
+        "REMOVE_FAILED": "Verwijdering mislukt"
+      }
+    },
     "commands": {
       "title": "Opdrachtgeschiedenis",
       "loading": "Opdrachten laden",
