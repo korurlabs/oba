@@ -27,6 +27,8 @@ public enum EmailTemplateType {
 
     // Ulak devices
     DEVICE_FILEVAULT_KEY_REVEALED("device-filevault-key-revealed"),
+    DEVICE_LOCK_REQUESTED("device-lock-requested"),
+    DEVICE_ERASE_REQUESTED("device-erase-requested"),
     APPLE_CREDENTIAL_ENDING("apple-credential-ending"),
 
     // Kazan tickets

@@ -61,6 +61,7 @@ import com.korur.oba.shrine.device.entity.DeviceFileVaultKey;
 import com.korur.oba.shrine.device.entity.DeviceSecretReveal;
 import com.korur.oba.shrine.device.enums.DeviceSecretKind;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
+import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.device.mapper.DeviceSecretRevealMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRequestRepository;
@@ -133,7 +134,7 @@ class DeviceSecretRevealServiceImplUnitTest {
                 new DeviceValidator(deviceRepository, deviceEnrollmentRepository, deviceEnrollmentRequestRepository,
                         loggingService),
                 new DeviceSecretRevealValidator(deviceFileVaultKeyRepository, loggingService),
-                new DeviceSecretRevealMapper(), appleConnectionQueryService, organizationMemberQueryService,
+                new DeviceSecretRevealMapper(new DeviceHelper()), appleConnectionQueryService, organizationMemberQueryService,
                 userQueryService, auditService, auditLogMapper, outboxEventService, aesEncryptionService,
                 loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
     }
