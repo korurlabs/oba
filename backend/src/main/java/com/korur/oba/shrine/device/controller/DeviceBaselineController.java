@@ -116,8 +116,8 @@ public class DeviceBaselineController {
     @PutMapping
     @RequiredUserAccess(OrganizationMemberRole.OWNER)
     @Operation(summary = "Update device baseline", description = "Replaces the device baseline as a whole, based "
-            + "on the version the client read; a request equal to the baseline in force stores nothing; "
-            + "organization owners only")
+            + "on the version the client read; a change is audited and emailed to every owner, a request equal to "
+            + "the baseline in force stores nothing; organization owners only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -134,7 +134,7 @@ public class DeviceBaselineController {
             @Valid @RequestBody DeviceBaselineUpdateRequest request) {
         // Record what was asked; the caller is on every line of the request already.
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceBaselineControllerLogConstant.UPDATE_REQUEST);
-        // Store a change.
+        // Store a change, audit it and email the owners.
         DeviceBaselineResponse response = deviceBaselineService.updateBaseline(user, organizationId, request);
         // Record the outcome.
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DeviceBaselineControllerLogConstant.UPDATE_COMPLETED);
