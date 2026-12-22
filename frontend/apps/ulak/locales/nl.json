@@ -1106,6 +1106,16 @@
         "recoveryKey": "Herstelsleutel",
         "escrowedAt": "In bewaring gegeven op {date}",
         "close": "Sluiten"
+      },
+      "sync": {
+        "button": "Nu synchroniseren",
+        "title": "Deze Mac synchroniseren",
+        "description": "De Mac {serial} wordt gevraagd om zijn apparaatgegevens, beveiligingsstatus, geïnstalleerde apps en profielen. In de geschiedenis zie je wanneer de Mac op elk verzoek heeft geantwoord.",
+        "confirm": "Nu synchroniseren",
+        "sending": "Synchroniseren...",
+        "success": "Inventaris opgevraagd bij de Mac",
+        "alreadyWaiting": "Er wacht al een inventarisverzoek op de Mac",
+        "needsEnrollment": "Synchroniseren vereist een actieve inschrijving."
       }
     }
   }
