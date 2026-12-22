@@ -27,7 +27,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Builds the response, the audit values and the OWNER email of a lock or erase.
+ * Builds the response, the audit values and the OWNER email of a lock or erase, and the response and
+ * audit values of a retirement.
  *
  * Bigger picture:
  * None carries the PIN or the payload: the audit values name the serial, the command and the reason,
@@ -37,7 +38,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -77,6 +78,23 @@ public class DeviceActionMapper {
         values.put(DeviceConstant.AUDIT_FIELD_SERIAL_NUMBER, device.getSerialNumber());
         values.put(DeviceActionConstant.AUDIT_FIELD_COMMAND_UUID, command.getCommandUuid());
         values.put(DeviceActionConstant.AUDIT_FIELD_REASON, reason);
+        return values;
+    }
+
+    /**
+     * Maps a Mac about to be retired to the old values of its retirement's audit row: the owner whose
+     * link the retirement ends, so the audit trail shows who used the Mac last.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param device the device before the retirement
+     * @return the audit values
+     */
+    public Map<String, Object> toRetirementOldValues(Device device) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put(DeviceConstant.AUDIT_FIELD_OWNER_USER_ID, device.getOwnerUserId());
         return values;
     }
 

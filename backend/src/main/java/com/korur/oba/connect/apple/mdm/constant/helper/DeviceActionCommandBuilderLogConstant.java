@@ -1,7 +1,7 @@
 package com.korur.oba.connect.apple.mdm.constant.helper;
 
 /**
- * Log messages of the lock and erase command builder. They name the kind of command only, never the
+ * Log messages of the device command builder. They name the command and its profile, never the
  * PIN or the message shown on the Mac.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -21,4 +21,6 @@ public final class DeviceActionCommandBuilderLogConstant {
     public static final String DIGITS_DRAWN = "Drew {} random digits";
     public static final String BUILDING_ERASE_DEVICE = "Building an EraseDevice command";
     public static final String ERASE_DEVICE_BUILT = "Built an EraseDevice command";
+    public static final String BUILDING_REMOVE_PROFILE = "Building a RemoveProfile command: profileIdentifier={}";
+    public static final String REMOVE_PROFILE_BUILT = "Built a RemoveProfile command";
 }

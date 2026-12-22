@@ -21,7 +21,7 @@ import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  * @see com.korur.oba.shrine.device.service.impl.DeviceCommandServiceImpl
  */
 public interface DeviceCommandService {
@@ -112,6 +112,28 @@ public interface DeviceCommandService {
      */
     DeviceCommand enqueueProfileCommand(UUID organizationId, UUID deviceId, DeviceCommandRequestType requestType,
             String payloadPlist, String profileIdentifier);
+
+    /**
+     * Purpose:
+     * Queues an OWNER's profile command like {@link #enqueueProfileCommand}, with who asked and its deadline,
+     * both set before the first save, since the requester can never change once the command is stored.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId    the organization that manages the Mac
+     * @param deviceId          the device ID
+     * @param requestType       INSTALL_PROFILE or REMOVE_PROFILE
+     * @param payloadPlist      the Command dictionary as an XML property list, in clear
+     * @param profileIdentifier the PayloadIdentifier of the profile the command acts on
+     * @param requestedByUserId the OWNER who asked
+     * @param deadlineAt        when the command is reported as overdue if the Mac has not run it
+     * @return the stored QUEUED command
+     */
+    DeviceCommand enqueueRequestedProfileCommand(UUID organizationId, UUID deviceId,
+            DeviceCommandRequestType requestType, String payloadPlist, String profileIdentifier,
+            UUID requestedByUserId, Instant deadlineAt);
 
     /**
      * Purpose:

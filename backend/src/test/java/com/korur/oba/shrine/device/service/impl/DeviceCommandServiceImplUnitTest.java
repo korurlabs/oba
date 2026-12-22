@@ -422,6 +422,52 @@ class DeviceCommandServiceImplUnitTest {
         }
     }
 
+    @Nested
+    @DisplayName("Queueing an OWNER's profile command for a Mac")
+    class EnqueueRequestedProfileCommand {
+
+        @Test
+        @DisplayName("The command is stored with its profile, who asked and its deadline")
+        void managedMac_profileCommandIsStoredWithRequesterAndDeadline() {
+            // Arrange: the Mac is managed under an ACTIVE enrollment, and the store keeps what it is given.
+            DeviceEnrollment activeEnrollment = anActiveEnrollment();
+            aManagedMacWith(activeEnrollment);
+            UUID ownerId = UUID.randomUUID();
+            Instant deadlineAt = Instant.parse("2026-12-29T10:00:00Z");
+
+            // Act: an OWNER asks for the removal of the enrollment profile.
+            service.enqueueRequestedProfileCommand(organizationId, deviceId, DeviceCommandRequestType.REMOVE_PROFILE,
+                    PAYLOAD, "com.korur.ulak.enrollment", ownerId, deadlineAt);
+
+            // Assert: the command handed to the store already names the profile, the requester and the deadline.
+            ArgumentCaptor<DeviceCommand> saved = ArgumentCaptor.forClass(DeviceCommand.class);
+            verify(deviceCommandRepository).save(saved.capture());
+            assertThat(saved.getValue().getProfileIdentifier()).isEqualTo("com.korur.ulak.enrollment");
+            assertThat(saved.getValue().getRequestedByUserId()).isEqualTo(ownerId);
+            assertThat(saved.getValue().getDeadlineAt()).isEqualTo(deadlineAt);
+            assertThat(saved.getValue().getEnrollmentId()).isEqualTo(activeEnrollment.getId());
+            verify(outboxEventService).create(any(OutboxCreateDTO.class));
+        }
+
+        @Test
+        @DisplayName("A Mac without an ACTIVE enrollment is refused with 409 and nothing is stored")
+        void macWithoutActiveEnrollment_isRefused() {
+            // Arrange: the device exists but is not managed.
+            when(deviceRepository.findByIdAndOrganizationIdForUpdate(deviceId, organizationId))
+                    .thenReturn(Optional.of(aDevice()));
+            when(deviceEnrollmentRepository.findByDeviceIdAndOrganizationIdAndStatus(deviceId, organizationId,
+                    DeviceEnrollmentStatus.ACTIVE)).thenReturn(Optional.empty());
+
+            // Act and Assert: the request is refused before anything is stored or pushed.
+            assertThatThrownBy(() -> service.enqueueRequestedProfileCommand(organizationId, deviceId,
+                    DeviceCommandRequestType.REMOVE_PROFILE, PAYLOAD, "com.korur.ulak.enrollment",
+                    UUID.randomUUID(), Instant.parse("2026-12-29T10:00:00Z")))
+                    .isInstanceOf(ConflictException.class);
+            verify(deviceCommandRepository, never()).save(any(DeviceCommand.class));
+            verify(outboxEventService, never()).create(any(OutboxCreateDTO.class));
+        }
+    }
+
     /**
      * Purpose:
      * Queueing an OWNER's lock or erase for a device of the organization.

@@ -26,10 +26,11 @@ import java.util.Set;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * The DeviceLock and EraseDevice Command dictionaries, stored without a PIN, and the PIN drawn for them.
+ * The DeviceLock and EraseDevice Command dictionaries, stored without a PIN, the PIN drawn for them, and
+ * the RemoveProfile Command dictionary.
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Lock and erase command builder")
+@DisplayName("Device command builder")
 class DeviceActionCommandBuilderUnitTest {
 
     @Mock
@@ -113,6 +114,27 @@ class DeviceActionCommandBuilderUnitTest {
             NSDictionary command = (NSDictionary) PropertyListParser.parse(plist.getBytes(StandardCharsets.UTF_8));
             assertThat(command.objectForKey("RequestType").toString()).isEqualTo("EraseDevice");
             assertThat(command.containsKey("PIN")).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("buildRemoveProfile")
+    class BuildRemoveProfile {
+
+        @Test
+        @DisplayName("A RemoveProfile names the profile the Mac removes by its identifier")
+        void profileIdentifier_isNamedInRemoveProfile() throws Exception {
+            // Arrange: the identifier of the profile to remove.
+            String profileIdentifier = "com.korur.ulak.passcode";
+
+            // Act: build the command.
+            String plist = builder.buildRemoveProfile(profileIdentifier);
+
+            // Assert: the Mac reads a RemoveProfile of that profile and nothing else.
+            NSDictionary command = (NSDictionary) PropertyListParser.parse(plist.getBytes(StandardCharsets.UTF_8));
+            assertThat(command.objectForKey("RequestType").toString()).isEqualTo("RemoveProfile");
+            assertThat(command.objectForKey("Identifier").toString()).isEqualTo(profileIdentifier);
+            assertThat(command.count()).isEqualTo(2);
         }
     }
 }

@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.apple.mdm.helper.DeviceActionCommandBuilder;
 import com.korur.oba.connect.apple.service.AppleConnectionQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -74,7 +75,8 @@ class DeviceProfileServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new DeviceProfileServiceImpl(deviceProfileRepository, deviceProfileInstallRepository,
-                deviceCommandService, appleConnectionQueryService, deviceValidator, loggingService);
+                deviceCommandService, appleConnectionQueryService, deviceValidator, new DeviceActionCommandBuilder(loggingService),
+                loggingService);
     }
 
     private static DeviceProfile aStoredProfile(int version, String payload) {
