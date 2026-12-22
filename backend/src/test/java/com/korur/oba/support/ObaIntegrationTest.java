@@ -70,6 +70,8 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
  * - an approval list of one repository, {@link #APPROVAL_REPOSITORY}, for those tests.
  * - a Euro Office editor secret generated for the run, with its addresses, so the editor's download
  *   and save callback are tested end to end; the editor's file cache is {@link EuroOfficeFileServerStub}.
+ * - the statement recorder of {@link RequestStatementsConfiguration}, so a test can count the SQL of its own
+ *   request without that of the scheduled jobs; it records nothing until a test asks.
  * Only a class that needs a setting the others cannot live with (a short stream timeout) declares
  * its own {@code @SpringBootTest} and so starts a second context.
  *
@@ -80,7 +82,7 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"kaya.session.stream.heartbeat=PT1S", "oba.kaya.agent-pull-requests.sweep-enabled=false"})
 @AutoConfigureMockMvc
-@Import(TestJwtDecoderConfiguration.class)
+@Import({TestJwtDecoderConfiguration.class, RequestStatementsConfiguration.class})
 @MockitoSpyBean(types = {SettingsService.class, GithubClient.class, GithubApprovalsClient.class,
         GithubReviewerClient.class})
 public abstract class ObaIntegrationTest {
