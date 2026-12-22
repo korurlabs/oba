@@ -73,6 +73,15 @@ public class DeviceCommandServiceImpl implements DeviceCommandService {
 
     @Override
     @Transactional
+    public DeviceCommand enqueueRequestedCommand(UUID organizationId, UUID deviceId,
+            DeviceCommandRequestType requestType, String payloadPlist, UUID requestedByUserId) {
+        // Every command takes the one queue path; this one names who asked and has no deadline.
+        return enqueueRequestedProfileCommand(organizationId, deviceId, requestType, payloadPlist, null,
+                requestedByUserId, null);
+    }
+
+    @Override
+    @Transactional
     public DeviceCommand enqueueRequestedProfileCommand(UUID organizationId, UUID deviceId,
             DeviceCommandRequestType requestType, String payloadPlist, String profileIdentifier,
             UUID requestedByUserId, Instant deadlineAt) {

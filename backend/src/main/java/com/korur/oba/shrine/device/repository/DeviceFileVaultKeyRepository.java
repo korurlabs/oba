@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,7 +23,7 @@ import com.korur.oba.shrine.device.entity.DeviceFileVaultKey;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Repository
 public interface DeviceFileVaultKeyRepository
@@ -45,5 +46,24 @@ public interface DeviceFileVaultKeyRepository
      * @return the current key; empty when the device has none in the organization
      */
     Optional<DeviceFileVaultKey> findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(UUID deviceId,
+            UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the keys of a device of the organization that a newer key replaced.
+     *
+     * Bigger picture:
+     * A Mac may still report a key it had before a rotation; comparing with these keeps such a late
+     * report from becoming the current key again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param deviceId       the device ID
+     * @param organizationId the organization of the request
+     * @return the superseded keys; empty when the device has none in the organization
+     */
+    List<DeviceFileVaultKey> findByDeviceIdAndOrganizationIdAndSupersededAtIsNotNull(UUID deviceId,
             UUID organizationId);
 }

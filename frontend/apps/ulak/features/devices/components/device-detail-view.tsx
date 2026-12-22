@@ -12,11 +12,14 @@ import { DeviceActions } from "./device-actions";
 import { DeviceCommands } from "./device-commands";
 import { DeviceDetails } from "./device-details";
 import { DeviceOwnerDialog } from "./device-owner-dialog";
+import { DeviceProfiles } from "./device-profiles";
+import { DeviceSyncButton } from "./device-sync-button";
 
 /**
- * One Mac of the organization: its details with the owner assignment, then
- * its command history. A Mac that is missing, deleted or of another
- * organization reads as not found; any other failure offers a retry.
+ * One Mac of the organization: its details with the owner assignment, the
+ * state of its profiles, then its command history with the request for fresh
+ * inventory. A Mac that is missing, deleted or of another organization reads
+ * as not found; any other failure offers a retry.
  */
 export function DeviceDetailView({
   organizationId,
@@ -25,7 +28,7 @@ export function DeviceDetailView({
 }: {
   organizationId: string;
   deviceId: string;
-  /** Only an owner may lock, erase or retire a Mac, so only an owner sees the actions. */
+  /** Only an owner may lock, erase, retire or reveal a key, so only an owner sees the actions. */
   isOwner?: boolean;
 }) {
   const t = useTranslations("devices");
@@ -54,7 +57,12 @@ export function DeviceDetailView({
           </Button>
         }
       />
-      <DeviceCommands organizationId={organizationId} deviceId={deviceId} />
+      <DeviceProfiles organizationId={organizationId} deviceId={deviceId} />
+      <DeviceCommands
+        organizationId={organizationId}
+        deviceId={deviceId}
+        action={<DeviceSyncButton organizationId={organizationId} device={device} />}
+      />
       <DeviceOwnerDialog
         organizationId={organizationId}
         device={device}
