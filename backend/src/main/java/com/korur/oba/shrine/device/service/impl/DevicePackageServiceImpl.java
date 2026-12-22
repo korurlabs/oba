@@ -97,8 +97,10 @@ public class DevicePackageServiceImpl implements DevicePackageService {
                 deviceId, packageId);
         // Only a package of the organization can be installed.
         DevicePackage devicePackage = devicePackageValidator.ensurePackageExists(organizationId, packageId);
+        // The manifest stored when the package was saved is what the Mac gets; a damaged one fails the install.
+        NSDictionary storedManifest = readStoredManifest(devicePackage);
         // The Mac receives the stored manifest and downloads and checks the package itself.
-        NSDictionary command = buildInstallCommand(devicePackage);
+        NSDictionary command = buildInstallCommand(storedManifest);
         // Queueing locks the device row, so the device's row for the package is written under the same lock.
         DeviceCommand queuedCommand = deviceCommandService.enqueue(organizationId, deviceId,
                 DeviceCommandRequestType.INSTALL_ENTERPRISE_APPLICATION, command.toXMLPropertyList());
@@ -139,13 +141,13 @@ public class DevicePackageServiceImpl implements DevicePackageService {
      * The InstallEnterpriseApplication dictionary, carrying the stored manifest inline. It is sent as stored,
      * never built again, so the package row always shows what a Mac received.
      */
-    private NSDictionary buildInstallCommand(DevicePackage devicePackage) {
+    private NSDictionary buildInstallCommand(NSDictionary storedManifest) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_STARTING,
                 "buildInstallCommand");
         NSDictionary command = new NSDictionary();
         command.put(DevicePackageConstant.KEY_REQUEST_TYPE,
                 DevicePackageConstant.REQUEST_TYPE_INSTALL_ENTERPRISE_APPLICATION);
-        command.put(DevicePackageConstant.KEY_MANIFEST, readStoredManifest(devicePackage));
+        command.put(DevicePackageConstant.KEY_MANIFEST, storedManifest);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.STEP_FINISHED,
                 "buildInstallCommand");
         return command;
