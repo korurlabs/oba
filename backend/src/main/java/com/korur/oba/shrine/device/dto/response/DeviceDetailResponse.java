@@ -11,6 +11,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceEnrollmentEmbeddedResponse;
 import com.korur.oba.shrine.device.dto.response.embedded.DeviceOwnerEmbeddedResponse;
+import com.korur.oba.shrine.device.dto.response.embedded.DeviceSecurityEmbeddedResponse;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 
 /**
@@ -70,6 +71,14 @@ public record DeviceDetailResponse(
 
         @Schema(description = "The identity the Mac answers under now; null when it has no active one",
                 nullable = true)
-        DeviceEnrollmentEmbeddedResponse activeEnrollment
+        DeviceEnrollmentEmbeddedResponse activeEnrollment,
+
+        @Schema(description = "The security state the Mac last reported; null before its first SecurityInfo answer",
+                nullable = true)
+        DeviceSecurityEmbeddedResponse security,
+
+        @Schema(description = "Whether the reported macOS version is below the organization's minimum; null when "
+                + "the version is unknown or not comparable", nullable = true, example = "false")
+        Boolean belowMinimumMacos
 ) {
 }

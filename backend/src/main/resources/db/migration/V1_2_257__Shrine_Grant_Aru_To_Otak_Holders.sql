@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Grant Aru To Otak Holders
--- V1_2_245__Shrine_Grant_Aru_To_Otak_Holders.sql
+-- V1_2_257__Shrine_Grant_Aru_To_Otak_Holders.sql
 --
 -- Documents moved from Otak to Aru, so everyone who holds OTAK also gets ARU and keeps access to
 -- documents. Grants are rows of shrine.organization_app_grants, made to a user or to a group

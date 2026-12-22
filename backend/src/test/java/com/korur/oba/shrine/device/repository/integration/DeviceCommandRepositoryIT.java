@@ -870,4 +870,49 @@ class DeviceCommandRepositoryIT extends ObaIntegrationTest {
             assertFalse(next.isPresent());
         }
     }
+
+    @Nested
+    @DisplayName("lockDestructiveActions and countByOrganizationIdAndRequestTypeInAndCreatedAtGreaterThanEqual")
+    class DestructiveActionBudget {
+
+        @Test
+        @DisplayName("The lock is taken before any command exists")
+        void noCommands_lockIsTaken() {
+            // Act and Assert: the advisory lock answers once, inside the test's transaction.
+            Long taken = transactionTemplate.execute(status ->
+                    deviceCommandRepository.lockDestructiveActions("ulak-destructive:" + organization.getId()));
+            assertEquals(1L, taken);
+        }
+
+        @Test
+        @DisplayName("Only the organization's locks and erases of the window count")
+        void budgetCount_countsOnlyRecentLocksAndErasesOfTheOrganization() {
+            // Arrange: a recent lock and erase, an old lock, a recent inventory command, and another
+            // organization's recent erase.
+            Instant now = Instant.parse("2026-12-21T12:00:00Z");
+            DeviceCommand lock = aCommand(organization, device, enrollment);
+            lock.setRequestType(DeviceCommandRequestType.DEVICE_LOCK);
+            saveQueuedAt(lock, now.minusSeconds(600));
+            DeviceCommand erase = aCommand(organization, device, enrollment);
+            erase.setRequestType(DeviceCommandRequestType.ERASE_DEVICE);
+            saveQueuedAt(erase, now.minusSeconds(3600));
+            DeviceCommand oldLock = aCommand(organization, device, enrollment);
+            oldLock.setRequestType(DeviceCommandRequestType.DEVICE_LOCK);
+            saveQueuedAt(oldLock, now.minusSeconds(3601));
+            saveQueuedAt(aCommand(organization, device, enrollment), now.minusSeconds(60));
+            Device otherDevice = saveDevice(otherOrganization);
+            DeviceCommand otherErase = aCommand(otherOrganization, otherDevice,
+                    saveActiveEnrollment(otherOrganization, otherDevice));
+            otherErase.setRequestType(DeviceCommandRequestType.ERASE_DEVICE);
+            saveQueuedAt(otherErase, now.minusSeconds(60));
+
+            // Act
+            long actions = deviceCommandRepository.countByOrganizationIdAndRequestTypeInAndCreatedAtGreaterThanEqual(
+                    organization.getId(), List.of(DeviceCommandRequestType.DEVICE_LOCK,
+                            DeviceCommandRequestType.ERASE_DEVICE), now.minusSeconds(3600));
+
+            // Assert: the lock and the erase at the window's start.
+            assertEquals(2L, actions);
+        }
+    }
 }

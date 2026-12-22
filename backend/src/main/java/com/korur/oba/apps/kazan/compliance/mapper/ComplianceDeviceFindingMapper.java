@@ -1,0 +1,138 @@
+package com.korur.oba.apps.kazan.compliance.mapper;
+
+// 1. Framework-level
+import org.springframework.stereotype.Component;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+import org.apache.commons.codec.digest.DigestUtils;
+
+// 4. Internal
+import static com.korur.oba.apps.kazan.compliance.constant.ComplianceDeviceFindingConstant.*;
+
+import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceDeviceFindingServiceLogConstant;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
+import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+/**
+ * Purpose:
+ * Puts together the incident ticket of one device rule a Mac fails.
+ *
+ * Bigger picture:
+ * The ticket names the Mac by its serial number, so whoever works it finds the laptop, and says what the rule asks
+ * of a Mac. Its key names the Mac and the rule, so the reporter keeps one open ticket per rule and Mac.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-22
+ */
+@Component
+@RequiredArgsConstructor
+public class ComplianceDeviceFindingMapper {
+
+    // Tags every log line of this mapper with its class.
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceDeviceFindingMapper.class);
+
+    // Records the start and end of each ticket put together, by rule only.
+    private final LoggingService loggingService;
+
+    /**
+     * Purpose:
+     * Puts together the incident ticket of a Mac failing one device rule.
+     *
+     * Bigger picture:
+     * The title stays far below the ticket limit: a serial number holds at most 64 characters and the longest rule
+     * key 17, so no cut is needed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param serialNumber the serial number of the Mac
+     * @param ruleKey      the rule the Mac fails
+     * @return the incident key, title and description
+     */
+    public IncidentReport toIncidentReport(String serialNumber, ComplianceDeviceRuleKey ruleKey) {
+        // Record which rule a ticket is put together for; the serial number stays out of the log.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                ComplianceDeviceFindingServiceLogConstant.INCIDENT_REPORT_BUILDING, ruleKey);
+        // One key per Mac and rule, within the key column, so a repeated failure finds the open ticket.
+        String incidentKey = buildIncidentKey(serialNumber, ruleKey);
+        // The title names the Mac and the rule it fails.
+        String title = TITLE_PREFIX + serialNumber + TITLE_FAILS + ruleKey.name();
+        // The description says what the rule asks, which Mac fails it, and what to do.
+        String description = buildDescription(serialNumber, ruleKey);
+        // Record that the ticket is put together.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                ComplianceDeviceFindingServiceLogConstant.INCIDENT_REPORT_BUILT, ruleKey);
+        return new IncidentReport(incidentKey, title, description);
+    }
+
+    /**
+     * Purpose:
+     * Builds the incident key ulak-device:{serial}:{rule}.
+     *
+     * Bigger picture:
+     * A serial too long for the key column is replaced by the start of its SHA-256, so the key stays the same for
+     * the same Mac and one open ticket per rule and Mac still holds. Real Apple serials are 10 to 12 characters and
+     * keep the readable key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param serialNumber the serial number of the Mac
+     * @param ruleKey      the rule the Mac fails
+     * @return the incident key, at most 64 characters
+     */
+    private static String buildIncidentKey(String serialNumber, ComplianceDeviceRuleKey ruleKey) {
+        String ruleSuffix = INCIDENT_KEY_SEPARATOR + ruleKey.name();
+        String readableKey = INCIDENT_KEY_PREFIX + serialNumber + ruleSuffix;
+        // A key that fits the column names the Mac by its serial number.
+        if (readableKey.length() <= INCIDENT_KEY_MAX_LENGTH) {
+            return readableKey;
+        }
+        int hashLength = INCIDENT_KEY_MAX_LENGTH - INCIDENT_KEY_PREFIX.length() - ruleSuffix.length();
+        return INCIDENT_KEY_PREFIX + DigestUtils.sha256Hex(serialNumber).substring(0, hashLength) + ruleSuffix;
+    }
+
+    /**
+     * Purpose:
+     * Builds the ticket description: what the rule asks, the Mac and the rule, and what to do.
+     *
+     * Bigger picture:
+     * Whoever works the ticket may not know the device rules, so the ticket states the requirement itself.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param serialNumber the serial number of the Mac
+     * @param ruleKey      the rule the Mac fails
+     * @return the description
+     */
+    private static String buildDescription(String serialNumber, ComplianceDeviceRuleKey ruleKey) {
+        // Each rule has its own requirement sentence.
+        String requirement = switch (ruleKey) {
+            case FILEVAULT -> REQUIREMENT_FILEVAULT;
+            case FIREWALL -> REQUIREMENT_FIREWALL;
+            case OS_UPDATE -> REQUIREMENT_OS_UPDATE;
+            case OS_MINIMUM -> REQUIREMENT_OS_MINIMUM;
+            case SIP -> REQUIREMENT_SIP;
+            case GATEKEEPER -> REQUIREMENT_GATEKEEPER;
+            case CHECK_IN -> REQUIREMENT_CHECK_IN;
+            case BASELINE_PROFILES -> REQUIREMENT_BASELINE_PROFILES;
+        };
+        return requirement
+                + SECTION_BREAK
+                + LABEL_SERIAL + serialNumber
+                + LINE_BREAK
+                + LABEL_RULE + ruleKey.name()
+                + SECTION_BREAK
+                + DESCRIPTION_ACTION;
+    }
+}

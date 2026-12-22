@@ -34,7 +34,7 @@ const MANAGER: Membership[] = [
     name: "Korur",
     role: "OWNER",
     organizationStatus: "ACTIVE",
-    apps: ["KAZAN", "KAYA", "KALKAN", "OTAK"],
+    apps: ["KAZAN", "KAYA", "KALKAN", "OTAK", "ARU"],
   },
 ];
 let meResult: { data?: { success: boolean; data?: { organizations: Membership[] } } };
@@ -64,6 +64,7 @@ const CONFIG = {
     kaya: "https://kaya.example.test",
     kalkan: "https://kalkan.example.test",
     otak: "https://otak.example.test",
+    aru: "https://aru.example.test",
     ulak: "https://ulak.example.test",
     account: "https://account.example.test",
   },
@@ -103,7 +104,7 @@ describe("AppSwitcher", () => {
 
   test("lists Ulak first, then the product apps in catalogue order", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kazan" />);
-    const order = ["ulak", "kazan", "kaya", "kalkan", "otak"];
+    const order = ["ulak", "kazan", "kaya", "kalkan", "otak", "aru"];
     const positions = order.map((id) => html.indexOf(`${id}.name`));
 
     expect(positions.every((position) => position >= 0)).toBe(true);
@@ -142,18 +143,17 @@ describe("AppSwitcher", () => {
       ),
     ].map((m) => (m[1] ?? "").split(" "));
 
-    expect(tiles).toHaveLength(5);
-    // Two full rows and a last tile alone: the left column of the full rows
-    // draws the vertical rule, and the last tile spans both columns and draws
-    // no bottom rule.
+    expect(tiles).toHaveLength(6);
+    // Three full rows: the left column draws the vertical rule, and the bottom
+    // row draws no bottom rule.
     tiles.forEach((classes, index) => {
-      expect(classes.includes("border-e")).toBe(index % 2 === 0 && index < 4);
-      expect(classes.includes("border-b-0")).toBe(index === 4);
-      expect(classes.includes("col-span-2")).toBe(index === 4);
+      expect(classes.includes("border-e")).toBe(index % 2 === 0);
+      expect(classes.includes("border-b-0")).toBe(index >= 4);
+      expect(classes.includes("col-span-2")).toBe(false);
     });
   });
 
-  test("closes an even grid with a bottom row of two, neither spanning", () => {
+  test("closes an odd grid with a last tile alone, spanning both columns", () => {
     meResult = {};
     const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
     const tiles = [
@@ -162,12 +162,13 @@ describe("AppSwitcher", () => {
       ),
     ].map((m) => (m[1] ?? "").split(" "));
 
-    // Ulak stays hidden while the user is unknown, so four tiles remain.
-    expect(tiles).toHaveLength(4);
+    // Ulak stays hidden while the user is unknown, so five tiles remain: two
+    // full rows and a last tile that spans both columns and draws no rules.
+    expect(tiles).toHaveLength(5);
     tiles.forEach((classes, index) => {
-      expect(classes.includes("border-e")).toBe(index % 2 === 0);
-      expect(classes.includes("border-b-0")).toBe(index >= 2);
-      expect(classes.includes("col-span-2")).toBe(false);
+      expect(classes.includes("border-e")).toBe(index % 2 === 0 && index < 4);
+      expect(classes.includes("border-b-0")).toBe(index === 4);
+      expect(classes.includes("col-span-2")).toBe(index === 4);
     });
   });
 
@@ -187,13 +188,14 @@ describe("AppSwitcher", () => {
     ];
 
     // One mark per tile, in tile order: Ulak's messengers first, then Kazan's eagle,
-    // Kaya's rock, Kalkan's shield and Otak's yurt, each cropped to its artwork.
+    // Kaya's rock, Kalkan's shield, Otak's yurt and Aru's archive, each cropped to its artwork.
     expect(marks.map((m) => m[1])).toEqual([
       "18 8 160 140",
       "17 5 278 153",
       "4 13 276 136",
       "37 14 132 147",
       "4 13 199 147",
+      "37 14 132 147",
     ]);
     for (const mark of marks) {
       expect(mark[2]).toContain("h-5 w-auto");

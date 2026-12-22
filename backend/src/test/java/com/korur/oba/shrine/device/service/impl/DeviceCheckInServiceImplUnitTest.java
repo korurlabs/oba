@@ -53,12 +53,15 @@ import com.korur.oba.shrine.device.dto.DeviceCheckInMessage;
 import com.korur.oba.shrine.device.dto.DeviceCommandDelivery;
 import com.korur.oba.shrine.device.dto.DeviceConnectMessage;
 import com.korur.oba.shrine.device.dto.DeviceInformationReport;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppReport;
 import com.korur.oba.shrine.device.dto.DeviceSecurityReport;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.enums.DeviceCheckInMessageType;
 import com.korur.oba.shrine.device.enums.DeviceCommandRequestType;
+import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
+import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
@@ -115,6 +118,10 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private DeviceInventoryService deviceInventoryService;
     @Mock
+    private DeviceDeclarationQueryService deviceDeclarationQueryService;
+    @Mock
+    private DeviceDeclarationStatusService deviceDeclarationStatusService;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -127,7 +134,8 @@ class DeviceCheckInServiceImplUnitTest {
         service = new DeviceCheckInServiceImpl(deviceRepository, deviceEnrollmentRepository, deviceCommandRepository,
                 deviceEnrollmentRequestRepository, new DeviceEnrollmentMapper(),
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
-                aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, loggingService);
+                aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, deviceDeclarationQueryService,
+                deviceDeclarationStatusService, loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -162,17 +170,27 @@ class DeviceCheckInServiceImplUnitTest {
 
     private static DeviceCheckInMessage authenticate(String serialNumber, String udid) {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.AUTHENTICATE, TOPIC, serialNumber, udid,
-                "Mac14,2", "15.2", "24C101", "Test Mac", null, null, false, false);
+                "Mac14,2", "15.2", "24C101", "Test Mac", null, null, false, false, null, null);
     }
 
     private static DeviceCheckInMessage tokenUpdate(String topic, boolean userChannel) {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.TOKEN_UPDATE, topic, null, null, null, null, null,
-                null, PUSH_TOKEN, PUSH_MAGIC, true, userChannel);
+                null, PUSH_TOKEN, PUSH_MAGIC, true, userChannel, null, null);
+    }
+
+    private static DeviceCheckInMessage declarativeManagement(boolean userChannel) {
+        return declarativeManagement(userChannel, "tokens", null);
+    }
+
+    private static DeviceCheckInMessage declarativeManagement(boolean userChannel, String endpoint,
+            String statusReport) {
+        return new DeviceCheckInMessage(DeviceCheckInMessageType.DECLARATIVE_MANAGEMENT, null, null, null, null,
+                null, null, null, null, null, false, userChannel, endpoint, statusReport);
     }
 
     private static DeviceCheckInMessage checkOut() {
         return new DeviceCheckInMessage(DeviceCheckInMessageType.CHECK_OUT, null, null, null, null, null, null,
-                null, null, null, false, false);
+                null, null, null, false, false, null, null);
     }
 
     @Nested
@@ -206,7 +224,7 @@ class DeviceCheckInServiceImplUnitTest {
             // Arrange
             DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
             DeviceCheckInMessage message = new DeviceCheckInMessage(DeviceCheckInMessageType.USER_AUTHENTICATE,
-                    TOPIC, null, null, null, null, null, null, null, null, false, false);
+                    TOPIC, null, null, null, null, null, null, null, null, false, false, null, null);
 
             // Act and Assert
             assertThrows(GoneException.class, () -> service.authenticate(principal(active), message));
@@ -510,6 +528,131 @@ class DeviceCheckInServiceImplUnitTest {
         }
     }
 
+    @Nested
+    @DisplayName("answerDeclarativeManagement")
+    class AnswerDeclarativeManagement {
+
+        private final byte[] answer = "{\"SyncTokens\":{}}".getBytes();
+
+        @Test
+        @DisplayName("An ACTIVE enrollment gets its organization's answer and stays as it is")
+        void activeEnrollment_returnsAnswer() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            when(deviceDeclarationQueryService.buildDeclarativeManagementAnswer(ORGANIZATION_ID, "tokens"))
+                    .thenReturn(answer);
+
+            // Act
+            Optional<byte[]> body = service.answerDeclarativeManagement(principal(active),
+                    declarativeManagement(false));
+
+            // Assert
+            assertEquals(answer, body.orElseThrow());
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, active.getStatus());
+            assertNotNull(device.getLastCheckInAt());
+            verify(deviceCommandRepository, never()).moveRenewedCommands(any(), any(), anyCollection(), any(),
+                    any());
+        }
+
+        @Test
+        @DisplayName("A renewal not promoted yet is promoted with the renewed push values, then answered")
+        void pendingRenewal_promotesThenAnswers() {
+            // Arrange
+            DeviceEnrollment renewed = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            renewed.setPushToken(PUSH_TOKEN);
+            DeviceEnrollment renewal = enrollment(DeviceEnrollmentStatus.PENDING, renewed.getId());
+            activeEnrollmentIs(renewed);
+            when(deviceDeclarationQueryService.buildDeclarativeManagementAnswer(ORGANIZATION_ID, "tokens"))
+                    .thenReturn(answer);
+
+            // Act
+            Optional<byte[]> body = service.answerDeclarativeManagement(principal(renewal),
+                    declarativeManagement(false));
+
+            // Assert
+            assertEquals(answer, body.orElseThrow());
+            assertEquals(DeviceEnrollmentStatus.ACTIVE, renewal.getStatus());
+            assertEquals(DeviceEnrollmentStatus.INACTIVE, renewed.getStatus());
+            assertEquals(DeviceDeactivationReason.RENEWED, renewed.getDeactivationReason());
+            assertEquals(PUSH_TOKEN, renewal.getPushToken());
+            verify(deviceCommandRepository).moveRenewedCommands(eq(renewed.getId()), eq(renewal.getId()),
+                    anyCollection(), eq(DeviceCommandStatus.EXPIRED), any());
+        }
+
+        @Test
+        @DisplayName("A status report is stored under the signer's organization and device, with no answer body")
+        void statusReport_isStoredWithoutBody() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            String report = "{\"StatusItems\":{}}";
+
+            // Act
+            Optional<byte[]> body = service.answerDeclarativeManagement(principal(active),
+                    declarativeManagement(false, "status", report));
+
+            // Assert
+            assertTrue(body.isEmpty());
+            verify(deviceDeclarationStatusService).saveStatusReport(ORGANIZATION_ID, DEVICE_ID, report);
+            verifyNoInteractions(deviceDeclarationQueryService);
+            assertNotNull(device.getLastCheckInAt());
+        }
+
+        @Test
+        @DisplayName("A request for one declaration is answered with that declaration of the signer's organization")
+        void declarationEndpoint_returnsDeclaration() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            String endpoint = "declaration/configuration/com.example.update";
+            when(deviceDeclarationQueryService.buildDeclarationAnswer(ORGANIZATION_ID, endpoint)).thenReturn(answer);
+
+            // Act
+            Optional<byte[]> body = service.answerDeclarativeManagement(principal(active),
+                    declarativeManagement(false, endpoint, null));
+
+            // Assert
+            assertEquals(answer, body.orElseThrow());
+            verify(deviceDeclarationQueryService, never()).buildDeclarativeManagementAnswer(any(), any());
+            verifyNoInteractions(deviceDeclarationStatusService);
+        }
+
+        @Test
+        @DisplayName("A status report of a Mac without a managed enrollment answers 401 and stores nothing")
+        void statusReportOfAuthenticatedEnrollment_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class, () -> service.answerDeclarativeManagement(
+                    principal(authenticated), declarativeManagement(false, "status", "{}")));
+            verifyNoInteractions(deviceDeclarationStatusService);
+        }
+
+        @Test
+        @DisplayName("An AUTHENTICATED first enrollment answers 401 and sees no declaration")
+        void authenticatedFirstEnrollment_throwsUnauthorized() {
+            // Arrange
+            DeviceEnrollment authenticated = enrollment(DeviceEnrollmentStatus.AUTHENTICATED, null);
+
+            // Act and Assert
+            assertThrows(UnauthorizedException.class,
+                    () -> service.answerDeclarativeManagement(principal(authenticated), declarativeManagement(false)));
+            assertEquals(DeviceEnrollmentStatus.AUTHENTICATED, authenticated.getStatus());
+            verifyNoInteractions(deviceDeclarationQueryService);
+        }
+
+        @Test
+        @DisplayName("A declarative management request of a user channel answers 410")
+        void userChannel_throwsGone() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+
+            // Act and Assert
+            assertThrows(GoneException.class,
+                    () -> service.answerDeclarativeManagement(principal(active), declarativeManagement(true)));
+            verifyNoInteractions(deviceDeclarationQueryService);
+        }
+    }
+
     private DeviceCommand command(DeviceEnrollment owner, DeviceCommandStatus status, Instant sentAt) {
         DeviceCommand command = DeviceCommand.builder()
                 .organizationId(ORGANIZATION_ID)
@@ -540,7 +683,7 @@ class DeviceCheckInServiceImplUnitTest {
 
     private void commandBodyIs(DeviceCommand command, String commandPlist, byte[] body) {
         when(appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(command.getCommandUuid(),
-                command.getRequestType(), commandPlist))).thenReturn(Optional.ofNullable(body));
+                command.getRequestType(), commandPlist, null))).thenReturn(Optional.ofNullable(body));
     }
 
     private static DeviceConnectMessage report(DeviceConnectStatus status, DeviceCommand command) {
@@ -593,6 +736,26 @@ class DeviceCheckInServiceImplUnitTest {
             // Assert
             verify(deviceInventoryService).recordSecurityInfo(ORGANIZATION_ID, DEVICE_ID, reported);
             verify(deviceInventoryService, never()).recordDeviceInformation(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("An acknowledged InstalledApplicationList replaces the device's installed apps")
+        void acknowledgedInstalledApplicationList_recordsApps() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.INSTALLED_APPLICATION_LIST);
+            nextCommandIs(active, null);
+            List<DeviceInstalledAppReport> listed =
+                    List.of(new DeviceInstalledAppReport("com.apple.Safari", "Safari", "18.2"));
+            when(appleMdmPlistHelper.readInstalledApplications("<plist>result</plist>")).thenReturn(listed);
+
+            // Act
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert
+            verify(deviceInventoryService).recordInstalledApplications(ORGANIZATION_ID, DEVICE_ID, listed);
+            verify(deviceInventoryService, never()).recordSecurityInfo(any(), any(), any());
         }
 
         @Test
@@ -688,6 +851,30 @@ class DeviceCheckInServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A lock's PIN, stored apart from its payload, is decrypted and handed to the command body")
+        void lockWithStoredPin_deliversPinBesidePayload() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand lock = command(active, DeviceCommandStatus.QUEUED, null);
+            lock.setRequestType(DeviceCommandRequestType.DEVICE_LOCK);
+            lock.setLockPinEncrypted("encrypted-pin");
+            nextCommandIs(active, lock);
+            when(aesEncryptionService.decrypt("encrypted-command")).thenReturn("<plist>lock</plist>");
+            when(aesEncryptionService.decrypt("encrypted-pin")).thenReturn("482913");
+            byte[] body = {4, 2};
+            when(appleMdmPlistHelper.writeCommand(new DeviceCommandDelivery(lock.getCommandUuid(),
+                    DeviceCommandRequestType.DEVICE_LOCK, "<plist>lock</plist>", "482913")))
+                    .thenReturn(Optional.of(body));
+
+            // Act
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
+
+            // Assert
+            assertEquals(body, delivery.orElseThrow());
+            assertEquals(DeviceCommandStatus.SENT, lock.getStatus());
+        }
+
+        @Test
         @DisplayName("A payload that cannot be decrypted ends its command, the next one is sent and the report is kept")
         void undecryptablePayload_endsCommandAndSendsNext() {
             // Arrange
@@ -723,6 +910,41 @@ class DeviceCheckInServiceImplUnitTest {
             verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
                     eq(DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNREADABLE), eq(broken.getCommandUuid()),
                     eq(broken.getRequestType()), eq(active.getId()));
+        }
+
+        @Test
+        @DisplayName("A lock whose payload decrypts and whose PIN does not is ended and never sent, and the next "
+                + "command is sent")
+        void undecryptableLockPin_endsCommandAndSendsNext() {
+            // Arrange
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand lock = command(active, DeviceCommandStatus.QUEUED, null);
+            lock.setRequestType(DeviceCommandRequestType.DEVICE_LOCK);
+            lock.setLockPinEncrypted("encrypted-pin-with-a-lost-key");
+            DeviceCommand next = command(active, DeviceCommandStatus.QUEUED, null);
+            nextCommandsAre(active, lock, next);
+            RuntimeException failure = new RuntimeException("Failed to decrypt data");
+            when(aesEncryptionService.decrypt("encrypted-pin-with-a-lost-key")).thenThrow(failure);
+            when(aesEncryptionService.decrypt("encrypted-command")).thenReturn("<plist>command</plist>");
+            byte[] body = {5, 6};
+            commandBodyIs(next, "<plist>command</plist>", body);
+
+            // Act
+            Optional<byte[]> delivery = service.connect(principal(active), idle());
+
+            // Assert
+            assertEquals(body, delivery.orElseThrow());
+            assertEquals(DeviceCommandStatus.COMMAND_FORMAT_ERROR, lock.getStatus());
+            assertNotNull(lock.getCompletedAt());
+            assertNull(lock.getSentAt());
+            assertEquals(DeviceCommandStatus.SENT, next.getStatus());
+            // Only the next command's body is written, so the lock never reached the Mac without its PIN.
+            verify(appleMdmPlistHelper, times(1)).writeCommand(any(DeviceCommandDelivery.class));
+            verify(appleMdmPlistHelper).writeCommand(new DeviceCommandDelivery(next.getCommandUuid(),
+                    next.getRequestType(), "<plist>command</plist>", null));
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(DeviceCheckInServiceLogConstant.COMMAND_PAYLOAD_UNDECRYPTABLE), eq(failure),
+                    eq(lock.getCommandUuid()));
         }
 
         @Test

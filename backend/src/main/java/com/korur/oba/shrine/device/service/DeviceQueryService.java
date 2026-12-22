@@ -9,6 +9,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
+import com.korur.oba.shrine.device.dto.DevicePostureEntry;
 import com.korur.oba.shrine.device.dto.request.DeviceQueryRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
@@ -74,6 +75,24 @@ public interface DeviceQueryService {
      * @return the enrolled Macs, ordered by serial number
      */
     List<DeviceAssetEntry> listEnrolledDevices(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Lists every enrolled Mac of the organization with what the device rules check: its macOS version, its last
+     * check-in and the protection state of its last SecurityInfo answer.
+     *
+     * Bigger picture:
+     * The compliance domain checks each managed Mac after every discovery sync and never reads the device tables
+     * itself. A value the Mac has not reported is null, so the rule that needs it cannot pass.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     * @param organizationId the organization
+     * @return the enrolled Macs, ordered by serial number
+     */
+    List<DevicePostureEntry> listPostureDevices(UUID organizationId);
 
     /**
      * Purpose:

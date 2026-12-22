@@ -13,5 +13,6 @@ public final class DeviceControllerResponseConstant {
     public static final String RESPONSE_DEVICES_RETRIEVED = "Devices retrieved successfully";
     public static final String RESPONSE_DEVICE_RETRIEVED = "Device retrieved successfully";
     public static final String RESPONSE_COMMANDS_RETRIEVED = "Device commands retrieved successfully";
+    public static final String RESPONSE_INSTALLED_APPS_RETRIEVED = "Device installed apps retrieved successfully";
     public static final String RESPONSE_OWNER_ASSIGNED = "Device owner assigned successfully";
 }

@@ -19,7 +19,4 @@ public final class EnrollmentProfileBuilderLogConstant {
     public static final String MDM_PAYLOAD_BUILT = "Built the MDM payload of Apple connection {}";
     public static final String BUILDING_PROFILE_PLIST = "Building the profile plist of Apple connection {}";
     public static final String PROFILE_PLIST_BUILT = "Built the profile plist of Apple connection {}";
-    public static final String SIGNING_PROFILE = "Signing the enrollment profile of Apple connection {}";
-    public static final String PROFILE_SIGNED = "Signed the enrollment profile of Apple connection {}";
-    public static final String PROFILE_SIGNING_FAILED = "Signing the enrollment profile of Apple connection {} failed";
 }

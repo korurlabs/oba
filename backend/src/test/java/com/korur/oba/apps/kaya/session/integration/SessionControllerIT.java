@@ -4,15 +4,11 @@ package com.korur.oba.apps.kaya.session.integration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 // 2. Third-party
 import com.jayway.jsonpath.JsonPath;
-import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 
 // 3. Java SDK
 import java.util.List;
@@ -23,6 +19,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.support.AbstractSessionIT;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
+import com.korur.oba.support.RequestStatements;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,9 +32,6 @@ class SessionControllerIT extends AbstractSessionIT {
 
     private static final String HANDOFF_PATH = "board-export/planning.md";
     private static final String HANDOFF_CONTENT = "# Planning\n\n**Status:** PARTIAL\n";
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     /** One organization with two users on two machines, the way the wall sees a team. */
     private record Team(Tenant tenant, Person ada, Person cy, Machine adaLaptop, Machine cyDesktop) {
@@ -66,20 +60,12 @@ class SessionControllerIT extends AbstractSessionIT {
      * the listing ran.
      */
     private long countStatementsOfListing(Team team, int amount) throws Exception {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
-        try {
-            // Statistics are on for the listing only, so the setup statements are not counted.
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
+        // Only the listing's own statements count, not those of a scheduled job that runs beside it.
+        return RequestStatements.ranBy(() ->
             mockMvc.perform(in(team.tenant(), get("/kaya/sessions").param("amount", String.valueOf(amount))
                             .param("page", "1"), jwtOf(team.tenant().admin().getUser()), null))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.length()").value(amount));
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(statisticsWereEnabled);
-        }
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
     }
 
     private String agentOwnedBy(Team team, Person owner) {
