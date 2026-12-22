@@ -584,6 +584,37 @@ public final class ChatConstant {
      */
     public static final String PUSH_GROUP_FALLBACK_TITLE = "Group chat";
 
+    // ── Inbox notifications ──────────────────────────────────────────────────
+
+    /**
+     * Purpose:
+     * Page a notification of a channel message opens: its channel, then the message to scroll to.
+     *
+     * Bigger picture:
+     * The web app leads the channel id to the channel's own page and keeps the message id.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String INBOX_CHANNEL_MESSAGE_PATH = "/chats?channelId=%s&jump=%s";
+
+    /**
+     * Purpose:
+     * Page a notification of a thread reply opens: its channel, the thread, then the reply.
+     *
+     * Bigger picture:
+     * The web app scrolls to a message inside a thread only through threadMessage; jump looks in the
+     * channel, where a reply is not shown.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-21
+     * @updated 2026-12-21
+     */
+    public static final String INBOX_THREAD_MESSAGE_PATH = "/chats?channelId=%s&thread=%s&threadMessage=%s";
+
     // ── Direct messages ──────────────────────────────────────────────────────
 
     /**

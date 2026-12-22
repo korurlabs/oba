@@ -1270,7 +1270,7 @@ public class TicketServiceImpl implements TicketService {
                 .filter(agentAssigneeIds::contains)
                 .toList();
         applicationEventPublisher.publishEvent(new TicketAssigneesAddedEvent(organizationId, ticket.getId(),
-                ticket.getKey(), distinctIds, addedAgentIds, actor.getId(), actor.getKind()));
+                ticket.getKey(), ticket.getTitle(), distinctIds, addedAgentIds, actor.getId(), actor.getKind()));
     }
 
     /**
