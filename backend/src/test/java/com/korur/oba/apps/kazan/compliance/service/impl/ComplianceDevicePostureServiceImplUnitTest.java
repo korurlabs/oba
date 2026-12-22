@@ -104,8 +104,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
         void protectedCurrentMac_passesWhatCanBeJudged() {
             // Arrange: a Mac on the latest release of macOS 15 with every reported protection on.
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    UUID.randomUUID(), "C02TEST0001", "15.2", NOW.minusSeconds(3600), true, true, true, null, null,
-                    true)));
+                    UUID.randomUUID(), "C02TEST0001", "15.2", NOW.minusSeconds(3600), true, true, true, null, null)));
             when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of(
                     new AppleSecurityReleaseEntry("15.1", 15, LocalDate.of(2026, 10, 1), null),
                     new AppleSecurityReleaseEntry("15.2", 15, LocalDate.of(2026, 12, 1), null)));
@@ -120,27 +119,8 @@ class ComplianceDevicePostureServiceImplUnitTest {
             assertThat(outcomesOf(postures.get(0))).containsExactly(
                     ComplianceDeviceRuleOutcome.PASS, ComplianceDeviceRuleOutcome.PASS,
                     ComplianceDeviceRuleOutcome.PASS, ComplianceDeviceRuleOutcome.PASS,
-                    ComplianceDeviceRuleOutcome.PASS, ComplianceDeviceRuleOutcome.PASS,
-                    ComplianceDeviceRuleOutcome.UNKNOWN, ComplianceDeviceRuleOutcome.PASS,
-                    ComplianceDeviceRuleOutcome.UNKNOWN);
-        }
-
-        @Test
-        @DisplayName("An encrypted Mac whose recovery key Ulak does not hold fails the key escrow rule")
-        void encryptedMacWithoutEscrowedKey_failsKeyEscrow() {
-            // Arrange: a Mac with FileVault on, encrypted before enrollment, so Ulak holds no key for it.
-            when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    UUID.randomUUID(), "C02TEST0001", "15.2", NOW, true, true, true, null, null, false)));
-            when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of());
-
-            // Act: the organization's Macs are checked.
-            List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
-
-            // Assert: the key escrow rule fails while the FileVault rule passes.
-            assertThat(outcomesOf(postures.get(0)).get(ComplianceDeviceRuleKey.FILEVAULT_KEY_ESCROW.ordinal()))
-                    .isEqualTo(ComplianceDeviceRuleOutcome.FAIL);
-            assertThat(outcomesOf(postures.get(0)).get(ComplianceDeviceRuleKey.FILEVAULT.ordinal()))
-                    .isEqualTo(ComplianceDeviceRuleOutcome.PASS);
+                    ComplianceDeviceRuleOutcome.PASS, ComplianceDeviceRuleOutcome.UNKNOWN,
+                    ComplianceDeviceRuleOutcome.PASS, ComplianceDeviceRuleOutcome.UNKNOWN);
         }
 
         @Test
@@ -148,7 +128,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
         void macBehind_failsFromTheOldestMissedRelease() {
             // Arrange: a Mac on 15.0 misses 15.1 (past the window) and 15.2 (inside it).
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    UUID.randomUUID(), "C02TEST0001", "15.0", NOW, true, true, true, null, null, true)));
+                    UUID.randomUUID(), "C02TEST0001", "15.0", NOW, true, true, true, null, null)));
             when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of(
                     new AppleSecurityReleaseEntry("15.2", 15, LocalDate.of(2026, 12, 20), null),
                     new AppleSecurityReleaseEntry("15.1", 15, LocalDate.of(2026, 11, 1), null)));
@@ -166,7 +146,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
         void unknownRelease_isUnknownOnTheUpdateRule() {
             // Arrange: a Mac on macOS 26, for which no release is stored.
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    UUID.randomUUID(), "C02TEST0001", "26.1", NOW, true, true, true, null, null, true)));
+                    UUID.randomUUID(), "C02TEST0001", "26.1", NOW, true, true, true, null, null)));
             when(releaseQueryService.listReleasesOfMajorVersions(Set.of(26))).thenReturn(List.of());
 
             // Act
@@ -182,7 +162,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
         void unreadableVersion_asksForNoReleaseAndIsUnknown() {
             // Arrange: a Mac that reported a version without a readable major.
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    UUID.randomUUID(), "C02TEST0001", "beta", NOW, true, true, true, null, null, true)));
+                    UUID.randomUUID(), "C02TEST0001", "beta", NOW, true, true, true, null, null)));
             when(releaseQueryService.listReleasesOfMajorVersions(Set.of())).thenReturn(List.of());
 
             // Act
@@ -199,7 +179,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
         void silentMac_isUnknownOnEveryRule() {
             // Arrange: an enrolled Mac without inventory or check-in.
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    UUID.randomUUID(), "C02TEST0001", null, null, null, null, null, null, null, false)));
+                    UUID.randomUUID(), "C02TEST0001", null, null, null, null, null, null, null)));
             when(releaseQueryService.listReleasesOfMajorVersions(Set.of())).thenReturn(List.of());
 
             // Act
@@ -229,7 +209,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
             // Arrange: a Mac with FileVault off.
             UUID deviceId = UUID.randomUUID();
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    deviceId, "C02TEST0001", "15.2", NOW, false, true, true, null, null, true)));
+                    deviceId, "C02TEST0001", "15.2", NOW, false, true, true, null, null)));
             when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of());
 
             // Act
@@ -245,7 +225,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
         void check_isRecordedAsEvidenceBeforeTheFindings() {
             // Arrange: a Mac with FileVault off.
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
-                    UUID.randomUUID(), "C02TEST0001", "15.2", NOW, false, true, true, null, null, true)));
+                    UUID.randomUUID(), "C02TEST0001", "15.2", NOW, false, true, true, null, null)));
             when(releaseQueryService.listReleasesOfMajorVersions(Set.of(15))).thenReturn(List.of());
 
             // Act

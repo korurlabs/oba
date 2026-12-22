@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -25,7 +25,6 @@ import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -311,7 +310,7 @@ class DeviceFileVaultKeyRepositoryIT extends ObaIntegrationTest {
 
     /**
      * Purpose:
-     * Telling whether a device of the organization has a current key, for the device page.
+     * Reading which devices of the organization have a current key, for the device page and the device list.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -319,62 +318,13 @@ class DeviceFileVaultKeyRepositoryIT extends ObaIntegrationTest {
      * @updated 2026-12-22
      */
     @Nested
-    @DisplayName("Telling whether a device has a current key")
-    class ExistsByDeviceIdAndOrganizationIdAndSupersededAtIsNull {
+    @DisplayName("Finding the devices with a usable key")
+    class FindDevicesWithUsableKey {
 
         /**
          * Purpose:
-         * Only a key no newer key replaced counts, and only in the device's own organization.
-         *
-         * @docType STANDARD
-         * @author Merthan Tukus
-         * @since 2026-12-22
-         * @updated 2026-12-22
-         */
-        @Test
-        @DisplayName("Only a current key counts, and only in the device's own organization")
-        void currentKeyInItsOrganization_counts() {
-            // Arrange: the Mac has a current key; a second Mac has only a superseded one.
-            deviceFileVaultKeyRepository.saveAndFlush(aCurrentKey(organization, device));
-            Device supersededOnly = saveDevice(organization);
-            DeviceFileVaultKey previous = aCurrentKey(organization, supersededOnly);
-            previous.setSupersededAt(Instant.parse("2026-12-20T10:00:00Z"));
-            deviceFileVaultKeyRepository.saveAndFlush(previous);
-
-            // Act: each Mac is asked about, and the first one also by another organization.
-            boolean currentKeyHeld = deviceFileVaultKeyRepository
-                    .existsByDeviceIdAndOrganizationIdAndSupersededAtIsNull(device.getId(), organization.getId());
-            boolean supersededKeyHeld = deviceFileVaultKeyRepository
-                    .existsByDeviceIdAndOrganizationIdAndSupersededAtIsNull(supersededOnly.getId(),
-                            organization.getId());
-            boolean heldForAnotherOrganization = deviceFileVaultKeyRepository
-                    .existsByDeviceIdAndOrganizationIdAndSupersededAtIsNull(device.getId(),
-                            otherOrganization.getId());
-
-            // Assert: only the current key in its own organization counts.
-            assertTrue(currentKeyHeld);
-            assertFalse(supersededKeyHeld);
-            assertFalse(heldForAnotherOrganization);
-        }
-    }
-
-    /**
-     * Purpose:
-     * Reading which devices of the organization have a current key, for the device list and the device rules.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-22
-     * @updated 2026-12-22
-     */
-    @Nested
-    @DisplayName("Finding the devices with a current key")
-    class FindDeviceIdsWithCurrentKey {
-
-        /**
-         * Purpose:
-         * The devices of the organization with a current key come back; a device with only a superseded key, a
-         * device without a key and another organization's device do not.
+         * A device with a current key comes back; a device with only a superseded key, a device without a key
+         * and another organization's device do not.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -394,15 +344,16 @@ class DeviceFileVaultKeyRepositoryIT extends ObaIntegrationTest {
             DeviceFileVaultKey supersededKey = aCurrentKey(organization, supersededOnly);
             supersededKey.setSupersededAt(Instant.parse("2026-12-20T10:00:00Z"));
             deviceFileVaultKeyRepository.saveAndFlush(supersededKey);
-            saveDevice(organization);
-            deviceFileVaultKeyRepository.saveAndFlush(aCurrentKey(otherOrganization,
-                    saveDevice(otherOrganization)));
+            Device withoutKey = saveDevice(organization);
+            Device elsewhere = saveDevice(otherOrganization);
+            deviceFileVaultKeyRepository.saveAndFlush(aCurrentKey(otherOrganization, elsewhere));
 
-            // Act: the organization's devices with a current key are read.
-            Set<UUID> devicesWithKey = deviceFileVaultKeyRepository.findDeviceIdsWithCurrentKey(organization.getId());
+            // Act: all four Macs are asked about by the organization.
+            List<UUID> devicesWithKey = deviceFileVaultKeyRepository.findDevicesWithUsableKey(organization.getId(),
+                    List.of(device.getId(), supersededOnly.getId(), withoutKey.getId(), elsewhere.getId()));
 
             // Assert: only the first Mac comes back, once.
-            assertEquals(Set.of(device.getId()), devicesWithKey);
+            assertEquals(List.of(device.getId()), devicesWithKey);
         }
     }
 

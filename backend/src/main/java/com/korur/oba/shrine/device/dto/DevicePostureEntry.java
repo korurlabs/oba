@@ -17,7 +17,7 @@ import java.util.UUID;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-22
+ * @updated 2026-12-21
  * @param deviceId                         the Mac's device ID, the name it carries in logs
  * @param serialNumber                     the Mac's serial number, stable for the life of the hardware
  * @param osVersion                        the macOS version such as 15.2.1; null before its first inventory
@@ -27,10 +27,9 @@ import java.util.UUID;
  * @param systemIntegrityProtectionEnabled whether System Integrity Protection is on; null when not reported
  * @param gatekeeperEnabled                whether Gatekeeper is on; null when not reported
  * @param installedProfileIdentifiers      the identifiers of the installed profiles; null when not reported
- * @param fileVaultKeyEscrowed             whether Ulak holds the Mac's current FileVault recovery key
  */
 public record DevicePostureEntry(UUID deviceId, String serialNumber, String osVersion, Instant lastCheckInAt,
                                  Boolean fileVaultEnabled, Boolean firewallEnabled,
                                  Boolean systemIntegrityProtectionEnabled, Boolean gatekeeperEnabled,
-                                 Set<String> installedProfileIdentifiers, boolean fileVaultKeyEscrowed) {
+                                 Set<String> installedProfileIdentifiers) {
 }

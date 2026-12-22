@@ -23,8 +23,7 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 
 /**
  * Purpose:
- * Checks one Mac that Ulak manages against the device rules: FileVault on with its recovery key escrowed in Ulak,
- * firewall on, macOS inside the update
+ * Checks one Mac that Ulak manages against the device rules: FileVault on, firewall on, macOS inside the update
  * window and not below the baseline's minimum, System Integrity Protection and Gatekeeper on, a recent check-in and
  * every baseline profile installed.
  *
@@ -38,7 +37,7 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-21
  */
 @Component
 public class ComplianceDeviceRule {
@@ -56,7 +55,7 @@ public class ComplianceDeviceRule {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-22
+     * @updated 2026-12-21
      * @param observation   what the Mac last reported
      * @param baseline      the organization's effective device baseline
      * @param baselineProfileIdentifiers the identifiers of the profiles the baseline installs on every Mac
@@ -72,10 +71,6 @@ public class ComplianceDeviceRule {
                                                                 LocalDate today, Instant now) {
         // FileVault must be on, whatever the baseline asks the Mac to enforce.
         ComplianceDeviceRuleOutcome fileVault = judgeSwitchedOn(observation.fileVaultEnabled());
-
-        // The recovery key of an encrypted disk must be escrowed in Ulak, so the organization can unlock the Mac.
-        ComplianceDeviceRuleOutcome fileVaultKeyEscrow = judgeKeyEscrow(observation.fileVaultEnabled(),
-                observation.fileVaultKeyEscrowed());
 
         // The application firewall must be on, whatever the baseline asks the Mac to enforce.
         ComplianceDeviceRuleOutcome firewall = judgeSwitchedOn(observation.firewallEnabled());
@@ -114,8 +109,6 @@ public class ComplianceDeviceRule {
         // One result per rule, in the order of the rule keys.
         return List.of(
                 new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.FILEVAULT, fileVault),
-                new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.FILEVAULT_KEY_ESCROW,
-                        fileVaultKeyEscrow),
                 new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.FIREWALL, firewall),
                 new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.OS_UPDATE, osUpdate),
                 new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.OS_MINIMUM, osMinimum),
@@ -145,35 +138,6 @@ public class ComplianceDeviceRule {
             return ComplianceDeviceRuleOutcome.UNKNOWN;
         }
         if (switchedOn) {
-            return ComplianceDeviceRuleOutcome.PASS;
-        }
-        return ComplianceDeviceRuleOutcome.FAIL;
-    }
-
-    /**
-     * Purpose:
-     * Judges whether Ulak holds the recovery key of an encrypted disk.
-     *
-     * Bigger picture:
-     * Ulak escrows only a key FileVault creates after the escrow profile is installed, so a Mac encrypted before
-     * enrollment fails until it is encrypted again or its user escrows a new key. A Mac with FileVault off has no
-     * key to escrow yet; the FileVault rule already fails it, so this rule does not open a second ticket for it.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-22
-     * @updated 2026-12-22
-     * @param fileVaultEnabled whether FileVault is on, or null when not reported
-     * @param keyEscrowed      whether Ulak holds the Mac's current recovery key
-     * @return PASS when the key is escrowed, FAIL when FileVault is on without one, UNKNOWN when FileVault is off
-     *         or not reported
-     */
-    private ComplianceDeviceRuleOutcome judgeKeyEscrow(Boolean fileVaultEnabled, boolean keyEscrowed) {
-        // A Mac that never reported FileVault, or has it off, has no recovery key to judge.
-        if (fileVaultEnabled == null || !fileVaultEnabled) {
-            return ComplianceDeviceRuleOutcome.UNKNOWN;
-        }
-        if (keyEscrowed) {
             return ComplianceDeviceRuleOutcome.PASS;
         }
         return ComplianceDeviceRuleOutcome.FAIL;

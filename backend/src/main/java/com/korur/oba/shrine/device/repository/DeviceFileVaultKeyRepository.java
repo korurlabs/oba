@@ -10,9 +10,9 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -72,38 +72,23 @@ public interface DeviceFileVaultKeyRepository
 
     /**
      * Purpose:
-     * Tells whether a device of the organization has a current escrowed key.
+     * Finds which of the given devices of the organization have a current escrowed key.
      *
      * Bigger picture:
      * A Mac whose FileVault is on without such a key was encrypted before Ulak could escrow it, so nobody can
-     * unlock its disk through Ulak. The device page flags it; the key itself is not read.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-22
-     * @updated 2026-12-22
-     * @param deviceId       the device ID
-     * @param organizationId the organization of the request
-     * @return true when the device has a current key in the organization
-     */
-    boolean existsByDeviceIdAndOrganizationIdAndSupersededAtIsNull(UUID deviceId, UUID organizationId);
-
-    /**
-     * Purpose:
-     * Finds the devices of the organization that have a current escrowed key.
-     *
-     * Bigger picture:
-     * The device list and the device rules judge every Mac at once, so the devices are read in one query and
-     * without the keys.
+     * unlock its disk through Ulak. The device list and the device page judge a page of Macs at once, so the
+     * devices are read in one query and the keys themselves are not read.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-22
      * @param organizationId the organization of the request
-     * @return the device IDs with a current key; empty when no device of the organization has one
+     * @param deviceIds      the devices to judge; never empty
+     * @return the device IDs with a current key; a device of another organization is never in it
      */
-    @Query("SELECT k.deviceId FROM DeviceFileVaultKey k "
-            + "WHERE k.organizationId = :organizationId AND k.supersededAt IS NULL")
-    Set<UUID> findDeviceIdsWithCurrentKey(@Param("organizationId") UUID organizationId);
+    @Query("SELECT k.deviceId FROM DeviceFileVaultKey k WHERE k.organizationId = :organizationId "
+            + "AND k.deviceId IN :deviceIds AND k.supersededAt IS NULL")
+    List<UUID> findDevicesWithUsableKey(@Param("organizationId") UUID organizationId,
+            @Param("deviceIds") Collection<UUID> deviceIds);
 }

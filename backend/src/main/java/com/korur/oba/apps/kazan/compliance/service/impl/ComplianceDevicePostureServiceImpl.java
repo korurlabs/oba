@@ -251,8 +251,7 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
             }
             ComplianceDeviceObservationInternal observation = new ComplianceDeviceObservationInternal(
                     mac.fileVaultEnabled(), mac.firewallEnabled(), mac.osVersion(), mac.installedProfileIdentifiers(),
-                    mac.systemIntegrityProtectionEnabled(), mac.gatekeeperEnabled(), mac.lastCheckInAt(),
-                    mac.fileVaultKeyEscrowed());
+                    mac.systemIntegrityProtectionEnabled(), mac.gatekeeperEnabled(), mac.lastCheckInAt());
             List<ComplianceDeviceRuleResultInternal> results = deviceRule.checkDevice(observation, baseline,
                     NO_BASELINE_PROFILES, securityReleases, today, now);
             int failed = 0;

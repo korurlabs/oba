@@ -21,7 +21,7 @@ import java.util.Set;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-20
  * @param fileVaultEnabled            whether FileVault is on, or null when not reported
  * @param firewallEnabled             whether the application firewall is on, or null when not reported
  * @param osVersion                   the macOS version such as 15.2.1, or null when not reported
@@ -29,7 +29,6 @@ import java.util.Set;
  * @param systemIntegrityProtectionEnabled whether System Integrity Protection is on, or null when not reported
  * @param gatekeeperEnabled           whether Gatekeeper is on, or null when not reported
  * @param lastCheckInAt               when the Mac last checked in, or null when it never did
- * @param fileVaultKeyEscrowed        whether Ulak holds the Mac's current FileVault recovery key
  */
 public record ComplianceDeviceObservationInternal(
 
@@ -52,9 +51,6 @@ public record ComplianceDeviceObservationInternal(
         Boolean gatekeeperEnabled,
 
         // When the Mac last checked in; null when it never did.
-        Instant lastCheckInAt,
-
-        // Whether Ulak holds the Mac's current FileVault recovery key; always known, as Ulak keeps the keys itself.
-        boolean fileVaultKeyEscrowed
+        Instant lastCheckInAt
 ) {
 }

@@ -119,7 +119,6 @@ public class ComplianceDeviceFindingMapper {
         // Each rule has its own requirement sentence.
         String requirement = switch (ruleKey) {
             case FILEVAULT -> REQUIREMENT_FILEVAULT;
-            case FILEVAULT_KEY_ESCROW -> REQUIREMENT_FILEVAULT_KEY_ESCROW;
             case FIREWALL -> REQUIREMENT_FIREWALL;
             case OS_UPDATE -> REQUIREMENT_OS_UPDATE;
             case OS_MINIMUM -> REQUIREMENT_OS_MINIMUM;

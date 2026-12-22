@@ -124,7 +124,7 @@ class ComplianceDevicePostureEvidenceServiceIT extends ObaIntegrationTest {
                 .results(List.of(new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.FILEVAULT,
                         ComplianceDeviceRuleOutcome.FAIL)))
                 .observation(new ComplianceDeviceObservationInternal(false, true, "15.2", null, true, null,
-                        Instant.parse("2026-12-21T08:00:00Z"), false))
+                        Instant.parse("2026-12-21T08:00:00Z")))
                 .baseline(new DeviceBaselineEntry(true, true, 300, 12, 14, "14.0", true))
                 .checkedAt(Instant.parse("2026-12-21T09:00:00Z"))
                 .build();

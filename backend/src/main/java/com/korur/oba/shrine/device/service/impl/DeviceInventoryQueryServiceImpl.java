@@ -8,6 +8,10 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -28,7 +32,7 @@ import com.korur.oba.shrine.device.service.DeviceInventoryQueryService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -52,5 +56,29 @@ public class DeviceInventoryQueryServiceImpl implements DeviceInventoryQueryServ
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryQueryServiceLogConstant.INVENTORY_FOUND,
                 deviceId, kind, inventory.isPresent());
         return inventory;
+    }
+
+    @Override
+    public Map<UUID, DeviceInventory> findInventories(UUID organizationId, Collection<UUID> deviceIds,
+            DeviceInventoryKind kind) {
+        // Record what was asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceInventoryQueryServiceLogConstant.INVENTORIES_FINDING, deviceIds.size(), kind);
+        Map<UUID, DeviceInventory> inventoryByDeviceId = new HashMap<>();
+        // No Macs have no answers, so the database is asked only for some.
+        if (!deviceIds.isEmpty()) {
+            // Read the rows of that kind of all the devices at once, in the organization only.
+            List<DeviceInventory> inventories = deviceInventoryRepository.findByOrganizationIdAndKindAndDeviceIdIn(
+                    organizationId, kind, deviceIds);
+            // A Mac holds at most one answer of a kind, so each answer is filed under its own device.
+            for (DeviceInventory inventory : inventories) {
+                inventoryByDeviceId.put(inventory.getDeviceId(), inventory);
+            }
+        }
+        // Record how many of the Macs have answered that kind.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceInventoryQueryServiceLogConstant.INVENTORIES_FOUND, deviceIds.size(), kind,
+                inventoryByDeviceId.size());
+        return inventoryByDeviceId;
     }
 }

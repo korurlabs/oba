@@ -13,17 +13,12 @@ package com.korur.oba.apps.kazan.compliance.enums;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-21
  */
 public enum ComplianceDeviceRuleKey {
 
     // FileVault encrypts the disk, so a lost Mac gives away no data. Reads FDE_Enabled of the SecurityInfo inventory.
     FILEVAULT(ComplianceControlCategory.DEVICES),
-
-    // The recovery key of an encrypted disk is escrowed in Ulak, so the organization can unlock the Mac. A Mac
-    // encrypted before enrollment has none until it is encrypted again or its user escrows a new key. Reads
-    // FDE_Enabled of the SecurityInfo inventory and whether Ulak holds the Mac's current key.
-    FILEVAULT_KEY_ESCROW(ComplianceControlCategory.DEVICES),
 
     // The application firewall is on, so no unknown service takes connections. Reads FirewallSettings.FirewallEnabled
     // of the SecurityInfo inventory.

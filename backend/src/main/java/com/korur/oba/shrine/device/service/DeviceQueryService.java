@@ -81,8 +81,7 @@ public interface DeviceQueryService {
     /**
      * Purpose:
      * Lists every enrolled Mac of the organization with what the device rules check: its macOS version, its last
-     * check-in, the protection state of its last SecurityInfo answer and whether Ulak holds its current FileVault
-     * recovery key.
+     * check-in and the protection state of its last SecurityInfo answer.
      *
      * Bigger picture:
      * The compliance domain checks each managed Mac after every discovery sync and never reads the device tables
@@ -91,7 +90,7 @@ public interface DeviceQueryService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-22
+     * @updated 2026-12-21
      * @param organizationId the organization
      * @return the enrolled Macs, ordered by serial number
      */

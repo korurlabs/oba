@@ -7,7 +7,7 @@ package com.korur.oba.shrine.device.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-22
  */
 public final class DeviceInventoryQueryServiceLogConstant {
 
@@ -17,4 +17,6 @@ public final class DeviceInventoryQueryServiceLogConstant {
 
     public static final String INVENTORY_FINDING = "Finding the inventory: deviceId={}, kind={}";
     public static final String INVENTORY_FOUND = "Found the inventory: deviceId={}, kind={}, found={}";
+    public static final String INVENTORIES_FINDING = "Finding the inventories: devices={}, kind={}";
+    public static final String INVENTORIES_FOUND = "Found the inventories: devices={}, kind={}, found={}";
 }
