@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -58,4 +59,6 @@ public interface DeviceProfileInstallRepository
      * @return the row; empty when a newer command replaced it or the command is no profile command
      */
     Optional<DeviceProfileInstall> findByLastCommandIdAndOrganizationId(UUID lastCommandId, UUID organizationId);
+
+    List<DeviceProfileInstall> findByDeviceIdAndOrganizationId(UUID deviceId, UUID organizationId);
 }

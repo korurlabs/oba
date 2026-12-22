@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -53,4 +54,6 @@ public interface DeviceProfileRepository
      * @return the profile; empty when the organization has none with the identifier
      */
     Optional<DeviceProfile> findByOrganizationIdAndIdentifier(UUID organizationId, String identifier);
+
+    List<DeviceProfile> findByOrganizationIdOrderByDisplayNameAscIdAsc(UUID organizationId);
 }
