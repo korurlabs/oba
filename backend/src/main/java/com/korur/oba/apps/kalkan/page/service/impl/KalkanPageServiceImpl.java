@@ -38,6 +38,7 @@ import com.korur.oba.apps.kalkan.page.entity.KalkanPage;
 import com.korur.oba.apps.kalkan.page.entity.KalkanPageTranslation;
 import com.korur.oba.apps.kalkan.page.enums.KalkanLocale;
 import com.korur.oba.apps.kalkan.page.enums.KalkanUpsertOutcome;
+import com.korur.oba.apps.kalkan.page.helper.KalkanPageHelper;
 import com.korur.oba.apps.kalkan.page.mapper.KalkanPageMapper;
 import com.korur.oba.apps.kalkan.page.mapper.KalkanPageMapperHelper;
 import com.korur.oba.apps.kalkan.page.repository.KalkanPageRepository;
@@ -84,6 +85,7 @@ public class KalkanPageServiceImpl implements KalkanPageService {
     private final MentionService mentionService;
     private final KalkanPageMapper kalkanPageMapper;
     private final KalkanPageMapperHelper kalkanPageMapperHelper;
+    private final KalkanPageHelper kalkanPageHelper;
     private final KalkanPageValidator kalkanPageValidator;
     private final BlobUrlRewriter blobUrlRewriter;
     private final LoggingService loggingService;
@@ -112,7 +114,7 @@ public class KalkanPageServiceImpl implements KalkanPageService {
         KalkanPage page = insertPage(organizationId, parent, request.slug(), position, request.compliance(),
                 unsigned(request.translations()), user.getId());
         // Everyone and everything the new page names is stored as mentioned by its creator.
-        storeMentions(page, organizationId, user.getId());
+        storeMentions(true, page, organizationId, user.getId());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.PAGE_CREATED,
                 page.getId(), request.parentId(), organizationId, user.getId());
         return kalkanPageQueryService.toDetailResponse(page, level);
@@ -136,6 +138,8 @@ public class KalkanPageServiceImpl implements KalkanPageService {
         }
         boolean complianceChanged = request.compliance() != null && request.compliance() != page.isCompliance();
         Map<KalkanLocale, KalkanPageTranslation> stored = storedTranslations(page);
+        // Mentions are read from the bodies only, so a new title alone does not count.
+        boolean bodyChanged = isAnyBodyChanged(stored, translations);
 
         // Every read is done; from here on the page and its translations change.
         if (slugChanged) {
@@ -148,10 +152,8 @@ public class KalkanPageServiceImpl implements KalkanPageService {
         if (slugChanged || complianceChanged || !changed.isEmpty()) {
             writePage(page, changed, user.getId());
         }
-        // Mentions follow the current editor, so a save that changes no title and no body leaves them as they are.
-        if (!changed.isEmpty()) {
-            storeMentions(page, organizationId, user.getId());
-        }
+        // Everyone and everything the changed text names is stored as mentioned by this user.
+        storeMentions(bodyChanged, page, organizationId, user.getId());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.PAGE_UPDATED,
                 page.getId(), organizationId, user.getId(), page.getVersion(), changed.size());
         return kalkanPageQueryService.toDetailResponse(page, level);
@@ -352,7 +354,7 @@ public class KalkanPageServiceImpl implements KalkanPageService {
         KalkanPage page = insertPage(organizationId, parent, slug, position, compliance, request.translations(),
                 user.getId());
         // Before the page is marked as pushed: that query clears the persistence context.
-        storeMentions(page, organizationId, user.getId());
+        storeMentions(true, page, organizationId, user.getId());
         long version = page.getVersion();
         kalkanPageRepository.markPushed(page.getId());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.PAGE_UPSERTED,
@@ -367,6 +369,8 @@ public class KalkanPageServiceImpl implements KalkanPageService {
         boolean positionChanged = request.position() != null && request.position() != page.getPosition();
         boolean translationsChanged = request.translations().stream()
                 .anyMatch(translation -> !sameText(stored.get(translation.locale()), translation));
+        // Mentions are read from the bodies only, so a new title alone does not count.
+        boolean bodyChanged = isAnyBodyChanged(stored, request.translations());
         if (!complianceChanged && !positionChanged && !translationsChanged) {
             return kalkanPageMapper.toUpsertResponse(page.getId(), request.path(), KalkanUpsertOutcome.UNCHANGED,
                     page.getVersion());
@@ -390,10 +394,8 @@ public class KalkanPageServiceImpl implements KalkanPageService {
         }
         List<KalkanPageTranslation> changed = applyTranslations(page, stored, request.translations(), user.getId());
         writePage(page, changed, user.getId());
-        // Only for changed text, and before the page is marked as pushed: that query clears the persistence context.
-        if (!changed.isEmpty()) {
-            storeMentions(page, organizationId, user.getId());
-        }
+        // Before the page is marked as pushed: that query clears the persistence context.
+        storeMentions(bodyChanged, page, organizationId, user.getId());
         long version = page.getVersion();
         kalkanPageRepository.markPushed(page.getId());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.PAGE_UPSERTED,
@@ -473,14 +475,21 @@ public class KalkanPageServiceImpl implements KalkanPageService {
 
     // Makes the stored mentions of a page equal to its saved text in all languages. Called only after the page is
     // flushed, because the read below would otherwise bump its version a second time. A failure rolls the save back.
-    private void storeMentions(KalkanPage page, UUID organizationId, UUID userId) {
+    private void storeMentions(boolean bodyChanged, KalkanPage page, UUID organizationId, UUID userId) {
+        // Storing drops the mentions this user cannot read, so a save that leaves every body alone, such as a new
+        // title, keeps the stored ones.
+        if (!bodyChanged) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.MENTIONS_KEPT,
+                    page.getId());
+            return;
+        }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.MENTIONS_STORING,
                 page.getId());
         // Read every language again, so one that this save added or left alone counts too.
         List<KalkanPageTranslation> translations = kalkanPageTranslationRepository
                 .findByPage_IdOrderByLocaleAsc(page.getId());
         // Join the languages into the one text the mentions are read from.
-        String joinedText = kalkanPageMapperHelper.joinBodies(translations);
+        String joinedText = kalkanPageHelper.joinBodies(translations);
         // Store who and what the text names; a page has no mentions outside its text and no broadcast.
         mentionService.syncMentions(new MentionSyncCommand(organizationId, MentionEntityType.KALKAN_PAGE,
                 page.getId(), userId, joinedText, List.of(), Set.of()));
@@ -513,6 +522,26 @@ public class KalkanPageServiceImpl implements KalkanPageService {
 
     private static boolean sameText(KalkanPageTranslation stored, KalkanPageTranslationRequest request) {
         return stored != null && stored.getTitle().equals(request.title()) && stored.getBody().equals(request.body());
+    }
+
+    // True when a sent body differs from the stored one or belongs to a language the page does not have yet. Asked
+    // before the texts are written onto the stored translations, because afterwards both are equal.
+    private boolean isAnyBodyChanged(Map<KalkanLocale, KalkanPageTranslation> stored,
+                                     List<KalkanPageTranslationRequest> requests) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.BODIES_COMPARING,
+                requests.size());
+        boolean bodyChanged = false;
+        // Look at every sent language for a new body.
+        for (KalkanPageTranslationRequest request : requests) {
+            KalkanPageTranslation translation = stored.get(request.locale());
+            // An added language or another body can name other people and pages.
+            if (translation == null || !translation.getBody().equals(request.body())) {
+                bodyChanged = true;
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, KalkanPageServiceLogConstant.BODIES_COMPARED,
+                requests.size(), bodyChanged);
+        return bodyChanged;
     }
 
     private int nextPosition(UUID organizationId, KalkanPage parent) {

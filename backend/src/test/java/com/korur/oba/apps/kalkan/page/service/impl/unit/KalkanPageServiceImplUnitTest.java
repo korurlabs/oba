@@ -3,6 +3,7 @@ package com.korur.oba.apps.kalkan.page.service.impl.unit;
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +40,7 @@ import com.korur.oba.apps.kalkan.page.entity.KalkanPage;
 import com.korur.oba.apps.kalkan.page.entity.KalkanPageTranslation;
 import com.korur.oba.apps.kalkan.page.enums.KalkanLocale;
 import com.korur.oba.apps.kalkan.page.enums.KalkanUpsertOutcome;
+import com.korur.oba.apps.kalkan.page.helper.KalkanPageHelper;
 import com.korur.oba.apps.kalkan.page.mapper.KalkanPageMapper;
 import com.korur.oba.apps.kalkan.page.mapper.KalkanPageMapperHelper;
 import com.korur.oba.apps.kalkan.page.repository.KalkanPageRepository;
@@ -115,10 +117,11 @@ class KalkanPageServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        KalkanPageMapperHelper mapperHelper = new KalkanPageMapperHelper(userQueryService, loggingService);
+        KalkanPageMapperHelper mapperHelper = new KalkanPageMapperHelper(userQueryService);
         service = new KalkanPageServiceImpl(kalkanPageRepository, kalkanPageTranslationRepository,
                 kalkanPageRevisionRepository, kalkanPageQueryService, kalkanAccessQueryService,
                 kalkanPermissionService, mentionService, kalkanPageMapper, mapperHelper,
+                new KalkanPageHelper(loggingService),
                 new KalkanPageValidator(kalkanPageRepository, mapperHelper, loggingService),
                 blobUrlRewriter, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
         lenient().when(kalkanPageRepository.saveAndFlush(any(KalkanPage.class)))
@@ -1124,8 +1127,8 @@ class KalkanPageServiceImplUnitTest {
         // The changes that leave the text of the page alone.
         private static List<Arguments> changesWithoutText() {
             return List.of(
-                    Arguments.of("slug", new KalkanPageUpdateRequest("b", null, 0L, null)),
-                    Arguments.of("compliance mark", new KalkanPageUpdateRequest(null, true, 0L, null)));
+                    Arguments.of(Named.of("slug", new KalkanPageUpdateRequest("b", null, 0L, null))),
+                    Arguments.of(Named.of("compliance mark", new KalkanPageUpdateRequest(null, true, 0L, null))));
         }
 
         @Test
@@ -1218,9 +1221,25 @@ class KalkanPageServiceImplUnitTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("changesWithoutText")
         @DisplayName("A save of only the slug or the compliance mark leaves the stored mentions alone")
-        void onlySlugOrComplianceChanged_leavesTheMentionsAlone(String change, KalkanPageUpdateRequest request) {
+        void onlySlugOrComplianceChanged_leavesTheMentionsAlone(KalkanPageUpdateRequest request) {
             // Act: the user saves the change without any text.
             service.updatePage(user, organizationId, page.getId(), request);
+
+            // Assert: the page is written, but its mentions are not touched.
+            verify(kalkanPageRepository).saveAndFlush(page);
+            verifyNoInteractions(mentionService);
+        }
+
+        @Test
+        @DisplayName("A save of only a new title leaves the stored mentions alone")
+        void onlyTitleChanged_leavesTheMentionsAlone() {
+            // Arrange: the page is stored with an English text.
+            when(kalkanPageTranslationRepository.findByPage_IdOrderByLocaleAsc(page.getId()))
+                    .thenReturn(List.of(english));
+
+            // Act: the user saves a new title with the body the page already has.
+            service.updatePage(user, organizationId, page.getId(), new KalkanPageUpdateRequest(null, null, 0L,
+                    List.of(text(KalkanLocale.EN, "New title", "Welcome"))));
 
             // Assert: the page is written, but its mentions are not touched.
             verify(kalkanPageRepository).saveAndFlush(page);
@@ -1269,8 +1288,9 @@ class KalkanPageServiceImplUnitTest {
         private static List<Arguments> pushesWithoutNewText() {
             List<KalkanPageTranslationRequest> storedText = List.of(text(KalkanLocale.EN, "T", "Welcome"));
             return List.of(
-                    Arguments.of("position", new KalkanPageUpsertRequest("docs", 5, null, storedText, false)),
-                    Arguments.of("compliance mark", new KalkanPageUpsertRequest("docs", null, true, storedText, false)));
+                    Arguments.of(Named.of("position", new KalkanPageUpsertRequest("docs", 5, null, storedText, false))),
+                    Arguments.of(Named.of("compliance mark",
+                            new KalkanPageUpsertRequest("docs", null, true, storedText, false))));
         }
 
         @Test
@@ -1338,6 +1358,21 @@ class KalkanPageServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A push of only a new title leaves the stored mentions alone")
+        void onlyTitleChanged_leavesTheMentionsAlone() {
+            // Arrange: nobody changed the page since the last push.
+            aStoredPageLastPushedInVersion(3);
+
+            // Act: a new title is pushed with the body the page already has.
+            service.upsertByPath(user, organizationId, new KalkanPageUpsertRequest("docs", null, null,
+                    List.of(text(KalkanLocale.EN, "New title", "Welcome")), false), false);
+
+            // Assert: the page is written, but its mentions are not touched.
+            verify(kalkanPageRepository).saveAndFlush(page);
+            verifyNoInteractions(mentionService);
+        }
+
+        @Test
         @DisplayName("A push that changes nothing leaves the stored mentions alone")
         void unchangedPage_leavesTheMentionsAlone() {
             // Arrange: the page already has the pushed text.
@@ -1395,7 +1430,7 @@ class KalkanPageServiceImplUnitTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("pushesWithoutNewText")
         @DisplayName("A push that changes only the position or the compliance mark leaves the stored mentions alone")
-        void onlyPositionOrComplianceChanged_leavesTheMentionsAlone(String change, KalkanPageUpsertRequest request) {
+        void onlyPositionOrComplianceChanged_leavesTheMentionsAlone(KalkanPageUpsertRequest request) {
             // Arrange: nobody changed the page since the last push.
             aStoredPageLastPushedInVersion(3);
 

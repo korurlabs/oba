@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kalkan.page.mapper;
+package com.korur.oba.apps.kalkan.page.helper;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +22,6 @@ import java.util.UUID;
 import com.korur.oba.apps.kalkan.page.entity.KalkanPageTranslation;
 import com.korur.oba.apps.kalkan.page.enums.KalkanLocale;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.mention.dto.internal.ParsedMentions;
 import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.mention.mock_data.MentionMocks;
@@ -43,19 +42,17 @@ import com.korur.oba.shrine.mention.mock_data.MentionMocks;
  * @updated 2026-12-22
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Kalkan page mapper helper")
-class KalkanPageMapperHelperUnitTest {
+@DisplayName("Kalkan page helper")
+class KalkanPageHelperUnitTest {
 
-    @Mock
-    private UserQueryService userQueryService;
     @Mock
     private LoggingService loggingService;
 
-    private KalkanPageMapperHelper helper;
+    private KalkanPageHelper helper;
 
     @BeforeEach
     void setUp() {
-        helper = new KalkanPageMapperHelper(userQueryService, loggingService);
+        helper = new KalkanPageHelper(loggingService);
     }
 
     // A page's text in one language, of which only the body matters here.
