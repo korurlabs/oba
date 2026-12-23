@@ -72,6 +72,8 @@
   "exports": {
     "./postcss.config": "./postcss.config.mjs",
     "./styles/markdown-editor.css": "./src/styles/markdown-editor.css",
+    "./components/markdown-editor-mention": "./src/components/markdown-editor-mention.ts",
+    "./components/markdown-editor-serializers": "./src/components/markdown-editor-serializers.ts",
     "./components/*": "./src/components/*.tsx",
     "./components/app-header/*": "./src/components/app-header/*.tsx",
     "./hooks/*": "./src/hooks/*.ts",
