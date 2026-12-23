@@ -14,6 +14,18 @@ public final class AgentReviewServiceLogConstant {
     public static final String REVIEW_POSTED =
             "Agent review posted: agentUserId={}, repository={}, number={}, event={}, reviewId={}, state={}, "
                     + "autoMerge={}";
+    public static final String ROW_FINDING =
+            "Finding the agent pull request to judge: repository={}, number={}, event={}";
+    public static final String ROW_FOUND =
+            "Agent pull request to judge looked up: repository={}, number={}, found={}";
+    public static final String CLEARANCE_JUDGING =
+            "Judging the clearance: repository={}, number={}, headSha={}";
+    public static final String CLEARANCE_JUDGED =
+            "Clearance judged: repository={}, number={}, clearance={}";
+    public static final String AUTO_MERGE_CHECKING =
+            "Checking for an older auto-merge: repository={}, number={}, clearance={}, alreadyOff={}";
+    public static final String AUTO_MERGE_CHECKED =
+            "Older auto-merge checked: repository={}, number={}, clearance={}, offOrMayStay={}";
     public static final String AUTO_MERGE_FAILED =
             "Turning on auto-merge for a cleared agent pull request failed; the review stays posted: repository={}, "
                     + "number={}, headSha={}";

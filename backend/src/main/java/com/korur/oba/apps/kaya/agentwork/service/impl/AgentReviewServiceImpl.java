@@ -393,11 +393,19 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      */
     private Optional<AgentPullRequest> findAgentPullRequestToJudge(UUID organizationId, String repository,
                                                                    AgentReviewPostRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.ROW_FINDING,
+                repository, request.number(), request.event());
         // A request for changes asks for no merge.
         if (request.event() != AgentReviewEvent.APPROVE) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.ROW_FOUND,
+                    repository, request.number(), false);
             return Optional.empty();
         }
-        return agentPullRequestRepository.findByRepositoryAndNumber(organizationId, repository, request.number());
+        Optional<AgentPullRequest> agentPullRequest =
+                agentPullRequestRepository.findByRepositoryAndNumber(organizationId, repository, request.number());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.ROW_FOUND,
+                repository, request.number(), agentPullRequest.isPresent());
+        return agentPullRequest;
     }
 
     /**
@@ -433,6 +441,8 @@ public class AgentReviewServiceImpl implements AgentReviewService {
     private AgentPullRequestClearance judgeClearance(Optional<AgentPullRequest> agentPullRequest, UUID organizationId,
                                                      String repository, GithubPullRequestPayload pullRequest,
                                                      AgentReviewPostRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.CLEARANCE_JUDGING,
+                repository, request.number(), request.headSha());
         try {
             // The sweep may not have read the head the run finished on yet, so the approval reads it now through
             // the same guards instead of waiting, and judges the row as that read left it. The row is read again
@@ -447,6 +457,8 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             }
             // A request for changes, or a pull request no agent run opened, has no merge to judge.
             if (agentPullRequest.isEmpty()) {
+                loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.CLEARANCE_JUDGED,
+                        repository, request.number(), AgentPullRequestClearance.NOT_ASKED);
                 return AgentPullRequestClearance.NOT_ASKED;
             }
             // The agent whose run opened the pull request is read, so the reviewer agent never clears its own run's
@@ -470,8 +482,12 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             // person, waits for a person.
             if (!agentReviewValidator.isClearedForAutoMerge(agentPullRequest.get(), pullRequest, request.headSha(),
                     repository, openingRunAgentUserId, sizeCheck)) {
+                loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.CLEARANCE_JUDGED,
+                        repository, request.number(), AgentPullRequestClearance.NOT_CLEARED);
                 return AgentPullRequestClearance.NOT_CLEARED;
             }
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.CLEARANCE_JUDGED,
+                    repository, request.number(), AgentPullRequestClearance.CLEARED);
             return AgentPullRequestClearance.CLEARED;
         } catch (RuntimeException failure) {
             // rule-10-no-op -- reason: logged as an error for the alerting on error logs; NOT_JUDGED has an older
@@ -479,6 +495,8 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
                     AgentReviewServiceLogConstant.AUTO_MERGE_JUDGEMENT_FAILED, failure, repository, request.number(),
                     request.headSha());
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.CLEARANCE_JUDGED,
+                    repository, request.number(), AgentPullRequestClearance.NOT_JUDGED);
             return AgentPullRequestClearance.NOT_JUDGED;
         }
     }
@@ -500,15 +518,21 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      */
     private boolean turnOffOlderAutoMerge(AgentPullRequestClearance clearance, boolean alreadyOff, String repository,
                                           GithubPullRequestPayload pullRequest, AgentReviewPostRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_CHECKING,
+                repository, request.number(), clearance, alreadyOff);
         // A cleared head may merge, a pull request that was not judged for a merge is left alone, and a confirmed
         // turn-off needs no second one.
         if (alreadyOff || clearance == AgentPullRequestClearance.CLEARED
                 || clearance == AgentPullRequestClearance.NOT_ASKED) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_CHECKED,
+                    repository, request.number(), clearance, true);
             return true;
         }
         try {
             // Without an auto-merge there is nothing to turn off.
             if (!githubReviewerClient.isAutoMergeOn(repository, request.number())) {
+                loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_CHECKED,
+                        repository, request.number(), clearance, true);
                 return true;
             }
         } catch (RuntimeException failure) {
@@ -519,6 +543,8 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         }
         try {
             githubReviewerClient.disableAutoMerge(repository, request.number(), pullRequest.nodeId());
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_CHECKED,
+                    repository, request.number(), clearance, true);
             return true;
         } catch (RuntimeException failure) {
             // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the answer false leads to
@@ -526,6 +552,8 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
                     AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED, failure, repository, request.number(),
                     request.headSha());
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_CHECKED,
+                    repository, request.number(), clearance, false);
             return false;
         }
     }

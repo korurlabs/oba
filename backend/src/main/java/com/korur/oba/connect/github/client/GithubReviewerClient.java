@@ -194,6 +194,7 @@ public class GithubReviewerClient {
      *                                      with anything but the open pull request, or gave no answer
      */
     public boolean isAutoMergeOn(String fullName, int number) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, AUTO_MERGE_READING, number, fullName);
         // Without the token nothing can be read, so nothing is sent.
         githubReviewerValidator.ensureTokenSet(fullName, number);
         // The pull request's address needs both the owner and the name.
@@ -205,7 +206,9 @@ public class GithubReviewerClient {
         // Only the open pull request that was asked for can say that auto-merge is off.
         githubReviewerValidator.ensureAutoMergeRead(pullRequest, fullName, number);
         // GitHub names the auto-merge only while it is on.
-        return pullRequest.autoMerge() != null;
+        boolean autoMergeOn = pullRequest.autoMerge() != null;
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, AUTO_MERGE_READ, number, fullName, autoMergeOn);
+        return autoMergeOn;
     }
 
     /**
@@ -231,6 +234,7 @@ public class GithubReviewerClient {
      *                                      gave no answer
      */
     public void disableAutoMerge(String fullName, int number, String pullRequestNodeId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, AUTO_MERGE_DISABLING, number, fullName);
         // Without the token nothing can be sent, so nothing is sent.
         githubReviewerValidator.ensureTokenSet(fullName, number);
         // Ask GitHub to stop merging the pull request by itself; turning auto-merge off names no head.

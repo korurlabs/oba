@@ -16,6 +16,9 @@ public final class GithubReviewerClientLogConstant {
             "GitHub reviewer call failed without an answer. Repository: {}, Number: {}";
     public static final String REVIEW_CREATED = "Posted the review {} with event {} on {} of pull request {} in {}";
     public static final String AUTO_MERGE_ENABLED = "Turned on auto-merge of pull request {} in {} at head {}";
+    public static final String AUTO_MERGE_READING = "Reading the auto-merge of pull request {} in {}";
+    public static final String AUTO_MERGE_READ = "Read the auto-merge of pull request {} in {}: on={}";
+    public static final String AUTO_MERGE_DISABLING = "Turning off auto-merge of pull request {} in {}";
     public static final String AUTO_MERGE_DISABLED = "Turned off auto-merge of pull request {} in {}";
     public static final String DESCRIPTION_UPDATED = "Updated the description of pull request {} in {}";
 }

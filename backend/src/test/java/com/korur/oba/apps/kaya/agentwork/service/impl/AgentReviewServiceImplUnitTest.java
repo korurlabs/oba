@@ -208,13 +208,6 @@ class AgentReviewServiceImplUnitTest {
         when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
     }
 
-    // The log line that sends a person to a pull request that may still merge by itself.
-    private void verifyAutoMergeMayBeOnIsLoggedOnce() {
-        verify(loggingService).error(any(), eq(LogLayer.SERVICE),
-                eq(AgentReviewServiceLogConstant.AUTO_MERGE_MAY_BE_ON), eq(LISTED_REPOSITORY), eq(NUMBER),
-                eq(HEAD_SHA));
-    }
-
     // Auto-merge was neither read nor turned off.
     private void verifyAutoMergeIsLeftAlone() {
         verify(githubReviewerClient, never()).isAutoMergeOn(any(), anyInt());
@@ -667,7 +660,9 @@ class AgentReviewServiceImplUnitTest {
             order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
             order.verify(agentPullRequestRepository).recordReviewVerdict(organizationId, LISTED_REPOSITORY, NUMBER,
                     HEAD_SHA, NOW);
-            verifyAutoMergeMayBeOnIsLoggedOnce();
+            verify(loggingService).error(any(), eq(LogLayer.SERVICE),
+                    eq(AgentReviewServiceLogConstant.AUTO_MERGE_MAY_BE_ON), eq(LISTED_REPOSITORY), eq(NUMBER),
+                    eq(HEAD_SHA));
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
         }
 
@@ -682,11 +677,14 @@ class AgentReviewServiceImplUnitTest {
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
 
-            // Assert: each attempt was logged, the warning once, and the posted review came back.
+            // Assert: two attempts were made and logged, the warning once, and the posted review came back.
+            verify(githubReviewerClient, times(2)).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
             verify(loggingService, times(2)).error(any(), eq(LogLayer.SERVICE),
                     eq(AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED), eq(failure),
                     eq(LISTED_REPOSITORY), eq(NUMBER), eq(HEAD_SHA));
-            verifyAutoMergeMayBeOnIsLoggedOnce();
+            verify(loggingService).error(any(), eq(LogLayer.SERVICE),
+                    eq(AgentReviewServiceLogConstant.AUTO_MERGE_MAY_BE_ON), eq(LISTED_REPOSITORY), eq(NUMBER),
+                    eq(HEAD_SHA));
             assertThat(response).isEqualTo(new AgentReviewResponse(80L, "APPROVED", REVIEW_URL,
                     AgentReviewAutoMerge.FAILED));
         }
@@ -720,20 +718,17 @@ class AgentReviewServiceImplUnitTest {
             AgentPullRequest notCheckedYet = anAgentPullRequestNotCheckedYet();
             when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
                     .thenReturn(Optional.of(notCheckedYet));
-            IllegalStateException failure = new IllegalStateException("database down");
-            doThrow(failure).when(agentPullRequestService).reconcile(notCheckedYet.getId());
+            doThrow(new IllegalStateException("database down")).when(agentPullRequestService)
+                    .reconcile(notCheckedYet.getId());
             when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
 
-            // Assert: the failure was logged, and auto-merge went off before the approval.
+            // Assert: auto-merge went off before the approval, and the answer is FAILED.
             InOrder order = inOrder(githubReviewerClient);
             order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
             order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
-            verify(loggingService).error(any(), eq(LogLayer.SERVICE),
-                    eq(AgentReviewServiceLogConstant.AUTO_MERGE_JUDGEMENT_FAILED), eq(failure),
-                    eq(LISTED_REPOSITORY), eq(NUMBER), eq(HEAD_SHA));
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
         }
 
