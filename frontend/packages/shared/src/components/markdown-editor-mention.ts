@@ -148,7 +148,11 @@ export const EntityMention = Mention.extend({
     return { markdown: { serialize: serializeMention, parse: { setup: setupMentionParser } } };
   },
 
-  // The base extension always registers an `@` suggestion.
-  addProseMirrorPlugins: () => [],
+  // For an empty list the base extension registers an `@` suggestion of its own,
+  // so an editor that configures no suggestions must not reach it.
+  addProseMirrorPlugins() {
+    return this.options.suggestions.length > 0 ? (this.parent?.() ?? []) : [];
+  },
+
   // Backspace otherwise puts the trigger character where the chip was.
 }).configure({ deleteTriggerWithBackspace: true });

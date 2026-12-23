@@ -170,6 +170,12 @@
       "DOCUMENT": "Belge",
       "KALKAN_PAGE": "Sayfa",
       "OTHER": "Öğe"
+    },
+    "suggestions": {
+      "users": "Üyeler",
+      "items": "Öğeler",
+      "hint": "Aramak için 2 ila 100 karakter yazın.",
+      "error": "Sonuçlar yüklenemedi."
     }
   },
   "markdownEditor": {
