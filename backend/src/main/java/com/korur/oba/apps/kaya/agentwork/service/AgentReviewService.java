@@ -30,13 +30,19 @@ public interface AgentReviewService {
      * organization, the pull request and that it is open, the author's membership, the head.
      * Nothing is posted unless every check passes.
      *
+     * Before an approval of an agent's pull request is posted, Kaya judges whether the head may merge without a
+     * person. When it may not, or could not be judged, Kaya first tries to turn off an auto-merge left on by an
+     * earlier approval, because the new approval could merge the head at once. That does not take a pull request out
+     * of the merge queue. A pull request no agent run opened is left alone.
+     *
      * After GitHub accepted an approval, GitHub's auto-merge is turned on for the approved head when the pull
      * request is an agent's pull request that Kaya has cleared, as
      * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isClearedForAutoMerge} decides: Kaya
      * knows the run that opened it and that run is not the reviewer agent's own, Kaya read the approved head, none of
      * its guards flagged the pull request, it merges into the default branch, and it is small enough to merge without
      * a person, as the repository's own size check on the approved head judges it where the repository has one.
-     * Its outcome is part of the answer and never fails the post.
+     * What became of auto-merge is part of the answer and never fails the post; only a failed lookup of the agent's
+     * pull request before an approval does, and then nothing is posted.
      *
      * @param user    the caller, the reviewer agent through its machine token
      * @param request the repository, the pull request number, the head the review was written on, the event and
@@ -56,6 +62,9 @@ public interface AgentReviewService {
      *         INT_GITHUB_NOT_CONFIGURED when the reviewer account's token is blank
      * @throws com.korur.oba.connect.github.exception.GithubOutcomeUnknownException
      *         when GitHub may have stored the review without saying so
+     * @throws RuntimeException
+     *         when the lookup of an approval's pull request in Kaya's database fails, with nothing posted: answered
+     *         503 GEN_UPS_004 for a database timeout, else 500 GEN_INT_001
      */
     AgentReviewResponse post(User user, AgentReviewPostRequest request);
 
