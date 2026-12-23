@@ -7,14 +7,15 @@ import { NO_VALUE } from "../../lib/display";
 import type { PolicyDetailResponse } from "../../schemas";
 import { makePolicyDetail } from "../../testing/make-policy";
 
-// The policy reads, the delete, the viewer, the router, the edit dialog and the
-// mentions panel are replaced, so the page renders the policy it is given. The
-// real panel needs a session and a query client.
+// The policy reads, the delete, the viewer, the router, the edit dialog, the
+// text editor and the mentions panel are replaced, so the page renders the
+// policy it is given. The real panel needs a session and a query client.
 const actualPolicies = { ...(await import("../../hooks/use-policies")) };
 const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 const actualDialog = { ...(await import("../policy-dialog")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualMentions = { ...(await import("@oba/shared/features/mentions")) };
+const actualEditor = { ...(await import("@oba/shared/components/markdown-editor-lazy")) };
 let policy: PolicyDetailResponse = makePolicyDetail();
 let detailFailed = false;
 const loaded = <T,>(data: T) => ({
@@ -45,12 +46,19 @@ mock.module("@oba/shared/features/mentions", () => ({
     <div data-mentioned-in={`${type}:${id}`} />
   ),
 }));
+mock.module("@oba/shared/components/markdown-editor-lazy", () => ({
+  ...actualEditor,
+  MarkdownEditor: ({ mentions }: { mentions?: boolean }) => (
+    <div data-editor-mentions={String(mentions ?? false)} />
+  ),
+}));
 afterAll(() => {
   mock.module("../../hooks/use-policies", () => actualPolicies);
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
   mock.module("../policy-dialog", () => actualDialog);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("@oba/shared/features/mentions", () => actualMentions);
+  mock.module("@oba/shared/components/markdown-editor-lazy", () => actualEditor);
 });
 
 const { PolicyDetailView } = await import("./policy-detail-view");
@@ -84,6 +92,18 @@ describe("PolicyDetailView owner", () => {
   test("an owner who is gone is shown by id", () => {
     const owner = { id: "u-gone", firstName: null, lastName: null };
     expect(render(makePolicyDetail({ owner }))).toContain(t.ownedBy.replace("{owner}", "u-gone"));
+  });
+});
+
+describe("PolicyDetailView text", () => {
+  /** Whether mentions are on, for each Markdown editor on the page. */
+  function editorMentions(html: string): string[] {
+    return [...html.matchAll(/data-editor-mentions="([^"]+)"/g)].map((match) => match[1]!);
+  }
+
+  test("the policy's text shows its mentions", () => {
+    const html = render(makePolicyDetail({ body: "Rotate every key." }));
+    expect(editorMentions(html)).toEqual(["true"]);
   });
 });
 

@@ -68,7 +68,9 @@ mock.module("@/components/ui/form-fields", () => ({
 }));
 mock.module("@oba/shared/components/markdown-editor-lazy", () => ({
   ...actualEditor,
-  MarkdownEditor: () => <div />,
+  MarkdownEditor: ({ mentions }: { mentions?: boolean }) => (
+    <div data-editor-mentions={String(mentions ?? false)} />
+  ),
 }));
 mock.module("@oba/shared/features/attachments", () => ({
   ...actualAttachments,
@@ -355,6 +357,25 @@ describe("TicketFormFields of an incident", () => {
         "vulnerabilityId",
       ].sort()
     );
+  });
+});
+
+describe("TicketFormFields description editor", () => {
+  /** Whether mentions are on, for each Markdown editor in the form. */
+  function editorMentions(html: string): string[] {
+    return [...html.matchAll(/data-editor-mentions="([^"]+)"/g)].map((match) => match[1]!);
+  }
+
+  test("a new ticket can mention from its description", () => {
+    expect(editorMentions(render("create", null))).toEqual(["true"]);
+  });
+
+  test.each([
+    ["dialog", false],
+    ["full page", true],
+  ])("a saved ticket in the %s can mention from its description", (_layout, withTabs) => {
+    const html = render("edit", null, {}, savedTicket({}), withTabs);
+    expect(editorMentions(html)).toEqual(["true"]);
   });
 });
 
