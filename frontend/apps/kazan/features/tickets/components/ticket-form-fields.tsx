@@ -1134,6 +1134,7 @@ export function TicketFormFields({
             onFileUpload={onFileUpload}
             onImageDrop={addPendingImage}
             onImageDelete={removePendingImageBySrc}
+            mentions
             disabled={isReadOnly}
           />
         </FormFieldWrapper>
