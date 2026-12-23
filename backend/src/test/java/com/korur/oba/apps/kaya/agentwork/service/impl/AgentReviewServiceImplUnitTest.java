@@ -25,6 +25,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -147,11 +148,16 @@ class AgentReviewServiceImplUnitTest {
 
     /** Every check passes, and GitHub stores the review with the event and in the state given. */
     private void everyCheckPassesAndGithubStoresTheReview(String event, String state) {
-        when(agentReviewValidator.ensureRepositoryListed(REQUESTED_REPOSITORY)).thenReturn(LISTED_REPOSITORY);
-        when(agentReviewValidator.ensurePullRequestExists(LISTED_REPOSITORY, NUMBER)).thenReturn(pullRequest);
+        everyCheckPasses();
         when(githubReviewerClient.createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, event, BODY))
                 .thenReturn(new GithubReviewPayload(80L, "reviewer-agent-1", "User", state, BODY, HEAD_SHA,
                         REVIEW_URL, Instant.parse("2026-12-10T10:00:00Z")));
+    }
+
+    // The repository is listed and GitHub shows the pull request; the other checks pass as mocks do.
+    private void everyCheckPasses() {
+        when(agentReviewValidator.ensureRepositoryListed(REQUESTED_REPOSITORY)).thenReturn(LISTED_REPOSITORY);
+        when(agentReviewValidator.ensurePullRequestExists(LISTED_REPOSITORY, NUMBER)).thenReturn(pullRequest);
     }
 
     /** An agent run's pull request whose head Kaya has not checked yet, as a run links it before the sweep. */
@@ -185,6 +191,34 @@ class AgentReviewServiceImplUnitTest {
         theRepositoryHasNoSizeCheck();
         when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA, LISTED_REPOSITORY,
                 openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).thenReturn(true);
+    }
+
+    // Another agent's run opened the pull request, and Kaya did not clear its approved head for auto-merge.
+    private void anAgentPullRequestKayaHasNotCleared() {
+        anAgentPullRequestOfAnotherAgentsRun();
+        theRepositoryHasNoSizeCheck();
+        when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA, LISTED_REPOSITORY,
+                openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).thenReturn(false);
+    }
+
+    // GitHub stores the approval of a head Kaya did not clear, and an earlier approval left auto-merge on.
+    private void anUnclearedHeadWithAutoMergeOn() {
+        everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+        anAgentPullRequestKayaHasNotCleared();
+        when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+    }
+
+    // The log line that sends a person to a pull request that may still merge by itself.
+    private void verifyAutoMergeMayBeOnIsLoggedOnce() {
+        verify(loggingService).error(any(), eq(LogLayer.SERVICE),
+                eq(AgentReviewServiceLogConstant.AUTO_MERGE_MAY_BE_ON), eq(LISTED_REPOSITORY), eq(NUMBER),
+                eq(HEAD_SHA));
+    }
+
+    // Auto-merge was neither read nor turned off.
+    private void verifyAutoMergeIsLeftAlone() {
+        verify(githubReviewerClient, never()).isAutoMergeOn(any(), anyInt());
+        verify(githubReviewerClient, never()).disableAutoMerge(any(), anyInt(), any());
     }
 
     @Nested
@@ -230,10 +264,13 @@ class AgentReviewServiceImplUnitTest {
             AgentReviewResponse response = service.post(agent, request);
 
             // Assert: auto-merge was turned on for the pull request's node at the approved head, after the review.
-            InOrder order = inOrder(githubReviewerClient);
+            InOrder order = inOrder(agentReviewValidator, githubReviewerClient);
+            order.verify(agentReviewValidator).isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
+                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT);
             order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
             order.verify(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.ENABLED);
+            verifyAutoMergeIsLeftAlone();
         }
 
         /** A request for changes asks for no merge, so agent pull requests are not even looked up. */
@@ -253,6 +290,7 @@ class AgentReviewServiceImplUnitTest {
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
             verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
             verify(agentPullRequestRepository, never()).findByRepositoryAndNumber(any(), any(), anyInt());
+            verifyAutoMergeIsLeftAlone();
         }
 
         /** A posted verdict, an approval or a request for changes, ends the sweep's asks for that head. */
@@ -307,9 +345,10 @@ class AgentReviewServiceImplUnitTest {
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
 
-            // Assert: auto-merge was not asked for.
+            // Assert: auto-merge was not asked for, and an older one was left as it is.
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
             verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+            verifyAutoMergeIsLeftAlone();
         }
 
         /**
@@ -546,6 +585,220 @@ class AgentReviewServiceImplUnitTest {
             // Assert: the author rule refused it, and the reviewer account posted nothing.
             assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_AUTHOR_NOT_MEMBER.getCode());
             verifyNoInteractions(githubReviewerClient);
+        }
+
+        // The approval can be the last missing requirement, so an older auto-merge goes off before it.
+        @Test
+        @DisplayName("An uncleared head with auto-merge on has it turned off once, before the approval")
+        void unclearedHeadWithAutoMergeOn_turnsItOffBeforeTheApproval() {
+            // Arrange: the head is not cleared, and auto-merge is still on.
+            anUnclearedHeadWithAutoMergeOn();
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: read, turned off once, then approved; auto-merge was not turned on again.
+            InOrder order = inOrder(githubReviewerClient);
+            order.verify(githubReviewerClient).isAutoMergeOn(LISTED_REPOSITORY, NUMBER);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
+        }
+
+        // Without an auto-merge there is nothing to turn off.
+        @Test
+        @DisplayName("An uncleared head with auto-merge off sends no turn-off")
+        void unclearedHeadWithAutoMergeOff_sendsNoTurnOff() {
+            // Arrange: the head is not cleared, and auto-merge is off.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestKayaHasNotCleared();
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(false);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: nothing was turned off or on.
+            verify(githubReviewerClient, never()).disableAutoMerge(any(), anyInt(), any());
+            verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
+        }
+
+        // An auto-merge that cannot be read may be on.
+        @Test
+        @DisplayName("When the auto-merge state cannot be read, it is turned off anyway, before the approval")
+        void autoMergeStateNotRead_turnsItOffAnyway() {
+            // Arrange: the head is not cleared, and GitHub does not answer the read.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestKayaHasNotCleared();
+            BadGatewayException failure = new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenThrow(failure);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: the failed read was logged, and the turn-off still went before the approval.
+            InOrder order = inOrder(githubReviewerClient);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
+            verify(loggingService).error(any(), eq(LogLayer.SERVICE),
+                    eq(AgentReviewServiceLogConstant.AUTO_MERGE_READ_FAILED), eq(failure), eq(LISTED_REPOSITORY),
+                    eq(NUMBER), eq(HEAD_SHA));
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
+        }
+
+        // GitHub may have merged between the approval and the second attempt, so its success proves nothing.
+        @Test
+        @DisplayName("A failed first turn-off is repeated right after the approval and answered as FAILED")
+        void firstTurnOffFails_repeatsItRightAfterTheApprovalAndAnswersFailed() {
+            // Arrange: the first turn-off fails, the second succeeds.
+            anUnclearedHeadWithAutoMergeOn();
+            doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE)).doNothing()
+                    .when(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: the second attempt came before the verdict record, and a person is told to check.
+            InOrder order = inOrder(githubReviewerClient, agentPullRequestRepository);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            order.verify(agentPullRequestRepository).recordReviewVerdict(organizationId, LISTED_REPOSITORY, NUMBER,
+                    HEAD_SHA, NOW);
+            verifyAutoMergeMayBeOnIsLoggedOnce();
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
+        }
+
+        @Test
+        @DisplayName("When both turn-offs fail, the approval is still posted and answered as FAILED")
+        void bothTurnOffsFail_postsTheApprovalAndAnswersFailed() {
+            // Arrange: GitHub refuses every turn-off.
+            anUnclearedHeadWithAutoMergeOn();
+            BadGatewayException failure = new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+            doThrow(failure).when(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: each attempt was logged, the warning once, and the posted review came back.
+            verify(loggingService, times(2)).error(any(), eq(LogLayer.SERVICE),
+                    eq(AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED), eq(failure),
+                    eq(LISTED_REPOSITORY), eq(NUMBER), eq(HEAD_SHA));
+            verifyAutoMergeMayBeOnIsLoggedOnce();
+            assertThat(response).isEqualTo(new AgentReviewResponse(80L, "APPROVED", REVIEW_URL,
+                    AgentReviewAutoMerge.FAILED));
+        }
+
+        @Test
+        @DisplayName("A head that cannot be judged is answered as FAILED though the second turn-off succeeds")
+        void judgementFailsAndSecondTurnOffSucceeds_answersFailed() {
+            // Arrange: the size check cannot be read, and only the second turn-off succeeds.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestOfAnotherAgentsRun();
+            when(agentReviewValidator.findSizeCheckState(LISTED_REPOSITORY, NUMBER, HEAD_SHA))
+                    .thenThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE));
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+            doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE)).doNothing()
+                    .when(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: two attempts were made, and the answer is FAILED.
+            verify(githubReviewerClient, times(2)).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
+        }
+
+        // A head Kaya could not read counts as not cleared.
+        @Test
+        @DisplayName("A failed head check turns auto-merge off before the approval and answers FAILED")
+        void headCheckFails_turnsAutoMergeOffAndAnswersFailed() {
+            // Arrange: the row waits for its head to be checked, and the check throws.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            AgentPullRequest notCheckedYet = anAgentPullRequestNotCheckedYet();
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.of(notCheckedYet));
+            IllegalStateException failure = new IllegalStateException("database down");
+            doThrow(failure).when(agentPullRequestService).reconcile(notCheckedYet.getId());
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: the failure was logged, and auto-merge went off before the approval.
+            InOrder order = inOrder(githubReviewerClient);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
+            verify(loggingService).error(any(), eq(LogLayer.SERVICE),
+                    eq(AgentReviewServiceLogConstant.AUTO_MERGE_JUDGEMENT_FAILED), eq(failure),
+                    eq(LISTED_REPOSITORY), eq(NUMBER), eq(HEAD_SHA));
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
+        }
+
+        @Test
+        @DisplayName("A failed clearance turns auto-merge off before the approval and answers FAILED")
+        void clearanceFails_turnsAutoMergeOffAndAnswersFailed() {
+            // Arrange: the clearance itself throws.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestOfAnotherAgentsRun();
+            theRepositoryHasNoSizeCheck();
+            when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
+                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT))
+                    .thenThrow(new IllegalStateException("database down"));
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: auto-merge went off before the approval and was not turned on.
+            InOrder order = inOrder(githubReviewerClient);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
+            verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
+        }
+
+        // Without the row Kaya cannot tell an agent's pull request from a person's, so it approves neither.
+        @Test
+        @DisplayName("A failed lookup of the agent pull request reaches the caller and nothing is posted")
+        void rowLookupFails_throwsAndPostsNothing() {
+            // Arrange: the database does not answer the lookup.
+            everyCheckPasses();
+            IllegalStateException failure = new IllegalStateException("database down");
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenThrow(failure);
+
+            // Act: the agent posts its approval.
+            IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                    () -> service.post(agent, request));
+
+            // Assert: the failure came through, and GitHub was not called.
+            assertThat(thrown).isSameAs(failure);
+            verifyNoInteractions(githubReviewerClient);
+        }
+
+        // Auto-merge off is the safe side when the approval does not arrive.
+        @Test
+        @DisplayName("An approval GitHub refuses reaches the caller and leaves the older auto-merge off")
+        void approvalRefusedByGithub_leavesTheOlderAutoMergeOff() {
+            // Arrange: auto-merge is on for an uncleared head, and GitHub refuses the review.
+            everyCheckPasses();
+            anAgentPullRequestKayaHasNotCleared();
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+            BadGatewayException failure = new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+            when(githubReviewerClient.createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY))
+                    .thenThrow(failure);
+
+            // Act: the agent posts its approval.
+            BadGatewayException thrown = assertThrows(BadGatewayException.class,
+                    () -> service.post(agent, request));
+
+            // Assert: the refusal came through after one turn-off, and nothing was turned on again.
+            assertThat(thrown).isSameAs(failure);
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
         }
     }
 
