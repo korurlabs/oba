@@ -111,13 +111,14 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                 request);
         // The approval can be the last missing requirement, so GitHub may merge or queue the pull request before a
         // later turn-off arrives; an older auto-merge is therefore turned off before the approval.
-        boolean olderAutoMergeOff = turnOffOlderAutoMerge(clearance, false, repository, pullRequest, request);
+        boolean olderAutoMergeOff = turnOffOlderAutoMerge(clearance, false, false, repository, pullRequest,
+                request);
         // Post the review once in the reviewer account's name, on the commit the agent read.
         GithubReviewPayload review = githubReviewerClient.createReview(repository, request.number(),
                 request.headSha(), request.event().name(), request.body());
         // Try an unconfirmed turn-off once more. Its answer is not used: GitHub may have queued the pull request in
         // between, and "off" then proves nothing.
-        turnOffOlderAutoMerge(clearance, olderAutoMergeOff, repository, pullRequest, request);
+        turnOffOlderAutoMerge(clearance, olderAutoMergeOff, true, repository, pullRequest, request);
         // Remember the head that got the verdict, so the sweep never asks for a review of it again.
         recordTheVerdict(organizationId, repository, request);
         // An approved pull request of an agent run that Kaya has cleared is handed to GitHub's auto-merge, so it
@@ -507,17 +508,19 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      *
      * Bigger picture:
      * Auto-merge stays on when a newer commit is pushed, so the approval could merge a head Kaya did not clear. A
-     * failure never stops the approval: it is logged at error and answered as not confirmed.
+     * failure never stops the approval: it is answered as not confirmed, and only the last attempt logs it at error.
      *
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-23
      * @updated 2026-12-23
-     * @param alreadyOff whether an earlier attempt confirmed that auto-merge is off
+     * @param alreadyOff  whether an earlier attempt confirmed that auto-merge is off
+     * @param lastAttempt whether no attempt follows this one
      * @return true when auto-merge is confirmed off or may stay as it is, false when it may still be on
      */
-    private boolean turnOffOlderAutoMerge(AgentPullRequestClearance clearance, boolean alreadyOff, String repository,
-                                          GithubPullRequestPayload pullRequest, AgentReviewPostRequest request) {
+    private boolean turnOffOlderAutoMerge(AgentPullRequestClearance clearance, boolean alreadyOff, boolean lastAttempt,
+                                          String repository, GithubPullRequestPayload pullRequest,
+                                          AgentReviewPostRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_CHECKING,
                 repository, request.number(), clearance, alreadyOff);
         // A cleared head may merge, a pull request that was not judged for a merge is left alone, and a confirmed
@@ -536,10 +539,10 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                 return true;
             }
         } catch (RuntimeException failure) {
-            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; an auto-merge that could
-            // not be read counts as on, so the turn-off below is sent anyway.
-            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_READ_FAILED,
-                    failure, repository, request.number(), request.headSha());
+            // rule-10-no-op -- reason: logged as a warning, and the client logged the cause at error; an auto-merge
+            // that could not be read counts as on, so the turn-off below is sent anyway.
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_READ_FAILED,
+                    repository, request.number(), request.headSha());
         }
         try {
             githubReviewerClient.disableAutoMerge(repository, request.number(), pullRequest.nodeId());
@@ -547,11 +550,17 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                     repository, request.number(), clearance, true);
             return true;
         } catch (RuntimeException failure) {
-            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the answer false leads to
-            // a second attempt and to FAILED, which tells the reviewer agent that a person must check.
-            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
-                    AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED, failure, repository, request.number(),
-                    request.headSha());
+            // rule-10-no-op -- reason: logged below; a failure before the approval leads to a second attempt and to
+            // FAILED, which tells the reviewer agent that a person must check.
+            if (lastAttempt) {
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                        AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED, failure, repository,
+                        request.number(), request.headSha());
+            } else {
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
+                        AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED, repository, request.number(),
+                        request.headSha());
+            }
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_CHECKED,
                     repository, request.number(), clearance, false);
             return false;

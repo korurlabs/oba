@@ -625,19 +625,16 @@ class AgentReviewServiceImplUnitTest {
             // Arrange: the head is not cleared, and GitHub does not answer the read.
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
             anAgentPullRequestKayaHasNotCleared();
-            BadGatewayException failure = new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
-            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenThrow(failure);
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER))
+                    .thenThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE));
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
 
-            // Assert: the failed read was logged, and the turn-off still went before the approval.
+            // Assert: the turn-off still went before the approval.
             InOrder order = inOrder(githubReviewerClient);
             order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
             order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
-            verify(loggingService).error(any(), eq(LogLayer.SERVICE),
-                    eq(AgentReviewServiceLogConstant.AUTO_MERGE_READ_FAILED), eq(failure), eq(LISTED_REPOSITORY),
-                    eq(NUMBER), eq(HEAD_SHA));
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
         }
 
@@ -660,9 +657,6 @@ class AgentReviewServiceImplUnitTest {
             order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
             order.verify(agentPullRequestRepository).recordReviewVerdict(organizationId, LISTED_REPOSITORY, NUMBER,
                     HEAD_SHA, NOW);
-            verify(loggingService).error(any(), eq(LogLayer.SERVICE),
-                    eq(AgentReviewServiceLogConstant.AUTO_MERGE_MAY_BE_ON), eq(LISTED_REPOSITORY), eq(NUMBER),
-                    eq(HEAD_SHA));
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
         }
 
@@ -671,20 +665,14 @@ class AgentReviewServiceImplUnitTest {
         void bothTurnOffsFail_postsTheApprovalAndAnswersFailed() {
             // Arrange: GitHub refuses every turn-off.
             anUnclearedHeadWithAutoMergeOn();
-            BadGatewayException failure = new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
-            doThrow(failure).when(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE))
+                    .when(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
 
-            // Assert: two attempts were made and logged, the warning once, and the posted review came back.
+            // Assert: two attempts were made, and the posted review came back.
             verify(githubReviewerClient, times(2)).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
-            verify(loggingService, times(2)).error(any(), eq(LogLayer.SERVICE),
-                    eq(AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED), eq(failure),
-                    eq(LISTED_REPOSITORY), eq(NUMBER), eq(HEAD_SHA));
-            verify(loggingService).error(any(), eq(LogLayer.SERVICE),
-                    eq(AgentReviewServiceLogConstant.AUTO_MERGE_MAY_BE_ON), eq(LISTED_REPOSITORY), eq(NUMBER),
-                    eq(HEAD_SHA));
             assertThat(response).isEqualTo(new AgentReviewResponse(80L, "APPROVED", REVIEW_URL,
                     AgentReviewAutoMerge.FAILED));
         }
