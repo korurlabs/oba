@@ -136,6 +136,7 @@ public class CloudflareConnectionValidator {
      * @throws ConflictException STA_CLOUDFLARE_CONNECTION_VERSION_OUTDATED if someone saved it since
      */
     public void ensureVersion(CloudflareConnection connection, long version) {
+        // A version other than the stored one means another admin saved since: refuse instead of overwriting.
         if (version != connection.getVersion()) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     CloudflareConnectionValidatorLogConstant.VERSION_OUTDATED, connection.getId(), version,

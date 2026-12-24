@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
@@ -119,8 +120,18 @@ class CloudflareConnectionControllerUnitTest {
                 .audTag(CloudflareConnectionTestData.AUD_TAG)
                 .version(3L)
                 .createdAt(Instant.parse("2026-12-24T09:30:00Z"))
-                .updatedAt(Instant.parse("2026-12-24T09:30:00Z"))
+                .updatedAt(Instant.parse("2026-12-24T11:45:00Z"))
                 .build();
+    }
+
+    private ResultMatcher[] everyFieldOf(String path) {
+        return new ResultMatcher[] {
+                jsonPath(path + ".id").value(connectionId.toString()),
+                jsonPath(path + ".teamDomain").value(CloudflareConnectionTestData.TEAM_DOMAIN),
+                jsonPath(path + ".audTag").value(CloudflareConnectionTestData.AUD_TAG),
+                jsonPath(path + ".version").value(3),
+                jsonPath(path + ".createdAt").value("2026-12-24T09:30:00Z"),
+                jsonPath(path + ".updatedAt").value("2026-12-24T11:45:00Z")};
     }
 
     @Test
@@ -157,9 +168,7 @@ class CloudflareConnectionControllerUnitTest {
             mockMvc.perform(get(PATH).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(1))
-                    .andExpect(jsonPath("$.data[0].id").value(connectionId.toString()))
-                    .andExpect(jsonPath("$.data[0].audTag").value(CloudflareConnectionTestData.AUD_TAG))
-                    .andExpect(jsonPath("$.data[0].version").value(3));
+                    .andExpectAll(everyFieldOf("$.data[0]"));
         }
     }
 
@@ -178,7 +187,7 @@ class CloudflareConnectionControllerUnitTest {
             mockMvc.perform(post(PATH).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId)
                             .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
                     .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.data.teamDomain").value(CloudflareConnectionTestData.TEAM_DOMAIN));
+                    .andExpectAll(everyFieldOf("$.data"));
         }
 
         @Test
@@ -241,7 +250,7 @@ class CloudflareConnectionControllerUnitTest {
             mockMvc.perform(put(PATH + "/" + connectionId).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId)
                             .contentType(MediaType.APPLICATION_JSON).content(VALID_UPDATE_BODY))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.id").value(connectionId.toString()));
+                    .andExpectAll(everyFieldOf("$.data"));
         }
 
         @Test

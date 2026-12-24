@@ -222,8 +222,10 @@ class CloudflareConnectionServiceImplUnitTest {
             verify(cloudflareConnectionValidator).ensureVersion(connection, 3L);
             verify(cloudflareConnectionValidator).ensureAccessApplicationFree(
                     CloudflareConnectionTestData.OTHER_AUD_TAG, connectionId);
+            assertThat(response.id()).isEqualTo(connectionId);
             assertThat(response.teamDomain()).isEqualTo(CloudflareConnectionTestData.OTHER_TEAM_DOMAIN);
             assertThat(response.audTag()).isEqualTo(CloudflareConnectionTestData.OTHER_AUD_TAG);
+            assertThat(response.version()).isEqualTo(3L);
             // Assert: one audit row with the old and the new values.
             verify(auditLogMapper).toRequest(eq(organizationId), eq(actor.getId()),
                     eq("CLOUDFLARE_CONNECTION_UPDATED"), eq("CloudflareConnection"), eq(connectionId),
