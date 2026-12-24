@@ -57,8 +57,8 @@ import static org.mockito.Mockito.when;
 @DisplayName("Keeping a mail account in line with the membership")
 class MailAccountServiceImplUnitTest {
 
-    private static final StalwartUserAccount OPEN = new StalwartUserAccount("a1", "ayla", true, false, false);
-    private static final StalwartUserAccount BLOCKED = new StalwartUserAccount("a1", "ayla", true, true, false);
+    private static final StalwartUserAccount OPEN = new StalwartUserAccount("a1", "ayla", true, false);
+    private static final StalwartUserAccount BLOCKED = new StalwartUserAccount("a1", "ayla", true, true);
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID sisterId = UUID.randomUUID();
@@ -183,21 +183,34 @@ class MailAccountServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("An empty account that a sign-in made in between is opened, one with mail in it is not")
-        void accountMadeMeanwhile_isOpenedWhenEmpty() {
+        @DisplayName("A shut account that a sign-in made and Oba gave to nobody is opened and remembered")
+        void accountMadeMeanwhile_isOpened() {
             // Arrange: not there when Oba looked, there when Oba made it.
             haveAccount(null);
-            StalwartUserAccount used = new StalwartUserAccount("a1", "ayla", false, true, true);
-            when(managementClient.createAccount("d1", "ayla", "Ayla Demir")).thenReturn(BLOCKED, used);
+            when(managementClient.createAccount("d1", "ayla", "Ayla Demir")).thenReturn(BLOCKED);
 
-            // Act: once empty, once with mail.
+            // Act: bring it in line.
             service.syncAccount(organizationId, userId);
+
+            // Assert: opened, and hers from now on.
+            verify(managementClient).changeAccess(BLOCKED, false);
+            ArgumentCaptor<MailAccount> saved = ArgumentCaptor.forClass(MailAccount.class);
+            verify(repository).save(saved.capture());
+            assertThat(saved.getValue().getUserId()).isEqualTo(userId);
+            assertThat(saved.getValue().getAccountId()).isEqualTo(BLOCKED.id());
+        }
+
+        @Test
+        @DisplayName("The account of a colleague whose user is gone stays shut for whoever gets the address")
+        void accountOfADeletedUser_isRefused() {
+            // Arrange: the row outlives its user.
+            haveStored(null, BLOCKED);
+            haveAccount(BLOCKED);
+
+            // Act and Assert: refused.
             assertThatThrownBy(() -> service.syncAccount(organizationId, userId))
                     .isInstanceOf(InternalProcessException.class);
-
-            // Assert: only the empty one.
-            verify(managementClient).changeAccess(BLOCKED, false);
-            verify(managementClient, never()).changeAccess(eq(used), anyBoolean());
+            verify(managementClient, never()).changeAccess(any(), anyBoolean());
         }
 
         @Test
@@ -220,7 +233,7 @@ class MailAccountServiceImplUnitTest {
     @DisplayName("Somebody with another address")
     class ChangedAddress {
 
-        private static final StalwartUserAccount OLD = new StalwartUserAccount("a0", "ayla.old", true, false, false);
+        private static final StalwartUserAccount OLD = new StalwartUserAccount("a0", "ayla.old", true, false);
 
         @BeforeEach
         void join() {
@@ -274,7 +287,7 @@ class MailAccountServiceImplUnitTest {
         @DisplayName("An account in another spelling is shut beside the right one")
         void otherSpelling_isBlocked() {
             // Arrange: a sign-in with a capital letter made a second one.
-            StalwartUserAccount capital = new StalwartUserAccount("a2", "Ayla", true, false, false);
+            StalwartUserAccount capital = new StalwartUserAccount("a2", "Ayla", true, false);
             when(managementClient.findAccounts("d1", "ayla")).thenReturn(List.of(OPEN, capital));
 
             // Act: bring it in line.
