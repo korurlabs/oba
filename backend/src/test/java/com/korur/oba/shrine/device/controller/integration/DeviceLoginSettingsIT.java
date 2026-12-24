@@ -160,6 +160,28 @@ class DeviceLoginSettingsIT extends AbstractTenantIT {
         }
 
         @Test
+        @DisplayName("Another organization's settings do not count: a save based on version 1 answers 409 with "
+                + "DEV_STA_007 and their row stays as it was")
+        void settingsOfAnotherOrganization_doNotCount() throws Exception {
+            // Arrange: only another organization has settings, at version 1.
+            Tenant other = newTenant();
+            storeSettings(other);
+            Tenant tenant = newTenant();
+            when(keycloakRegistrarClient.canRegister(tenant.organization().getId(), OTHER_ISSUER)).thenReturn(true);
+
+            // Act and Assert: the organization has no settings, so version 1 is not the stored version.
+            mockMvc.perform(in(tenant, MockMvcRequestBuilders.put(PATH), jwtOf(tenant.owner().getUser()),
+                            aBody(OTHER_ISSUER, 1L)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("DEV_STA_007"));
+            assertTrue(deviceLoginSettingsRepository.findByOrganizationId(tenant.organization().getId()).isEmpty());
+            DeviceLoginSettings otherSettings = deviceLoginSettingsRepository
+                    .findByOrganizationId(other.organization().getId()).orElseThrow();
+            assertEquals(ISSUER, otherSettings.getIssuer());
+            assertEquals(1L, otherSettings.getVersion());
+        }
+
+        @Test
         @DisplayName("An issuer this server may not serve for the organization answers 409 with DEV_STA_006")
         void issuerNotServed_isRefused() throws Exception {
             // Arrange: the operator has not set this server up for the organization.
@@ -220,6 +242,25 @@ class DeviceLoginSettingsIT extends AbstractTenantIT {
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("DEV_NOT_007"));
             assertEquals(1L, count(AUDIT_ROWS, tenant.id(), "DEVICE_LOGIN_SETTINGS_REMOVED"));
+        }
+
+        @Test
+        @DisplayName("Another organization's settings are not removed: the removal answers 404 with DEV_NOT_007")
+        void settingsOfAnotherOrganization_areNotRemoved() throws Exception {
+            // Arrange: only another organization has settings.
+            Tenant other = newTenant();
+            storeSettings(other);
+            Tenant tenant = newTenant();
+
+            // Act and Assert: the organization has nothing to remove, and the other row stays with its values.
+            mockMvc.perform(in(tenant, MockMvcRequestBuilders.delete(PATH), jwtOf(tenant.owner().getUser()), null))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("DEV_NOT_007"));
+            DeviceLoginSettings otherSettings = deviceLoginSettingsRepository
+                    .findByOrganizationId(other.organization().getId()).orElseThrow();
+            assertEquals(ISSUER, otherSettings.getIssuer());
+            assertEquals(1L, otherSettings.getVersion());
+            assertEquals(0L, count(AUDIT_ROWS, tenant.id(), "DEVICE_LOGIN_SETTINGS_REMOVED"));
         }
 
         @Test
