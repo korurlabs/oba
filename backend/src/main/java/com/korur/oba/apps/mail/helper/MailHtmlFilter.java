@@ -1,0 +1,153 @@
+package com.korur.oba.apps.mail.helper;
+
+// 1. Framework-level
+import org.springframework.stereotype.Component;
+
+// 2. Third-party
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.TextNode;
+import org.jsoup.safety.Cleaner;
+import org.jsoup.safety.Safelist;
+import org.jsoup.select.NodeVisitor;
+
+// 3. Java SDK
+import java.util.Locale;
+
+// 4. Internal
+import com.korur.oba.apps.mail.constant.MailHtmlConstant;
+import com.korur.oba.apps.mail.dto.internal.FilteredHtml;
+
+/**
+ * Makes the HTML of a received mail safe to show. This is the one place where it happens: no other code passes a
+ * mail's HTML on.
+ *
+ * Anyone can send a mail, so its HTML is hostile until proven otherwise. jsoup parses it as a browser would and
+ * keeps only what {@link MailHtmlConstant} names. A picture on another server tells its owner who opened the mail
+ * and when, so those are left out unless the reader asks for them, and then only over https.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+@Component
+public class MailHtmlFilter {
+
+    private static final Safelist SAFELIST = buildSafelist();
+    private static final String NO_BASE_ADDRESS = "";
+    private static final String IMAGE_SOURCE = "src";
+
+    /**
+     * Filters the HTML of a mail.
+     *
+     * @param html             the HTML as the sender wrote it
+     * @param showRemoteImages whether the reader asked for the pictures on other servers
+     * @return the HTML that is safe to show, and whether pictures were left out
+     */
+    public FilteredHtml filter(String html, boolean showRemoteImages) {
+        // Keep only the allowed tags, attributes and addresses
+        Document document = clean(html);
+        // Leave out the pictures that would tell another server that the mail was opened
+        boolean hasBlockedImages = blockImages(document, showRemoteImages);
+        return new FilteredHtml(document.body().html(), hasBlockedImages);
+    }
+
+    /**
+     * Reads the HTML of a mail as plain text, for a mail that brings no text of its own.
+     *
+     * @param html the HTML as the sender wrote it
+     * @return its text, with a line for each paragraph
+     */
+    public String toText(String html) {
+        // Scripts and style sheets are not text, so they go first
+        Document document = clean(html);
+        // A paragraph or a row ends a line. Going through the document once keeps this fast for a mail with a hundred
+        // thousand tags, where changing the document would take minutes
+        StringBuilder text = new StringBuilder();
+        document.body().traverse(new LineWriter(text));
+        // Lay-out tables leave many empty lines behind; one is enough to part two paragraphs
+        return joinLines(text.toString());
+    }
+
+    private String joinLines(String wholeText) {
+        StringBuilder text = new StringBuilder();
+        int emptyLines = 0;
+        for (String line : wholeText.split("\n")) {
+            String stripped = line.strip();
+            if (stripped.isEmpty()) {
+                emptyLines++;
+                continue;
+            }
+            if (!text.isEmpty()) {
+                text.append('\n');
+                if (emptyLines > 0) {
+                    text.append('\n');
+                }
+            }
+            text.append(stripped);
+            emptyLines = 0;
+        }
+        return text.toString();
+    }
+
+    private Document clean(String html) {
+        Document document = new Cleaner(SAFELIST).clean(Jsoup.parse(html, NO_BASE_ADDRESS));
+        document.outputSettings(new Document.OutputSettings().prettyPrint(false));
+        return document;
+    }
+
+    private boolean blockImages(Document document, boolean showRemoteImages) {
+        boolean hasBlockedImages = false;
+        for (Element image : document.select("img[src]")) {
+            String source = image.attr(IMAGE_SOURCE).trim().toLowerCase(Locale.ROOT);
+            boolean isEmbedded = false;
+            for (String embedded : MailHtmlConstant.EMBEDDED_IMAGES) {
+                isEmbedded = isEmbedded || source.startsWith(embedded);
+            }
+            boolean isWanted = showRemoteImages && source.startsWith("https:");
+            if (!isEmbedded && !isWanted) {
+                // The picture's description stays, so the reader knows what is missing
+                image.removeAttr(IMAGE_SOURCE);
+                hasBlockedImages = true;
+            }
+        }
+        return hasBlockedImages;
+    }
+
+    private static Safelist buildSafelist() {
+        Safelist safelist = Safelist.none()
+                .addTags(MailHtmlConstant.ALLOWED_TAGS.toArray(new String[0]))
+                .addAttributes(":all", MailHtmlConstant.ALLOWED_ATTRIBUTES.toArray(new String[0]))
+                .addAttributes("a", "href")
+                .addProtocols("a", "href", MailHtmlConstant.LINK_PROTOCOLS.toArray(new String[0]))
+                .addAttributes("img", IMAGE_SOURCE)
+                .addProtocols("img", IMAGE_SOURCE, MailHtmlConstant.IMAGE_PROTOCOLS.toArray(new String[0]));
+        // A link opens beside Oba, and the other side learns nothing about where it was opened from
+        safelist.addEnforcedAttribute("a", "target", "_blank");
+        safelist.addEnforcedAttribute("a", "rel", "noopener noreferrer nofollow");
+        return safelist;
+    }
+
+    // Writes the text of a document, with the end of a line where one is seen.
+    private record LineWriter(StringBuilder text) implements NodeVisitor {
+
+        @Override
+        public void head(Node node, int depth) {
+            if (node instanceof TextNode words) {
+                text.append(words.getWholeText());
+            } else if (MailHtmlConstant.TAG_LINE_BREAK.equals(node.nodeName())) {
+                text.append('\n');
+            }
+        }
+
+        @Override
+        public void tail(Node node, int depth) {
+            if (MailHtmlConstant.LINE_ENDING_TAGS.contains(node.nodeName())) {
+                text.append('\n');
+            }
+        }
+    }
+}

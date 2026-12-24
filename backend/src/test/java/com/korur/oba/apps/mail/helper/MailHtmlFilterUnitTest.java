@@ -1,0 +1,116 @@
+package com.korur.oba.apps.mail.helper;
+
+// 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+// 3. Java SDK
+import java.util.Locale;
+
+// 4. Internal
+import com.korur.oba.apps.mail.dto.internal.FilteredHtml;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DisplayName("Making the HTML of a received mail safe")
+class MailHtmlFilterUnitTest {
+
+    private final MailHtmlFilter filter = new MailHtmlFilter();
+
+    @Nested
+    @DisplayName("Filtering it")
+    class Filter {
+
+        @ParameterizedTest
+        @DisplayName("Nothing that runs, loads, asks or covers the page gets through")
+        @ValueSource(strings = {
+                "<script>evil()</script>",
+                "<img src=x onerror=evil()>",
+                "<svg onload=evil()><script>evil()</script></svg>",
+                "<math><mtext><table><mglyph><style><img src=x onerror=evil()></style></mglyph></table></mtext></math>",
+                "<noscript><p title=\"</noscript><img src=x onerror=evil()>\"></noscript>",
+                "<a href=\"javascript:evil()\">x</a>",
+                "<a href=\" java\nscript:evil()\">x</a>",
+                "<a href=\"data:text/html,<script>evil()</script>\">x</a>",
+                "<iframe src=\"https://evil.test\"></iframe>",
+                "<object data=\"https://evil.test\"></object><embed src=\"https://evil.test\">",
+                "<form action=\"https://evil.test\"><input name=password><button>Sign in</button></form>",
+                "<meta http-equiv=refresh content=\"0;url=https://evil.test\">",
+                "<base href=\"https://evil.test/\"><p>x</p>",
+                "<link rel=stylesheet href=\"https://evil.test/a.css\"><style>@import 'https://evil.test'</style>",
+                "<div style=\"position:fixed;background:url(https://evil.test/a.png)\">x</div>",
+                "<table background=\"https://evil.test/a.png\"><tr><td>x</td></tr></table>",
+                "<video poster=\"https://evil.test/a.png\"></video><audio src=\"https://evil.test\"></audio>",
+                "<img srcset=\"https://evil.test/a.png 2x\">",
+                "<img src=\"data:image/svg+xml;base64,ZXZpbA==\">",
+                "<!--[if mso]><img src=\"https://evil.test/a.png\"><![endif]-->"})
+        void hostileHtml_isDisarmed(String html) {
+            // Act: filter it, even for a reader who wants pictures.
+            String filtered = filter.filter(html, true).html().toLowerCase(Locale.ROOT);
+
+            // Assert: no trace of what it tried.
+            assertThat(filtered).doesNotContain("evil", "script", "style=", "<form", "<input", "<iframe", "svg", "on");
+        }
+
+        @Test
+        @DisplayName("A picture on another server is left out and its description stays")
+        void remoteImage_isBlocked() {
+            // Act: filter a mail with a tracking picture.
+            FilteredHtml filtered = filter.filter(
+                    "<p>Hi<img src=\"https://t.test/open?id=1\" alt=\"Logo\"></p>", false);
+
+            // Assert: no address left, and the reader is told.
+            assertThat(filtered.html()).isEqualTo("<p>Hi<img alt=\"Logo\"></p>");
+            assertThat(filtered.hasBlockedImages()).isTrue();
+        }
+
+        @Test
+        @DisplayName("A reader who asks for pictures gets those over https only")
+        void remoteImagesAskedFor_keepsHttpsOnly() {
+            // Act: filter one picture of each kind.
+            FilteredHtml filtered = filter.filter("<img src=\"https://t.test/a.png\"><img src=\"http://t.test/b.png\">"
+                    + "<img src=\"cid:logo\">", true);
+
+            // Assert: the first stays.
+            assertThat(filtered.html()).contains("https://t.test/a.png").doesNotContain("b.png", "cid:");
+            assertThat(filtered.hasBlockedImages()).isTrue();
+        }
+
+        @Test
+        @DisplayName("A picture inside the mail itself is shown")
+        void embeddedImage_stays() {
+            // Act: filter an embedded picture.
+            FilteredHtml filtered = filter.filter("<img src=\"data:image/png;base64,iVBORw0KGgo=\">", false);
+
+            // Assert: it is there, and nothing was blocked.
+            assertThat(filtered.html()).contains("data:image/png;base64,iVBORw0KGgo=");
+            assertThat(filtered.hasBlockedImages()).isFalse();
+        }
+
+        @Test
+        @DisplayName("A link opens beside Oba and does not tell where it was opened from")
+        void link_opensElsewhere() {
+            // Act and Assert: whatever the sender wrote, Oba's own attributes win.
+            assertThat(filter.filter("<a href=\"https://ok.test\" target=\"_self\" rel=\"opener\">x</a>", false).html())
+                    .isEqualTo("<a href=\"https://ok.test\" rel=\"noopener noreferrer nofollow\" "
+                            + "target=\"_blank\">x</a>");
+        }
+
+        @Test
+        // Seconds on a busy machine; work that grows with the square of the tags takes minutes.
+        @Timeout(60)
+        @DisplayName("A mail made to be slow is filtered in time")
+        void deeplyNestedHtml_isFilteredInTime() {
+            // Arrange: a hundred thousand open tags, and a long run of spaces.
+            String html = "<div>".repeat(100_000) + " ".repeat(400_000) + "x";
+
+            // Act and Assert: both ways of reading it end.
+            assertThat(filter.filter(html, false).html()).contains("x");
+            assertThat(filter.toText(html)).isEqualTo("x");
+        }
+    }
+}

@@ -1,0 +1,44 @@
+package com.korur.oba.apps.mail.constant;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.Set;
+
+/**
+ * What the HTML of a received mail may keep. Everything not named here is removed.
+ *
+ * No style and no class: CSS can fetch from other servers and can lay one thing over another, so a mail could
+ * draw a false sign-in over the page. No id and no name, which a script of the page could mistake for its own.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+public final class MailHtmlConstant {
+
+    private MailHtmlConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final List<String> ALLOWED_TAGS = List.of("a", "b", "blockquote", "br", "caption", "center", "code",
+            "col", "colgroup", "dd", "div", "dl", "dt", "em", "font", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i",
+            "img", "li", "ol", "p", "pre", "s", "small", "span", "strike", "strong", "sub", "sup", "table", "tbody",
+            "td", "tfoot", "th", "thead", "tr", "u", "ul");
+
+    public static final List<String> ALLOWED_ATTRIBUTES = List.of("align", "alt", "bgcolor", "border", "cellpadding",
+            "cellspacing", "color", "colspan", "dir", "height", "lang", "rowspan", "start", "title", "valign",
+            "width");
+
+    public static final List<String> LINK_PROTOCOLS = List.of("http", "https", "mailto");
+    // http stays until it is counted as a blocked picture; it is never shown.
+    public static final List<String> IMAGE_PROTOCOLS = List.of("http", "https", "data");
+    // An embedded picture of these kinds is only pixels. SVG is left out: it can hold scripts.
+    public static final List<String> EMBEDDED_IMAGES = List.of("data:image/png;base64,", "data:image/jpeg;base64,",
+            "data:image/gif;base64,");
+
+    public static final String TAG_LINE_BREAK = "br";
+    // The tags that end a line when a mail that has only HTML is read as plain text.
+    public static final Set<String> LINE_ENDING_TAGS = Set.of("p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5",
+            "h6", "blockquote");
+}
