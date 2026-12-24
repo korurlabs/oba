@@ -1,5 +1,5 @@
 // Package chat builds the oba chat command: list the spaces and channels of Korur Chat and read the
-// messages of a channel or a thread.
+// messages of a channel.
 package chat
 
 import (
@@ -7,7 +7,7 @@ import (
 )
 
 const chatHelp = `Chat is the chat of the current organization (the one 'oba org use' chose): spaces hold
-channels, and a message can start a thread.
+channels.
 
 A channel is named by its id, its slug as the channel list shows it (#general or general), or its
 exact name. A name that matches no channel is refused with the channels you see, and one that

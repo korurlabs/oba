@@ -1192,12 +1192,11 @@ Of the `kazan` commands, a cloud session runs `comment list` and `comment add`. 
 oba chat space list
 oba chat channel list --space Engineering
 oba chat read general --limit 10                # newest 10, oldest first
-oba chat read general --thread <messageId>      # the thread of that message
 ```
 
 - `oba chat` works in the current organization against the Chat API (`/chat/...`); the member needs the Chat app.
 - A channel is named by id, by its slug as `channel list` prints it (`general` or `#general`, case ignored), or by exact name, then by name with case ignored; a space by id or name the same way. A partial name never matches. No match exits 2 and lists the candidates; several matches are refused with their ids. A channel id is used as it is, so a direct message channel can be read too.
-- `read` prints each message with its local time, author and id, then its text with mentions as `@name`; `--limit` is 1 to 50 (default 20). `--thread <messageId>` reads the thread started on that message or the thread it is in; the message must be in the channel.
+- `read` prints each message with its local time, author and id, then its text with mentions as `@name`; `--limit` is 1 to 50 (default 20). A daily update and a pull request share print their plain text, a system message of a group chat what changed.
 - `--json` prints the API data of the command's result only: the spaces, the channels (filtered by `--space`) or the message page (`items`, `hasOlder`, `hasNewer`). Lookups stay out of it.
 
 ## Token storage
@@ -1223,7 +1222,7 @@ The packages are grouped as in the Oba backend: `dojo` is the technical foundati
 | `internal/apps/kalkan/<domain>/` | the logic of Kalkan's domains: `page/` (the tree, a page and its translations, the upsert from a file or stdin, delete), `upload/` (`kalkan.yaml`, reading a directory into pages with their front matter, links and linked files, the run with its outcomes, report and exit status) `attachment/` (the page an attachment belongs to and the files to add) and `permission/` (the root a grant sits on, the level, and the grant and revoke over the complete grant list) |
 | `internal/apps/kaya/<domain>/` | the logic of Kaya's domains: `delivery/` (trusted keys, manifests, the blob cache, versions and the switch, sessions, the launcher and the watcher, the outcome texts, the repository list and recognition, the exclude block, the release floors), `hook/`, `githook/` (the global git hooks), `statusline/`, `install/`, `seed/`, `propose/`, `lessons/`, `capture/` (one hook event into the local queue), `sender/` (the queue to Kaya) and `agentrun/` (an agent's runs, on the Oba client signed with the machine token) |
 | `internal/apps/drive/<domain>/` | the logic of Drive's domains: `document/` (the filters and table, the create from a template or a file, download, upload, the import of a directory tree and the PDF copy onto a mail), `folder/` (the folder tree, the `--folder` and `--parent` targets, create, rename, move and delete) and `template/` (the filters and table, the create from a file, download and upload) |
-| `internal/apps/chat/` | the logic of Chat: the calls, the exact lookup of a space or channel, the thread of a message, and the tables and messages as printed |
+| `internal/apps/chat/` | the logic of Chat: the exact lookup of a space or channel, and the tables and messages as printed |
 | `internal/apps/kaya/client/` | the Kaya API client: every call takes a context, user calls are signed through `internal/shrine/session`, the others with the machine token |
 | `internal/apps/kaya/machine/` | the machine token (`KAYA_RECORDER_TOKEN`, else Kagi), the API URL of the machine calls (`OBA_API_URL`, else production, never the stored session), the https-or-loopback check and a client with the token |
 | `internal/apps/kaya/redact/` | what looks like a secret: `Text` redacts it, `Find` names the lines that hold one |

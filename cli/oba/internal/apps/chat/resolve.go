@@ -19,12 +19,12 @@ type row struct {
 
 // FindSpace picks the space arg names among spaces, the list the caller sees: an id, else the
 // exact name, else the name with case ignored.
-func FindSpace(spaces []Space, arg string) (Space, error) {
+func FindSpace(spaces []client.ChatSpace, arg string) (client.ChatSpace, error) {
 	arg = strings.TrimSpace(arg)
 	if arg == "" {
-		return Space{}, errors.New("a space name or id is required")
+		return client.ChatSpace{}, errors.New("a space name or id is required")
 	}
-	return match("space", "spaces", arg, spaces, true, func(s Space) row {
+	return match("space", "spaces", arg, spaces, func(s client.ChatSpace) row {
 		return row{id: s.ID, name: s.Name, label: guardrail.OneLine(s.Name)}
 	})
 }
@@ -33,20 +33,20 @@ func FindSpace(spaces []Space, arg string) (Space, error) {
 // direct message channel, which the channel list leaves out, can be named too; the API refuses one
 // the caller cannot read. A name is looked up among the channels the caller sees: the exact slug
 // (case ignored), else the exact name, else the name with case ignored. The read stays out of
-// --json.
+// --json. A "#" before a name, as the chat shows it, is dropped.
 func ResolveChannelID(c *client.Client, arg string) (string, error) {
-	arg = trimChannelRef(arg)
+	arg = strings.TrimPrefix(strings.TrimSpace(arg), "#")
 	if arg == "" {
 		return "", errors.New("a channel name or id is required")
 	}
 	if userinput.IsID(arg) {
 		return arg, nil
 	}
-	channels, _, err := ListChannels(c.Unrecorded())
+	channels, _, err := c.Unrecorded().ListChatChannels()
 	if err != nil {
 		return "", err
 	}
-	found, err := match("channel", "channels", arg, channels, true, func(ch Channel) row {
+	found, err := match("channel", "channels", arg, channels, func(ch client.ChatChannel) row {
 		return row{id: ch.ID, key: ch.Slug, name: ch.Name, label: "#" + guardrail.OneLine(ch.Slug)}
 	})
 	return found.ID, err
@@ -55,8 +55,8 @@ func ResolveChannelID(c *client.Client, arg string) (string, error) {
 // match picks the one candidate arg names, in the order id, key with case ignored, exact name and
 // name with case ignored. The first step with matches decides: one match is the row, several are
 // refused with their ids, since a guess could act on the wrong channel. No match is an
-// APIError with 404, exit 2, listing the candidates when listAll is set.
-func match[T any](thing, things, arg string, items []T, listAll bool, rowOf func(T) row) (T, error) {
+// APIError with 404, exit 2, listing the candidates.
+func match[T any](thing, things, arg string, items []T, rowOf func(T) row) (T, error) {
 	steps := []func(row) bool{
 		func(r row) bool { return userinput.IsID(arg) && strings.EqualFold(r.id, arg) },
 		func(r row) bool { return r.key != "" && strings.EqualFold(r.key, arg) },
@@ -84,7 +84,7 @@ func match[T any](thing, things, arg string, items []T, listAll bool, rowOf func
 		}
 	}
 	msg := fmt.Sprintf("%s %q not found in this organization", thing, guardrail.OneLine(arg))
-	if listAll && len(items) > 0 {
+	if len(items) > 0 {
 		labels := make([]string, len(items))
 		for i, item := range items {
 			labels[i] = rowOf(item).label

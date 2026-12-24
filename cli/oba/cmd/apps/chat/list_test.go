@@ -100,3 +100,38 @@ func TestChannelListShowsTheIDOfASpaceTheCallerDoesNotSee(t *testing.T) {
 		t.Errorf("out = %s", out)
 	}
 }
+
+func TestChannelListFindsTheSpaceByEachStepOfTheOrder(t *testing.T) {
+	const spaces = `{"data":[` +
+		`{"id":"` + spaceEng + `","name":"Sales"},` +
+		`{"id":"` + spaceSales + `","name":"sales"}]}`
+	for name, tc := range map[string]struct{ arg, spaces, channelID string }{
+		"id":                     {spaceSales, spaces, chanOps2},
+		"exact name":             {"sales", spaces, chanOps2},
+		"name with case ignored": {"SALES", spacesJSON, chanOps2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := newChatAPI(t)
+			api.Respond("GET /chat/spaces", http.StatusOK, tc.spaces)
+			api.Respond("GET /chat/channels", http.StatusOK, channelsJSON)
+			out, _, err := runCLI(t, "", "chat", "channel", "list", "--space", tc.arg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out, tc.channelID) || strings.Contains(out, chanReleases) {
+				t.Errorf("out = %s", out)
+			}
+			wantCalls(t, api, "GET /chat/spaces", "GET /chat/channels")
+		})
+	}
+}
+
+func TestChannelListAmbiguousSpaceIsRefusedWithIDs(t *testing.T) {
+	api := newChatAPI(t)
+	api.Respond("GET /chat/spaces", http.StatusOK, `{"data":[{"id":"`+spaceEng+`","name":"Sales"},{"id":"`+spaceSales+`","name":"sales"}]}`)
+	_, _, err := runCLI(t, "", "chat", "channel", "list", "--space", "SALES")
+	if err == nil || !strings.Contains(err.Error(), spaceEng+"  Sales") || !strings.Contains(err.Error(), spaceSales+"  sales") {
+		t.Fatalf("err = %v", err)
+	}
+	wantCalls(t, api, "GET /chat/spaces")
+}
