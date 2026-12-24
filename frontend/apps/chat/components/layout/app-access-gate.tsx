@@ -75,7 +75,7 @@ function GateScreen({
     <div className="flex min-h-full items-center justify-center p-4 py-16">
       <div className="w-full max-w-md space-y-6 text-center">
         <div className="flex justify-center">
-          <div className="border-primary/40 border border-dashed p-4">{icon}</div>
+          <div className="bg-primary/10 rounded-full p-4">{icon}</div>
         </div>
         <div className="space-y-2">
           <h1 className="text-foreground text-2xl font-bold tracking-tight">{title}</h1>

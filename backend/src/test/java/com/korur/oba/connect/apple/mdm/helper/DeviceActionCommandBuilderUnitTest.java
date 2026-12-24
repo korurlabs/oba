@@ -119,6 +119,23 @@ class DeviceActionCommandBuilderUnitTest {
     }
 
     @Nested
+    @DisplayName("buildDeclarativeManagement")
+    class BuildDeclarativeManagement {
+
+        @Test
+        @DisplayName("The DeclarativeManagement carries no tokens, so the Mac reads the current ones when it runs it")
+        void declarativeManagement_carriesNoData() throws Exception {
+            // Act
+            String plist = builder.buildDeclarativeManagement();
+
+            // Assert
+            NSDictionary command = (NSDictionary) PropertyListParser.parse(plist.getBytes(StandardCharsets.UTF_8));
+            assertThat(command.objectForKey("RequestType").toString()).isEqualTo("DeclarativeManagement");
+            assertThat(command.containsKey("Data")).isFalse();
+        }
+    }
+
+    @Nested
     @DisplayName("buildRemoveProfile")
     class BuildRemoveProfile {
 

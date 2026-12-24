@@ -25,4 +25,6 @@ public final class DeviceActionCommandBuilderLogConstant {
     public static final String REMOVE_PROFILE_BUILT = "Built a RemoveProfile command";
     public static final String BUILDING_ROTATE_FILEVAULT_KEY = "Building a RotateFileVaultKey command";
     public static final String ROTATE_FILEVAULT_KEY_BUILT = "Built a RotateFileVaultKey command";
+    public static final String BUILDING_DECLARATIVE_MANAGEMENT = "Building a DeclarativeManagement command";
+    public static final String DECLARATIVE_MANAGEMENT_BUILT = "Built a DeclarativeManagement command";
 }

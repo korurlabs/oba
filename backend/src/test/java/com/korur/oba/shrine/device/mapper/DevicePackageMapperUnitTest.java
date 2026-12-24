@@ -12,7 +12,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.dto.DevicePackageDefinition;
-import com.korur.oba.shrine.device.dto.request.CompanyPortalPackageUpdateRequest;
+import com.korur.oba.shrine.device.dto.request.DevicePackageUpdateRequest;
 import com.korur.oba.shrine.device.dto.response.DevicePackageResponse;
 import com.korur.oba.shrine.device.entity.DevicePackage;
 
@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Purpose:
- * How a Company Portal registration becomes a stored package, and how a package reaches the admin API and
+ * How the registration of a required app becomes a stored package, and how a package reaches the admin API and
  * the audit log.
  *
  * @docType STANDARD
@@ -32,33 +32,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DevicePackageMapperUnitTest {
 
     private static final String SHA256 = "d".repeat(64);
-    private static final String PACKAGE_URL = "https://downloads.example.com/CompanyPortal-Installer.pkg";
+    private static final String PACKAGE_URL = "https://downloads.example.com/KorurLogin.pkg";
 
     private final DevicePackageMapper mapper = new DevicePackageMapper();
 
     private static DevicePackage aStoredPackage() {
         DevicePackage stored = DevicePackage.builder()
-                .identifier("com.microsoft.CompanyPortalMac")
-                .displayName("Company Portal")
+                .identifier("com.korur.login")
+                .displayName("Korur Login")
                 .bundleVersion("5.2409.1")
                 .packageUrl(PACKAGE_URL)
                 .packageSha256(SHA256)
                 .packageSizeBytes(1000L)
                 .manifestPlist("<plist/>")
+                .required(true)
                 .build();
         stored.setId(UUID.randomUUID());
         return stored;
     }
 
     @Nested
-    @DisplayName("Mapping a Company Portal registration to the package it stores")
-    class ToCompanyPortalDefinition {
+    @DisplayName("Mapping the registration of a required app to the package it stores")
+    class ToDefinition {
 
         @Test
-        @DisplayName("The package takes Company Portal's fixed bundle identifier and name and the registered file")
-        void registration_takesFixedIdentifierAndTheFile() {
+        @DisplayName("The package takes every field of the registration")
+        void registration_isMappedFieldByField() {
             // Arrange: a registration of one file.
-            CompanyPortalPackageUpdateRequest request = CompanyPortalPackageUpdateRequest.builder()
+            DevicePackageUpdateRequest request = DevicePackageUpdateRequest.builder()
+                    .identifier("com.korur.login")
+                    .displayName("Korur Login")
                     .bundleVersion("5.2409.1")
                     .packageUrl(PACKAGE_URL)
                     .packageSha256(SHA256)
@@ -66,11 +69,11 @@ class DevicePackageMapperUnitTest {
                     .build();
 
             // Act: the registration is mapped.
-            DevicePackageDefinition definition = mapper.toCompanyPortalDefinition(request);
+            DevicePackageDefinition definition = mapper.toDefinition(request);
 
-            // Assert: the identifier and name are Company Portal's, the file is the registered one.
-            assertThat(definition.identifier()).isEqualTo("com.microsoft.CompanyPortalMac");
-            assertThat(definition.displayName()).isEqualTo("Company Portal");
+            // Assert: the app and the file are the registered ones.
+            assertThat(definition.identifier()).isEqualTo("com.korur.login");
+            assertThat(definition.displayName()).isEqualTo("Korur Login");
             assertThat(definition.bundleVersion()).isEqualTo("5.2409.1");
             assertThat(definition.packageUrl()).isEqualTo(PACKAGE_URL);
             assertThat(definition.packageSha256()).isEqualTo(SHA256);
@@ -93,8 +96,8 @@ class DevicePackageMapperUnitTest {
 
             // Assert: the response repeats the stored package.
             assertThat(response.id()).isEqualTo(stored.getId());
-            assertThat(response.identifier()).isEqualTo("com.microsoft.CompanyPortalMac");
-            assertThat(response.displayName()).isEqualTo("Company Portal");
+            assertThat(response.identifier()).isEqualTo("com.korur.login");
+            assertThat(response.displayName()).isEqualTo("Korur Login");
             assertThat(response.bundleVersion()).isEqualTo("5.2409.1");
             assertThat(response.packageUrl()).isEqualTo(PACKAGE_URL);
             assertThat(response.packageSha256()).isEqualTo(SHA256);
@@ -107,14 +110,15 @@ class DevicePackageMapperUnitTest {
     class ToAuditValues {
 
         @Test
-        @DisplayName("The audit values name the app and the file, in a fixed order, without the manifest")
+        @DisplayName("The audit values name the app, the file and the requirement in order, without the manifest")
         void auditValues_nameTheAppAndTheFile() {
             // Act: the stored package is mapped to audit values.
             Map<String, Object> values = mapper.toAuditValues(aStoredPackage());
 
-            // Assert: the five fields in order, and no manifest.
+            // Assert: the six fields in order, and no manifest.
             assertThat(List.copyOf(values.keySet())).containsExactly("identifier", "bundleVersion", "packageUrl",
-                    "packageSha256", "packageSizeBytes");
+                    "packageSha256", "packageSizeBytes", "required");
+            assertThat(values.get("required")).isEqualTo(true);
             assertThat(values.get("packageSha256")).isEqualTo(SHA256);
             assertThat(values.get("packageSizeBytes")).isEqualTo(1000L);
         }

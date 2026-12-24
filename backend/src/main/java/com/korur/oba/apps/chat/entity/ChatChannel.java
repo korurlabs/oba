@@ -28,12 +28,14 @@ import com.korur.oba.apps.chat.enums.ChatDirectKind;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 
 /**
+ * Purpose:
  * Entity representing one chat channel of an organization.
  *
+ * Bigger picture:
  * Messages, threads and read states belong to exactly one channel. A
  * {@link ChatChannelVisibility#PUBLIC} channel is read by every active member
  * of the organization and has no member rows; a
- * {@link ChatChannelVisibility#PRIVATE} channel is read only by the users in
+ * {@link ChatChannelVisibility#DIRECT} channel is read only by the users in
  * {@link ChatChannelMember}. Deleting a channel is soft, so its content is
  * kept and only hidden. A purpose other than
  * {@link ChatChannelPurpose#GENERAL} is held by at most one live
@@ -41,6 +43,11 @@ import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
  * every member has to read what is posted to it automatically; the database
  * enforces both. The organization and the creator are plain ID columns, so a
  * channel is read without loading either.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Entity
 @Table(name = "chat_channels", schema = "kazan")
@@ -79,6 +86,51 @@ public class ChatChannel extends SoftDeleteBaseEntity {
      */
     @Column(name = "created_by_id", nullable = true)
     private UUID createdBy;
+
+    /**
+     * {@link ChatSpace} whose readers read the channel; null for a direct conversation and for a channel with a
+     * purpose, which every member reads.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    @Column(name = "space_id", nullable = true)
+    private UUID spaceId;
+
+    /**
+     * {@link ChatSpaceGroup} of the channel's space the channel is listed under; null at the top of its space.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    @Column(name = "space_group_id", nullable = true)
+    private UUID spaceGroupId;
+
+    /**
+     * Place of the channel among its group, or among the ungrouped channels of its space, lowest first.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    @Column(name = "position", nullable = false)
+    private int position;
+
+    /**
+     * Short description shown next to the channel name; null when none is set.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    @Column(name = "topic", length = 250, nullable = true)
+    private String topic;
 
     // -------------Enums-----------//
 

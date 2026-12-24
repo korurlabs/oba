@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 4. Internal
-import com.korur.oba.apps.aru.support.AbstractDocumentTemplateIT;
+import com.korur.oba.apps.drive.support.AbstractDocumentTemplateIT;
 
 /**
  * Shared set-up of the access and isolation ITs of mail templates and outreaches: the

@@ -27,6 +27,7 @@ import com.korur.oba.shrine.device.dto.response.DeviceBaselineResponse;
 import com.korur.oba.shrine.device.entity.DeviceBaseline;
 import com.korur.oba.shrine.device.mapper.DeviceBaselineMapper;
 import com.korur.oba.shrine.device.repository.DeviceBaselineRepository;
+import com.korur.oba.shrine.device.service.DeviceBaselineDeliveryService;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
 import com.korur.oba.shrine.device.service.DeviceBaselineService;
 import com.korur.oba.shrine.device.validator.DeviceBaselineValidator;
@@ -40,6 +41,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * Replaces an organization's device baseline for an OWNER; see {@link DeviceBaselineService}.
  *
  * Bigger picture:
+ * Every managed Mac gets the change when it next connects; the minimum macOS version only sets its update target.
  * The audit row joins the transaction through {@link AuditService#logInCurrentTransaction}, so no second pooled
  * connection is needed while the baseline lock is held and a rolled-back change leaves no row. The email to
  * every OWNER is an outbox event of the same transaction, so it leaves only for a committed change. The version the
@@ -68,6 +70,9 @@ public class DeviceBaselineServiceImpl implements DeviceBaselineService {
 
     // Refuses a change made from an older copy.
     private final DeviceBaselineValidator deviceBaselineValidator;
+
+    // Queues the changed profiles and declarations on every managed Mac.
+    private final DeviceBaselineDeliveryService deviceBaselineDeliveryService;
 
     // Writes the audit row in the change's transaction.
     private final AuditService auditService;
@@ -102,6 +107,9 @@ public class DeviceBaselineServiceImpl implements DeviceBaselineService {
         // Store the requested baseline in the organization's one row, starting the row on the first change.
         Optional<DeviceBaseline> changedBaseline = saveChangedBaseline(actor, organizationId, storedBaseline, request,
                 baselineChanged);
+        // Every managed Mac receives the changed payloads, still under the baseline lock, so two changes reach
+        // the Macs in the order they were stored.
+        int queuedCommands = deliverChangedBaseline(organizationId, changedBaseline);
         // One audit row with the old and the new values, committed with the change.
         auditBaselineChange(actor, organizationId, changedBaseline, baselineBefore, request);
         // Every active OWNER, the one who changed it included, learns that the baseline changed.
@@ -110,7 +118,7 @@ public class DeviceBaselineServiceImpl implements DeviceBaselineService {
         DeviceBaselineResponse baselineAfter = deviceBaselineQueryService.getBaseline(organizationId);
         // Record whether the request changed the baseline and how many OWNERs were told.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineServiceLogConstant.BASELINE_UPDATED,
-                baselineChanged, ownerEmailCount);
+                baselineChanged, queuedCommands, ownerEmailCount);
         return baselineAfter;
     }
 
@@ -160,6 +168,24 @@ public class DeviceBaselineServiceImpl implements DeviceBaselineService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineServiceLogConstant.STEP_FINISHED,
                 "saveChangedBaseline");
         return Optional.of(savedBaseline);
+    }
+
+    /**
+     * Queues a stored change on every managed Mac; an unchanged request queues nothing.
+     *
+     * @return how many commands were queued
+     */
+    private int deliverChangedBaseline(UUID organizationId, Optional<DeviceBaseline> changedBaseline) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineServiceLogConstant.STEP_STARTING,
+                "deliverChangedBaseline");
+        int queuedCommands = 0;
+        // Only a stored change has anything new for the Macs.
+        if (changedBaseline.isPresent()) {
+            queuedCommands = deviceBaselineDeliveryService.deliverBaseline(organizationId);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceBaselineServiceLogConstant.STEP_FINISHED,
+                "deliverChangedBaseline");
+        return queuedCommands;
     }
 
     /** Writes the audit row of a change with the baseline before and after; an unchanged request writes none. */

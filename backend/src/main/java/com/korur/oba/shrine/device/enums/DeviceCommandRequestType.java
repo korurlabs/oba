@@ -31,7 +31,7 @@ public enum DeviceCommandRequestType {
     // RemoveProfile: removes a profile; for the enrollment profile this unenrolls the Mac.
     REMOVE_PROFILE,
 
-    // InstallEnterpriseApplication: an application package, such as Company Portal for Platform SSO.
+    // InstallEnterpriseApplication: an application package an organization requires, such as its login app.
     INSTALL_ENTERPRISE_APPLICATION,
 
     // DeviceLock: locks a lost Mac behind a PIN.

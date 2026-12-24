@@ -19,10 +19,10 @@ export function NotFoundView({ className }: NotFoundViewProps) {
   const t = useTranslations("errors");
 
   return (
-    <div className={cn("bg-background flex items-center justify-center p-4", className)}>
+    <div className={cn("flex items-center justify-center p-4", className)}>
       <div className="w-full max-w-md space-y-6 text-center">
         <div className="flex justify-center">
-          <div className="border-primary/40 border border-dashed p-4">
+          <div className="bg-primary/10 rounded-full p-4">
             <FileQuestion className="text-primary h-12 w-12" aria-hidden="true" />
           </div>
         </div>

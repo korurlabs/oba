@@ -95,10 +95,6 @@ public final class ChatControllerLogConstant {
     public static final String CHAT_CHANNEL_UPDATE_COMPLETED = "Update chat channel request completed";
     public static final String CHAT_CHANNEL_DELETE_REQUEST = "Received request to delete chat channel";
     public static final String CHAT_CHANNEL_DELETE_COMPLETED = "Delete chat channel request completed";
-    public static final String CHAT_CHANNEL_MEMBERS_ADD_REQUEST = "Received request to add chat channel members";
-    public static final String CHAT_CHANNEL_MEMBERS_ADD_COMPLETED = "Add chat channel members request completed";
-    public static final String CHAT_CHANNEL_MEMBER_REMOVE_REQUEST = "Received request to remove chat channel member";
-    public static final String CHAT_CHANNEL_MEMBER_REMOVE_COMPLETED = "Remove chat channel member request completed";
 
     public static final String CHAT_MESSAGE_FORWARD_REQUEST = "Received request to forward a chat message";
     public static final String CHAT_MESSAGE_FORWARD_COMPLETED = "Forward chat message request completed";

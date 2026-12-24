@@ -149,16 +149,16 @@ class MentionEntityTypeUnitTest {
         }
 
         @Test
-        @DisplayName("A document belongs to Aru, so a document mention needs Aru access")
-        void document_belongsToAru() {
+        @DisplayName("A document belongs to Drive, so a document mention needs Drive access")
+        void document_belongsToDrive() {
             // Arrange: the entity type is a document.
             MentionEntityType documentType = MentionEntityType.DOCUMENT;
 
             // Act: the app of the document type is looked up.
             Optional<App> documentApp = documentType.findApp();
 
-            // Assert: the app is Aru.
-            assertEquals(Optional.of(App.ARU), documentApp);
+            // Assert: the app is Drive.
+            assertEquals(Optional.of(App.DRIVE), documentApp);
         }
 
         @Test

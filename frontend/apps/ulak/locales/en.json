@@ -14,12 +14,13 @@
     "integrations": "Integrations",
     "azureIntegration": "Azure",
     "appleIntegration": "Apple",
+    "cloudflareIntegration": "Cloudflare",
     "organizationSettings": "Organization settings",
     "language": "Language"
   },
   "organizationGate": {
     "title": "Choose an organization",
-    "description": "Ulak manages one organization at a time. Choose one you own or administer."
+    "description": "The Admin app manages one organization at a time. Choose one you own or administer."
   },
   "agents": {
     "description": "The AI agents that work in this organization, with their roles, apps and tokens.",
@@ -198,7 +199,14 @@
       },
       "apple": {
         "name": "Apple",
-        "description": "Your Macs enroll in Ulak through Apple Business and the Apple push service.",
+        "description": "Your Macs enroll in the Admin app through Apple Business and the Apple push service.",
+        "notSetUp": "Not set up",
+        "open": "Manage"
+      },
+      "cloudflare": {
+        "name": "Cloudflare Zero Trust",
+        "description": "Cloudflare Access checks your devices against the Admin app's posture before it lets them in.",
+        "connected": "Connected",
         "notSetUp": "Not set up",
         "open": "Manage"
       }
@@ -371,7 +379,7 @@
       },
       "business": {
         "title": "Apple Business",
-        "description": "Link the connection to Apple Business so that the Macs assigned to it enroll in Ulak.",
+        "description": "Link the connection to Apple Business so that the Macs assigned to it enroll in the Admin app.",
         "downloadStep": "Download the certificate. In Apple Business, add an MDM server with this certificate and assign your Macs to it.",
         "download": "Download certificate",
         "downloading": "Downloading...",
@@ -386,7 +394,7 @@
       },
       "push": {
         "title": "Apple Push",
-        "description": "Give the connection a push certificate so that Ulak can wake your Macs to fetch their commands.",
+        "description": "Give the connection a push certificate so that the Admin app can wake your Macs to fetch their commands.",
         "certificateExpires": "The current push certificate expires on {date}. Topic: {topic}.",
         "sameAccountTitle": "Renew with the same Apple Account",
         "sameAccountDescription": "Sign in at identity.apple.com with the Apple Account that created the current certificate and choose Renew, not Create. A certificate of another account is refused, because every enrolled Mac would stop receiving pushes. The current certificate keeps working until you upload the new one.",
@@ -413,6 +421,40 @@
         "confirmDescription": "The device CA, the FileVault escrow key and the Apple credentials are deleted for good and cannot be restored. Macs would have to enroll again through a new connection.",
         "cancel": "Cancel"
       }
+    },
+    "cloudflare": {
+      "title": "Cloudflare connection",
+      "description": "The connection names the Cloudflare Access application in front of the Admin app's device posture API, so the Admin app answers only posture checks that Cloudflare signed for this organization. Each organization has one.",
+      "loading": "Loading the Cloudflare connection",
+      "loadError": "The Cloudflare connection could not be loaded",
+      "setup": {
+        "application": "Under Access > Applications, add a self-hosted application for the Admin app's device posture API path.",
+        "policy": "Give it a Service Auth policy that allows a service token, and use that token in the custom device posture integration.",
+        "values": "Copy your team domain and the application's AUD tag from its Overview tab, and paste them below."
+      },
+      "teamDomainLabel": "Team domain",
+      "teamDomainFormat": "Enter a host name ending in .cloudflareaccess.com",
+      "audTagLabel": "AUD tag",
+      "audTagFormat": "Enter the AUD tag as 64 hexadecimal characters",
+      "connect": "Connect",
+      "save": "Save",
+      "saving": "Saving...",
+      "edit": "Edit",
+      "createdAt": "Connected at",
+      "updatedAt": "Last changed at",
+      "cancel": "Cancel",
+      "createSuccess": "Cloudflare connection made",
+      "updateSuccess": "Cloudflare connection saved",
+      "deleteSuccess": "Cloudflare connection deleted",
+      "errors": {
+        "CFL_NOT_001": "This Cloudflare connection no longer exists.",
+        "CFL_STA_001": "This organization already has a Cloudflare connection.",
+        "CFL_STA_002": "This Access application is already connected to another organization. Use the AUD tag of an application of your own.",
+        "CFL_STA_003": "Someone else changed the Cloudflare connection. The page shows the new values; edit them again."
+      },
+      "deleteConnection": "Delete connection",
+      "deleteConfirmTitle": "Delete the Cloudflare connection?",
+      "deleteConfirmDescription": "Device posture checks through Cloudflare stop working for this organization until you connect again."
     }
   },
   "errors": {
@@ -500,7 +542,7 @@
       "positionsNotSet": "Not set",
       "positionsEdit": "Edit the positions of {name}",
       "positionsTitle": "Positions of {name}",
-      "positionsDescription": "The positions this person holds in this organization, such as CISO. Kazan shows them next to the risks they own, and an internal auditor cannot own or approve a risk. Pick none to remove them all.",
+      "positionsDescription": "The positions this person holds in this organization, such as CISO. Operate shows them next to the risks they own, and an internal auditor cannot own or approve a risk. Pick none to remove them all.",
       "positionsPlaceholder": "Select positions",
       "positionsHint": "Pick every position that applies.",
       "positionsInvalid": "Pick each position at most once.",
@@ -736,7 +778,7 @@
       "noMembers": "No active members found",
       "membersLoadError": "The members could not be loaded",
       "groupsLoadError": "The groups could not be loaded",
-      "ownerNote": "An owner has every app without a grant. Kaya, Otak and Aru need the Member role or higher.",
+      "ownerNote": "An owner has every app without a grant. The Agents, Relations and Drive apps need the Member role or higher.",
       "grantSuccess": "Access granted",
       "grantError": "Failed to grant access. Please try again.",
       "revokeSuccess": "Access revoked",
@@ -818,7 +860,7 @@
   },
   "noAccess": {
     "title": "You do not manage an organization",
-    "description": "Ulak opens the active organizations where you are an owner or admin. You can manage your own profile, settings and invitations in your account, or create an organization there.",
+    "description": "The Admin app opens the active organizations where you are an owner or admin. You can manage your own profile, settings and invitations in your account, or create an organization there.",
     "openAccount": "Open your account",
     "createOrganization": "Create an organization"
   },
@@ -846,8 +888,8 @@
     "loadError": "The settings could not be loaded.",
     "retry": "Try again",
     "noAccess": {
-      "title": "No access to Kazan",
-      "description": "You have no access to Kazan in this organization, so its settings are not shown.",
+      "title": "No access to Operate",
+      "description": "You have no access to Operate in this organization, so its settings are not shown.",
       "action": "Open Access"
     },
     "overview": {
@@ -863,7 +905,7 @@
       "openSettings": "Open settings"
     },
     "kazan": {
-      "title": "Kazan settings",
+      "title": "Operate settings",
       "keysTitle": "Vulnerability keys",
       "vulnerabilityKeyPrefix": "Vulnerability key prefix",
       "vulnerabilityKeyPrefixRule": "2 to 10 letters or digits, starting with a letter. Saved in capitals.",
@@ -900,8 +942,8 @@
       "runbookKeyPrefixRule": "2 to 10 letters or digits, starting with a letter. Saved in capitals.",
       "runbookKeyPrefixInvalid": "This prefix does not follow the rule above.",
       "runbookExistingKeys": "Existing runbooks keep their keys, such as KRBK-07. Only new runbooks get the new prefix, and their numbers continue.",
-      "updateSuccess": "Kazan settings saved.",
-      "updateError": "The Kazan settings could not be saved."
+      "updateSuccess": "Operate settings saved.",
+      "updateError": "The Operate settings could not be saved."
     }
   },
   "devices": {
@@ -917,7 +959,9 @@
       "model": "Model",
       "osVersion": "macOS",
       "status": "Status",
-      "lastCheckIn": "Last check-in"
+      "lastCheckIn": "Last check-in",
+      "update": "Update",
+      "compliance": "Compliance"
     },
     "statuses": {
       "PENDING": "Pending",
@@ -932,6 +976,11 @@
     "unassigned": "Unassigned",
     "suggestedOwner": "Suggested: {email}",
     "neverCheckedIn": "Never",
+    "fileVaultKeyMissing": {
+      "badge": "No recovery key",
+      "title": "No FileVault recovery key",
+      "description": "FileVault is on, but the Admin app holds no recovery key for this Mac, so the key cannot be revealed or rotated. Turn FileVault off and on again, or have the user create a new recovery key."
+    },
     "pagination": {
       "label": "Device pages",
       "previous": "Previous",
@@ -967,7 +1016,89 @@
       "saving": "Saving...",
       "ownerSuccess": "Owner assigned",
       "ownerNotFound": "This person is not an active member of the organization",
-      "ownerError": "The owner could not be assigned"
+      "ownerError": "The owner could not be assigned",
+      "belowMinimumMacos": "Below the required minimum"
+    },
+    "security": {
+      "title": "Security",
+      "notReported": "The Mac has not reported its security state yet.",
+      "collectedAt": "Read",
+      "items": {
+        "fileVault": "FileVault",
+        "firewall": "Firewall",
+        "systemIntegrityProtection": "System Integrity Protection"
+      },
+      "states": {
+        "on": "On",
+        "off": "Off",
+        "unknown": "Not reported"
+      }
+    },
+    "update": {
+      "title": "Software update",
+      "notReported": "The Mac has not reported an update state yet, and no update is enforced.",
+      "state": "State",
+      "installState": "Install state",
+      "pendingVersion": "Pending version",
+      "targetVersion": "Required version",
+      "deadline": "Install by",
+      "collectedAt": "Read",
+      "none": "None",
+      "notEnforced": "No update enforced",
+      "notReportedValue": "Not reported",
+      "installStates": {
+        "none": "Idle",
+        "downloading": "Downloading",
+        "prepared": "Ready to install",
+        "installing": "Installing",
+        "failed": "Failed"
+      },
+      "summary": {
+        "unknown": "Unknown",
+        "enrollmentPending": "Enrollment pending",
+        "unenrolled": "Not managed",
+        "failed": "Update failed",
+        "downloading": "Downloading {version}",
+        "downloadingNoVersion": "Downloading",
+        "installing": "Installing {version}",
+        "installingNoVersion": "Installing",
+        "overdue": "Overdue",
+        "due": "Due by {date}",
+        "available": "{version} available",
+        "upToDate": "Up to date"
+      }
+    },
+    "compliance": {
+      "compliant": "Compliant",
+      "openFindings": "{count, plural, one {# open finding} other {# open findings}}",
+      "unenrolled": "Not managed",
+      "enrollmentPending": "Enrollment pending",
+      "loading": "Checking",
+      "loadError": "Could not load",
+      "unknown": "Unknown"
+    },
+    "findings": {
+      "title": "Open findings",
+      "loading": "Loading findings",
+      "empty": "No open findings. The Mac passes every device rule Operate last checked.",
+      "notChecked": "No open findings. Operate checks enrolled Macs only, so this Mac may not have been checked.",
+      "openInKazan": "Open {ticket} in Operate: {title}",
+      "rule": "Rule: {rule}",
+      "priority": "Priority {priority}",
+      "openedAt": "Opened {date}",
+      "rules": {
+        "FILEVAULT": "FileVault on",
+        "FILEVAULT_KEY_ESCROW": "Recovery key held by the Admin app",
+        "FIREWALL": "Firewall on",
+        "OS_UPDATE": "Required update installed",
+        "OS_MINIMUM": "Minimum macOS version",
+        "SIP": "System Integrity Protection on",
+        "GATEKEEPER": "Gatekeeper on",
+        "CHECK_IN": "Recent check-in",
+        "BASELINE_PROFILES": "Baseline profiles installed",
+        "MACOS_VULNERABILITIES": "macOS security updates installed",
+        "APP_VULNERABILITIES": "Installed apps free of known CVEs"
+      }
     },
     "profiles": {
       "title": "Profiles",
@@ -1006,14 +1137,15 @@
       "emptyTitle": "No commands yet",
       "emptyDescription": "Commands sent to this Mac appear here.",
       "errorReported": "Error reported",
-      "requestedBySystem": "Ulak",
+      "requestedBySystem": "Admin app",
       "columns": {
         "requestType": "Command",
         "status": "Status",
         "requestedBy": "Requested by",
         "createdAt": "Queued",
         "sentAt": "Sent",
-        "completedAt": "Completed"
+        "completedAt": "Completed",
+        "errorCodes": "Errors"
       },
       "statuses": {
         "QUEUED": "Queued",
@@ -1042,7 +1174,9 @@
       "pagination": {
         "label": "Command pages",
         "summary": "Page {page} of {pages} · {total} commands"
-      }
+      },
+      "errorList": "Reported errors: {errors}",
+      "moreErrors": "+{count} more"
     },
     "appleCredentials": {
       "endingTitle": "An Apple credential ends soon",
@@ -1080,7 +1214,7 @@
       "lock": {
         "button": "Lock",
         "title": "Lock this Mac",
-        "description": "The Mac {serial} locks behind a six-digit PIN that Ulak generates. Type its serial number to confirm.",
+        "description": "The Mac {serial} locks behind a six-digit PIN that the Admin app generates. Type its serial number to confirm.",
         "confirm": "Lock Mac",
         "success": "Lock queued"
       },
@@ -1094,7 +1228,7 @@
       "retire": {
         "button": "Retire",
         "title": "Retire this Mac",
-        "description": "Ulak removes its profiles from the Mac {serial} and ends its owner link. The Mac stays assigned in Apple Business. Type its serial number to confirm.",
+        "description": "The Admin app removes its profiles from the Mac {serial} and ends its owner link. The Mac stays assigned in Apple Business. Type its serial number to confirm.",
         "confirm": "Retire Mac",
         "success": "Retirement queued"
       },
@@ -1117,6 +1251,41 @@
         "alreadyWaiting": "The Mac already has an inventory request waiting",
         "needsEnrollment": "Sync needs an active enrollment."
       }
+    },
+    "tabs": {
+      "label": "Devices pages",
+      "devices": "Devices",
+      "policy": "Policy"
+    },
+    "policy": {
+      "loading": "Loading the device policy...",
+      "empty": "No device policy could be read for this organization.",
+      "settingsTitle": "Device baseline",
+      "settingsDescription": "The security settings every managed Mac of this organization must meet.",
+      "fileVaultRequired": "Require FileVault",
+      "fileVaultRequiredHint": "The Macs must encrypt their startup disk.",
+      "firewallEnabled": "Turn on the firewall",
+      "firewallEnabledHint": "The Macs must keep the application firewall on.",
+      "screenLockSeconds": "Screen lock after (seconds idle)",
+      "minimumPasswordLength": "Minimum password length",
+      "updateDeadlineDays": "Days to install a security update",
+      "minimumMacosVersion": "Minimum macOS version",
+      "minimumMacosVersionHint": "For example 14.0 or 15.1.2.",
+      "range": "From {min} to {max}.",
+      "macosVersionFormat": "Enter a version such as 14.0 or 15.1.2.",
+      "save": "Save baseline",
+      "saving": "Saving...",
+      "saveSuccess": "Device baseline saved",
+      "saveError": "The device baseline could not be saved",
+      "versionOutdated": "Another owner changed the baseline meanwhile. Their settings are now shown; check them and save again.",
+      "readOnly": "Only an owner can change the device baseline.",
+      "effectTitle": "What a change does",
+      "effectDelivery": "The Admin app re-signs the changed settings and sends them to every managed Mac the next time it connects.",
+      "effectMacosVersion": "The minimum macOS version itself is not sent to the Macs, but its major version decides which macOS release the Macs must install by the update deadline.",
+      "effectEmail": "Every owner of the organization gets an email about the change.",
+      "defaults": "This organization follows the default baseline; no owner has changed it yet.",
+      "changedBy": "Last changed {date} by {name}.",
+      "changedAt": "Last changed {date}."
     }
   }
 }

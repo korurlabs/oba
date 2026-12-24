@@ -41,7 +41,6 @@ import {
 } from "@/hooks/queries/chatOutbox";
 import { translate, type TranslationKey } from "@/i18n";
 import { isApiError } from "@/lib/api";
-import { MEMBER_WITHOUT_KAZAN_ACCESS_CODE } from "@/lib/kazanAccess";
 import { useActiveOrganizationId } from "@/lib/organizationStore";
 import {
   CHAT_ERROR_CODES,
@@ -128,14 +127,12 @@ export function chatSendRetryDelay(failureCount: number): number {
 
 /**
  * The text of a failed send: the app's own text for a closed thread and for a
- * mention of a member without Kazan, else the server's own message when it
- * sent a code. The send request is silent, so this toast is the only one.
+ * mention of someone who cannot read the conversation, else the server's own
+ * message when it sent a code. The send request is silent, so this toast is the only one.
  */
 export function chatSendErrorMessage(error: Error): string {
   if (isApiError(error, CHAT_ERROR_CODES.threadClosed)) return translate("chatThreadClosedError");
-  if (isApiError(error, MEMBER_WITHOUT_KAZAN_ACCESS_CODE)) {
-    return translate("chatMentionWithoutKazanAccess");
-  }
+  if (isApiError(error, CHAT_ERROR_CODES.mentionNotMember)) return translate("chatMentionNotMember");
   if (isApiError(error) && error.code !== undefined && error.message.trim() !== "") {
     return error.message;
   }
