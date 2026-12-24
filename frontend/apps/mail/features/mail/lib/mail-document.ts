@@ -4,13 +4,17 @@ const COLORS = {
   dark: { card: "#0f2032", text: "#eaf3fc", link: "#8ec8ff", muted: "#98b1c8" },
 } as const;
 
-/** Repeated until nothing is found, as what one parse leaves can read as an element in the next. */
-function withoutLinksAndMetas(html: string): string {
+/**
+ * A `template` goes with all it holds: a query does not look inside one, and
+ * the frame would open it as a part of the page. Repeated until nothing is
+ * found, as what one parse leaves can read as an element in the next.
+ */
+function withoutFetchers(html: string): string {
   const { body } = new DOMParser().parseFromString(`<body>${html}`, "text/html");
-  const found = body.querySelectorAll("link, meta");
+  const found = body.querySelectorAll("link, meta, template");
   if (found.length === 0) return html;
   for (const element of found) element.remove();
-  return withoutLinksAndMetas(body.innerHTML);
+  return withoutFetchers(body.innerHTML);
 }
 
 /**
@@ -21,8 +25,8 @@ function withoutLinksAndMetas(html: string): string {
  * - The policy stands before the mail and allows one style sheet, by a nonce
  *   the sender cannot know, and pictures that are inside the mail. A picture on
  *   another server would tell its owner that the mail was opened.
- * - No `link` or `meta` of the sender stays, because the policy does not stop a
- *   page from being fetched ahead, or the page from being sent on.
+ * - No `link`, `meta` or `template` of the sender stays, because the policy does
+ *   not stop a page from being fetched ahead, or the page from being sent on.
  * - A link opens in a new tab and does not say where it was opened from.
  * - The sender's colours give way to the app's own, because a mail written for
  *   a white page would be unreadable in the dark.
@@ -59,6 +63,6 @@ blockquote { margin: 0 0 0 16px; color: ${muted} !important; }
 pre { white-space: pre-wrap; }
 </style>
 </head>
-<body>${withoutLinksAndMetas(html)}</body>
+<body>${withoutFetchers(html)}</body>
 </html>`;
 }
