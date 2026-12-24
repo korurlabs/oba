@@ -15,6 +15,7 @@ import {
   AZURE_CONNECTION_KEYS,
 } from "@/features/integrations/hooks/query-keys";
 import { APP_SETTING_KEYS } from "@/features/app-settings/hooks/query-keys";
+import { DEVICE_KEYS } from "@/features/devices/hooks/query-keys";
 
 // The session and the API calls are stand-ins: each call records that it ran and
 // answers with a marker. The query keys are the real ones the client hooks use,
@@ -28,6 +29,7 @@ const actualApi = { ...(await import("@/features/organizations/api")) };
 const actualAgentsApi = { ...(await import("@/features/agents/api")) };
 const actualIntegrationsApi = { ...(await import("@/features/integrations/api")) };
 const actualAppSettingsApi = { ...(await import("@/features/app-settings/api")) };
+const actualDevicesApi = { ...(await import("@/features/devices/api")) };
 
 function answer(name: string) {
   return async (organizationId: string) => {
@@ -64,6 +66,10 @@ mock.module("@/features/app-settings/api", () => ({
   ...actualAppSettingsApi,
   getKeyPrefixes: answer("keyPrefixes"),
 }));
+mock.module("@/features/devices/api", () => ({
+  ...actualDevicesApi,
+  getDeviceBaseline: answer("deviceBaseline"),
+}));
 
 afterAll(() => {
   mock.module("@oba/shared/libs/auth", () => actualAuth);
@@ -71,6 +77,7 @@ afterAll(() => {
   mock.module("@/features/agents/api", () => actualAgentsApi);
   mock.module("@/features/integrations/api", () => actualIntegrationsApi);
   mock.module("@/features/app-settings/api", () => actualAppSettingsApi);
+  mock.module("@/features/devices/api", () => actualDevicesApi);
 });
 
 const { prefetchCurrentOrganization } = await import("./prefetch-current-organization");
@@ -86,6 +93,7 @@ const SECTION_KEYS: Record<OrganizationSection, readonly (readonly unknown[])[]>
   devices: [MEMBER_KEYS.list("org-1")],
   // The device page prefetches the Mac and its commands itself, by its id.
   device: [MEMBER_KEYS.list("org-1")],
+  devicePolicy: [DEVICE_KEYS.baseline("org-1")],
   access: [APP_ACCESS_KEYS.grants("org-1"), APP_ACCESS_KEYS.members("org-1")],
   invitations: [INVITATION_KEYS.list("org-1")],
   integrations: [AZURE_CONNECTION_KEYS.list("org-1"), APPLE_CONNECTION_KEYS.list("org-1")],

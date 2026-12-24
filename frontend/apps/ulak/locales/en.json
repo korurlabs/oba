@@ -1122,6 +1122,41 @@
         "alreadyWaiting": "The Mac already has an inventory request waiting",
         "needsEnrollment": "Sync needs an active enrollment."
       }
+    },
+    "tabs": {
+      "label": "Devices pages",
+      "devices": "Devices",
+      "policy": "Policy"
+    },
+    "policy": {
+      "loading": "Loading the device policy...",
+      "empty": "No device policy could be read for this organization.",
+      "settingsTitle": "Device baseline",
+      "settingsDescription": "The security settings every managed Mac of this organization must meet.",
+      "fileVaultRequired": "Require FileVault",
+      "fileVaultRequiredHint": "The Macs must encrypt their startup disk.",
+      "firewallEnabled": "Turn on the firewall",
+      "firewallEnabledHint": "The Macs must keep the application firewall on.",
+      "screenLockSeconds": "Screen lock after (seconds idle)",
+      "minimumPasswordLength": "Minimum password length",
+      "updateDeadlineDays": "Days to install a security update",
+      "minimumMacosVersion": "Minimum macOS version",
+      "minimumMacosVersionHint": "For example 14.0 or 15.1.2.",
+      "range": "From {min} to {max}.",
+      "macosVersionFormat": "Enter a version such as 14.0 or 15.1.2.",
+      "save": "Save baseline",
+      "saving": "Saving...",
+      "saveSuccess": "Device baseline saved",
+      "saveError": "The device baseline could not be saved",
+      "versionOutdated": "Another owner changed the baseline meanwhile. Their settings are now shown; check them and save again.",
+      "readOnly": "Only an owner can change the device baseline.",
+      "effectTitle": "What a change does",
+      "effectDelivery": "Ulak re-signs the changed settings and sends them to every managed Mac the next time it connects.",
+      "effectMacosVersion": "The minimum macOS version itself is not sent to the Macs, but its major version decides which macOS release the Macs must install by the update deadline.",
+      "effectEmail": "Every owner of the organization gets an email about the change.",
+      "defaults": "This organization follows the default baseline; no owner has changed it yet.",
+      "changedBy": "Last changed {date} by {name}.",
+      "changedAt": "Last changed {date}."
     }
   }
 }
