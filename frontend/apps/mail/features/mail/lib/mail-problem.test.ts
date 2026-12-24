@@ -7,7 +7,7 @@ const refusal = (status?: number, code?: string) => new ApiError("refused", { st
 describe("mailProblemOf", () => {
   test.each([
     [refusal(), "offline"],
-    [refusal(401, "STW_AUT_001"), "sessionEnded"],
+    [refusal(401, "GEN_AUT_001"), "signInRefused"],
     [refusal(401, "UNAUTHORIZED"), "sessionEnded"],
     [refusal(403, "APP_SEC_001"), "noAccess"],
     [refusal(403, "STW_SEC_001"), "noAccess"],

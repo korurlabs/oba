@@ -2,7 +2,14 @@ import { isApiError } from "@oba/shared/api/axios";
 
 /** Why mail could not be shown, as far as the user can do something different about it. */
 export type MailProblem =
-  "sessionEnded" | "noAccess" | "noMailbox" | "mailGone" | "offline" | "unreachable" | "failed";
+  | "sessionEnded"
+  | "signInRefused"
+  | "noAccess"
+  | "noMailbox"
+  | "mailGone"
+  | "offline"
+  | "unreachable"
+  | "failed";
 
 /** The user has no mailbox, or is not in the shared one that was asked for. */
 export const MAILBOX_NOT_FOUND = "STW_NOT_001";
@@ -13,6 +20,8 @@ export const MAIL_NOT_FOUND = "MAIL_NOT_001";
 const PROBLEM_OF_CODE: Partial<Record<string, MailProblem>> = {
   [MAILBOX_NOT_FOUND]: "noMailbox",
   [MAIL_NOT_FOUND]: "mailGone",
+  // The session was refreshed before this reached the page, so it is Mail that refuses it.
+  GEN_AUT_001: "signInRefused",
   // The organization does not grant Mail, or the mail server refuses the user.
   APP_SEC_001: "noAccess",
   STW_SEC_001: "noAccess",
@@ -25,7 +34,8 @@ const UNREACHABLE_STATUSES = [502, 503, 504];
 export function mailProblemOf(error: unknown): MailProblem {
   if (!isApiError(error)) return "failed";
   if (error.status === undefined) return "offline";
+  const known = PROBLEM_OF_CODE[error.code ?? ""];
+  if (known) return known;
   if (error.status === 401) return "sessionEnded";
-  if (UNREACHABLE_STATUSES.includes(error.status)) return "unreachable";
-  return PROBLEM_OF_CODE[error.code ?? ""] ?? "failed";
+  return UNREACHABLE_STATUSES.includes(error.status) ? "unreachable" : "failed";
 }

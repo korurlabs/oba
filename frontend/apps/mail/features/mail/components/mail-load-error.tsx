@@ -26,14 +26,14 @@ export function MailLoadError({ error, onRetry, isSharedMailbox = false }: MailL
   const t = useTranslations("problems");
   const problem = mailProblemOf(error);
   const text = problem === "noMailbox" && isSharedMailbox ? "notInMailbox" : problem;
-  const isSessionEnded = problem === "sessionEnded";
+  const needsSignIn = problem === "sessionEnded" || problem === "signInRefused";
 
   return (
     <LoadError
       title={t(`${text}.title`)}
       message={t(`${text}.hint`)}
-      retryLabel={isSessionEnded ? t("signIn") : t("retry")}
-      onRetry={isSessionEnded ? signInAgain : onRetry}
+      retryLabel={needsSignIn ? t("signIn") : t("retry")}
+      onRetry={needsSignIn ? signInAgain : onRetry}
     />
   );
 }
