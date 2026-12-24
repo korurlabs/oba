@@ -32,7 +32,7 @@ import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Repository
 public interface DeviceCommandRepository
@@ -111,6 +111,65 @@ public interface DeviceCommandRepository
             + " WHERE c.enrollmentId = :enrollmentId AND c.status IN :openStatuses")
     int cancelOpenCommands(@Param("enrollmentId") UUID enrollmentId,
             @Param("openStatuses") Collection<DeviceCommandStatus> openStatuses,
+            @Param("canceled") DeviceCommandStatus canceled, @Param("now") Instant now);
+
+    /**
+     * Purpose:
+     * Cancels an enrollment's commands of one kind for one profile that are still waiting to be sent.
+     *
+     * Bigger picture:
+     * Runs before a newer version of a baseline profile is queued, so an offline Mac never installs a
+     * superseded version first and repeated baseline changes never build a backlog ahead of a lock or an
+     * erase. A command already sent stays, as the Mac may be running it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param enrollmentId      the enrollment
+     * @param requestType       the kind of command, INSTALL_PROFILE
+     * @param profileIdentifier the PayloadIdentifier of the profile
+     * @param waitingStatuses   the statuses of a command not yet sent: QUEUED and NOT_NOW
+     * @param canceled          the CANCELED status
+     * @param now               the time of the change
+     * @return the number of commands cancelled
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE DeviceCommand c SET c.status = :canceled, c.completedAt = :now, c.updatedAt = :now"
+            + " WHERE c.enrollmentId = :enrollmentId AND c.requestType = :requestType"
+            + " AND c.profileIdentifier = :profileIdentifier AND c.status IN :waitingStatuses")
+    int cancelWaitingProfileCommands(@Param("enrollmentId") UUID enrollmentId,
+            @Param("requestType") DeviceCommandRequestType requestType,
+            @Param("profileIdentifier") String profileIdentifier,
+            @Param("waitingStatuses") Collection<DeviceCommandStatus> waitingStatuses,
+            @Param("canceled") DeviceCommandStatus canceled, @Param("now") Instant now);
+
+    /**
+     * Purpose:
+     * Cancels an enrollment's commands of one kind that name no profile and are still waiting to be sent.
+     *
+     * Bigger picture:
+     * Runs before a DeclarativeManagement is queued for a changed baseline, so a Mac that was offline through
+     * several changes synchronises its declarations once. A command already sent stays.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param enrollmentId    the enrollment
+     * @param requestType     the kind of command, DECLARATIVE_MANAGEMENT
+     * @param waitingStatuses the statuses of a command not yet sent: QUEUED and NOT_NOW
+     * @param canceled        the CANCELED status
+     * @param now             the time of the change
+     * @return the number of commands cancelled
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE DeviceCommand c SET c.status = :canceled, c.completedAt = :now, c.updatedAt = :now"
+            + " WHERE c.enrollmentId = :enrollmentId AND c.requestType = :requestType"
+            + " AND c.profileIdentifier IS NULL AND c.status IN :waitingStatuses")
+    int cancelWaitingCommands(@Param("enrollmentId") UUID enrollmentId,
+            @Param("requestType") DeviceCommandRequestType requestType,
+            @Param("waitingStatuses") Collection<DeviceCommandStatus> waitingStatuses,
             @Param("canceled") DeviceCommandStatus canceled, @Param("now") Instant now);
 
     /**

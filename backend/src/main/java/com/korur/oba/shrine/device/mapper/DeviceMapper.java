@@ -149,8 +149,8 @@ public class DeviceMapper {
      * Bigger picture:
      * Only a protection value the Mac reported as a boolean is kept; a missing or malformed one stays null, so the
      * rule that reads it answers UNKNOWN. Gatekeeper and the installed profiles are not recorded yet and stay null.
-     * The SecurityInfo answers of all the Macs are read in one lookup, so checking every Mac costs one read
-     * however many Macs there are.
+     * The SecurityInfo answers and the escrowed keys of all the Macs are each read in one lookup, so checking
+     * every Mac costs the same number of reads however many Macs there are.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -163,12 +163,13 @@ public class DeviceMapper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.MAPPING_POSTURE_ENTRIES,
                 devices.size());
 
-        // The security state each Mac last reported, in one lookup
+        // The security state each Mac last reported and the Macs whose key counts, one lookup each
         List<UUID> macsToCheck = selectDeviceIds(devices);
         Map<UUID, DeviceInventory> securityInfoForEachMac = findSecurityInfoForEachMac(devices, macsToCheck);
+        Set<UUID> macsWithEscrowedKey = findMacsWithUsableKey(devices, macsToCheck);
 
         // One entry per Mac with the protection switches it reported; a Mac that reported none keeps them null
-        List<DevicePostureEntry> entries = buildPostureEntries(devices, securityInfoForEachMac);
+        List<DevicePostureEntry> entries = buildPostureEntries(devices, securityInfoForEachMac, macsWithEscrowedKey);
 
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, DeviceServiceLogConstant.POSTURE_ENTRIES_MAPPED,
                 entries.size());
@@ -591,9 +592,11 @@ public class DeviceMapper {
     /**
      * Builds one posture entry per device, in the given order. A protection switch is kept only when the Mac
      * reported it as a boolean; a Mac without a SecurityInfo answer, and a malformed value, leave it null.
+     * Whether Ulak holds the current recovery key is known for every Mac, so it is never null.
      */
     private List<DevicePostureEntry> buildPostureEntries(List<Device> devices,
-                                                         Map<UUID, DeviceInventory> securityInfoForEachMac) {
+                                                         Map<UUID, DeviceInventory> securityInfoForEachMac,
+                                                         Set<UUID> macsWithEscrowedKey) {
         List<DevicePostureEntry> entries = new ArrayList<>();
         for (Device device : devices) {
             Boolean fileVaultEnabled = null;
@@ -617,7 +620,7 @@ public class DeviceMapper {
             }
             entries.add(new DevicePostureEntry(device.getId(), device.getSerialNumber(),
                     device.getOsVersion(), device.getLastCheckInAt(), fileVaultEnabled, firewallEnabled,
-                    systemIntegrityProtectionEnabled, null, null));
+                    systemIntegrityProtectionEnabled, null, null, macsWithEscrowedKey.contains(device.getId())));
         }
         return entries;
     }

@@ -22,7 +22,7 @@ public interface ChatDirectQueryService {
     /**
      * Lists the reader's direct messages and group chats, most recent activity
      * first, each with its members and newest message. Unread counts come
-     * with the other channels' from GET /kazan/chat/unread.
+     * with the other channels' from GET /chat/unread.
      *
      * @param user           the reader
      * @param organizationId the request's organization

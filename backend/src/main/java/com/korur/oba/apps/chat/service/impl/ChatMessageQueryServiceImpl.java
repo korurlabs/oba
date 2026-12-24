@@ -341,7 +341,7 @@ public class ChatMessageQueryServiceImpl implements ChatMessageQueryService {
         if (direct) {
             return chatChannelRepository.findDirectChannelIds(organizationId, user.getId());
         }
-        return chatChannelRepository.findReadableChannelIds(organizationId, user.getId());
+        return chatChannelQueryService.findReadableChannelIds(organizationId, user.getId());
     }
 
     /**

@@ -128,7 +128,7 @@ public interface ChatMessageService {
      * Publishes that a user is typing in a channel or one of its threads to
      * the channel's topic. Typing needs the same role as sending, MEMBER or
      * higher, so a GUEST, who cannot send, signals nothing; the caller,
-     * {@link com.korur.oba.apps.kazan.chat.controller.websocket.ChatTypingController},
+     * {@link com.korur.oba.apps.chat.controller.websocket.ChatTypingController},
      * checks that role before it calls this method. This method checks that
      * the user can read the channel and that the thread belongs to it.
      *

@@ -95,12 +95,15 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
 
     /**
      * Finds the IDs of the live channels of an organization a user can read:
-     * the public ones and the private ones with the user on the member list.
-     * Search across channels takes these IDs as its scope; direct messages and
-     * group chats are left out of it, since they are searched from inside.
+     * the public ones and the private ones with the user on the member list,
+     * kept to the channels of the apps the user may open. Search across
+     * channels takes these IDs as its scope; direct messages and group chats
+     * are left out of it, since they are searched from inside.
      *
      * @param organizationId ID of the organization
      * @param userId         ID of the user
+     * @param includePurpose whether the user may open Kazan, which the channels with a purpose belong to
+     * @param includeChat    whether the user may open Chat, which every GENERAL channel belongs to
      * @return the readable channel IDs, in no particular order
      */
     @Query(value = """
@@ -112,9 +115,13 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
                    OR EXISTS (SELECT 1 FROM kazan.chat_channel_members cm
                               WHERE cm.channel_id = c.id
                                 AND cm.user_id = :userId))
+              AND ((c.purpose <> 'GENERAL' AND :includePurpose)
+                   OR (c.purpose = 'GENERAL' AND :includeChat))
             """, nativeQuery = true)
     List<UUID> findReadableChannelIds(@Param("organizationId") UUID organizationId,
-                                      @Param("userId") UUID userId);
+                                      @Param("userId") UUID userId,
+                                      @Param("includePurpose") boolean includePurpose,
+                                      @Param("includeChat") boolean includeChat);
 
     /**
      * Finds the IDs of the live direct messages and group chats of a user:
@@ -140,12 +147,15 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
      * an {@link com.korur.oba.shrine.organization.enums.OrganizationMemberStatus#ACTIVE}
      * member of the organization, and the channel is live, of the
      * organization, and {@link com.korur.oba.apps.chat.enums.ChatChannelVisibility#PUBLIC}
-     * or has the user on its member list. Serves the
-     * realtime subscription check and its revalidation, which must not throw.
+     * or has the user on its member list, and the user may open its app.
+     * Serves the realtime subscription check and its revalidation, which must
+     * not throw.
      *
      * @param organizationId ID of the organization
      * @param userId         ID of the user
      * @param channelId      ID of the channel
+     * @param includePurpose whether the user may open Kazan, which the channels with a purpose belong to
+     * @param includeChat    whether the user may open Chat, which every other channel belongs to
      * @return true when the user can read the channel
      */
     @Query(value = """
@@ -162,11 +172,15 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
                   AND (c.visibility = 'PUBLIC'
                        OR EXISTS (SELECT 1 FROM kazan.chat_channel_members cm
                                   WHERE cm.channel_id = c.id
-                                    AND cm.user_id = :userId)))
+                                    AND cm.user_id = :userId))
+                  AND ((c.purpose <> 'GENERAL' AND :includePurpose)
+                       OR (c.purpose = 'GENERAL' AND :includeChat)))
             """, nativeQuery = true)
     boolean existsReadableChannel(@Param("organizationId") UUID organizationId,
                                   @Param("userId") UUID userId,
-                                  @Param("channelId") UUID channelId);
+                                  @Param("channelId") UUID channelId,
+                                  @Param("includePurpose") boolean includePurpose,
+                                  @Param("includeChat") boolean includeChat);
 
     /**
      * Finds the live channel that receives the organization's daily updates,

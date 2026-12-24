@@ -14,9 +14,33 @@ public final class AgentReviewServiceLogConstant {
     public static final String REVIEW_POSTED =
             "Agent review posted: agentUserId={}, repository={}, number={}, event={}, reviewId={}, state={}, "
                     + "autoMerge={}";
+    public static final String ROW_FINDING =
+            "Finding the agent pull request to judge: repository={}, number={}, event={}";
+    public static final String ROW_FOUND =
+            "Agent pull request to judge looked up: repository={}, number={}, found={}";
+    public static final String CLEARANCE_JUDGING =
+            "Judging the clearance: repository={}, number={}, headSha={}";
+    public static final String CLEARANCE_JUDGED =
+            "Clearance judged: repository={}, number={}, clearance={}";
+    public static final String AUTO_MERGE_CHECKING =
+            "Checking for an older auto-merge: repository={}, number={}, clearance={}, alreadyOff={}";
+    public static final String AUTO_MERGE_CHECKED =
+            "Older auto-merge checked: repository={}, number={}, clearance={}, offOrMayStay={}";
     public static final String AUTO_MERGE_FAILED =
-            "Auto-merge of an approved agent pull request was not turned on; the review stays posted: repository={}, "
+            "Turning on auto-merge for a cleared agent pull request failed; the review stays posted: repository={}, "
                     + "number={}, headSha={}";
+    public static final String AUTO_MERGE_JUDGEMENT_FAILED =
+            "Judging whether an agent pull request may merge without a person failed; it counts as not cleared: "
+                    + "repository={}, number={}, headSha={}";
+    public static final String AUTO_MERGE_READ_FAILED =
+            "Reading the auto-merge of an agent pull request failed; the turn-off is sent anyway: repository={}, "
+                    + "number={}, headSha={}";
+    public static final String AUTO_MERGE_TURN_OFF_FAILED =
+            "This attempt to turn off the auto-merge of an agent pull request is not confirmed: repository={}, "
+                    + "number={}, headSha={}";
+    public static final String AUTO_MERGE_MAY_BE_ON =
+            "Auto-merge was not confirmed off before the approval of an agent pull request; it may merge by itself, "
+                    + "so a person must check it: repository={}, number={}, headSha={}";
     public static final String SIZE_CHECK_READ =
             "Size check of an approved agent pull request read: repository={}, number={}, headSha={}, sizeCheck={}";
     public static final String VERDICT_RECORD_FAILED =

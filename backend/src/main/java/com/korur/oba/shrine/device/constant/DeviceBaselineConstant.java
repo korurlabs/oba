@@ -1,5 +1,11 @@
 package com.korur.oba.shrine.device.constant;
 
+// 3. Java SDK
+import java.util.List;
+
+// 4. Internal
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
+
 /**
  * Purpose:
  * Holds the defaults of the device baseline, which apply to an organization that has not set its own.
@@ -68,4 +74,9 @@ public final class DeviceBaselineConstant {
 
     // ── Email ───────────────────────────────────────────────────────────────
     public static final String EMAIL_VARIABLE_CHANGED_BY = "changedBy";
+
+    // ── Delivery to the Macs ────────────────────────────────────────────────
+    // A command not yet sent may be replaced; a sent one stays, as the Mac may be running it.
+    public static final List<DeviceCommandStatus> WAITING_COMMAND_STATUSES =
+            List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.NOT_NOW);
 }
