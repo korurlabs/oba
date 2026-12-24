@@ -165,20 +165,20 @@ describe("chatChannelAddCandidates", () => {
 });
 
 describe("chatMemberPickBlocked", () => {
-  it("blocks a member without Kazan who is not picked", () => {
-    expect(chatMemberPickBlocked({ kazanAccess: false }, false)).toBe(true);
+  it("blocks a member without Chat who is not picked", () => {
+    expect(chatMemberPickBlocked({ chatAccess: false }, false)).toBe(true);
   });
 
   it("blocks a member whose response carries no flag", () => {
     expect(chatMemberPickBlocked({}, false)).toBe(true);
   });
 
-  it("keeps a picked member without Kazan pickable, so they can be removed", () => {
-    expect(chatMemberPickBlocked({ kazanAccess: false }, true)).toBe(false);
+  it("keeps a picked member without Chat pickable, so they can be removed", () => {
+    expect(chatMemberPickBlocked({ chatAccess: false }, true)).toBe(false);
   });
 
-  it("never blocks a member with Kazan", () => {
-    expect(chatMemberPickBlocked({ kazanAccess: true }, false)).toBe(false);
+  it("never blocks a member with Chat", () => {
+    expect(chatMemberPickBlocked({ chatAccess: true }, false)).toBe(false);
   });
 });
 

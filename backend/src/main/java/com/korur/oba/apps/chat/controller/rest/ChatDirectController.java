@@ -158,7 +158,7 @@ public class ChatDirectController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Create group chat",
             description = "The caller owns the group and is its first member; 2 to 31 other people join, each an "
-                    + "active person of role MEMBER or higher with Kazan. The creation is recorded as a GROUP_CREATED "
+                    + "active person of role MEMBER or higher with Chat. The creation is recorded as a GROUP_CREATED "
                     + "system message")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),

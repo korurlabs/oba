@@ -1,0 +1,42 @@
+{
+  "metadata": {
+    "description": "Je mail, gedeelde postbussen en agenda"
+  },
+  "errors": {
+    "somethingWentWrong": "Er is iets misgegaan",
+    "unexpectedError": "Er is een onverwachte fout opgetreden. Probeer de pagina te vernieuwen of neem contact op met support als het probleem aanhoudt.",
+    "tryAgain": "Opnieuw proberen",
+    "goHome": "Naar Home",
+    "errorDetails": "Foutdetails (alleen tijdens ontwikkeling):",
+    "notFound": {
+      "title": "Pagina niet gevonden",
+      "description": "Deze pagina bestaat niet, of je hebt er geen toegang toe. Controleer de link of ga terug naar Home."
+    },
+    "signInFailed": {
+      "title": "Inloggen mislukt",
+      "description": "Je aanmelding kon niet worden voltooid. Probeer het opnieuw; neem contact op met support als het blijft mislukken.",
+      "action": "Opnieuw inloggen",
+      "code": "Foutcode: {code}"
+    }
+  },
+  "menu": {
+    "newMail": "Nieuwe mail",
+    "folders": {
+      "inbox": "Postvak IN",
+      "later": "Later",
+      "drafts": "Concepten",
+      "sent": "Verzonden",
+      "archive": "Archief",
+      "blocked": "Geblokkeerd"
+    },
+    "shared": "Gedeelde postbussen",
+    "planning": "Planning",
+    "calendar": "Agenda",
+    "language": "Taal"
+  },
+  "organizationGate": {
+    "title": "Nog geen organisatie",
+    "description": "Mail toont de postbussen van een organisatie. Maak er eerst een aan of word lid van een organisatie in je account.",
+    "action": "Open je account"
+  }
+}

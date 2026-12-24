@@ -2,6 +2,7 @@ package com.korur.oba.apps.chat.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -107,6 +108,38 @@ class ChatDirectIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, post("/kazan/chat/direct"), member, "{\"userId\":\"" + guestId + "\"}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_064"));
+    }
+
+    @Test
+    @DisplayName("A person who cannot open Chat is refused with APP_VAL_002 and no conversation is stored")
+    void openDirect_withAPersonWithoutChat_answers422AndStoresNothing() throws Exception {
+        // Arrange: without an Everyone group the owner holds every app by role and the member none
+        Tenant bare = newTenantWithoutGrants();
+        UUID memberUserId = bare.member().getUser().getId();
+
+        // Act and assert
+        mockMvc.perform(in(bare, post("/chat/direct"), jwtOf(bare.owner().getUser()),
+                        "{\"userId\":\"" + memberUserId + "\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("APP_VAL_002"));
+        assertEquals(0L, count("SELECT count(*) FROM kazan.chat_channel_members WHERE user_id = ?::uuid",
+                memberUserId.toString()));
+    }
+
+    @Test
+    @DisplayName("A person who may open Chat but not Kazan is put in a direct conversation")
+    void openDirect_withAPersonWithChatButNotKazan_opensTheConversation() throws Exception {
+        // Arrange: the member of a tenant without an Everyone group gets a Chat grant and nothing else
+        Tenant bare = newTenantWithoutGrants();
+        UUID memberUserId = bare.member().getUser().getId();
+        jdbcTemplate.update("INSERT INTO shrine.organization_app_grants (organization_id, app, user_id) "
+                + "VALUES (?, 'CHAT'::shrine_app_grant_app_enum, ?)", bare.organization().getId(), memberUserId);
+
+        // Act and assert
+        mockMvc.perform(in(bare, post("/chat/direct"), jwtOf(bare.owner().getUser()),
+                        "{\"userId\":\"" + memberUserId + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.memberIds", hasItem(memberUserId.toString())));
     }
 
     @Test

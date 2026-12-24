@@ -32,7 +32,7 @@ import { DocumentFilesDialog } from "./document-files-dialog";
 
 /** The CLI command that saves a document's HTML locally, to edit and upload it again. */
 export function documentDownloadCommand(documentId: string): string {
-  return `oba document download ${documentId}`;
+  return `oba drive download ${documentId}`;
 }
 
 /**

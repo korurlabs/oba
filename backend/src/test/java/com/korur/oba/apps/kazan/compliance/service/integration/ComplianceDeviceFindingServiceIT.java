@@ -16,8 +16,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -32,14 +34,14 @@ import com.korur.oba.shrine.agent.support.AbstractAgentIT;
  * The device findings against the real schema and the real reporter: a Mac failing two rules opens one P1 incident
  * per rule on the board Ulak incidents are routed to, and a second run opens no more. A report refused because no
  * board takes Ulak incidents rolls back only its own transaction, so a write of the caller's transaction made before
- * the findings still commits.
+ * the findings still commits. A rule the Mac passes again closes its open incident in the board's ACTIVE sprint.
  *
  * Other test classes share the database, so every read is narrowed to this test's board or organization.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @DisplayName("Reporting the device rules Macs fail, against the database")
 class ComplianceDeviceFindingServiceIT extends AbstractAgentIT {
@@ -87,15 +89,60 @@ class ComplianceDeviceFindingServiceIT extends AbstractAgentIT {
      * @updated 2026-12-22
      */
     private ComplianceDevicePostureInternal aMacFailing(ComplianceDeviceRuleKey... ruleKeys) {
+        return aMac(ComplianceDeviceRuleOutcome.FAIL, ruleKeys);
+    }
+
+    /**
+     * The Mac of the test with the given outcome on each given rule, checked at a fixed instant.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private ComplianceDevicePostureInternal aMac(ComplianceDeviceRuleOutcome outcome,
+                                                 ComplianceDeviceRuleKey... ruleKeys) {
         List<ComplianceDeviceRuleResultInternal> results = new ArrayList<>();
         for (ComplianceDeviceRuleKey ruleKey : ruleKeys) {
-            results.add(new ComplianceDeviceRuleResultInternal(ruleKey, ComplianceDeviceRuleOutcome.FAIL));
+            results.add(new ComplianceDeviceRuleResultInternal(ruleKey, outcome));
         }
         return ComplianceDevicePostureInternal.builder()
                 .deviceId(UUID.randomUUID())
                 .serialNumber(serialNumber)
                 .results(results)
+                .checkedAt(Instant.parse("2026-12-24T09:30:00Z"))
                 .build();
+    }
+
+    /**
+     * Starts an ACTIVE sprint on the test board, which a closed backlog incident joins.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private String startASprint() throws Exception {
+        String sprintId = read(mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/sprints"),
+                        ownerJwt(tenant), "{\"name\":\"Running\"}"))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+        jdbcTemplate.update("UPDATE kazan.sprints SET status = 'ACTIVE'::kazan_sprint_status_enum WHERE id = ?::uuid",
+                sprintId);
+        return sprintId;
+    }
+
+    /**
+     * The status, sprint and RCA of the test Mac's incident of the given rule.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private Map<String, Object> incidentTicket(ComplianceDeviceRuleKey ruleKey) {
+        return jdbcTemplate.queryForMap("SELECT status::text AS status, sprint_id::text AS sprint_id, rca "
+                + "FROM kazan.tickets WHERE board_id = ? AND incident_key = ?", boardId,
+                "ulak-device:" + serialNumber + ":" + ruleKey.name());
     }
 
     /**
@@ -159,6 +206,53 @@ class ComplianceDeviceFindingServiceIT extends AbstractAgentIT {
                     String.class, organizationId);
             assertThat(storedName).isEqualTo(storedBeforeTheFindings);
             assertThat(incidentTickets(ComplianceDeviceRuleKey.FILEVAULT)).isZero();
+        }
+    }
+
+    @Nested
+    @DisplayName("Closing the findings of passed rules")
+    class ClosePassedRules {
+
+        @Test
+        @DisplayName("A rule the Mac passes again closes its open incident in the board's ACTIVE sprint, with a review")
+        void macPassingAgain_closesItsIncident() throws Exception {
+            // Arrange: Ulak incidents go to the board, which runs a sprint; the Mac failed FileVault.
+            routeUlakIncidentsToTheBoard();
+            String sprintId = startASprint();
+            UUID organizationId = tenant.organization().getId();
+            deviceFindingService.reportFailedRules(organizationId,
+                    List.of(aMacFailing(ComplianceDeviceRuleKey.FILEVAULT)));
+
+            // Act: the next sync finds FileVault on.
+            deviceFindingService.closePassedRules(organizationId,
+                    List.of(aMac(ComplianceDeviceRuleOutcome.PASS, ComplianceDeviceRuleKey.FILEVAULT)));
+
+            // Assert: the incident is DONE in the sprint, its RCA naming the check.
+            Map<String, Object> ticket = incidentTicket(ComplianceDeviceRuleKey.FILEVAULT);
+            assertThat(ticket.get("status")).isEqualTo("DONE");
+            assertThat(ticket.get("sprint_id")).isEqualTo(sprintId);
+            assertThat(ticket.get("rca"))
+                    .isEqualTo("Ulak found the Mac passing this device rule again at 2026-12-24T09:30:00Z.");
+        }
+
+        @Test
+        @DisplayName("A rule that cannot be judged leaves its open incident open")
+        void unknownRule_leavesTheIncidentOpen() throws Exception {
+            // Arrange: as above, but the next sync cannot judge FileVault.
+            routeUlakIncidentsToTheBoard();
+            startASprint();
+            UUID organizationId = tenant.organization().getId();
+            deviceFindingService.reportFailedRules(organizationId,
+                    List.of(aMacFailing(ComplianceDeviceRuleKey.FILEVAULT)));
+
+            // Act
+            deviceFindingService.closePassedRules(organizationId,
+                    List.of(aMac(ComplianceDeviceRuleOutcome.UNKNOWN, ComplianceDeviceRuleKey.FILEVAULT)));
+
+            // Assert: still TODO in the backlog.
+            Map<String, Object> ticket = incidentTicket(ComplianceDeviceRuleKey.FILEVAULT);
+            assertThat(ticket.get("status")).isEqualTo("TODO");
+            assertThat(ticket.get("sprint_id")).isNull();
         }
     }
 }
