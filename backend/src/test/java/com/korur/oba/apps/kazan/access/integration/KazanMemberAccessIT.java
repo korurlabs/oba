@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.access.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -187,6 +188,7 @@ class KazanMemberAccessIT extends AbstractTenantIT {
     }
 
     @Test
+    @DisplayName("A member without Chat cannot read a General channel, so a mention of them there is refused")
     void chatMessage_mentionInGeneralChannelOfMemberWithoutChat_answers422() throws Exception {
         // Arrange
         String channelId = read(mockMvc.perform(in(tenant, post("/kazan/chat/channels"), owner,

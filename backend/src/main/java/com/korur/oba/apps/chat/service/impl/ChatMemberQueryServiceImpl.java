@@ -59,9 +59,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * Whether each listed member may open the channel's app (Kazan for the daily
  * updates and pull requests channels, Chat for every other channel) is read
  * for the whole list with one query, so the mention list can show a member it
- * cannot mention. A list without a channel reports Kazan access, because the
- * Kazan reviewer pickers and the mention list of the public Kazan channels
- * ask without one and read the flag as Kazan access.
+ * cannot mention. A list without a channel reports Kazan access, because only
+ * the Kazan pull request reviewer pickers ask without one, and they read the
+ * flag as Kazan access; every mention list names its channel.
  */
 @Service
 @RequiredArgsConstructor
