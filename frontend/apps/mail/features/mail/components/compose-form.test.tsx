@@ -62,6 +62,28 @@ describe("writing a mail", () => {
     expect(field(screen, "text").value).toMatch(/^Hi Mert,[^]*My words$/);
   });
 
+  test("a recipient AI fills in clears the error of a refused send", async () => {
+    const screen = await renderMail(<MailView view="inbox" />, "?compose=new");
+    await submit(screen, "mail");
+    expect(screen.text()).toContain("Add who the mail is for.");
+    await screen.byAttribute("placeholder", "Tell AI what to write")[0]?.change("Ask Mert");
+    await submit(screen, "ai");
+    expect(field(screen, "to").value).toBe("mert@korur.example");
+    expect(screen.text()).not.toContain("Add who the mail is for.");
+  });
+
+  test("a forwarded mail that is forwarded again keeps one Fwd", async () => {
+    const screen = await renderMail(<TwoPages views={["inbox", "sent"]} />);
+    await press(screen, "Forward");
+    await field(screen, "to").change("mert@korur.example");
+    await field(screen, "text").change("For your file");
+    await submit(screen, "mail");
+    await press(screen, "Go to sent");
+    await press(screen, "Fwd: SLA appendix before go-live");
+    await press(screen, "Forward");
+    expect(field(screen, "subject").value).toBe("Fwd: SLA appendix before go-live");
+  });
+
   test("a draft is saved without a recipient, continued and deleted", async () => {
     const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
     await field(screen, "text").change("Half a thought");
