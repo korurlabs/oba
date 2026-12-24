@@ -11,9 +11,11 @@ import org.springframework.web.client.RestClient;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.ObjectMapper;
 
 // 4. Internal
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
+import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -76,5 +78,17 @@ public class StalwartConfig {
                 .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))
                 .build();
         return new StalwartJmapClient(restClient, properties, loggingService);
+    }
+
+    /**
+     * Creates the mail client.
+     *
+     * @param stalwartJmapClient sends the methods
+     * @param objectMapper       the application's JSON mapper
+     * @return the client
+     */
+    @Bean
+    public StalwartMailClient stalwartMailClient(StalwartJmapClient stalwartJmapClient, ObjectMapper objectMapper) {
+        return new StalwartMailClient(stalwartJmapClient, objectMapper, loggingService);
     }
 }

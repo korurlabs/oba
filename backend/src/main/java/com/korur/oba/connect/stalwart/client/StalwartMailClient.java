@@ -1,0 +1,178 @@
+package com.korur.oba.connect.stalwart.client;
+
+// 2. Third-party
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+// 3. Java SDK
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+// 4. Internal
+import com.korur.oba.connect.stalwart.constant.StalwartConstant;
+import com.korur.oba.connect.stalwart.constant.StalwartMailConstant;
+import com.korur.oba.connect.stalwart.dto.StalwartEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
+import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+import static com.korur.oba.connect.stalwart.constant.client.StalwartMailClientLogConstant.*;
+
+/**
+ * Reads mail on the Stalwart server with the JMAP mail methods. Every method takes the signed-in user's own token
+ * and the mailbox to work in.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+public class StalwartMailClient {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(StalwartMailClient.class);
+
+    private static final String ACCOUNT_ID = "accountId";
+    private static final String PROPERTIES = "properties";
+
+    private final StalwartJmapClient jmapClient;
+    private final ObjectMapper objectMapper;
+    private final LoggingService loggingService;
+
+    /**
+     * Creates the client.
+     *
+     * @param jmapClient     sends the methods
+     * @param objectMapper   reads their answers
+     * @param loggingService the logging service
+     */
+    public StalwartMailClient(StalwartJmapClient jmapClient, ObjectMapper objectMapper,
+                              LoggingService loggingService) {
+        this.jmapClient = jmapClient;
+        this.objectMapper = objectMapper;
+        this.loggingService = loggingService;
+    }
+
+    /**
+     * Lists the folders of a mailbox with their numbers.
+     *
+     * @param accessToken the signed-in user's own access token
+     * @param accountId   the mailbox
+     * @return its folders
+     */
+    public List<StalwartMailbox> listMailboxes(String accessToken, String accountId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FOLDERS_LISTING, accountId);
+        // Ask for every folder, with what Oba reads of it
+        StalwartMethodCall listFolders = new StalwartMethodCall("Mailbox/get", Map.of(ACCOUNT_ID, accountId,
+                PROPERTIES, StalwartMailConstant.MAILBOX_PROPERTIES), "folders");
+        StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
+                List.of(listFolders));
+        // The answer as Oba reads it
+        List<StalwartMailbox> folders = selectMailboxes(answers.find("folders"));
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FOLDERS_LISTED, folders.size(), accountId);
+        return folders;
+    }
+
+    /**
+     * Lists the newest mails of a folder, without their text.
+     *
+     * @param accessToken the signed-in user's own access token
+     * @param accountId   the mailbox
+     * @param mailboxId   the folder
+     * @param search      words to find in the names and the text, or blank for every mail
+     * @param limit       the most mails to return
+     * @return the mails, newest first
+     */
+    public List<StalwartEmail> listEmails(String accessToken, String accountId, String mailboxId, String search,
+                                          int limit) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAILS_LISTING, mailboxId, accountId);
+        // Find the newest mails of the folder that match
+        StalwartMethodCall findNewest = new StalwartMethodCall("Email/query", Map.of(ACCOUNT_ID, accountId,
+                "filter", buildFilter(mailboxId, search),
+                "sort", List.of(Map.of("property", "receivedAt", "isAscending", false)),
+                "limit", limit), "newest");
+        // Read them in the same request, by the ids just found
+        StalwartMethodCall readFound = new StalwartMethodCall("Email/get", Map.of(ACCOUNT_ID, accountId,
+                "#ids", Map.of("resultOf", "newest", "name", "Email/query", "path", "/ids"),
+                PROPERTIES, StalwartMailConstant.SUMMARY_PROPERTIES), "mails");
+        StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
+                List.of(findNewest, readFound));
+        // The server returns the mails in any order, so they are put in the order they were found
+        List<StalwartEmail> emails = selectEmails(answers.find("newest").path("ids"), answers.find("mails"));
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAILS_LISTED, emails.size(), accountId);
+        return emails;
+    }
+
+    /**
+     * Reads one mail with its text.
+     *
+     * @param accessToken  the signed-in user's own access token
+     * @param accountId    the mailbox
+     * @param emailId      the mail
+     * @param maxTextBytes the size each part of the text is cut at
+     * @return the mail, or empty when the mailbox has no such mail
+     */
+    public Optional<StalwartEmail> findEmail(String accessToken, String accountId, String emailId,
+                                             int maxTextBytes) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_READING, emailId, accountId);
+        // Ask for the mail with its text, cut at the size Oba is willing to work on
+        StalwartMethodCall readMail = new StalwartMethodCall("Email/get", Map.of(ACCOUNT_ID, accountId,
+                "ids", List.of(emailId),
+                PROPERTIES, StalwartMailConstant.DETAIL_PROPERTIES,
+                "bodyProperties", StalwartMailConstant.PART_PROPERTIES,
+                "fetchTextBodyValues", true,
+                "fetchHTMLBodyValues", true,
+                "maxBodyValueBytes", maxTextBytes), "mail");
+        StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
+                List.of(readMail));
+        // A mail that is not there leaves the list empty
+        Optional<StalwartEmail> email = findFirstEmail(answers.find("mail"));
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_READ, emailId, email.isPresent());
+        return email;
+    }
+
+    private List<StalwartMailbox> selectMailboxes(JsonNode answer) {
+        List<StalwartMailbox> folders = new ArrayList<>();
+        for (JsonNode folder : answer.path("list")) {
+            folders.add(objectMapper.treeToValue(folder, StalwartMailbox.class));
+        }
+        return folders;
+    }
+
+    private Map<String, Object> buildFilter(String mailboxId, String search) {
+        Map<String, Object> inFolder = Map.of("inMailbox", mailboxId);
+        if (search == null || search.isBlank()) {
+            return inFolder;
+        }
+        return Map.of("operator", "AND", "conditions", List.of(inFolder, Map.of("text", search.trim())));
+    }
+
+    private List<StalwartEmail> selectEmails(JsonNode foundIds, JsonNode answer) {
+        Map<String, StalwartEmail> emailsById = new HashMap<>();
+        for (JsonNode email : answer.path("list")) {
+            StalwartEmail read = objectMapper.treeToValue(email, StalwartEmail.class);
+            emailsById.put(read.id(), read);
+        }
+        List<StalwartEmail> emails = new ArrayList<>();
+        for (JsonNode foundId : foundIds) {
+            StalwartEmail email = emailsById.get(foundId.asString(""));
+            if (email != null) {
+                emails.add(email);
+            }
+        }
+        return emails;
+    }
+
+    private Optional<StalwartEmail> findFirstEmail(JsonNode answer) {
+        JsonNode email = answer.path("list").path(0);
+        if (email.isMissingNode()) {
+            return Optional.empty();
+        }
+        return Optional.of(objectMapper.treeToValue(email, StalwartEmail.class));
+    }
+}

@@ -1,0 +1,153 @@
+package com.korur.oba.connect.stalwart.client;
+
+// 1. Framework-level
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.client.RestClient;
+
+// 2. Third-party
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+// 3. Java SDK
+import java.io.IOException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+// 4. Internal
+import com.korur.oba.connect.stalwart.config.StalwartConfig;
+import com.korur.oba.connect.stalwart.dto.StalwartEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
+import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.support.StalwartServerStub;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DisplayName("Reading mail on Stalwart")
+class StalwartMailClientUnitTest {
+
+    private static final String TOKEN = "token-of-ayla";
+    private static final String ACCOUNT = "acc-ayla";
+
+    private StalwartServerStub stalwart;
+    private StalwartMailClient client;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        stalwart = new StalwartServerStub();
+        stalwart.allow(TOKEN, Map.entry(ACCOUNT, "ayla@example.test"), Map.of());
+        StalwartProperties properties = new StalwartProperties();
+        properties.setInternalUrl(stalwart.url());
+        StalwartConfig config = new StalwartConfig(new LoggingService());
+        client = config.stalwartMailClient(config.stalwartJmapClient(RestClient.builder(), properties),
+                JsonMapper.builder().build());
+    }
+
+    @AfterEach
+    void tearDown() {
+        stalwart.close();
+    }
+
+    @Nested
+    @DisplayName("Listing the folders of a mailbox")
+    class ListMailboxes {
+
+        @Test
+        @DisplayName("Each folder comes with its role and its numbers, a folder of the user's own without a role")
+        void twoFolders_listsBoth() {
+            // Arrange: an inbox, and a folder the user made.
+            stalwart.answerMethod("Mailbox/get", "{\"list\":[{\"id\":\"f1\",\"role\":\"inbox\",\"totalEmails\":9,"
+                    + "\"unreadEmails\":4},{\"id\":\"f2\",\"role\":null,\"totalEmails\":1,\"unreadEmails\":0}]}");
+
+            // Act: list them.
+            List<StalwartMailbox> folders = client.listMailboxes(TOKEN, ACCOUNT);
+
+            // Assert: both, as the server gave them.
+            assertThat(folders).containsExactly(new StalwartMailbox("f1", "inbox", 9, 4),
+                    new StalwartMailbox("f2", null, 1, 0));
+        }
+    }
+
+    @Nested
+    @DisplayName("Listing the mails of a folder")
+    class ListEmails {
+
+        @Test
+        @DisplayName("The mails keep the order of the query, whatever order they are read in")
+        void mailsReadInAnotherOrder_keepsNewestFirst() {
+            // Arrange: the query finds m2 before m1, and the read returns them the other way round.
+            stalwart.answerMethod("Email/query", "{\"ids\":[\"m2\",\"m1\"]}");
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"},{\"id\":\"m2\",\"subject\":\"Offer\","
+                    + "\"receivedAt\":\"2026-12-24T09:00:00Z\",\"from\":[{\"name\":null,\"email\":\"a@b.test\"}]}]}");
+
+            // Act: list the inbox.
+            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, "f1", " ", 50);
+
+            // Assert: newest first, with what the server said and nothing missing.
+            assertThat(emails).extracting(StalwartEmail::id).containsExactly("m2", "m1");
+            assertThat(emails.getFirst().receivedAt()).isEqualTo(Instant.parse("2026-12-24T09:00:00Z"));
+            assertThat(emails.getFirst().from()).containsExactly(new StalwartEmailAddress(null, "a@b.test"));
+            assertThat(emails.getLast().to()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A search looks for its words within the folder only")
+        void search_staysWithinTheFolder() {
+            // Arrange: nothing matches.
+            stalwart.answerMethod("Email/query", "{\"ids\":[]}");
+            stalwart.answerMethod("Email/get", "{\"list\":[]}");
+
+            // Act: search the folder.
+            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, "f1", " offer ", 50);
+
+            // Assert: both conditions were asked, and no mail text was.
+            JsonNode query = stalwart.callsOf("Email/query").getFirst();
+            assertThat(emails).isEmpty();
+            assertThat(query.path("filter").toString())
+                    .contains("\"inMailbox\":\"f1\"", "\"text\":\"offer\"", "\"operator\":\"AND\"");
+            assertThat(query.path("limit").asInt()).isEqualTo(50);
+            assertThat(stalwart.callsOf("Email/get").getFirst().path("properties").toString())
+                    .doesNotContain("bodyValues");
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading one mail")
+    class FindEmail {
+
+        @Test
+        @DisplayName("The mail comes with its text, cut by the server at the size asked for")
+        void existingMail_readsItsText() {
+            // Arrange: a mail whose text the server cut, sent by a system.
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"textBody\":[{\"partId\":\"1\","
+                    + "\"blobId\":\"b1\",\"size\":9,\"type\":\"text/plain\"}],\"bodyValues\":{\"1\":{\"value\":\"Hi\","
+                    + "\"isTruncated\":true}},\"header:Auto-Submitted:asText\":\"auto-generated\"}]}");
+
+            // Act: read it.
+            Optional<StalwartEmail> email = client.findEmail(TOKEN, ACCOUNT, "m1", 1000);
+
+            // Assert: its text and its marks.
+            assertThat(email).isPresent();
+            assertThat(email.get().bodyValues().get("1").isTruncated()).isTrue();
+            assertThat(email.get().autoSubmitted()).isEqualTo("auto-generated");
+            assertThat(stalwart.callsOf("Email/get").getFirst().path("maxBodyValueBytes").asInt()).isEqualTo(1000);
+        }
+
+        @Test
+        @DisplayName("A mail the mailbox does not have is not found")
+        void unknownMail_isEmpty() {
+            // Arrange: the server knows no such mail.
+            stalwart.answerMethod("Email/get", "{\"list\":[],\"notFound\":[\"m9\"]}");
+
+            // Act and Assert: nothing.
+            assertThat(client.findEmail(TOKEN, ACCOUNT, "m9", 1000)).isEmpty();
+        }
+    }
+}
