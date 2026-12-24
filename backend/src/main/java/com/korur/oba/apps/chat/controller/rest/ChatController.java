@@ -76,12 +76,12 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Reading and marking read need an ACTIVE membership of any role in an ACTIVE
  * organization; sending, editing, deleting, reacting and pinning need role
  * MEMBER or higher. A message of another organization is reported as not
- * found. Thread routes live in {@link ChatThreadController}.
+ * found. Thread routes live in {@link ChatThreadController}; the Kazan clients use
+ * {@link com.korur.oba.apps.kazan.chat.controller.KazanChatController} on /kazan/chat.
  */
 @RestController
 @RequiredArgsConstructor
-// Also served on /kazan/chat, the path the Kazan web and mobile clients call
-@RequestMapping({"/chat", "/kazan/chat"})
+@RequestMapping("/chat")
 @Tag(name = "Chat", description = "Organization chat channel APIs")
 public class ChatController {
 
