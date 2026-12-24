@@ -136,6 +136,13 @@ The upgrade notes below name the releases that break this rule.
 
 This release renames the documents app from Aru to Drive, and migration `V1_2_305` renames the stored app value `ARU` to `DRIVE` in the app grants and inbox notifications. Releases v0.48.0 to v0.48.3 cannot read `DRIVE`, so during the rolling update the app list fails for every user until the old pod has stopped, which takes about a minute. Do not roll back below this release: Flyway does not undo the rename, so v0.48.x stays broken on the migrated database. If the upgrade fails, fix it forward with a newer release.
 
+The rename also changes the chart. Take these steps before the upgrade:
+
+- Rename the `aru:` block in your values to `drive:`. The chart reads only the component names it knows, so Helm ignores an old `aru:` block without an error, and its `enabled`, `envFrom`, `ingress` and other settings are lost: the `drive` Deployment then starts with the defaults, without your environment and without an Ingress.
+- Rename `ARU_URL` to `DRIVE_URL` in the environment of every web app. When only `ARU_URL` is set, the apps fall back to `https://drive.korur.com`, and Otak answers `/documents` and `/templates` with a permanent (308) redirect to that host, which browsers cache.
+- Update a custom `image.repository` (the image is now `ghcr.io/korurlabs/oba-drive`), `command` (now `["node", ".next/standalone/apps/drive/server.js"]`) or Next.js cache mount path (now `/app/.next/standalone/apps/drive/.next/cache`) that still names `aru`.
+- Update anything outside the chart that points at the old object names. The Deployment, ServiceAccount and Ingress `<fullname>-aru` become `<fullname>-drive`, the Service `<fullname>-aru-service` becomes `<fullname>-drive-service`, and the PodDisruptionBudget `<fullname>-aru-pdb` becomes `<fullname>-drive-pdb`. Helm deletes the old objects on `helm upgrade`; Argo CD deletes them only when pruning is on.
+
 ## License
 
 AGPL-3.0-only. Source: https://github.com/korurlabs/oba
