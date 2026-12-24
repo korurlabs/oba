@@ -119,6 +119,7 @@ mock.module("@oba/ui/sky/dropdown-menu", () => ({
         {children}
       </button>
     ),
+  DropdownMenuGroup: InPlace,
   DropdownMenuSeparator: () => <hr />,
 }));
 // The dialog has its own component; what matters here is when it opens.

@@ -7,6 +7,7 @@ import { Button } from "@oba/ui/sky/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -51,38 +52,42 @@ export function PageActionsMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {canEdit && (
-          <DropdownMenuItem asChild>
-            <Link href={newPageHref(pageId)}>
-              <FilePlus aria-hidden="true" />
-              {t("newChild")}
-            </Link>
-          </DropdownMenuItem>
+        {hasLinks && (
+          <DropdownMenuGroup>
+            {canEdit && (
+              <DropdownMenuItem asChild>
+                <Link href={newPageHref(pageId)}>
+                  <FilePlus aria-hidden="true" />
+                  {t("newChild")}
+                </Link>
+              </DropdownMenuItem>
+            )}
+            {canSeeHistory && (
+              <DropdownMenuItem asChild>
+                <Link href={pageHistoryHref(pageId)}>
+                  <History aria-hidden="true" />
+                  {t("history")}
+                </Link>
+              </DropdownMenuItem>
+            )}
+            {canManageAccess && (
+              <DropdownMenuItem asChild>
+                <Link href={pagePermissionsHref(pageId)}>
+                  <ShieldCheck aria-hidden="true" />
+                  {t("permissions")}
+                </Link>
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
         )}
-        {canSeeHistory && (
-          <DropdownMenuItem asChild>
-            <Link href={pageHistoryHref(pageId)}>
-              <History aria-hidden="true" />
-              {t("history")}
-            </Link>
-          </DropdownMenuItem>
-        )}
-        {canManageAccess && (
-          <DropdownMenuItem asChild>
-            <Link href={pagePermissionsHref(pageId)}>
-              <ShieldCheck aria-hidden="true" />
-              {t("permissions")}
-            </Link>
-          </DropdownMenuItem>
-        )}
+        {hasLinks && canDelete && <DropdownMenuSeparator />}
         {canDelete && (
-          <>
-            {hasLinks && <DropdownMenuSeparator />}
+          <DropdownMenuGroup>
             <DropdownMenuItem variant="destructive" disabled={isDeleting} onSelect={onDelete}>
               <Trash2 aria-hidden="true" />
               {t("delete")}
             </DropdownMenuItem>
-          </>
+          </DropdownMenuGroup>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
