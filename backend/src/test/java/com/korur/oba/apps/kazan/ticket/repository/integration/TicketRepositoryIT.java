@@ -44,6 +44,11 @@ import com.korur.oba.support.ObaIntegrationTest;
  *
  * Each test creates its own rows, asserts only on those, and removes them in
  * the cleanup, so a database shared with a running backend is not disturbed.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 class TicketRepositoryIT extends ObaIntegrationTest {
 
@@ -324,6 +329,28 @@ class TicketRepositoryIT extends ObaIntegrationTest {
 
         // Assert: the open, live drills of the organization, oldest first.
         assertEquals(List.of("ITEST-OLDER", "ITEST-NEWER"), keys);
+    }
+
+    @Test
+    void findByOrganizationIdAndIncidentKeyInAndStatusNot_sameKeyOnAnotherOrganizationsBoard_staysHidden() {
+        // Arrange: the same Mac fails the same rule in two organizations, each with an open ticket under the same key.
+        UUID board = insertBoard();
+        UUID otherBoard = insertBoard();
+        UUID user = insertUser();
+        String incidentKey = "ulak-device:C02ITEST:FILEVAULT";
+        UUID ownFinding = insertTicket(board, user, "INCIDENT");
+        UUID foreignFinding = insertTicket(otherBoard, user, "INCIDENT");
+        for (UUID id : List.of(ownFinding, foreignFinding)) {
+            jdbc.update("UPDATE kazan.tickets SET incident_key = ?, status = 'TODO'::kazan_ticket_status_enum "
+                    + "WHERE id = ?", incidentKey, id);
+        }
+
+        // Act
+        List<Ticket> result = ticketRepository.findByOrganizationIdAndIncidentKeyInAndStatusNot(
+                organizationOf(board), List.of(incidentKey), TicketStatus.DONE);
+
+        // Assert: only the ticket of the organization asked about.
+        assertEquals(List.of(ownFinding), result.stream().map(Ticket::getId).toList());
     }
 
     @Test
