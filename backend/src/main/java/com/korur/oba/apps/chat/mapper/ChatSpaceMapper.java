@@ -111,18 +111,18 @@ public class ChatSpaceMapper {
                 spaces.size());
 
         // The spaces, to read their groups in one lookup each.
-        List<UUID> spaceIds = selectSpaceIds(spaces);
+        List<UUID> listedSpaces = selectListedSpaces(spaces);
         // The spaces the reader reads by name or through an organization group.
-        Set<UUID> readSpaceIds = findReadSpaceIds(readerId, spaces);
+        Set<UUID> spacesTheReaderReads = findSpacesTheReaderReads(readerId, spaces);
         // The readers of each space, each counted once.
-        Map<UUID, Integer> readerCounts = countReaders(spaceIds);
+        Map<UUID, Integer> readerCounts = countReaders(listedSpaces);
         // The space groups of each space, in their order.
-        Map<UUID, List<ChatSpaceResponse.Group>> spaceGroups = findSpaceGroups(spaceIds);
+        Map<UUID, List<ChatSpaceResponse.Group>> spaceGroups = findSpaceGroups(listedSpaces);
         // The organization groups of each space; their names are shown to owners and admins only.
         Map<UUID, List<ChatSpaceResponse.OrganizationGroup>> organizationGroups =
-                findOrganizationGroups(ownerOrAdmin, spaceIds);
+                findOrganizationGroups(ownerOrAdmin, listedSpaces);
         // One response per space.
-        List<ChatSpaceResponse> responses = buildResponses(spaces, readSpaceIds, readerCounts, spaceGroups,
+        List<ChatSpaceResponse> responses = buildResponses(spaces, spacesTheReaderReads, readerCounts, spaceGroups,
                 organizationGroups);
 
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACES_MAPPED,
@@ -138,17 +138,17 @@ public class ChatSpaceMapper {
      * @since 2026-12-22
      * @updated 2026-12-24
      */
-    private List<UUID> selectSpaceIds(List<ChatSpace> spaces) {
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_IDS_SELECTING,
+    private List<UUID> selectListedSpaces(List<ChatSpace> spaces) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_LISTED_SPACES_SELECTING,
                 spaces.size());
-        List<UUID> spaceIds = new ArrayList<>();
+        List<UUID> listedSpaces = new ArrayList<>();
         // The ID of each space.
         for (ChatSpace space : spaces) {
-            spaceIds.add(space.getId());
+            listedSpaces.add(space.getId());
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_IDS_SELECTED,
-                spaceIds.size());
-        return spaceIds;
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_LISTED_SPACES_SELECTED,
+                listedSpaces.size());
+        return listedSpaces;
     }
 
     /**
@@ -160,18 +160,18 @@ public class ChatSpaceMapper {
      * @since 2026-12-22
      * @updated 2026-12-24
      */
-    private Set<UUID> findReadSpaceIds(UUID readerId, List<ChatSpace> spaces) {
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_READ_IDS_FINDING,
+    private Set<UUID> findSpacesTheReaderReads(UUID readerId, List<ChatSpace> spaces) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACES_READ_BY_READER_FINDING,
                 readerId, spaces.size());
-        Set<UUID> readSpaceIds = new HashSet<>();
+        Set<UUID> spacesTheReaderReads = new HashSet<>();
         // The organization of the first space is the organization of every listed space.
         if (!spaces.isEmpty()) {
             UUID organizationId = spaces.getFirst().getOrganizationId();
-            readSpaceIds.addAll(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId));
+            spacesTheReaderReads.addAll(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId));
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_READ_IDS_FOUND,
-                readerId, readSpaceIds.size());
-        return readSpaceIds;
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACES_READ_BY_READER_FOUND,
+                readerId, spacesTheReaderReads.size());
+        return spacesTheReaderReads;
     }
 
     /**
@@ -184,12 +184,12 @@ public class ChatSpaceMapper {
      * @since 2026-12-22
      * @updated 2026-12-24
      */
-    private Map<UUID, Integer> countReaders(List<UUID> spaceIds) {
+    private Map<UUID, Integer> countReaders(List<UUID> listedSpaces) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_READERS_COUNTING,
-                spaceIds.size());
+                listedSpaces.size());
         Map<UUID, Integer> readerCounts = new HashMap<>();
         // The distinct readers of each space.
-        for (UUID spaceId : spaceIds) {
+        for (UUID spaceId : listedSpaces) {
             readerCounts.put(spaceId, chatSpaceMemberRepository.findReaderIds(spaceId).size());
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_READERS_COUNTED,
@@ -206,14 +206,14 @@ public class ChatSpaceMapper {
      * @since 2026-12-22
      * @updated 2026-12-24
      */
-    private Map<UUID, List<ChatSpaceResponse.Group>> findSpaceGroups(List<UUID> spaceIds) {
+    private Map<UUID, List<ChatSpaceResponse.Group>> findSpaceGroups(List<UUID> listedSpaces) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_GROUPS_FINDING,
-                spaceIds.size());
+                listedSpaces.size());
         Map<UUID, List<ChatSpaceResponse.Group>> spaceGroups = new HashMap<>();
         List<ChatSpaceGroup> groups = List.of();
         // An empty list of spaces is not sent to the database as an empty IN list.
-        if (!spaceIds.isEmpty()) {
-            groups = chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(spaceIds);
+        if (!listedSpaces.isEmpty()) {
+            groups = chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(listedSpaces);
         }
         // Each group goes under its space, keeping the order of the lookup.
         for (ChatSpaceGroup group : groups) {
@@ -230,7 +230,7 @@ public class ChatSpaceMapper {
                     .build());
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_GROUPS_FOUND,
-                spaceIds.size(), groups.size());
+                listedSpaces.size(), groups.size());
         return spaceGroups;
     }
 
@@ -245,14 +245,14 @@ public class ChatSpaceMapper {
      * @updated 2026-12-24
      */
     private Map<UUID, List<ChatSpaceResponse.OrganizationGroup>> findOrganizationGroups(boolean ownerOrAdmin,
-                                                                                         List<UUID> spaceIds) {
+                                                                                         List<UUID> listedSpaces) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
-                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_FINDING, spaceIds.size(), ownerOrAdmin);
+                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_FINDING, listedSpaces.size(), ownerOrAdmin);
         Map<UUID, List<ChatSpaceResponse.OrganizationGroup>> organizationGroups = new HashMap<>();
         List<ChatSpaceOrganizationGroupProjection> rows = List.of();
         // Only an owner or admin reads the group names, and only for at least one space.
-        if (ownerOrAdmin && !spaceIds.isEmpty()) {
-            rows = chatSpaceOrganizationGroupRepository.findOrganizationGroupsBySpaceIds(spaceIds);
+        if (ownerOrAdmin && !listedSpaces.isEmpty()) {
+            rows = chatSpaceOrganizationGroupRepository.findOrganizationGroupsBySpaceIds(listedSpaces);
         }
         // Each assigned group goes under its space, keeping the order by name.
         for (ChatSpaceOrganizationGroupProjection row : rows) {
@@ -269,7 +269,7 @@ public class ChatSpaceMapper {
                     .build());
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
-                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_FOUND, spaceIds.size(), rows.size());
+                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_FOUND, listedSpaces.size(), rows.size());
         return organizationGroups;
     }
 
@@ -283,7 +283,7 @@ public class ChatSpaceMapper {
      * @updated 2026-12-24
      */
     private List<ChatSpaceResponse> buildResponses(
-            List<ChatSpace> spaces, Set<UUID> readSpaceIds, Map<UUID, Integer> readerCounts,
+            List<ChatSpace> spaces, Set<UUID> spacesTheReaderReads, Map<UUID, Integer> readerCounts,
             Map<UUID, List<ChatSpaceResponse.Group>> spaceGroups,
             Map<UUID, List<ChatSpaceResponse.OrganizationGroup>> organizationGroups) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_RESPONSES_BUILDING,
@@ -295,7 +295,7 @@ public class ChatSpaceMapper {
                     .id(space.getId())
                     .name(space.getName())
                     .position(space.getPosition())
-                    .member(readSpaceIds.contains(space.getId()))
+                    .member(spacesTheReaderReads.contains(space.getId()))
                     .memberCount(readerCounts.get(space.getId()))
                     .groups(spaceGroups.getOrDefault(space.getId(), List.of()))
                     .organizationGroups(organizationGroups.getOrDefault(space.getId(), List.of()))
