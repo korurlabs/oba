@@ -189,13 +189,13 @@ class InboxQueryIT extends AbstractTenantIT {
         }
 
         @Test
-        @DisplayName("A guest sees Kazan and Kalkan, not Kaya, Otak or Aru, even when every app is granted")
+        @DisplayName("A guest sees Kazan and Kalkan, not Kaya, Otak or Drive, even when every app is granted")
         void guestWithEveryAppGranted_seesOnlyTheAppsOpenToGuests() throws Exception {
             // Arrange: one notification waits in each app for a guest of an organization that grants every app.
             Tenant tenant = newTenant();
             User guest = createActiveMember(tenant.organization(), tenant.domain(), OrganizationMemberRole.GUEST)
                     .getUser();
-            for (App app : List.of(App.KAZAN, App.KALKAN, App.KAYA, App.OTAK, App.ARU)) {
+            for (App app : List.of(App.KAZAN, App.KALKAN, App.KAYA, App.OTAK, App.DRIVE)) {
                 anUnreadNotification(tenant.organization(), guest, app);
             }
 
