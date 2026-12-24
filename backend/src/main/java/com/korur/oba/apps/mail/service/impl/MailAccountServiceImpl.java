@@ -183,14 +183,13 @@ public class MailAccountServiceImpl implements MailAccountService {
     // An address can go to somebody else, but the mail that came to its first owner must not.
     private void claimAccount(UUID userId, MailAccountDomain domain, StalwartUserAccount account) {
         Optional<MailAccount> stored = mailAccountRepository.findByAccountId(account.id());
-        // Mail in a shut one that Oba did not open can be meant for whoever had the address before
-        boolean isUnknown = stored.isEmpty() && account.isBlocked() && account.hasContent();
-        if (stored.isEmpty() && !isUnknown) {
+        // One that Oba gave to nobody can hold only mail that was sent to this address since it appeared
+        if (stored.isEmpty()) {
             mailAccountRepository.save(MailAccount.builder().userId(userId).mailDomain(domain.mailDomain())
                     .accountId(account.id()).build());
             return;
         }
-        if (isUnknown || !userId.equals(stored.get().getUserId())) {
+        if (!userId.equals(stored.get().getUserId())) {
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.ACCOUNT_OF_ANOTHER_USER, userId,
                     account.id());
             throw new InternalProcessException(ExceptionDomainMailError.INT_ACCOUNT_TAKEN, null);
