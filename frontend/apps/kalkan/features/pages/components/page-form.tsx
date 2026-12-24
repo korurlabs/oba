@@ -195,6 +195,7 @@ function PageFormFields({
                   components={EDITOR_COMPONENTS}
                   className="min-h-[24rem]"
                   onFileUpload={uploadFromEditor}
+                  mentions
                   disabled={isPending}
                 />
               </div>

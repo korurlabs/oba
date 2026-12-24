@@ -83,6 +83,7 @@ const device: DeviceDetail = {
     certificateNotAfter: "2027-12-20T00:00:00Z",
     awaitingConfiguration: false,
   },
+  fileVaultKeyMissing: false,
 };
 
 const render = () =>
@@ -152,6 +153,22 @@ describe("DeviceDetailView", () => {
 
     result = { isLoading: false, error: new ApiError("Boom", { status: 500 }) };
     expect(render()).toContain("load-error");
+  });
+
+  test("warns when FileVault is on and Ulak holds no recovery key", () => {
+    result.data = { data: { ...device, fileVaultKeyMissing: true } };
+
+    const html = render();
+    // The translator stub drops the namespace, so the notice's keys read bare.
+    expect(html).toContain(">title<");
+    expect(html).toContain(">description<");
+  });
+
+  test("shows no key warning when the key is held or FileVault is not reported", () => {
+    expect(render()).not.toContain(">description<");
+
+    result.data = { data: { ...device, fileVaultKeyMissing: null } };
+    expect(render()).not.toContain(">description<");
   });
 
   test("offers the device actions to an owner only", () => {

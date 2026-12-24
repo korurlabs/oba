@@ -932,6 +932,11 @@
     "unassigned": "Atanmadı",
     "suggestedOwner": "Önerilen: {email}",
     "neverCheckedIn": "Hiç",
+    "fileVaultKeyMissing": {
+      "badge": "Kurtarma anahtarı yok",
+      "title": "FileVault kurtarma anahtarı yok",
+      "description": "FileVault açık, ancak Ulak bu Mac'in kurtarma anahtarını tutmuyor; bu yüzden anahtar gösterilemez veya yenilenemez. FileVault'u kapatıp yeniden açın ya da kullanıcının yeni bir kurtarma anahtarı oluşturmasını sağlayın."
+    },
     "pagination": {
       "label": "Cihaz sayfaları",
       "previous": "Önceki",

@@ -38,7 +38,7 @@ import com.korur.oba.shrine.device.enums.DeviceEnrollmentStatus;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Repository
 public interface DeviceEnrollmentRepository
@@ -98,6 +98,25 @@ public interface DeviceEnrollmentRepository
      * @return the enrollment, empty when the device has none with that status in the organization
      */
     Optional<DeviceEnrollment> findByDeviceIdAndOrganizationIdAndStatus(UUID deviceId, UUID organizationId,
+            DeviceEnrollmentStatus status);
+
+    /**
+     * Purpose:
+     * Lists the organization's enrollments that have the status, in device order.
+     *
+     * Bigger picture:
+     * Called with ACTIVE when the device baseline changes, to reach every Mac Ulak manages. The device order
+     * keeps the device-row locks a baseline change takes in one order, so two changes never deadlock.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization
+     * @param status         the status to find, ACTIVE
+     * @return the enrollments, by device ID ascending; empty when the organization has none
+     */
+    List<DeviceEnrollment> findByOrganizationIdAndStatusOrderByDeviceIdAsc(UUID organizationId,
             DeviceEnrollmentStatus status);
 
     /**

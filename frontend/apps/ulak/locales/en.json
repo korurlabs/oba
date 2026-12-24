@@ -932,6 +932,11 @@
     "unassigned": "Unassigned",
     "suggestedOwner": "Suggested: {email}",
     "neverCheckedIn": "Never",
+    "fileVaultKeyMissing": {
+      "badge": "No recovery key",
+      "title": "No FileVault recovery key",
+      "description": "FileVault is on, but Ulak holds no recovery key for this Mac, so the key cannot be revealed or rotated. Turn FileVault off and on again, or have the user create a new recovery key."
+    },
     "pagination": {
       "label": "Device pages",
       "previous": "Previous",

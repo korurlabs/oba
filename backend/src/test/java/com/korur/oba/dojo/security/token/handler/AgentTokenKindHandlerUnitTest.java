@@ -113,7 +113,7 @@ class AgentTokenKindHandlerUnitTest {
         assertRefusedGroup(refused.get(0), "/kaya/**", "KAYA_ACCESS");
         assertRefusedGroup(refused.get(1), "/kazan/github/**", "KAZAN_GITHUB_ACCESS");
         assertRefusedGroup(refused.get(2), "/kazan/pull-request-shares/**", "KAZAN_PULL_REQUEST_SHARE_ACCESS");
-        assertRefusedGroup(refused.get(3), "/kazan/chat/**", "KAZAN_CHAT_ACCESS");
+        assertRefusedGroup(refused.get(3), List.of("/kazan/chat/**", "/chat/**"), "KAZAN_CHAT_ACCESS");
         assertRefusedGroup(refused.get(4), "/kazan/updates/**", "KAZAN_UPDATES_ACCESS");
     }
 
@@ -125,7 +125,7 @@ class AgentTokenKindHandlerUnitTest {
                 .toList();
 
         assertEquals(List.of("/kaya/**", "/kazan/github/**", "/kazan/pull-request-shares/**", "/kazan/chat/**",
-                "/kazan/updates/**"), patterns);
+                "/chat/**", "/kazan/updates/**"), patterns);
     }
 
     @Test
@@ -212,7 +212,11 @@ class AgentTokenKindHandlerUnitTest {
     }
 
     private static void assertRefusedGroup(ApiTokenRefusedPaths group, String pattern, String action) {
-        assertEquals(List.of(pattern), group.pathPatterns());
+        assertRefusedGroup(group, List.of(pattern), action);
+    }
+
+    private static void assertRefusedGroup(ApiTokenRefusedPaths group, List<String> patterns, String action) {
+        assertEquals(patterns, group.pathPatterns());
         assertEquals("AGT_SEC_002", group.refusedError().getCode());
         assertEquals(Map.of("action", action), group.errorValues());
     }

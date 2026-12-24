@@ -221,6 +221,8 @@ public class SecurityConstant {
     // or thread every member reads. No agent flow calls it: the server posts the agent's notices, its daily
     // update card and its replies through the chat services, not this API.
     public static final String AGENT_TOKEN_REFUSED_KAZAN_CHAT_PATH = "/kazan/chat/**";
+    // The same chat API on the Chat app's own path, refused for the same reason.
+    public static final String AGENT_TOKEN_REFUSED_CHAT_PATH = "/chat/**";
     // Kazan's daily updates are refused for the same reason: an update is shown to every member of the
     // organization, so a steered run could post private text there. No agent flow calls them: the server
     // writes the agent's daily update card itself.
