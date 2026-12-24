@@ -136,6 +136,29 @@ class ComplianceDeviceFindingServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A Mac behind on macOS opens one vulnerability incident that lists the fixed CVEs it misses")
+        void missedCves_areListedOnTheVulnerabilityIncident() {
+            // Arrange: a Mac that misses two fixed CVEs.
+            ComplianceDevicePostureInternal mac = ComplianceDevicePostureInternal.builder()
+                    .deviceId(UUID.randomUUID())
+                    .serialNumber("C02XK1ABJG5H")
+                    .results(List.of(new ComplianceDeviceRuleResultInternal(
+                            ComplianceDeviceRuleKey.MACOS_VULNERABILITIES, ComplianceDeviceRuleOutcome.FAIL,
+                            List.of("CVE-2026-1001", "CVE-2026-1002"))))
+                    .checkedAt(CHECKED_AT)
+                    .build();
+
+            // Act
+            service.reportFailedRules(organizationId, List.of(mac));
+
+            // Assert: the incident of the vulnerability rule names both CVEs.
+            ArgumentCaptor<IncidentReport> report = ArgumentCaptor.forClass(IncidentReport.class);
+            verify(obaIncidentReporter).report(eq(organizationId), eq("ulak"), report.capture());
+            assertThat(report.getValue().key()).isEqualTo("ulak-device:C02XK1ABJG5H:MACOS_VULNERABILITIES");
+            assertThat(report.getValue().description()).contains("CVE-2026-1001, CVE-2026-1002");
+        }
+
+        @Test
         @DisplayName("Each failed rule of each Mac is reported on its own, so each keeps its own open ticket")
         void severalFailures_areEachReported() {
             // Arrange: one Mac fails two rules, another fails one.

@@ -6,6 +6,9 @@ import org.springframework.stereotype.Component;
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
+// 3. Java SDK
+import java.util.List;
+
 // 4. Internal
 import static com.korur.oba.apps.kazan.compliance.constant.ComplianceDeviceFindingConstant.*;
 
@@ -48,17 +51,22 @@ public class ComplianceDeviceFindingMapper {
      *
      * Bigger picture:
      * The title stays far below the ticket limit: a serial number holds at most 64 characters and the longest rule
-     * key, FILEVAULT_KEY_ESCROW, 20, so a title has at most 111 of the 500 characters and no cut is needed.
+     * key, MACOS_VULNERABILITIES, 21, so a title has at most 112 of the 500 characters and no cut is needed. The
+     * missed CVEs, listed only for the vulnerability rule, are capped with a count of the rest. The ticket keeps the
+     * list of the check that opened it: while it stays open, a later check finds it and does not rewrite it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-22
-     * @param serialNumber the serial number of the Mac
-     * @param ruleKey      the rule the Mac fails
+     * @updated 2026-12-24
+     * @param serialNumber  the serial number of the Mac
+     * @param ruleKey       the rule the Mac fails
+     * @param missingCveIds the fixed CVEs the Mac still carries, sorted; empty for every rule but the vulnerability
+     *                      rule
      * @return the incident key, title and description
      */
-    public IncidentReport toIncidentReport(String serialNumber, ComplianceDeviceRuleKey ruleKey) {
+    public IncidentReport toIncidentReport(String serialNumber, ComplianceDeviceRuleKey ruleKey,
+                                           List<String> missingCveIds) {
         // Record which rule a ticket is put together for; the serial number stays out of the log.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 ComplianceDeviceFindingServiceLogConstant.INCIDENT_REPORT_BUILDING, ruleKey);
@@ -66,8 +74,10 @@ public class ComplianceDeviceFindingMapper {
         String incidentKey = ComplianceDeviceFindingKeyUtil.buildIncidentKey(serialNumber, ruleKey);
         // The title names the Mac and the rule it fails.
         String title = TITLE_PREFIX + serialNumber + TITLE_FAILS + ruleKey.name();
-        // The description says what the rule asks, which Mac fails it, and what to do.
-        String description = buildDescription(serialNumber, ruleKey);
+        // The missed CVEs, capped with a count of the rest; empty when the rule names none.
+        String missingCvesSection = buildMissingCvesSection(missingCveIds);
+        // The description says what the rule asks, which Mac fails it, what it misses, and what to do.
+        String description = buildDescription(serialNumber, ruleKey, missingCvesSection);
         // Record that the ticket is put together.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 ComplianceDeviceFindingServiceLogConstant.INCIDENT_REPORT_BUILT, ruleKey);
@@ -112,7 +122,7 @@ public class ComplianceDeviceFindingMapper {
 
     /**
      * Purpose:
-     * Builds the ticket description: what the rule asks, the Mac and the rule, and what to do.
+     * Builds the ticket description: what the rule asks, the Mac and the rule, what it misses, and what to do.
      *
      * Bigger picture:
      * Whoever works the ticket may not know the device rules, so the ticket states the requirement itself.
@@ -120,12 +130,14 @@ public class ComplianceDeviceFindingMapper {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
-     * @updated 2026-12-22
-     * @param serialNumber the serial number of the Mac
-     * @param ruleKey      the rule the Mac fails
+     * @updated 2026-12-24
+     * @param serialNumber       the serial number of the Mac
+     * @param ruleKey            the rule the Mac fails
+     * @param missingCvesSection the section listing the missed CVEs, or empty when the rule names none
      * @return the description
      */
-    private static String buildDescription(String serialNumber, ComplianceDeviceRuleKey ruleKey) {
+    private static String buildDescription(String serialNumber, ComplianceDeviceRuleKey ruleKey,
+                                           String missingCvesSection) {
         // Each rule has its own requirement sentence.
         String requirement = switch (ruleKey) {
             case FILEVAULT -> REQUIREMENT_FILEVAULT;
@@ -137,13 +149,53 @@ public class ComplianceDeviceFindingMapper {
             case GATEKEEPER -> REQUIREMENT_GATEKEEPER;
             case CHECK_IN -> REQUIREMENT_CHECK_IN;
             case BASELINE_PROFILES -> REQUIREMENT_BASELINE_PROFILES;
+            case MACOS_VULNERABILITIES -> REQUIREMENT_MACOS_VULNERABILITIES;
         };
         return requirement
                 + SECTION_BREAK
                 + LABEL_SERIAL + serialNumber
                 + LINE_BREAK
                 + LABEL_RULE + ruleKey.name()
+                + missingCvesSection
                 + SECTION_BREAK
                 + DESCRIPTION_ACTION;
+    }
+
+    /**
+     * Purpose:
+     * Builds the section that lists the fixed CVEs the Mac still carries.
+     *
+     * Bigger picture:
+     * A Mac years behind may miss hundreds of CVEs, so the first ones in sorted order are listed and the rest are
+     * counted; the total stays in the label, so the ticket still says how far behind the Mac is.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param missingCveIds the fixed CVEs the Mac still carries, sorted
+     * @return the section starting with a section break, or empty when no CVE is missed
+     */
+    private static String buildMissingCvesSection(List<String> missingCveIds) {
+        // A rule that names no CVE adds no section.
+        if (missingCveIds.isEmpty()) {
+            return "";
+        }
+        StringBuilder section = new StringBuilder(SECTION_BREAK + LABEL_MISSING_CVES + missingCveIds.size()
+                + MISSING_CVES_COUNT_END);
+        int listed = Math.min(missingCveIds.size(), MISSING_CVES_LISTED_MAX);
+        // List the first CVEs in sorted order, up to the cap.
+        for (int position = 0; position < listed; position++) {
+            // Every CVE after the first is set apart from the one before.
+            if (position > 0) {
+                section.append(MISSING_CVES_SEPARATOR);
+            }
+            section.append(missingCveIds.get(position));
+        }
+        // CVEs past the cap are counted, not listed.
+        if (missingCveIds.size() > listed) {
+            section.append(MISSING_CVES_MORE_START).append(missingCveIds.size() - listed).append(MISSING_CVES_MORE_END);
+        }
+        return section.toString();
     }
 }

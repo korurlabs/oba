@@ -29,9 +29,11 @@ import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceRuleResu
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceDeviceRule;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceDeviceVulnerabilityRule;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDeviceFindingService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDevicePostureEvidenceService;
 import com.korur.oba.connect.apple.security.dto.AppleSecurityReleaseEntry;
+import com.korur.oba.connect.apple.security.dto.AppleSecurityReleaseFixedCvesEntry;
 import com.korur.oba.connect.apple.security.service.AppleSecurityReleaseQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.time.BusinessCalendar;
@@ -71,6 +73,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
 
     private final ComplianceDevicePostureServiceImpl service = new ComplianceDevicePostureServiceImpl(
             deviceQueryService, deviceBaselineQueryService, releaseQueryService, new ComplianceDeviceRule(),
+            new ComplianceDeviceVulnerabilityRule(loggingService),
             devicePostureEvidenceService, deviceFindingService,
             new BusinessCalendar(Clock.fixed(NOW, ZoneOffset.UTC)), Clock.fixed(NOW, ZoneOffset.UTC),
             loggingService);
@@ -86,6 +89,17 @@ class ComplianceDevicePostureServiceImplUnitTest {
             outcomes.add(result.outcome());
         }
         return outcomes;
+    }
+
+    private static ComplianceDeviceRuleResultInternal resultOf(ComplianceDevicePostureInternal posture,
+                                                               ComplianceDeviceRuleKey ruleKey) {
+        ComplianceDeviceRuleResultInternal found = null;
+        for (ComplianceDeviceRuleResultInternal result : posture.results()) {
+            if (result.ruleKey() == ruleKey) {
+                found = result;
+            }
+        }
+        return found;
     }
 
     private static List<ComplianceDeviceRuleKey> keysOf(ComplianceDevicePostureInternal posture) {
@@ -123,7 +137,46 @@ class ComplianceDevicePostureServiceImplUnitTest {
                     ComplianceDeviceRuleOutcome.PASS, ComplianceDeviceRuleOutcome.PASS,
                     ComplianceDeviceRuleOutcome.PASS, ComplianceDeviceRuleOutcome.PASS,
                     ComplianceDeviceRuleOutcome.UNKNOWN, ComplianceDeviceRuleOutcome.PASS,
-                    ComplianceDeviceRuleOutcome.UNKNOWN);
+                    ComplianceDeviceRuleOutcome.UNKNOWN, ComplianceDeviceRuleOutcome.UNKNOWN);
+        }
+
+        @Test
+        @DisplayName("A Mac below a release that fixes CVEs fails the vulnerability rule, which lists those CVEs")
+        void macBelowAFixingRelease_failsWithTheMissedCves() {
+            // Arrange: a Mac on 15.1 while 15.2 fixes two CVEs.
+            when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
+                    UUID.randomUUID(), "C02TEST0001", "15.1", NOW, true, true, true, true, null, true)));
+            when(releaseQueryService.listFixedCvesOfMajorVersions(Set.of(15))).thenReturn(List.of(
+                    new AppleSecurityReleaseFixedCvesEntry("15.1", true, List.of("CVE-2026-1000")),
+                    new AppleSecurityReleaseFixedCvesEntry("15.2", true, List.of("CVE-2026-1001", "CVE-2026-1002"))));
+
+            // Act: the organization's Macs are checked.
+            List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
+
+            // Assert: the vulnerability rule fails with the CVEs 15.2 fixes.
+            ComplianceDeviceRuleResultInternal vulnerabilities = resultOf(postures.get(0),
+                    ComplianceDeviceRuleKey.MACOS_VULNERABILITIES);
+            assertThat(vulnerabilities.outcome()).isEqualTo(ComplianceDeviceRuleOutcome.FAIL);
+            assertThat(vulnerabilities.missingCveIds()).containsExactly("CVE-2026-1001", "CVE-2026-1002");
+        }
+
+        @Test
+        @DisplayName("A Mac updated to the release that fixes the CVEs passes the vulnerability rule")
+        void updatedMac_passesTheVulnerabilityRule() {
+            // Arrange: the same Mac after updating to 15.2.
+            when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(new DevicePostureEntry(
+                    UUID.randomUUID(), "C02TEST0001", "15.2", NOW, true, true, true, true, null, true)));
+            when(releaseQueryService.listFixedCvesOfMajorVersions(Set.of(15))).thenReturn(List.of(
+                    new AppleSecurityReleaseFixedCvesEntry("15.2", true, List.of("CVE-2026-1001"))));
+
+            // Act: the organization's Macs are checked.
+            List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
+
+            // Assert: the vulnerability rule passes and lists nothing, so its open finding can close.
+            ComplianceDeviceRuleResultInternal vulnerabilities = resultOf(postures.get(0),
+                    ComplianceDeviceRuleKey.MACOS_VULNERABILITIES);
+            assertThat(vulnerabilities.outcome()).isEqualTo(ComplianceDeviceRuleOutcome.PASS);
+            assertThat(vulnerabilities.missingCveIds()).isEmpty();
         }
 
         @Test
@@ -157,7 +210,8 @@ class ComplianceDevicePostureServiceImplUnitTest {
             List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
 
             // Assert: the last rule, the baseline profiles, passes.
-            assertThat(outcomesOf(postures.getFirst()).getLast()).isEqualTo(ComplianceDeviceRuleOutcome.PASS);
+            assertThat(resultOf(postures.getFirst(), ComplianceDeviceRuleKey.BASELINE_PROFILES).outcome()).isEqualTo(
+                    ComplianceDeviceRuleOutcome.PASS);
         }
 
         @Test
@@ -173,7 +227,8 @@ class ComplianceDevicePostureServiceImplUnitTest {
             List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
 
             // Assert: the missing profiles fail the rule.
-            assertThat(outcomesOf(postures.getFirst()).getLast()).isEqualTo(ComplianceDeviceRuleOutcome.FAIL);
+            assertThat(resultOf(postures.getFirst(), ComplianceDeviceRuleKey.BASELINE_PROFILES).outcome()).isEqualTo(
+                    ComplianceDeviceRuleOutcome.FAIL);
         }
 
         @Test

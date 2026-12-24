@@ -12,6 +12,8 @@ import static org.mockito.Mockito.mock;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceFindingInternal;
@@ -44,7 +46,8 @@ class ComplianceDeviceFindingMapperUnitTest {
         @DisplayName("The key, title and description name the Mac by its serial number and the rule it fails")
         void appleSerial_isNamedInKeyTitleAndDescription() {
             // Act: a Mac with FileVault off.
-            IncidentReport report = mapper.toIncidentReport("C02XK1ABJG5H", ComplianceDeviceRuleKey.FILEVAULT);
+            IncidentReport report = mapper.toIncidentReport("C02XK1ABJG5H", ComplianceDeviceRuleKey.FILEVAULT,
+                    List.of());
 
             // Assert
             assertThat(report.key()).isEqualTo("ulak-device:C02XK1ABJG5H:FILEVAULT");
@@ -60,8 +63,10 @@ class ComplianceDeviceFindingMapperUnitTest {
             String serialNumber = "S".repeat(64);
 
             // Act
-            IncidentReport first = mapper.toIncidentReport(serialNumber, ComplianceDeviceRuleKey.BASELINE_PROFILES);
-            IncidentReport again = mapper.toIncidentReport(serialNumber, ComplianceDeviceRuleKey.BASELINE_PROFILES);
+            IncidentReport first = mapper.toIncidentReport(serialNumber, ComplianceDeviceRuleKey.BASELINE_PROFILES,
+                    List.of());
+            IncidentReport again = mapper.toIncidentReport(serialNumber, ComplianceDeviceRuleKey.BASELINE_PROFILES,
+                    List.of());
 
             // Assert: the key fits 64 characters, keeps the rule and is stable across runs.
             assertThat(first.key()).hasSize(64).startsWith("ulak-device:").endsWith(":BASELINE_PROFILES")
@@ -74,10 +79,45 @@ class ComplianceDeviceFindingMapperUnitTest {
         @DisplayName("Every rule has a requirement sentence that opens the description")
         void everyRule_hasItsOwnRequirement(ComplianceDeviceRuleKey ruleKey) {
             // Act
-            IncidentReport report = mapper.toIncidentReport("C02TEST0001", ruleKey);
+            IncidentReport report = mapper.toIncidentReport("C02TEST0001", ruleKey, List.of());
 
             // Assert: the description opens with a sentence, not with the serial or the rule label.
             assertThat(report.description()).doesNotStartWith("Serial number").contains("must");
+        }
+
+        @Test
+        @DisplayName("A Mac behind on macOS gets a ticket that lists every fixed CVE it still carries")
+        void missedCves_areListedWithTheirCount() {
+            // Arrange: a Mac that misses two fixed CVEs.
+            List<String> missingCveIds = List.of("CVE-2026-1001", "CVE-2026-1002");
+
+            // Act
+            IncidentReport report = mapper.toIncidentReport("C02XK1ABJG5H",
+                    ComplianceDeviceRuleKey.MACOS_VULNERABILITIES, missingCveIds);
+
+            // Assert: one ticket per Mac for the rule, its CVEs listed under their total.
+            assertThat(report.key()).isEqualTo("ulak-device:C02XK1ABJG5H:MACOS_VULNERABILITIES");
+            assertThat(report.description()).startsWith("macOS must be updated past every security release")
+                    .contains("Fixed CVEs this Mac still carries (2): CVE-2026-1001, CVE-2026-1002")
+                    .doesNotContain(" more");
+        }
+
+        @Test
+        @DisplayName("A Mac missing more CVEs than the cap lists the first ones and counts the rest")
+        void manyMissedCves_areCappedWithACountOfTheRest() {
+            // Arrange: thirty missed CVEs, five more than the ticket lists.
+            List<String> missingCveIds = new ArrayList<>();
+            for (int number = 1000; number < 1030; number++) {
+                missingCveIds.add("CVE-2026-" + number);
+            }
+
+            // Act
+            IncidentReport report = mapper.toIncidentReport("C02XK1ABJG5H",
+                    ComplianceDeviceRuleKey.MACOS_VULNERABILITIES, missingCveIds);
+
+            // Assert: the total, the first twenty-five and the count of the other five.
+            assertThat(report.description()).contains("Fixed CVEs this Mac still carries (30): CVE-2026-1000, ")
+                    .contains("CVE-2026-1024 and 5 more").doesNotContain("CVE-2026-1025");
         }
     }
 
