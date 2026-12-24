@@ -15,6 +15,7 @@ import java.util.Optional;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.constant.StalwartMailConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailText;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
@@ -109,31 +110,61 @@ public class StalwartMailClient {
     }
 
     /**
-     * Reads one mail with its text.
+     * Reads one mail without its text. It names the parts of the text with their sizes, so that a caller can decide
+     * whether to read them.
      *
-     * @param accessToken  the signed-in user's own access token
-     * @param accountId    the mailbox
-     * @param emailId      the mail
-     * @param maxTextBytes the size each part of the text is cut at
+     * @param accessToken the signed-in user's own access token
+     * @param accountId   the mailbox
+     * @param emailId     the mail
      * @return the mail, or empty when the mailbox has no such mail
      */
-    public Optional<StalwartEmail> findEmail(String accessToken, String accountId, String emailId,
-                                             int maxTextBytes) {
+    public Optional<StalwartEmail> findEmail(String accessToken, String accountId, String emailId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_READING, emailId, accountId);
-        // Ask for the mail with its text, cut at the size Oba is willing to work on
         StalwartMethodCall readMail = new StalwartMethodCall("Email/get", Map.of(ACCOUNT_ID, accountId,
                 "ids", List.of(emailId),
                 PROPERTIES, StalwartMailConstant.DETAIL_PROPERTIES,
-                "bodyProperties", StalwartMailConstant.PART_PROPERTIES,
-                "fetchTextBodyValues", true,
-                "fetchHTMLBodyValues", true,
-                "maxBodyValueBytes", maxTextBytes), "mail");
+                "bodyProperties", StalwartMailConstant.PART_PROPERTIES), "mail");
         StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
                 List.of(readMail));
         // A mail that is not there leaves the list empty
         Optional<StalwartEmail> email = findFirstEmail(answers.find("mail"));
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_READ, emailId, email.isPresent());
         return email;
+    }
+
+    /**
+     * Reads the text of a mail. The server cuts each part and not the mail, and a mail can have any number of parts:
+     * add up their sizes before calling this.
+     *
+     * @param accessToken  the signed-in user's own access token
+     * @param accountId    the mailbox
+     * @param emailId      the mail
+     * @param maxPartBytes the size each part of the text is cut at
+     * @return the text of each part, by part id; none when the mailbox has no such mail
+     */
+    public Map<String, StalwartEmailText> readTexts(String accessToken, String accountId, String emailId,
+                                                    int maxPartBytes) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, TEXTS_READING, emailId, accountId);
+        StalwartMethodCall readTexts = new StalwartMethodCall("Email/get", Map.of(ACCOUNT_ID, accountId,
+                "ids", List.of(emailId),
+                PROPERTIES, StalwartMailConstant.TEXT_PROPERTIES,
+                "fetchTextBodyValues", true,
+                "fetchHTMLBodyValues", true,
+                "maxBodyValueBytes", maxPartBytes), "texts");
+        StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
+                List.of(readTexts));
+        // Each part by the id the mail names it with
+        Map<String, StalwartEmailText> texts = selectTexts(answers.find("texts"));
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, TEXTS_READ, emailId, texts.size());
+        return texts;
+    }
+
+    private Map<String, StalwartEmailText> selectTexts(JsonNode answer) {
+        Map<String, StalwartEmailText> texts = new HashMap<>();
+        for (Map.Entry<String, JsonNode> text : answer.path("list").path(0).path("bodyValues").properties()) {
+            texts.put(text.getKey(), objectMapper.treeToValue(text.getValue(), StalwartEmailText.class));
+        }
+        return texts;
     }
 
     private List<StalwartMailbox> selectMailboxes(JsonNode answer) {

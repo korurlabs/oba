@@ -30,7 +30,6 @@ import java.util.Map;
  * @param textBody      the parts that make up its plain text
  * @param htmlBody      the parts that make up its HTML
  * @param attachments   its files
- * @param bodyValues    the text of each part, by part id
  * @param autoSubmitted the header a system marks its mail with, or null
  * @param listId        the header a mailing list marks its mail with, or null
  */
@@ -49,7 +48,6 @@ public record StalwartEmail(
         List<StalwartEmailPart> textBody,
         List<StalwartEmailPart> htmlBody,
         List<StalwartEmailPart> attachments,
-        Map<String, StalwartEmailText> bodyValues,
         @JsonProperty("header:Auto-Submitted:asText") String autoSubmitted,
         @JsonProperty("header:List-Id:asText") String listId
 ) {
@@ -65,7 +63,6 @@ public record StalwartEmail(
         textBody = orEmpty(textBody);
         htmlBody = orEmpty(htmlBody);
         attachments = orEmpty(attachments);
-        bodyValues = orEmpty(bodyValues);
     }
 
     private static <T> List<T> orEmpty(List<T> list) {
