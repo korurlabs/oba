@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { DeviceCompliance, DeviceFinding } from "../schemas";
+import type { DeviceCompliance, DeviceFinding, DeviceStatus } from "../schemas";
 
 // The findings hook is replaced by a fixed answer and the runtime config by a
 // fixed Kazan origin, so the test reads the panel's states and links.
@@ -70,8 +70,10 @@ function answer(openFindings: DeviceFinding[]): FindingsResult {
   };
 }
 
-function render(): string {
-  return renderToStaticMarkup(<DeviceFindings organizationId="org-1" deviceId="dev-1" />);
+function render(status: DeviceStatus = "ENROLLED"): string {
+  return renderToStaticMarkup(
+    <DeviceFindings organizationId="org-1" deviceId="dev-1" status={status} />
+  );
 }
 
 beforeEach(() => {
@@ -100,12 +102,31 @@ describe("DeviceFindings", () => {
     expect(html).toContain('rel="noopener noreferrer"');
   });
 
-  test("a Mac without open findings says so", () => {
+  test("an enrolled Mac without open findings says so", () => {
     result = answer([]);
     const html = render();
 
     expect(html).toContain("empty");
+    expect(html).not.toContain("notChecked");
     expect(html).not.toContain("<a ");
+  });
+
+  test.each(["PENDING", "UNENROLLED"] as const)(
+    "a %s Mac without open findings is not said to pass its rules",
+    (status) => {
+      result = answer([]);
+      const html = render(status);
+
+      expect(html).toContain("notChecked");
+      expect(html).not.toContain("empty");
+    }
+  );
+
+  test("a Mac that is not enrolled still lists its open findings", () => {
+    const html = render("UNENROLLED");
+
+    expect(html).toContain(finding.title);
+    expect(html).not.toContain("notChecked");
   });
 
   test("shows the loading outline while the findings load", () => {

@@ -1039,6 +1039,7 @@
       "title": "Open bevindingen",
       "loading": "Bevindingen laden",
       "empty": "Geen open bevindingen. De Mac voldoet aan elke apparaatregel die Kazan als laatste controleerde.",
+      "notChecked": "Geen open bevindingen. Kazan controleert alleen ingeschreven Macs, dus deze Mac is mogelijk niet gecontroleerd.",
       "openInKazan": "{ticket} openen in Kazan: {title}",
       "rule": "Regel: {rule}",
       "priority": "Prioriteit {priority}",

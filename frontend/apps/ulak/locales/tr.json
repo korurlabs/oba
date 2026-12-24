@@ -1039,6 +1039,7 @@
       "title": "Açık bulgular",
       "loading": "Bulgular yükleniyor",
       "empty": "Açık bulgu yok. Mac, Kazan'ın son kontrol ettiği tüm cihaz kurallarını karşılıyor.",
+      "notChecked": "Açık bulgu yok. Kazan yalnızca kayıtlı Mac'leri kontrol eder, bu Mac kontrol edilmemiş olabilir.",
       "openInKazan": "{ticket} kaydını Kazan'da aç: {title}",
       "rule": "Kural: {rule}",
       "priority": "Öncelik {priority}",

@@ -1039,6 +1039,7 @@
       "title": "Open findings",
       "loading": "Loading findings",
       "empty": "No open findings. The Mac passes every device rule Kazan last checked.",
+      "notChecked": "No open findings. Kazan checks enrolled Macs only, so this Mac may not have been checked.",
       "openInKazan": "Open {ticket} in Kazan: {title}",
       "rule": "Rule: {rule}",
       "priority": "Priority {priority}",

@@ -8,19 +8,24 @@ import { TableLoading } from "@oba/ui/sky/page-states";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
 import { useDeviceFindings } from "../hooks/use-device-findings";
 import { kazanTicketUrl } from "../lib/kazan-ticket-url";
+import { DeviceStatus } from "../schemas";
 
 /**
  * The Mac's open Kazan findings, oldest first: one per device rule it fails,
  * each linking to its ticket in Kazan, where the finding is worked on. The
  * link opens a new tab without handing Kazan a reference to this page. A
  * failed read offers a retry rather than passing for a Mac without findings.
+ * Kazan checks enrolled Macs only, so a Mac that is not enrolled and has no
+ * findings is never said to pass its rules.
  */
 export function DeviceFindings({
   organizationId,
   deviceId,
+  status,
 }: {
   organizationId: string;
   deviceId: string;
+  status: DeviceStatus;
 }) {
   const t = useTranslations("devices.findings");
   const { formatDateTime } = useDateFormat();
@@ -36,7 +41,10 @@ export function DeviceFindings({
   const content = () => {
     if (isLoading) return <TableLoading label={t("loading")} />;
     if (isError && !response) return <OrganizationLoadError onRetry={() => void refetch()} />;
-    if (findings.length === 0) return <p className="text-muted-foreground text-sm">{t("empty")}</p>;
+    if (findings.length === 0) {
+      const emptyKey = status === DeviceStatus.ENROLLED ? "empty" : "notChecked";
+      return <p className="text-muted-foreground text-sm">{t(emptyKey)}</p>;
+    }
     return (
       <ul className="divide-y divide-dashed text-sm">
         {findings.map((finding) => (
