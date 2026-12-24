@@ -36,7 +36,7 @@ The variables with the secrets the settings refer to, as a list of env entries.
 {{- $secret := required "stalwart.blobStore.type s3 needs stalwart.blobStore.existingSecret" .blobStore.existingSecret }}
 {{- $env = concat $env (list (list "S3_ACCESS_KEY_ID" $secret "accessKeyId") (list "S3_SECRET_KEY" $secret "secretKey")) }}
 {{- end }}
-{{- if and .relay.host .relay.existingSecret }}
+{{- if and (eq .outgoing "relay") .relay.existingSecret }}
 {{- $env = append $env (list "RELAY_PASSWORD" .relay.existingSecret "password") }}
 {{- end }}
 {{- end }}
@@ -107,8 +107,16 @@ set MtaStageRcpt - - {"allowRelaying":{"match":{},"else":"!is_empty(authenticate
 set MtaStageAuth - - {"saslMechanisms":{"match":{},"else":"false"}}
 {{- /* Refuse forged mail when its domain asks for that. Stalwart only takes note of it by default. */}}
 set SenderAuth - - {"dmarcVerify":{"match":{"0":{"if":"local_port == 25","then":"strict"}},"else":"disable"}}
+{{- /* When no mail leaves, refuse it while the sender still has it open, before it is queued. */}}
+{{- $scripts := dict }}
+{{- $script := dict "match" dict "else" "false" }}
+{{- if eq .outgoing "none" }}
+{{- $scripts = dict "local-only" (dict "name" "local-only" "isActive" true "contents" ($.Files.Get "files/stalwart-local-only.sieve")) }}
+{{- $script = dict "match" (dict "0" (dict "if" "!is_empty(authenticated_as)" "then" "'local-only'")) "else" "false" }}
+{{- end }}
+replace SieveSystemScript - - {{ $scripts | toJson }}
 {{- /* Messages are held in memory while they arrive. */}}
-set MtaStageData - - {"maxMessageSize":{"match":{},"else":"36700160"}}
+set MtaStageData - - {{ dict "maxMessageSize" (dict "match" dict "else" "36700160") "script" $script | toJson }}
 replace Tracer - - {"console":{"@type":"Stdout","level":"info","ansi":false}}
 {{- /* The defaults add up to more than the memory limit. */}}
 set Cache - - {"messages":134217728,"messagesLarge":0,"groupwareLarge":0}
@@ -161,7 +169,11 @@ replace Certificate - - {{ ternary (dict "smtp" $certificate) dict (ne .tls.exis
 {{- $route := "mx" }}
 {{- $retry := dict "0" (dict "if" "retry_num > 0 && last_error == 'tls'" "then" "'invalid-tls'") }}
 {{- $strategy := dict "match" $retry "else" "'default'" }}
-{{- if .relay.host }}
+{{- if not (has .outgoing (list "direct" "relay" "none")) }}
+{{- fail "stalwart.outgoing is direct, relay or none" }}
+{{- end }}
+{{- if eq .outgoing "relay" }}
+{{- $_ := required "stalwart.outgoing relay needs stalwart.relay.host" .relay.host }}
 {{- $auth := dict "@type" "None" }}
 {{- if .relay.existingSecret }}
 {{- $auth = dict "@type" "Basic" "username" .relay.username "secret" (dict "@type" "EnvironmentVariable" "variableName" "RELAY_PASSWORD") }}
@@ -171,8 +183,11 @@ replace Certificate - - {{ ternary (dict "smtp" $certificate) dict (ne .tls.exis
 {{- /* The relay gets a password, so its certificate must be valid at every attempt. */}}
 {{- $_ := set $tls $route (dict "name" $route "startTls" "require" "dane" "disable" "mtaSts" "disable") }}
 {{- $strategy = dict "match" dict "else" (squote $route) }}
-{{- else if or .relay.username .relay.existingSecret }}
-{{- fail "stalwart.relay.host is empty, but stalwart.relay.username or existingSecret is set" }}
+{{- else if or .relay.host .relay.username .relay.existingSecret }}
+{{- fail "stalwart.relay is set, but stalwart.outgoing is not relay" }}
+{{- else if eq .outgoing "none" }}
+{{- /* What Stalwart writes itself, such as an out-of-office answer, then fails at once instead of waiting for days. */}}
+{{- $route = "local" }}
 {{- end }}
 replace MtaRoute - - {{ $routes | toJson }}
 replace MtaTlsStrategy - - {{ $tls | toJson }}
