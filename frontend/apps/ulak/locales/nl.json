@@ -1096,7 +1096,8 @@
         "GATEKEEPER": "Gatekeeper aan",
         "CHECK_IN": "Recente check-in",
         "BASELINE_PROFILES": "Basisprofielen geïnstalleerd",
-        "MACOS_VULNERABILITIES": "macOS-beveiligingsupdates geïnstalleerd"
+        "MACOS_VULNERABILITIES": "macOS-beveiligingsupdates geïnstalleerd",
+        "APP_VULNERABILITIES": "Geïnstalleerde apps zonder bekende CVE's"
       }
     },
     "profiles": {
