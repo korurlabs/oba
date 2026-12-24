@@ -5,9 +5,9 @@
   "errors": {
     "somethingWentWrong": "Er is iets misgegaan",
     "unexpectedError": "Er is een onverwachte fout opgetreden. Probeer de pagina te vernieuwen of neem contact op met support als het probleem aanhoudt.",
-    "tryAgain": "Probeer Opnieuw",
+    "tryAgain": "Opnieuw proberen",
     "goHome": "Naar Home",
-    "errorDetails": "Fout Details (Alleen Ontwikkeling):",
+    "errorDetails": "Foutdetails (alleen tijdens ontwikkeling):",
     "notFound": {
       "title": "Pagina niet gevonden",
       "description": "Deze pagina bestaat niet, of je hebt er geen toegang toe. Controleer de link of ga terug naar Home."
