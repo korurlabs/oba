@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useId } from "react";
 import {
   useMutation,
   useQueryClient,
@@ -26,6 +26,7 @@ import { mailProblemOf } from "../lib/mail-problem";
 import type { Mail, MailChange, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 import { useMailOwner } from "./use-mail-owner";
+import { useOnItsWay, useTextOwner, useUnsentReply } from "./use-unsent";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
 function useReloadMail() {
@@ -105,6 +106,8 @@ type ChangeOptions<Request> = {
   refresh?: (request: Request) => void | Promise<void>;
   afterUndo?: (request: Request) => void;
   onError?: (error: Error) => void;
+  /** The text this change is about. One change of a text at a time, whichever form started it. */
+  textKey?: string;
   /** Messages with the same id replace each other, and can be taken away by it. */
   messageId?: string;
 };
@@ -117,13 +120,14 @@ type ChangeOptions<Request> = {
 export function useUndoableChange<Request>(
   change: (request: Request) => Promise<ApiResponse<MailChange>>,
   done: (request: Request) => string,
-  { refresh, afterUndo, onError, messageId }: ChangeOptions<Request> = {}
+  { refresh, afterUndo, onError, textKey, messageId }: ChangeOptions<Request> = {}
 ) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
   const showError = useChangeError();
-  // Two presses can come before the page shows that the first one counted.
-  const isRunning = useRef(false);
+  const onItsWay = useOnItsWay();
+  const ownKey = useId();
+  const key = textKey ?? ownKey;
 
   const undo = useMutation({
     mutationFn: ({ undoToken }: { undoToken: string; request: Request }) =>
@@ -147,18 +151,14 @@ export function useUndoableChange<Request>(
       return refresh ? refresh(request) : reload();
     },
     onError: onError ?? showError,
-    onSettled: () => {
-      isRunning.current = false;
-    },
+    onSettled: (_, error) => onItsWay.end(key, !error),
   });
 
   type Options = MutateOptions<ApiResponse<MailChange>, Error, Request>;
   const mutate = (request: Request, options?: Options) => {
-    if (isRunning.current) return;
-    isRunning.current = true;
-    mutation.mutate(request, options);
+    if (onItsWay.start(key)) mutation.mutate(request, options);
   };
-  return { mutate, isPending: mutation.isPending };
+  return { mutate, isPending: onItsWay.keys.has(key) };
 }
 
 /** The folders a mail is moved to by hand. */
@@ -191,14 +191,30 @@ function useDropMail() {
   };
 }
 
-export function useDeleteMail() {
+export function useDeleteMail(textKey?: string) {
   const t = useTranslations("mail.changes");
-  return useUndoableChange(deleteMail, () => t("deleted"), { refresh: useDropMail() });
+  return useUndoableChange(deleteMail, () => t("deleted"), { refresh: useDropMail(), textKey });
 }
 
-export function useReplyToMail() {
+/** The text goes when the reply is sent, and comes back when that is undone. */
+export function useReplyToMail(mailId: string) {
   const t = useTranslations("mail.changes");
-  return useUndoableChange(replyToMail, () => t("replySent"), { onError: useSendError() });
+  const reload = useReloadMail();
+  const textOwner = useTextOwner();
+  const [, change, forget] = useUnsentReply(mailId);
+  return useUndoableChange(
+    (reply: { text: string }) => replyToMail({ mailId, ...reply }),
+    () => t("replySent"),
+    {
+      refresh: () => {
+        forget();
+        return reload();
+      },
+      afterUndo: change,
+      onError: useSendError(),
+      textKey: `${textOwner}/reply/${mailId}`,
+    }
+  );
 }
 
 export function useSaveAttachment() {
@@ -212,7 +228,7 @@ export function useAnswerInvitation() {
 }
 
 /** `onSent` runs even when the form is gone by then, so a sent text never waits to be sent again. */
-export function useSendMail(onSent: () => void) {
+export function useSendMail(textKey: string, onSent: () => void) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
   return useUndoableChange(sendMail, () => t("mailSent"), {
@@ -221,13 +237,18 @@ export function useSendMail(onSent: () => void) {
       return reload();
     },
     onError: useSendError(),
+    textKey,
   });
 }
 
 const DRAFT_SAVED = "draft-saved";
 
 /** Undo takes the draft away again, so `putBack` then gives the written text back to the form. */
-export function useSaveDraft(onSaved: () => void, putBack: (written: WrittenMail) => void) {
+export function useSaveDraft(
+  textKey: string,
+  onSaved: () => void,
+  putBack: (written: WrittenMail) => void
+) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
   return useUndoableChange(saveDraft, () => t("draftSaved"), {
@@ -236,6 +257,7 @@ export function useSaveDraft(onSaved: () => void, putBack: (written: WrittenMail
       return reload();
     },
     afterUndo: putBack,
+    textKey,
     messageId: DRAFT_SAVED,
   });
 }

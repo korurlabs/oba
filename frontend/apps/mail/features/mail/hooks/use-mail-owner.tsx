@@ -60,7 +60,11 @@ export function PageUserProvider({
   );
 }
 
+export function usePageUser(): string | null {
+  return useContext(PageUserContext);
+}
+
 /** Whose mail the page shows; null while there is no organization, so queries keyed on it wait. */
 export function useMailOwner(): string | null {
-  return mailOwner(useContext(PageUserContext), useOrganizationId());
+  return mailOwner(usePageUser(), useOrganizationId());
 }
