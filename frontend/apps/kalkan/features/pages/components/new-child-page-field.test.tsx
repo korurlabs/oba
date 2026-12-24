@@ -119,12 +119,12 @@ describe("NewChildPageField", () => {
     expect(requests[0]?.translations[0]?.locale).toBe("TR");
   });
 
-  test("closes the field and opens the new page's editor once it exists", async () => {
+  test("closes the field and opens the new page once it exists", async () => {
     const screen = await open();
     await type(screen, "Network");
     await submit(screen);
     expect(created).toEqual(["parent-1"]);
-    expect(pushed).toEqual(["/pages/new-page/edit"]);
+    expect(pushed).toEqual(["/pages/new-page"]);
     expect(cancelled).toBe(0);
   });
 
@@ -163,9 +163,12 @@ describe("NewChildPageField", () => {
     expect(cancelled).toBe(0);
   });
 
-  test("a name over 200 characters shows its error, keeps the field and sends nothing", async () => {
+  test("a name over 50 characters warns while typing, and Enter keeps the field and sends nothing", async () => {
     const screen = await open();
-    await type(screen, "a".repeat(201));
+    await type(screen, "a".repeat(50));
+    expect(screen.text()).not.toContain(en.sidebar.newChildNameMax);
+    await type(screen, "a".repeat(51));
+    expect(screen.text()).toContain(en.sidebar.newChildNameMax);
     await submit(screen);
     expect(requests).toEqual([]);
     expect(screen.text()).toContain(en.sidebar.newChildNameMax);
@@ -174,9 +177,9 @@ describe("NewChildPageField", () => {
     expect(input?.attribute("aria-invalid")).toBe("true");
   });
 
-  test("typing again clears the error", async () => {
+  test("a shorter name clears the warning", async () => {
     const screen = await open();
-    await type(screen, "a".repeat(201));
+    await type(screen, "a".repeat(51));
     await submit(screen);
     await type(screen, "a".repeat(20));
     expect(screen.text()).not.toContain(en.sidebar.newChildNameMax);
@@ -214,7 +217,7 @@ describe("NewChildPageField for a space", () => {
     expect(input?.attribute("placeholder")).toBe(en.sidebar.newSpaceName);
   });
 
-  test("Enter creates a root page and opens its editor", async () => {
+  test("Enter creates a root page and opens it", async () => {
     const screen = await openSpace();
     await typeSpace(screen, "Security");
     await submit(screen);
@@ -228,7 +231,7 @@ describe("NewChildPageField for a space", () => {
       },
     ]);
     expect(spacesCreated).toEqual([null]);
-    expect(pushed).toEqual(["/pages/new-page/edit"]);
+    expect(pushed).toEqual(["/pages/new-page"]);
   });
 
   test("avoids a slug an existing root holds", async () => {

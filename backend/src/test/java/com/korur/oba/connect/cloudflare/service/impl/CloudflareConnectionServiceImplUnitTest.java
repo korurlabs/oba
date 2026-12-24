@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -31,6 +32,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionCreateRequest;
+import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionUpdateRequest;
 import com.korur.oba.connect.cloudflare.dto.response.CloudflareConnectionResponse;
 import com.korur.oba.connect.cloudflare.entity.CloudflareConnection;
 import com.korur.oba.connect.cloudflare.exception.ExceptionDomainCloudflareError;
@@ -47,7 +49,7 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Writing a Cloudflare connection: create and delete, each with its checks and its audit row.
+ * Writing a Cloudflare connection: create, update and delete, each with its checks and its audit row.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -193,6 +195,69 @@ class CloudflareConnectionServiceImplUnitTest {
             // Act and Assert: the same exception goes up.
             assertThatThrownBy(() -> service.createConnection(actor, organizationId, aCreateRequest()))
                     .isSameAs(failure);
+        }
+    }
+
+    @Nested
+    @DisplayName("updateConnection")
+    class UpdateConnection {
+
+        @Test
+        @DisplayName("An update replaces both values and audits the values before and after")
+        void update_replacesValuesAndAudits() {
+            // Arrange: the stored connection, and new values based on its version.
+            CloudflareConnection connection = CloudflareConnectionTestData.aStoredConnection(connectionId,
+                    organizationId);
+            when(cloudflareConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            when(cloudflareConnectionRepository.saveAndFlush(connection)).thenReturn(connection);
+            CloudflareConnectionUpdateRequest request = new CloudflareConnectionUpdateRequest(
+                    CloudflareConnectionTestData.OTHER_TEAM_DOMAIN, CloudflareConnectionTestData.OTHER_AUD_TAG, 3L);
+
+            // Act: update.
+            CloudflareConnectionResponse response = service.updateConnection(actor, organizationId, connectionId,
+                    request);
+
+            // Assert: the version and the new tag were checked, and both values replaced.
+            verify(cloudflareConnectionValidator).ensureVersion(connection, 3L);
+            verify(cloudflareConnectionValidator).ensureAccessApplicationFree(
+                    CloudflareConnectionTestData.OTHER_AUD_TAG, connectionId);
+            assertThat(response.id()).isEqualTo(connectionId);
+            assertThat(response.teamDomain()).isEqualTo(CloudflareConnectionTestData.OTHER_TEAM_DOMAIN);
+            assertThat(response.audTag()).isEqualTo(CloudflareConnectionTestData.OTHER_AUD_TAG);
+            assertThat(response.version()).isEqualTo(3L);
+            // Assert: one audit row with the old and the new values.
+            verify(auditLogMapper).toRequest(eq(organizationId), eq(actor.getId()),
+                    eq("CLOUDFLARE_CONNECTION_UPDATED"), eq("CloudflareConnection"), eq(connectionId),
+                    eq(Map.of("teamDomain", CloudflareConnectionTestData.TEAM_DOMAIN,
+                            "audTag", CloudflareConnectionTestData.AUD_TAG)),
+                    eq(Map.of("teamDomain", CloudflareConnectionTestData.OTHER_TEAM_DOMAIN,
+                            "audTag", CloudflareConnectionTestData.OTHER_AUD_TAG)));
+            verify(auditService).logInCurrentTransaction(any());
+        }
+
+        @Test
+        @DisplayName("An update based on an outdated version changes nothing")
+        void outdatedVersion_changesNothing() {
+            // Arrange: the stored connection, and an update based on an older version.
+            CloudflareConnection connection = CloudflareConnectionTestData.aStoredConnection(connectionId,
+                    organizationId);
+            when(cloudflareConnectionValidator.ensureConnectionExistsForUpdate(organizationId, connectionId))
+                    .thenReturn(connection);
+            doThrow(new ConflictException(ExceptionDomainCloudflareError.STA_CLOUDFLARE_CONNECTION_VERSION_OUTDATED))
+                    .when(cloudflareConnectionValidator).ensureVersion(connection, 2L);
+            CloudflareConnectionUpdateRequest request = new CloudflareConnectionUpdateRequest(
+                    CloudflareConnectionTestData.OTHER_TEAM_DOMAIN, CloudflareConnectionTestData.OTHER_AUD_TAG, 2L);
+
+            // Act and Assert: 409 CFL_STA_003.
+            assertThatThrownBy(() -> service.updateConnection(actor, organizationId, connectionId, request))
+                    .isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainCloudflareError.STA_CLOUDFLARE_CONNECTION_VERSION_OUTDATED.getCode());
+            // Assert: the stored values and the store are untouched, no audit row.
+            assertThat(connection.getAudTag()).isEqualTo(CloudflareConnectionTestData.AUD_TAG);
+            verify(cloudflareConnectionRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(auditService);
         }
     }
 
