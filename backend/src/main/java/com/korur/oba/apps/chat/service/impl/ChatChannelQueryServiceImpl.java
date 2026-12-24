@@ -265,14 +265,22 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
      * members are counted once for the whole list, and not at all when nothing is listed.
      */
     private List<ChatChannelResponse> mapPublicChannels(UUID organizationId, List<ChatChannel> channels) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_PUBLIC_CHANNELS_MAPPING,
+                organizationId, channels.size());
         List<ChatChannelResponse> responses = new ArrayList<>();
+        // Nothing listed: the member count is not read at all.
         if (channels.isEmpty()) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_PUBLIC_CHANNELS_MAPPED,
+                    organizationId, 0);
             return responses;
         }
         int organizationCount = (int) organizationMemberQueryService.countActiveMembers(organizationId);
+        // Every reader counts as in a public channel, and its member count is the organization's.
         for (ChatChannel channel : channels) {
             responses.add(chatChannelMapper.toResponse(channel, true, organizationCount));
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_PUBLIC_CHANNELS_MAPPED,
+                organizationId, responses.size());
         return responses;
     }
 }

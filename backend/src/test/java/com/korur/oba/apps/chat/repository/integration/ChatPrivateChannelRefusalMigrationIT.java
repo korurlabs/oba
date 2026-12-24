@@ -31,7 +31,7 @@ import com.korur.oba.support.ScratchDatabases;
 
 /**
  * Purpose:
- * Proves V1_2_291_1 on a scratch database: a PRIVATE channel stored after V1_2_291 is converted to a group chat
+ * Proves V1_2_296 on a scratch database: a PRIVATE channel stored after V1_2_291 is converted to a group chat
  * that keeps its members, once it has run storing a PRIVATE channel fails on chat_channels_visibility_ck, a
  * public channel and a group conversation are still stored, and a second run of the script keeps the refusal.
  *
@@ -48,17 +48,17 @@ import com.korur.oba.support.ScratchDatabases;
  * @since 2026-12-24
  * @updated 2026-12-24
  */
-@DisplayName("V1_2_291_1 private channel refusal")
+@DisplayName("V1_2_296 private channel refusal")
 class ChatPrivateChannelRefusalMigrationIT extends ObaIntegrationTest {
 
     // The schema after the conversion, before the refusal.
     private static final String BEFORE = "1.2.291";
 
     // The migration under test.
-    private static final String AFTER = "1.2.291.1";
+    private static final String AFTER = "1.2.296";
 
     // The script itself, read again for the second run.
-    private static final String MIGRATION = "db/migration/V1_2_291_1__Kazan_Refuse_Private_Chat_Channels.sql";
+    private static final String MIGRATION = "db/migration/V1_2_296__Kazan_Refuse_Private_Chat_Channels.sql";
 
     // The constraint the migration adds.
     private static final String VISIBILITY_CHECK = "chat_channels_visibility_ck";

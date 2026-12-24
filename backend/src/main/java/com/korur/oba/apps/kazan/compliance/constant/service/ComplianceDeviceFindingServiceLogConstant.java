@@ -59,6 +59,12 @@ public final class ComplianceDeviceFindingServiceLogConstant {
     // Logged when the ticket of one failed rule is put together.
     public static final String INCIDENT_REPORT_BUILT = "Built a device finding ticket: ruleKey={}";
 
+    // Logged when the section listing a ticket's missed CVEs starts to be built, with their count only.
+    public static final String MISSING_CVES_SECTION_BUILDING = "Building the missed CVEs section: missingCves={}";
+
+    // Logged when the section listing a ticket's missed CVEs is built.
+    public static final String MISSING_CVES_SECTION_BUILT = "Built the missed CVEs section: missingCves={}";
+
     // Logged when an open finding ticket starts to be read back as a finding; a ticket key names no Mac.
     public static final String FINDING_READING = "Reading a device finding ticket: ticketKey={}";
 

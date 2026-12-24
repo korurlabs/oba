@@ -41,7 +41,7 @@ import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @DisplayName("Putting together the snapshot and the evidence of a device check")
 class ComplianceDevicePostureEvidenceMapperUnitTest {
@@ -161,6 +161,7 @@ class ComplianceDevicePostureEvidenceMapperUnitTest {
             assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.CHECK_IN)).isEqualTo("2026-12-21T21:00:00Z");
             assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.BASELINE_PROFILES))
                     .isEqualTo("com.korur.baseline, com.korur.wifi");
+            assertThat(observedFor(snapshot, ComplianceDeviceRuleKey.MACOS_VULNERABILITIES)).isEqualTo("15.2");
         }
 
         @Test

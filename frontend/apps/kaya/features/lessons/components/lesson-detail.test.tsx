@@ -222,7 +222,7 @@ describe("LessonDetail", () => {
     expect(html).toContain(">Recorded in<");
     expect(html).toContain("No session to show");
     const unknown = render({ ...LESSON, session: null });
-    expect(unknown).toContain("Session not in Kaya");
+    expect(unknown).toContain("Session not in the Agents app");
     expect(unknown).not.toContain('href="/sessions/sess-abcdef123"');
   });
 

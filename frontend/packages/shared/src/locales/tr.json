@@ -97,23 +97,23 @@
   "apps": {
     "switchApp": "Uygulama değiştir",
     "kazan": {
-      "name": "Kazan",
+      "name": "Operate",
       "description": "Operasyon, iş ve güvenlik"
     },
     "kaya": {
-      "name": "Kaya",
+      "name": "Agents",
       "description": "Ajan yönetişimi ve izleme"
     },
     "kalkan": {
-      "name": "Kalkan",
+      "name": "Pages",
       "description": "Uyum ve dokümantasyon"
     },
     "otak": {
-      "name": "Otak",
+      "name": "Relations",
       "description": "Sözleşmeler, SLA'lar ve ilişkiler"
     },
     "aru": {
-      "name": "Aru",
+      "name": "Drive",
       "description": "Dosyalar, klasörler ve belge şablonları"
     },
     "chat": {
@@ -124,11 +124,11 @@
       "description": "Posta ve takvim"
     },
     "ulak": {
-      "name": "Ulak",
+      "name": "Admin",
       "description": "Ajanlar, insanlar ve yetkiler"
     },
     "account": {
-      "name": "Hesap"
+      "name": "Account"
     }
   },
   "inbox": {
