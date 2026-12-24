@@ -25,11 +25,11 @@ import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceMember;
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
 import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
-import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatSpaceService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -72,7 +72,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     private final OrganizationQueryService organizationQueryService;
     private final OrganizationGroupQueryService organizationGroupQueryService;
     private final ChatSpaceMemberRepository chatSpaceMemberRepository;
-    private final ChatSpaceQueryService chatSpaceQueryService;
+    private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final ChatSpaceMapper chatSpaceMapper;
     private final ChatValidator chatValidator;
     private final OrganizationMemberQueryService organizationMemberQueryService;
@@ -130,8 +130,9 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATED,
                 space.getId(), organizationId, space.getPosition());
-        return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
-                user.getId()), space);
+        // An owner or admin reads every space, which the response tells the client.
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
+        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
     }
 
     /**

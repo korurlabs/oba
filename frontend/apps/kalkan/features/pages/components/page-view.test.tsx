@@ -291,6 +291,12 @@ describe("page content", () => {
     expect(html).toContain('data-attachments="child"');
   });
 
+  test("leaves the page's own name out of the trail on a phone", () => {
+    expect(render("en")).toMatch(
+      /<li[^>]*class="[^"]*max-md:hidden[^"]*"><span[^>]*aria-current="page"[^>]*>Access review</
+    );
+  });
+
   test("reads the Turkish translation for a Turkish interface", () => {
     const html = render("tr");
     expect(html).toContain("Erişim gözden geçirmesi");

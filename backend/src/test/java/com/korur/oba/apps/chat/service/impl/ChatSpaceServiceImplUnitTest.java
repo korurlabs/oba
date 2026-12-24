@@ -29,6 +29,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -38,12 +39,12 @@ import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceMember;
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
 import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
-import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.validator.ChatValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -72,7 +73,7 @@ class ChatSpaceServiceImplUnitTest {
     @Mock
     private ChatSpaceMemberRepository chatSpaceMemberRepository;
     @Mock
-    private ChatSpaceQueryService chatSpaceQueryService;
+    private ChatSpaceAccessHelper chatSpaceAccessHelper;
     @Mock
     private ChatSpaceMapper chatSpaceMapper;
     @Mock
@@ -241,7 +242,7 @@ class ChatSpaceServiceImplUnitTest {
             when(organizationMemberQueryService.findStatusesByUserIds(organizationId, request.memberIds()))
                     .thenReturn(statuses);
             givenMapperBuildsTheSpaceAt(5, request);
-            when(chatSpaceQueryService.readsEverySpace(organizationId, admin.getId())).thenReturn(true);
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
             when(chatSpaceMapper.toResponse(eq(admin.getId()), eq(true), any(ChatSpace.class))).thenReturn(answer);
 
             // Act: the admin creates the space.
