@@ -267,6 +267,50 @@ class CloudflareConnectionControllerUnitTest {
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.error.code").value("CFL_STA_003"));
         }
+
+        @Test
+        @DisplayName("A team domain outside cloudflareaccess.com answers 422 and reaches no service")
+        void foreignTeamDomain_answersUnprocessable() throws Exception {
+            // Arrange: a team domain on another domain.
+            String body = "{\"teamDomain\":\"korur.example.com\",\"audTag\":\""
+                    + CloudflareConnectionTestData.AUD_TAG + "\",\"version\":3}";
+
+            // Act and Assert: 422.
+            mockMvc.perform(put(PATH + "/" + connectionId).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isUnprocessableEntity());
+            // Assert: nothing was changed.
+            verifyNoInteractions(cloudflareConnectionService);
+        }
+
+        @Test
+        @DisplayName("An AUD tag that is not 64 lower-case hex answers 422 and reaches no service")
+        void malformedAudTag_answersUnprocessable() throws Exception {
+            // Arrange: an upper-case, short tag.
+            String body = "{\"teamDomain\":\"" + CloudflareConnectionTestData.TEAM_DOMAIN
+                    + "\",\"audTag\":\"ABC123\",\"version\":3}";
+
+            // Act and Assert: 422.
+            mockMvc.perform(put(PATH + "/" + connectionId).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isUnprocessableEntity());
+            // Assert: nothing was changed.
+            verifyNoInteractions(cloudflareConnectionService);
+        }
+
+        @Test
+        @DisplayName("A missing version answers 422, so no change skips the check against the stored connection")
+        void missingVersion_answersUnprocessable() throws Exception {
+            // Arrange: a body without the version it is based on.
+            String body = VALID_BODY;
+
+            // Act and Assert: 422.
+            mockMvc.perform(put(PATH + "/" + connectionId).header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isUnprocessableEntity());
+            // Assert: nothing was changed.
+            verifyNoInteractions(cloudflareConnectionService);
+        }
     }
 
     @Nested

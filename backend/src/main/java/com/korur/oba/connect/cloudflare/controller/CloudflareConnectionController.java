@@ -151,7 +151,8 @@ public class CloudflareConnectionController {
                     + "(CFL_NOT_001)"),
             @ApiResponse(responseCode = "409", description = "The Access application is connected already "
                     + "(CFL_STA_002) or the version is outdated (CFL_STA_003)"),
-            @ApiResponse(responseCode = "422", description = "Team domain or AUD tag missing or malformed"),
+            @ApiResponse(responseCode = "422", description = "Team domain or AUD tag missing or malformed, "
+                    + "or no version"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<CloudflareConnectionResponse>> updateConnection(
