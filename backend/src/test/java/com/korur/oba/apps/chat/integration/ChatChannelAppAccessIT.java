@@ -5,6 +5,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -22,6 +24,7 @@ import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -29,12 +32,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Which channels a member may read follows the app the channel belongs to: the daily updates and pull
- * requests channels belong to Kazan, every other channel to Chat. A member who may open only one of the
- * two apps reads only that app's channels, over HTTP and over the realtime channel topics, and the other
- * app's channels answer as if they did not exist.
+ * requests channels belong to Kazan, every other channel to Chat.
  *
- * The message, channel list and thread endpoints themselves follow the app of the path: /chat needs Chat
- * and /kazan/chat needs Kazan, and either serves every channel the caller may read.
+ * A member who may open Chat but not Kazan reads a general channel on /chat and subscribes to its
+ * realtime topic, gets 404 for the purpose channels on /chat, cannot subscribe to their topics, and has
+ * no unread count for the Updates channel. Every message, channel list and thread
+ * endpoint of /kazan/chat refuses that member with 403.
+ *
+ * A member who may open Kazan but not Chat reads the Updates and Pull Requests channels on /kazan/chat
+ * and subscribes to their topics, gets 404 for a general channel on /kazan/chat and cannot subscribe to
+ * its topic. Every message, channel list and thread endpoint of /chat refuses that
+ * member with 403, the Updates channel included.
+ *
+ * A member who may open both apps reads a general channel on both /kazan/chat and /chat.
  */
 class ChatChannelAppAccessIT extends AbstractTenantIT {
 
@@ -70,6 +80,15 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
         jdbcTemplate.update("UPDATE shrine.organization_app_grants SET deleted = TRUE "
                 + "WHERE organization_id = ? AND app = ?::shrine_app_grant_app_enum",
                 tenant.organization().getId(), app);
+    }
+
+    private void sendAsOwner(String channelId, String content) throws Exception {
+        MockMultipartFile message = new MockMultipartFile("message", "", MediaType.APPLICATION_JSON_VALUE,
+                ("{\"content\":\"" + content + "\",\"channelId\":\"" + channelId
+                        + "\",\"clientNonce\":\"" + UUID.randomUUID() + "\"}").getBytes());
+        mockMvc.perform(multipart("/kazan/chat/messages").file(message)
+                        .with(jwtOf(tenant.owner().getUser())).header("X-Organization-ID", tenant.id()))
+                .andExpect(status().is2xxSuccessful());
     }
 
     private RealtimePrincipal member() {
@@ -122,6 +141,22 @@ class ChatChannelAppAccessIT extends AbstractTenantIT {
         assertTrue(chatAuthorizer.authorizeSubscribe(member(), channelTopic(generalChannelId)));
         assertFalse(chatAuthorizer.authorizeSubscribe(member(), channelTopic(updatesChannelId)));
         assertFalse(chatAuthorizer.authorizeSubscribe(member(), channelTopic(pullRequestsChannelId)));
+    }
+
+    @Test
+    @DisplayName("A member with Chat but without Kazan gets no unread count for the Updates channel")
+    void chatWithoutKazan_hasNoUnreadCountForUpdates() throws Exception {
+        // Arrange: unread messages in the general and the Updates channel, then the organization withholds Kazan.
+        sendAsOwner(generalChannelId, "Lunch at noon?");
+        sendAsOwner(updatesChannelId, "Shipped the release");
+        revokeFromEveryone("KAZAN");
+
+        // Act and Assert: the general channel counts, the Updates channel has no row.
+        mockMvc.perform(in(tenant, get("/chat/unread"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.channels[?(@.id == '" + generalChannelId + "')].unread")
+                        .value(hasItem(1)))
+                .andExpect(jsonPath("$.data.channels[*].id", not(hasItem(updatesChannelId))));
     }
 
     @Test

@@ -94,6 +94,9 @@ import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.mention.dto.internal.MentionSyncCommand;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.service.MentionService;
 
 /**
  * Runs ticket create, update and delete through the real {@link AgentValidator}, so the agent
@@ -122,6 +125,8 @@ class TicketServiceImplUnitAgentTest {
     private SprintQueryService sprintQueryService;
     @Mock
     private TicketHelper ticketHelper;
+    @Mock
+    private MentionService mentionService;
 
     private TicketServiceImpl ticketService;
 
@@ -169,7 +174,8 @@ class TicketServiceImplUnitAgentTest {
                 mock(BlobUrlRewriter.class, returnsFirstArg()),
                 loggingService,
                 mock(EntityManager.class),
-                applicationEventPublisher);
+                applicationEventPublisher,
+                mentionService);
 
         boardId = UUID.randomUUID();
         backlogId = UUID.randomUUID();
@@ -661,6 +667,58 @@ class TicketServiceImplUnitAgentTest {
         ticket.setDrill(TicketDrill.builder().type(TicketDrillType.PROCEDURE_TEST).runbookId(UUID.randomUUID())
                 .build());
         return ticket;
+    }
+
+    @Nested
+    @DisplayName("Creating a ticket as an agent")
+    class CreateTicket {
+
+        @Test
+        @DisplayName("A ticket an agent creates syncs the mentions of its description with the agent as the actor")
+        void agentCreates_syncsTheMentionsWithTheAgentAsActor() {
+            // Arrange: an agent writes a backlog ticket with a description, and the save gives the ticket its ID.
+            TicketCreateRequest request = new TicketCreateRequest(
+                    "T", "Findings", TicketType.FEATURE, TicketPriority.MEDIUM, TicketStatus.TODO,
+                    null, null, null, null, null,
+                    null, backlogId, null, null, null,
+                    null, null, null,
+                    null, null, null, null, null);
+            givenMapped(request);
+            UUID ticketId = UUID.randomUUID();
+            when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> {
+                Ticket saved = invocation.getArgument(0);
+                saved.setId(ticketId);
+                return saved;
+            });
+
+            // Act: the agent creates the ticket.
+            ticketService.createTicket(agent, organizationId, boardId, request);
+
+            // Assert: the sync carries the description and names the agent as the one who saved it.
+            verify(mentionService).syncMentions(new MentionSyncCommand(organizationId, MentionEntityType.TICKET, ticketId,
+                    agent.getId(), "Findings", List.of(), Set.of()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Updating a ticket as an agent")
+    class UpdateTicket {
+
+        // An agent may not change the description, so its save must not remove mentions it cannot read.
+        @Test
+        @DisplayName("An update by an agent that leaves the description as it was syncs no mentions")
+        void agentSendsTheDescriptionUnchanged_syncsNoMentions() {
+            // Arrange: a ticket in progress.
+            Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
+
+            // Act: the agent changes only the percentage and sends the description back unchanged.
+            ticketService.updateTicket(agent, organizationId, boardId, ticket.getId(),
+                    TicketUpdateRequestBuilder.resending(ticket).percentage(80).build());
+
+            // Assert: the ticket is saved and no sync is asked for.
+            verify(ticketRepository).save(ticket);
+            verifyNoInteractions(mentionService);
+        }
     }
 
     @Nested

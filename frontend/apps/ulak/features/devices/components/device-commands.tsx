@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { TablePagination } from "@oba/ui/sky/table-pagination";
@@ -20,9 +20,12 @@ import type { DeviceCommand, DeviceCommandSortBy } from "../schemas";
 export function DeviceCommands({
   organizationId,
   deviceId,
+  action,
 }: {
   organizationId: string;
   deviceId: string;
+  /** Shown beside the title, such as the request for fresh inventory. */
+  action?: ReactNode;
 }) {
   const t = useTranslations("devices");
   const [filters, setFilters] = useDeviceCommandFilterParams();
@@ -47,9 +50,12 @@ export function DeviceCommands({
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="device-commands-title">
-      <h2 id="device-commands-title" className="text-base font-medium">
-        {t("commands.title")}
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="device-commands-title" className="text-base font-medium">
+          {t("commands.title")}
+        </h2>
+        {action}
+      </div>
       {isError && !response ? (
         <OrganizationLoadError onRetry={() => void refetch()} />
       ) : (

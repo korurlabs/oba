@@ -50,7 +50,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RequiredArgsConstructor
 // Also served on /kazan/chat, the path the Kazan web and mobile clients call
 @RequestMapping({"/chat/voice", "/kazan/chat/voice"})
-@Tag(name = "Kazan | Chat Voice Management", description = "Kazan chat voice channel APIs")
+@Tag(name = "Chat | Voice Management", description = "Chat voice channel APIs")
 public class ChatVoiceController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatVoiceController.class);

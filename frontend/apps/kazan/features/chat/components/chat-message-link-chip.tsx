@@ -9,6 +9,7 @@ import { getDisplayName } from "@/components/ui/user-avatar";
 import { useChatChannels, useChatOpenChannelId } from "../hooks/use-chat-channels";
 import { useChatParams } from "../hooks/use-chat-params";
 import { useChatMessage, useChatThread } from "../hooks/use-chat-messages";
+import { useChatTextLabels } from "../hooks/use-chat-text-labels";
 import type { ChatMessageLink, ChatMessageLinkChannel } from "../lib/chat-message-link";
 import { chatMessageSnippet } from "../lib/chat-message-text";
 import { chatChannelPath } from "../lib/chat-route";
@@ -50,6 +51,7 @@ interface ChatMessageLinkPreviewProps {
  */
 export function ChatMessageLinkPreview({ link, onJump }: ChatMessageLinkPreviewProps) {
   const t = useTranslations("chat");
+  const labels = useChatTextLabels();
   const { data: message, isPending, isError, error } = useChatMessage(link.messageId);
   const unavailable = message === null || !!message?.deleted;
   const failed = isError;
@@ -103,9 +105,9 @@ export function ChatMessageLinkPreview({ link, onJump }: ChatMessageLinkPreviewP
         firstName: author.firstName ?? undefined,
         lastName: author.lastName ?? undefined,
         email: author.email ?? undefined,
-      }) || t("message.unknownMember")
-    : t("message.unknownMember");
-  const snippet = chatMessageSnippet(message, t("message.unknownMember"), SNIPPET_LENGTH) || t("reply.attachmentOnly");
+      }) || labels.unknownMember
+    : labels.unknownMember;
+  const snippet = chatMessageSnippet(message, labels, SNIPPET_LENGTH) || t("reply.attachmentOnly");
 
   const body = (
     <>

@@ -8,7 +8,9 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -35,6 +37,9 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.keysequence.enums.KeySequenceKind;
 import com.korur.oba.shrine.keysequence.service.KeySequenceQueryService;
 import com.korur.oba.shrine.keysequence.service.KeySequenceService;
+import com.korur.oba.shrine.mention.dto.internal.MentionSyncCommand;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
+import com.korur.oba.shrine.mention.service.MentionService;
 
 /**
  * Purpose:
@@ -54,7 +59,7 @@ import com.korur.oba.shrine.keysequence.service.KeySequenceService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-08
- * @updated 2026-12-08
+ * @updated 2026-12-22
  */
 @Service
 @RequiredArgsConstructor
@@ -87,6 +92,9 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
     // Records each write for the audit trail of the logs.
     private final LoggingService loggingService;
 
+    // Keeps the stored mentions of a policy equal to its text.
+    private final MentionService mentionService;
+
     /**
      * Creates a policy of the organization with the next key of its policy counter.
      *
@@ -107,14 +115,16 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
      * Organization, number, key, creator and last editor are set before the first flush,
      * so the row is never written without them.
      *
-     * Step 4 - Log the create and return the policy:
+     * Step 4 - Log the create, sync the mentions and return the policy:
      * The create is logged with its key and control count, never with the
-     * text, and the answer has the shape of a policy read.
+     * text. {@link MentionService#syncMentions} stores whom and what the text mentions in
+     * the same transaction, so a failed sync stores no policy. The answer has the shape of
+     * a policy read.
      *
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-19
+     * @updated 2026-12-22
      * @param user           the admin who creates the policy
      * @param organizationId the organization of the request
      * @param request        the policy fields and the IDs of its controls
@@ -154,10 +164,13 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
         policy.setUpdatedById(user.getId());
         policy = policyRepository.saveAndFlush(policy);
 
-        // 4. Log the create and return the policy
+        // 4. Log the create, sync the mentions and return the policy
         // Record the key and number of controls the policy was stored with.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, POLICY_CREATED, policy.getId(), organizationId, key,
                 controls.linked().size());
+        // Store whom and what the text mentions.
+        mentionService.syncMentions(new MentionSyncCommand(organizationId, MentionEntityType.COMPLIANCE_POLICY,
+                policy.getId(), user.getId(), policy.getBody(), List.of(), Set.of()));
         // Answer in the shape of a policy read, so the screen needs no second read.
         return policyQueryService.toDetailResponse(organizationId, policy);
     }
@@ -181,14 +194,16 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
      * the requested one; a foreign or unknown ID refuses the whole edit, so nothing is half
      * saved.
      *
-     * Step 4 - Save, log and return the policy:
+     * Step 4 - Save, log, sync the mentions and return the policy:
      * The caller is recorded as the last editor and the save bumps the version. The
-     * control count is logged.
+     * control count is logged. {@link MentionService#syncMentions} makes the stored
+     * mentions equal to the saved text in the same transaction, so a failed sync rolls the
+     * edit back.
      *
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-08
-     * @updated 2026-12-19
+     * @updated 2026-12-22
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param policyId       the policy
@@ -222,13 +237,16 @@ public class CompliancePolicyServiceImpl implements CompliancePolicyService {
         ComplianceLinkReplacementInternal<ComplianceControl> controls = policyMapperHelper.replaceControls(
                 organizationId, policy, request.controlIds());
 
-        // 4. Save, log and return the policy
+        // 4. Save, log, sync the mentions and return the policy
         // Store the editor of this save.
         policy.setUpdatedById(user.getId());
         policy = policyRepository.saveAndFlush(policy);
         // Record how many controls the policy keeps.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, POLICY_UPDATED, policyId, organizationId,
                 controls.linked().size());
+        // Make the stored mentions follow the saved text.
+        mentionService.syncMentions(new MentionSyncCommand(organizationId, MentionEntityType.COMPLIANCE_POLICY,
+                policy.getId(), user.getId(), policy.getBody(), List.of(), Set.of()));
         // Answer in the shape of a policy read, with the new version for the next write.
         return policyQueryService.toDetailResponse(organizationId, policy);
     }

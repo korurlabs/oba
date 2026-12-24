@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { prefetchMentionedIn } from "@oba/shared/features/mentions/api/prefetch-mentioned-in";
 import { auth } from "@oba/shared/libs/auth";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { PageView } from "@/features/pages/components/page-view";
@@ -15,8 +16,8 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * Page Detail
  *
- * Server-prefetches the page, so its title and body render with data in the
- * first HTML payload; a segment that is not a page id, or a page the server
+ * Server-prefetches the page and the items that mention it, so its title,
+ * body and "Mentioned in" panel render with data in the first HTML payload; a segment that is not a page id, or a page the server
  * does not show, answers 404 unless the caller can restore the page from the
  * trash. The dashboard layout gates auth.
  */
@@ -31,8 +32,12 @@ export default async function PageDetailPage({
   const organizationId = session?.user?.defaultOrganizationId;
   const queryClient = makeQueryClient();
 
-  if (organizationId && !(await prefetchPage(queryClient, organizationId, pageId, locale))) {
-    notFound();
+  if (organizationId) {
+    const [found] = await Promise.all([
+      prefetchPage(queryClient, organizationId, pageId, locale),
+      prefetchMentionedIn(queryClient, organizationId, "KALKAN_PAGE", pageId, "page-detail"),
+    ]);
+    if (!found) notFound();
   }
 
   return (
