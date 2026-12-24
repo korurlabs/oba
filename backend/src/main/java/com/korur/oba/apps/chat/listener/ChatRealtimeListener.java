@@ -59,8 +59,6 @@ import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Turns committed chat changes into realtime signals.
@@ -105,7 +103,6 @@ public class ChatRealtimeListener {
     private final ChatThreadMemberRepository chatThreadMemberRepository;
     private final ChatChannelRepository chatChannelRepository;
     private final ChatChannelMemberRepository chatChannelMemberRepository;
-    private final OrganizationMemberQueryService organizationMemberQueryService;
     private final ChatVoiceQueryService chatVoiceQueryService;
     private final LoggingService loggingService;
 
@@ -234,7 +231,7 @@ public class ChatRealtimeListener {
         }
         Set<UUID> recipients;
         try {
-            recipients = privateChannelAudience(event);
+            recipients = memberAudience(event);
         } catch (RuntimeException failure) {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER,
                     ChatExceptionLogConstant.CHAT_CHANNEL_SIGNAL_PUBLISH_FAILED,
@@ -468,22 +465,14 @@ public class ChatRealtimeListener {
     }
 
     /**
-     * The users told of a private channel's change: its members, the users
-     * the change added or removed, and the online owners and admins. A direct
-     * message or group chat is no business of owners and admins, so only its
-     * members and the users added or removed hear of it.
+     * The users told of a direct message's or group chat's change: its
+     * members and the users the change added or removed. Owners and admins
+     * have no business with it, so they hear of it only as members.
      */
-    private Set<UUID> privateChannelAudience(ChatChannelChangedEvent event) {
+    private Set<UUID> memberAudience(ChatChannelChangedEvent event) {
         Set<UUID> recipients =
                 new LinkedHashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(event.channelId()));
         recipients.addAll(event.affectedUserIds());
-        if (event.visibility() == ChatChannelVisibility.DIRECT) {
-            return recipients;
-        }
-        Set<UUID> managers = new LinkedHashSet<>(organizationMemberQueryService.findActiveUserIdsByRoles(
-                event.organizationId(), Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)));
-        managers.retainAll(realtimeSessionRegistry.onlineUserIds(event.organizationId()));
-        recipients.addAll(managers);
         return recipients;
     }
 
