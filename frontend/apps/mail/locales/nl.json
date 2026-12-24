@@ -166,5 +166,28 @@
       "forwarded": "Doorgestuurde mail van {name}:",
       "forwardedTo": "Doorgestuurde mail aan {name}:"
     }
+  },
+  "calendar": {
+    "week": "Week {number}",
+    "today": "Vandaag",
+    "previous": "Vorige week",
+    "next": "Volgende week",
+    "event": "Afspraak",
+    "empty": "Er is deze week niets gepland.",
+    "loading": "Agenda laden",
+    "loadError": "De agenda kon niet worden geladen",
+    "loadErrorHint": "Controleer je verbinding en probeer het opnieuw.",
+    "retry": "Opnieuw proberen",
+    "time": "{start} tot {end}",
+    "notAnswered": "Nog niet beantwoord",
+    "people": "Personen",
+    "notes": "Notities",
+    "places": {
+      "chat": "Gesprek in Chat",
+      "office": "Kantoor",
+      "private": "Privé"
+    },
+    "accept": "Accepteren",
+    "decline": "Afwijzen"
   }
 }
