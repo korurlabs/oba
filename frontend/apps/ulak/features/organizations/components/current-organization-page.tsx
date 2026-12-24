@@ -22,7 +22,6 @@ import { DevicesTabs } from "@/features/devices/components/devices-tabs";
 import { IntegrationsTab } from "@/features/integrations/components/integrations-tab";
 import { AzureConnectionsTab } from "@/features/integrations/components/azure-connections-tab";
 import { AppleConnectionTab } from "@/features/integrations/components/apple-connection-tab";
-import { CloudflareConnectionTab } from "@/features/integrations/components/cloudflare-connection-tab";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
 import { AppSettingsOverview } from "@/features/app-settings/components/app-settings-overview";
 import { KazanSettingsSection } from "@/features/app-settings/components/kazan-settings-section";
@@ -43,7 +42,6 @@ export type OrganizationSection =
   | "integrations"
   | "azureIntegration"
   | "appleIntegration"
-  | "cloudflareIntegration"
   | "settings"
   | "appSettings"
   | "kazanSettings";
@@ -62,7 +60,6 @@ const SECTION_TITLE_KEYS = {
   integrations: "integrations",
   azureIntegration: "azureIntegration",
   appleIntegration: "appleIntegration",
-  cloudflareIntegration: "cloudflareIntegration",
   settings: "organizationSettings",
   appSettings: "organizationSettings",
   kazanSettings: "organizationSettings",
@@ -80,7 +77,6 @@ const ADMIN_ONLY_SECTIONS: readonly OrganizationSection[] = [
   "integrations",
   "azureIntegration",
   "appleIntegration",
-  "cloudflareIntegration",
 ];
 
 /**
@@ -283,8 +279,6 @@ function SectionBody({
       return <AzureConnectionsTab organizationId={organizationId} />;
     case "appleIntegration":
       return <AppleConnectionTab organizationId={organizationId} />;
-    case "cloudflareIntegration":
-      return <CloudflareConnectionTab organizationId={organizationId} />;
     case "settings":
       return (
         <div className="flex flex-col gap-6">

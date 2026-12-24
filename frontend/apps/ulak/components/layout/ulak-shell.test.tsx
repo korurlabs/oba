@@ -168,12 +168,7 @@ describe("UlakShell menu", () => {
   });
 
   test("marks Integrations on its page and on every page below it", () => {
-    for (const path of [
-      "/integrations",
-      "/integrations/azure",
-      "/integrations/apple",
-      "/integrations/cloudflare",
-    ]) {
+    for (const path of ["/integrations", "/integrations/azure", "/integrations/apple"]) {
       pathname = path;
       expect(activeHrefs(render())).toEqual(["/integrations"]);
     }
