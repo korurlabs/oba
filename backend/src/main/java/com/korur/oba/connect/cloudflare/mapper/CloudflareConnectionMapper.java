@@ -12,14 +12,16 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.cloudflare.constant.CloudflareConnectionConstant;
+import com.korur.oba.connect.cloudflare.dto.CloudflarePosturePrincipal;
 import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionCreateRequest;
+import com.korur.oba.connect.cloudflare.dto.request.CloudflareConnectionUpdateRequest;
 import com.korur.oba.connect.cloudflare.dto.response.CloudflareConnectionResponse;
 import com.korur.oba.connect.cloudflare.entity.CloudflareConnection;
 
 /**
  * Purpose:
  * Maps an organization's Cloudflare connection between its requests, its entity, its response and its
- * audit values.
+ * audit values, and to the caller of the posture API.
  *
  * Bigger picture:
  * The connection holds only public values, so every field is copied as it is. Called only inside a
@@ -57,6 +59,22 @@ public class CloudflareConnectionMapper {
 
     /**
      * Purpose:
+     * Maps the connection an Access token was signed for to the caller of the posture API.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param connection the connection whose team domain and AUD tag the token matched
+     * @return the caller, with the connection's organization
+     */
+    public CloudflarePosturePrincipal toPosturePrincipal(CloudflareConnection connection) {
+        return new CloudflarePosturePrincipal(connection.getId(), connection.getOrganizationId(),
+                connection.getTeamDomain(), connection.getAudTag());
+    }
+
+    /**
+     * Purpose:
      * Builds a new connection of the organization from the admin's values.
      *
      * @docType STANDARD
@@ -73,6 +91,22 @@ public class CloudflareConnectionMapper {
                 .audTag(request.audTag())
                 .organizationId(organizationId)
                 .build();
+    }
+
+    /**
+     * Purpose:
+     * Applies a full update to the connection: both values are replaced.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param connection the connection to change
+     * @param request    the new team domain and AUD tag
+     */
+    public void updateEntity(CloudflareConnection connection, CloudflareConnectionUpdateRequest request) {
+        connection.setTeamDomain(request.teamDomain());
+        connection.setAudTag(request.audTag());
     }
 
     /**

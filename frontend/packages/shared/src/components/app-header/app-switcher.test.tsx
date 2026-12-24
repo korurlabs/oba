@@ -188,16 +188,8 @@ describe("AppSwitcher", () => {
       ...html.matchAll(/<svg [^>]*viewBox="([^"]+)"[^>]*aria-hidden="true"[^>]*class="([^"]*)"/g),
     ];
 
-    // One mark per tile, in tile order: Ulak's messengers first, then Kazan's eagle,
-    // Kaya's rock, Kalkan's shield, Otak's yurt and Aru's archive, each cropped to its artwork.
-    expect(marks.map((m) => m[1])).toEqual([
-      "18 8 160 140",
-      "17 5 278 153",
-      "4 13 276 136",
-      "37 14 132 147",
-      "4 13 199 147",
-      "37 14 132 147",
-    ]);
+    // One mark per tile, each drawn in the same square.
+    expect(marks.map((m) => m[1])).toEqual(Array(6).fill("0 0 24 24"));
     for (const mark of marks) {
       expect(mark[2]).toContain("h-5 w-auto");
     }

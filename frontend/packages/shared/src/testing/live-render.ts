@@ -220,11 +220,24 @@ function installGlobals(document: FakeDocument): void {
   });
 }
 
-/** Unmounts every live render and restores the globals it replaced. */
+/** Lets the timers and tasks that are already queued run, and what they queue in turn. */
+async function drain(): Promise<void> {
+  for (let round = 0; round < 3; round += 1) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+/**
+ * Unmounts every live render and restores the globals it replaced. An update a component queued
+ * before it was unmounted still runs afterwards, such as a link that became visible or an answer
+ * from the query cache, and React reads `window` for it. So the globals stay until that work is
+ * done: without them it fails between two tests, in whichever file happens to run by then.
+ */
 export async function cleanup(): Promise<void> {
   for (const unmount of [...mounted]) await unmount();
   mounted.clear();
   if (saved === null) return;
+  await act(drain);
   for (const [name, previous] of saved) {
     if (previous.present) scope[name] = previous.value;
     else delete scope[name];
@@ -390,12 +403,7 @@ export async function renderLive(element: ReactElement): Promise<Screen> {
         .filter((node: FakeNode) => node.nodeType === 1 && node.tagName === tag.toUpperCase())
         .map((node: FakeNode) => handleOf(node, press)),
     act: press,
-    settle: () =>
-      press(async () => {
-        for (let round = 0; round < 3; round += 1) {
-          await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        }
-      }),
+    settle: () => press(drain),
     rerender: (next: ReactElement) => press(() => root.render(next)),
     unmount,
   };
