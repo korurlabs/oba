@@ -24,7 +24,8 @@ in the current directory or at the git root; its organization (an id or a name) 
 Layout: a/b.md is page a/b in --lang; a/b.tr.md and a/b.en.md set the language; a/index.md or
 a/README.md is page a; a directory with Markdown but no index file becomes a page titled by its
 slug, and an existing one is left as it is. Hidden entries and directories named handoffs are
-not read. Every file name must be a slug, and a path at most 10 slugs deep.
+not read. Every file name must be a slug, a path at most 10 slugs deep, and a title at most 50
+characters.
 
 Each page is reported as created, updated, unchanged, conflict, denied, failed or skipped. A page
 edited in Kalkan since the last upload is a conflict and is not written unless --force is given;

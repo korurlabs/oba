@@ -111,4 +111,33 @@ describe("cleanup", () => {
     await cleanup();
     expect(typeof (globalThis as { document?: unknown }).document).toBe(before);
   });
+
+  test("keeps window until the work a component queued before its unmount has run", async () => {
+    const hasWindow = () => "window" in globalThis;
+    const hadWindow = hasWindow();
+    const seen: Array<{ kind: string; window: boolean }> = [];
+    const record = (kind: string) => () => seen.push({ kind, window: hasWindow() });
+
+    function QueuesOnUnmount() {
+      useEffect(
+        () => () => {
+          setTimeout(() => {
+            record("timer")();
+            setTimeout(record("timer queued by it"), 0);
+          }, 1);
+        },
+        []
+      );
+      return <p>Text</p>;
+    }
+
+    await renderLive(<QueuesOnUnmount />);
+    await cleanup();
+
+    expect(seen).toEqual([
+      { kind: "timer", window: true },
+      { kind: "timer queued by it", window: true },
+    ]);
+    expect(hasWindow()).toBe(hadWindow);
+  });
 });

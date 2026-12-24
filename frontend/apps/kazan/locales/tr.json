@@ -201,7 +201,7 @@
     "typeField": "Tür",
     "priorityField": "Öncelik",
     "assigneeField": "Atanan",
-    "agentRunsInKaya": "Kaya'da ajan çalıştırmaları",
+    "agentRunsInKaya": "Agents uygulamasındaki çalıştırmalar",
     "statusField": "Durum",
     "placementField": "Konum",
     "backlogStatusHint": "Backlog'daki biletler her zaman Yapılacak durumundadır.",
@@ -221,7 +221,8 @@
     },
     "comments": {
       "empty": "Henüz yorum yok.",
-      "loadError": "Yorumlar yüklenemedi."
+      "loadError": "Yorumlar yüklenemedi.",
+      "jump": "{count, plural, other {# yoruma git}}"
     },
     "status": {
       "TODO": "Yapılacak",
@@ -548,10 +549,19 @@
         "RESPONSE_EXERCISE": "Müdahale tatbikatı",
         "CHAOS_EXPERIMENT": "Kaos deneyi"
       },
-      "typeHints": {
-        "PROCEDURE_TEST": "Bu görevi doğru yapabiliyor muyuz? Yedekten geri yükleme veya sertifika yenileme gibi bir runbook'u izler.",
-        "RESPONSE_EXERCISE": "Bu durumu baştan sona yönetebiliyor muyuz? Fidye yazılımı veya oltalama müdahalesi ya da tüm sahanın kurtarılması gibi bir playbook'u işler.",
-        "CHAOS_EXPERIMENT": "Bu bozulduğunda sistem ayakta kalıyor mu? Bir düğümü durdurmak veya gecikme eklemek gibi bir deneyi tanımlar."
+      "outcome": "Sonuç",
+      "outcomePlaceholder": "Kaydedilmedi",
+      "outcomeRequired": "Tatbikatı Tamamlandı durumuna almadan önce sonucu kaydedin.",
+      "scenario": "Senaryo",
+      "scenarioPlaceholder": "Örneğin: bir saldırgan üretim veritabanı sunucusunu sildi ve tüm uygulamalar aynı anda çöktü.",
+      "successCriteria": "Başarı ölçütleri",
+      "successCriteriaPlaceholder": "Örneğin: tüm satırlar 4 saat içinde geri geldi ve veri kaybı kaydedildi.",
+      "scenarioTooLong": "Senaryo en fazla 5000 karakter olabilir.",
+      "successCriteriaTooLong": "Başarı ölçütleri en fazla 5000 karakter olabilir.",
+      "outcomes": {
+        "PASSED": "Başarılı",
+        "PARTIALLY_PASSED": "Kısmen başarılı",
+        "FAILED": "Başarısız"
       }
     }
   },
@@ -823,19 +833,19 @@
     "createBoard": "İlk panonuzu oluşturun",
     "apps": {
       "kagi": {
-        "name": "Kagi",
+        "name": "Vault",
         "description": "Parolalar, gizli anahtarlar ve sertifikalar tek bir yerde"
       },
       "kaya": {
-        "name": "Kaya",
+        "name": "Agents",
         "description": "Tüm ajanlarımızı yönettiğimiz, 7/24 çalışan ajan platformumuz"
       },
       "kazan": {
-        "name": "Kazan",
+        "name": "Operate",
         "description": "Biletler, olay yönetimi, dokümanlar ve mesajlaşma"
       },
       "kalkan": {
-        "name": "Kalkan",
+        "name": "Pages",
         "description": "ISO 27001 uyumu, diğer standartlar yakında"
       },
       "otag": {
@@ -849,7 +859,7 @@
     },
     "links": {
       "label": "Bağlantılar",
-      "kazan": "Kazan",
+      "kazan": "Operate",
       "apps": "Korur uygulamaları",
       "openIncidents": "Açık olaylar",
       "openSprintTickets": "Açık sprint biletleri",
@@ -983,13 +993,13 @@
     }
   },
   "noAppAccess": {
-    "title": "Kazan, {organization} kuruluşunda size açık değil",
-    "description": "Kazan erişimini kuruluşun sahibi veya yöneticisi Ulak'tan verir.",
+    "title": "Operate, {organization} kuruluşunda size açık değil",
+    "description": "Operate erişimini kuruluşun sahibi veya yöneticisi Admin uygulamasından verir.",
     "openAccount": "Hesabı aç"
   },
   "noOrganization": {
     "title": "Bir kuruluş seçin",
-    "description": "Panolar, biletler ve sohbetler bir kuruluşa aittir. Kazan'da çalışmak için bir kuruluş seçin."
+    "description": "Panolar, biletler ve sohbetler bir kuruluşa aittir. Operate'te çalışmak için bir kuruluş seçin."
   },
   "project": {
     "noProject": "Proje yok",
@@ -1066,6 +1076,7 @@
         "milestoneCleared": "{count, plural, one {# bilet} other {# bilet}} kilometre taşını kaybetti, çünkü kilometre taşı hedef panoya veya ilişkili bir panoya ait değil: {keys}",
         "backlogStatusNotAllowed": "Backlog'daki bir bilet yalnızca Yapılacak durumunda olabilir. Önce bir sprinte taşıyın, sonra durumunu değiştirin.",
         "incidentCloseRequiresRca": "Bir olay, kök neden analizi (RCA) ve çıkarılan dersler doldurulmadan Tamamlandı durumuna alınamaz.",
+        "drillOutcomeRequired": "Bir tatbikat, sonucu kaydedilmeden Tamamlandı durumuna alınamaz. Tatbikatı açın ve bir sonuç seçin.",
         "versionOutdated": "Bu bilet bu arada başka biri tarafından değiştirildi. Yeniden yüklendi; değişikliğinizi tekrar uygulayın.",
         "controlNotFound": "Kontrol bu kuruluşa ait değil. Silinmiş olabilir; başka bir kontrol seçin.",
         "vulnerabilityNotFound": "Güvenlik açığı bu kuruluşa ait değil. Silinmiş olabilir; başka bir güvenlik açığı seçin.",
@@ -1154,14 +1165,16 @@
         "ticketReviewer": "Bir ajan henüz bilet inceleyemez. İnceleyici olarak bir kişi seçin.",
         "ticketDone": "Bir ajan bileti Tamamlandı durumuna getiremez. Bileti bir kişi kapatır.",
         "ticketDelete": "Bir ajan bilet silemez.",
-        "targetRefused": "Bu değişiklik bir ajan için geçerli değil. Ajanları Ulak'taki Ajanlar sayfasından yönetin.",
+        "targetRefused": "Bu değişiklik bir ajan için geçerli değil. Ajanları Admin uygulamasındaki Ajanlar sayfasından yönetin.",
         "actionRefused": "Bir ajan bunu yapamaz."
       }
     },
     "memberAccess": {
-      "noAccess": "Kazan erişimi yok",
-      "noAccessHint": "Kazan erişimi yok. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir.",
-      "refused": "Bu üyenin Kazan erişimi yok. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir."
+      "noAccess": "Operate erişimi yok",
+      "noChatAccess": "Chat erişimi yok",
+      "noAccessHint": "Operate erişimi yok. Kuruluşun sahibi veya yöneticisi Operate erişimini Admin uygulamasından verebilir.",
+      "noChatAccessHint": "Chat erişimi yok. Kuruluşun sahibi veya yöneticisi Chat erişimini Admin uygulamasından verebilir.",
+      "refused": "Bu üyenin Operate erişimi yok. Kuruluşun sahibi veya yöneticisi Operate erişimini Admin uygulamasından verebilir."
     },
     "presence": {
       "online": "Çevrimiçi",
@@ -1408,7 +1421,7 @@
   },
   "cli": {
     "title": "Oba CLI",
-    "description": "oba CLI ile Kazan'da terminalinizden çalışın: iş kayıtları, yorumlar, günlük güncellemeler ve PR kanalı. Sürümler amd64 ve arm64 üzerinde macOS ve Linux'u destekler.",
+    "description": "oba CLI ile Operate'te terminalinizden çalışın: iş kayıtları, yorumlar, günlük güncellemeler ve PR kanalı. Sürümler amd64 ve arm64 üzerinde macOS ve Linux'u destekler.",
     "install": {
       "title": "Kurulum",
       "homebrew": "Homebrew ile, Korur tap üzerinden:",
@@ -1712,7 +1725,7 @@
     },
     "noAccess": {
       "title": "Zafiyetler kuruluş üyeleri içindir",
-      "description": "{organization} kuruluşunda misafirsiniz ve misafirler zafiyetleri göremez. Kuruluşun sahibi veya yöneticisi sizi Ulak'tan üye yapabilir."
+      "description": "{organization} kuruluşunda misafirsiniz ve misafirler zafiyetleri göremez. Kuruluşun sahibi veya yöneticisi sizi Admin uygulamasından üye yapabilir."
     }
   },
   "drills": {
@@ -1724,7 +1737,7 @@
     "create": "Tatbikat Oluştur",
     "noAccess": {
       "title": "Tatbikatlar organizasyon üyeleri içindir",
-      "description": "{organization} içinde misafirsiniz ve misafirler tatbikatları görmez. Organizasyonun sahibi veya yöneticisi sizi Ulak'ta üye yapabilir."
+      "description": "{organization} içinde misafirsiniz ve misafirler tatbikatları görmez. Organizasyonun sahibi veya yöneticisi sizi Admin uygulamasında üye yapabilir."
     }
   },
   "runbooks": {
@@ -1831,7 +1844,7 @@
     },
     "noAccess": {
       "title": "Runbook'lar organizasyon üyeleri içindir",
-      "description": "{organization} içinde misafirsiniz ve misafirler runbook'ları görmez. Organizasyonun sahibi veya yöneticisi sizi Ulak'ta üye yapabilir."
+      "description": "{organization} içinde misafirsiniz ve misafirler runbook'ları görmez. Organizasyonun sahibi veya yöneticisi sizi Admin uygulamasında üye yapabilir."
     }
   },
   "playbooks": {
@@ -1920,7 +1933,7 @@
     },
     "noAccess": {
       "title": "Playbook'lar organizasyon üyeleri içindir",
-      "description": "{organization} içinde misafirsiniz ve misafirler playbook'ları görmez. Organizasyonun sahibi veya yöneticisi sizi Ulak'ta üye yapabilir."
+      "description": "{organization} içinde misafirsiniz ve misafirler playbook'ları görmez. Organizasyonun sahibi veya yöneticisi sizi Admin uygulamasında üye yapabilir."
     }
   },
   "backupRuns": {
@@ -1943,14 +1956,14 @@
       "FAILING": "Kontrol başarısız"
     },
     "reasons": {
-      "NOT_CHECKED": "Kazan, Azure'u henüz kontrol etmedi",
+      "NOT_CHECKED": "Operate, Azure'u henüz kontrol etmedi",
       "RECENT_BACKUP": "Son 26 saat içinde yedeklendi",
       "NO_BACKUPS": "Henüz tamamlanan bir yedek yok",
       "LAST_RUN_FAILED": "Son kopyalama başarısız oldu",
       "LAST_BACKUP_TOO_OLD": "Son başarılı yedek 26 saatten eski",
       "PROTECTION_OFF": "Bir koruma katmanı kapalı",
       "CONTAINER_NOT_COVERED": "Bir kapsayıcı kasa kopyasında değil",
-      "CHECK_FAILED": "Kazan, Azure'u kontrol edemedi"
+      "CHECK_FAILED": "Operate, Azure'u kontrol edemedi"
     },
     "types": {
       "AZURE_POSTGRESQL_FLEXIBLE": "PostgreSQL veritabanı",
@@ -1987,10 +2000,10 @@
       "sync": "Azure'u şimdi kontrol et",
       "delete": "Kaldır",
       "deleteTitle": "Yedekleme kaynağı kaldırılsın mı?",
-      "deleteConfirm": "\"{name}\" ve onun için kaydedilen yedekleme çalıştırmaları Kazan'dan kaldırılacak. Azure'daki yedeklere dokunulmaz.",
+      "deleteConfirm": "\"{name}\" ve onun için kaydedilen yedekleme çalıştırmaları Operate'ten kaldırılacak. Azure'daki yedeklere dokunulmaz.",
       "emptyTitle": "Henüz yedekleme kaynağı yok",
       "emptyAdmin": "Yedeklerinin güncel olup olmadığını görmek için bir PostgreSQL sunucusu veya bir yedekleme kasası ekleyin.",
-      "emptyMember": "Kazan'ın yedeklerini takip ettiği sunucuları ve yedekleme kasalarını kuruluşunuzun bir sahibi veya yöneticisi ekleyebilir."
+      "emptyMember": "Operate'in yedeklerini takip ettiği sunucuları ve yedekleme kasalarını kuruluşunuzun bir sahibi veya yöneticisi ekleyebilir."
     },
     "runs": {
       "title": "Son çalıştırmalar",
@@ -2016,7 +2029,7 @@
       },
       "unknownSource": "Kaldırılmış kaynak",
       "emptyTitle": "Henüz yedekleme çalıştırması yok",
-      "emptyDescription": "Kazan bir kaynağı Azure ile kontrol ettikten sonra çalıştırmalar burada görünür.",
+      "emptyDescription": "Operate bir kaynağı Azure ile kontrol ettikten sonra çalıştırmalar burada görünür.",
       "emptyFiltered": "Bu filtrelere uyan yedekleme çalıştırması yok",
       "emptySource": "Azure bu kaynağın henüz hiçbir çalıştırmasını bildirmedi.",
       "clearFilters": "Filtreleri temizle",
@@ -2050,7 +2063,7 @@
           "description": "{count, plural, one {# kapsayıcının} other {# kapsayıcının tamamının}} tam bir kopyası, depolama hesabından ayrı olarak {vault} içinde saklanır.",
           "descriptionNoCount": "Kapsayıcıların tam bir kopyası, depolama hesabından ayrı olarak {vault} içinde saklanır.",
           "schedule": "{period, select, P1D {Her gün} P1W {Her hafta} P7D {Her hafta} other {Bir zamanlamayla}} saat {time} UTC'de alınır; her kopya {days, plural, one {# gün} other {# gün}} saklanır.",
-          "scheduleUnknown": "Kazan, kasanın zamanlamasını henüz okumadı."
+          "scheduleUnknown": "Operate, kasanın zamanlamasını henüz okumadı."
         },
         "builtIn": {
           "title": "2. Yerleşik kurtarma",
@@ -2124,9 +2137,9 @@
       "submit": "Kaynak ekle",
       "submitVault": "Kasa ekle",
       "submitting": "Ekleniyor…",
-      "noConnection": "Henüz bağlı bir Azure bağlantısı yok. Önce bir sahip veya yönetici Ulak'ta bağlantı kurmalı.",
+      "noConnection": "Henüz bağlı bir Azure bağlantısı yok. Önce bir sahip veya yönetici Admin uygulamasında bağlantı kurmalı.",
       "openAzureConnections": "Azure bağlantılarını aç",
-      "subscriptionNotListed": "\"{connection}\" son kontrolünde bu aboneliği listelemedi. Kazan kaynağı okuyamayabilir."
+      "subscriptionNotListed": "\"{connection}\" son kontrolünde bu aboneliği listelemedi. Operate kaynağı okuyamayabilir."
     },
     "errors": {
       "connectionRequired": "Bir Azure bağlantısı seçin.",
@@ -2136,7 +2149,7 @@
       "nameTooLong": "Ad çok uzun.",
       "notAllowed": "Yedekleme kaynaklarını yalnızca kuruluşun bir sahibi veya yöneticisi değiştirebilir.",
       "connectionNotFound": "Bu Azure bağlantısı artık yok.",
-      "connectionNotConnected": "Bu Azure bağlantısı bağlı değil. Önce Ulak'ta doğrulayın.",
+      "connectionNotConnected": "Bu Azure bağlantısı bağlı değil. Önce Admin uygulamasında doğrulayın.",
       "azureRefused": "Azure bağlantının kimliğini reddetti. Abonelikte Okuyucu rolüne sahip olduğunu kontrol edin.",
       "tokenRefused": "Entra ID bağlantının oturum açmasını reddetti. Federe kimlik bilgisini kontrol edin.",
       "azureUnreachable": "Azure'a ulaşılamadı ya da okunamayan bir yanıt verdi. Daha sonra tekrar deneyin.",
@@ -2145,7 +2158,7 @@
       "invalidResourceId": "Bir Azure Database for PostgreSQL esnek sunucusunun kaynak kimliğini girin.",
       "notBackupVault": "Bu kaynak bir Azure Backup kasası değil. Bir yedekleme kasasının kaynak kimliğini girin.",
       "sourceNotFound": "Bu yedekleme kaynağı artık yok.",
-      "subscriptionNotListed": "Azure bağlantısı bu kaynağın aboneliğini okuyamıyor. Kimliğine orada Okuyucu rolü verin ve bağlantıyı Ulak'ta doğrulayın.",
+      "subscriptionNotListed": "Azure bağlantısı bu kaynağın aboneliğini okuyamıyor. Kimliğine orada Okuyucu rolü verin ve bağlantıyı Admin uygulamasında doğrulayın.",
       "nameDuplicate": "Başka bir yedekleme kaynağı zaten bu adı kullanıyor.",
       "serverNotFound": "Azure'da böyle bir PostgreSQL sunucusu yok ya da bağlantı onu göremiyor.",
       "vaultNotFound": "Azure'da böyle bir yedekleme kasası yok ya da bağlantı onu göremiyor.",
@@ -2172,7 +2185,7 @@
     "loadError": "Uyum puanı yüklenemedi.",
     "noAccess": {
       "title": "Uyum puanı kuruluş üyeleri içindir",
-      "description": "{organization} kuruluşunda misafirsiniz ve misafirler uyum puanını göremez. Kuruluşun sahibi veya yöneticisi sizi Ulak'tan üye yapabilir."
+      "description": "{organization} kuruluşunda misafirsiniz ve misafirler uyum puanını göremez. Kuruluşun sahibi veya yöneticisi sizi Admin uygulamasından üye yapabilir."
     },
     "viewControls": "Tüm kontrolleri görüntüle",
     "isoTile": {
@@ -2466,8 +2479,8 @@
         "supplier": "Tedarikçi",
         "noSupplier": "Tedarikçi yok",
         "supplierHint": "Bu hizmeti sağlayan tedarikçiyi bağlayın.",
-        "noSuppliers": "Otak'ta henüz tedarikçi yok.",
-        "openOtak": "Otak'ta bir tane ekleyin",
+        "noSuppliers": "Relations uygulamasında henüz tedarikçi yok.",
+        "openOtak": "Relations uygulamasında bir tane ekleyin",
         "location": "Konum",
         "confidentiality": "Gizlilik",
         "integrity": "Bütünlük",
@@ -2528,7 +2541,7 @@
         "notFound": "Bu varlık artık yok.",
         "retirementInconsistent": "Emekliye ayrılan bir varlığın gerekçesi olmalı; aktif bir varlığın gerekçesi olmaz.",
         "ownerNotMember": "Sahip bu kuruluşun aktif üyesi olan bir kişi olmalıdır.",
-        "supplierNotSupplier": "Tedarikçi, bu kuruluşun Otak'taki bir tedarikçi ilişkisi olmalıdır.",
+        "supplierNotSupplier": "Tedarikçi, bu kuruluşun Relations uygulamasındaki bir tedarikçi ilişkisi olmalıdır.",
         "hasRisks": "Bu varlığa bağlı riskler varken silinemez: {keys}. Bunun yerine varlığı kullanımdan kaldırın.",
         "stale": "Bu varlık başka biri tarafından değiştirildi. En son sürüm yüklendi; değişikliğinizi yeniden yapın."
       },
@@ -2543,7 +2556,7 @@
         "MANUAL": "Elle",
         "AZURE": "Azure",
         "GITHUB": "GitHub",
-        "ULAK": "Ulak"
+        "ULAK": "Admin uygulaması"
       },
       "discoveryStatuses": {
         "NEW": "Yeni",
@@ -2638,7 +2651,7 @@
         "newCount": "{count, plural, one {# yeni bulgu} other {# yeni bulgu}}"
       },
       "emptyFinds": "İncelenecek bulgu yok",
-      "emptyFindsDescription": "Keşif, her senkronizasyondan sonra Azure ve GitHub'da bulduklarını ve Ulak'ın yönettiği Mac'leri buraya ekler.",
+      "emptyFindsDescription": "Keşif, her senkronizasyondan sonra Azure ve GitHub'da bulduklarını ve Admin uygulamasının yönettiği Mac'leri buraya ekler.",
       "resourceTypes": {
         "AZURE_SUBSCRIPTION": "Azure aboneliği",
         "AZURE_AKS_CLUSTER": "AKS kümesi",
@@ -2993,7 +3006,7 @@
         "descriptionHint": "Bu kanıtın neyi kanıtladığı.",
         "type": "Tür",
         "pullRequest": "Pull request",
-        "pullRequestHint": "Kazan'daki pull request'in bağlantısını veya kimliğini yapıştırın.",
+        "pullRequestHint": "Operate'teki pull request'in bağlantısını veya kimliğini yapıştırın.",
         "ticket": "Talep",
         "ticketPlaceholder": "Anahtar veya başlığa göre arayın",
         "drillTicket": "Tatbikat talebi",
@@ -3018,11 +3031,11 @@
         "titleRequired": "Bir başlık girin.",
         "collectedAtRequired": "Toplanma tarihini girin.",
         "validUntilBeforeCollected": "Geçerlilik sonu, toplanma tarihinden önce olamaz.",
-        "pullRequestRequired": "Kazan pull request bağlantısını veya kimliğini yapıştırın.",
+        "pullRequestRequired": "Operate'teki bir pull request'in bağlantısını veya kimliğini yapıştırın.",
         "ticketRequired": "Bir talep seçin.",
         "drillTicketRequired": "Bir tatbikat talebi seçin.",
         "backupRunRequired": "Bir yedekleme çalışması seçin.",
-        "systemType": "Bu türü Kazan kendisi kaydeder; başka bir tür seçin.",
+        "systemType": "Bu türü Operate kendisi kaydeder; başka bir tür seçin.",
         "fileRequired": "En az bir dosya ekleyin.",
         "tooManyControls": "Çok fazla kontrol bağlı.",
         "tooLong": "Bu metin çok uzun.",
@@ -3182,7 +3195,7 @@
       "send": "Gönder",
       "save": "Kaydet",
       "counter": "{count}/{max}",
-      "mentionWithoutKazanAccess": "Kazan erişimi olmayan bir üyeden bahsettiniz. Bahsetmeyi kaldırın veya kuruluşun sahibi ya da yöneticisinden Kazan erişimi isteyin."
+      "mentionNotMember": "Bu konuşmayı okuyamayan birinden bahsettiniz. Mesajı göndermek için bahsetmeyi kaldırın."
     },
     "mentions": {
       "title": "Üyeler",
@@ -3512,8 +3525,11 @@
         "purposeDailyUpdates": "Günlük güncellemeler",
         "purposePullRequests": "Pull request'ler",
         "autoPostPrivate": "Bu amaç yalnızca herkese açık bir kanala verilebilir. Kanalı herkese açık yapın veya Genel'i seçin.",
-        "dailyUpdatesTaken": "Günlük güncellemeleri {name} kanalı alıyor. Burada Günlük güncellemeler seçmek için önce o kanalı Genel olarak ayarlayın.",
-        "pullRequestsTaken": "Pull request kanalı {name}. Burada Pull request'ler seçmek için önce o kanalı Genel olarak ayarlayın.",
+        "autoPostPrivateChange": "Bu amaç yalnızca herkese açık bir kanala verilebilir. Kanalı herkese açık yapın.",
+        "dailyUpdatesTaken": "Günlük güncellemeleri {name} kanalı alıyor.",
+        "pullRequestsTaken": "Pull request kanalı {name}.",
+        "dailyUpdatesTakenDelete": "Burada Günlük güncellemeler seçmek için önce o kanalı silin.",
+        "pullRequestsTakenDelete": "Burada Pull request'ler seçmek için önce o kanalı silin.",
         "saving": "Kaydediliyor…",
         "save": "Kaydet",
         "create": "Oluştur"
@@ -3556,11 +3572,11 @@
         "membersNotExpected": "Üyeler yalnızca bir kanal özel yapılırken seçilebilir.",
         "notPrivate": "Üyeler yalnızca özel bir kanalda yönetilir.",
         "purposePrivate": "Bu kanalı özel yapmadan önce Genel olarak ayarlayın.",
-        "purposeTaken": "Bu amaç zaten başka bir kanala ait. Önce o kanalı Genel olarak ayarlayın.",
+        "purposeTaken": "Bu amaç zaten başka bir kanala ait. Önce o kanalı silin.",
         "memberNotActive": "Eklediğiniz herkes kuruluşun aktif bir üyesi olmalıdır.",
         "notFound": "Bu kanal artık yok veya artık erişiminiz yok.",
         "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
-        "noKazanAccess": "Eklediğiniz herkesin Kazan erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir."
+        "noChatAccess": "Eklediğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Admin uygulamasından verebilir."
       }
     },
     "forward": {
@@ -3659,6 +3675,7 @@
       "left": "Gruptan ayrıldın",
       "deleted": "Grup silindi",
       "start": "Sohbetin başlangıcı",
+      "noChatAccess": "Mesaj gönderdiğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Admin uygulamasından verebilir.",
       "composerPlaceholderGroup": "{name} grubuna yaz",
       "pin": "Üst çubuğa sabitle",
       "unpin": "Üst çubuktan kaldır",
@@ -3759,7 +3776,7 @@
       "repositoriesError": "Depolar yüklenemedi.",
       "loadError": "Pull request'ler yüklenemedi.",
       "loadMoreError": "Daha fazla pull request yüklenemedi.",
-      "notConnectedDescription": "Bir yönetici Kazan GitHub App'i tek bir organizasyon için kurar; o zamana kadar burada pull request paylaşılamaz."
+      "notConnectedDescription": "Bir yönetici Operate'in GitHub App'ini tek bir organizasyon için kurar; o zamana kadar burada pull request paylaşılamaz."
     },
     "form": {
       "createTitle": "Pull request paylaş",
@@ -3818,7 +3835,7 @@
       "shareNotFound": "Bu paylaşım artık yok.",
       "rateLimited": "GitHub'ın istek sınırına ulaşıldı. Bir dakika bekleyip tekrar deneyin.",
       "unreachable": "GitHub'a ulaşılamadı. Biraz sonra tekrar deneyin.",
-      "credentialsRefused": "GitHub, Kazan'ın kimlik bilgilerini reddetti. Bir yöneticinin GitHub App'i kontrol etmesi gerekiyor."
+      "credentialsRefused": "GitHub, Operate'in kimlik bilgilerini reddetti. Bir yöneticinin GitHub App'i kontrol etmesi gerekiyor."
     },
     "retry": "Tekrar dene",
     "card": {
@@ -3887,12 +3904,12 @@
       "title": "Bu pull request ajan yapılandırmasını değiştiriyor. Onaylamadan önce bu dosyaları dikkatle okuyun:",
       "changedFilesIncomplete": "GitHub değişen dosyaların yalnızca bir kısmını listeledi, bu yüzden ajan yapılandırmasındaki değişiklikler burada eksik olabilir. Tüm diff'i GitHub'da okuyun."
     },
-    "approve": "Kazan'da onayla",
+    "approve": "Operate'te onayla",
     "cannotApprove": "Bu pull request'i onaylayamazsınız.",
     "reasons": {
-      "NO_GITHUB_LOGIN": "Üyeliğinizde GitHub kullanıcı adı yok, bu yüzden Kazan bu pull request üzerinde çalışmadığınızı kontrol edemez. Organizasyonun bir yöneticisinin bunu eklemesi gerekir.",
-      "COMMITS_INCOMPLETE": "GitHub bu pull request'in commit'lerinin yalnızca bir kısmını listeliyor, bu yüzden her yazar bilinmiyor. Kazan'da onaylanamaz.",
-      "COMMIT_WITHOUT_LOGIN": "Bu pull request'in bir commit'inin yazar e-postası hiçbir GitHub hesabına ait değil, bu yüzden yazarı bilinmiyor. Kazan'da onaylanamaz.",
+      "NO_GITHUB_LOGIN": "Üyeliğinizde GitHub kullanıcı adı yok, bu yüzden Operate bu pull request üzerinde çalışmadığınızı kontrol edemez. Organizasyonun bir yöneticisinin bunu eklemesi gerekir.",
+      "COMMITS_INCOMPLETE": "GitHub bu pull request'in commit'lerinin yalnızca bir kısmını listeliyor, bu yüzden her yazar bilinmiyor. Operate'te onaylanamaz.",
+      "COMMIT_WITHOUT_LOGIN": "Bu pull request'in bir commit'inin yazar e-postası hiçbir GitHub hesabına ait değil, bu yüzden yazarı bilinmiyor. Operate'te onaylanamaz.",
       "PULL_REQUEST_AUTHOR": "Bu pull request'i siz açtınız. Başka birinin onaylaması gerekir.",
       "PUSHER": "Bu pull request'i siz açtınız veya ona push ettiniz. Başka birinin onaylaması gerekir.",
       "COMMIT_AUTHOR": "Bu pull request'in bir commit'ini siz yazdınız. Başka birinin onaylaması gerekir.",
@@ -3901,21 +3918,21 @@
     },
     "errors": {
       "approveFailed": "Pull request onaylanmadı.",
-      "refused": "Kazan bu pull request için onayınızı reddetti.",
+      "refused": "Operate bu pull request için onayınızı reddetti.",
       "agentRefused": "Bir ajan pull request onaylayamaz. Onları bir kişi onaylar.",
       "roleRefused": "Pull request onaylamak için bu organizasyonda Üye veya daha yüksek bir role sahip olmanız gerekir.",
       "headMoved": "Siz açtıktan sonra pull request'e yeni bir head commit geldi. Onaylamadan önce yeni head üzerinde kimin çalıştığını görün.",
       "approvalInProgress": "Bu head commit için başka bir onay tamamlanıyor. Biraz sonra tekrar deneyin.",
       "alreadyApproved": "Bu head commit zaten onaylanmış, belki aynı anda başka biri tarafından.",
-      "commitWithoutLogin": "{commitSha} commit'inin yazar e-postası hiçbir GitHub hesabına ait değil, bu yüzden yazarı bilinmiyor ve pull request Kazan'da onaylanamaz.",
-      "commitsIncomplete": "Bu pull request'te GitHub'ın listelediğinden ({limit}) fazla commit var, bu yüzden her yazar bilinmiyor ve Kazan'da onaylanamaz.",
-      "repositoryNotListed": "Bu depo, Kazan'ın insan onayı gerektiren depolar listesinde değil.",
+      "commitWithoutLogin": "{commitSha} commit'inin yazar e-postası hiçbir GitHub hesabına ait değil, bu yüzden yazarı bilinmiyor ve pull request Operate'te onaylanamaz.",
+      "commitsIncomplete": "Bu pull request'te GitHub'ın listelediğinden ({limit}) fazla commit var, bu yüzden her yazar bilinmiyor ve Operate'te onaylanamaz.",
+      "repositoryNotListed": "Bu depo, Operate'in insan onayı gerektiren depolar listesinde değil.",
       "notConnected": "Bu organizasyon için GitHub bağlı değil.",
       "pullRequestNotFound": "GitHub'da böyle bir pull request yok.",
       "approvalsAppNotConfigured": "Kazan approvals App kurulmamış, bu yüzden onay gönderilemez. Bir yöneticinin onu yapılandırması gerekir.",
       "unreachable": "GitHub'a ulaşılamadı. Biraz sonra tekrar deneyin.",
       "unconfirmed": "GitHub'a ulaşılamadı veya onay kontrolünü doğrulamadı. Biraz sonra tekrar onaylayın.",
-      "credentialsRefused": "GitHub, Kazan'ın kimlik bilgilerini reddetti. Bir yöneticinin GitHub App'leri kontrol etmesi gerekiyor.",
+      "credentialsRefused": "GitHub, Operate'in kimlik bilgilerini reddetti. Bir yöneticinin GitHub App'leri kontrol etmesi gerekiyor.",
       "rateLimited": "GitHub'ın istek sınırına ulaşıldı. Bir dakika bekleyip tekrar deneyin."
     },
     "messages": {

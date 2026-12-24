@@ -75,4 +75,8 @@ public class DevicePackage extends BaseEntity {
     /** The manifest the Mac receives, as an XML property list. */
     @Column(name = "manifest_plist", columnDefinition = "TEXT", nullable = false)
     private String manifestPlist;
+
+    /** Whether every Mac of the organization must have the app; false once an OWNER stopped requiring it. */
+    @Column(name = "required", nullable = false)
+    private boolean required;
 }

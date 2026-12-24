@@ -12,9 +12,11 @@ import {
 import { AGENT_KEYS } from "@/features/agents/hooks/query-keys";
 import {
   APPLE_CONNECTION_KEYS,
+  CLOUDFLARE_CONNECTION_KEYS,
   AZURE_CONNECTION_KEYS,
 } from "@/features/integrations/hooks/query-keys";
 import { APP_SETTING_KEYS } from "@/features/app-settings/hooks/query-keys";
+import { DEVICE_KEYS } from "@/features/devices/hooks/query-keys";
 
 // The session and the API calls are stand-ins: each call records that it ran and
 // answers with a marker. The query keys are the real ones the client hooks use,
@@ -28,6 +30,7 @@ const actualApi = { ...(await import("@/features/organizations/api")) };
 const actualAgentsApi = { ...(await import("@/features/agents/api")) };
 const actualIntegrationsApi = { ...(await import("@/features/integrations/api")) };
 const actualAppSettingsApi = { ...(await import("@/features/app-settings/api")) };
+const actualDevicesApi = { ...(await import("@/features/devices/api")) };
 
 function answer(name: string) {
   return async (organizationId: string) => {
@@ -59,10 +62,15 @@ mock.module("@/features/integrations/api", () => ({
   ...actualIntegrationsApi,
   listAzureConnections: answer("azureConnections"),
   listAppleConnections: answer("appleConnections"),
+  listCloudflareConnections: answer("cloudflareConnections"),
 }));
 mock.module("@/features/app-settings/api", () => ({
   ...actualAppSettingsApi,
   getKeyPrefixes: answer("keyPrefixes"),
+}));
+mock.module("@/features/devices/api", () => ({
+  ...actualDevicesApi,
+  getDeviceBaseline: answer("deviceBaseline"),
 }));
 
 afterAll(() => {
@@ -71,6 +79,7 @@ afterAll(() => {
   mock.module("@/features/agents/api", () => actualAgentsApi);
   mock.module("@/features/integrations/api", () => actualIntegrationsApi);
   mock.module("@/features/app-settings/api", () => actualAppSettingsApi);
+  mock.module("@/features/devices/api", () => actualDevicesApi);
 });
 
 const { prefetchCurrentOrganization } = await import("./prefetch-current-organization");
@@ -86,11 +95,17 @@ const SECTION_KEYS: Record<OrganizationSection, readonly (readonly unknown[])[]>
   devices: [MEMBER_KEYS.list("org-1")],
   // The device page prefetches the Mac and its commands itself, by its id.
   device: [MEMBER_KEYS.list("org-1")],
+  devicePolicy: [DEVICE_KEYS.baseline("org-1")],
   access: [APP_ACCESS_KEYS.grants("org-1"), APP_ACCESS_KEYS.members("org-1")],
   invitations: [INVITATION_KEYS.list("org-1")],
-  integrations: [AZURE_CONNECTION_KEYS.list("org-1"), APPLE_CONNECTION_KEYS.list("org-1")],
+  integrations: [
+    AZURE_CONNECTION_KEYS.list("org-1"),
+    APPLE_CONNECTION_KEYS.list("org-1"),
+    CLOUDFLARE_CONNECTION_KEYS.list("org-1"),
+  ],
   azureIntegration: [AZURE_CONNECTION_KEYS.list("org-1")],
   appleIntegration: [APPLE_CONNECTION_KEYS.list("org-1")],
+  cloudflareIntegration: [CLOUDFLARE_CONNECTION_KEYS.list("org-1")],
   settings: [],
   appSettings: [APP_ACCESS_KEYS.grants("org-1"), APP_SETTING_KEYS.keyPrefixes("org-1")],
   kazanSettings: [APP_SETTING_KEYS.keyPrefixes("org-1")],
@@ -149,11 +164,12 @@ describe("prefetchCurrentOrganization", () => {
     expect(calls.sort()).toEqual(["agents:org-1", "organization:org-1"]);
   });
 
-  test("the integrations index asks for the Azure and Apple connections", async () => {
+  test("the integrations index asks for the Azure, Apple and Cloudflare connections", async () => {
     await prefetchCurrentOrganization(new QueryClient(), "integrations");
     expect(calls.sort()).toEqual([
       "appleConnections:org-1",
       "azureConnections:org-1",
+      "cloudflareConnections:org-1",
       "organization:org-1",
     ]);
   });
@@ -164,6 +180,9 @@ describe("prefetchCurrentOrganization", () => {
     calls = [];
     await prefetchCurrentOrganization(new QueryClient(), "appleIntegration");
     expect(calls.sort()).toEqual(["appleConnections:org-1", "organization:org-1"]);
+    calls = [];
+    await prefetchCurrentOrganization(new QueryClient(), "cloudflareIntegration");
+    expect(calls.sort()).toEqual(["cloudflareConnections:org-1", "organization:org-1"]);
   });
 
   test("fetches nothing without a default organization", async () => {

@@ -26,7 +26,16 @@ import com.korur.oba.apps.kazan.ticket.enums.HomeLeaderboardPeriod;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
+ * Purpose:
  * Read operations for tickets.
+ *
+ * Bigger picture:
+ * Other domains read tickets only through this service, never through the ticket repository.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 public interface TicketQueryService {
 
@@ -113,6 +122,25 @@ public interface TicketQueryService {
      * @return the keys of the open tickets, empty when none uses the playbook
      */
     List<String> getOpenKeysByPlaybookId(UUID organizationId, UUID playbookId);
+
+    /**
+     * Purpose:
+     * Reads the open tickets of an organization that carry one of the given incident keys, oldest first.
+     *
+     * Bigger picture:
+     * A DONE ticket is a solved incident, so only the tickets still to be worked are returned. Another domain that
+     * reports incidents under keys it can rebuild, such as the device findings of Ulak's Macs, reads them through
+     * this method in one query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization of the tickets' boards
+     * @param incidentKeys   the incident keys to look for
+     * @return the open tickets, empty when none carries one of the keys
+     */
+    List<Ticket> getOpenIncidentTicketsByKeys(UUID organizationId, Collection<String> incidentKeys);
 
     /**
      * Tells whether a live drill ticket follows the given one, that is a ticket whose previous drill ticket it

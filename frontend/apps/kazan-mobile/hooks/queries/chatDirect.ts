@@ -20,8 +20,10 @@ import {
 } from "@/hooks/queries/chatApi";
 import { chatKeys } from "@/hooks/queries/chatCache";
 import { translate } from "@/i18n";
+import { isApiError } from "@/lib/api";
 import { useActiveOrganizationId } from "@/lib/organizationStore";
 import {
+  CHAT_ERROR_CODES,
   CHAT_SEARCH_MIN,
   type ChatDirectConversation,
   type ChatMemberResponse,
@@ -34,12 +36,21 @@ function requireOrgId(orgId: string | null): string {
 }
 
 /**
- * A refused write is toasted with the server's message, in the reader's
- * language. The requests are silent, so this is the only toast.
+ * The text of a refused direct or group write: the app's own text for a
+ * person without Chat access, whom the server names only as lacking "this
+ * app", else the server's message in the reader's language.
  */
+export function chatDirectErrorMessage(error: Error): string {
+  if (isApiError(error, CHAT_ERROR_CODES.memberWithoutChatAccess)) {
+    return translate("chatDirectErrorNoChatAccess");
+  }
+  return error.message.trim() !== "" ? error.message : translate("apiErrorGeneric");
+}
+
+/** A refused write is toasted; the requests are silent, so this is the only toast. */
 function toastError(error: Error): void {
   console.warn("[chat-direct] write failed", error.message);
-  toast.error(error.message.trim() !== "" ? error.message : translate("apiErrorGeneric"));
+  toast.error(chatDirectErrorMessage(error));
 }
 
 /**

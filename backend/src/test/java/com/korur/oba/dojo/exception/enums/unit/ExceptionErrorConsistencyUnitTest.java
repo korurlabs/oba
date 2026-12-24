@@ -6,13 +6,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError;
+import com.korur.oba.apps.drive.exception.ExceptionDomainDocumentError;
 import com.korur.oba.apps.kalkan.core.exception.enums.ExceptionDomainKalkanError;
 import com.korur.oba.apps.kazan.dailyupdate.exception.ExceptionDomainDailyUpdateError;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
+import com.korur.oba.connect.cloudflare.exception.ExceptionDomainCloudflareError;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.inbox.exception.ExceptionDomainInboxError;
 import com.korur.oba.connect.intelligence.exception.ExceptionDomainIntelligenceError;
@@ -71,6 +72,7 @@ class ExceptionErrorConsistencyUnitTest {
         addAll(all, ExceptionDomainOtakError.values());
         addAll(all, ExceptionDomainAppleError.values());
         addAll(all, ExceptionDomainAzureError.values());
+        addAll(all, ExceptionDomainCloudflareError.values());
         addAll(all, ExceptionDomainGithubError.values());
         addAll(all, ExceptionDomainNvdError.values());
         addAll(all, ExceptionDomainIntelligenceError.values());
