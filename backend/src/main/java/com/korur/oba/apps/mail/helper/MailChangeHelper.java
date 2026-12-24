@@ -154,12 +154,11 @@ public class MailChangeHelper {
     }
 
     private void ensureStillThere(OpenMailboxes mailboxes, MailLocation location, MailRestore restore) {
-        if (restore.movedTo() == null) {
-            return;
-        }
         Optional<StalwartEmail> email = stalwartMailClient.findEmail(mailboxes.accessToken(), location.accountId(),
-                location.emailId(), MailboxConstant.TEXT_MAX_BYTES);
-        if (email.isEmpty() || !email.get().mailboxIds().containsKey(restore.movedTo())) {
+                location.emailId());
+        boolean isMovedOn = email.isPresent() && restore.movedTo() != null
+                && !email.get().mailboxIds().containsKey(restore.movedTo());
+        if (email.isEmpty() || isMovedOn) {
             loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.CHANGE_NOT_FOUND,
                     location.toMailId());
             throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);

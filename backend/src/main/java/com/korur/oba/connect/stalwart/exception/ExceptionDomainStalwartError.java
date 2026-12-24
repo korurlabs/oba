@@ -14,14 +14,13 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
  */
 public enum ExceptionDomainStalwartError implements ExceptionDomainError {
 
-    AUT_TOKEN_REFUSED("STW_AUT_001",
-            "The mail server did not accept your sign-in. Sign in again.", ExceptionCategory.AUT),
-
     SEC_ACCESS_REFUSED("STW_SEC_001",
             "The mail server does not let you do this.", ExceptionCategory.SEC),
 
     NOT_MAILBOX_FOUND("STW_NOT_001",
             "You have no such mailbox.", ExceptionCategory.NOT),
+    NOT_PAGE_START_FOUND("STW_NOT_002",
+            "This list has changed. Load it again.", ExceptionCategory.NOT),
 
     UPS_STALWART_UNAVAILABLE("STW_UPS_001",
             "The mail server could not be reached. Try again later.", ExceptionCategory.UPS);

@@ -21,6 +21,7 @@ import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.helper.MailFileListHelper;
 import com.korur.oba.apps.mail.helper.MailFileNameHelper;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
@@ -102,7 +103,7 @@ public class MailboxMessageMapper {
 
     private List<MailboxAttachmentResponse> toAttachmentResponses(StalwartEmail email) {
         List<MailboxAttachmentResponse> attachments = new ArrayList<>();
-        for (StalwartEmailPart file : email.attachments()) {
+        for (StalwartEmailPart file : MailFileListHelper.list(email)) {
             attachments.add(new MailboxAttachmentResponse(file.blobId(),
                     MailFileNameHelper.clean(file.name()), file.size()));
         }

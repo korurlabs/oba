@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 // 4. Internal
@@ -18,6 +19,7 @@ import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
@@ -83,6 +85,49 @@ class MailboxQueryServiceImplUnitTest {
             assertThat(mail.isAutomatic()).isTrue();
             assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "offer.pdf", 12));
             assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A photo between two paragraphs is one of the files, once, and can be opened")
+        void photoInTheText_isAFile() throws IOException {
+            // Arrange: as Apple Mail sends it, in both bodies and not among the attachments.
+            String body = "[{\"partId\":\"1\",\"blobId\":\"t1\",\"size\":2,\"type\":\"text/plain\"},"
+                    + "{\"partId\":\"2\",\"blobId\":\"b1\",\"size\":3000000,\"name\":\"photo.jpg\","
+                    + "\"type\":\"image/jpeg\"}]";
+            answerMail("\"mailboxIds\":{\"f-inbox\":true},\"textBody\":" + body + ",\"htmlBody\":" + body
+                    + ",\"attachments\":[],\"bodyValues\":{\"1\":{\"value\":\"Hi\"}}");
+            bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b1", new StoredBlob("image/jpeg", new byte[]{7}));
+
+            // Act: read the mail, and open the photo.
+            MailboxMessageResponse mail = service.getMail("own.m1", false);
+
+            // Assert: listed once, its size does not keep the text away, and its bytes arrive.
+            assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "photo.jpg", 3000000));
+            assertThat(mail.text()).isEqualTo("Hi");
+            assertThat(mail.isCut()).isFalse();
+            try (InputStream content = service.openAttachment("own.m1", "b1").content()) {
+                assertThat(content.readAllBytes()).containsExactly(7);
+            }
+        }
+
+        @Test
+        @DisplayName("The text of a mail of many large parts is not fetched, only its beginning is shown")
+        void manyLargeParts_areNotFetched() {
+            // Arrange: 65 parts of half a megabyte.
+            List<String> parts = new ArrayList<>();
+            for (int number = 0; number < 65; number++) {
+                parts.add("{\"partId\":\"" + number + "\",\"blobId\":\"t" + number
+                        + "\",\"size\":524288,\"type\":\"text/plain\"}");
+            }
+            answerMail("\"mailboxIds\":{\"f-inbox\":true},\"preview\":\"Hello\",\"textBody\":" + parts);
+
+            // Act: read it.
+            MailboxMessageResponse mail = service.getMail("own.m1", false);
+
+            // Assert: the server was never asked for the text.
+            assertThat(mail.text()).isEqualTo("Hello");
+            assertThat(mail.isCut()).isTrue();
+            assertThat(bench.stalwart.callsOf("Email/get")).noneMatch(call -> call.has("fetchTextBodyValues"));
         }
 
         @Test
@@ -177,7 +222,7 @@ class MailboxQueryServiceImplUnitTest {
                     + "\"receivedAt\":\"2026-12-24T09:00:00Z\"}]}");
 
             // Act: list the inbox.
-            List<MailboxMessageSummaryResponse> mails = service.listMail(MailboxView.INBOX, null);
+            List<MailboxMessageSummaryResponse> mails = service.listMail(MailboxView.INBOX, null, null, 50).items();
 
             // Assert: the whole row.
             assertThat(mails).containsExactly(new MailboxMessageSummaryResponse("own.m1", MailboxFolder.INBOX, null,
@@ -194,7 +239,7 @@ class MailboxQueryServiceImplUnitTest {
                     + "\"ayla@example.test\"}],\"to\":[{\"name\":null,\"email\":\"selin@out.test\"}]}]}");
 
             // Act: list what was sent.
-            MailboxMessageSummaryResponse mail = service.listMail(MailboxView.SENT, null).getFirst();
+            MailboxMessageSummaryResponse mail = service.listMail(MailboxView.SENT, null, null, 50).items().getFirst();
 
             // Assert: the recipient, never unread, and an empty subject instead of none.
             assertThat(mail.contact()).isEqualTo(new MailboxContactResponse("selin@out.test", "selin@out.test"));
@@ -213,7 +258,7 @@ class MailboxQueryServiceImplUnitTest {
                     + "{\"id\":\"m3\",\"keywords\":{\"oba-declined\":true}}]}");
 
             // Act: list the inbox.
-            List<MailboxMessageSummaryResponse> mails = service.listMail(MailboxView.INBOX, null);
+            List<MailboxMessageSummaryResponse> mails = service.listMail(MailboxView.INBOX, null, null, 50).items();
 
             // Assert: each answer.
             assertThat(mails).extracting(MailboxMessageSummaryResponse::answer)
@@ -228,7 +273,7 @@ class MailboxQueryServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"}]}");
 
             // Act: open info.
-            MailboxMessageSummaryResponse mail = service.listMail(MailboxView.INFO, null).getFirst();
+            MailboxMessageSummaryResponse mail = service.listMail(MailboxView.INFO, null, null, 50).items().getFirst();
 
             // Assert: its id leads back to info.
             assertThat(mail.id()).isEqualTo("info.m1");
@@ -244,7 +289,37 @@ class MailboxQueryServiceImplUnitTest {
             bench.signIn(MailTestBench.BERK);
 
             // Act and Assert: refused before any mail is asked for.
-            assertThatThrownBy(() -> service.listMail(MailboxView.INFO, null)).isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> service.listMail(MailboxView.INFO, null, null, 50))
+                    .isInstanceOf(NotFoundException.class);
+            assertThat(bench.stalwart.callsOf("Email/query")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A page says whether older mail exists, and the next one starts after its last mail")
+        void longFolder_comesInPages() {
+            // Arrange: three mails for a page of two.
+            bench.stalwart.answerMethod("Email/query", "{\"ids\":[\"m3\",\"m2\",\"m1\"]}", "{\"ids\":[\"m1\"]}");
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"},{\"id\":\"m2\"},{\"id\":\"m3\"}]}");
+
+            // Act: read both pages.
+            MailboxMessagePageResponse first = service.listMail(MailboxView.INBOX, null, null, 2);
+            MailboxMessagePageResponse second = service.listMail(MailboxView.INBOX, null,
+                    first.items().getLast().id(), 2);
+
+            // Assert: no mail twice and none left out.
+            assertThat(first.items()).extracting(MailboxMessageSummaryResponse::id).containsExactly("own.m3", "own.m2");
+            assertThat(first.hasOlder()).isTrue();
+            assertThat(second.items()).extracting(MailboxMessageSummaryResponse::id).containsExactly("own.m1");
+            assertThat(second.hasOlder()).isFalse();
+            assertThat(bench.stalwart.callsOf("Email/query").getLast().path("anchor").asString()).isEqualTo("m2");
+        }
+
+        @Test
+        @DisplayName("A mail of another mailbox does not start a page")
+        void mailOfAnotherMailbox_isNoPageStart() {
+            // Act and Assert: refused before any mail is asked for.
+            assertThatThrownBy(() -> service.listMail(MailboxView.INBOX, null, "info.m1", 50))
+                    .isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/query")).isEmpty();
         }
 
@@ -252,7 +327,7 @@ class MailboxQueryServiceImplUnitTest {
         @DisplayName("A folder the mailbox does not have yet is empty")
         void missingFolder_isEmpty() {
             // Act and Assert: nothing was ever archived.
-            assertThat(service.listMail(MailboxView.ARCHIVE, null)).isEmpty();
+            assertThat(service.listMail(MailboxView.ARCHIVE, null, null, 50).items()).isEmpty();
         }
     }
 
