@@ -10,9 +10,13 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -20,17 +24,36 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
+import com.korur.oba.apps.chat.entity.ChatSpaceMember;
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
+import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
+import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
+import com.korur.oba.apps.chat.mock_data.ChatMocks;
+import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
+import com.korur.oba.apps.chat.validator.ChatValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.access.service.OrganizationGroupQueryService;
+import com.korur.oba.shrine.access.validator.AppAccessValidator;
+import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.shrine.organization.service.OrganizationQueryService;
 
 @ExtendWith(MockitoExtension.class)
@@ -45,12 +68,27 @@ class ChatSpaceServiceImplUnitTest {
     @Mock
     private OrganizationGroupQueryService organizationGroupQueryService;
     @Mock
+    private ChatSpaceMemberRepository chatSpaceMemberRepository;
+    @Mock
+    private ChatSpaceQueryService chatSpaceQueryService;
+    @Mock
+    private ChatSpaceMapper chatSpaceMapper;
+    @Mock
+    private ChatValidator chatValidator;
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock
+    private AppAccessValidator appAccessValidator;
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+    @Mock
     private LoggingService loggingService;
 
     @InjectMocks
     private ChatSpaceServiceImpl service;
 
     private final UUID organizationId = UUID.randomUUID();
+    private final User admin = ChatMocks.user("Ada", "Lovelace");
 
     // Saving a space gives it an id, as the database does.
     @BeforeEach
@@ -156,4 +194,151 @@ class ChatSpaceServiceImplUnitTest {
             verifyNoInteractions(chatSpaceOrganizationGroupRepository);
         }
     }
+
+    private ChatSpace space(int position) {
+        ChatSpace space = ChatSpace.builder().name("Space " + position).position(position)
+                .organizationId(organizationId).build();
+        space.setId(UUID.randomUUID());
+        return space;
+    }
+
+    private ChatSpaceChangedEvent publishedEvent() {
+        ArgumentCaptor<ChatSpaceChangedEvent> event = ArgumentCaptor.forClass(ChatSpaceChangedEvent.class);
+        verify(applicationEventPublisher).publishEvent(event.capture());
+        return event.getValue();
+    }
+
+    @Nested
+    @DisplayName("createSpace: creating a space at the end of the organization's order")
+    class CreateSpace {
+
+        private final UUID memberId = UUID.randomUUID();
+        private final ChatSpaceCreateRequest request = new ChatSpaceCreateRequest("Engineering", List.of(memberId));
+
+        private void givenMapperBuildsTheSpaceAt(int position, ChatSpaceCreateRequest createRequest) {
+            when(chatSpaceMapper.toEntity(organizationId, admin.getId(), position, createRequest)).thenReturn(
+                    ChatSpace.builder().name("Engineering").position(position).createdBy(admin.getId())
+                            .organizationId(organizationId).build());
+        }
+
+        @SuppressWarnings("unchecked")
+        private List<ChatSpaceMember> savedMembers() {
+            ArgumentCaptor<List<ChatSpaceMember>> members = ArgumentCaptor.forClass(List.class);
+            verify(chatSpaceMemberRepository).saveAllAndFlush(members.capture());
+            return members.getValue();
+        }
+
+        @Test
+        @DisplayName("The space goes after the last one, created by the caller, with the caller and the members named")
+        void validRequest_createsTheSpaceLastWithCreatorAndMembers() {
+            // Arrange: the organization has spaces at positions 0 and 4, and the requested member is active.
+            ChatSpaceResponse answer = ChatSpaceResponse.builder().name("Engineering").build();
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId))
+                    .thenReturn(List.of(space(0), space(4)));
+            Map<UUID, OrganizationMemberStatus> statuses = Map.of(memberId, OrganizationMemberStatus.ACTIVE);
+            when(organizationMemberQueryService.findStatusesByUserIds(organizationId, request.memberIds()))
+                    .thenReturn(statuses);
+            givenMapperBuildsTheSpaceAt(5, request);
+            when(chatSpaceQueryService.readsEverySpace(organizationId, admin.getId())).thenReturn(true);
+            when(chatSpaceMapper.toResponse(eq(admin.getId()), eq(true), any(ChatSpace.class))).thenReturn(answer);
+
+            // Act: the admin creates the space.
+            ChatSpaceResponse response = service.createSpace(admin, organizationId, request);
+
+            // Assert: the space is stored at position 5, the admin and the member are named and everyone is told.
+            assertThat(response).isSameAs(answer);
+            ArgumentCaptor<ChatSpace> saved = ArgumentCaptor.forClass(ChatSpace.class);
+            verify(chatSpaceRepository).save(saved.capture());
+            assertThat(saved.getValue().getPosition()).isEqualTo(5);
+            verify(chatValidator).ensureSpaceLimitNotReached(organizationId, 2);
+            verify(chatValidator).ensureSpaceMembersActive(organizationId, request.memberIds(), statuses);
+            verify(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.CHAT, request.memberIds());
+            List<ChatSpaceMember> members = savedMembers();
+            assertThat(members).extracting(ChatSpaceMember::getUserId).containsExactly(admin.getId(), memberId);
+            assertThat(members).extracting(ChatSpaceMember::getSpaceId).containsOnly(saved.getValue().getId());
+            ChatSpaceChangedEvent event = publishedEvent();
+            assertThat(event.type()).isEqualTo(ChatSpaceChangedEvent.Type.CREATED);
+            assertThat(event.spaceId()).isEqualTo(saved.getValue().getId());
+            assertThat(event.affectedUserIds()).containsExactly(admin.getId(), memberId);
+        }
+
+        @Test
+        @DisplayName("The first space of an organization goes to the top of the order")
+        void organizationWithoutSpace_putsTheSpaceFirst() {
+            // Arrange: the organization has no live space yet.
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId)).thenReturn(List.of());
+            givenMapperBuildsTheSpaceAt(0, request);
+
+            // Act: the admin creates the space.
+            service.createSpace(admin, organizationId, request);
+
+            // Assert: the space is built at position 0.
+            verify(chatSpaceMapper).toEntity(organizationId, admin.getId(), 0, request);
+        }
+
+        @Test
+        @DisplayName("An organization at its space limit gets no new space")
+        void limitReached_createsNothing() {
+            // Arrange: the validator refuses the organization's one space as the limit.
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId))
+                    .thenReturn(List.of(space(0)));
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_LIMIT_REACHED))
+                    .when(chatValidator).ensureSpaceLimitNotReached(organizationId, 1);
+
+            // Act and Assert: the create is refused, nothing is stored and nobody is told.
+            assertThatThrownBy(() -> service.createSpace(admin, organizationId, request))
+                    .isInstanceOf(ValidationException.class);
+            verify(chatSpaceRepository, never()).save(any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("A member who is not active in the organization stops the create")
+        void inactiveMember_createsNothing() {
+            // Arrange: the requested member has no membership, which the validator refuses.
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId)).thenReturn(List.of());
+            when(organizationMemberQueryService.findStatusesByUserIds(organizationId, request.memberIds()))
+                    .thenReturn(Map.of());
+            doThrow(new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SPACE_MEMBER_INVALID))
+                    .when(chatValidator).ensureSpaceMembersActive(organizationId, request.memberIds(), Map.of());
+
+            // Act and Assert: the create is refused and nobody is named.
+            assertThatThrownBy(() -> service.createSpace(admin, organizationId, request))
+                    .isInstanceOf(ValidationException.class);
+            verify(chatSpaceRepository, never()).save(any());
+            verify(chatSpaceMemberRepository, never()).saveAllAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("A member who may not open Chat stops the create")
+        void memberWithoutChat_createsNothing() {
+            // Arrange: the requested member is active but the app check refuses them.
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId)).thenReturn(List.of());
+            doThrow(new ValidationException(ExceptionDomainAccessError.VAL_MEMBER_WITHOUT_APP_ACCESS))
+                    .when(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.CHAT, request.memberIds());
+
+            // Act and Assert: the create is refused and nothing is stored.
+            assertThatThrownBy(() -> service.createSpace(admin, organizationId, request))
+                    .isInstanceOf(ValidationException.class);
+            verify(chatSpaceRepository, never()).save(any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("A creator who also names themselves is named once")
+        void creatorRequestedAsMember_isNamedOnce() {
+            // Arrange: the admin asks to name themselves.
+            ChatSpaceCreateRequest twice = new ChatSpaceCreateRequest("Engineering", List.of(admin.getId()));
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId)).thenReturn(List.of());
+            givenMapperBuildsTheSpaceAt(0, twice);
+
+            // Act: the admin creates the space.
+            service.createSpace(admin, organizationId, twice);
+
+            // Assert: one member row and one affected user, the admin.
+            assertThat(savedMembers()).extracting(ChatSpaceMember::getUserId).containsExactly(admin.getId());
+            assertThat(publishedEvent().affectedUserIds()).containsExactly(admin.getId());
+        }
+    }
+
 }

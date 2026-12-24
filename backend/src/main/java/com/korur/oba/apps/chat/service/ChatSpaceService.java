@@ -8,6 +8,9 @@ package com.korur.oba.apps.chat.service;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Write operations for chat spaces.
@@ -38,4 +41,22 @@ public interface ChatSpaceService {
      * @return ID of the first live space
      */
     UUID findOrCreateDefaultSpace(UUID organizationId);
+
+    /**
+     * Creates a space at the end of the organization's order, with the
+     * creator and the requested users named on it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the creator, an owner or admin
+     * @param organizationId ID of the organization
+     * @param request        name and the users to name besides the creator
+     * @return the new space
+     * @throws ValidationException VAL_CHAT_SPACE_LIMIT_REACHED or VAL_CHAT_SPACE_MEMBER_INVALID, or APP_VAL_002
+     *                             for a user who may not open Chat
+     */
+    ChatSpaceResponse createSpace(User user, UUID organizationId, ChatSpaceCreateRequest request);
+
 }
