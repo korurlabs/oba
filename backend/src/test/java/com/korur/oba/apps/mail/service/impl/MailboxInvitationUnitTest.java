@@ -12,7 +12,10 @@ import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 
 // 4. Internal
@@ -56,6 +59,13 @@ class MailboxInvitationUnitTest {
         return "{\"parsed\":{\"b-ics\":" + event + "}}";
     }
 
+    // Half an hour of another meeting.
+    private static String eventAt(String start) {
+        return event("e2", DAY, "accepted", "")
+                .replaceAll("\"utcStart\":\"[^\"]*\"", "\"utcStart\":\"" + start + "\"")
+                .replaceAll("\"utcEnd\":\"[^\"]*\"", "\"utcEnd\":\"" + Instant.parse(start).plusSeconds(1800) + "\"");
+    }
+
     private String givenAnswer(int index) {
         return bench.stalwart.callsOf("CalendarEvent/set").get(index).path("update").path("e1")
                 .path("participants/p~12/participationStatus").asString("");
@@ -73,7 +83,7 @@ class MailboxInvitationUnitTest {
                     event("e2", DAY, "declined", ""), event("e3", DAY, "accepted", ",\"freeBusyStatus\":\"free\"")));
 
             // Act: open the mail.
-            MailboxMessageResponse mail = bench.queryService.getMail("own.m1", false);
+            MailboxMessageResponse mail = bench.queryService.getMail("own.m1", false, ZoneOffset.UTC);
 
             // Assert: when it is, and that the user can come.
             assertThat(mail.invitation().startsAt()).hasToString("2026-12-28T08:00:00Z");
@@ -87,7 +97,39 @@ class MailboxInvitationUnitTest {
             bench.stalwart.answerMethod("CalendarEvent/get", listed(event("e2", DAY, "accepted", "")));
 
             // Act and Assert: not free.
-            assertThat(bench.queryService.getMail("own.m1", false).invitation().isFree()).isFalse();
+            assertThat(bench.queryService.getMail("own.m1", false, ZoneOffset.UTC).invitation().isFree()).isFalse();
+        }
+
+        @Test
+        @DisplayName("A whole day is the day of the user, for the invitation and for what they have already")
+        void allDayInvitation_countsTheUsersDay() {
+            // Arrange: the 28th, with something at 00:30 of that day in Istanbul, at 00:30 of the day after, and
+            // for the whole day.
+            ZoneId istanbul = ZoneId.of("Europe/Istanbul");
+            String wholeDay = ",\"showWithoutTime\":true";
+            bench.stalwart.answerMethod("CalendarEvent/parse", parsed(event("e1", DAY, "needs-action", wholeDay)
+                    .replace("PT1H", "P1D")));
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(eventAt("2026-12-27T21:30:00Z")),
+                    listed(eventAt("2026-12-28T21:30:00Z")),
+                    listed(event("e2", DAY, "accepted", wholeDay).replace("PT1H", "P1D")));
+
+            // Act and Assert: busy, free, and busy.
+            assertThat(bench.queryService.getMail("own.m1", false, istanbul).invitation().isFree()).isFalse();
+            assertThat(bench.queryService.getMail("own.m1", false, istanbul).invitation().isFree()).isTrue();
+            assertThat(bench.queryService.getMail("own.m1", false, istanbul).invitation().isFree()).isFalse();
+        }
+
+        @Test
+        @DisplayName("An invitation without the id that every calendar knows it by cannot be answered")
+        void withoutUid_isLeftOut() {
+            // Arrange: a file that breaks the standard.
+            bench.stalwart.answerMethod("CalendarEvent/parse", parsed(event("e1", DAY, "needs-action", "")
+                    .replace("\"uid\":\"uid-e1\",", "")));
+
+            // Act and Assert: the mail is shown, and there is nothing to answer.
+            assertThat(bench.queryService.getMail("own.m1", false, ZoneOffset.UTC).invitation()).isNull();
+            assertThatThrownBy(() -> bench.changeService.answerInvitation("own.m1", MailboxInvitationAnswer.ACCEPTED))
+                    .isInstanceOf(NotFoundException.class);
         }
 
         @Test
@@ -99,7 +141,7 @@ class MailboxInvitationUnitTest {
             bench.stalwart.answerMethod("CalendarEvent/get", "{\"list\":[]}");
 
             // Act: open the mail.
-            MailboxInvitationResponse invitation = bench.queryService.getMail("own.m1", false).invitation();
+            MailboxInvitationResponse invitation = bench.queryService.getMail("own.m1", false, ZoneOffset.UTC).invitation();
 
             // Assert: the first and the last day.
             assertThat(invitation).isEqualTo(MailboxInvitationResponse.builder().isAllDay(true).isFree(true)
@@ -116,7 +158,7 @@ class MailboxInvitationUnitTest {
                     event("e1", DAY, "accepted", "").replace("\"request\"", "\"reply\""),
                     event("e1", DAY, "accepted", "").replace("berk@", "ayla@").replace("Ayla@", "can@"))) {
                 bench.stalwart.answerMethod("CalendarEvent/parse", parsed(event));
-                assertThat(bench.queryService.getMail("own.m1", false).invitation()).isNull();
+                assertThat(bench.queryService.getMail("own.m1", false, ZoneOffset.UTC).invitation()).isNull();
             }
         }
 
@@ -127,12 +169,12 @@ class MailboxInvitationUnitTest {
             for (String answer : List.of(parsed(event("e1", DAY, "accepted", "").replace(DAY, "someday")),
                     "{\"notParsable\":[\"b-ics\"]}", "{\"notFound\":[\"b-ics\"]}")) {
                 bench.stalwart.answerMethod("CalendarEvent/parse", answer);
-                assertThat(bench.queryService.getMail("own.m1", false).invitation()).isNull();
+                assertThat(bench.queryService.getMail("own.m1", false, ZoneOffset.UTC).invitation()).isNull();
             }
 
             // Arrange, Act and Assert: a server that refuses to parse at all.
             bench.stalwart.refuseMethod("CalendarEvent/parse", "invalidArguments");
-            assertThat(bench.queryService.getMail("own.m1", false).invitation()).isNull();
+            assertThat(bench.queryService.getMail("own.m1", false, ZoneOffset.UTC).invitation()).isNull();
         }
     }
 
