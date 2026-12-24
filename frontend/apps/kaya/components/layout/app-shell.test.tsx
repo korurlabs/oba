@@ -7,8 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 // selector. A static render cannot open a menu or click a row, so the Select
 // keeps the `onValueChange` the selector registers and a test calls it as Radix
 // does. The identity, the session, the current user, the save and the theme
-// are fixed values or recorders; the profile menu and app switcher are
-// stand-ins that show only what the shell hands them.
+// are fixed values or recorders; the profile menu, notification bell and app
+// switcher are stand-ins that show only what the shell hands them.
 type Membership = { organizationId: string; name: string };
 
 let memberships: Membership[];
@@ -31,6 +31,7 @@ const actualGetMe = { ...(await import("@oba/shared/features/users/hooks/use-get
 const actualUpdateMe = { ...(await import("@oba/shared/features/users/hooks/use-update-me")) };
 const actualSwitcher = { ...(await import("@oba/shared/components/app-header/app-switcher")) };
 const actualProfile = { ...(await import("@oba/shared/components/app-header/profile-dropdown")) };
+const actualInbox = { ...(await import("@oba/shared/features/inbox")) };
 const actualDarkMode = { ...(await import("@oba/shared/features/users/hooks/use-dark-mode")) };
 const actualStoredTheme = { ...(await import("@/hooks/use-stored-theme")) };
 const actualNext = { ...(await import("next/navigation")) };
@@ -118,7 +119,13 @@ mock.module("@oba/shared/features/users/hooks/use-update-me", () => ({
 }));
 mock.module("@oba/shared/components/app-header/app-switcher", () => ({
   ...actualSwitcher,
-  AppSwitcher: () => null,
+  AppSwitcher: ({ currentAppId }: { currentAppId: string }) => <div data-switcher={currentAppId} />,
+}));
+mock.module("@oba/shared/features/inbox", () => ({
+  ...actualInbox,
+  InboxBell: ({ organizationId }: { organizationId: string | null }) => (
+    <div data-bell={organizationId} />
+  ),
 }));
 // The real dropdown draws its content only once open; the stand-in draws the
 // extra content in place and the Dark mode switch's state as an attribute, so
@@ -178,6 +185,7 @@ afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-update-me", () => actualUpdateMe);
   mock.module("@oba/shared/components/app-header/app-switcher", () => actualSwitcher);
   mock.module("@oba/shared/components/app-header/profile-dropdown", () => actualProfile);
+  mock.module("@oba/shared/features/inbox", () => actualInbox);
   mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => actualDarkMode);
   mock.module("@/hooks/use-stored-theme", () => actualStoredTheme);
   mock.module("@/lib/identity/identity-context", () => actualIdentity);
@@ -252,6 +260,10 @@ describe("Kaya header", () => {
     await onValueChange("org-1");
     expect(updatedMe).toEqual([]);
     expect(switched).toEqual([]);
+  });
+
+  test("the bell of the organization in use sits directly before the app switcher", () => {
+    expect(render()).toContain('<div data-bell="org-1"></div><div data-switcher="kaya"></div>');
   });
 
   test("the profile menu gets no extra item, such as an Organization item", () => {

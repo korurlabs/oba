@@ -54,10 +54,30 @@
   },
   "notifications": {
     "title": "Meldingen",
-    "subtitle": "Kies welke updates je ontvangt en waar",
-    "panelSubtitle": "Configureer meldingsvoorkeuren",
-    "panelDescription": "E-mail- en in-app meldingsvoorkeuren zijn hier binnenkort beschikbaar.",
-    "comingSoon": "Binnenkort beschikbaar..."
+    "subtitle": "Je meldingen in de huidige organisatie",
+    "filter": {
+      "label": "Tonen",
+      "all": "Alle",
+      "unread": "Ongelezen"
+    },
+    "empty": {
+      "title": "Nog geen meldingen",
+      "description": "Als iemand je werk toewijst of je noemt, verschijnt dat hier."
+    },
+    "emptyUnread": {
+      "title": "Geen ongelezen meldingen",
+      "description": "Je hebt alle meldingen in deze organisatie gelezen."
+    },
+    "noOrganization": {
+      "title": "Geen organisatie geselecteerd",
+      "description": "Meldingen horen bij een organisatie. Selecteer er bovenaan de pagina een om die van jou te zien."
+    },
+    "pagination": {
+      "label": "Pagina's",
+      "previous": "Vorige",
+      "next": "Volgende",
+      "summary": "Pagina {page} van {pages} · {total, plural, one {# melding} other {# meldingen}}"
+    }
   },
   "settings": {
     "subtitle": "Configureer je applicatievoorkeuren",

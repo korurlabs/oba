@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -64,6 +65,22 @@ public interface EntityMentionRepository
      */
     List<EntityMention> findByOrganizationIdAndSourceTypeAndSourceId(
             UUID organizationId, MentionEntityType sourceType, UUID sourceId);
+
+    /**
+     * Every mention that the given sources of an organization hold, by position; uses entity_mentions_uk. A
+     * position counts per target type, so the target type and the id only keep the order stable.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization the sources belong to
+     * @param sourceType     the kind of entity whose text holds the mentions
+     * @param sourceIds      the entities whose text holds the mentions, bounded by the caller
+     * @return the mentions of all the sources together, empty when they have none
+     */
+    List<EntityMention> findByOrganizationIdAndSourceTypeAndSourceIdInOrderByPositionAscTargetTypeAscIdAsc(
+            UUID organizationId, MentionEntityType sourceType, Collection<UUID> sourceIds);
 
     /**
      * Serialises the syncs of one source until the caller's transaction ends, so parallel saves of the

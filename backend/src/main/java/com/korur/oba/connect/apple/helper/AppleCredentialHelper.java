@@ -28,6 +28,7 @@ import java.security.GeneralSecurityException;
 import java.security.PrivateKey;
 import java.security.Provider;
 import java.security.Signature;
+import java.security.cert.CertificateEncodingException;
 import java.security.cert.X509Certificate;
 import java.util.Base64;
 
@@ -53,7 +54,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @Component
 @RequiredArgsConstructor
@@ -155,6 +156,30 @@ public class AppleCredentialHelper {
     }
 
     /**
+     * Writes a certificate alone as DER, the form an MDM command carries a certificate in.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param source      where the certificate comes from
+     * @param label       what the certificate is, such as "FileVault escrow certificate"
+     * @param certificate the certificate
+     * @return the certificate as DER
+     */
+    public byte[] writeCertificateDer(AppleCredentialSource source, String label, X509Certificate certificate) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleCredentialHelperLogConstant.WRITING_CERTIFICATE_DER,
+                label);
+        // A certificate that cannot be encoded is refused by its label, like one that cannot be read.
+        byte[] der = encodeCertificateDer(certificate);
+        appleCredentialValidator.ensureCredentialRead(der, source, label,
+                ExceptionDomainAppleError.API_APPLE_CERTIFICATE_UNREADABLE);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleCredentialHelperLogConstant.CERTIFICATE_DER_WRITTEN,
+                label, der.length);
+        return der;
+    }
+
+    /**
      * Reads the UID attribute of a certificate's subject, where an MDM push certificate names its topic.
      *
      * @param certificate the certificate
@@ -184,6 +209,32 @@ public class AppleCredentialHelper {
             return null;
         }
         return text.toString();
+    }
+
+    /**
+     * Purpose:
+     * The DER of the certificate; null when it cannot be encoded, so the caller's validator refuses it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param certificate the certificate to encode
+     * @return the DER bytes, or null when the certificate cannot be encoded
+     */
+    private byte[] encodeCertificateDer(X509Certificate certificate) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleCredentialHelperLogConstant.ENCODING_CERTIFICATE_DER);
+        byte[] der = null;
+        try {
+            der = certificate.getEncoded();
+        } catch (CertificateEncodingException exception) {
+            // rule-10-no-op -- reason: null makes the caller's validator refuse the certificate by its label;
+            // the encoder's message may quote the value, so it is not kept.
+            der = null;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleCredentialHelperLogConstant.CERTIFICATE_DER_ENCODED,
+                der != null);
+        return der;
     }
 
     private String decodePem(String value) {
