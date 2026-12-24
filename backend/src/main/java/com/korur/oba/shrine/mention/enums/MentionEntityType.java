@@ -28,7 +28,7 @@ import com.korur.oba.shrine.access.enums.App;
  *
  * RELATION belongs to Otak and is mentioned through a {@code <#type:uuid>} token.
  *
- * DOCUMENT belongs to Aru, the documents app, and is mentioned through a {@code <#type:uuid>} token. A
+ * DOCUMENT belongs to Drive, the documents app, and is mentioned through a {@code <#type:uuid>} token. A
  * relation's document also needs Otak, which its provider checks.
  *
  * KALKAN_PAGE belongs to Kalkan and is mentioned through a {@code <#type:uuid>} token.
@@ -36,14 +36,14 @@ import com.korur.oba.shrine.access.enums.App;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public enum MentionEntityType {
     USER(null, false),
     TICKET(App.KAZAN, true),
     COMPLIANCE_POLICY(App.KAZAN, true),
     RELATION(App.OTAK, true),
-    DOCUMENT(App.ARU, true),
+    DOCUMENT(App.DRIVE, true),
     KALKAN_PAGE(App.KALKAN, true);
 
     private final App app;

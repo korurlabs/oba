@@ -218,6 +218,19 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_VOICE_CHANNEL_PURPOSE = "Chat voice channel cannot take purpose {}: channelId={}";
 
     /**
+     * Log message for when a channel names a space it cannot go into: a space
+     * that is deleted, unknown or of another organization, or any space for a
+     * purpose channel.
+     */
+    public static final String CHAT_CHANNEL_SPACE_MISMATCH = "Chat channel with purpose {} cannot go into space {}: organizationId={}";
+
+    /**
+     * Log message for when an update would move a channel between GENERAL,
+     * which lives in a space, and another purpose, which has none.
+     */
+    public static final String CHAT_CHANNEL_PURPOSE_SPACE_MISMATCH = "Chat channel cannot change purpose from {} to {}: channelId={}";
+
+    /**
      * Log message for when a message, thread, reaction, pin or typing signal targets a channel that is not a text channel.
      */
     public static final String CHAT_CHANNEL_NOT_TEXT = "Chat text operation refused on a {} channel: channelId={}";
