@@ -24,6 +24,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.dto.StalwartSession;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -140,7 +141,7 @@ public class StalwartJmapClient {
             int status = exception.getStatusCode().value();
             if (status == HttpStatus.UNAUTHORIZED.value()) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TOKEN_REFUSED, path);
-                throw new UnauthorizedException(ExceptionDomainStalwartError.AUT_TOKEN_REFUSED);
+                throw new UnauthorizedException(ExceptionSecurityError.UNAUTHORIZED);
             }
             if (status == HttpStatus.FORBIDDEN.value()) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, ACCESS_REFUSED, path);

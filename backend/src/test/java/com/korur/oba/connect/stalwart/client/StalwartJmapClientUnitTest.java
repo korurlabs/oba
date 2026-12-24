@@ -22,6 +22,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.dto.StalwartSession;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -81,10 +82,10 @@ class StalwartJmapClientUnitTest {
         @Test
         @DisplayName("An expired or unknown token is refused as not signed in")
         void tokenNotAccepted_throwsUnauthorized() {
-            // Act and Assert: the server's 401 stays a 401 with its own code.
+            // Act and Assert: the server's 401 stays a 401, with the one code every 401 has.
             assertThatThrownBy(() -> client.findSession("expired"))
                     .isInstanceOf(UnauthorizedException.class)
-                    .hasMessageContaining("did not accept your sign-in");
+                    .hasMessage(ExceptionSecurityError.UNAUTHORIZED.getMessage());
         }
 
         @Test
