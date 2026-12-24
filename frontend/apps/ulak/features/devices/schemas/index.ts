@@ -99,6 +99,7 @@ export const DeviceRuleKeySchema = z.enum([
   "GATEKEEPER",
   "CHECK_IN",
   "BASELINE_PROFILES",
+  "MACOS_VULNERABILITIES",
 ]);
 export type DeviceRuleKey = z.infer<typeof DeviceRuleKeySchema>;
 export const DeviceRuleKey = DeviceRuleKeySchema.enum;
@@ -287,12 +288,15 @@ export type DeviceProfileStatus = z.infer<typeof DeviceProfileStatusSchema>;
 
 /**
  * One open finding of a Mac: the Kazan ticket opened for a device rule it
- * fails. The ticket key addresses the ticket's page in Kazan.
+ * fails. The ticket key addresses the ticket's page in Kazan. The rule key
+ * also accepts a key this app does not know yet, so a rule Kazan adds later
+ * never makes the whole compliance answer unreadable; the panel shows such a
+ * key as it came.
  */
 export const DeviceFindingSchema = z.object({
   ticketKey: z.string(),
   title: z.string(),
-  ruleKey: DeviceRuleKeySchema,
+  ruleKey: z.union([DeviceRuleKeySchema, z.string()]),
   priority: TicketPrioritySchema,
   openedAt: instantSchema,
 });

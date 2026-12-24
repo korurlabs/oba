@@ -1053,7 +1053,8 @@
         "SIP": "System Integrity Protection aan",
         "GATEKEEPER": "Gatekeeper aan",
         "CHECK_IN": "Recente check-in",
-        "BASELINE_PROFILES": "Basisprofielen geïnstalleerd"
+        "BASELINE_PROFILES": "Basisprofielen geïnstalleerd",
+        "MACOS_VULNERABILITIES": "macOS-beveiligingsupdates geïnstalleerd"
       }
     },
     "profiles": {

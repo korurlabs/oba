@@ -1053,7 +1053,8 @@
         "SIP": "Sistem Bütünlüğü Koruması açık",
         "GATEKEEPER": "Gatekeeper açık",
         "CHECK_IN": "Yakın zamanda bağlantı",
-        "BASELINE_PROFILES": "Temel profiller kurulu"
+        "BASELINE_PROFILES": "Temel profiller kurulu",
+        "MACOS_VULNERABILITIES": "macOS güvenlik güncellemeleri yüklü"
       }
     },
     "profiles": {
