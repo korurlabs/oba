@@ -1,7 +1,7 @@
 "use client";
 
 import type { LucideIcon } from "lucide-react";
-import { AlertCircle, ExternalLink, Link2, Siren, Ticket } from "lucide-react";
+import { AlertCircle, BookOpen, ExternalLink, Link2, Siren, Ticket } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { CHAT_PATH } from "@oba/shared/constants/apps";
 import { useMenuApps } from "@oba/shared/hooks/use-menu-apps";
@@ -18,6 +18,9 @@ import {
 } from "@oba/ui/sky/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHomeSummary } from "../hooks/use-home-summary";
+
+/** The company's own pages on how it works; not an Oba app, so the app menu does not hold it. */
+const BETIKS_URL = "https://betiks.korur.com";
 
 const ITEM_CLASS = "cursor-pointer gap-2";
 
@@ -124,6 +127,14 @@ export function HomeLinksMenu() {
               )}
             </DropdownMenuItem>
           ))}
+          <DropdownMenuItem asChild className={ITEM_CLASS}>
+            <a href={BETIKS_URL} target="_blank" rel="noopener noreferrer">
+              <BookOpen aria-hidden className="text-muted-foreground size-4" />
+              <span>{t("apps.betiks.name")}</span>
+              <ExternalLink aria-hidden className="text-muted-foreground ml-auto size-3.5" />
+              <span className="sr-only">{t("opensInNewTab")}</span>
+            </a>
+          </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>

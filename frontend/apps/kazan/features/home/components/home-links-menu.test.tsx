@@ -109,6 +109,7 @@ describe("HomeLinksMenu", () => {
       ["https://mail.example.test", "Mail"],
       ["https://aru.example.test", "Drive"],
       ["https://vault.example.test", "Vault"],
+      ["https://betiks.korur.com", "apps.betiks.name"],
     ]);
   });
 
@@ -120,6 +121,7 @@ describe("HomeLinksMenu", () => {
       "links.openSprintTickets",
       "Mail",
       "Vault",
+      "apps.betiks.name",
     ]);
   });
 });
