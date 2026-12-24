@@ -1,21 +1,15 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, type ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Paperclip, Sparkles } from "lucide-react";
+import { Paperclip } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { FormProvider, useForm, type ControllerRenderProps } from "react-hook-form";
 import { Button } from "@oba/ui/sky/button";
 import { Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@oba/ui/components/form";
 import { cn } from "@/lib/utils";
-import {
-  dropDraftUndo,
-  useDeleteMail,
-  useSaveDraft,
-  useSendMail,
-  useWriteDraft,
-} from "../hooks/use-mail-changes";
+import { dropDraftUndo, useDeleteMail, useSaveDraft, useSendMail } from "../hooks/use-mail-changes";
 import { useUnsentMail } from "../hooks/use-unsent";
 import { composeFormSchema, MailSenderSchema, type ComposeValues } from "../schemas";
 
@@ -40,10 +34,9 @@ export type ComposeFormProps = {
 };
 
 /**
- * Writes one mail. AI can write a first version from a few words; it fills
- * only what is still empty and keeps what the user already wrote. Sending
- * needs a recipient, saving a draft needs nothing. Closing a form with changes
- * saves them as a draft, so no text is lost without the user asking for it.
+ * Writes one mail. Sending needs a recipient, saving a draft needs nothing.
+ * Closing a form with changes saves them as a draft, so no text is lost without
+ * the user asking for it.
  */
 export function ComposeForm({
   unsentId,
@@ -55,7 +48,6 @@ export function ComposeForm({
 }: ComposeFormProps) {
   const t = useTranslations("mail.compose");
   const formId = useId();
-  const [brief, setBrief] = useState("");
   const { unsent, setUnsent, putBack } = useUnsentMail(unsentId);
   const form = useForm<ComposeValues>({
     resolver: zodResolver(composeFormSchema(t)),
@@ -68,7 +60,6 @@ export function ComposeForm({
     onReopen();
   });
   const remove = useDeleteMail();
-  const write = useWriteDraft();
   const isBusy = send.isPending || save.isPending || remove.isPending;
 
   const { watch, getValues } = form;
@@ -89,17 +80,6 @@ export function ComposeForm({
     forget();
     onClose();
   };
-
-  const writeDraft = () =>
-    write.mutate(brief, {
-      onSuccess: ({ data }) => {
-        if (!data) return;
-        const { to, subject, text } = form.getValues();
-        form.setValue("to", to || data.to, { shouldValidate: form.getFieldState("to").invalid });
-        form.setValue("subject", subject || data.subject);
-        form.setValue("text", text.trim() ? `${data.text}\n\n${text.trimStart()}` : data.text);
-      },
-    });
 
   return (
     <FormProvider {...form}>
@@ -178,32 +158,6 @@ export function ComposeForm({
             <span className="truncate">{attachment}</span>
           </p>
         )}
-      </form>
-      <form
-        aria-label={t("ai.label")}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (brief.trim()) writeDraft();
-        }}
-        className="bg-summary focus-within:border-ring mx-4 mb-2.5 flex shrink-0 items-center gap-2.5 rounded-[18px] border border-transparent py-2.5 pr-2.5 pl-4"
-      >
-        <Sparkles aria-hidden className="text-link size-[17px] shrink-0" />
-        <Input
-          type="text"
-          value={brief}
-          onChange={(event) => setBrief(event.target.value)}
-          aria-label={t("ai.label")}
-          placeholder={t("ai.label")}
-          className={FIELD}
-        />
-        <Button
-          type="submit"
-          variant="outline"
-          disabled={!brief.trim() || write.isPending}
-          className="bg-card"
-        >
-          {write.isPending ? t("ai.writing") : t("ai.write")}
-        </Button>
       </form>
       <div className="flex shrink-0 justify-end gap-2 px-4 pb-4">
         <Button variant="secondary" size="lg" disabled={isBusy} onClick={saveAndClose}>

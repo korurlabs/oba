@@ -81,7 +81,6 @@
       "archive": "Archiveren",
       "later": "Later",
       "toInbox": "Naar Postvak IN",
-      "createTicket": "Ticket maken",
       "forward": "Doorsturen"
     },
     "changes": {
@@ -92,7 +91,6 @@
         "later": "Morgen weer in je Postvak IN",
         "archive": "Mail gearchiveerd"
       },
-      "ticketCreated": "Ticket gemaakt in Operate",
       "attachmentSaved": "Bewaard in Drive",
       "replySent": "Antwoord verzonden",
       "invitation": {
@@ -120,7 +118,6 @@
     },
     "invitation": {
       "label": "Uitnodiging",
-      "when": "{day}, {start} tot {end}",
       "free": "Je agenda is vrij op dit moment.",
       "busy": "Je hebt al iets op dit moment.",
       "accept": "Accepteren",
@@ -151,11 +148,6 @@
       "subjectPlaceholder": "Waar gaat het over?",
       "text": "Bericht",
       "textPlaceholder": "Schrijf je mail",
-      "ai": {
-        "label": "Vertel AI wat het moet schrijven",
-        "write": "Concept schrijven",
-        "writing": "Bezig met schrijven"
-      },
       "save": "Bewaren als concept",
       "send": "Versturen",
       "forwarded": "Doorgestuurde mail van {name}:",

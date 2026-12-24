@@ -9,13 +9,11 @@ import {
   undoChange,
 } from "../sample/mail-store";
 import { MAIL_NOT_FOUND } from "../lib/mail-problem";
-import { SAMPLE_PROPOSAL } from "../sample/sample-mails";
 import {
   MailAnswer,
   MailFolder,
   SharedMailboxSchema,
   mailSummarySchema,
-  type DraftProposal,
   type Mail,
   type MailChange,
   type MailCounts,
@@ -91,17 +89,6 @@ export async function markMailRead(mailId: string) {
   return changeMail(mailId, () => ({ isUnread: false }));
 }
 
-/** Creates a Kazan ticket from a mail and links it in the summary. */
-export async function createTicket(mailId: string) {
-  return changeMail(mailId, ({ summary }) => ({
-    hasTicket: true,
-    summary: summary && {
-      ...summary,
-      links: [...summary.links, { label: "New ticket in Operate", app: "kazan" }],
-    },
-  }));
-}
-
 /** Saves the attachment of a mail in the Aru library. */
 export async function saveAttachment(mailId: string) {
   return changeMail(mailId, ({ attachment }) => ({
@@ -128,12 +115,9 @@ function previewOf(text: string): string {
 export async function replyToMail({
   mailId,
   text,
-  hasAttachment,
 }: {
   mailId: string;
   text: string;
-  /** Whether the prepared attachment goes with it. */
-  hasAttachment: boolean;
 }): Promise<ApiResponse<MailChange>> {
   const mail = requireMail(mailId);
   const reply: Mail = {
@@ -149,10 +133,7 @@ export async function replyToMail({
     preview: previewOf(text),
     text,
     summary: null,
-    attachment:
-      hasAttachment && mail.preparedReply?.attachment
-        ? { name: mail.preparedReply.attachment, isSavedToAru: true }
-        : null,
+    attachment: null,
     preparedReply: null,
   };
   const answered: Mail = { ...mail, answer: MailAnswer.replied, needsAnswer: false };
@@ -188,7 +169,6 @@ function toDraft({ draftId, from, to, subject, text, attachment }: WrittenMail):
     preparedReply: null,
     invitation: null,
     block: null,
-    hasTicket: false,
   };
 }
 
@@ -201,9 +181,4 @@ export async function sendMail(written: WrittenMail): Promise<ApiResponse<MailCh
   const draft = toDraft(written);
   changeMails([draft]);
   return answer({ undoToken: changeMails([{ ...draft, folder: MailFolder.sent }]) });
-}
-
-/** Writes a mail from a few words. The sample knows one mail, whatever the words are. */
-export async function writeDraft(_brief: string): Promise<ApiResponse<DraftProposal>> {
-  return answer(SAMPLE_PROPOSAL);
 }

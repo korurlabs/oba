@@ -81,7 +81,6 @@
       "archive": "Archive",
       "later": "Later",
       "toInbox": "Move to inbox",
-      "createTicket": "Create ticket",
       "forward": "Forward"
     },
     "changes": {
@@ -92,7 +91,6 @@
         "later": "Back in your inbox tomorrow",
         "archive": "Mail archived"
       },
-      "ticketCreated": "Ticket created in Operate",
       "attachmentSaved": "Saved in Drive",
       "replySent": "Reply sent",
       "invitation": {
@@ -120,7 +118,6 @@
     },
     "invitation": {
       "label": "Invitation",
-      "when": "{day}, {start} to {end}",
       "free": "Your calendar is free at this time.",
       "busy": "You already have something at this time.",
       "accept": "Accept",
@@ -151,11 +148,6 @@
       "subjectPlaceholder": "What is it about?",
       "text": "Message",
       "textPlaceholder": "Write your mail",
-      "ai": {
-        "label": "Tell AI what to write",
-        "write": "Write draft",
-        "writing": "Writing"
-      },
       "save": "Save as draft",
       "send": "Send",
       "forwarded": "Forwarded mail from {name}:",

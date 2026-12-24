@@ -81,7 +81,6 @@
       "archive": "Arşivle",
       "later": "Sonra",
       "toInbox": "Gelen kutusuna taşı",
-      "createTicket": "Bilet oluştur",
       "forward": "İlet"
     },
     "changes": {
@@ -92,7 +91,6 @@
         "later": "Yarın gelen kutunuzda",
         "archive": "Posta arşivlendi"
       },
-      "ticketCreated": "Operate'te bilet oluşturuldu",
       "attachmentSaved": "Drive'a kaydedildi",
       "replySent": "Yanıt gönderildi",
       "invitation": {
@@ -120,7 +118,6 @@
     },
     "invitation": {
       "label": "Davet",
-      "when": "{day}, {start} - {end}",
       "free": "Takviminiz bu saatte boş.",
       "busy": "Bu saatte başka bir işiniz var.",
       "accept": "Kabul et",
@@ -151,11 +148,6 @@
       "subjectPlaceholder": "Ne hakkında?",
       "text": "Mesaj",
       "textPlaceholder": "Postanızı yazın",
-      "ai": {
-        "label": "Yapay zekâya ne yazacağını söyleyin",
-        "write": "Taslak yaz",
-        "writing": "Yazılıyor"
-      },
       "save": "Taslak olarak kaydet",
       "send": "Gönder",
       "forwarded": "{name} tarafından gönderilen posta:",

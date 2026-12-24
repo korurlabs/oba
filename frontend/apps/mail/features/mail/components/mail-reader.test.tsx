@@ -50,17 +50,6 @@ describe("reading a mail", () => {
     expect(archive.text()).toContain("Mail you archive appears here.");
   });
 
-  test("a ticket is offered once, and only for mail a person wrote", async () => {
-    const screen = await renderMail(<MailView view="inbox" />);
-    expect(hasButton(screen, "Create ticket")).toBe(false);
-    await press(screen, "VPN drops every afternoon");
-    await press(screen, "Create ticket");
-    expect(screen.text()).toContain("New ticket in Operate");
-    expect(hasButton(screen, "Create ticket")).toBe(false);
-    await press(screen, "Your Mac needs an update");
-    expect(hasButton(screen, "Create ticket")).toBe(false);
-  });
-
   test("the attachment is saved to Drive once", async () => {
     const screen = await renderMail(<MailView view="inbox" />);
     await press(screen, "Save to Drive");

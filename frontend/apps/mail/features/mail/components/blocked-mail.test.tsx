@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { mailRows, press, renderMail, restore, toasts, undo } from "../__tests__/harness";
+import { changeMails, findMail } from "../sample/mail-store";
 
 const { MailView } = await import("./mail-view");
 
@@ -44,5 +45,16 @@ describe("a blocked mail", () => {
     await screen.unmount();
     const inbox = await renderMail(<MailView view="inbox" />, "?mail=fake-atlas");
     expect(inbox.text()).toContain("Please pay the December invoice to the new account.");
+  });
+
+  test("without evidence shows its sender and plain text, and no link", async () => {
+    const blocked = findMail("fake-atlas");
+    if (!blocked) throw new Error("The sample has no blocked mail");
+    changeMails([{ ...blocked, block: null, text: "Pay at https://bad.example now" }]);
+    const screen = await renderMail(<MailView view="blocked" />);
+    expect(screen.text()).toContain("finance@atlaslojistlk.example");
+    expect(screen.text()).toContain("Pay at https://bad.example now");
+    expect(screen.byTag("a")).toEqual([]);
+    expect(screen.text()).toContain("Delete now");
   });
 });

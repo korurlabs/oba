@@ -7,7 +7,6 @@ import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-
 import type { ApiResponse } from "@oba/shared/schema";
 import {
   answerInvitation,
-  createTicket,
   deleteMail,
   markMailRead,
   moveMail,
@@ -16,7 +15,6 @@ import {
   saveDraft,
   sendMail,
   undoMailChange,
-  writeDraft,
 } from "../api";
 import type { MailChange, MailFolder, MailSummary, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
@@ -110,11 +108,6 @@ export function useDeleteMail() {
   });
 }
 
-export function useCreateTicket() {
-  const t = useTranslations("mail.changes");
-  return useUndoableChange(createTicket, () => t("ticketCreated"));
-}
-
 export function useSaveAttachment() {
   const t = useTranslations("mail.changes");
   return useUndoableChange(saveAttachment, () => t("attachmentSaved"));
@@ -166,11 +159,6 @@ export function useSaveDraft(onSaved: () => void, putBack: (written: WrittenMail
  */
 export function dropDraftUndo(): void {
   toast.dismiss(DRAFT_SAVED);
-}
-
-/** Asks AI for a first version; it goes to the form and changes no mail. */
-export function useWriteDraft() {
-  return useMutation({ mutationFn: writeDraft, onError: useChangeError() });
 }
 
 /** Marks a mail read without a message, since opening it is the whole action. */

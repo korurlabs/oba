@@ -44,7 +44,7 @@ describe("mail api on the sample mail", () => {
     ["Hi Ege,\n\nThe contract is signed.\nAyla", "The contract is signed."],
     ["Thank you,", "Thank you,"],
   ])("the list shows what the reply %j says", async (text, preview) => {
-    const { data } = await replyToMail({ mailId: "ege-call", text, hasAttachment: false });
+    const { data } = await replyToMail({ mailId: "ege-call", text });
     expect((await listMails({ view: "sent" })).data?.[0]?.preview).toBe(preview);
     await undoMailChange(data?.undoToken ?? "");
   });

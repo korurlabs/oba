@@ -80,8 +80,8 @@ export function MailReader({
         composeForm({ from: "own", to: "", subject: "", text: "" }, null)
       ) : !mailId ? (
         <p className="text-muted-foreground m-auto text-sm">{t("chooseMail")}</p>
-      ) : mail?.block && mail.folder === MailFolder.blocked ? (
-        <BlockedMail key={mail.id} mailId={mail.id} block={mail.block} onClose={onClose} />
+      ) : mail && mail.folder === MailFolder.blocked ? (
+        <BlockedMail key={mail.id} mail={mail} onClose={onClose} />
       ) : mail?.folder === MailFolder.drafts ? (
         composeForm(
           {

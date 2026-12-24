@@ -10,14 +10,11 @@ export type UnsentReply = {
   version: ReplyVersion;
   /** What the user typed; undefined while the prepared reply stands. */
   text: string | undefined;
-  /** Whether the prepared attachment goes with the reply. */
-  hasAttachment: boolean;
 };
 
 const UNTOUCHED: UnsentReply = {
   version: ReplyVersion.normal,
   text: undefined,
-  hasAttachment: true,
 };
 
 type Texts<T> = {

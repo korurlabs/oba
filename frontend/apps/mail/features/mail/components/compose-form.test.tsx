@@ -21,18 +21,18 @@ const field = (screen: Screen, name: string): Handle => {
   if (!handle) throw new Error(`The form has no field "${name}"`);
   return handle;
 };
-const submit = async (screen: Screen, form: "mail" | "ai") => {
-  await screen.byTag("form")[form === "mail" ? 0 : 1]?.submit();
+const submit = async (screen: Screen) => {
+  await screen.byTag("form")[0]?.submit();
   await screen.settle();
 };
 
 describe("writing a mail", () => {
   test("a mail without a full address is not sent", async () => {
     const screen = await renderMail(<MailView view="inbox" />, "?compose=new");
-    await submit(screen, "mail");
+    await submit(screen);
     expect(screen.text()).toContain("Add who the mail is for.");
     await field(screen, "to").change("mert");
-    await submit(screen, "mail");
+    await submit(screen);
     expect(screen.text()).toContain("This is not a full mail address.");
     expect(toasts).toEqual([]);
   });
@@ -42,7 +42,7 @@ describe("writing a mail", () => {
     await field(screen, "to").change("selin@atlaslojistik.example");
     await field(screen, "subject").change("Go-live");
     await field(screen, "text").change("See you on 4 January.");
-    await submit(screen, "mail");
+    await submit(screen);
     expect(toasts.map((toast) => toast.text)).toEqual(["Mail sent"]);
     expect(mailRows(screen)[0]).toContain("To Selin Aksoy, Atlas Lojistik");
     await undo(screen);
@@ -52,33 +52,12 @@ describe("writing a mail", () => {
     expect(field(drafts, "text").value).toBe("See you on 4 January.");
   });
 
-  test("AI fills what is empty and keeps what the user wrote", async () => {
-    const screen = await renderMail(<MailView view="inbox" />, "?compose=new");
-    await field(screen, "subject").change("My subject");
-    await field(screen, "text").change("My words");
-    await screen.byAttribute("placeholder", "Tell AI what to write")[0]?.change("Ask Mert");
-    await submit(screen, "ai");
-    expect(field(screen, "to").value).toBe("mert@korur.example");
-    expect(field(screen, "subject").value).toBe("My subject");
-    expect(field(screen, "text").value).toMatch(/^Hi Mert,[^]*My words$/);
-  });
-
-  test("a recipient AI fills in clears the error of a refused send", async () => {
-    const screen = await renderMail(<MailView view="inbox" />, "?compose=new");
-    await submit(screen, "mail");
-    expect(screen.text()).toContain("Add who the mail is for.");
-    await screen.byAttribute("placeholder", "Tell AI what to write")[0]?.change("Ask Mert");
-    await submit(screen, "ai");
-    expect(field(screen, "to").value).toBe("mert@korur.example");
-    expect(screen.text()).not.toContain("Add who the mail is for.");
-  });
-
   test("a forwarded mail that is forwarded again keeps one Fwd", async () => {
     const screen = await renderMail(<TwoPages views={["inbox", "sent"]} />);
     await press(screen, "Forward");
     await field(screen, "to").change("mert@korur.example");
     await field(screen, "text").change("For your file");
-    await submit(screen, "mail");
+    await submit(screen);
     await press(screen, "Go to sent");
     await press(screen, "Fwd: SLA appendix before go-live");
     await press(screen, "Forward");
@@ -198,7 +177,7 @@ describe("writing a mail", () => {
       const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
       await field(screen, "to").change("mert@korur.example");
       await press(screen, "Close");
-      await (action === "Send" ? submit(screen, "mail") : press(screen, action));
+      await (action === "Send" ? submit(screen) : press(screen, action));
       expect(toasts.map((toast) => toast.text)).not.toContain("Draft saved");
       expect(mailRows(screen)).toEqual([]);
     }
@@ -237,7 +216,7 @@ describe("writing a mail", () => {
     const screen = await renderMail(<MailView view="inbox" />);
     await press(screen, "Forward");
     await field(screen, "to").change("mert@korur.example");
-    await submit(screen, "mail");
+    await submit(screen);
     await press(screen, "Forward");
     expect(field(screen, "to").value).toBe("");
   });

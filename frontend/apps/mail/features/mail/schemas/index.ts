@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { instantSchema } from "@oba/shared/lib/date-schemas";
+import { eventTimeSchema } from "@/lib/event-time";
 
 /** The folders of every mailbox, in the order of the menu. */
 export const MailFolderSchema = z.enum(["inbox", "later", "drafts", "sent", "archive", "blocked"]);
@@ -81,16 +82,9 @@ export const mailSchema = mailSummarySchema.extend({
     })
     .nullable(),
   attachment: z.object({ name: z.string(), isSavedToAru: z.boolean() }).nullable(),
-  /** The reply AI prepared, and the file that goes with it. */
-  preparedReply: z
-    .object({
-      texts: z.record(ReplyVersionSchema, z.string()),
-      attachment: z.string().nullable(),
-    })
-    .nullable(),
-  invitation: z
-    .object({ startsAt: instantSchema, endsAt: instantSchema, isFree: z.boolean() })
-    .nullable(),
+  /** The reply AI prepared. */
+  preparedReply: z.object({ texts: z.record(ReplyVersionSchema, z.string()) }).nullable(),
+  invitation: eventTimeSchema.and(z.object({ isFree: z.boolean() })).nullable(),
   /** Why a dangerous mail was kept out of the inbox. */
   block: z
     .object({
@@ -101,7 +95,6 @@ export const mailSchema = mailSummarySchema.extend({
       reasons: z.array(z.string()),
     })
     .nullable(),
-  hasTicket: z.boolean(),
 });
 export type Mail = z.infer<typeof mailSchema>;
 
@@ -130,14 +123,6 @@ export const writtenMailSchema = composeValuesSchema.extend({
   attachment: z.string().nullable(),
 });
 export type WrittenMail = z.infer<typeof writtenMailSchema>;
-
-/** What AI wrote from a few words of the user. */
-export const draftProposalSchema = composeValuesSchema.pick({
-  to: true,
-  subject: true,
-  text: true,
-});
-export type DraftProposal = z.infer<typeof draftProposalSchema>;
 
 /** The answer to a change of mail: the token that undoes it. */
 export const mailChangeSchema = z.object({ undoToken: z.string() });
