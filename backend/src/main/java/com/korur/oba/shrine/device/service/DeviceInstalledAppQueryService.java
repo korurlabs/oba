@@ -52,11 +52,14 @@ public interface DeviceInstalledAppQueryService {
 
     /**
      * Purpose:
-     * Lists the apps with one of the given bundle ids on every Mac of the organization, with their versions.
+     * Lists the apps with one of the given bundle ids on every enrolled, not deleted Mac of the organization, with
+     * their versions.
      *
      * Bigger picture:
      * Kazan's device check matches these versions against the CVE feed for all Macs at once, so this is one query
-     * for the organization, never one per Mac. No bundle id asks for nothing and reads nothing.
+     * for the organization, never one per Mac. No bundle id asks for nothing and reads nothing. A retired or
+     * unenrolled Mac keeps its last listed apps on record, but they are left out, like the Macs of
+     * {@link DeviceQueryService#listEnrolledDevices}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -70,11 +73,12 @@ public interface DeviceInstalledAppQueryService {
 
     /**
      * Purpose:
-     * Lists the Macs of the organization that have listed their installed apps at least once.
+     * Lists the enrolled, not deleted Macs of the organization that have listed their installed apps at least once.
      *
      * Bigger picture:
      * A Mac that never answered has no apps on record, which says nothing about its versions; Kazan leaves such a
-     * Mac unjudged instead of passing it.
+     * Mac unjudged instead of passing it. A retired or unenrolled Mac is left out, as in
+     * {@link #listInstalledAppVersions}.
      *
      * @docType STANDARD
      * @author Merthan Tukus

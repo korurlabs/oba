@@ -19,6 +19,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
+import com.korur.oba.shrine.device.enums.DeviceStatus;
 
 /**
  * Purpose:
@@ -28,7 +29,7 @@ import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-21
+ * @updated 2026-12-24
  */
 @Repository
 public interface DeviceInstalledAppRepository
@@ -73,11 +74,14 @@ public interface DeviceInstalledAppRepository
 
     /**
      * Purpose:
-     * Finds every app with one of the given bundle ids that a Mac of the organization listed, in one query.
+     * Finds every app with one of the given bundle ids that an enrolled, not deleted Mac of the organization
+     * listed, in one query.
      *
      * Bigger picture:
-     * The device check reads the versions of the apps the CVE feed covers for every Mac at once, never per Mac;
-     * served by device_installed_apps_organization_id_idx.
+     * The device check reads the versions of the apps the CVE feed covers for every Mac at once, never per Mac.
+     * A retired or unenrolled Mac keeps its last listed apps, which must not be matched against the feed as if
+     * the Mac were still managed, so only the apps of enrolled Macs are read; a soft-deleted Mac is left out by
+     * the device's soft delete mapping.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -85,25 +89,39 @@ public interface DeviceInstalledAppRepository
      * @updated 2026-12-24
      * @param organizationId the organization that manages the Macs
      * @param bundleIds      the bundle ids asked for, not empty
-     * @return the apps of the organization's Macs with those bundle ids, in no particular order
+     * @param enrolled       {@link DeviceStatus#ENROLLED}
+     * @return the apps of the organization's enrolled Macs with those bundle ids, in no particular order
      */
-    List<DeviceInstalledApp> findAllByOrganizationIdAndBundleIdIn(UUID organizationId, Collection<String> bundleIds);
+    @Query("""
+            SELECT a FROM DeviceInstalledApp a JOIN Device d ON d.id = a.deviceId
+            WHERE a.organizationId = :organizationId AND d.organizationId = :organizationId
+              AND d.status = :enrolled AND a.bundleId IN :bundleIds
+            """)
+    List<DeviceInstalledApp> findAllOfEnrolledDevicesByBundleIdIn(@Param("organizationId") UUID organizationId,
+            @Param("bundleIds") Collection<String> bundleIds, @Param("enrolled") DeviceStatus enrolled);
 
     /**
      * Purpose:
-     * Finds every Mac of the organization that has listed at least one app.
+     * Finds every enrolled, not deleted Mac of the organization that has listed at least one app.
      *
      * Bigger picture:
      * A Mac that never answered InstalledApplicationList has no rows, which must not read as "no vulnerable app";
-     * this tells the two apart for all Macs in one query.
+     * this tells the two apart for all Macs in one query. A retired or unenrolled Mac is left out, as in
+     * {@link #findAllOfEnrolledDevicesByBundleIdIn}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
      * @param organizationId the organization that manages the Macs
+     * @param enrolled       {@link DeviceStatus#ENROLLED}
      * @return the device IDs, each once, in no particular order
      */
-    @Query("SELECT DISTINCT a.deviceId FROM DeviceInstalledApp a WHERE a.organizationId = :organizationId")
-    List<UUID> findDistinctDeviceIdsByOrganizationId(@Param("organizationId") UUID organizationId);
+    @Query("""
+            SELECT DISTINCT a.deviceId FROM DeviceInstalledApp a JOIN Device d ON d.id = a.deviceId
+            WHERE a.organizationId = :organizationId AND d.organizationId = :organizationId
+              AND d.status = :enrolled
+            """)
+    List<UUID> findDistinctEnrolledDeviceIds(@Param("organizationId") UUID organizationId,
+            @Param("enrolled") DeviceStatus enrolled);
 }

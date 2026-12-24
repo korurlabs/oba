@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -37,6 +38,7 @@ import com.korur.oba.shrine.device.dto.request.DeviceInstalledAppQueryRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
+import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
 import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceEnrollmentRepository;
@@ -201,7 +203,7 @@ class DeviceInstalledAppQueryServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Listing the versions of the given apps on every Mac of the organization.
+     * Listing the versions of the given apps on every enrolled Mac of the organization.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -219,8 +221,8 @@ class DeviceInstalledAppQueryServiceImplUnitTest {
             Set<String> bundleIds = Set.of("com.google.Chrome", "us.zoom.xos");
             DeviceInstalledApp chrome = DeviceInstalledApp.builder().deviceId(deviceId).bundleId("com.google.Chrome")
                     .version("120.0.6099.71").build();
-            when(deviceInstalledAppRepository.findAllByOrganizationIdAndBundleIdIn(organizationId, bundleIds))
-                    .thenReturn(List.of(chrome));
+            when(deviceInstalledAppRepository.findAllOfEnrolledDevicesByBundleIdIn(organizationId, bundleIds,
+                    DeviceStatus.ENROLLED)).thenReturn(List.of(chrome));
             List<DeviceInstalledAppEntry> mapped = List.of(
                     new DeviceInstalledAppEntry(deviceId, "com.google.Chrome", "120.0.6099.71"));
             when(deviceMapper.toInstalledAppEntries(List.of(chrome))).thenReturn(mapped);
@@ -228,8 +230,11 @@ class DeviceInstalledAppQueryServiceImplUnitTest {
             // Act
             List<DeviceInstalledAppEntry> appVersions = service.listInstalledAppVersions(organizationId, bundleIds);
 
-            // Assert: the mapped entries come back as they are.
+            // Assert: the enrolled Macs were read once and the mapped entries come back as they are.
             assertThat(appVersions).containsExactlyElementsOf(mapped);
+            verify(deviceInstalledAppRepository).findAllOfEnrolledDevicesByBundleIdIn(organizationId, bundleIds,
+                    DeviceStatus.ENROLLED);
+            verifyNoMoreInteractions(deviceInstalledAppRepository);
         }
 
         @Test
@@ -247,7 +252,7 @@ class DeviceInstalledAppQueryServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Listing the Macs of the organization that have listed their apps.
+     * Listing the enrolled Macs of the organization that have listed their apps.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -263,7 +268,7 @@ class DeviceInstalledAppQueryServiceImplUnitTest {
         void macsWithListedApps_areAnsweredOnce() {
             // Arrange: two Macs of the organization have listed apps.
             UUID otherMac = UUID.randomUUID();
-            when(deviceInstalledAppRepository.findDistinctDeviceIdsByOrganizationId(organizationId))
+            when(deviceInstalledAppRepository.findDistinctEnrolledDeviceIds(organizationId, DeviceStatus.ENROLLED))
                     .thenReturn(List.of(deviceId, otherMac));
 
             // Act

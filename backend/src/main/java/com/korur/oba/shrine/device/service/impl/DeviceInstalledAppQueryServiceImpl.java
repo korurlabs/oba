@@ -25,6 +25,7 @@ import com.korur.oba.shrine.device.dto.DeviceInstalledAppEntry;
 import com.korur.oba.shrine.device.dto.request.DeviceInstalledAppQueryRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
+import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.mapper.DeviceMapper;
 import com.korur.oba.shrine.device.repository.DeviceInstalledAppRepository;
 import com.korur.oba.shrine.device.service.DeviceInstalledAppQueryService;
@@ -76,11 +77,11 @@ public class DeviceInstalledAppQueryServiceImpl implements DeviceInstalledAppQue
 
     @Override
     public List<DeviceInstalledAppEntry> listInstalledAppVersions(UUID organizationId, Set<String> bundleIds) {
-        // Record how many apps are asked for; the organization is on every log line already.
+        // Record how many apps are asked for; the caller logs which organization is checked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.APP_VERSIONS_LISTING,
                 bundleIds.size());
-        // Read the apps with those bundle ids on every Mac of the organization in one query.
-        List<DeviceInstalledApp> listedApps = readListedApps(organizationId, bundleIds);
+        // Read the apps with those bundle ids on every enrolled Mac of the organization in one query.
+        List<DeviceInstalledApp> listedApps = findListedApps(organizationId, bundleIds);
         // Keep the Mac, the bundle id and the version of each.
         List<DeviceInstalledAppEntry> appVersions = deviceMapper.toInstalledAppEntries(listedApps);
         // Record how many apps were found.
@@ -94,9 +95,9 @@ public class DeviceInstalledAppQueryServiceImpl implements DeviceInstalledAppQue
         // Record that the Macs with a listed app are asked for.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceInventoryServiceLogConstant.REPORTING_DEVICES_LISTING);
-        // Every Mac of the organization with at least one listed app, in one query.
+        // Every enrolled Mac of the organization with at least one listed app, in one query.
         Set<UUID> reportingDevices = new HashSet<>(
-                deviceInstalledAppRepository.findDistinctDeviceIdsByOrganizationId(organizationId));
+                deviceInstalledAppRepository.findDistinctEnrolledDeviceIds(organizationId, DeviceStatus.ENROLLED));
         // Record how many Macs have listed their apps.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.REPORTING_DEVICES_LISTED,
                 reportingDevices.size());
@@ -105,7 +106,7 @@ public class DeviceInstalledAppQueryServiceImpl implements DeviceInstalledAppQue
 
     /**
      * Purpose:
-     * Reads the apps with the given bundle ids on the organization's Macs.
+     * Finds the apps with the given bundle ids on the organization's enrolled Macs.
      *
      * Bigger picture:
      * No bundle id asks for no app, so the database is not queried with an empty list.
@@ -118,16 +119,17 @@ public class DeviceInstalledAppQueryServiceImpl implements DeviceInstalledAppQue
      * @param bundleIds      the bundle ids asked for, possibly empty
      * @return the stored apps with those bundle ids
      */
-    private List<DeviceInstalledApp> readListedApps(UUID organizationId, Set<String> bundleIds) {
+    private List<DeviceInstalledApp> findListedApps(UUID organizationId, Set<String> bundleIds) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.STEP_STARTING,
-                "readListedApps");
+                "findListedApps");
         List<DeviceInstalledApp> listedApps = List.of();
         // Only a non-empty ask queries the apps.
         if (!bundleIds.isEmpty()) {
-            listedApps = deviceInstalledAppRepository.findAllByOrganizationIdAndBundleIdIn(organizationId, bundleIds);
+            listedApps = deviceInstalledAppRepository.findAllOfEnrolledDevicesByBundleIdIn(organizationId, bundleIds,
+                    DeviceStatus.ENROLLED);
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceInventoryServiceLogConstant.STEP_FINISHED,
-                "readListedApps");
+                "findListedApps");
         return listedApps;
     }
 }
