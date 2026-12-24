@@ -11,8 +11,10 @@
 #   upsert   changes the object the filter finds, or creates it; later steps can
 #            name it as "#reference"
 #   replace  removes every object of a type and creates those of the value
-#   key      gives the account of the step before a key and writes it to the Secret
-#            the filter names, unless both have one
+#   expire   removes the account of the filter, and every key it has, unless the key
+#            in the Secret named by the reference still opens it
+#   key      gives the account of the step before a key, unless it has one, and
+#            writes it to the Secret the filter names
 #   guard    stops when the store named by the reference is a new one, unless the
 #            filter names it too
 set -eu
@@ -96,20 +98,24 @@ while read -r verb object reference filter value; do
     replace)
       call "[\"x:$object/query\",{},\"0\"],[\"x:$object/set\",{\"#destroy\":{\"resultOf\":\"0\",\"name\":\"x:$object/query\",\"path\":\"/ids\"}},\"1\"],[\"x:$object/set\",{\"create\":$value},\"2\"]"
       ;;
-    key)
-      call "[\"x:ApiKey/query\",{\"accountId\":\"$id\"},\"0\"]"
-      held="$(secret "$filter")" || { echo "The Secret $filter could not be read." >&2; exit 1; }
-      if printf '%s' "$held" | grep -q '"api-key": *"[^"]' && [ "${answer#*'"ids":["'}" != "$answer" ]; then
-        continue
+    expire)
+      if [ "$reference" != - ]; then
+        held="$(secret "$reference")" || { echo "The Secret $reference could not be read." >&2; exit 1; }
+        key="$(printf '%s' "$held" | tr -d ' \n' | sed -n 's/.*"api-key":"\([^"]*\)".*/\1/p' | base64 -d)"
+        session="$(printf 'Authorization: Bearer %s' "$key" | curl -s -H @- "http://127.0.0.1:$port/jmap/session")" || session=""
+        case "$session" in *"\"username\":\"$value@"*) continue ;; esac
       fi
-      # Stalwart shows a key only once, so one that is not in the Secret is replaced.
-      call "[\"x:ApiKey/query\",{\"accountId\":\"$id\"},\"0\"],[\"x:ApiKey/set\",{\"accountId\":\"$id\",\"#destroy\":{\"resultOf\":\"0\",\"name\":\"x:ApiKey/query\",\"path\":\"/ids\"}},\"1\"]"
-      call "[\"x:ApiKey/set\",{\"accountId\":\"$id\",\"create\":{\"new\":$value}},\"0\"]"
+      call "[\"x:$object/query\",{\"filter\":$filter},\"0\"],[\"x:$object/set\",{\"#destroy\":{\"resultOf\":\"0\",\"name\":\"x:$object/query\",\"path\":\"/ids\"}},\"1\"]"
+      ;;
+    key)
+      call "[\"x:$object/query\",{\"accountId\":\"$id\"},\"0\"]"
+      case "$answer" in *'"ids":["'*) continue ;; esac
+      call "[\"x:$object/set\",{\"accountId\":\"$id\",\"create\":{\"new\":$value}},\"0\"]"
       key="$(printf '%s' "$answer" | sed -n 's/.*"secret":"\([^"]*\)".*/\1/p')"
       [ -n "$key" ] || { echo "Stalwart gave no key." >&2; exit 1; }
       printf '{"stringData":{"api-key":"%s"}}' "$key" | secret "$filter" -X PATCH --data-binary @- \
         -H 'Content-Type: application/merge-patch+json' >/dev/null || { echo "The key is not in the Secret $filter." >&2; exit 1; }
-      echo "Wrote the key to the Secret $filter. Restart the API once, so that it reads it."
+      echo "Wrote a new key to the Secret $filter. Restart the API once, so that it reads it."
       ;;
     guard)
       if [ "$object" = Domain ]; then

@@ -120,7 +120,7 @@ The install succeeds without them, and the notes Helm prints say what is missing
 | `stalwart.enabled` | `true` | Render the server and point the API at it, while `mail` is on. |
 | `stalwart.hostname`, `stalwart.domains` | empty | Public name, and the domains it receives mail for. The first domain is the default. |
 | `stalwart.oidc.issuer`, `audience`, `usernameClaim` | empty, `stalwart`, `email` | Who signs people in. |
-| `stalwart.accounts.domains`, `existingSecret` | empty | Organizations whose members get a mailbox from Oba, see below, and a Secret with your own key under `api-key`. |
+| `stalwart.accounts.domains` | empty | Organizations whose members get a mailbox from Oba, see below. |
 | `stalwart.tls.existingSecret` | empty | Certificate for port 25. |
 | `stalwart.outgoing` | `direct` | How mail to other domains leaves: `direct` to their servers, through the `relay` below, or `none`. |
 | `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587` | Server that takes all outgoing mail with `outgoing: relay`, with a Secret that holds `password`. Its certificate must be valid, or nothing is sent. |
@@ -134,7 +134,9 @@ The install succeeds without them, and the notes Helm prints say what is missing
 | `stalwart.image`, `podSecurityContext`, `securityContext`, `podLabels`, `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | see `values.yaml` | As for the components. |
 
 - **Ports.** The server listens on 25 and 8080 only: no IMAP, POP3, ManageSieve or submission. Port 8080 has a `ClusterIP` Service for the API, answers only `/jmap` and the probes, and refuses passwords. Never give it an Ingress.
-- **Mailboxes from Oba.** A mailbox appears at the first sign-in. For one that is there when somebody joins an organization, and is blocked when they leave, set `stalwart.accounts.domains` to entries of `organizationId:emailDomain`. The chart then makes the account `oba-accounts` in the first domain, with a key that may look up, create and change accounts, but not delete them, open their mailboxes or give more rights than it has. Never give that address to a person, and guard the key like an administrator's: it can add an account to a shared mailbox. `setup` writes it to the Secret `<fullname>-stalwart-accounts`, the only one its ServiceAccount may read and change. Restart the API once after the first start. To replace the key, delete the Secret, upgrade, and restart Stalwart, then the API.
+- **Mailboxes from Oba.** A mailbox appears at the first sign-in. For one that is there when somebody joins an organization, and is blocked when they leave, set `stalwart.accounts.domains` to entries of `organizationId:emailDomain`. The chart then makes the account `oba-accounts` in the first domain, with a key for the API. `setup` writes the key to the Secret `<fullname>-stalwart-accounts`, the only one its ServiceAccount may read and change. Restart the API once after the first start. Never give the address to a person.
+- **The key for mailboxes.** It may look up, create and change accounts. It cannot delete them, open their mailboxes, change its own account or give more rights than it has. Stalwart cannot limit it to blocking: whoever holds the key can also rename a mailbox, add an address to it or put it into a shared mailbox. Together with a mailbox of their own, they could so receive another person's new mail. Guard the key like an administrator's, and look for accounts whose name, addresses or groups Oba did not set.
+- **A new key.** Delete the Secret, upgrade, and restart Stalwart, then the API. Every earlier key of the account ends. `setup` also makes a new key when the one in the Secret no longer works, for example after you restore a backup; its log then asks for a restart of the API. Without `stalwart.accounts.domains`, `setup` removes the account and its keys.
 - **Mailboxes on another domain than the sign-in.** To try the server on `test.example.com` while people sign in as `name@example.com`, give the token a claim with the mailbox address, name it in `stalwart.oidc.usernameClaim` and use `organizationId:example.com:test.example.com`. Only administrators may set that claim's value: whoever can change it opens the mailbox it names. Without the claim, Stalwart uses `email`.
 - **The Mail app.** Its server calls the API inside the cluster, so the chart sets its `API_BASE_URL`, and `AUTH_URL` to `https://` and the first host of `mail.ingress`. A value in `mail.env` wins, one in `mail.envFrom` does not. `mail.ingress.annotations` lets attachments through ingress-nginx unbuffered; another controller has its own setting for that.
 - **No open relay.** Only a signed-in sender may write to other domains (`MtaStageRcpt.allowRelaying`), and port 25 offers no sign-in.
@@ -155,7 +157,7 @@ Without an `existingSecret`, the chart creates the Secrets `<fullname>-livekit-k
 
 - `helm uninstall` keeps the Secrets. Delete them yourself.
 - To rotate, delete the Secret, upgrade (or sync), then restart the API and the server.
-- Where the deployer may not create a Role, or a network policy keeps the Job from the Kubernetes API, create the Secret yourself and set `existingSecret`. The Job then does not render.
+- Where the deployer may not create a Role, or a network policy keeps the Job from the Kubernetes API, create the Secrets yourself and set each `existingSecret`. Leave `stalwart.accounts.domains` empty there, because only Stalwart can make that key. The Job then does not render.
 
 ## Environment
 

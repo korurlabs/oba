@@ -7,14 +7,12 @@ app and the API, so it follows both.
 {{- end }}
 
 {{/*
-The Secret with the key the API manages mailboxes with, or empty. The setup writes
-it unless you bring your own.
+The Secret with the key the API manages mailboxes with, or empty. Only the setup
+can fill it, because Stalwart makes the key itself.
 */}}
 {{- define "oba.stalwart.accountsSecret" -}}
-{{- with .Values.stalwart.accounts }}
-{{- if .domains }}
-{{- default (printf "%s-accounts" (include "oba.componentName" (dict "root" $ "name" "stalwart"))) .existingSecret }}
-{{- end }}
+{{- if .Values.stalwart.accounts.domains }}
+{{- printf "%s-accounts" (include "oba.componentName" (dict "root" . "name" "stalwart")) }}
 {{- end }}
 {{- end }}
 
@@ -173,15 +171,22 @@ upsert Domain domain-{{ $i }} {{ dict "name" $domain | toJson }} {{ dict "name" 
 {{- if and .hostname .domains }}
 set SystemSettings - - {{ dict "defaultHostname" .hostname "defaultDomainId" "#domain-0" "maxBufferedMemory" 268435456 | toJson }}
 {{- end }}
-{{- if and .accounts.domains (not .accounts.existingSecret) }}
+expire Account {{ include "oba.stalwart.accountsSecret" $ | default "-" }} {"name":"oba-accounts"} oba-accounts
+{{- if .accounts.domains }}
 {{- if not .domains }}
 {{- fail "stalwart.accounts.domains needs stalwart.domains" }}
 {{- end }}
-{{- /* Stalwart lets an account change others only when it holds all they may do, so this one keeps the role of a person. It cannot open their mailboxes or delete them. */}}
-{{- $may := dict "sysDomainGet" true "sysDomainQuery" true "sysAccountGet" true "sysAccountQuery" true "sysAccountCreate" true "sysAccountUpdate" true }}
+{{- /*
+Stalwart lets a key change an account only when the key holds every right of that
+account. So the account has the role of a person, or it could not change people,
+and one right more than its key, or the key could give its own account the name
+of a person and read their new mail. The right is to test a delivery, on a path
+that is closed.
+*/}}
+{{- $may := dict "liveDeliveryTest" true "sysDomainGet" true "sysDomainQuery" true "sysAccountGet" true "sysAccountQuery" true "sysAccountCreate" true "sysAccountUpdate" true }}
 {{- $permissions := dict "@type" "Merge" "enabledPermissions" $may "disabledPermissions" (dict "impersonate" true "sysAccountDestroy" true) }}
 upsert Account accounts {"name":"oba-accounts"} {{ dict "@type" "User" "name" "oba-accounts" "domainId" "#domain-0" "description" "Creates and blocks mailboxes for Oba" "roles" (dict "@type" "User") "permissions" $permissions | toJson }}
-key ApiKey accounts {{ include "oba.stalwart.accountsSecret" $ }} {"description":"Oba","permissions":{"@type":"Inherit"}}
+key ApiKey accounts {{ include "oba.stalwart.accountsSecret" $ }} {"description":"Oba","permissions":{"@type":"Disable","permissions":{"liveDeliveryTest":true}}}
 {{- end }}
 {{- $directory := dict "directoryId" nil }}
 {{- if .oidc.issuer }}

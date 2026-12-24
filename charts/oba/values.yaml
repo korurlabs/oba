@@ -1049,8 +1049,6 @@ stalwart:
     # organizationId:emailDomain, with :mailDomain behind it when mailboxes are on
     # another domain than the sign-in addresses.
     domains: []
-    # A Secret with your own key under api-key. Empty lets the chart make one.
-    existingSecret: ""
   # A kubernetes.io/tls Secret for the hostname. Empty offers a self-signed one.
   tls:
     existingSecret: ""

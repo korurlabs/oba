@@ -7,7 +7,7 @@
 {{- $env := include "oba.stalwart.env" . }}
 {{- with .Values.stalwart }}
 {{- $image := printf "%s:%s" .image.repository .image.tag }}
-{{- $key := ternary "" (include "oba.stalwart.accountsSecret" $) (ne .accounts.existingSecret "") }}
+{{- $key := include "oba.stalwart.accountsSecret" $ }}
 {{- $local := not .postgresql.host }}
 {{- $claim := default (printf "%s-data" $name) .persistence.existingClaim }}
 apiVersion: v1

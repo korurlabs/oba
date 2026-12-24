@@ -143,7 +143,7 @@ The Secrets the chart generates, as a map of name to keys.
 {{- if and (include "oba.euroOffice.enabled" .) (not .Values.euroOffice.existingSecret) }}
 {{ include "oba.euroOffice.secretName" . }}: [JWT_SECRET]
 {{- end }}
-{{- if and (include "oba.stalwart.enabled" .) .Values.stalwart.accounts.domains (not .Values.stalwart.accounts.existingSecret) }}
+{{- if and (include "oba.stalwart.enabled" .) .Values.stalwart.accounts.domains }}
 {{- /* Empty: only Stalwart can make its key. */}}
 {{ include "oba.stalwart.accountsSecret" . }}: []
 {{- end }}
