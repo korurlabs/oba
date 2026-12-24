@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -70,6 +71,9 @@ class ComplianceDevicePostureServiceImplUnitTest {
 
     // The moment of every check of these tests.
     private static final Instant NOW = Instant.parse("2026-12-21T09:00:00Z");
+
+    // The end of the newest window of a CVE list the last import run stored.
+    private static final Instant SIX_HOURS_AGO = NOW.minus(Duration.ofHours(6));
 
     // The default baseline: macOS 14.0 at least, fourteen days to install a release.
     private static final DeviceBaselineEntry BASELINE = new DeviceBaselineEntry(true, true, 300, 12, 14, "14.0", true);
@@ -397,16 +401,17 @@ class ComplianceDevicePostureServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds the feed entry of Chrome, imported, with one CVE fixed in 120.0.6099.71.
+     * Builds the feed entry of Chrome, imported through the given time, with one CVE fixed in 120.0.6099.71.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
      */
-    private static NvdApplicationCvesEntry chromeFeed() {
-        return new NvdApplicationCvesEntry("com.google.Chrome", true, List.of(new NvdApplicationCveEntry(
-                "CVE-2026-2001", new NvdAffectedVersion(null, null, null, null, "120.0.6099.71"))));
+    private static NvdApplicationCvesEntry chromeFeed(Instant importedThrough) {
+        return new NvdApplicationCvesEntry("com.google.Chrome", true, importedThrough, List.of(
+                new NvdApplicationCveEntry("CVE-2026-2001",
+                        new NvdAffectedVersion(null, null, null, null, "120.0.6099.71"))));
     }
 
     @Nested
@@ -420,7 +425,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
             UUID macId = UUID.randomUUID();
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(
                     aCurrentMac(macId, "C02TEST0001")));
-            when(nvdCveQueryService.listApplicationCves()).thenReturn(List.of(chromeFeed()));
+            when(nvdCveQueryService.listApplicationCves()).thenReturn(List.of(chromeFeed(SIX_HOURS_AGO)));
             when(installedAppQueryService.listDevicesWithInstalledApps(organizationId)).thenReturn(Set.of(macId));
             when(installedAppQueryService.listInstalledAppVersions(organizationId, Set.of("com.google.Chrome")))
                     .thenReturn(List.of(new DeviceInstalledAppEntry(macId, "com.google.Chrome", "120.0.6099.9")));
@@ -442,7 +447,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
             UUID macId = UUID.randomUUID();
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(
                     aCurrentMac(macId, "C02TEST0001")));
-            when(nvdCveQueryService.listApplicationCves()).thenReturn(List.of(chromeFeed()));
+            when(nvdCveQueryService.listApplicationCves()).thenReturn(List.of(chromeFeed(SIX_HOURS_AGO)));
             when(installedAppQueryService.listDevicesWithInstalledApps(organizationId)).thenReturn(Set.of(macId));
             when(installedAppQueryService.listInstalledAppVersions(organizationId, Set.of("com.google.Chrome")))
                     .thenReturn(List.of(new DeviceInstalledAppEntry(macId, "com.google.Chrome", "120.0.6099.71")));
@@ -458,6 +463,50 @@ class ComplianceDevicePostureServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A CVE list exactly 48 hours old still clears an updated Chrome")
+        void chromeListAtTheAgeLimit_passes() {
+            // Arrange: Chrome is updated past the fix and its list reaches exactly 48 hours before the check.
+            UUID macId = UUID.randomUUID();
+            when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(
+                    aCurrentMac(macId, "C02TEST0001")));
+            when(nvdCveQueryService.listApplicationCves()).thenReturn(List.of(
+                    chromeFeed(NOW.minus(Duration.ofHours(48)))));
+            when(installedAppQueryService.listDevicesWithInstalledApps(organizationId)).thenReturn(Set.of(macId));
+            when(installedAppQueryService.listInstalledAppVersions(organizationId, Set.of("com.google.Chrome")))
+                    .thenReturn(List.of(new DeviceInstalledAppEntry(macId, "com.google.Chrome", "120.0.6099.71")));
+
+            // Act: the organization's Macs are checked.
+            List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
+
+            // Assert: the list is still current, so the Mac passes.
+            assertThat(resultOf(postures.get(0), ComplianceDeviceRuleKey.APP_VULNERABILITIES).outcome())
+                    .isEqualTo(ComplianceDeviceRuleOutcome.PASS);
+        }
+
+        @Test
+        @DisplayName("A CVE list older than 48 hours cannot clear an updated Chrome, so the Mac is UNKNOWN")
+        void chromeListOlderThanTheAgeLimit_isUnknownNotPass() {
+            // Arrange: the same Mac, but imports failed since and the list reaches one second past the limit.
+            UUID macId = UUID.randomUUID();
+            when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(
+                    aCurrentMac(macId, "C02TEST0001")));
+            when(nvdCveQueryService.listApplicationCves()).thenReturn(List.of(
+                    chromeFeed(NOW.minus(Duration.ofHours(48)).minusSeconds(1))));
+            when(installedAppQueryService.listDevicesWithInstalledApps(organizationId)).thenReturn(Set.of(macId));
+            when(installedAppQueryService.listInstalledAppVersions(organizationId, Set.of("com.google.Chrome")))
+                    .thenReturn(List.of(new DeviceInstalledAppEntry(macId, "com.google.Chrome", "120.0.6099.71")));
+
+            // Act: the organization's Macs are checked.
+            List<ComplianceDevicePostureInternal> postures = service.checkDevices(organizationId);
+
+            // Assert: the old list may miss newer CVEs, so the Mac is not called safe.
+            ComplianceDeviceRuleResultInternal appVulnerabilities = resultOf(postures.get(0),
+                    ComplianceDeviceRuleKey.APP_VULNERABILITIES);
+            assertThat(appVulnerabilities.outcome()).isEqualTo(ComplianceDeviceRuleOutcome.UNKNOWN);
+            assertThat(appVulnerabilities.missingCveIds()).isEmpty();
+        }
+
+        @Test
         @DisplayName("A Mac that listed its apps but none the feed covers passes, one that never listed them is UNKNOWN")
         void macWithoutFeedApps_passesWhileUnlistedMacIsUnknown() {
             // Arrange: the first Mac listed its apps, without Chrome; the second never answered.
@@ -465,7 +514,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
             UUID silentMac = UUID.randomUUID();
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(
                     aCurrentMac(listedMac, "C02TEST0001"), aCurrentMac(silentMac, "C02TEST0002")));
-            when(nvdCveQueryService.listApplicationCves()).thenReturn(List.of(chromeFeed()));
+            when(nvdCveQueryService.listApplicationCves()).thenReturn(List.of(chromeFeed(SIX_HOURS_AGO)));
             when(installedAppQueryService.listDevicesWithInstalledApps(organizationId)).thenReturn(Set.of(listedMac));
 
             // Act: the organization's Macs are checked.
@@ -487,9 +536,9 @@ class ComplianceDevicePostureServiceImplUnitTest {
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(
                     aCurrentMac(macId, "C02TEST0001")));
             when(nvdCveQueryService.listApplicationCves()).thenReturn(List.of(
-                    new NvdApplicationCvesEntry("us.zoom.xos", true, List.of(new NvdApplicationCveEntry(
+                    new NvdApplicationCvesEntry("us.zoom.xos", true, SIX_HOURS_AGO, List.of(new NvdApplicationCveEntry(
                             "CVE-2026-3001", new NvdAffectedVersion(null, null, null, null, "6.0.0")))),
-                    new NvdApplicationCvesEntry("us.zoom.xos", false, List.of())));
+                    new NvdApplicationCvesEntry("us.zoom.xos", false, null, List.of())));
             when(installedAppQueryService.listDevicesWithInstalledApps(organizationId)).thenReturn(Set.of(macId));
             when(installedAppQueryService.listInstalledAppVersions(organizationId, Set.of("us.zoom.xos")))
                     .thenReturn(List.of(new DeviceInstalledAppEntry(macId, "us.zoom.xos", "6.2.11 (43613)")));
@@ -510,7 +559,7 @@ class ComplianceDevicePostureServiceImplUnitTest {
             // Arrange: two Macs of the organization.
             when(deviceQueryService.listPostureDevices(organizationId)).thenReturn(List.of(
                     aCurrentMac(UUID.randomUUID(), "C02TEST0001"), aCurrentMac(UUID.randomUUID(), "C02TEST0002")));
-            when(nvdCveQueryService.listApplicationCves()).thenReturn(List.of(chromeFeed()));
+            when(nvdCveQueryService.listApplicationCves()).thenReturn(List.of(chromeFeed(SIX_HOURS_AGO)));
 
             // Act: the organization's Macs are checked.
             service.checkDevices(organizationId);

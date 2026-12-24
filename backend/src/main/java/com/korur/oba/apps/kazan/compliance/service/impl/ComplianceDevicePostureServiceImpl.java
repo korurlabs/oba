@@ -21,6 +21,7 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceDevicePostureServiceLogConstant.*;
 
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceDeviceRuleConstant;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceAppCveInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceAppCvesInternal;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceFixedCvesInternal;
@@ -123,12 +124,13 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
     /**
      * Checks every enrolled Mac of the organization against the device rules.
      *
-     * Step 1 - Read the inputs once:
+     * Step 1 - Stamp the check:
+     * One instant and its business day serve every Mac, so two Macs in the same state get the same results, and
+     * the age of every app's CVE list is measured from it.
+     *
+     * Step 2 - Read the inputs once:
      * The enrolled Macs, the effective baseline, every stored release of the Macs' major versions with the CVEs
      * each fixes, the CVEs of every app of the feed, and the versions of those apps on every Mac.
-     *
-     * Step 2 - Stamp the check:
-     * One instant and its business day serve every Mac, so two Macs in the same state get the same results.
      *
      * Step 3 - Judge each Mac:
      * Each Mac gets one result per rule, the two vulnerability rules last; a Mac whose major version was read but
@@ -153,6 +155,9 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
     public List<ComplianceDevicePostureInternal> checkDevices(UUID organizationId) {
         // Record which organization's Macs are checked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, POSTURE_CHECKING, organizationId);
+        // One moment and its business day for the whole check.
+        Instant now = clock.instant();
+        LocalDate today = businessCalendar.dayOf(now);
         // The Macs under management, with what each last reported.
         List<DevicePostureEntry> enrolledMacs = deviceQueryService.listPostureDevices(organizationId);
         // The baseline the organization set, or the defaults when it set none.
@@ -166,7 +171,7 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
         // The major versions with a known release; a Mac on any other version cannot have its update state judged.
         Set<Integer> majorVersionsWithKnownReleases = selectMajorVersionsWithKnownReleases(securityReleases);
         // The CVEs of every app of the feed, by bundle id, so each Mac's apps are matched without another read.
-        Map<String, ComplianceDeviceAppCvesInternal> appCves = findAppCves();
+        Map<String, ComplianceDeviceAppCvesInternal> appCves = findAppCves(now);
         // The Macs that ever listed their apps; any other Mac has told nothing about its versions.
         Set<UUID> macsWithAppList = deviceInstalledAppQueryService.listDevicesWithInstalledApps(organizationId);
         // The versions of the feed's apps on every Mac, in one read for the organization.
@@ -175,9 +180,6 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
         // Each Mac's feed apps, an empty list for a Mac that listed none of them and no entry for one never listed.
         Map<UUID, List<ComplianceDeviceInstalledAppInternal>> installedAppsPerMac =
                 buildInstalledAppsPerMac(macsWithAppList, appVersions);
-        // One moment and its business day for the whole check.
-        Instant now = clock.instant();
-        LocalDate today = businessCalendar.dayOf(now);
         // Judge each Mac with the same inputs and record how it did.
         List<ComplianceDevicePostureInternal> postures = buildPostureForEachMac(organizationId, enrolledMacs, baseline,
                 securityReleases, fixedCves, majorVersionsWithKnownReleases, appCves, installedAppsPerMac, today, now);
@@ -286,17 +288,21 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
      *
      * Bigger picture:
      * One read for the whole organization. An app the feed files under several names gets the CVEs of all of them
-     * and counts as imported only when the import of every name reached the present, so an app with a partial
-     * list never passes a Mac.
+     * and counts as current only when the import of every name reached the present and its newest stored window
+     * ended at most {@link ComplianceDeviceRuleConstant#APP_CVES_MAX_AGE} before the check. An import that fails
+     * records nothing, so without the age an old list would keep passing Macs; a partial or old list never does.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
+     * @param now the instant of the check
      * @return the CVEs of each app, by bundle id
      */
-    private Map<String, ComplianceDeviceAppCvesInternal> findAppCves() {
+    private Map<String, ComplianceDeviceAppCvesInternal> findAppCves(Instant now) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "findAppCves");
+        // A list whose newest window ended before this instant is too old to clear a Mac.
+        Instant currentFrom = now.minus(ComplianceDeviceRuleConstant.APP_CVES_MAX_AGE);
         // Every app of the feed with its CVEs, read once for the whole organization.
         List<NvdApplicationCvesEntry> applications = nvdCveQueryService.listApplicationCves();
         Map<String, ComplianceDeviceAppCvesInternal> appCves = new HashMap<>();
@@ -304,11 +310,13 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
         for (NvdApplicationCvesEntry application : applications) {
             ComplianceDeviceAppCvesInternal known = appCves.get(application.bundleId());
             List<ComplianceDeviceAppCveInternal> cves = new ArrayList<>();
-            boolean imported = application.imported();
-            // A second name of the same app keeps the first name's CVEs and import state.
+            // A name is current once its import reached the present and its newest window is recent enough.
+            boolean current = application.imported() && application.importedThrough() != null
+                    && !application.importedThrough().isBefore(currentFrom);
+            // A second name of the same app keeps the first name's CVEs and counts only if both are current.
             if (known != null) {
                 cves.addAll(known.cves());
-                imported = imported && known.imported();
+                current = current && known.current();
             }
             // Keep the CVE id and the bounds, which is all the app vulnerability rule reads.
             for (NvdApplicationCveEntry cve : application.cves()) {
@@ -316,7 +324,7 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
                         cve.affectedVersion().versionStartIncluding(), cve.affectedVersion().versionStartExcluding(),
                         cve.affectedVersion().versionEndIncluding(), cve.affectedVersion().versionEndExcluding()));
             }
-            appCves.put(application.bundleId(), new ComplianceDeviceAppCvesInternal(imported, cves));
+            appCves.put(application.bundleId(), new ComplianceDeviceAppCvesInternal(current, cves));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "findAppCves");
         return appCves;
