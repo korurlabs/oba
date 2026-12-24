@@ -12,7 +12,12 @@ export interface RuntimeConfig {
   baseUrl: string | undefined;
   /** Origin of every Oba web app, without a trailing slash. */
   appUrls: Record<ObaAppId, string>;
+  /** Address of Vault, the secrets product the app menu links to (`VAULT_URL`), without a trailing slash. */
+  vaultUrl: string;
 }
+
+/** Where Vault runs when its address is not configured. It is not part of an Oba deployment, so local development uses it too. */
+const VAULT_DEFAULT_URL = "https://kagi.pw";
 
 /** Where an app runs when its URL is not configured: its local dev server, or its Korur host. */
 const APP_DEFAULTS: Record<ObaAppId, { devPort: number; host: string }> = {
@@ -31,11 +36,15 @@ function configuredValue(value: string | undefined): string | undefined {
   return value || undefined;
 }
 
+function withoutTrailingSlash(url: string): string {
+  return url.replace(/\/+$/, "");
+}
+
 function appUrl(configured: string | undefined, id: ObaAppId): string {
   const { devPort, host } = APP_DEFAULTS[id];
   const fallback =
     process.env.NODE_ENV === "development" ? `http://localhost:${devPort}` : `https://${host}`;
-  return (configuredValue(configured) ?? fallback).replace(/\/+$/, "");
+  return withoutTrailingSlash(configuredValue(configured) ?? fallback);
 }
 
 /**
@@ -58,6 +67,7 @@ export function readRuntimeConfig(): RuntimeConfig {
       ulak: appUrl(process.env.ULAK_URL, "ulak"),
       account: appUrl(process.env.ACCOUNT_URL, "account"),
     },
+    vaultUrl: withoutTrailingSlash(configuredValue(process.env.VAULT_URL) ?? VAULT_DEFAULT_URL),
   };
 }
 
@@ -80,7 +90,7 @@ export function getRuntimeConfig(): RuntimeConfig {
   }
   if (!browserConfig) {
     throw new Error(
-      "[runtime-config] read in the browser before RuntimeConfigProvider rendered; the root layout must wrap the app in it",
+      "[runtime-config] read in the browser before RuntimeConfigProvider rendered; the root layout must wrap the app in it"
     );
   }
   return browserConfig;
