@@ -234,7 +234,7 @@ describe("PullRequestApprovalPanel approve", () => {
 
   test("disables Approve while the approval is on its way", () => {
     approveState.isPending = true;
-    expect(panel()).toMatch(/<button[^>]*disabled=""[^>]*>.*Approve in Kazan<\/button>/);
+    expect(panel()).toMatch(/<button[^>]*disabled=""[^>]*>.*Approve in Operate<\/button>/);
   });
 
   test.each([
