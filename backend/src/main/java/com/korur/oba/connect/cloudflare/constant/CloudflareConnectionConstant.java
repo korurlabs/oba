@@ -55,6 +55,11 @@ public final class CloudflareConnectionConstant {
     // Access names one audience; a few are read at most, so a crafted token cannot make many connection lookups.
     public static final int TOKEN_MAX_AUDIENCES = 5;
     // The key read runs while Cloudflare waits for scores, so it fails fast rather than hold the request.
-    public static final Duration CERTS_CONNECT_TIMEOUT = Duration.ofSeconds(5);
-    public static final Duration CERTS_READ_TIMEOUT = Duration.ofSeconds(5);
+    public static final int CERTS_CONNECT_TIMEOUT_MILLIS = 5_000;
+    public static final int CERTS_READ_TIMEOUT_MILLIS = 5_000;
+    // A key set holds a few public keys, a few KiB; a larger answer is refused rather than read into memory.
+    public static final int CERTS_SIZE_LIMIT_BYTES = 64 * 1024;
+    // At most two key reads per team and application in this interval, so tokens with made-up key ids cannot
+    // make Oba read Cloudflare's keys once per request.
+    public static final Duration CERTS_REFRESH_MIN_INTERVAL = Duration.ofSeconds(30);
 }

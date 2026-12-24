@@ -19,5 +19,7 @@ public final class CloudflareAccessTokenValidatorLogConstant {
     public static final String APPLICATION_UNKNOWN = "Cloudflare Access token refused: no connection matches it";
     public static final String TOKEN_VERIFYING = "Verifying a Cloudflare Access token of team {}";
     public static final String CERTS_FAILED = "Reading the Access keys of team {} failed";
+    public static final String TOKEN_KEYS_RATE_LIMITED =
+            "Cloudflare Access token of team {} refused: unknown key id and the key read is rate limited";
     public static final String TOKEN_REFUSED = "Cloudflare Access token of team {} refused: {}";
 }

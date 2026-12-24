@@ -1,16 +1,17 @@
 package com.korur.oba.connect.cloudflare.config;
 
 // 1. Framework-level
-import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.HttpClientSettings;
-import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.client.RestTemplate;
 
 // 2. Third-party
+import com.nimbusds.jose.util.DefaultResourceRetriever;
+import com.nimbusds.jose.util.ResourceRetriever;
 
 // 3. Java SDK
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 // 4. Internal
 import com.korur.oba.connect.cloudflare.constant.CloudflareConnectionConstant;
@@ -23,8 +24,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Creates the validator of the Access tokens Cloudflare sends to the posture API.
  *
  * Bigger picture:
- * The validator reads each connected team's public keys over HTTPS. Its client fails fast and follows no
- * redirect, so a slow or redirected key read cannot hold a posture request or lead it to another host.
+ * The validator reads each connected team's public keys over HTTPS. Its reader fails fast, reads at most
+ * {@link CloudflareConnectionConstant#CERTS_SIZE_LIMIT_BYTES} and follows no redirect, so a slow, oversized or
+ * redirected key read cannot hold a posture request, fill memory or lead it to another host.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -49,13 +51,53 @@ public class CloudflareAccessConfig {
     @Bean
     public CloudflareAccessTokenValidator cloudflareAccessTokenValidator(
             CloudflareConnectionQueryService cloudflareConnectionQueryService, LoggingService loggingService) {
-        // A client that gives up quickly and stays on the team's own host
-        HttpClientSettings certsSettings = HttpClientSettings.defaults()
-                .withConnectTimeout(CloudflareConnectionConstant.CERTS_CONNECT_TIMEOUT)
-                .withReadTimeout(CloudflareConnectionConstant.CERTS_READ_TIMEOUT)
-                .withRedirects(HttpRedirects.DONT_FOLLOW);
-        RestTemplate certsRestOperations = new RestTemplate(ClientHttpRequestFactoryBuilder.detect().build(certsSettings));
+        // A reader that gives up quickly, stops at the size cap and stays on the team's own host
+        ResourceRetriever certsResourceRetriever = new NoRedirectResourceRetriever();
         // The validator matches tokens to connections and verifies them with those keys
-        return new CloudflareAccessTokenValidator(cloudflareConnectionQueryService, certsRestOperations, loggingService);
+        return new CloudflareAccessTokenValidator(cloudflareConnectionQueryService, certsResourceRetriever,
+                loggingService);
+    }
+
+    /**
+     * Purpose:
+     * Reads a team's key set with the key read timeouts and size cap, and refuses a redirect.
+     *
+     * Bigger picture:
+     * A redirect answer is not followed, so the reader fails on it like on any other non-success status and the
+     * key read never leaves the team domain the connection holds.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private static final class NoRedirectResourceRetriever extends DefaultResourceRetriever {
+
+        private NoRedirectResourceRetriever() {
+            super(CloudflareConnectionConstant.CERTS_CONNECT_TIMEOUT_MILLIS,
+                    CloudflareConnectionConstant.CERTS_READ_TIMEOUT_MILLIS,
+                    CloudflareConnectionConstant.CERTS_SIZE_LIMIT_BYTES);
+        }
+
+        /**
+         * Purpose:
+         * Opens the HTTPS connection to the team's key set without following redirects.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-24
+         * @updated 2026-12-24
+         * @param url the team's key set address
+         * @return the connection, set not to follow redirects
+         * @throws IOException when the connection cannot be opened
+         */
+        @Override
+        protected HttpURLConnection openHTTPConnection(URL url) throws IOException {
+            // Open the connection as the default reader does
+            HttpURLConnection connection = super.openHTTPConnection(url);
+            // A redirect is answered as a failure, never followed to another host
+            connection.setInstanceFollowRedirects(false);
+            return connection;
+        }
     }
 }

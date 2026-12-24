@@ -2,22 +2,33 @@ package com.korur.oba.connect.cloudflare.validator;
 
 // 1. Framework-level
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtAudienceValidator;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import org.springframework.web.client.RestOperations;
 
 // 2. Third-party
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
+import com.nimbusds.jose.jwk.source.RateLimitReachedException;
+import com.nimbusds.jose.proc.SecurityContext;
+import com.nimbusds.jose.util.ResourceRetriever;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URL;
 import java.text.ParseException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -42,8 +53,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Cloudflare reaches the posture API through an Access application with a Service Auth policy, and Access passes
  * its signed token on. The token's issuer and audience are matched against the stored connections first, so keys
  * are only ever fetched from a team domain an organization connected, never from a host a caller names. The token
- * is then verified against that team's published keys: signature, issuer, the connection's AUD tag, expiry and
- * not-before. Every refusal answers nothing; the security chain turns it into 401. Created by
+ * is then verified against that team's published keys: signature (RS256 only), issuer, the connection's AUD tag,
+ * expiry, not-before and issue time. Every refusal answers nothing; the security chain turns it into 401. Created by
  * {@link com.korur.oba.connect.cloudflare.config.CloudflareAccessConfig}.
  *
  * @docType STANDARD
@@ -57,7 +68,7 @@ public class CloudflareAccessTokenValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(CloudflareAccessTokenValidator.class);
 
     private final CloudflareConnectionQueryService cloudflareConnectionQueryService;
-    private final RestOperations certsRestOperations;
+    private final ResourceRetriever certsResourceRetriever;
     private final LoggingService loggingService;
     // One decoder per connected Access application, so each keeps its team's keys cached between requests.
     private final Map<String, JwtDecoder> decodersByApplication = new ConcurrentHashMap<>();
@@ -160,8 +171,12 @@ public class CloudflareAccessTokenValidator {
      *
      * Bigger picture:
      * The decoder reads the team's keys from {@link CloudflareConnectionConstant#CERTS_URL_FORMAT}, caches them and
-     * reads them again when a token names an unknown key id, so a key rotation needs no restart. Its validators
-     * pin the issuer and the AUD tag of the connection and require an unexpired token within a small clock skew.
+     * reads them again when a token names an unknown key id, so a key rotation needs no restart. Those reads are
+     * rate limited to two per {@link CloudflareConnectionConstant#CERTS_REFRESH_MIN_INTERVAL}, so tokens with
+     * made-up key ids cannot force a key read per request. Only RS256 signatures are accepted, so a token signed
+     * with another algorithm, such as HS256 over the public key, is refused. Its validators pin the issuer and the
+     * AUD tag of the connection, require an expiry, and refuse a token that is expired, not yet valid or issued
+     * in the future beyond {@link CloudflareConnectionConstant#TOKEN_CLOCK_SKEW}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -181,14 +196,34 @@ public class CloudflareAccessTokenValidator {
         if (knownDecoder != null) {
             return knownDecoder;
         }
-        // A new application gets a decoder bound to its team's keys, issuer and AUD tag
-        NimbusJwtDecoder newDecoder = NimbusJwtDecoder
-                .withJwkSetUri(String.format(CloudflareConnectionConstant.CERTS_URL_FORMAT, claimedCaller.teamDomain()))
-                .restOperations(certsRestOperations)
+        // A new application reads its team's keys from the stored team domain; the stored value is a validated
+        // hostname, so an address that does not form is a broken invariant and fails the request loudly
+        URL certsUrl;
+        try {
+            certsUrl = URI.create(String.format(CloudflareConnectionConstant.CERTS_URL_FORMAT,
+                    claimedCaller.teamDomain())).toURL();
+        } catch (MalformedURLException e) {
+            throw new IllegalStateException("Stored Cloudflare team domain does not form a key set address", e);
+        }
+        // Its keys are cached, and re-read for an unknown key id at most twice per interval
+        JWKSource<SecurityContext> teamKeys = JWKSourceBuilder.<SecurityContext>create(certsUrl, certsResourceRetriever)
+                .cache(true)
+                .refreshAheadCache(false)
+                .rateLimited(CloudflareConnectionConstant.CERTS_REFRESH_MIN_INTERVAL.toMillis())
                 .build();
+        // Only RS256, the algorithm Access signs with, so no other algorithm can be verified with those keys
+        NimbusJwtDecoder newDecoder = NimbusJwtDecoder.withJwkSource(teamKeys)
+                .jwsAlgorithm(SignatureAlgorithm.RS256)
+                .build();
+        // The token must carry an expiry and be within its lifetime, allowing a small clock skew
         JwtTimestampValidator lifetimeValidator = new JwtTimestampValidator(CloudflareConnectionConstant.TOKEN_CLOCK_SKEW);
         lifetimeValidator.setAllowEmptyExpiryClaim(false);
-        newDecoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(lifetimeValidator,
+        // The token must have been issued, and not in the future beyond the same skew
+        JwtClaimValidator<Instant> issueTimeValidator = new JwtClaimValidator<>(JwtClaimNames.IAT,
+                issuedAt -> issuedAt != null
+                        && !issuedAt.isAfter(Instant.now().plus(CloudflareConnectionConstant.TOKEN_CLOCK_SKEW)));
+        // Issuer and audience are pinned to the connection the token matched
+        newDecoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(lifetimeValidator, issueTimeValidator,
                 new JwtIssuerValidator(CloudflareConnectionConstant.ISSUER_PREFIX + claimedCaller.teamDomain()),
                 new JwtAudienceValidator(claimedCaller.audTag())));
         decodersByApplication.put(applicationKey, newDecoder);
@@ -200,8 +235,9 @@ public class CloudflareAccessTokenValidator {
      * Verifies the token with the application's decoder.
      *
      * Bigger picture:
-     * A bad signature, an unknown key, a wrong issuer or audience, or an expired or not yet valid token is a
-     * refused access. A failure to read the team's keys is a server failure, logged at error, and the request is
+     * A bad signature or algorithm, an unknown key, a wrong issuer or audience, or an expired, not yet valid or
+     * future-issued token is a refused access. So is a token whose unknown key id would need a key read the rate
+     * limit refuses: such tokens come from callers making up key ids, not from a server failure. A failure to read the team's keys is a server failure, logged at error, and the request is
      * still refused, which Cloudflare treats like a failing device.
      *
      * @docType STANDARD
@@ -232,6 +268,12 @@ public class CloudflareAccessTokenValidator {
                     claimedCaller.teamDomain(), e.getClass().getSimpleName());
             return Optional.empty();
         } catch (JwtException e) {
+            // A key read the rate limit refused is a refused access, logged without the error noise of a failure
+            if (e.getCause() instanceof RateLimitReachedException) {
+                loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                        CloudflareAccessTokenValidatorLogConstant.TOKEN_KEYS_RATE_LIMITED, claimedCaller.teamDomain());
+                return Optional.empty();
+            }
             // The team's keys could not be read: a server failure, logged with its cause, and the request refused
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.CERTS_FAILED,
                     e, claimedCaller.teamDomain());
