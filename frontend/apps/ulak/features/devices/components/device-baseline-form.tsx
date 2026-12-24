@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
+import { isApiError } from "@oba/shared/api/axios";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { CheckboxField, TextField } from "@oba/shared/features/form";
 import { Button } from "@oba/ui/sky/button";
@@ -11,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@oba/ui/sky/card";
 import { TableLoading } from "@oba/ui/sky/page-states";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
 import { useDeviceBaseline, useUpdateDeviceBaseline } from "../hooks/use-device-baseline";
+import { BASELINE_VERSION_OUTDATED } from "../lib/device-errors";
 import {
   BASELINE_PASSWORD_LENGTH,
   BASELINE_SCREEN_LOCK_SECONDS,
@@ -49,6 +51,9 @@ export function DeviceBaselineForm({
   const t = useTranslations("devices");
   const { data: response, isPending, isError, refetch } = useDeviceBaseline(organizationId);
   const baseline = response?.data;
+  // Bumped after a save or a stale refusal, so the settings card loads the
+  // refetched baseline and its version afresh.
+  const [loadCount, setLoadCount] = useState(0);
 
   if (isPending) return <TableLoading label={t("policy.loading")} />;
   if (isError && !baseline) return <OrganizationLoadError onRetry={() => void refetch()} />;
@@ -56,27 +61,43 @@ export function DeviceBaselineForm({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-      <BaselineSettingsCard organizationId={organizationId} baseline={baseline} isOwner={isOwner} />
+      <BaselineSettingsCard
+        key={loadCount}
+        organizationId={organizationId}
+        baseline={baseline}
+        isOwner={isOwner}
+        onReload={() => setLoadCount((count: number) => count + 1)}
+      />
       <BaselineInfoCard baseline={baseline} />
     </div>
   );
 }
 
+/**
+ * The settings and the version are both taken from the baseline the card
+ * mounted with: a background refetch while an owner edits must neither replace
+ * the edits nor move the version forward, or the save would overwrite another
+ * owner's change unseen. After a save, or a save refused as stale, `onReload`
+ * remounts the card on the refetched baseline.
+ */
 function BaselineSettingsCard({
   organizationId,
   baseline,
   isOwner,
+  onReload,
 }: {
   organizationId: string;
   baseline: DeviceBaseline;
   isOwner: boolean;
+  onReload: () => void;
 }) {
   const t = useTranslations("devices");
   const schema = useMemo(() => deviceBaselineFormSchema(t), [t]);
   const updateBaseline = useUpdateDeviceBaseline(organizationId);
+  const [editVersion] = useState<number>(baseline.version);
   const form = useForm<DeviceBaselineFormValues>({
     resolver: zodResolver(schema),
-    values: toFormValues(baseline),
+    defaultValues: toFormValues(baseline),
     mode: "onChange",
   });
   const { isDirty, isValid } = form.formState;
@@ -92,7 +113,15 @@ function BaselineSettingsCard({
         <FormProvider {...form}>
           <form
             onSubmit={form.handleSubmit((values) =>
-              updateBaseline.mutate({ ...values, version: baseline.version })
+              updateBaseline.mutate(
+                { ...values, version: editVersion },
+                {
+                  onSuccess: onReload,
+                  onError: (error: Error) => {
+                    if (isApiError(error, BASELINE_VERSION_OUTDATED)) onReload();
+                  },
+                }
+              )
             )}
             className="flex flex-col gap-6"
           >

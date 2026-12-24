@@ -1,12 +1,17 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { cleanup, renderLive } from "@oba/shared/testing/live-render";
+import { ApiError } from "@oba/shared/api/axios";
+import { BASELINE_VERSION_OUTDATED } from "../lib/device-errors";
 import type { DeviceBaseline, DeviceBaselineFormValues } from "../schemas";
 
 // A static render cannot type or click, so the form is driven through its
 // seams: the baseline hooks are replaced (the read result and a `mutate`
-// recorder), `useForm` is wrapped to apply the loaded baseline at once and
-// keep the submit handler, and dates format to a marker.
+// recorder that keeps the save's callbacks), `useForm` is wrapped to apply the
+// loaded baseline at once and keep the submit handler, and dates format to a
+// marker. The tests of an open form use a live render instead, so the form
+// stays mounted while the baseline data changes.
 let baselineResult: {
   data?: { data: DeviceBaseline };
   isPending: boolean;
@@ -16,11 +21,13 @@ let baselineResult: {
 let updatePending = false;
 let submitHandler: ((values: DeviceBaselineFormValues) => void) | undefined;
 const mutated: unknown[] = [];
+let mutateCallbacks: { onSuccess?: () => void; onError?: (error: Error) => void } | undefined;
 
 const actualIntl = { ...(await import("next-intl")) };
 const actualHookForm = { ...(await import("react-hook-form")) };
 const actualDateFormat = { ...(await import("@oba/shared/i18n/use-date-format")) };
 const actualHooks = { ...(await import("../hooks/use-device-baseline")) };
+const actualFormFields = { ...(await import("@oba/shared/features/form")) };
 
 mock.module("next-intl", () => ({
   ...actualIntl,
@@ -30,7 +37,10 @@ mock.module("next-intl", () => ({
 mock.module("react-hook-form", () => ({
   ...actualHookForm,
   useForm: (options: Parameters<typeof actualHookForm.useForm>[0]) => {
-    const form = actualHookForm.useForm({ ...options, defaultValues: options?.values });
+    const form = actualHookForm.useForm({
+      ...options,
+      defaultValues: options?.values ?? options?.defaultValues,
+    });
     const handleSubmit = form.handleSubmit;
     form.handleSubmit = ((onValid: (values: DeviceBaselineFormValues) => void) => {
       submitHandler = onValid;
@@ -38,6 +48,25 @@ mock.module("react-hook-form", () => ({
     }) as typeof handleSubmit;
     return form;
   },
+}));
+// The checkbox is a plain input here: the Radix one asks the DOM for its
+// enclosing form, which the live render's stand-in DOM does not answer.
+mock.module("@oba/shared/features/form", () => ({
+  ...actualFormFields,
+  CheckboxField: ({
+    name,
+    label,
+    disabled,
+  }: {
+    name: string;
+    label: string;
+    disabled?: boolean;
+  }) => (
+    <label>
+      <input type="checkbox" name={name} disabled={disabled} />
+      {label}
+    </label>
+  ),
 }));
 mock.module("@oba/shared/i18n/use-date-format", () => ({
   ...actualDateFormat,
@@ -51,13 +80,17 @@ mock.module("../hooks/use-device-baseline", () => ({
   useDeviceBaseline: () => baselineResult,
   useUpdateDeviceBaseline: () => ({
     isPending: updatePending,
-    mutate: (values: unknown) => mutated.push(values),
+    mutate: (values: unknown, callbacks?: typeof mutateCallbacks) => {
+      mutated.push(values);
+      mutateCallbacks = callbacks;
+    },
   }),
 }));
 
 afterAll(() => {
   mock.module("next-intl", () => actualIntl);
   mock.module("react-hook-form", () => actualHookForm);
+  mock.module("@oba/shared/features/form", () => actualFormFields);
   mock.module("@oba/shared/i18n/use-date-format", () => actualDateFormat);
   mock.module("../hooks/use-device-baseline", () => actualHooks);
 });
@@ -105,6 +138,11 @@ beforeEach(() => {
   updatePending = false;
   submitHandler = undefined;
   mutated.length = 0;
+  mutateCallbacks = undefined;
+});
+
+afterEach(async () => {
+  await cleanup();
 });
 
 describe("DeviceBaselineForm", () => {
@@ -169,5 +207,42 @@ describe("DeviceBaselineForm", () => {
 
     baselineResult = loaded({ ...DEFAULTS, version: 2, updatedAt: "2026-12-22T09:30:00Z" });
     expect(render(false)).toContain("policy.changedAt(time:2026-12-22T09:30:00Z)");
+  });
+});
+
+describe("DeviceBaselineForm while it stays open", () => {
+  test("a refetch while the form is open does not move the version a save sends", async () => {
+    baselineResult = loaded({ ...DEFAULTS, version: 1 });
+    const element = <DeviceBaselineForm organizationId="org-1" isOwner />;
+    const screen = await renderLive(element);
+
+    // Another owner saved meanwhile; the background refetch brings version 2.
+    baselineResult = loaded({ ...DEFAULTS, minimumPasswordLength: 16, version: 2 });
+    await screen.rerender(<DeviceBaselineForm organizationId="org-1" isOwner />);
+
+    await screen.act(() => submitHandler?.({ ...SETTINGS, screenLockSeconds: 600 }));
+    expect(mutated).toEqual([{ ...SETTINGS, screenLockSeconds: 600, version: 1 }]);
+  });
+
+  test("after a save, or a save refused as stale, the next save starts from the refetched version", async () => {
+    baselineResult = loaded({ ...DEFAULTS, version: 1 });
+    const screen = await renderLive(<DeviceBaselineForm organizationId="org-1" isOwner />);
+
+    baselineResult = loaded({ ...DEFAULTS, version: 2 });
+    await screen.act(() => submitHandler?.(SETTINGS));
+    await screen.act(() => mutateCallbacks?.onSuccess?.());
+    await screen.act(() => submitHandler?.(SETTINGS));
+
+    baselineResult = loaded({ ...DEFAULTS, version: 5 });
+    await screen.act(() =>
+      mutateCallbacks?.onError?.(
+        new ApiError("outdated", { status: 409, code: BASELINE_VERSION_OUTDATED })
+      )
+    );
+    await screen.act(() => submitHandler?.(SETTINGS));
+
+    expect(mutated.map((save: unknown) => (save as { version: number }).version)).toEqual([
+      1, 2, 5,
+    ]);
   });
 });
