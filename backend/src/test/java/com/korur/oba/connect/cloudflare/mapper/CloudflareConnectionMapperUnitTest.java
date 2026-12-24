@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
@@ -30,6 +31,8 @@ class CloudflareConnectionMapperUnitTest {
     private final CloudflareConnectionMapper mapper = new CloudflareConnectionMapper();
     private final UUID organizationId = UUID.randomUUID();
     private final UUID connectionId = UUID.randomUUID();
+    private final Instant createdAt = Instant.parse("2026-12-01T09:00:00Z");
+    private final Instant updatedAt = Instant.parse("2026-12-20T15:30:00Z");
 
     @Nested
     @DisplayName("toResponse")
@@ -38,9 +41,16 @@ class CloudflareConnectionMapperUnitTest {
         @Test
         @DisplayName("Every field of the connection reaches the response")
         void storedConnection_mapsEveryField() {
-            // Arrange: a stored connection.
-            CloudflareConnection connection = CloudflareConnectionTestData.aStoredConnection(connectionId,
-                    organizationId);
+            // Arrange: a stored connection with two different times, so a swapped or dropped time fails.
+            CloudflareConnection connection = CloudflareConnection.builder()
+                    .id(connectionId)
+                    .teamDomain(CloudflareConnectionTestData.TEAM_DOMAIN)
+                    .audTag(CloudflareConnectionTestData.AUD_TAG)
+                    .version(3L)
+                    .organizationId(organizationId)
+                    .createdAt(createdAt)
+                    .updatedAt(updatedAt)
+                    .build();
 
             // Act: map it.
             CloudflareConnectionResponse response = mapper.toResponse(connection);
@@ -50,8 +60,8 @@ class CloudflareConnectionMapperUnitTest {
             assertThat(response.teamDomain()).isEqualTo(CloudflareConnectionTestData.TEAM_DOMAIN);
             assertThat(response.audTag()).isEqualTo(CloudflareConnectionTestData.AUD_TAG);
             assertThat(response.version()).isEqualTo(3L);
-            assertThat(response.createdAt()).isEqualTo(connection.getCreatedAt());
-            assertThat(response.updatedAt()).isEqualTo(connection.getUpdatedAt());
+            assertThat(response.createdAt()).isEqualTo(createdAt);
+            assertThat(response.updatedAt()).isEqualTo(updatedAt);
         }
     }
 }
