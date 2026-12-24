@@ -22,6 +22,8 @@ public final class DeviceLoginSettingsServiceLogConstant {
     public static final String SETTINGS_NOT_FOUND = "The organization has no device login settings";
     public static final String ISSUER_NOT_SERVED =
             "Device login settings refused, this server may not register the organization's Macs at issuer={}";
+    public static final String VERSION_OUTDATED =
+            "Device login settings refused, version outdated: organizationId={}, sentVersion={}, storedVersion={}";
     public static final String STEP_STARTING = "Starting a device login settings step: step={}";
     public static final String STEP_FINISHED = "Finished a device login settings step: step={}";
 }

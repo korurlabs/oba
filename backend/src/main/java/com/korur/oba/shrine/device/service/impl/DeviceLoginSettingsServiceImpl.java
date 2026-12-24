@@ -66,6 +66,8 @@ public class DeviceLoginSettingsServiceImpl implements DeviceLoginSettingsServic
         // The settings stored before, if any, are what the audit row shows as replaced.
         Optional<DeviceLoginSettings> storedSettings =
                 deviceLoginSettingsRepository.findByOrganizationId(organizationId);
+        // A change made from an older copy is refused, so it never overwrites a newer one.
+        deviceLoginSettingsValidator.ensureVersion(organizationId, storedSettings, request.version());
         Map<String, Object> valuesBefore = buildValuesBefore(storedSettings);
         // The stored row takes the new values; a first save starts the organization's row.
         DeviceLoginSettings settings = buildSettingsToStore(storedSettings, organizationId, request);

@@ -25,12 +25,13 @@ import com.korur.oba.shrine.device.repository.DeviceLoginSettingsRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.when;
 
 /**
  * Purpose:
- * The rules of the Mac login settings: only stored settings can be removed, and only an issuer the operator set
- * this server up for can be saved.
+ * The rules of the Mac login settings: only stored settings can be removed, only an issuer the operator set
+ * this server up for can be saved, and only a change based on the stored version goes through.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -118,6 +119,68 @@ class DeviceLoginSettingsValidatorUnitTest {
                     .isInstanceOf(ConflictException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainDeviceError.STA_DEVICE_LOGIN_ISSUER_NOT_SERVED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking that a change is based on the stored version")
+    class EnsureVersion {
+
+        @Test
+        @DisplayName("The stored version passes")
+        void storedVersion_passes() {
+            // Arrange: settings stored at version 3.
+            Optional<DeviceLoginSettings> stored =
+                    Optional.of(DeviceLoginSettings.builder().organizationId(ORGANIZATION_ID).version(3L).build());
+
+            // Act: a change based on version 3 is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureVersion(ORGANIZATION_ID, stored, 3L));
+
+            // Assert: nothing is refused.
+            assertThat(refusal).isNull();
+        }
+
+        @Test
+        @DisplayName("Version 0 passes while the organization has no settings")
+        void noSettingsAndZero_passes() {
+            // Arrange: nothing is stored.
+            Optional<DeviceLoginSettings> stored = Optional.empty();
+
+            // Act: a first save with version 0 is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureVersion(ORGANIZATION_ID, stored, 0L));
+
+            // Assert: nothing is refused.
+            assertThat(refusal).isNull();
+        }
+
+        @Test
+        @DisplayName("An older version is refused with DEV_STA_007")
+        void olderVersion_isRefused() {
+            // Arrange: settings stored at version 3.
+            Optional<DeviceLoginSettings> stored =
+                    Optional.of(DeviceLoginSettings.builder().organizationId(ORGANIZATION_ID).version(3L).build());
+
+            // Act: a change based on version 2 is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureVersion(ORGANIZATION_ID, stored, 2L));
+
+            // Assert: 409 with the version code.
+            assertThat(refusal).isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("errorCode",
+                    ExceptionDomainDeviceError.STA_DEVICE_LOGIN_SETTINGS_VERSION_OUTDATED.getCode());
+        }
+
+        @Test
+        @DisplayName("Version 0 is refused once settings are stored, so a second first save does not overwrite")
+        void zeroAfterFirstSave_isRefused() {
+            // Arrange: another screen stored the first settings, at version 1.
+            Optional<DeviceLoginSettings> stored =
+                    Optional.of(DeviceLoginSettings.builder().organizationId(ORGANIZATION_ID).build());
+
+            // Act: a first save from an empty screen is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureVersion(ORGANIZATION_ID, stored, 0L));
+
+            // Assert: 409 with the version code.
+            assertThat(refusal).isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("errorCode",
+                    ExceptionDomainDeviceError.STA_DEVICE_LOGIN_SETTINGS_VERSION_OUTDATED.getCode());
         }
     }
 }

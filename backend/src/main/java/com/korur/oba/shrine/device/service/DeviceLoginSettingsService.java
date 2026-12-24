@@ -30,10 +30,11 @@ public interface DeviceLoginSettingsService {
      * @updated 2026-12-24
      * @param actor          the OWNER who saves
      * @param organizationId the organization of the request
-     * @param request        the validated issuer and team id
+     * @param request        the validated issuer and team id, with the version the OWNER read
      * @return the stored settings
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DEV_STA_006 when this server is
-     *         not set up to register the organization's Macs at the issuer
+     *         not set up to register the organization's Macs at the issuer, DEV_STA_007 when the settings changed
+     *         since the OWNER read them
      */
     DeviceLoginSettingsResponse saveSettings(User actor, UUID organizationId,
             DeviceLoginSettingsUpdateRequest request);

@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -16,6 +17,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DeviceLoginSettingsConstant;
 import com.korur.oba.shrine.device.constant.service.DeviceLoginSettingsServiceLogConstant;
 import com.korur.oba.shrine.device.entity.DeviceLoginSettings;
 import com.korur.oba.shrine.device.exception.ExceptionDomainDeviceError;
@@ -84,5 +86,45 @@ public class DeviceLoginSettingsValidator {
                     DeviceLoginSettingsServiceLogConstant.ISSUER_NOT_SERVED, issuer);
             throw new ConflictException(ExceptionDomainDeviceError.STA_DEVICE_LOGIN_ISSUER_NOT_SERVED);
         }
+    }
+
+    /**
+     * Purpose:
+     * Refuses a change based on another version than the stored one, with 409.
+     *
+     * Bigger picture:
+     * The settings are replaced as a whole, so a change made from an older copy would silently undo a newer
+     * change. An organization without a row sends 0; a stored row starts at 1, so a first save from two screens
+     * lets only one through. The caller holds the organization's settings lock, so the stored version cannot
+     * change before the change is written. The refusal tells the client to reload, and the settings it reloads
+     * carry the version.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization of the request
+     * @param storedSettings the organization's stored settings, if any
+     * @param version        the version the client read
+     * @throws ConflictException DEV_STA_007 if the versions differ
+     */
+    public void ensureVersion(UUID organizationId, Optional<DeviceLoginSettings> storedSettings, long version) {
+        // The version stored now: the row's, or the version of no settings while there is no row.
+        long storedVersion = findStoredVersion(storedSettings);
+        // The client read the stored version, so its change may go through.
+        if (version == storedVersion) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DeviceLoginSettingsServiceLogConstant.VERSION_OUTDATED,
+                organizationId, version, storedVersion);
+        throw new ConflictException(ExceptionDomainDeviceError.STA_DEVICE_LOGIN_SETTINGS_VERSION_OUTDATED);
+    }
+
+    // An organization without a row has no settings, whose version is 0.
+    private long findStoredVersion(Optional<DeviceLoginSettings> storedSettings) {
+        if (storedSettings.isPresent()) {
+            return storedSettings.get().getVersion();
+        }
+        return DeviceLoginSettingsConstant.NO_SETTINGS_VERSION;
     }
 }

@@ -31,6 +31,7 @@ import com.korur.oba.shrine.identity.entity.User;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -55,6 +56,7 @@ class DeviceLoginSettingsServiceImplUnitTest {
     private static final String OLD_ISSUER = "https://old.example.com/realms/staff";
     // Not a real team: a placeholder of the right form.
     private static final String TEAM_ID = "TEAMID0000";
+    private static final long STORED_VERSION = 3L;
 
     @Mock
     private DeviceLoginSettingsRepository deviceLoginSettingsRepository;
@@ -85,7 +87,7 @@ class DeviceLoginSettingsServiceImplUnitTest {
 
     private DeviceLoginSettings storedSettings() {
         return DeviceLoginSettings.builder().id(UUID.randomUUID()).organizationId(organizationId).issuer(OLD_ISSUER)
-                .teamId(TEAM_ID).build();
+                .teamId(TEAM_ID).version(STORED_VERSION).build();
     }
 
     @Nested
@@ -93,26 +95,26 @@ class DeviceLoginSettingsServiceImplUnitTest {
     class SaveSettings {
 
         @Test
-        @DisplayName("A first save stores the organization's row and audits it without old values")
+        @DisplayName("A first save with version 0 stores the organization's row and audits it without old values")
         void firstSave_storesAndAudits() {
             // Arrange: the server may register the organization's Macs there, and nothing is stored.
             when(keycloakRegistrarClient.canRegister(organizationId, ISSUER)).thenReturn(true);
             when(deviceLoginSettingsRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
             when(deviceLoginSettingsRepository.save(any())).thenAnswer(call -> call.getArgument(0));
 
-            // Act: the owner saves.
+            // Act: the owner saves with version 0, the version of no settings.
             DeviceLoginSettingsResponse response = service.saveSettings(owner, organizationId,
-                    new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID));
+                    new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID, 0L));
 
-            // Assert: both values are stored and the audit row has no old values.
-            assertThat(response).isEqualTo(new DeviceLoginSettingsResponse(ISSUER, TEAM_ID));
+            // Assert: both values are stored at version 1 and the audit row has no old values.
+            assertThat(response).isEqualTo(new DeviceLoginSettingsResponse(ISSUER, TEAM_ID, 1L));
             verify(auditLogMapper).toRequest(eq(organizationId), eq(owner.getId()),
                     eq("DEVICE_LOGIN_SETTINGS_SAVED"), eq("DeviceLoginSettings"), any(), isNull(),
                     eq(Map.of("issuer", ISSUER, "teamId", TEAM_ID)));
         }
 
         @Test
-        @DisplayName("A later save changes the same row and audits the replaced issuer")
+        @DisplayName("A later save with the stored version changes the same row and audits the replaced issuer")
         void laterSave_replacesAndAudits() {
             // Arrange: an older issuer is stored.
             DeviceLoginSettings stored = storedSettings();
@@ -121,13 +123,51 @@ class DeviceLoginSettingsServiceImplUnitTest {
             when(deviceLoginSettingsRepository.save(stored)).thenReturn(stored);
 
             // Act: the owner saves the new issuer.
-            service.saveSettings(owner, organizationId, new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID));
+            service.saveSettings(owner, organizationId, new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID, STORED_VERSION));
 
             // Assert: the row holds the new issuer and the audit row the old one.
             assertThat(stored.getIssuer()).isEqualTo(ISSUER);
             verify(auditLogMapper).toRequest(organizationId, owner.getId(), "DEVICE_LOGIN_SETTINGS_SAVED",
                     "DeviceLoginSettings", stored.getId(), Map.of("issuer", OLD_ISSUER, "teamId", TEAM_ID),
                     Map.of("issuer", ISSUER, "teamId", TEAM_ID));
+        }
+
+        @Test
+        @DisplayName("A save from an older copy is refused with DEV_STA_007 and nothing is stored")
+        void staleVersion_isRefused() {
+            // Arrange: the stored settings moved on since the owner read version 2.
+            DeviceLoginSettings stored = storedSettings();
+            when(keycloakRegistrarClient.canRegister(organizationId, ISSUER)).thenReturn(true);
+            when(deviceLoginSettingsRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(stored));
+            DeviceLoginSettingsUpdateRequest request =
+                    new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID, STORED_VERSION - 1);
+
+            // Act: the owner saves from the older copy.
+            Throwable refusal = catchThrowable(() -> service.saveSettings(owner, organizationId, request));
+
+            // Assert: 409 with the version code; the stored row keeps its issuer and nothing is saved or audited.
+            assertThat(refusal).isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "DEV_STA_007");
+            assertThat(stored.getIssuer()).isEqualTo(OLD_ISSUER);
+            verify(deviceLoginSettingsRepository, never()).save(any());
+            verify(auditService, never()).logInCurrentTransaction(any());
+        }
+
+        @Test
+        @DisplayName("A save with any version other than 0 while nothing is stored is refused")
+        void versionWithoutSettings_isRefused() {
+            // Arrange: nothing is stored, so only version 0 matches.
+            when(keycloakRegistrarClient.canRegister(organizationId, ISSUER)).thenReturn(true);
+            when(deviceLoginSettingsRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
+            DeviceLoginSettingsUpdateRequest request = new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID, 1L);
+
+            // Act: the owner saves from a copy of settings that were removed meanwhile.
+            Throwable refusal = catchThrowable(() -> service.saveSettings(owner, organizationId, request));
+
+            // Assert: 409 with the version code and nothing is stored.
+            assertThat(refusal).isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "DEV_STA_007");
+            verify(deviceLoginSettingsRepository, never()).save(any());
         }
 
         @Test
@@ -138,7 +178,7 @@ class DeviceLoginSettingsServiceImplUnitTest {
 
             // Act and Assert: the save is refused.
             assertThatThrownBy(() -> service.saveSettings(owner, organizationId,
-                    new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID)))
+                    new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID, STORED_VERSION)))
                     .isInstanceOf(ConflictException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "DEV_STA_006");
             verify(deviceLoginSettingsRepository, never()).save(any());

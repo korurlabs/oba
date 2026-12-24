@@ -76,6 +76,10 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     STA_DEVICE_LOGIN_ISSUER_NOT_SERVED("DEV_STA_006",
             "This server is not set up to register the organization's devices at this issuer.",
             ExceptionCategory.STA),
+    // A full change of the login settings from an older copy would silently undo another owner's newer change.
+    STA_DEVICE_LOGIN_SETTINGS_VERSION_OUTDATED("DEV_STA_007",
+            "The device login settings were changed meanwhile; reload them and apply your change again.",
+            ExceptionCategory.STA),
 
     // ── Internal (DEV_INT) ──────────────────────────────────────────────────
     // Ulak wrote the manifest when the package was saved, so only a damaged row ends here; the Mac is
