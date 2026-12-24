@@ -25,7 +25,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Lets only a few files at a time go to the mail server. It keeps everybody's mail and runs out of memory when too
- * many arrive together, which would end it for all. Whoever gets no turn soon is asked to try again.
+ * many arrive together, which would end it for all. Whoever gets no turn soon is asked to try again. A request that
+ * waits holds one of the threads that all of Oba works with, so only a few may wait and the next is refused at once.
  *
  * A file that waits is on the disk, where the server put it as it came in, and not in the memory of Oba.
  *
@@ -46,6 +47,8 @@ public class MailTransferLimiter {
     // The mailboxes a file is on its way for, once for each file
     private final List<String> uploads = new ArrayList<>();
     private int mails;
+    // The mailboxes a request waits for, once for each request
+    private final List<String> waiting = new ArrayList<>();
 
     /**
      * Creates the limiter.
@@ -68,7 +71,7 @@ public class MailTransferLimiter {
      *
      * @param accountId the user's own mailbox
      * @return the turn
-     * @throws TooManyRequestsException API_TRANSFERS_BUSY when none came in time
+     * @throws TooManyRequestsException API_TRANSFERS_BUSY when none came in time, or too many wait already
      */
     public Turn enterUpload(String accountId) {
         lock.lock();
@@ -88,7 +91,7 @@ public class MailTransferLimiter {
      * @param accountId the user's own mailbox
      * @param email     the mail
      * @return the turn, to be closed like the one of a file
-     * @throws TooManyRequestsException API_TRANSFERS_BUSY when none came in time
+     * @throws TooManyRequestsException API_TRANSFERS_BUSY when none came in time, or too many wait already
      */
     public Turn enterMail(String accountId, StalwartNewEmail email) {
         if (!email.hasFiles()) {
@@ -105,7 +108,15 @@ public class MailTransferLimiter {
     }
 
     private void waitUntil(BooleanSupplier isFree, String accountId) {
+        if (isFree.getAsBoolean()) {
+            return;
+        }
+        if (waiting.size() >= MailboxConstant.TRANSFERS_WAITING_MAX
+                || Collections.frequency(waiting, accountId) >= MailboxConstant.TRANSFERS_WAITING_PER_PERSON_MAX) {
+            throw refuse(accountId);
+        }
         long left = maxWait.toNanos();
+        waiting.add(accountId);
         try {
             while (!isFree.getAsBoolean()) {
                 if (left <= 0) {
@@ -116,12 +127,14 @@ public class MailTransferLimiter {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw refuse(accountId);
+        } finally {
+            waiting.remove(accountId);
         }
     }
 
     private TooManyRequestsException refuse(String accountId) {
         loggingService.warn(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.TRANSFERS_BUSY, accountId,
-                uploads.size(), mails);
+                uploads.size(), mails, waiting.size());
         return new TooManyRequestsException(ExceptionDomainMailError.API_TRANSFERS_BUSY,
                 MailboxConstant.TRANSFER_RETRY_AFTER);
     }

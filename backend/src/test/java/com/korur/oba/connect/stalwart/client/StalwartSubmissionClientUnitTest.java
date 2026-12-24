@@ -188,7 +188,7 @@ class StalwartSubmissionClientUnitTest {
     class FindSubmission {
 
         @Test
-        @DisplayName("A canceled one does not count, and refused addresses are named")
+        @DisplayName("A valid one goes before a canceled one, and refused addresses are named")
         void submission_namesRefusedAddresses() {
             // Arrange: one canceled, and one with an address the server does not know.
             stalwart.answerMethod("EmailSubmission/query", "{\"ids\":[\"s1\",\"s2\"]}");
@@ -199,7 +199,19 @@ class StalwartSubmissionClientUnitTest {
 
             // Act and Assert: the second, with one refused address.
             assertThat(client.findSubmission("token", "acc", "m9"))
-                    .contains(new StalwartSubmission("s2", List.of("nobody@example.test")));
+                    .contains(new StalwartSubmission("s2", false, List.of("nobody@example.test")));
+        }
+
+        @Test
+        @DisplayName("When all of them are canceled, the answer says so")
+        void onlyCanceled_isCanceled() {
+            // Arrange: a mail that was called back.
+            stalwart.answerMethod("EmailSubmission/query", "{\"ids\":[\"s1\"]}");
+            stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"canceled\"}]}");
+
+            // Act and Assert: that sending, and that it is canceled.
+            assertThat(client.findSubmission("token", "acc", "m9"))
+                    .contains(new StalwartSubmission("s1", true, List.of()));
         }
     }
 
@@ -213,10 +225,25 @@ class StalwartSubmissionClientUnitTest {
             // Arrange: in time once, too late after that.
             stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s9\":null}}",
                     "{\"notUpdated\":{\"s9\":{\"type\":\"cannotUnsend\"}}}", "{}");
+            stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s9\",\"undoStatus\":\"final\"}]}",
+                    "{\"list\":[]}");
 
             // Act and Assert: yes, no, and no for an answer that says nothing.
             assertThat(client.cancelSending("token", "acc", "s9")).isTrue();
             assertThat(client.cancelSending("token", "acc", "s9")).isFalse();
+            assertThat(client.cancelSending("token", "acc", "s9")).isFalse();
+        }
+
+        @Test
+        @DisplayName("A sending that is canceled already counts as canceled")
+        void secondCancel_isConfirmedByTheStatus() {
+            // Arrange: the server refuses it, once for a canceled sending and once for one that has left.
+            stalwart.answerMethod("EmailSubmission/set", "{\"notUpdated\":{\"s9\":{\"type\":\"cannotUnsend\"}}}");
+            stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s9\",\"undoStatus\":\"canceled\"}]}",
+                    "{\"list\":[{\"id\":\"s9\",\"undoStatus\":\"final\"}]}");
+
+            // Act and Assert: called back, and too late.
+            assertThat(client.cancelSending("token", "acc", "s9")).isTrue();
             assertThat(client.cancelSending("token", "acc", "s9")).isFalse();
         }
     }
