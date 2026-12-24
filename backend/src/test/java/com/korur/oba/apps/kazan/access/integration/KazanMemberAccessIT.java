@@ -171,6 +171,7 @@ class KazanMemberAccessIT extends AbstractTenantIT {
     }
 
     @Test
+    @DisplayName("The member list of the daily updates channel reports who may open Kazan")
     void chatMembers_ofTheDailyUpdatesChannel_listEachMemberWithKazanAccess() throws Exception {
         // Arrange: the daily updates channel belongs to Kazan, so its member list reports Kazan access.
         String channelId = read(mockMvc.perform(in(tenant, post("/kazan/chat/channels"), owner,
