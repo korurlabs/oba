@@ -450,23 +450,14 @@
       },
       "dialog": {
         "createTitle": "Yeni kanal",
-        "createDescription": "Herkese açık bir kanalı kuruluştaki herkes okur. Özel bir kanalı yalnızca üyeleri okur.",
+        "createDescription": "Kanalı kimin okuyacağını alanı belirler: alandaki herkes alanın tüm kanallarını okur.",
         "changeTitle": "Kanalı değiştir",
-        "changeDescription": "Adı, kanalı kimin okuyabileceğini ve amacını değiştirin.",
+        "changeDescription": "Adı, kanalın listelendiği alanı ve grubu ve konusunu değiştirin.",
         "name": "Ad",
         "namePlaceholder": "Örneğin: tasarım",
         "type": "Tür",
         "typeText": "Metin: mesajlar ve konular",
         "typeVoice": "Ses: konuşma, kamera ve ekran paylaşımı",
-        "visibility": "Görünürlük",
-        "visibilityPublic": "Herkese açık: kuruluştaki herkes",
-        "visibilityPrivate": "Özel: yalnızca üyeleri",
-        "makesPublicWarning": "Bu kanalın geçmişteki tüm mesajları kuruluşun tamamına görünür olur.",
-        "members": "Üyeler",
-        "membersHint": "Siz kendiniz üye olarak eklenirsiniz.",
-        "membersAuthorsHint": "Bu kanala yazan herkes seçili. Siz kendiniz üye olarak eklenirsiniz.",
-        "membersPlaceholder": "Üye seçin",
-        "membersSearch": "Üye ara",
         "purpose": "Amaç",
         "purposeGeneral": "Genel",
         "purposeDailyUpdates": "Günlük güncellemeler",
@@ -476,7 +467,16 @@
         "pullRequestsTaken": "Pull request kanalı {name}. Burada Pull request'ler seçmek için önce o kanalı Genel olarak ayarlayın.",
         "saving": "Kaydediliyor…",
         "save": "Kaydet",
-        "create": "Oluştur"
+        "create": "Oluştur",
+        "space": "Alan",
+        "group": "Grup",
+        "noGroup": "Grup yok (alanın en üstü)",
+        "topic": "Konu",
+        "topicPlaceholder": "Kanalın ne için olduğu",
+        "nameRequired": "Bir ad girin.",
+        "nameTooLong": "En fazla 80 karakter kullanın.",
+        "spaceRequired": "Bir alan seçin.",
+        "topicTooLong": "En fazla 250 karakter kullanın."
       },
       "delete": {
         "title": "{name} silinsin mi?",
@@ -670,7 +670,25 @@
       "empty": "Bu alanda henüz kanal yok.",
       "loadError": "Alanlar yüklenemedi.",
       "retry": "Tekrar dene",
-      "collapseSaveError": "Kapattığın gruplar kaydedilemedi."
+      "collapseSaveError": "Kapattığın gruplar kaydedilemedi.",
+      "newChannel": "Yeni kanal",
+      "dialog": {
+        "name": "Ad",
+        "namePlaceholder": "Örneğin: Mühendislik",
+        "nameRequired": "Bir ad girin.",
+        "nameTooLong": "En fazla 80 karakter kullanın.",
+        "deleted": "{name} silindi."
+      },
+      "groupDialog": {
+        "createTitle": "Yeni grup",
+        "changeTitle": "Grubu değiştir",
+        "description": "Bir grup, alanın kanallarını tek bir başlık altında listeler.",
+        "namePlaceholder": "Örneğin: Projeler",
+        "delete": "Grubu sil",
+        "deleteHint": "Kanalları alanın en üstüne taşınır.",
+        "created": "Grup oluşturuldu.",
+        "saved": "Grup kaydedildi."
+      }
     }
   },
   "voice": {

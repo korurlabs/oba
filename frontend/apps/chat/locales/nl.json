@@ -450,23 +450,14 @@
       },
       "dialog": {
         "createTitle": "Nieuw kanaal",
-        "createDescription": "Iedereen in de organisatie leest een openbaar kanaal. Alleen de leden lezen een privékanaal.",
+        "createDescription": "De ruimte van het kanaal bepaalt wie het leest: iedereen in de ruimte leest al haar kanalen.",
         "changeTitle": "Kanaal wijzigen",
-        "changeDescription": "Wijzig de naam, wie het kanaal kan lezen en het doel.",
+        "changeDescription": "Wijzig de naam, de ruimte en groep waarin het kanaal staat, en het onderwerp.",
         "name": "Naam",
         "namePlaceholder": "Bijvoorbeeld: ontwerp",
         "type": "Type",
         "typeText": "Tekst: berichten en threads",
         "typeVoice": "Spraak: praten, camera en scherm delen",
-        "visibility": "Zichtbaarheid",
-        "visibilityPublic": "Openbaar: iedereen in de organisatie",
-        "visibilityPrivate": "Privé: alleen de leden",
-        "makesPublicWarning": "Alle eerdere berichten van dit kanaal worden zichtbaar voor de hele organisatie.",
-        "members": "Leden",
-        "membersHint": "Je wordt zelf als lid toegevoegd.",
-        "membersAuthorsHint": "Iedereen die in dit kanaal heeft geschreven is geselecteerd. Je wordt zelf als lid toegevoegd.",
-        "membersPlaceholder": "Kies leden",
-        "membersSearch": "Leden zoeken",
         "purpose": "Doel",
         "purposeGeneral": "Algemeen",
         "purposeDailyUpdates": "Dagelijkse updates",
@@ -476,7 +467,16 @@
         "pullRequestsTaken": "{name} is het kanaal voor pull requests. Zet dat kanaal eerst op Algemeen om hier Pull requests te kiezen.",
         "saving": "Opslaan…",
         "save": "Opslaan",
-        "create": "Aanmaken"
+        "create": "Aanmaken",
+        "space": "Ruimte",
+        "group": "Groep",
+        "noGroup": "Geen groep (bovenaan de ruimte)",
+        "topic": "Onderwerp",
+        "topicPlaceholder": "Waar het kanaal voor is",
+        "nameRequired": "Vul een naam in.",
+        "nameTooLong": "Gebruik hoogstens 80 tekens.",
+        "spaceRequired": "Kies een ruimte.",
+        "topicTooLong": "Gebruik hoogstens 250 tekens."
       },
       "delete": {
         "title": "{name} verwijderen?",
@@ -670,7 +670,25 @@
       "empty": "Nog geen kanalen in deze ruimte.",
       "loadError": "Ruimtes konden niet worden geladen.",
       "retry": "Opnieuw proberen",
-      "collapseSaveError": "Je dichtgeklapte groepen konden niet worden opgeslagen."
+      "collapseSaveError": "Je dichtgeklapte groepen konden niet worden opgeslagen.",
+      "newChannel": "Nieuw kanaal",
+      "dialog": {
+        "name": "Naam",
+        "namePlaceholder": "Bijvoorbeeld: Engineering",
+        "nameRequired": "Vul een naam in.",
+        "nameTooLong": "Gebruik hoogstens 80 tekens.",
+        "deleted": "{name} is verwijderd."
+      },
+      "groupDialog": {
+        "createTitle": "Nieuwe groep",
+        "changeTitle": "Groep wijzigen",
+        "description": "Een groep toont kanalen van de ruimte onder één kop.",
+        "namePlaceholder": "Bijvoorbeeld: Projecten",
+        "delete": "Groep verwijderen",
+        "deleteHint": "De kanalen gaan naar boven in de ruimte.",
+        "created": "Groep aangemaakt.",
+        "saved": "Groep opgeslagen."
+      }
     }
   },
   "voice": {

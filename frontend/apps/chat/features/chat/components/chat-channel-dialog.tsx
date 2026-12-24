@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type MouseEvent } from "react";
+import { useEffect, useMemo, type MouseEvent } from "react";
 import { useTranslations } from "next-intl";
 import { useFormContext } from "react-hook-form";
 import { toast } from "sonner";
@@ -8,7 +8,6 @@ import { AlertTriangle } from "lucide-react";
 import { isApiError } from "@oba/shared/api/axios";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { FormGrid, ObaForm } from "@oba/shared/features/form";
-import { SelectField as MultiSelectField } from "@oba/shared/features/form/components";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,20 +36,21 @@ import {
   useRemoveChatChannelMember,
   useUpdateChatChannel,
 } from "../hooks/use-chat-channels";
-import { useChatMeId, useChatMembers, useChatOrganizationId } from "../hooks/use-chat-messages";
+import { useChatMeId, useChatOrganizationId } from "../hooks/use-chat-messages";
+import { useChatSpaces } from "../hooks/use-chat-spaces";
+import { CHAT_NO_SPACE_GROUP, chatChannelCanUngroup, chatChannelRequest } from "../lib/chat-space-form";
 import {
   CHAT_CHANNEL_NAME_MAX,
+  CHAT_CHANNEL_TOPIC_MAX,
   CHAT_ERROR_CODES,
-  ChatChannelPurpose,
   ChatChannelType,
-  ChatChannelVisibility,
-  chatChannelCreateRequestSchema,
+  chatChannelFormSchema,
   isChatChannelDialogErrorCode,
-  type ChatChannelCreateRequest,
   type ChatChannelDialogErrorCode,
+  type ChatChannelForm,
   type ChatChannelResponse,
-  type ChatChannelUpdateRequest,
   type ChatMemberResponse,
+  type ChatSpaceResponse,
 } from "../schemas";
 
 /**
@@ -71,7 +71,7 @@ const CHANNEL_ERROR_KEYS: Record<ChatChannelDialogErrorCode, string> = {
   ORG_SEC_003: "notAllowed",
 };
 
-/** True for an OWNER or ADMIN of the chat's organization, who create, change and delete channels and manage private member lists. */
+/** True for an OWNER or ADMIN of the chat's organization, who manage spaces, space groups and channels. */
 export function useCanManageChatChannels(): boolean {
   const orgId = useChatOrganizationId();
   const { data: meResponse } = useGetMe();
@@ -110,27 +110,30 @@ interface ChatChannelDialogProps {
   onOpenChange: (open: boolean) => void;
   /** The channel to change; undefined creates a channel. */
   channel?: ChatChannelResponse;
+  /** The space and group a new channel starts in. */
+  spaceId?: string;
+  spaceGroupId?: string | null;
   /** Called with the new channel after a create, to open it. */
   onCreated?: (channel: ChatChannelResponse) => void;
 }
 
 /**
- * Creates a channel or changes one (OWNER and ADMIN): its name and
- * visibility, and on create its type, which never changes after. Every
- * channel Chat creates or changes has the GENERAL purpose: the daily updates
- * and pull requests channels are Kazan's. A private channel's members are picked here when it is
- * created or made private; the reader is added by the server. Making a public
- * channel private pre-selects everyone who wrote in it, so nobody loses a
- * conversation they took part in without the admin seeing it.
+ * Creates a channel or changes one (OWNER and ADMIN): its name, space, group
+ * and topic, and on create its type, which never changes after. Every
+ * channel is public: its readers are its space's. Chat creates GENERAL
+ * channels only; the daily updates and pull requests channels are Kazan's.
  */
 export function ChatChannelDialog({
   open,
   onOpenChange,
   channel,
+  spaceId,
+  spaceGroupId,
   onCreated,
 }: ChatChannelDialogProps) {
   const t = useTranslations("chat.channels");
   const tCommon = useTranslations("common");
+  const { data: spaces = [] } = useChatSpaces();
   const createChannel = useCreateChatChannel();
   const updateChannel = useUpdateChatChannel();
   const mutation = channel ? updateChannel : createChannel;
@@ -145,13 +148,13 @@ export function ChatChannelDialog({
     resetUpdate();
   }, [open, resetCreate, resetUpdate]);
 
-  const defaultValues = useMemo<ChatChannelCreateRequest>(
+  const defaultValues = useMemo<ChatChannelForm>(
     () => ({
       name: channel?.name ?? "",
       type: channel?.type ?? ChatChannelType.TEXT,
-      visibility: channel?.visibility ?? ChatChannelVisibility.PUBLIC,
-      purpose: ChatChannelPurpose.GENERAL,
-      memberIds: [],
+      spaceId: channel?.spaceId ?? spaceId ?? spaces[0]?.id ?? "",
+      spaceGroupId: (channel ? channel.spaceGroupId : spaceGroupId) ?? CHAT_NO_SPACE_GROUP,
+      topic: channel?.topic ?? "",
     }),
     // Taken when the dialog opens: a refetch of the channel while it is open must not wipe the admin's edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reason: the snapshot is keyed by the channel and the opening, not by its fields
@@ -162,17 +165,8 @@ export function ChatChannelDialog({
     if (!isPending) onOpenChange(false);
   };
 
-  const submit = (values: ChatChannelCreateRequest) => {
-    const makesPrivate =
-      values.visibility === ChatChannelVisibility.PRIVATE &&
-      (!channel || channel.visibility === ChatChannelVisibility.PUBLIC);
-    // Members go only with a channel that becomes private; any other update refuses them.
-    const request: ChatChannelUpdateRequest = {
-      name: values.name.trim(),
-      visibility: values.visibility,
-      purpose: values.purpose,
-      memberIds: makesPrivate ? (values.memberIds ?? []) : undefined,
-    };
+  const submit = (values: ChatChannelForm) => {
+    const request = chatChannelRequest(values, channel);
     if (channel) {
       updateChannel.mutate(
         { channelId: channel.id, data: request },
@@ -198,7 +192,7 @@ export function ChatChannelDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent className="sm:max-w-[500px]">
         <ObaForm
-          schema={chatChannelCreateRequestSchema}
+          schema={chatChannelFormSchema}
           onSubmit={submit}
           defaultValues={defaultValues}
           className="space-y-0"
@@ -212,7 +206,7 @@ export function ChatChannelDialog({
 
           <ChannelFormFields
             channel={channel}
-            open={open}
+            spaces={spaces}
             isPending={isPending}
             error={mutation.error}
           />
@@ -240,64 +234,23 @@ function ChannelSubmitButton({ isPending, isChange }: { isPending: boolean; isCh
 
 function ChannelFormFields({
   channel,
-  open,
+  spaces,
   isPending,
   error,
 }: {
   channel: ChatChannelResponse | undefined;
-  open: boolean;
+  spaces: readonly ChatSpaceResponse[];
   isPending: boolean;
   error: Error | null;
 }) {
   const t = useTranslations("chat.channels.dialog");
-  const tAccess = useTranslations("memberAccess");
-  const { control, watch, setValue, getFieldState } = useFormContext<ChatChannelCreateRequest>();
-  const meId = useChatMeId();
-  const visibility = watch("visibility");
-
-  const makesPrivate =
-    visibility === ChatChannelVisibility.PRIVATE &&
-    (!channel || channel.visibility === ChatChannelVisibility.PUBLIC);
-  const makesPublic =
-    !!channel &&
-    channel.visibility === ChatChannelVisibility.PRIVATE &&
-    visibility === ChatChannelVisibility.PUBLIC;
-
-  const { data: members, isLoading: membersLoading } = useChatMembers({
-    enabled: open && makesPrivate,
-  });
-  // The authors of a public channel being made private; they are pre-selected.
-  const { data: authors } = useChatMembers({
-    channelId: channel?.id,
-    authorsOnly: true,
-    enabled: open && makesPrivate && !!channel,
-  });
-
-  // Pre-selects the authors once per opening, unless the admin already picked
-  // members. An author without Chat access is left out: the server refuses
-  // them as a member, and the picker shows why.
-  const prefilledRef = useRef(false);
-  useEffect(() => {
-    if (!open) prefilledRef.current = false;
-  }, [open]);
-  useEffect(() => {
-    if (!makesPrivate || !authors || prefilledRef.current) return;
-    prefilledRef.current = true;
-    if (getFieldState("memberIds").isDirty) return;
-    const authorIds = authors
-      .filter((author) => author.userId !== meId && author.chatAccess === true)
-      .map((author) => author.userId);
-    setValue("memberIds", authorIds, { shouldDirty: true });
-  }, [makesPrivate, authors, meId, setValue, getFieldState]);
-
-  const memberOptions = (members ?? [])
-    .filter((member) => member.userId !== meId)
-    .map((member) => ({
-      value: member.userId,
-      label: memberDisplayName(member),
-      disabled: member.chatAccess !== true,
-      disabledLabel: tAccess("noChatAccess"),
-    }));
+  const { control, watch, setValue } = useFormContext<ChatChannelForm>();
+  const spaceId = watch("spaceId");
+  const groups = spaces.find((space) => space.id === spaceId)?.groups ?? [];
+  const groupOptions = groups.map((group) => ({ value: group.id, label: group.name }));
+  if (chatChannelCanUngroup(channel, spaceId)) {
+    groupOptions.unshift({ value: CHAT_NO_SPACE_GROUP, label: t("noGroup") });
+  }
 
   return (
     <FormGrid className="py-6 md:grid-cols-1">
@@ -324,37 +277,30 @@ function ChannelFormFields({
         />
       )}
       <SelectField
-        name="visibility"
-        label={t("visibility")}
+        name="spaceId"
+        label={t("space")}
         control={control}
         required
         disabled={isPending}
-        options={[
-          { value: ChatChannelVisibility.PUBLIC, label: t("visibilityPublic") },
-          { value: ChatChannelVisibility.PRIVATE, label: t("visibilityPrivate") },
-        ]}
+        // A group belongs to one space, so another space starts without one.
+        onValueChange={() => setValue("spaceGroupId", CHAT_NO_SPACE_GROUP)}
+        options={spaces.map((space) => ({ value: space.id, label: space.name }))}
       />
-      {makesPublic && (
-        <InlineAlert
-          variant="warning"
-          icon={<AlertTriangle />}
-          description={t("makesPublicWarning")}
-        />
-      )}
-      {makesPrivate && (
-        <MultiSelectField
-          name="memberIds"
-          label={t("members")}
-          description={channel ? t("membersAuthorsHint") : t("membersHint")}
-          control={control}
-          isMulti
-          options={memberOptions}
-          isLoading={membersLoading}
-          placeholder={t("membersPlaceholder")}
-          searchPlaceholder={t("membersSearch")}
-          disabled={isPending}
-        />
-      )}
+      <SelectField
+        name="spaceGroupId"
+        label={t("group")}
+        control={control}
+        disabled={isPending || groupOptions.length === 0}
+        options={groupOptions}
+      />
+      <TextField
+        name="topic"
+        label={t("topic")}
+        placeholder={t("topicPlaceholder")}
+        control={control}
+        maxLength={CHAT_CHANNEL_TOPIC_MAX}
+        disabled={isPending}
+      />
       <ChatChannelWriteError error={error} />
     </FormGrid>
   );

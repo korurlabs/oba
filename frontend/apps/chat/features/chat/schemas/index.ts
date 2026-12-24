@@ -366,16 +366,14 @@ export const chatMembersParamsSchema = z.object({
 });
 
 /**
- * OWNER and ADMIN only. A private channel's members are the creator plus
- * `memberIds`, each an active member. `type` left out means `TEXT`; a
- * `VOICE` channel takes only the GENERAL purpose (422 `KAZ_VAL_112`).
+ * OWNER and ADMIN only. Every channel is public: its readers are its space's.
+ * `type` left out means `TEXT`; a `VOICE` channel takes only the GENERAL
+ * purpose (422 `KAZ_VAL_112`).
  */
 export const chatChannelCreateRequestSchema = z.object({
   name: z.string().trim().min(CHAT_CHANNEL_NAME_MIN).max(CHAT_CHANNEL_NAME_MAX),
   type: ChatChannelTypeSchema.optional(),
-  visibility: ChatChannelVisibilitySchema,
   purpose: ChatChannelPurposeSchema,
-  memberIds: z.array(z.string()).max(CHAT_CHANNEL_MAX_MEMBER_IDS).optional(),
   /** A GENERAL channel's space; null puts it into the organization's first space. */
   spaceId: z.string().nullable().optional(),
   /** Null lists it at the top of its space; on an update null keeps the group. */
@@ -384,10 +382,10 @@ export const chatChannelCreateRequestSchema = z.object({
 });
 
 /**
- * A full update; the type cannot change. `memberIds` is accepted only when
- * the update makes a public channel private (422 `KAZ_VAL_051` otherwise);
- * a channel made public loses its member list. `DAILY_UPDATES` moves the
- * purpose here, and the previous holder becomes `GENERAL`.
+ * A full update; the type cannot change. Another `spaceId` moves the channel
+ * there; null `spaceGroupId` keeps its group, and null `topic` clears it.
+ * `DAILY_UPDATES` moves the purpose here, and the previous holder becomes
+ * `GENERAL`.
  */
 export const chatChannelUpdateRequestSchema = chatChannelCreateRequestSchema.omit({ type: true });
 
@@ -407,6 +405,28 @@ export const chatSpaceNameRequestSchema = z.object({ name: chatSpaceNameSchema }
 export const chatSpaceOrganizationGroupsRequestSchema = z.object({
   groupIds: z.array(z.string()).min(1).max(CHAT_SPACE_MAX_GROUP_IDS),
 });
+
+/** The channel dialog. An empty topic means none. */
+export const chatChannelFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(CHAT_CHANNEL_NAME_MIN, "chat.channels.dialog.nameRequired")
+    .max(CHAT_CHANNEL_NAME_MAX, "chat.channels.dialog.nameTooLong"),
+  type: ChatChannelTypeSchema,
+  spaceId: z.string().min(1, "chat.channels.dialog.spaceRequired"),
+  spaceGroupId: z.string().min(1),
+  topic: z.string().trim().max(CHAT_CHANNEL_TOPIC_MAX, "chat.channels.dialog.topicTooLong"),
+});
+
+const chatSpaceFormNameSchema = z
+  .string()
+  .trim()
+  .min(1, "chat.spaces.dialog.nameRequired")
+  .max(CHAT_SPACE_NAME_MAX, "chat.spaces.dialog.nameTooLong");
+
+/** The space group dialog. */
+export const chatSpaceGroupFormSchema = z.object({ name: chatSpaceFormNameSchema });
 
 /** Every live space once, first on top (409 `KAZ_STA_048` otherwise). */
 export const chatSpaceOrderRequestSchema = z.object({ spaceIds: z.array(z.string()) });
@@ -945,6 +965,8 @@ export type ChatSpaceCreateRequest = z.infer<typeof chatSpaceCreateRequestSchema
 export type ChatSpaceNameRequest = z.infer<typeof chatSpaceNameRequestSchema>;
 export type ChatSpaceOrganizationGroupsRequest = z.infer<typeof chatSpaceOrganizationGroupsRequestSchema>;
 export type ChatSpaceOrderRequest = z.infer<typeof chatSpaceOrderRequestSchema>;
+export type ChatChannelForm = z.infer<typeof chatChannelFormSchema>;
+export type ChatSpaceGroupForm = z.infer<typeof chatSpaceGroupFormSchema>;
 export type ChatSpaceLayoutRequest = z.infer<typeof chatSpaceLayoutRequestSchema>;
 export type ChatUnreadResponse = z.infer<typeof chatUnreadResponseSchema>;
 export type ChatMemberResponse = z.infer<typeof chatMemberResponseSchema>;

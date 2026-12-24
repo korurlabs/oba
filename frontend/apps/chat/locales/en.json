@@ -450,23 +450,14 @@
       },
       "dialog": {
         "createTitle": "New channel",
-        "createDescription": "Everyone in the organization reads a public channel. Only its members read a private channel.",
+        "createDescription": "The channel's space decides who reads it: everyone on the space reads all its channels.",
         "changeTitle": "Change channel",
-        "changeDescription": "Change the name, who can read the channel, and its purpose.",
+        "changeDescription": "Change the name, the space and group the channel is listed in, and its topic.",
         "name": "Name",
         "namePlaceholder": "For example: design",
         "type": "Type",
         "typeText": "Text: messages and threads",
         "typeVoice": "Voice: talk, camera and screen share",
-        "visibility": "Visibility",
-        "visibilityPublic": "Public: everyone in the organization",
-        "visibilityPrivate": "Private: only its members",
-        "makesPublicWarning": "All past messages of this channel become visible to the whole organization.",
-        "members": "Members",
-        "membersHint": "You are added as a member yourself.",
-        "membersAuthorsHint": "Everyone who wrote in this channel is selected. You are added as a member yourself.",
-        "membersPlaceholder": "Choose members",
-        "membersSearch": "Search members",
         "purpose": "Purpose",
         "purposeGeneral": "General",
         "purposeDailyUpdates": "Daily updates",
@@ -476,7 +467,16 @@
         "pullRequestsTaken": "{name} is the pull requests channel. Set that channel to General first to choose Pull requests here.",
         "saving": "Saving…",
         "save": "Save",
-        "create": "Create"
+        "create": "Create",
+        "space": "Space",
+        "group": "Group",
+        "noGroup": "No group (top of the space)",
+        "topic": "Topic",
+        "topicPlaceholder": "What the channel is for",
+        "nameRequired": "Enter a name.",
+        "nameTooLong": "Use at most 80 characters.",
+        "spaceRequired": "Choose a space.",
+        "topicTooLong": "Use at most 250 characters."
       },
       "delete": {
         "title": "Delete {name}?",
@@ -670,7 +670,25 @@
       "empty": "No channels in this space yet.",
       "loadError": "Spaces could not be loaded.",
       "retry": "Try again",
-      "collapseSaveError": "Your closed groups could not be saved."
+      "collapseSaveError": "Your closed groups could not be saved.",
+      "newChannel": "New channel",
+      "dialog": {
+        "name": "Name",
+        "namePlaceholder": "For example: Engineering",
+        "nameRequired": "Enter a name.",
+        "nameTooLong": "Use at most 80 characters.",
+        "deleted": "{name} was deleted."
+      },
+      "groupDialog": {
+        "createTitle": "New group",
+        "changeTitle": "Change group",
+        "description": "A group lists channels of the space under one heading.",
+        "namePlaceholder": "For example: Projects",
+        "delete": "Delete group",
+        "deleteHint": "Its channels move to the top of the space.",
+        "created": "Group created.",
+        "saved": "Group saved."
+      }
     }
   },
   "voice": {
