@@ -88,22 +88,26 @@ public interface DeviceCommandService {
 
     /**
      * Purpose:
-     * Queues an InstallProfile or RemoveProfile for the ACTIVE enrollment of a device of the organization,
-     * naming the profile it acts on, and asks for a push to it.
+     * Queues a command for the ACTIVE enrollment of a device of the organization, naming the profile it acts
+     * on, and asks for a push to it unless the caller wakes the Mac itself.
      *
      * Bigger picture:
-     * Same lock, transaction and push as {@link #enqueue(UUID, UUID, DeviceCommandRequestType, String)}.
-     * The profile identifier is stored on the command, so the command history tells which profile it was.
+     * Same lock and transaction as {@link #enqueue(UUID, UUID, DeviceCommandRequestType, String)}. The profile
+     * identifier is stored on the command, so the command history tells which profile it was. A feature that
+     * queues several commands on one Mac passes {@code pushAfterCommit} false for each and calls
+     * {@link #requestPush(UUID, UUID)} once after the last, so the Mac is pushed once instead of per command.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-21
+     * @updated 2026-12-22
      * @param organizationId    the organization that manages the Mac
      * @param deviceId          the device ID
-     * @param requestType       INSTALL_PROFILE or REMOVE_PROFILE
+     * @param requestType       the kind of command, usually INSTALL_PROFILE or REMOVE_PROFILE
      * @param payloadPlist      the Command dictionary as an XML property list, in clear
-     * @param profileIdentifier the PayloadIdentifier of the profile the command acts on
+     * @param profileIdentifier the PayloadIdentifier of the profile the command acts on; null for a command
+     *                          that acts on no profile
+     * @param pushAfterCommit   whether this command asks for its own push once the transaction commits
      * @return the stored QUEUED command
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DEV_NOT_001 when the
      *         organization has no live device with the ID
@@ -111,7 +115,24 @@ public interface DeviceCommandService {
      *         device has no ACTIVE enrollment
      */
     DeviceCommand enqueueProfileCommand(UUID organizationId, UUID deviceId, DeviceCommandRequestType requestType,
-            String payloadPlist, String profileIdentifier);
+            String payloadPlist, String profileIdentifier, boolean pushAfterCommit);
+
+    /**
+     * Purpose:
+     * Asks for one push to an enrollment of the organization once the transaction commits.
+     *
+     * Bigger picture:
+     * The push is an outbox event of the caller's transaction, so it leaves only when the commands it
+     * announces are committed. The event carries ids only, never the push token or magic.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization that manages the Mac
+     * @param enrollmentId   the enrollment whose Mac is woken
+     */
+    void requestPush(UUID organizationId, UUID enrollmentId);
 
     /**
      * Purpose:
@@ -158,11 +179,12 @@ public interface DeviceCommandService {
      * @param profileIdentifier the PayloadIdentifier of the profile the command acts on
      * @param requestedByUserId the OWNER who asked
      * @param deadlineAt        when the command is reported as overdue if the Mac has not run it
+     * @param pushAfterCommit   whether this command asks for its own push once the transaction commits
      * @return the stored QUEUED command
      */
     DeviceCommand enqueueRequestedProfileCommand(UUID organizationId, UUID deviceId,
             DeviceCommandRequestType requestType, String payloadPlist, String profileIdentifier,
-            UUID requestedByUserId, Instant deadlineAt);
+            UUID requestedByUserId, Instant deadlineAt, boolean pushAfterCommit);
 
     /**
      * Purpose:

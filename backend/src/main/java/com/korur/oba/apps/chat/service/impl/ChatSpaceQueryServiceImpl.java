@@ -39,12 +39,19 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
- * Implementation of the chat space reader reads.
+ * Purpose:
+ * Implementation of {@link ChatSpaceQueryService}.
  *
+ * Bigger picture:
  * Each read is one native query that resolves named members and organization
- * groups together, so the access domain's repositories are never read from
- * chat and the group rule cannot drift between the Java reads and the
- * channel queries that repeat it.
+ * groups together, so chat never reads the access domain's repositories and
+ * the group rule is written only in the queries of the chat space
+ * repositories.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -64,56 +71,57 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
 
     @Override
     public boolean isMember(UUID spaceId, UUID userId) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_READER_CHECKING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_READER_CHECKING,
                 spaceId, userId);
 
         // A user reads the space by name or through an assigned organization group.
         boolean reader = chatSpaceMemberRepository.existsReader(spaceId, userId);
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_READER_CHECKED,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_READER_CHECKED,
                 spaceId, userId, reader);
         return reader;
     }
 
     @Override
     public Set<UUID> findSpaceIdsByUser(UUID organizationId, UUID userId) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_OF_USER_LISTING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_OF_USER_LISTING,
                 organizationId, userId);
 
         // The spaces the user reads, in the organization's order.
-        List<UUID> readSpaces = chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, userId);
-        Set<UUID> spaceIds = new LinkedHashSet<>(readSpaces);
+        List<UUID> spacesInOrder = chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, userId);
+        // A set lets a caller ask whether a space is among them; its insertion order keeps the organization's order.
+        Set<UUID> spacesTheUserReads = new LinkedHashSet<>(spacesInOrder);
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_OF_USER_LISTED,
-                organizationId, userId, spaceIds.size());
-        return spaceIds;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_OF_USER_LISTED,
+                organizationId, userId, spacesTheUserReads.size());
+        return spacesTheUserReads;
     }
 
     @Override
     public List<UUID> findMemberIds(UUID spaceId) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_READERS_LISTING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_READERS_LISTING,
                 spaceId);
 
         // Named members and the members of assigned organization groups, each once.
-        List<UUID> readerIds = chatSpaceMemberRepository.findReaderIds(spaceId);
+        List<UUID> readersOfTheSpace = chatSpaceMemberRepository.findReaderIds(spaceId);
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_READERS_LISTED,
-                spaceId, readerIds.size());
-        return readerIds;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_READERS_LISTED,
+                spaceId, readersOfTheSpace.size());
+        return readersOfTheSpace;
     }
 
     @Override
     public List<UUID> findSpaceIdsByOrganizationGroup(UUID organizationId, UUID groupId) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_OF_GROUP_LISTING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_OF_GROUP_LISTING,
                 organizationId, groupId);
 
         // The live spaces the live group is assigned to.
-        List<UUID> spaceIds = chatSpaceOrganizationGroupRepository.findSpaceIdsByOrganizationIdAndGroupId(
+        List<UUID> spacesOfTheGroup = chatSpaceOrganizationGroupRepository.findSpaceIdsByOrganizationIdAndGroupId(
                 organizationId, groupId);
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_OF_GROUP_LISTED,
-                organizationId, groupId, spaceIds.size());
-        return spaceIds;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACES_OF_GROUP_LISTED,
+                organizationId, groupId, spacesOfTheGroup.size());
+        return spacesOfTheGroup;
     }
 
     @Override

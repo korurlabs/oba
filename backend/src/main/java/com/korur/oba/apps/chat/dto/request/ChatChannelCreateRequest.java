@@ -19,9 +19,17 @@ import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
- * Request payload used to create a text or voice channel. Every channel is
- * public; visibility is still accepted, as null or PUBLIC, for clients that
- * send it.
+ * Purpose:
+ * Request payload used to create a text or voice channel.
+ *
+ * Bigger picture:
+ * Every channel is public; visibility is still accepted, as null or PUBLIC,
+ * for clients that send it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Schema(description = "Chat channel create request")
 public record ChatChannelCreateRequest(

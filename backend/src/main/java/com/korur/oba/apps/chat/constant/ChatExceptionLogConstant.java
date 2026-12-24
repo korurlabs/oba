@@ -203,7 +203,7 @@ public final class ChatExceptionLogConstant {
     /**
      * Logged when a direct message or group request names people it may not
      * hold: the caller alone, too few or too many, or someone who is no
-     * active person of the organization with Kazan.
+     * active person of the organization with Chat.
      */
     public static final String CHAT_DIRECT_INVALID = "Chat direct conversation request refused: organizationId={}, userIds={}, reason={}";
 

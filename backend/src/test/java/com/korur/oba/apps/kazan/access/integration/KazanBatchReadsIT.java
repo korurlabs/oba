@@ -1,13 +1,21 @@
 package com.korur.oba.apps.kazan.access.integration;
 
 // 1. Framework-level
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.MvcResult;
 
 // 2. Third-party
+import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import com.jayway.jsonpath.JsonPath;
 
 // 3. Java SDK
@@ -18,13 +26,6 @@ import java.util.stream.IntStream;
 
 // 4. Internal
 import com.korur.oba.support.AbstractTenantIT;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * The reads that answer for many boards, tickets or channels in one request, so a client no
@@ -101,16 +102,22 @@ class KazanBatchReadsIT extends AbstractTenantIT {
     }
 
     @Test
+    @DisplayName("The latest messages list every readable channel with its newest message, and none for a quiet channel")
     void channelLatestMessages_giveTheNewestMessageOfEachReadableChannel() throws Exception {
-        var admin = jwtOf(tenant.owner().getUser());
+        // Arrange
+        // Two public channels; the busy one has two messages, the quiet one none.
+        RequestPostProcessor admin = jwtOf(tenant.owner().getUser());
         String busy = createChannel(admin, "busy", "PUBLIC");
         String quiet = createChannel(admin, "quiet", "PUBLIC");
         send(admin, busy, "older");
         String newest = send(admin, busy, "newer");
 
+        // Act: the owner asks for the latest messages.
         MvcResult result = mockMvc.perform(in(tenant, get("/kazan/chat/channels/latest-messages"), owner.jwt(), null))
                 .andExpect(status().isOk()).andReturn();
         String body = result.getResponse().getContentAsString();
+
+        // Assert: both channels are listed; the busy one with its newer message, the quiet one with none.
         assertThat(ids(result, "$.data[*].channelId")).contains(busy, quiet);
         assertThat((List<String>) JsonPath.read(body, "$.data[?(@.channelId == '" + busy + "')].message.id"))
                 .containsExactly(newest);
@@ -132,7 +139,7 @@ class KazanBatchReadsIT extends AbstractTenantIT {
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.key");
     }
 
-    private String createChannel(org.springframework.test.web.servlet.request.RequestPostProcessor admin,
+    private String createChannel(RequestPostProcessor admin,
                                  String name, String visibility) throws Exception {
         return read(mockMvc.perform(in(tenant, post("/kazan/chat/channels"), admin,
                         "{\"name\":\"" + name + uniqueSuffix().substring(0, 6) + "\",\"visibility\":\"" + visibility
@@ -140,7 +147,7 @@ class KazanBatchReadsIT extends AbstractTenantIT {
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
     }
 
-    private String send(org.springframework.test.web.servlet.request.RequestPostProcessor author,
+    private String send(RequestPostProcessor author,
                         String channelId, String content) throws Exception {
         MockMultipartFile message = new MockMultipartFile("message", "", MediaType.APPLICATION_JSON_VALUE,
                 ("{\"content\":\"" + content + "\",\"channelId\":\"" + channelId

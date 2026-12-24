@@ -16,12 +16,19 @@ import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
+ * Purpose:
  * Read operations for the readers of chat spaces.
  *
+ * Bigger picture:
  * A reader of a live space is an ACTIVE member of its organization who is
  * named on the space or reached by an organization group assigned to it. The
- * role does not count here: the channel read rule lets owners and admins
- * read every space on top of these readers.
+ * organization role does not count: an owner or admin who is neither named
+ * nor reached by a group is not a reader here.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
  */
 public interface ChatSpaceQueryService {
 
@@ -29,6 +36,10 @@ public interface ChatSpaceQueryService {
      * Checks whether a user reads a live space, by name or through an
      * assigned organization group.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId ID of the space
      * @param userId  ID of the user
      * @return true when the user is a reader of the space
@@ -38,6 +49,10 @@ public interface ChatSpaceQueryService {
     /**
      * Finds the live spaces of an organization that a user reads.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param userId         ID of the user
      * @return the space IDs, in the organization's order
@@ -47,6 +62,10 @@ public interface ChatSpaceQueryService {
     /**
      * Finds the readers of a live space, each user once.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param spaceId ID of the space
      * @return the user IDs; empty for a deleted or unknown space
      */
@@ -56,6 +75,10 @@ public interface ChatSpaceQueryService {
      * Finds the live spaces of an organization that a live organization
      * group of the same organization is assigned to.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param groupId        ID of the organization group
      * @return the space IDs, in the organization's order

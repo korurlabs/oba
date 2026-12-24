@@ -63,6 +63,7 @@ describe("getRuntimeConfig", () => {
           kalkan: "https://kalkan.example.test",
           otak: "https://otak.example.test",
           aru: "https://aru.example.test",
+          mail: "https://mail.example.test",
           ulak: "https://ulak.example.test",
           account: "https://account.example.test",
         },
