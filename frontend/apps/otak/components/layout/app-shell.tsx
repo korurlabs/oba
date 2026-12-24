@@ -10,6 +10,7 @@ import {
   Send,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
 import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
@@ -27,7 +28,6 @@ import {
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
 import { OrganizationGate } from "./organization-gate";
-import { OtakLogo } from "./otak-logo";
 
 /**
  * The shell's menu and top bar link through the locale-aware link, so a page
@@ -98,7 +98,7 @@ export function OtakAppShell({
   return (
     <OrganizationIdProvider organizationId={organizationId}>
       <SkyAppShell
-        logo={<OtakLogo className="h-6 w-auto sm:h-7" />}
+        logo={<AppLogo appId="otak" />}
         homeLabel={tApps("otak.name")}
         menuWidthKey="otak-sidebar-width"
         actions={

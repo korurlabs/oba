@@ -30,7 +30,7 @@ import com.korur.oba.support.ScratchDatabases;
 
 /**
  * Purpose:
- * Proves V1_2_292 on a scratch database: an organization without a live space gets one named after it, with
+ * Proves V1_2_300 on a scratch database: an organization without a live space gets one named after it, with
  * its Everyone group and its live agents as readers; an organization that has a space keeps it as it is; every
  * general channel without a space moves into the first live space of its organization, after the channels
  * already there and in creation order; purpose channels, direct conversations and placed channels stay where
@@ -38,7 +38,7 @@ import com.korur.oba.support.ScratchDatabases;
  *
  * Bigger picture:
  * From this migration on a channel is read through its space, so the backfill must neither lose a reader nor
- * add one, and must never put a channel into the space of another organization. The schema at 1.2.291.1 is
+ * add one, and must never put a channel into the space of another organization. The schema at 1.2.299 is
  * built once for the class and every test migrates its own copy (see {@link ScratchDatabases}), so the
  * database the application runs on is never touched.
  *
@@ -47,17 +47,17 @@ import com.korur.oba.support.ScratchDatabases;
  * @since 2026-12-22
  * @updated 2026-12-24
  */
-@DisplayName("V1_2_292 default chat space backfill")
+@DisplayName("V1_2_300 default chat space backfill")
 class ChatDefaultSpaceBackfillMigrationIT extends ObaIntegrationTest {
 
     // The schema before the backfill.
-    private static final String BEFORE = "1.2.291.1";
+    private static final String BEFORE = "1.2.299";
 
     // The migration under test.
-    private static final String AFTER = "1.2.292";
+    private static final String AFTER = "1.2.300";
 
     // The script itself, read again for the second run.
-    private static final String MIGRATION = "db/migration/V1_2_292__Kazan_Backfill_Chat_Spaces.sql";
+    private static final String MIGRATION = "db/migration/V1_2_300__Kazan_Backfill_Chat_Spaces.sql";
 
     // The template database at BEFORE, copied for every test.
     private static ScratchDatabases databases;

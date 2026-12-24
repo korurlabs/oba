@@ -45,7 +45,8 @@ public class ComplianceDeviceRule {
 
     /**
      * Purpose:
-     * Checks the Mac against every device rule and gives one result per rule.
+     * Checks the Mac against every device rule except {@link ComplianceDeviceRuleKey#MACOS_VULNERABILITIES}, which
+     * {@link ComplianceDeviceVulnerabilityRule} judges, and gives one result per rule it judges.
      *
      * Bigger picture:
      * FileVault and the firewall are checked whatever the baseline asks the Mac to enforce, so an OWNER who turns
@@ -56,14 +57,15 @@ public class ComplianceDeviceRule {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      * @param observation   what the Mac last reported
      * @param baseline      the organization's effective device baseline
      * @param baselineProfileIdentifiers the identifiers of the profiles the baseline installs on every Mac
      * @param securityReleases Apple's security releases of any major version, empty when unknown
      * @param today         the current business day
      * @param now           the current instant, taken by the caller from the injected clock
-     * @return the results, one per rule in the order of {@link ComplianceDeviceRuleKey}
+     * @return the results, one per rule but {@link ComplianceDeviceRuleKey#MACOS_VULNERABILITIES}, in the order of
+     *         {@link ComplianceDeviceRuleKey}
      */
     public List<ComplianceDeviceRuleResultInternal> checkDevice(ComplianceDeviceObservationInternal observation,
                                                                 DeviceBaselineEntry baseline,
@@ -111,7 +113,7 @@ public class ComplianceDeviceRule {
         ComplianceDeviceRuleOutcome baselineProfiles = judgeBaselineProfiles(baselineProfileIdentifiers,
                 observation.installedProfileIdentifiers());
 
-        // One result per rule, in the order of the rule keys.
+        // One result per rule judged here, in the order of the rule keys.
         return List.of(
                 new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.FILEVAULT, fileVault),
                 new ComplianceDeviceRuleResultInternal(ComplianceDeviceRuleKey.FILEVAULT_KEY_ESCROW,

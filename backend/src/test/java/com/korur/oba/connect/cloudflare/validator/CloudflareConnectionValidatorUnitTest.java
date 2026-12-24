@@ -29,8 +29,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * The rules of a Cloudflare connection: its organization, one per organization and one organization per
- * Access application.
+ * The rules of a Cloudflare connection: its organization, one per organization, one organization per Access
+ * application and the version of an update.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -162,6 +162,36 @@ class CloudflareConnectionValidatorUnitTest {
                     .isInstanceOf(ConflictException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainCloudflareError.STA_CLOUDFLARE_ACCESS_APPLICATION_TAKEN.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureVersion")
+    class EnsureVersion {
+
+        @Test
+        @DisplayName("An update based on the stored version passes")
+        void currentVersion_passes() {
+            // Arrange: the stored connection at version 3.
+            CloudflareConnection connection = CloudflareConnectionTestData.aStoredConnection(connectionId,
+                    organizationId);
+
+            // Act and Assert: version 3 passes.
+            assertThatCode(() -> validator.ensureVersion(connection, 3L)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An update based on an older version answers 409 CFL_STA_003")
+        void olderVersion_isRefused() {
+            // Arrange: the stored connection at version 3.
+            CloudflareConnection connection = CloudflareConnectionTestData.aStoredConnection(connectionId,
+                    organizationId);
+
+            // Act and Assert: version 2 is refused.
+            assertThatThrownBy(() -> validator.ensureVersion(connection, 2L))
+                    .isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainCloudflareError.STA_CLOUDFLARE_CONNECTION_VERSION_OUTDATED.getCode());
         }
     }
 }

@@ -474,7 +474,12 @@ describe("RulesPage", () => {
       );
       reset();
       const headers = [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((match) => match[1]);
-      expect(headers).toEqual(["Technical name", "When this happens", "Kaya runs", "Provider"]);
+      expect(headers).toEqual([
+        "Technical name",
+        "When this happens",
+        "Agents app runs",
+        "Provider",
+      ]);
       expect(html).toContain(">SessionStart<");
       expect(html).toContain(">PreToolUse: Bash<");
       expect(html.indexOf(">SessionStart<")).toBeLessThan(html.indexOf(">PreToolUse: Bash<"));
