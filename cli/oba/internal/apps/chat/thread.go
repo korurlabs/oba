@@ -10,14 +10,16 @@ import (
 )
 
 // ThreadOf returns the id of the thread messageID belongs to: the thread started on it, or the
-// thread it was posted in. The message must be in channelID, so that a mistyped id never reads
-// another conversation. A message without a thread is an error. The read stays out of --json.
-func ThreadOf(c *client.Client, channelID, messageID string) (string, error) {
+// thread it was posted in. The message must be in channelID, so that a mistyped id never sends a
+// reply to another conversation. When the message has no thread, start starts one on it; without
+// start that is an error. Every call stays out of --json.
+func ThreadOf(c *client.Client, channelID, messageID string, start bool) (string, error) {
 	messageID = strings.TrimSpace(messageID)
 	if !userinput.IsID(messageID) {
 		return "", fmt.Errorf("--thread takes a message id, not %q", guardrail.OneLine(messageID))
 	}
-	msg, err := GetMessage(c.Unrecorded(), messageID)
+	lookup := c.Unrecorded()
+	msg, err := GetMessage(lookup, messageID)
 	if err != nil {
 		return "", err
 	}
@@ -29,6 +31,8 @@ func ThreadOf(c *client.Client, channelID, messageID string) (string, error) {
 		return msg.ThreadID, nil
 	case msg.Thread != nil && msg.Thread.ThreadID != "":
 		return msg.Thread.ThreadID, nil
+	case !start:
+		return "", fmt.Errorf("message %s has no thread", messageID)
 	}
-	return "", fmt.Errorf("message %s has no thread", messageID)
+	return CreateThread(lookup, messageID)
 }

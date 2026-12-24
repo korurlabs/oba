@@ -11,8 +11,8 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/userinput"
 )
 
-// row is what a lookup compares of one candidate: its id, its key (a channel's slug; empty when the
-// kind has none), its name, and the label an error shows for it.
+// row is what a lookup compares of one candidate: its id, its key (a channel's slug, a member's
+// e-mail; empty when the kind has none), its name, and the label an error shows for it.
 type row struct {
 	id, key, name, label string
 }
@@ -52,9 +52,32 @@ func ResolveChannelID(c *client.Client, arg string) (string, error) {
 	return found.ID, err
 }
 
+// ResolveMember returns the user id of the member arg names. An id is used as it is; the API
+// refuses one that is no member. Otherwise the e-mail (case ignored), else the exact "first last"
+// name, else that name with case ignored. Missing members are not listed: the organization's
+// member list is no hint to print in an error. The read stays out of --json.
+func ResolveMember(c *client.Client, arg string) (string, error) {
+	arg = strings.TrimSpace(arg)
+	if arg == "" {
+		return "", errors.New("a member e-mail, name or user id is required")
+	}
+	if userinput.IsID(arg) {
+		return arg, nil
+	}
+	members, err := ListMembers(c.Unrecorded())
+	if err != nil {
+		return "", err
+	}
+	found, err := match("member", "members", arg, members, false, func(m Member) row {
+		return row{id: m.UserID, key: m.Email, name: strings.TrimSpace(m.FirstName + " " + m.LastName),
+			label: m.Name() + " <" + guardrail.OneLine(m.Email) + ">"}
+	})
+	return found.UserID, err
+}
+
 // match picks the one candidate arg names, in the order id, key with case ignored, exact name and
 // name with case ignored. The first step with matches decides: one match is the row, several are
-// refused with their ids, since a guess could act on the wrong channel. No match is an
+// refused with their ids, since a guess could send a message to the wrong place. No match is an
 // APIError with 404, exit 2, listing the candidates when listAll is set.
 func match[T any](thing, things, arg string, items []T, listAll bool, rowOf func(T) row) (T, error) {
 	steps := []func(row) bool{

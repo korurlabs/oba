@@ -13,8 +13,10 @@ import (
 const (
 	spacesPath   = "/chat/spaces"
 	channelsPath = "/chat/channels"
+	membersPath  = "/chat/members"
 	messagesPath = "/chat/messages"
 	threadsPath  = "/chat/threads"
+	directPath   = "/chat/direct"
 
 	// MaxLimit is the largest page of messages the API returns.
 	MaxLimit = 50

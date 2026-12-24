@@ -26,6 +26,7 @@ func TestUnknownSubcommandFailsInEveryGroup(t *testing.T) {
 		{[]string{"kalkan", "attachment", "bogus"}, `unknown command "bogus" for "oba kalkan attachment"`},
 		{[]string{"kalkan", "attachment", "delete"}, `unknown command "delete" for "oba kalkan attachment"`},
 		{[]string{"ulak", "bogus"}, `unknown command "bogus" for "oba ulak"`},
+		{[]string{"chat", "bogus"}, `unknown command "bogus" for "oba chat"`},
 		{[]string{"admin", "member", "list"}, `unknown command "admin" for "oba"`},
 	}
 	for _, tc := range cases {

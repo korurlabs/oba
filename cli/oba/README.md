@@ -1192,12 +1192,20 @@ oba chat space list
 oba chat channel list --space Engineering
 oba chat read general --limit 10                # newest 10, oldest first
 oba chat read general --thread <messageId>      # the thread of that message
+oba chat send general "Release is out"
+oba chat send general --thread <messageId> "On it"
+oba chat dm ada@example.com "Can you review?"
+oba chat send general <<'EOF'
+Line one
+Line two
+EOF
 ```
 
 - `oba chat` works in the current organization against the Chat API (`/chat/...`); the member needs the Chat app.
-- A channel is named by id, by its slug as `channel list` prints it (`general` or `#general`, case ignored), or by exact name, then by name with case ignored; a space by id or name the same way. A partial name never matches. No match exits 2 and lists the candidates; several matches are refused with their ids. A channel id is used as it is, so a direct message channel can be read too.
+- A channel is named by id, by its slug as `channel list` prints it (`general` or `#general`, case ignored), or by exact name, then by name with case ignored; a space by id or name the same way; a member by user id, e-mail (case ignored) or exact `first last` name. A partial name never matches. No match exits 2 (the channel and space errors list the candidates), and several matches are refused with their ids before anything is sent. A channel id is used as it is, so a direct message channel can be read and written too.
 - `read` prints each message with its local time, author and id, then its text with mentions as `@name`; `--limit` is 1 to 50 (default 20). `--thread <messageId>` reads the thread started on that message or the thread it is in; the message must be in the channel.
-- `--json` prints the API data of the command's result only: the spaces, the channels (filtered by `--space`) or the message page (`items`, `hasOlder`, `hasNewer`). Lookups stay out of it.
+- `send` and `dm` take the text from the second argument, else from stdin; a terminal on stdin without an argument is refused. `send --thread` replies in the message's thread and starts it when there is none. `dm` opens the direct message the first time (`POST /chat/direct`), then sends.
+- `--json` prints the API data of the command's result only: the spaces, the channels (filtered by `--space`), the message page (`items`, `hasOlder`, `hasNewer`), or the sent message. Lookups stay out of it.
 
 ## Token storage
 
