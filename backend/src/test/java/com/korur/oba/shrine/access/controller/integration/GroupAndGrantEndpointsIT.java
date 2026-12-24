@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 import com.jayway.jsonpath.JsonPath;
 
 // 4. Internal
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.connect.realtime.service.RealtimeTicketStore;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.event.AppAccessRevokedEvent;
@@ -32,7 +33,6 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
-import com.korur.oba.support.AbstractTenantIT;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
