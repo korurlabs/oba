@@ -183,11 +183,11 @@ public class ComplianceDeviceFindingServiceImpl implements ComplianceDeviceFindi
         // Record whose Macs are looked at and how many were checked.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FINDINGS_CLOSING, organizationId, postures.size());
         // A finding ticket is known by its key, so build the key of every rule a Mac passes.
-        Map<String, ComplianceDevicePostureInternal> macOfEachPassedRuleKey = buildMacOfEachPassedRuleKey(postures);
+        Map<String, ComplianceDevicePostureInternal> macsByPassedRule = buildMacsByPassedRule(postures);
         // Read the tickets still open under any of those keys, in one query.
-        List<Ticket> openFindings = findOpenFindings(organizationId, macOfEachPassedRuleKey);
+        List<Ticket> openFindings = findOpenFindings(organizationId, macsByPassedRule);
         // Close each one on its own, and count the closes that failed.
-        int failedCloses = closeEachFinding(organizationId, openFindings, macOfEachPassedRuleKey);
+        int failedCloses = closeEachFinding(organizationId, openFindings, macsByPassedRule);
         // Record how many open findings passed again and how many closes failed.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FINDINGS_CLOSED, organizationId, openFindings.size(),
                 failedCloses);
@@ -207,23 +207,23 @@ public class ComplianceDeviceFindingServiceImpl implements ComplianceDeviceFindi
      * @param postures how each Mac did on every device rule
      * @return the Mac of each passed rule's incident key
      */
-    private Map<String, ComplianceDevicePostureInternal> buildMacOfEachPassedRuleKey(
+    private Map<String, ComplianceDevicePostureInternal> buildMacsByPassedRule(
             List<ComplianceDevicePostureInternal> postures) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "buildMacOfEachPassedRuleKey");
-        Map<String, ComplianceDevicePostureInternal> macOfEachPassedRuleKey = new HashMap<>();
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "buildMacsByPassedRule");
+        Map<String, ComplianceDevicePostureInternal> macsByPassedRule = new HashMap<>();
         // Look at every Mac checked.
         for (ComplianceDevicePostureInternal posture : postures) {
             // Look at every rule of the Mac.
             for (ComplianceDeviceRuleResultInternal ruleResult : posture.results()) {
                 // Only a passed rule may close its finding.
                 if (ruleResult.outcome() == ComplianceDeviceRuleOutcome.PASS) {
-                    macOfEachPassedRuleKey.put(ComplianceDeviceFindingKeyUtil.buildIncidentKey(
+                    macsByPassedRule.put(ComplianceDeviceFindingKeyUtil.buildIncidentKey(
                             posture.serialNumber(), ruleResult.ruleKey()), posture);
                 }
             }
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "buildMacOfEachPassedRuleKey");
-        return macOfEachPassedRuleKey;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "buildMacsByPassedRule");
+        return macsByPassedRule;
     }
 
     /**
@@ -238,19 +238,19 @@ public class ComplianceDeviceFindingServiceImpl implements ComplianceDeviceFindi
      * @since 2026-12-24
      * @updated 2026-12-24
      * @param organizationId         the organization of the Macs
-     * @param macOfEachPassedRuleKey the Mac of each passed rule's incident key
+     * @param macsByPassedRule       the Mac of each passed rule's incident key
      * @return the open finding tickets, empty when none
      */
     private List<Ticket> findOpenFindings(UUID organizationId,
-                                          Map<String, ComplianceDevicePostureInternal> macOfEachPassedRuleKey) {
+                                          Map<String, ComplianceDevicePostureInternal> macsByPassedRule) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "findOpenFindings");
         // No passed rule, no key to look for.
-        if (macOfEachPassedRuleKey.isEmpty()) {
+        if (macsByPassedRule.isEmpty()) {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "findOpenFindings");
             return List.of();
         }
         List<Ticket> openFindings = ticketQueryService.getOpenIncidentTicketsByKeys(organizationId,
-                macOfEachPassedRuleKey.keySet());
+                macsByPassedRule.keySet());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "findOpenFindings");
         return openFindings;
     }
@@ -271,16 +271,16 @@ public class ComplianceDeviceFindingServiceImpl implements ComplianceDeviceFindi
      * @updated 2026-12-24
      * @param organizationId         the organization of the Macs
      * @param openFindings           the open finding tickets of the passed rules
-     * @param macOfEachPassedRuleKey the Mac of each passed rule's incident key
+     * @param macsByPassedRule       the Mac of each passed rule's incident key
      * @return how many closes failed
      */
     private int closeEachFinding(UUID organizationId, List<Ticket> openFindings,
-                                 Map<String, ComplianceDevicePostureInternal> macOfEachPassedRuleKey) {
+                                 Map<String, ComplianceDevicePostureInternal> macsByPassedRule) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "closeEachFinding");
         int failedCloses = 0;
         // Close every open finding whose rule passes again.
         for (Ticket openFinding : openFindings) {
-            ComplianceDevicePostureInternal posture = macOfEachPassedRuleKey.get(
+            ComplianceDevicePostureInternal posture = macsByPassedRule.get(
                     openFinding.getIncident().getIncidentKey());
             String rca = ComplianceDeviceFindingConstant.RCA_PASSED_AGAIN + posture.checkedAt() + ".";
             try {
