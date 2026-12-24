@@ -205,6 +205,8 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
      * @return the releases as the device rule reads them
      */
     private List<ComplianceDeviceSecurityReleaseInternal> findSecurityReleases(Set<Integer> majorVersions) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "findSecurityReleases");
+        // Every stored release of those major versions, read once for the whole organization.
         List<AppleSecurityReleaseEntry> releases =
                 appleSecurityReleaseQueryService.listReleasesOfMajorVersions(majorVersions);
         List<ComplianceDeviceSecurityReleaseInternal> securityReleases = new ArrayList<>();
@@ -213,6 +215,7 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
             securityReleases.add(new ComplianceDeviceSecurityReleaseInternal(release.productVersion(),
                     release.releaseDate()));
         }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "findSecurityReleases");
         return securityReleases;
     }
 
@@ -233,6 +236,7 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
      */
     private List<ComplianceDeviceFixedCvesInternal> findFixedCves(Set<Integer> majorVersions) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "findFixedCves");
+        // The CVEs of every stored release of those major versions, read once for the whole organization.
         List<AppleSecurityReleaseFixedCvesEntry> releases =
                 appleSecurityReleaseQueryService.listFixedCvesOfMajorVersions(majorVersions);
         List<ComplianceDeviceFixedCvesInternal> fixedCves = new ArrayList<>();

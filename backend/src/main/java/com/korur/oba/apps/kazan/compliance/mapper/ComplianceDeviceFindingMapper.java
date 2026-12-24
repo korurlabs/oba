@@ -181,8 +181,10 @@ public class ComplianceDeviceFindingMapper {
         if (missingCveIds.isEmpty()) {
             return "";
         }
+        // The label carries the total, so the ticket says how many CVEs the Mac misses even past the cap.
         StringBuilder section = new StringBuilder(SECTION_BREAK + LABEL_MISSING_CVES + missingCveIds.size()
                 + MISSING_CVES_COUNT_END);
+        // How many CVEs are named: all of them, or the cap when there are more.
         int listed = Math.min(missingCveIds.size(), MISSING_CVES_LISTED_MAX);
         // List the first CVEs in sorted order, up to the cap.
         for (int position = 0; position < listed; position++) {

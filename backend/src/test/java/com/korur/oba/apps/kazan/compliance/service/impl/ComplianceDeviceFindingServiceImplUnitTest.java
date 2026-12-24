@@ -46,9 +46,13 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
+ * Purpose:
  * Pins the device findings: each FAIL opens a P1 incident through the reporter under the Ulak system, PASS and
  * UNKNOWN report nothing, a refused report is logged at ERROR and neither stops the other findings nor reaches the
  * caller, and only a PASS closes a Mac's open finding.
+ *
+ * Bigger picture:
+ * Each failed rule keeps its own ticket per Mac, so one fix closes exactly the finding it answers.
  *
  * @docType STANDARD
  * @author Merthan Tukus

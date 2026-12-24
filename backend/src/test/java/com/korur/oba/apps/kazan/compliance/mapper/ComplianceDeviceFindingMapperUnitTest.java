@@ -25,8 +25,13 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Pins the ticket of a failed device rule: its key names the Mac and the rule within the key column, and its title
- * and description name the Mac and say what the rule asks. Pins too how an open ticket reads back as a finding.
+ * Purpose:
+ * Pins the ticket of a failed device rule: its key names the Mac and the rule within the key column, its title and
+ * description name the Mac and say what the rule asks, and the vulnerability rule lists the CVEs up to a cap. Pins
+ * too how an open ticket reads back as a finding.
+ *
+ * Bigger picture:
+ * Whoever works the ticket may not know the device rules, so the ticket itself must say what to fix.
  *
  * @docType STANDARD
  * @author Merthan Tukus

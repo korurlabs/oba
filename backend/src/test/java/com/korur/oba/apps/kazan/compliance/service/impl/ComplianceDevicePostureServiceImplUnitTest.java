@@ -44,8 +44,17 @@ import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
 import com.korur.oba.shrine.device.service.DeviceQueryService;
 
 /**
- * Pins the device posture check: every enrolled Mac gets one result per rule from the real device rule, with the
- * baseline, every release of its major version and one stamped moment; a missing input is UNKNOWN, never PASS.
+ * Purpose:
+ * Pins the device posture check: every enrolled Mac gets one result per rule from the real device rules, with the
+ * baseline, every release of its major version with the CVEs each fixes, and one stamped moment.
+ *
+ * Bigger picture:
+ * A missing input is UNKNOWN, never PASS, because a PASS closes the Mac's open finding.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-21
+ * @updated 2026-12-24
  */
 @DisplayName("Checking an organization's Macs against the device rules")
 class ComplianceDevicePostureServiceImplUnitTest {
@@ -94,7 +103,9 @@ class ComplianceDevicePostureServiceImplUnitTest {
     private static ComplianceDeviceRuleResultInternal resultOf(ComplianceDevicePostureInternal posture,
                                                                ComplianceDeviceRuleKey ruleKey) {
         ComplianceDeviceRuleResultInternal found = null;
+        // Look through the Mac's results for the asked rule.
         for (ComplianceDeviceRuleResultInternal result : posture.results()) {
+            // Each rule has one result, so the match is the rule's result.
             if (result.ruleKey() == ruleKey) {
                 found = result;
             }
