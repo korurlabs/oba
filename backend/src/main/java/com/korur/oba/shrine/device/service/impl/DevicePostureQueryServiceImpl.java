@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -73,22 +74,20 @@ public class DevicePostureQueryServiceImpl implements DevicePostureQueryService 
         List<Device> organizationMacs = deviceRepository.findByOrganizationIdAndSerialNumberIn(organizationId,
                 reportedSerialNumbers);
         // Each matched Mac by its serial number, which Cloudflare's devices are matched by
-        Map<String, Device> macsBySerialNumber = indexMacsBySerialNumber(organizationMacs);
-        // The device ids of the matched Macs, which Kazan keys their checks by
-        List<UUID> organizationMacIds = selectMacIds(organizationMacs);
+        Map<String, Device> macsBySerialNumber = selectMacsBySerialNumber(organizationMacs);
+        // The matched Macs whose latest Kazan check to look up, by the device id Kazan keys its checks by
+        List<UUID> macsToLookUp = selectMacsToLookUp(organizationMacs);
         // Kazan's open findings of the matched Macs, in one query
         Map<String, List<ComplianceDeviceFindingInternal>> openFindingsBySerialNumber =
                 complianceDeviceFindingQueryService.getOpenFindingsBySerialNumber(organizationId,
                         macsBySerialNumber.keySet());
         // The outcomes of each matched Mac's latest Kazan check, in one query; a Mac never checked has none
-        Map<UUID, List<ComplianceDeviceRuleOutcome>> latestOutcomesByMacId =
-                complianceDeviceFindingQueryService.getLatestRuleOutcomesByDeviceId(organizationId,
-                        organizationMacIds);
+        Map<UUID, List<ComplianceDeviceRuleOutcome>> latestOutcomesByMac =
+                complianceDeviceFindingQueryService.getLatestRuleOutcomesByDeviceId(organizationId, macsToLookUp);
         // The matched Macs that pass: enrolled, every rule of the latest check passed, no open finding
-        Set<UUID> passingMacIds = selectPassingMacIds(organizationMacs, openFindingsBySerialNumber,
-                latestOutcomesByMacId);
-        // The verdict on every device Cloudflare listed, in the order listed
-        List<DevicePostureVerdict> verdicts = buildVerdicts(request.devices(), macsBySerialNumber, passingMacIds);
+        Set<UUID> passingMacs = selectPassingMacs(organizationMacs, openFindingsBySerialNumber, latestOutcomesByMac);
+        // One verdict per device Cloudflare listed, in the order listed; one listed twice fails if any listing fails
+        List<DevicePostureVerdict> verdicts = buildVerdicts(request.devices(), macsBySerialNumber, passingMacs);
         // Cloudflare's answer, one score per device
         DevicePostureCheckResponse response = deviceMapper.toPostureCheckResponse(verdicts);
         // Record how many devices were asked about and how many matched a Mac
@@ -124,7 +123,7 @@ public class DevicePostureQueryServiceImpl implements DevicePostureQueryService 
 
     /**
      * Purpose:
-     * Indexes the matched Macs by serial number, which is unique among an organization's live Macs.
+     * Selects each matched Mac by its serial number, which is unique among an organization's live Macs.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -133,20 +132,20 @@ public class DevicePostureQueryServiceImpl implements DevicePostureQueryService 
      * @param organizationMacs the matched Macs
      * @return each Mac by its serial number
      */
-    private Map<String, Device> indexMacsBySerialNumber(List<Device> organizationMacs) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "indexMacsBySerialNumber");
+    private Map<String, Device> selectMacsBySerialNumber(List<Device> organizationMacs) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "selectMacsBySerialNumber");
         Map<String, Device> macsBySerialNumber = new HashMap<>();
         // One entry per Mac
         for (Device mac : organizationMacs) {
             macsBySerialNumber.put(mac.getSerialNumber(), mac);
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "indexMacsBySerialNumber");
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "selectMacsBySerialNumber");
         return macsBySerialNumber;
     }
 
     /**
      * Purpose:
-     * Collects the device ids of the matched Macs.
+     * Selects the matched Macs whose latest Kazan check is looked up, by their device ids.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -155,15 +154,15 @@ public class DevicePostureQueryServiceImpl implements DevicePostureQueryService 
      * @param organizationMacs the matched Macs
      * @return the device id of each Mac
      */
-    private List<UUID> selectMacIds(List<Device> organizationMacs) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "selectMacIds");
-        List<UUID> organizationMacIds = new ArrayList<>();
-        // One id per Mac
+    private List<UUID> selectMacsToLookUp(List<Device> organizationMacs) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "selectMacsToLookUp");
+        List<UUID> macsToLookUp = new ArrayList<>();
+        // Every matched Mac is looked up, so none is judged without its latest check
         for (Device mac : organizationMacs) {
-            organizationMacIds.add(mac.getId());
+            macsToLookUp.add(mac.getId());
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "selectMacIds");
-        return organizationMacIds;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "selectMacsToLookUp");
+        return macsToLookUp;
     }
 
     /**
@@ -182,17 +181,18 @@ public class DevicePostureQueryServiceImpl implements DevicePostureQueryService 
      * @updated 2026-12-24
      * @param organizationMacs           the matched Macs
      * @param openFindingsBySerialNumber the open findings of the matched Macs by serial number
-     * @param latestOutcomesByMacId      the outcomes of each matched Mac's latest check by its device id
+     * @param latestOutcomesByMac        the outcomes of each matched Mac's latest check by its device id
      * @return the device ids of the passing Macs
      */
-    private Set<UUID> selectPassingMacIds(List<Device> organizationMacs,
+    private Set<UUID> selectPassingMacs(List<Device> organizationMacs,
             Map<String, List<ComplianceDeviceFindingInternal>> openFindingsBySerialNumber,
-            Map<UUID, List<ComplianceDeviceRuleOutcome>> latestOutcomesByMacId) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "selectPassingMacIds");
-        Set<UUID> passingMacIds = new HashSet<>();
+            Map<UUID, List<ComplianceDeviceRuleOutcome>> latestOutcomesByMac) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "selectPassingMacs");
+        Set<UUID> passingMacs = new HashSet<>();
+        // Judge every matched Mac on its own; one that is not proven compliant is left out and fails
         for (Device mac : organizationMacs) {
             List<ComplianceDeviceFindingInternal> openFindings = openFindingsBySerialNumber.get(mac.getSerialNumber());
-            List<ComplianceDeviceRuleOutcome> latestOutcomes = latestOutcomesByMacId.get(mac.getId());
+            List<ComplianceDeviceRuleOutcome> latestOutcomes = latestOutcomesByMac.get(mac.getId());
             // Only an enrolled Mac Kazan has checked and holds no open finding for can pass
             if (mac.getStatus() != DeviceStatus.ENROLLED || latestOutcomes == null || latestOutcomes.isEmpty()
                     || openFindings == null || !openFindings.isEmpty()) {
@@ -201,20 +201,22 @@ public class DevicePostureQueryServiceImpl implements DevicePostureQueryService 
             // Every rule of the latest check must have passed: a FAIL or an UNKNOWN fails the Mac
             if (!latestOutcomes.contains(ComplianceDeviceRuleOutcome.FAIL)
                     && !latestOutcomes.contains(ComplianceDeviceRuleOutcome.UNKNOWN)) {
-                passingMacIds.add(mac.getId());
+                passingMacs.add(mac.getId());
             }
         }
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "selectPassingMacIds");
-        return passingMacIds;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "selectPassingMacs");
+        return passingMacs;
     }
 
     /**
      * Purpose:
-     * Gives every listed device its verdict and the Ulak device it matched.
+     * Gives every listed device one verdict and the Ulak device it matched.
      *
      * Bigger picture:
      * A device no Mac of the organization matches gets no Ulak device and fails, so Cloudflare's own rule sees a
-     * failing, unknown device. A matched Mac passes only when it is among the passing Macs.
+     * failing, unknown device. A matched Mac passes only when it is among the passing Macs. Cloudflare's answer holds
+     * one score per device id, so a device id listed twice passes only when every listing passes: the first failing
+     * listing gives the id its verdict, and a later passing listing never turns it back to passing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -222,24 +224,29 @@ public class DevicePostureQueryServiceImpl implements DevicePostureQueryService 
      * @updated 2026-12-24
      * @param devices            the devices Cloudflare listed
      * @param macsBySerialNumber the matched Macs by serial number
-     * @param passingMacIds      the device ids of the matched Macs that pass
-     * @return the verdict on each device, in the order listed
+     * @param passingMacs        the device ids of the matched Macs that pass
+     * @return one verdict per listed device id, in the order first listed
      */
     private List<DevicePostureVerdict> buildVerdicts(List<DevicePostureCheckDevice> devices,
-            Map<String, Device> macsBySerialNumber, Set<UUID> passingMacIds) {
+            Map<String, Device> macsBySerialNumber, Set<UUID> passingMacs) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "buildVerdicts");
-        List<DevicePostureVerdict> verdicts = new ArrayList<>();
-        // One verdict per device Cloudflare listed
+        Map<String, DevicePostureVerdict> verdictsByCloudflareDevice = new LinkedHashMap<>();
+        // Judge every listing Cloudflare sent, keeping one verdict per device id
         for (DevicePostureCheckDevice device : devices) {
             Device mac = macsBySerialNumber.get(device.serialNumber());
             // A device no Mac of the organization matches is unknown to Ulak and fails
-            if (mac == null) {
-                verdicts.add(new DevicePostureVerdict(device.deviceId(), null, false));
-                continue;
+            DevicePostureVerdict verdict = new DevicePostureVerdict(device.deviceId(), null, false);
+            // A matched Mac passes only when it is among the passing Macs
+            if (mac != null) {
+                verdict = new DevicePostureVerdict(device.deviceId(), mac.getId(), passingMacs.contains(mac.getId()));
             }
-            verdicts.add(new DevicePostureVerdict(device.deviceId(), mac.getId(), passingMacIds.contains(mac.getId())));
+            DevicePostureVerdict earlierVerdict = verdictsByCloudflareDevice.get(device.deviceId());
+            // The first listing sets the verdict; a later failing one replaces a passing one, so the id fails closed
+            if (earlierVerdict == null || (earlierVerdict.passing() && !verdict.passing())) {
+                verdictsByCloudflareDevice.put(device.deviceId(), verdict);
+            }
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "buildVerdicts");
-        return verdicts;
+        return new ArrayList<>(verdictsByCloudflareDevice.values());
     }
 }

@@ -53,7 +53,7 @@ import com.korur.oba.shrine.device.service.DevicePostureQueryService;
  * of the verified connection, and the refusal of a body Cloudflare would never send, an over-long field or a null
  * device included.
  *
- * @docType TEST
+ * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-24

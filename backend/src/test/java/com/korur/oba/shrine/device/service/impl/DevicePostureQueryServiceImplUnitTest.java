@@ -5,6 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -42,9 +44,10 @@ import com.korur.oba.shrine.device.repository.DeviceRepository;
  * Purpose:
  * The access decision of Cloudflare's posture check: an enrolled Mac whose latest Kazan check passed every rule and
  * that holds no open finding passes; a FAIL or UNKNOWN in the latest check, a missing check, an open finding, a Mac
- * that is not enrolled and an unknown serial number all fail, and an unknown serial number gets no Ulak device.
+ * missing from Kazan's findings answer, a Mac that is not enrolled and an unknown serial number all fail, and an
+ * unknown serial number gets no Ulak device. A device id listed twice fails when any of its listings fails.
  *
- * @docType TEST
+ * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-24
@@ -151,10 +154,26 @@ class DevicePostureQueryServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("An enrolled Mac missing from Kazan's findings answer fails, as unread findings never count as "
+                + "clean")
+        void missingFromFindingsAnswer_fails() {
+            // Arrange: an enrolled Mac whose latest check passed every rule, but Kazan's findings answer leaves it out.
+            Device mac = aMac("C02UNREAD", DeviceStatus.ENROLLED);
+            answerMacs(List.of(mac), Map.of(), Map.of(mac.getId(), ALL_PASSED));
+
+            // Act: score it.
+            service.checkDevices(ORGANIZATION_ID, aRequest(aDevice("cf-1", "C02UNREAD")));
+
+            // Assert: failing, with the Ulak device.
+            assertThat(captureVerdicts()).containsExactly(new DevicePostureVerdict("cf-1", mac.getId(), false));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = DeviceStatus.class, names = "ENROLLED", mode = EnumSource.Mode.EXCLUDE)
         @DisplayName("A Mac that is not enrolled fails even when its latest check passed and it has no open finding")
-        void notEnrolled_fails() {
-            // Arrange: the organization's Mac whose management ended, clean at its last check.
-            Device mac = aMac("C02GONE", DeviceStatus.UNENROLLED);
+        void notEnrolled_fails(DeviceStatus status) {
+            // Arrange: the organization's Mac in a status other than enrolled, clean at its last check.
+            Device mac = aMac("C02GONE", status);
             answerMacs(List.of(mac), Map.of("C02GONE", List.of()), Map.of(mac.getId(), ALL_PASSED));
 
             // Act: score it.
@@ -162,6 +181,29 @@ class DevicePostureQueryServiceImplUnitTest {
 
             // Assert: failing, with the Ulak device.
             assertThat(captureVerdicts()).containsExactly(new DevicePostureVerdict("cf-1", mac.getId(), false));
+        }
+
+        @Test
+        @DisplayName("A device id listed twice gets one failing verdict when any of its listings fails, in either "
+                + "order")
+        void deviceListedTwiceWithAFailingListing_fails() {
+            // Arrange: one passing Mac and one Mac with an open finding.
+            Device passing = aMac("C02PASS", DeviceStatus.ENROLLED);
+            Device failing = aMac("C02OPEN", DeviceStatus.ENROLLED);
+            ComplianceDeviceFindingInternal finding = ComplianceDeviceFindingInternal.builder().ticketKey("OPS-1")
+                    .build();
+            answerMacs(List.of(passing, failing), Map.of("C02PASS", List.of(), "C02OPEN", List.of(finding)),
+                    Map.of(passing.getId(), ALL_PASSED, failing.getId(), ALL_PASSED));
+
+            // Act: cf-1 lists the passing Mac first, cf-2 the failing Mac first, cf-3 the passing Mac twice.
+            service.checkDevices(ORGANIZATION_ID, aRequest(aDevice("cf-1", "C02PASS"), aDevice("cf-2", "C02OPEN"),
+                    aDevice("cf-1", "C02OPEN"), aDevice("cf-2", "C02PASS"), aDevice("cf-3", "C02PASS"),
+                    aDevice("cf-3", "C02PASS")));
+
+            // Assert: one verdict per id; cf-1 and cf-2 fail on the failing listing, cf-3 passes as both listings pass.
+            assertThat(captureVerdicts()).containsExactly(new DevicePostureVerdict("cf-1", failing.getId(), false),
+                    new DevicePostureVerdict("cf-2", failing.getId(), false),
+                    new DevicePostureVerdict("cf-3", passing.getId(), true));
         }
 
         @Test

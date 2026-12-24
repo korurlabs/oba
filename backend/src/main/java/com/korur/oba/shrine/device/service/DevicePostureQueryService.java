@@ -32,8 +32,8 @@ public interface DevicePostureQueryService {
      * ticket was opened for it), a Mac with open findings, an enrolled Mac Kazan has never checked, a Mac that is
      * pending or unenrolled, and a serial number the organization does not have, which also gets an empty Ulak
      * device ID. Access control fails closed. Only the organization's own live Macs and their own checks count, so a
-     * Mac of another organization never scores. The Macs, their findings and their latest checks are read in one
-     * query each.
+     * Mac of another organization never scores. A device id listed more than once gets one score, which passes only
+     * when every listing passes. The Macs, their findings and their latest checks are read in one query each.
      *
      * @docType STANDARD
      * @author Merthan Tukus
