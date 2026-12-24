@@ -6,11 +6,12 @@ import { CornerUpLeft } from "lucide-react";
 import type { AttachmentResponse } from "@oba/shared/features/attachments/schemas";
 import { cn } from "@oba/ui/lib/utils";
 import { UserAvatar, type UserAvatarUser } from "@/components/ui/user-avatar";
-import { chatMessagePlainText, isChatEntryCard } from "../lib/chat-message-text";
+import { chatMessagePlainText, chatSnippetText, isChatEntryCard, type ChatTextLabels } from "../lib/chat-message-text";
 import { chatUserDisplayName } from "../lib/render-chat-markdown";
 import type { ChatMessageResponse, ChatReplyPreviewResponse, ChatUserResponse } from "../schemas";
 import { isChatImageType } from "./chat-attachments";
 import { useChatPresence } from "../hooks/use-chat-presence";
+import { useChatTextLabels } from "../hooks/use-chat-text-labels";
 
 /** The server's snippet length for a quoted message. */
 const SNIPPET_LENGTH = 200;
@@ -20,12 +21,9 @@ const SNIPPET_LENGTH = 200;
  * server builds the snippet of a sent reply, with its tokens as names. Like
  * the server, it carries no files for a deleted message or a card entry.
  */
-export function chatReplyPreviewOf(
-  message: ChatMessageResponse,
-  unknownMember: string,
-): ChatReplyPreviewResponse {
+export function chatReplyPreviewOf(message: ChatMessageResponse, labels: ChatTextLabels): ChatReplyPreviewResponse {
   // An attachment-only message has an empty snippet, as the server builds it.
-  const text = chatMessagePlainText(message, unknownMember, { withFileNames: false });
+  const text = chatMessagePlainText(message, labels, { withFileNames: false });
   return {
     messageId: message.id,
     deleted: message.deleted,
@@ -128,6 +126,7 @@ const REPLY_ARROW = <CornerUpLeft className="text-muted-foreground h-3.5 w-3.5 s
  */
 export function ChatReplyPreview({ replyTo, users, onJump, className }: ChatReplyPreviewProps) {
   const t = useTranslations("chat");
+  const labels = useChatTextLabels();
   const presence = useChatPresence();
 
   if (replyTo.deleted) {
@@ -140,11 +139,11 @@ export function ChatReplyPreview({ replyTo, users, onJump, className }: ChatRepl
   }
 
   const author = replyTo.authorId ? users[replyTo.authorId] : undefined;
-  const authorName = chatUserDisplayName(author, t("message.unknownMember"));
+  const authorName = chatUserDisplayName(author, labels.unknownMember);
   // REST message pages are not parsed with Zod, so the schema's empty default
   // does not reach them; an API that predates quoted files omits the field.
   const attachments = replyTo.attachments ?? [];
-  const text = chatQuoteText(replyTo.snippet, attachments, {
+  const text = chatQuoteText(chatSnippetText(replyTo.snippet, labels), attachments, {
     photo: t("reply.photo"),
     attachment: t("reply.attachmentOnly"),
   });

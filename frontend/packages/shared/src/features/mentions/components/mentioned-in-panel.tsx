@@ -8,13 +8,9 @@ import { isApiError } from "../../../api/axios";
 import { appPathUrl } from "../../inbox/lib/app-path-url";
 import { useOrganizationId } from "../../organizations/hooks/use-organization-id";
 import { useMentionedIn } from "../hooks/use-mentions";
+import { isAccessRefused } from "../lib/access-refused";
 import { MENTION_TYPE_ICONS, mentionTypeName } from "../lib/mention-type";
 import type { MentionEntityType, MentionTarget } from "../schemas";
-
-/** True when the server refused the member, who may then no longer read earlier rows. */
-function isAccessRefused(error: unknown): boolean {
-  return isApiError(error) && (error.status === 401 || error.status === 403);
-}
 
 function MentionSourceRow({ source }: { source: MentionTarget }) {
   const t = useTranslations("mentions");

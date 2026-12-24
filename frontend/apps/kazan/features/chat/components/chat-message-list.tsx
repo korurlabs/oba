@@ -32,6 +32,7 @@ import {
   useChatOrganizationId,
 } from "../hooks/use-chat-messages";
 import { useChatReadableChannelId } from "../hooks/use-chat-channels";
+import { useChatTextLabels } from "../hooks/use-chat-text-labels";
 import { useMarkChatRead, useMarkReadOnVisible, type ChatUnreadMarker } from "../hooks/use-mark-read";
 import type { ChatChannelFilter } from "../hooks/query-keys";
 import { isChatEntryCard } from "../lib/chat-message-text";
@@ -338,7 +339,7 @@ export function ChatMessageList({
     return users;
   }, [members]);
 
-  const unknownMember = t("message.unknownMember");
+  const textLabels = useChatTextLabels();
   const rows = useMemo<ChatRow[]>(() => {
     const result: ChatRow[] = [];
     let previousDay: string | null = null;
@@ -397,14 +398,14 @@ export function ChatMessageList({
           key: `outbox-${row.clientNonce}`,
           row,
           grouped,
-          replyTo: original ? chatReplyPreviewOf(original, unknownMember) : null,
+          replyTo: original ? chatReplyPreviewOf(original, textLabels) : null,
           replyUsers: original?.users ?? {},
         });
         previousOutbox = row;
       }
     }
     return result;
-  }, [messages, outbox, atNewest, firstUnreadId, dates, meId, t, unknownMember]);
+  }, [messages, outbox, atNewest, firstUnreadId, dates, meId, t, textLabels]);
 
   // ── Scrolling ───────────────────────────────────────────────────────
 

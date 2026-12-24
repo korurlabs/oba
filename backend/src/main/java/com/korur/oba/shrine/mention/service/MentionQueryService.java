@@ -5,21 +5,26 @@ package com.korur.oba.shrine.mention.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.mention.dto.internal.MentionRow;
 import com.korur.oba.shrine.mention.dto.request.MentionedInQueryRequest;
 import com.korur.oba.shrine.mention.dto.request.MentionResolveRequest;
 import com.korur.oba.shrine.mention.dto.request.MentionTargetQueryRequest;
 import com.korur.oba.shrine.mention.dto.response.MentionSourceResponse;
 import com.korur.oba.shrine.mention.dto.response.MentionTargetResponse;
+import com.korur.oba.shrine.mention.enums.MentionEntityType;
 
 /**
  * Purpose:
  * Read side of entity mentions: which objects mention a given object, resolving mentioned items to their current
- * label and link, and searching for items to mention, all limited to what the caller may read.
+ * label and link, and searching for items to mention, all limited to what the caller may read. Only
+ * {@link #listBySources} checks no access: it gives an app the stored mentions of its own sources.
  *
  * Bigger picture:
  * Readability is asked of each type's mention provider, never of another domain's tables.
@@ -96,4 +101,25 @@ public interface MentionQueryService {
      * @return the readable matches, at most the requested amount per type; empty if nothing matches
      */
     List<MentionTargetResponse> listMentionTargets(UUID organizationId, User user, MentionTargetQueryRequest request);
+
+    /**
+     * Purpose:
+     * Reads the stored mentions of several sources of one type in one query, for the app that owns the sources.
+     *
+     * Bigger picture:
+     * Checks no access. The caller must have verified the organization and that the reader may read every one of
+     * these sources, and must bound the number of ids, because no limit applies here. {@link MentionRow} states
+     * who may show a label.
+     *
+     * @docType STANDARD
+     * @author Kadir Kara
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the verified organization; a source of another organization gives no rows
+     * @param sourceType     the kind of entity whose text holds the mentions
+     * @param sourceIds      the sources to read, already found readable and bounded; none gives an empty map
+     * @return the mentions per source in position order; a source without mentions has no entry
+     */
+    Map<UUID, List<MentionRow>> listBySources(UUID organizationId, MentionEntityType sourceType,
+                                              Collection<UUID> sourceIds);
 }

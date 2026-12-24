@@ -1,7 +1,15 @@
 package com.korur.oba.shrine.device.constant;
 
+// 1. Framework-level
+
+// 2. Third-party
+
 // 3. Java SDK
+import java.util.List;
 import java.util.Set;
+
+// 4. Internal
+import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 
 /**
  * Request paths, audit names and limits of the organization's managed Macs.
@@ -18,6 +26,7 @@ public final class DeviceConstant {
     public static final String DEVICE_PATH = "/{deviceId}";
     public static final String OWNER_PATH = "/{deviceId}/owner";
     public static final String COMMANDS_PATH = "/{deviceId}/commands";
+    public static final String COMMANDS_REFRESH_PATH = "/{deviceId}/commands/refresh";
     public static final String INSTALLED_APPS_PATH = "/{deviceId}/installed-apps";
     public static final String PROFILES_PATH = "/{deviceId}/profiles";
 
@@ -67,10 +76,20 @@ public final class DeviceConstant {
     // Fixed PayloadIdentifiers: a changed baseline replaces the profile already installed on a Mac.
     public static final String BASELINE_FIREWALL_PROFILE_IDENTIFIER = "com.korur.ulak.baseline.firewall";
     public static final String BASELINE_PASSCODE_PROFILE_IDENTIFIER = "com.korur.ulak.baseline.passcode";
+    public static final String BASELINE_FILEVAULT_PROFILE_IDENTIFIER = "com.korur.ulak.baseline.filevault";
+    // The escrow payload has its own profile, so a baseline without FileVault never removes it from a Mac.
+    public static final String BASELINE_FILEVAULT_ESCROW_PROFILE_IDENTIFIER =
+            "com.korur.ulak.baseline.filevault-escrow";
     // Every profile Ulak builds from the baseline. Kazan's baseline profile rule checks this set once the profiles
     // are delivered to the Macs; until then a Mac that never received them would fail the rule.
     public static final Set<String> BASELINE_PROFILE_IDENTIFIERS = Set.of(BASELINE_FIREWALL_PROFILE_IDENTIFIER,
-            BASELINE_PASSCODE_PROFILE_IDENTIFIER);
+            BASELINE_PASSCODE_PROFILE_IDENTIFIER, BASELINE_FILEVAULT_PROFILE_IDENTIFIER,
+            BASELINE_FILEVAULT_ESCROW_PROFILE_IDENTIFIER);
+
+    // ── Commands ────────────────────────────────────────────────────────────
+    // A command still waiting for the Mac's answer.
+    public static final List<DeviceCommandStatus> OPEN_COMMAND_STATUSES =
+            List.of(DeviceCommandStatus.QUEUED, DeviceCommandStatus.SENT, DeviceCommandStatus.NOT_NOW);
 
     // ── Limits ──────────────────────────────────────────────────────────────
     // The longest minLength Apple's password policy payload accepts; a longer baseline length is enforced

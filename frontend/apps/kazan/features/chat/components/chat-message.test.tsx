@@ -130,3 +130,26 @@ describe("ChatMessage with a pull request share", () => {
     expect(html).not.toContain("lucide-bot");
   });
 });
+
+describe("ChatMessage that answers another message", () => {
+  const id = "aaaaaaaa-0000-4000-8000-000000000001";
+  const quoteOf = (snippet: string) =>
+    render({
+      ...shareMessage(share),
+      pullRequestShareId: null,
+      pullRequestShare: null,
+      content: "Agreed",
+      replyTo: { messageId: "m0", deleted: false, authorId: null, snippet, attachments: [] },
+    });
+
+  test("names the items of the quote that the server left as tokens", () => {
+    const html = quoteOf(`Read <#kalkan_page:${id}> and <#ticket:${id}>`);
+    expect(html).toContain("Read #Linked item and #unknown ticket");
+    expect(html).not.toContain(id);
+  });
+
+  test("keeps a user token and a token inside code in the quote", () => {
+    const html = quoteOf(`<@${id}> wrote \`<#kalkan_page:${id}>\``);
+    expect(html).toContain(`&lt;@${id}&gt; wrote \`&lt;#kalkan_page:${id}&gt;\``);
+  });
+});

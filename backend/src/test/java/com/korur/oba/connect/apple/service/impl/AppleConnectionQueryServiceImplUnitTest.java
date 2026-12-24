@@ -356,7 +356,7 @@ class AppleConnectionQueryServiceImplUnitTest {
     @DisplayName("openFileVaultRecoveryKey")
     class OpenFileVaultRecoveryKey {
 
-        private static final String RECOVERY_KEY = "plain-recovery-key-that-must-never-be-printed";
+        private static final String RECOVERY_KEY = "TEST-ONLY-0000-0000-0000-0001";
         private static final String STORED_ESCROW_KEY = "stored-escrow-key-that-must-never-be-printed";
 
         @Test
@@ -388,6 +388,105 @@ class AppleConnectionQueryServiceImplUnitTest {
 
             // Act and Assert
             assertThatThrownBy(() -> service.openFileVaultRecoveryKey(organizationId, "cms"))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("canOpenFileVaultRecoveryKey")
+    class CanOpenFileVaultRecoveryKey {
+
+        private static final String RECOVERY_KEY = "TEST-ONLY-0000-0000-0000-0001";
+        private static final String STORED_ESCROW_KEY = "stored-escrow-key-that-must-never-be-printed";
+
+        private final Credential escrow = AppleCredentialTestData.rsa("Ulak FileVault Escrow",
+                Instant.now().plus(3650, ChronoUnit.DAYS));
+
+        private void aConnectionWithTheEscrowPair() {
+            AppleConnection connection = aConnection();
+            connection.setFilevaultEscrowCertificate(escrow.certificatePem());
+            connection.setFilevaultEscrowKeyEncrypted(STORED_ESCROW_KEY);
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(connection));
+            when(aesEncryptionService.decrypt(STORED_ESCROW_KEY)).thenReturn(escrow.pkcs8KeyPem());
+        }
+
+        @Test
+        @DisplayName("A key escrowed to the organization's escrow certificate opens")
+        void keyForTheEscrowCertificate_opens() {
+            // Arrange: the Mac reported a key encrypted to the organization's escrow certificate.
+            aConnectionWithTheEscrowPair();
+            String recoveryKeyCms = Base64.getEncoder().encodeToString(AbmTestData.envelope(
+                    RECOVERY_KEY.getBytes(StandardCharsets.UTF_8), escrow.certificate()));
+
+            // Act
+            boolean opens = service.canOpenFileVaultRecoveryKey(organizationId, recoveryKeyCms);
+
+            // Assert
+            assertThat(opens).isTrue();
+        }
+
+        @Test
+        @DisplayName("A key escrowed to another server's certificate does not open")
+        void keyForAnotherCertificate_doesNotOpen() {
+            // Arrange: the Mac reported a key encrypted to a certificate the organization does not hold.
+            aConnectionWithTheEscrowPair();
+            Credential otherEscrow = AppleCredentialTestData.rsa("Other Escrow", Instant.now().plus(3650,
+                    ChronoUnit.DAYS));
+            String recoveryKeyCms = Base64.getEncoder().encodeToString(AbmTestData.envelope(
+                    RECOVERY_KEY.getBytes(StandardCharsets.UTF_8), otherEscrow.certificate()));
+
+            // Act
+            boolean opens = service.canOpenFileVaultRecoveryKey(organizationId, recoveryKeyCms);
+
+            // Assert
+            assertThat(opens).isFalse();
+        }
+
+        @Test
+        @DisplayName("An organization without a connection answers 404")
+        void organizationWithoutConnection_answersNotFound() {
+            // Arrange: no connection.
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.canOpenFileVaultRecoveryKey(organizationId, "cms"))
+                    .isInstanceOf(NotFoundException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("getFileVaultEscrowCertificate")
+    class GetFileVaultEscrowCertificate {
+
+        @Test
+        @DisplayName("The organization's escrow certificate is returned as DER, the form a command carries")
+        void storedCertificate_isReturnedAsDer() throws Exception {
+            // Arrange: the connection holds an escrow certificate as PEM.
+            Credential escrow = AppleCredentialTestData.rsa("Ulak FileVault Escrow", Instant.now().plus(3650,
+                    ChronoUnit.DAYS));
+            AppleConnection connection = aConnection();
+            connection.setFilevaultEscrowCertificate(escrow.certificatePem());
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(connection));
+
+            // Act: ask for the certificate.
+            byte[] escrowCertificate = service.getFileVaultEscrowCertificate(organizationId);
+
+            // Assert: the bytes are the certificate's own DER.
+            assertThat(escrowCertificate).isEqualTo(escrow.certificate().getEncoded());
+        }
+
+        @Test
+        @DisplayName("An organization without a connection answers 404")
+        void organizationWithoutConnection_answersNotFound() {
+            // Arrange: no connection.
+            when(appleConnectionRepository.findByOrganizationId(organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert: the request is refused as missing.
+            assertThatThrownBy(() -> service.getFileVaultEscrowCertificate(organizationId))
                     .isInstanceOf(NotFoundException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainAppleError.NOT_APPLE_CONNECTION_FOUND.getCode());

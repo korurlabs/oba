@@ -85,7 +85,10 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * and on the realtime executor, so neither the request thread nor its
  * database connection waits for the fan-out. Unread counts are pushed only to
  * readers of the channel who are online in the organization, with one query
- * for all of them.
+ * for all of them. Two handlers run on the calling thread instead: the check
+ * of open subscriptions after a channel change, which a full realtime executor
+ * would refuse, and the presence signal, which keeps one member's online and
+ * offline signals in order.
  *
  * A failure here is logged at error and not re-thrown: the change has
  * committed and the request succeeded, so there is nothing to roll back. One
@@ -224,20 +227,14 @@ public class ChatRealtimeListener {
      * queues of its members. The users just added or removed, and the readers
      * of the space a channel moved out of, hear of it too.
      *
-     * A removal, a move and a deletion can end a user's right to read the
-     * channel while subscribed to its topic, so the open subscriptions of the
-     * users concerned are checked again: the removed users, the readers of the
-     * space a channel moved out of, or for a deletion every user online in
-     * the organization.
+     * The open subscriptions the change may end are checked by
+     * {@link #onChannelAccessChanged(ChatChannelChangedEvent)}.
      *
      * @param event the committed change
      */
     @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onChannelChanged(ChatChannelChangedEvent event) {
-        // A removal, a move or a deletion can end a subscriber's right to read the channel.
-        revalidate(event);
-
         ChatChannelSignal signal = ChatChannelSignal.of(event);
         Optional<ChatChannel> channel;
         Set<UUID> recipients;
@@ -267,28 +264,60 @@ public class ChatRealtimeListener {
     }
 
     /**
+     * Checks again the open subscriptions of the users a channel change may
+     * have cut off from the channel's topic. A removal, a move and a deletion
+     * can end a user's right to read the channel while subscribed: the removed
+     * users are checked, the readers of the space a channel moved out of, or
+     * for a deletion every user online in the organization.
+     *
+     * Runs on the committing thread, as
+     * {@link RealtimeSessionRegistry#onAccessRevoked} does, and not on the
+     * realtime executor: that executor refuses work once its queue is full, and
+     * a refused check would leave a reader who lost access subscribed to the
+     * channel's topic.
+     *
+     * @param event the committed change
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onChannelAccessChanged(ChatChannelChangedEvent event) {
+        revalidate(event);
+    }
+
+    /**
      * Signals a created, renamed or deleted space, or a changed member list,
      * so the clients that show it reload their spaces and channels. It goes
      * to the user queues of the space's readers, the users the change
      * concerns (for a deletion the readers it had) and the online owners and
      * admins, who see every space; nobody else learns of the space.
      *
-     * A removal, by name or of an organization group, can end a user's right
-     * to read the space's channels while subscribed to their topics, so the
-     * open subscriptions of the users who lost the space are checked again. A deleted space held no channel, so a deletion needs
-     * no such check.
+     * The open subscriptions a removal may end are checked by
+     * {@link #onSpaceAccessChanged(ChatSpaceChangedEvent)}.
      *
      * @param event the committed change
      */
     @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSpaceChanged(ChatSpaceChangedEvent event) {
-        // A removal can end a subscriber's right to read the space's channels.
-        revalidateRemovedSpaceMembers(event);
         // The space's readers, the users the change concerns and the online owners and admins.
         Set<UUID> recipients = findSpaceChangeRecipients(event);
         publishToUsers(recipients, event.organizationId(), ChatSpaceSignal.of(event),
                 ChatConstant.SIGNAL_SPACE_CHANGED, event.spaceId());
+    }
+
+    /**
+     * Checks again the open subscriptions of the users who lost a space: a
+     * removal, by name or of an organization group, can end their right to
+     * read the space's channels while subscribed to their topics. A deleted space held no channel, so a
+     * deletion needs no such check.
+     *
+     * Runs on the committing thread, for the reason given on
+     * {@link #onChannelAccessChanged(ChatChannelChangedEvent)}.
+     *
+     * @param event the committed change
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onSpaceAccessChanged(ChatSpaceChangedEvent event) {
+        revalidateRemovedSpaceMembers(event);
     }
 
     /**
@@ -539,8 +568,10 @@ public class ChatRealtimeListener {
     }
 
     /**
-     * Checks again the open subscriptions of the users a change may have cut
-     * off from the channel, so a removed reader stops receiving its topic.
+     * Checks again the subscriptions to the channel's topics of the users a
+     * change may have cut off from the channel, so a removed reader stops
+     * receiving them. Its message topic and read receipt topic both start
+     * with the channel topic.
      */
     private void revalidate(ChatChannelChangedEvent event) {
         Collection<UUID> users = null;
@@ -553,7 +584,8 @@ public class ChatRealtimeListener {
                 }
             }
             if (users != null && !users.isEmpty()) {
-                realtimeSessionRegistry.revalidateSubscriptions(users);
+                realtimeSessionRegistry.revalidateSubscriptions(users, RealtimeDestinationUtil.organizationTopic(
+                        event.organizationId(), ChatConstant.CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX + event.channelId()));
             }
         } catch (RuntimeException failure) {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER,
@@ -584,9 +616,12 @@ public class ChatRealtimeListener {
     }
 
     /**
-     * Checks again the open subscriptions of the users taken off a space's
-     * list or who lost it with an organization group, so a user who no longer
-     * reads its channels stops receiving them.
+     * Checks again the subscriptions to the organization's channel topics of
+     * the users taken off a space's list or who lost it with an organization
+     * group, so a user who no longer reads the space's channels stops
+     * receiving them. Every channel topic is checked, not only the space's
+     * own, because the space's channels are not looked up here; the other
+     * channels' authorizers keep what the user may still read.
      */
     private void revalidateRemovedSpaceMembers(ChatSpaceChangedEvent event) {
         boolean removal = event.type() == ChatSpaceChangedEvent.Type.MEMBERS_REMOVED
@@ -595,7 +630,8 @@ public class ChatRealtimeListener {
             return;
         }
         try {
-            realtimeSessionRegistry.revalidateSubscriptions(event.affectedUserIds());
+            realtimeSessionRegistry.revalidateSubscriptions(event.affectedUserIds(), RealtimeDestinationUtil
+                    .organizationTopic(event.organizationId(), ChatConstant.CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX));
         } catch (RuntimeException failure) {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_SPACE_REVALIDATION_FAILED,
                     failure, event.organizationId(), event.spaceId(), event.affectedUserIds());
