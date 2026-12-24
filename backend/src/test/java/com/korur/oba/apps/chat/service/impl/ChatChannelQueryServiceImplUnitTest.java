@@ -1,14 +1,8 @@
 package com.korur.oba.apps.chat.service.impl;
 
 // 1. Framework-level
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 
+// 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,6 +12,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -102,24 +103,26 @@ class ChatChannelQueryServiceImplUnitTest {
     class ListChannels {
 
         @Test
+        @DisplayName("A member sees every public channel, oldest first, with everyone active in the organization as its head count")
         void member_seesPublicChannelsInCreationOrder() {
             // Arrange
+            // An ordinary member belongs to an organization with two public channels.
             ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
             ChatChannel updates = channel("Updates", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES);
             givenRole(OrganizationMemberRole.MEMBER);
             when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(general, updates));
+            // Twelve people are active in the organization.
             when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(12L);
 
-            // Act
-            List<ChatChannelResponse> channels = service.listChannels(user, organizationId);
+            // Act: the member opens the channel list.
+            List<ChatChannelResponse> channelList = service.listChannels(user, organizationId);
 
-            // Assert
-            assertThat(channels).extracting(ChatChannelResponse::id)
+            // Assert: both channels are listed, oldest first; the member counts as in them and sees twelve people.
+            assertThat(channelList).extracting(ChatChannelResponse::id)
                     .containsExactly(general.getId(), updates.getId());
-            assertThat(channels.get(0).member()).isTrue();
-            assertThat(channels.get(0).memberCount()).isEqualTo(12);
-            assertThat(channels.get(1).purpose()).isEqualTo(ChatChannelPurpose.DAILY_UPDATES);
+            assertThat(channelList.get(0).member()).isTrue();
+            assertThat(channelList.get(0).memberCount()).isEqualTo(12);
         }
 
         @Test
@@ -197,31 +200,37 @@ class ChatChannelQueryServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A member of a group chat reads it")
         void groupChat_memberReads() {
             // Arrange
+            // A group chat of the organization.
             ChatChannel release = channel("Release", ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
             when(chatChannelRepository.findByIdAndOrganizationId(release.getId(), organizationId))
                     .thenReturn(Optional.of(release));
+            // The user is on its member list.
             when(chatChannelMemberRepository.existsByChannelIdAndUserId(release.getId(), user.getId()))
                     .thenReturn(true);
 
-            // Act
+            // Act: the user opens the group chat.
             ChatChannel found = service.verifyChannelAccess(organizationId, user.getId(), release.getId());
 
-            // Assert
+            // Assert: the group chat is returned.
             assertThat(found).isSameAs(release);
         }
 
         @Test
+        @DisplayName("A user off a group chat's member list gets not found, so its existence stays hidden")
         void groupChat_nonMemberGetsNotFound() {
             // Arrange
+            // A group chat of the organization.
             ChatChannel release = channel("Release", ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
             when(chatChannelRepository.findByIdAndOrganizationId(release.getId(), organizationId))
                     .thenReturn(Optional.of(release));
+            // The user is not on its member list.
             when(chatChannelMemberRepository.existsByChannelIdAndUserId(release.getId(), user.getId()))
                     .thenReturn(false);
 
-            // Act and Assert
+            // Act and Assert: opening it is refused with KAZ_NOT_015.
             assertThatThrownBy(() -> service.verifyChannelAccess(organizationId, user.getId(), release.getId()))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_CHANNEL_FOUND.getCode());

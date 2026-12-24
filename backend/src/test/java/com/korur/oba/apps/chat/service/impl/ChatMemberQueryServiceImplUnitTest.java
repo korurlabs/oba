@@ -1,18 +1,19 @@
 package com.korur.oba.apps.chat.service.impl;
 
 // 1. Framework-level
+
+// 2. Third-party
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -170,22 +171,25 @@ class ChatMemberQueryServiceImplUnitTest {
     }
 
     @Test
+    @DisplayName("The member list of a group chat holds only its members")
     void groupChat_listsOnlyItsMembers() {
         // Arrange
+        // The reader opens a group chat of Ada and Grace.
         ChatChannel channel = channel(ChatChannelVisibility.DIRECT);
         when(chatChannelQueryService.verifyChannelAccess(organizationId, reader.getId(), channel.getId()))
                 .thenReturn(channel);
         when(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId()))
                 .thenReturn(List.of(ada.getUserId(), grace.getUserId()));
+        // Grace, Ada and Alan are active in the organization; nobody is online.
         when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
                 .thenReturn(List.of(grace, ada, alan));
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
 
-        // Act
+        // Act: the reader lists the group chat's members.
         List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, channel.getId(), false,
                 false);
 
-        // Assert
+        // Assert: only Ada and Grace are listed, not Alan.
         assertThat(members).extracting(ChatMemberResponse::userId)
                 .containsExactly(ada.getUserId(), grace.getUserId());
     }

@@ -130,7 +130,7 @@ public class ChatChannelController {
     }
 
     /**
-     * Creates a text channel.
+     * Creates a text or voice channel.
      */
     @PostMapping({CHAT_CHANNELS_PATH, KAZAN_CHAT_CHANNELS_PATH})
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)

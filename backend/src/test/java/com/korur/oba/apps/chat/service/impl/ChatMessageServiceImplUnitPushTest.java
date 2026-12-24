@@ -1,17 +1,6 @@
 package com.korur.oba.apps.chat.service.impl;
 
 // 1. Framework-level
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockMultipartFile;
@@ -20,6 +9,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+// 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -33,8 +23,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
-// 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
@@ -428,30 +427,35 @@ class ChatMessageServiceImplUnitPushTest {
         }
 
         @Test
+        @DisplayName("Mentioning everyone in a group chat pushes only to its other members")
         void groupChat_everyoneReachesOnlyTheChannelMembers() {
             // Arrange
+            // A group chat of the author and a colleague.
             givenChannel(ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
             when(chatChannelMemberRepository.findUserIdsByChannelId(channelId))
                     .thenReturn(List.of(author.getId(), colleague.getId()));
 
-            // Act
+            // Act: the author mentions everyone.
             post("<@everyone> private news", null, null);
 
-            // Assert
+            // Assert: only the colleague gets an everyone push.
             assertThat(pushEvent().recipients()).isEqualTo(Map.of(colleague.getId(), PushKind.EVERYONE));
         }
 
         @Test
+        @DisplayName("The author of a replied message who left the group chat gets no push")
         void groupChat_repliedAuthorWhoLeftTheChannelHearsNothing() {
             // Arrange
+            // A group chat whose only member is the author.
             givenChannel(ChatChannelVisibility.DIRECT, ChatChannelPurpose.GENERAL);
             when(chatChannelMemberRepository.findUserIdsByChannelId(channelId)).thenReturn(List.of(author.getId()));
+            // The colleague, who has left, wrote the message being answered.
             ChatMessage target = givenStored(ChatMocks.message(colleague, organizationId, "question"));
 
-            // Act
+            // Act: the author replies to it.
             post("answer", null, target.getId());
 
-            // Assert
+            // Assert: nobody gets a push.
             assertNoPush();
         }
 

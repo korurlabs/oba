@@ -88,6 +88,8 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     @Override
     @Transactional
     public ChatChannelResponse createChannel(User user, UUID organizationId, ChatChannelCreateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_CREATING,
+                organizationId, request.type(), request.purpose());
         chatValidator.ensureNotDirect(request.visibility(), null);
         ChatChannelType type = selectChannelType(request.type());
         chatValidator.ensureVoiceChannelGeneral(null, type, request.purpose());
@@ -97,6 +99,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
 
         ChatChannel newChannel = chatChannelMapper.toEntity(request);
         newChannel.setType(type);
+        // Every channel is public; direct messages and group chats are made by their own service.
         newChannel.setVisibility(ChatChannelVisibility.PUBLIC);
         newChannel.setOrganizationId(organizationId);
         newChannel.setCreatedBy(user.getId());
@@ -114,6 +117,8 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     @Transactional
     public ChatChannelResponse updateChannel(User user, UUID organizationId, UUID channelId,
                                              ChatChannelUpdateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_UPDATING,
+                channelId, request.purpose());
         ChatChannel channel = requireChannel(organizationId, user.getId(), channelId);
         chatValidator.ensureNotDirect(request.visibility(), channelId);
         chatValidator.ensureVoiceChannelGeneral(channelId, channel.getType(), request.purpose());
@@ -127,6 +132,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         syncSlugWithName(channel);
         channel = saveChannel(channel, organizationId);
 
+        // The visibility never changes, so every update reaches the clients as a plain change.
         publishChannelEvent(ChatChannelChangedEvent.Type.UPDATED, channel, List.of());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_UPDATED,
                 channelId, channel.getVisibility(), channel.getPurpose());
