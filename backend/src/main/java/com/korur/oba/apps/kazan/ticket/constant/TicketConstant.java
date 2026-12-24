@@ -286,11 +286,6 @@ public final class TicketConstant {
     public static final String FIELD_ROLLBACK = "rollback";
 
     /**
-     * Field name constant for the outcome of a drill.
-     */
-    public static final String FIELD_OUTCOME = "outcome";
-
-    /**
      * Error value key naming the request fields a drill type misses or does not take.
      */
     public static final String FIELD_FIELDS = "fields";

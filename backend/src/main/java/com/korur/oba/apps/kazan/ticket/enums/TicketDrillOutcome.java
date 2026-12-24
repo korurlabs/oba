@@ -6,6 +6,11 @@ package com.korur.oba.apps.kazan.ticket.enums;
  *
  * Stored on a DRILL ticket as the Postgres enum kazan_ticket_drill_outcome_enum, whose values must stay equal to
  * these. No outcome (null) means the drill has not been judged yet.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
  */
 public enum TicketDrillOutcome {
 

@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Add Ticket Drill Outcome
--- V1_2_300__Kazan_Add_Ticket_Drill_Outcome.sql
+-- V1_2_303__Kazan_Add_Ticket_Drill_Outcome.sql
 --
 -- What a drill rehearses (scenario), when it counts as passed (success criteria) and how it ended
 -- (outcome). All three are optional on every drill type: the application requires the outcome

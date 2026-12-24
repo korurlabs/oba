@@ -2843,6 +2843,7 @@
           "reviewedOn": "Beoordeeld op",
           "outcome": "Uitkomst",
           "outcomePlaceholder": "Kies een uitkomst",
+          "outcomeHint": "Een wijziging van het risico zelf, zoals een nieuwe beoordeling van kans of impact, sla je op via Risico bewerken.",
           "reviewers": "Beoordelaars",
           "reviewersHint": "Leeg gelaten word jij vastgelegd als beoordelaar.",
           "reviewersPlaceholder": "Kies beoordelaars",

@@ -61,6 +61,7 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.entity.TicketLabel;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.event.IncidentOpenedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
@@ -285,8 +286,6 @@ public class TicketServiceImpl implements TicketService {
         if (ticket.getType() == TicketType.INCIDENT) {
             ticketValidator.ensureIncidentCanBeClosed(ticket, null);
         }
-        // A drill created as DONE must already say how it ended.
-        ticketDrillValidator.ensureDrillCanBeClosed(ticket, null);
 
         // TASK is a deprecated alias that is stored as FEATURE.
         ticketTypeNormalizer.normalizeType(ticket);
@@ -332,6 +331,8 @@ public class TicketServiceImpl implements TicketService {
 
         // A DRILL ticket carries its drill details; the control it exercises is the ticket's control.
         setCreatedDrill(ticket, request.drill());
+        // A drill created as DONE must already say how it ended.
+        ticketDrillValidator.ensureDrillCanBeClosed(ticket, null);
 
         // An EXPIRATION ticket carries what expires, when, and how early its people are reminded.
         setCreatedExpiration(ticket, request.expiration());
@@ -393,6 +394,10 @@ public class TicketServiceImpl implements TicketService {
         // that text, so an agent leaves both as they are. Sending them back unchanged still passes.
         if (changesText(request.title(), ticket.getTitle())
                 || changesText(description, ticket.getDescription())) {
+            agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_TEXT_EDIT);
+        }
+        // A drill's scenario and success criteria are part of that text: the agent never moves its own goal.
+        if (changesDrillText(request.drill(), ticket.getDrill())) {
             agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_TICKET_TEXT_EDIT);
         }
 
@@ -840,6 +845,11 @@ public class TicketServiceImpl implements TicketService {
     /**
      * Whether the run would close a drill whose outcome is not recorded, a close
      * {@link TicketDrillValidator#ensureDrillCanBeClosed} refuses to a person too.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      */
     private boolean isDrillClosedWithoutOutcome(Ticket ticket, TicketStatus targetStatus) {
         // Only a move to DONE closes a ticket, and only a drill needs an outcome to close; any other move goes on.
@@ -1452,6 +1462,23 @@ public class TicketServiceImpl implements TicketService {
      */
     private static boolean changesText(String requested, String current) {
         return !Objects.equals(requested, current);
+    }
+
+    /**
+     * Whether an update changes the scenario or the success criteria of a drill. Drill details sent for a ticket
+     * that has none, or left out for one that has them, are refused by the drill rules, not here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private static boolean changesDrillText(TicketDrillRequest requested, TicketDrill current) {
+        if (requested == null || current == null) {
+            return false;
+        }
+        return !Objects.equals(requested.scenario(), current.getScenario())
+                || !Objects.equals(requested.successCriteria(), current.getSuccessCriteria());
     }
 
     /**

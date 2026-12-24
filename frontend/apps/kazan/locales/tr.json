@@ -2843,6 +2843,7 @@
           "reviewedOn": "İnceleme tarihi",
           "outcome": "Sonuç",
           "outcomePlaceholder": "Bir sonuç seçin",
+          "outcomeHint": "Riskin kendisindeki bir değişiklik, örneğin yeni bir derecelendirme, Riski düzenle ile kaydedilir.",
           "reviewers": "İnceleyenler",
           "reviewersHint": "Boş bırakılırsa inceleyen olarak siz kaydedilirsiniz.",
           "reviewersPlaceholder": "İnceleyenleri seçin",

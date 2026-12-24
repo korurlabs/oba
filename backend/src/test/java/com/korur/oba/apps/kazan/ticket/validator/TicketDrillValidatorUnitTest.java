@@ -647,20 +647,15 @@ class TicketDrillValidatorUnitTest {
         @ParameterizedTest
         @NullSource
         @EnumSource(value = TicketStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "DONE")
-        @DisplayName("A drill that is created as DONE or moves to it without an outcome is refused, naming the outcome")
+        @DisplayName("A drill that is created as DONE or moves to it without an outcome is refused")
         void drillWithoutOutcome_throwsCloseRequiresOutcome(TicketStatus previousStatus) {
             // Arrange
             Ticket drill = ticketEndedWith(TicketType.DRILL, TicketStatus.DONE, null);
 
             // Act and Assert
             assertThatThrownBy(() -> ticketDrillValidator.ensureDrillCanBeClosed(drill, previousStatus))
-                    .isInstanceOfSatisfying(ValidationException.class, ex -> {
-                        assertThat(ex.getErrorCode())
-                                .isEqualTo(ExceptionDomainKazanError.VAL_DRILL_CLOSE_REQUIRES_OUTCOME.getCode());
-                        assertThat(ex.getErrorValues()).containsEntry(TicketConstant.FIELD_TICKET_KEY, "OPS-12")
-                                .containsEntry(TicketConstant.FIELD_MISSING_FIELDS,
-                                        List.of(TicketConstant.FIELD_OUTCOME));
-                    });
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.VAL_DRILL_CLOSE_REQUIRES_OUTCOME.getCode()));
         }
 
         @ParameterizedTest

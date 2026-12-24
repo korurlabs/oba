@@ -2843,6 +2843,7 @@
           "reviewedOn": "Reviewed on",
           "outcome": "Outcome",
           "outcomePlaceholder": "Choose an outcome",
+          "outcomeHint": "A change of the risk itself, such as a new rating, is saved through Edit risk.",
           "reviewers": "Reviewers",
           "reviewersHint": "Left empty, you are recorded as the reviewer.",
           "reviewersPlaceholder": "Choose reviewers",
