@@ -1372,9 +1372,14 @@ export function TicketFormFields({
   // second row is `1fr` on purpose: a spanning item's extra height is
   // distributed to flexible tracks only, so a panel taller than the Title
   // grows the content row instead of pushing a gap in under the Title.
+  //
+  // `relative` keeps absolutely positioned content (screen-reader text, the
+  // native selects Radix hides) inside this scroll box. Without it they
+  // overflow the dialog itself, and the header's jump to the comments then
+  // scrolls the header out of view.
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
         <div className={cn(PANES_CLASS, "lg:grid-rows-[auto_1fr]")}>
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">{titleField}</div>
 
