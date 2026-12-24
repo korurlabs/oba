@@ -340,6 +340,7 @@ export function ChatDirectScreen() {
           onSaveEdit={onSaveEdit}
           onTyping={publishTyping}
           members={members}
+          channelPurpose={null}
           membersError={membersQuery.isError}
           onRetryMembers={() => void membersQuery.refetch()}
         />

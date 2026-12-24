@@ -5,9 +5,9 @@
   "errors": {
     "somethingWentWrong": "Er is iets misgegaan",
     "unexpectedError": "Er is een onverwachte fout opgetreden. Probeer de pagina te vernieuwen of neem contact op met support als het probleem aanhoudt.",
-    "tryAgain": "Probeer Opnieuw",
+    "tryAgain": "Opnieuw proberen",
     "goHome": "Naar Home",
-    "errorDetails": "Fout Details (Alleen Ontwikkeling):",
+    "errorDetails": "Foutdetails (alleen tijdens ontwikkeling):",
     "notFound": {
       "title": "Pagina niet gevonden",
       "description": "Deze pagina bestaat niet, of je hebt er geen toegang toe. Controleer de link of ga terug naar Home."
@@ -36,7 +36,7 @@
   },
   "noAppAccess": {
     "title": "Chat is niet voor je open in deze organisatie",
-    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Chat in Ulak.",
+    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Chat in de Admin-app.",
     "openAccount": "Account openen"
   },
   "chat": {
@@ -516,11 +516,11 @@
         "membersNotExpected": "Leden kunnen alleen worden gekozen als een kanaal privé wordt.",
         "notPrivate": "Leden worden alleen in een privékanaal beheerd.",
         "purposePrivate": "Stel dit kanaal in op Algemeen voordat je het privé maakt.",
-        "purposeTaken": "Een ander kanaal heeft dit doel al. Zet dat kanaal eerst op Algemeen.",
+        "purposeTaken": "Een ander kanaal heeft dit doel al. Verwijder dat kanaal eerst.",
         "memberNotActive": "Iedereen die je toevoegt moet een actief lid van de organisatie zijn.",
         "notFound": "Dit kanaal bestaat niet meer, of je hebt er geen toegang meer toe.",
         "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen.",
-        "noChatAccess": "Iedereen die je toevoegt moet toegang tot Chat hebben. Een eigenaar of beheerder kan Chat toekennen in Ulak."
+        "noChatAccess": "Iedereen die je toevoegt moet toegang tot Chat hebben. Een eigenaar of beheerder kan die toegang geven in de Admin-app."
       }
     },
     "forward": {
@@ -619,7 +619,7 @@
       "left": "Je hebt de groep verlaten",
       "deleted": "Groep verwijderd",
       "start": "Begin van het gesprek",
-      "noChatAccess": "Iedereen aan wie je een bericht stuurt moet toegang tot Chat hebben. Een eigenaar of beheerder kan Chat toekennen in Ulak.",
+      "noChatAccess": "Iedereen aan wie je een bericht stuurt moet toegang tot Chat hebben. Een eigenaar of beheerder kan die toegang geven in de Admin-app.",
       "composerPlaceholderGroup": "Bericht aan {name}",
       "pin": "Vastzetten in de bovenbalk",
       "unpin": "Losmaken uit de bovenbalk",
@@ -722,6 +722,6 @@
   },
   "memberAccess": {
     "noChatAccess": "Geen toegang tot Chat",
-    "noChatAccessHint": "Geen toegang tot Chat. Een eigenaar of beheerder kan Chat toekennen in Ulak."
+    "noChatAccessHint": "Geen toegang tot Chat. Een eigenaar of beheerder kan die toegang geven in de Admin-app."
   }
 }

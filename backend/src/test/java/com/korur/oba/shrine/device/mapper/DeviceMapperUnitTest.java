@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,21 +25,33 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceFindingInternal;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceDeviceFindingQueryService;
+import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.connect.apple.helper.AppleMdmPlistHelper;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.constant.DeviceConstant;
 import com.korur.oba.shrine.device.constant.DeviceInventoryConstant;
+import com.korur.oba.shrine.device.constant.DeviceUpdateDeclarationConstant;
 import com.korur.oba.shrine.device.dto.DeviceAssetEntry;
 import com.korur.oba.shrine.device.dto.DeviceBaselineEntry;
 import com.korur.oba.shrine.device.dto.DeviceErrorChainEntry;
+import com.korur.oba.shrine.device.dto.DeviceInstalledAppEntry;
 import com.korur.oba.shrine.device.dto.DevicePostureEntry;
+import com.korur.oba.shrine.device.dto.DevicePostureVerdict;
 import com.korur.oba.shrine.device.dto.response.DeviceCommandResponse;
+import com.korur.oba.shrine.device.dto.response.DeviceComplianceResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceDetailResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceInstalledAppResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
 import com.korur.oba.shrine.device.dto.response.DeviceOwnerResponse;
+import com.korur.oba.shrine.device.dto.response.DevicePostureCheckResponse;
+import com.korur.oba.shrine.device.dto.response.DevicePostureCheckResponse.DevicePostureScoreResponse;
+import com.korur.oba.shrine.device.dto.response.embedded.DeviceFindingEmbeddedResponse;
 import com.korur.oba.shrine.device.entity.Device;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
+import com.korur.oba.shrine.device.entity.DeviceDeclaration;
 import com.korur.oba.shrine.device.entity.DeviceEnrollment;
 import com.korur.oba.shrine.device.entity.DeviceInstalledApp;
 import com.korur.oba.shrine.device.entity.DeviceInventory;
@@ -49,6 +62,7 @@ import com.korur.oba.shrine.device.enums.DeviceInventoryKind;
 import com.korur.oba.shrine.device.enums.DeviceStatus;
 import com.korur.oba.shrine.device.helper.DeviceHelper;
 import com.korur.oba.shrine.device.service.DeviceBaselineQueryService;
+import com.korur.oba.shrine.device.service.DeviceDeclarationQueryService;
 import com.korur.oba.shrine.device.service.DeviceEnrollmentQueryService;
 import com.korur.oba.shrine.device.service.DeviceFileVaultKeyQueryService;
 import com.korur.oba.shrine.device.service.DeviceInventoryQueryService;
@@ -58,13 +72,13 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
- * Unit tests of {@link DeviceMapper}: the list rows, the owner response and the audit values of an owner
- * change.
+ * Unit tests of {@link DeviceMapper}: the list rows, the owner response, the audit values of an owner
+ * change, the compliance of a Mac with its open Kazan findings and the answer to Cloudflare's posture check.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Mapping a managed Mac")
@@ -93,9 +107,17 @@ class DeviceMapperUnitTest {
     @Mock
     private DeviceBaselineQueryService deviceBaselineQueryService;
 
+    // Answers the organization's update enforcement.
+    @Mock
+    private DeviceDeclarationQueryService deviceDeclarationQueryService;
+
     // Reads the stored ErrorChain of a failed command.
     @Mock
     private AppleMdmPlistHelper appleMdmPlistHelper;
+
+    // Answers the open Kazan findings of each Mac by serial number.
+    @Mock
+    private ComplianceDeviceFindingQueryService complianceDeviceFindingQueryService;
 
     // Takes the logs.
     @Mock
@@ -111,12 +133,46 @@ class DeviceMapperUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-22
+     * @updated 2026-12-24
      */
     @BeforeEach
     void setUp() {
         mapper = new DeviceMapper(userQueryService, deviceEnrollmentQueryService, deviceInventoryQueryService,
-                deviceFileVaultKeyQueryService, deviceBaselineQueryService, appleMdmPlistHelper, new DeviceHelper(loggingService), loggingService);
+                deviceFileVaultKeyQueryService, deviceBaselineQueryService, deviceDeclarationQueryService,
+                appleMdmPlistHelper, new DeviceHelper(loggingService), complianceDeviceFindingQueryService,
+                loggingService);
+    }
+
+    /**
+     * Purpose:
+     * An update report of a Mac that is downloading macOS 15.2.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private static DeviceInventory anUpdateReport() {
+        return DeviceInventory.builder().kind(DeviceInventoryKind.SOFTWARE_UPDATE)
+                .data(Map.of(DeviceUpdateDeclarationConstant.STATUS_ITEM_INSTALL_STATE, "downloading",
+                        DeviceUpdateDeclarationConstant.STATUS_ITEM_PENDING_OS_VERSION, "15.2"))
+                .collectedAt(Instant.parse("2026-12-24T09:01:05Z")).build();
+    }
+
+    /**
+     * Purpose:
+     * An update enforcement that makes every Mac install macOS 15.2 by the end of 7 January 2027.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private static DeviceDeclaration anUpdateEnforcement() {
+        return DeviceDeclaration.builder().identifier(DeviceUpdateDeclarationConstant.ENFORCEMENT_IDENTIFIER)
+                .payload(Map.of(DeviceUpdateDeclarationConstant.KEY_TARGET_OS_VERSION, "15.2",
+                        DeviceUpdateDeclarationConstant.KEY_TARGET_LOCAL_DATE_TIME, "2027-01-07T18:00:00"))
+                .build();
     }
 
     /**
@@ -172,7 +228,7 @@ class DeviceMapperUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-24
      */
     @Nested
     @DisplayName("toListResponses")
@@ -185,7 +241,7 @@ class DeviceMapperUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-20
-         * @updated 2026-12-20
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("Fills every field of a row from the device and its owner")
@@ -219,6 +275,89 @@ class DeviceMapperUnitTest {
             assertThat(row.owner().lastName()).isEqualTo("Yilmaz");
             assertThat(row.owner().email()).isEqualTo("owner@example.com");
             assertThat(row.fileVaultKeyMissing()).isNull();
+            assertThat(row.update()).isNull();
+        }
+
+        /**
+         * Purpose:
+         * Each row carries its Mac's update state beside the organization's required version and day, read in
+         * one lookup for the page.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-24
+         * @updated 2026-12-24
+         */
+        @Test
+        @DisplayName("Shows each Mac's update state and the required version and day, read once for the page")
+        void updateStateAndEnforcement_areShownPerRow() {
+            // Arrange: two Macs of one organization with an update enforcement; only the first reported.
+            UUID organizationId = UUID.randomUUID();
+            Device reporting = Device.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .serialNumber("C02TEST0001").build();
+            Device silent = Device.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .serialNumber("C02TEST0002").build();
+            List<UUID> pageIds = List.of(reporting.getId(), silent.getId());
+            when(deviceInventoryQueryService.findInventories(organizationId, pageIds,
+                    DeviceInventoryKind.SECURITY_INFO)).thenReturn(Map.of());
+            when(deviceInventoryQueryService.findInventories(organizationId, pageIds,
+                    DeviceInventoryKind.SOFTWARE_UPDATE)).thenReturn(Map.of(reporting.getId(), anUpdateReport()));
+            when(deviceDeclarationQueryService.findAppliedUpdateEnforcement(organizationId))
+                    .thenReturn(Optional.of(anUpdateEnforcement()));
+
+            // Act: the page is mapped.
+            List<DeviceListResponse> rows = mapper.toListResponses(List.of(reporting, silent));
+
+            // Assert: the reporting Mac shows its report, the silent one only the requirement, after one lookup each.
+            assertThat(rows.get(0).update().installState()).isEqualTo("downloading");
+            assertThat(rows.get(0).update().pendingVersion()).isEqualTo("15.2");
+            assertThat(rows.get(0).update().targetVersion()).isEqualTo("15.2");
+            assertThat(rows.get(0).update().deadlineDay()).isEqualTo(LocalDate.of(2027, 1, 7));
+            assertThat(rows.get(0).update().collectedAt()).isEqualTo(Instant.parse("2026-12-24T09:01:05Z"));
+            assertThat(rows.get(1).update().installState()).isNull();
+            assertThat(rows.get(1).update().pendingVersion()).isNull();
+            assertThat(rows.get(1).update().targetVersion()).isEqualTo("15.2");
+            assertThat(rows.get(1).update().deadlineDay()).isEqualTo(LocalDate.of(2027, 1, 7));
+            assertThat(rows.get(1).update().collectedAt()).isNull();
+            verify(deviceInventoryQueryService).findInventories(organizationId, pageIds,
+                    DeviceInventoryKind.SOFTWARE_UPDATE);
+            verify(deviceDeclarationQueryService).findAppliedUpdateEnforcement(organizationId);
+        }
+
+        /**
+         * Purpose:
+         * A Mac that reported its update state while the organization requires no update shows its report
+         * without a required version or day.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-24
+         * @updated 2026-12-24
+         */
+        @Test
+        @DisplayName("Shows a reporting Mac's update state without a required version or day when none applies")
+        void reportWithoutEnforcement_showsReportOnly() {
+            // Arrange: one Mac that reported its update state; the organization's Macs apply no enforcement.
+            UUID organizationId = UUID.randomUUID();
+            Device reporting = Device.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .serialNumber("C02TEST0001").build();
+            List<UUID> pageIds = List.of(reporting.getId());
+            when(deviceInventoryQueryService.findInventories(organizationId, pageIds,
+                    DeviceInventoryKind.SECURITY_INFO)).thenReturn(Map.of());
+            when(deviceInventoryQueryService.findInventories(organizationId, pageIds,
+                    DeviceInventoryKind.SOFTWARE_UPDATE)).thenReturn(Map.of(reporting.getId(), anUpdateReport()));
+            when(deviceDeclarationQueryService.findAppliedUpdateEnforcement(organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act: the page is mapped.
+            List<DeviceListResponse> rows = mapper.toListResponses(List.of(reporting));
+
+            // Assert: the reported fields are filled and the required version and day are empty.
+            assertThat(rows.getFirst().update().installState()).isEqualTo("downloading");
+            assertThat(rows.getFirst().update().pendingVersion()).isEqualTo("15.2");
+            assertThat(rows.getFirst().update().targetVersion()).isNull();
+            assertThat(rows.getFirst().update().deadlineDay()).isNull();
+            assertThat(rows.getFirst().update().collectedAt()).isEqualTo(Instant.parse("2026-12-24T09:01:05Z"));
         }
 
         /**
@@ -461,7 +600,7 @@ class DeviceMapperUnitTest {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-24
      */
     @Nested
     @DisplayName("toDetailResponse")
@@ -474,7 +613,7 @@ class DeviceMapperUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-20
-         * @updated 2026-12-20
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("Fills every field from the device, its owner and its active enrollment")
@@ -507,6 +646,10 @@ class DeviceMapperUnitTest {
                     DeviceInventoryKind.SECURITY_INFO)).thenReturn(Optional.of(security));
             when(deviceBaselineQueryService.getEffectiveBaseline(device.getOrganizationId()))
                     .thenReturn(aBaseline("15.3"));
+            when(deviceInventoryQueryService.findInventories(device.getOrganizationId(), List.of(device.getId()),
+                    DeviceInventoryKind.SOFTWARE_UPDATE)).thenReturn(Map.of(device.getId(), anUpdateReport()));
+            when(deviceDeclarationQueryService.findAppliedUpdateEnforcement(device.getOrganizationId()))
+                    .thenReturn(Optional.of(anUpdateEnforcement()));
 
             // Act
             DeviceDetailResponse response = mapper.toDetailResponse(device);
@@ -537,6 +680,11 @@ class DeviceMapperUnitTest {
             assertThat(response.security().collectedAt()).isEqualTo(collected);
             assertThat(response.belowMinimumMacos()).isTrue();
             assertThat(response.fileVaultKeyMissing()).isTrue();
+            assertThat(response.update().installState()).isEqualTo("downloading");
+            assertThat(response.update().pendingVersion()).isEqualTo("15.2");
+            assertThat(response.update().targetVersion()).isEqualTo("15.2");
+            assertThat(response.update().deadlineDay()).isEqualTo(LocalDate.of(2027, 1, 7));
+            assertThat(response.update().collectedAt()).isEqualTo(Instant.parse("2026-12-24T09:01:05Z"));
             assertThat(response.toString()).doesNotContain("push-token-that-must-never-be-shown");
         }
 
@@ -548,7 +696,7 @@ class DeviceMapperUnitTest {
          * @docType STANDARD
          * @author Merthan Tukus
          * @since 2026-12-20
-         * @updated 2026-12-20
+         * @updated 2026-12-24
          */
         @Test
         @DisplayName("A Mac without owner, enrollment, security answer or version shows none of them")
@@ -572,6 +720,7 @@ class DeviceMapperUnitTest {
             assertThat(response.security()).isNull();
             assertThat(response.belowMinimumMacos()).isNull();
             assertThat(response.fileVaultKeyMissing()).isNull();
+            assertThat(response.update()).isNull();
             verifyNoInteractions(userQueryService);
         }
     }
@@ -857,6 +1006,170 @@ class DeviceMapperUnitTest {
 
             // Assert
             assertThat(rows).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Handing the installed app versions to the compliance check")
+    class ToInstalledAppEntries {
+
+        @Test
+        @DisplayName("Copies the Mac, the bundle id and the version of each app, in the order the apps come")
+        void apps_copyMacBundleAndVersionInOrder() {
+            // Arrange: Chrome with a version on one Mac and Zoom without a version on another.
+            UUID firstMac = UUID.randomUUID();
+            UUID secondMac = UUID.randomUUID();
+            DeviceInstalledApp chrome = DeviceInstalledApp.builder().id(UUID.randomUUID()).deviceId(firstMac)
+                    .bundleId("com.google.Chrome").name("Google Chrome").version("120.0.6099.71").build();
+            DeviceInstalledApp zoom = DeviceInstalledApp.builder().id(UUID.randomUUID()).deviceId(secondMac)
+                    .bundleId("us.zoom.xos").name("zoom.us").build();
+
+            // Act
+            List<DeviceInstalledAppEntry> entries = mapper.toInstalledAppEntries(List.of(chrome, zoom));
+
+            // Assert: one entry per app in the same order, every carried field copied.
+            assertThat(entries).containsExactly(
+                    new DeviceInstalledAppEntry(firstMac, "com.google.Chrome", "120.0.6099.71"),
+                    new DeviceInstalledAppEntry(secondMac, "us.zoom.xos", null));
+        }
+    }
+
+    @Nested
+    @DisplayName("Mapping a Mac with its open findings")
+    class ToComplianceResponse {
+
+        @Test
+        @DisplayName("Every field of every finding is carried, in Kazan's order, with the count of findings")
+        void macWithFindings_carriesEveryFieldAndTheCount() {
+            // Arrange: a Mac for which Kazan holds two open findings.
+            Device device = Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID())
+                    .serialNumber("C02A").build();
+            Instant openedAt = Instant.parse("2026-12-22T09:00:00Z");
+            ComplianceDeviceFindingInternal fileVault = ComplianceDeviceFindingInternal.builder()
+                    .ticketKey("OPS-4").title("Mac C02A fails the device rule FILEVAULT")
+                    .ruleKey(ComplianceDeviceRuleKey.FILEVAULT).priority(TicketPriority.P1).openedAt(openedAt).build();
+            ComplianceDeviceFindingInternal firewall = ComplianceDeviceFindingInternal.builder()
+                    .ticketKey("OPS-9").title("Mac C02A fails the device rule FIREWALL")
+                    .ruleKey(ComplianceDeviceRuleKey.FIREWALL).priority(TicketPriority.P1).openedAt(openedAt).build();
+            when(complianceDeviceFindingQueryService.getOpenFindingsBySerialNumber(device.getOrganizationId(),
+                    List.of("C02A"))).thenReturn(Map.of("C02A", List.of(fileVault, firewall)));
+
+            // Act
+            DeviceComplianceResponse compliance = mapper.toComplianceResponse(device);
+
+            // Assert: the Mac, the count and the first finding in full; the second keeps its place.
+            assertThat(compliance.deviceId()).isEqualTo(device.getId());
+            assertThat(compliance.openFindingCount()).isEqualTo(2);
+            DeviceFindingEmbeddedResponse first = compliance.openFindings().get(0);
+            assertThat(first.ticketKey()).isEqualTo("OPS-4");
+            assertThat(first.title()).isEqualTo("Mac C02A fails the device rule FILEVAULT");
+            assertThat(first.ruleKey()).isEqualTo(ComplianceDeviceRuleKey.FILEVAULT);
+            assertThat(first.priority()).isEqualTo(TicketPriority.P1);
+            assertThat(first.openedAt()).isEqualTo(openedAt);
+            assertThat(compliance.openFindings().get(1).ticketKey()).isEqualTo("OPS-9");
+        }
+
+        @Test
+        @DisplayName("A Mac without open findings counts zero and has an empty list")
+        void macWithoutFindings_countsZero() {
+            // Arrange: Kazan holds no open finding for the Mac.
+            Device device = Device.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID())
+                    .serialNumber("C02B").build();
+            when(complianceDeviceFindingQueryService.getOpenFindingsBySerialNumber(device.getOrganizationId(),
+                    List.of("C02B"))).thenReturn(Map.of("C02B", List.of()));
+
+            // Act
+            DeviceComplianceResponse compliance = mapper.toComplianceResponse(device);
+
+            // Assert
+            assertThat(compliance.openFindingCount()).isZero();
+            assertThat(compliance.openFindings()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Mapping a page of Macs with their open findings")
+    class ToComplianceResponses {
+
+        @Test
+        @DisplayName("Kazan is asked once for every Mac on the page, and each Mac gets its own findings in page order")
+        void pageOfMacs_readsFindingsOnceInPageOrder() {
+            // Arrange: two Macs of the organization, only the second with an open finding.
+            UUID organizationId = UUID.randomUUID();
+            Device first = Device.builder().id(UUID.randomUUID()).organizationId(organizationId).serialNumber("C02A")
+                    .build();
+            Device second = Device.builder().id(UUID.randomUUID()).organizationId(organizationId).serialNumber("C02B")
+                    .build();
+            Instant openedAt = Instant.parse("2026-12-23T10:00:00Z");
+            ComplianceDeviceFindingInternal sip = ComplianceDeviceFindingInternal.builder()
+                    .ticketKey("OPS-12").title("Mac C02B fails the device rule SIP")
+                    .ruleKey(ComplianceDeviceRuleKey.SIP).priority(TicketPriority.P1).openedAt(openedAt).build();
+            when(complianceDeviceFindingQueryService.getOpenFindingsBySerialNumber(organizationId,
+                    List.of("C02A", "C02B"))).thenReturn(Map.of("C02A", List.of(), "C02B", List.of(sip)));
+
+            // Act
+            List<DeviceComplianceResponse> rows = mapper.toComplianceResponses(List.of(first, second));
+
+            // Assert: one row per Mac in page order, every field of the finding carried.
+            assertThat(rows).containsExactly(
+                    DeviceComplianceResponse.builder().deviceId(first.getId()).openFindingCount(0)
+                            .openFindings(List.of()).build(),
+                    DeviceComplianceResponse.builder().deviceId(second.getId()).openFindingCount(1)
+                            .openFindings(List.of(DeviceFindingEmbeddedResponse.builder().ticketKey("OPS-12")
+                                    .title("Mac C02B fails the device rule SIP").ruleKey(ComplianceDeviceRuleKey.SIP)
+                                    .priority(TicketPriority.P1).openedAt(openedAt).build()))
+                            .build());
+        }
+
+        @Test
+        @DisplayName("An empty page has no rows and does not ask Kazan")
+        void emptyPage_hasNoRowsAndAsksNothing() {
+            // Act
+            List<DeviceComplianceResponse> rows = mapper.toComplianceResponses(new ArrayList<>());
+
+            // Assert
+            assertThat(rows).isEmpty();
+            verifyNoInteractions(complianceDeviceFindingQueryService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Mapping the verdicts of Cloudflare's posture check to Cloudflare's answer")
+    class ToPostureCheckResponse {
+
+        @Test
+        @DisplayName("Each verdict becomes its score in verdict order: 100 for a passing Mac, 0 for a failing Mac, "
+                + "and 0 with an empty Ulak device ID for an unknown device")
+        void verdicts_becomeScoresInOrder() {
+            // Arrange: a passing Mac, a failing Mac and a device no Mac matched.
+            UUID passingMacId = UUID.randomUUID();
+            UUID failingMacId = UUID.randomUUID();
+            List<DevicePostureVerdict> verdicts = List.of(
+                    new DevicePostureVerdict("cf-pass", passingMacId, true),
+                    new DevicePostureVerdict("cf-fail", failingMacId, false),
+                    new DevicePostureVerdict("cf-unknown", null, false));
+
+            // Act
+            DevicePostureCheckResponse response = mapper.toPostureCheckResponse(verdicts);
+
+            // Assert: one score per device in verdict order, every field carried.
+            assertThat(response.scores()).containsExactly(
+                    Map.entry("cf-pass", DevicePostureScoreResponse.builder()
+                            .ulakDeviceId(passingMacId.toString()).score(100).build()),
+                    Map.entry("cf-fail", DevicePostureScoreResponse.builder()
+                            .ulakDeviceId(failingMacId.toString()).score(0).build()),
+                    Map.entry("cf-unknown", DevicePostureScoreResponse.builder()
+                            .ulakDeviceId("").score(0).build()));
+        }
+
+        @Test
+        @DisplayName("No verdict gives an empty answer")
+        void noVerdicts_giveEmptyAnswer() {
+            // Act
+            DevicePostureCheckResponse response = mapper.toPostureCheckResponse(List.of());
+
+            // Assert
+            assertThat(response.scores()).isEmpty();
         }
     }
 }

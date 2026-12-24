@@ -165,38 +165,38 @@ describe("chatChannelAddCandidates", () => {
 });
 
 describe("chatMemberPickBlocked", () => {
-  it("blocks a member without Kazan who is not picked", () => {
-    expect(chatMemberPickBlocked({ kazanAccess: false }, false)).toBe(true);
+  it("blocks a member without Chat who is not picked", () => {
+    expect(chatMemberPickBlocked({ chatAccess: false }, false)).toBe(true);
   });
 
   it("blocks a member whose response carries no flag", () => {
     expect(chatMemberPickBlocked({}, false)).toBe(true);
   });
 
-  it("keeps a picked member without Kazan pickable, so they can be removed", () => {
-    expect(chatMemberPickBlocked({ kazanAccess: false }, true)).toBe(false);
+  it("keeps a picked member without Chat pickable, so they can be removed", () => {
+    expect(chatMemberPickBlocked({ chatAccess: false }, true)).toBe(false);
   });
 
-  it("never blocks a member with Kazan", () => {
-    expect(chatMemberPickBlocked({ kazanAccess: true }, false)).toBe(false);
+  it("never blocks a member with Chat", () => {
+    expect(chatMemberPickBlocked({ chatAccess: true }, false)).toBe(false);
   });
 });
 
 describe("chatMemberPickSubtitle", () => {
   it("shows the email of a pickable row", () => {
-    expect(chatMemberPickSubtitle("alice@example.com", false, "No Kazan access")).toBe(
+    expect(chatMemberPickSubtitle("alice@example.com", false, "No Operate access")).toBe(
       "alice@example.com"
     );
   });
 
   it("puts the reason under the email of a blocked row", () => {
-    expect(chatMemberPickSubtitle("alice@example.com", true, "No Kazan access")).toBe(
-      "alice@example.com\nNo Kazan access"
+    expect(chatMemberPickSubtitle("alice@example.com", true, "No Operate access")).toBe(
+      "alice@example.com\nNo Operate access"
     );
   });
 
   it("shows the reason alone without an email, and nothing for a pickable row", () => {
-    expect(chatMemberPickSubtitle(null, true, "No Kazan access")).toBe("No Kazan access");
-    expect(chatMemberPickSubtitle(null, false, "No Kazan access")).toBeUndefined();
+    expect(chatMemberPickSubtitle(null, true, "No Operate access")).toBe("No Operate access");
+    expect(chatMemberPickSubtitle(null, false, "No Operate access")).toBeUndefined();
   });
 });

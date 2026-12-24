@@ -2,6 +2,7 @@ package com.korur.oba.shrine.access.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +33,7 @@ import com.korur.oba.apps.otak.relation.entity.Relation;
 import com.korur.oba.apps.otak.relation.service.RelationQueryService;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
@@ -77,6 +79,8 @@ class ResourceAccessQueryServiceImplUnitTest {
 
     @Mock
     private ResourceAccessValidator resourceAccessValidator;
+    @Mock
+    private LoggingService loggingService;
 
     private ResourceAccessQueryServiceImpl service;
 
@@ -89,7 +93,7 @@ class ResourceAccessQueryServiceImplUnitTest {
     void setUp() {
         service = new ResourceAccessQueryServiceImpl(organizationAccessService, ticketQueryService,
                 chatChannelQueryService, kalkanPageQueryService, mailQueryService, relationQueryService,
-                campaignContentQueryService, evidenceQueryService, resourceAccessValidator);
+                campaignContentQueryService, evidenceQueryService, resourceAccessValidator, loggingService);
         userId = UUID.randomUUID();
         user = User.builder().id(userId).build();
         organizationId = UUID.randomUUID();
@@ -284,8 +288,9 @@ class ResourceAccessQueryServiceImplUnitTest {
             order.verify(chatChannelQueryService).getMessageEntityById(resourceId);
             order.verify(resourceAccessValidator).verifySameOrganization(user, organizationId,
                     ResourceAccessType.CHAT_MESSAGE, resourceId, organizationId);
+            // A chat message names no app: its channel rule checks Kazan or Chat.
             order.verify(organizationAccessService).verifyOrganizationAccess(organizationId, userId,
-                    OrganizationMemberRole.MEMBER, App.KAZAN);
+                    OrganizationMemberRole.MEMBER);
             order.verify(resourceAccessValidator).verifyChatMessageRules(user, message,
                     ResourceAccessAction.WRITE);
         }
@@ -687,6 +692,18 @@ class ResourceAccessQueryServiceImplUnitTest {
 
             assertEquals("done", result);
             assertEquals(List.of("organization", "read"), events);
+        }
+
+        @Test
+        @DisplayName("A chat message read checks the role only, because its channel decides the app")
+        void withCheckedReadGrant_chatMessage_checksTheRoleWithoutAnApp() {
+            String result = service.withCheckedReadGrant(user, ResourceAccessType.CHAT_MESSAGE, organizationId,
+                    List.of(resourceId), () -> "done");
+
+            assertEquals("done", result);
+            verify(organizationAccessService).verifyOrganizationAccess(organizationId, userId,
+                    OrganizationMemberRole.GUEST);
+            verify(organizationAccessService, never()).verifyOrganizationAccess(any(), any(), any(), any());
         }
 
         @Test

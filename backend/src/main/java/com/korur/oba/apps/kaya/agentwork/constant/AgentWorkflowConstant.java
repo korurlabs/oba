@@ -72,6 +72,7 @@ public final class AgentWorkflowConstant {
      * kind and the workflow's path.
      */
     public static final String COMMENT_WORKFLOW_NOT_PUBLISHED =
-            "The %s run failed: the current release of its repository in Kaya does not deliver %s. An ADMIN must"
-                    + " add that file to a pack the repository uses and approve it in Kaya, then retry the run.";
+            "The %s run failed: the current release of its repository in the Agents app does not deliver %s. An"
+                    + " ADMIN must add that file to a pack the repository uses and approve it in the Agents app, then"
+                    + " retry the run.";
 }

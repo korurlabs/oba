@@ -58,7 +58,6 @@ import com.korur.oba.apps.kazan.ticket.mapper.TicketEmbeddedMapperImpl;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
-import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.mention.helper.MentionParser;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
@@ -73,8 +72,6 @@ class ChatThreadMapperHelperUnitTest {
 
     @Mock
     private ChatMessageMapperHelper chatMessageMapperHelper;
-    @Mock
-    private AppAccessValidator appAccessValidator;
     @Mock
     private DailyUpdateQueryService dailyUpdateQueryService;
 
@@ -115,7 +112,7 @@ class ChatThreadMapperHelperUnitTest {
         helper = new ChatThreadMapperHelper(new ChatThreadMapperImpl(), chatMessageMapperHelper,
                 mentionParser, new ChatTextHelper(mentionParser, loggingService), new ChatThreadStatusResolver(),
                 new ChatValidator(chatMessageRepository, chatThreadRepository,
-                        dailyUpdateQueryService, null, appAccessValidator, new LoggingService()),
+                        dailyUpdateQueryService, null, new LoggingService()),
                 chatThreadMemberRepository, organizationMemberQueryService, attachmentQueryService,
                 resourceAccessQueryService, null, Clock.systemUTC());
         lenient().when(resourceAccessQueryService.withReadGrant(any(), any(), anyCollection(), any()))

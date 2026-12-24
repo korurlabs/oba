@@ -51,12 +51,25 @@ public final class TicketExceptionLogConstant {
                     + "boardId={}, agentUserId={}";
 
     /**
+     * Log message for when an incident oba found solved stays open in the backlog, because its board runs no ACTIVE
+     * sprint to close it in.
+     */
+    public static final String RESOLVED_INCIDENT_NOT_DONE_NO_ACTIVE_SPRINT =
+            "Resolved incident left open in the backlog, its board has no ACTIVE sprint: ticketId={}, boardId={}";
+
+    /**
      * Log message for when an agent run's move of an incident to DONE is skipped, because its RCA or lessons
      * learned is blank.
      */
     public static final String TICKET_NOT_DONE_INCIDENT_REVIEW_MISSING =
             "Incident not moved to DONE for an agent run, its RCA or lessons learned is blank: ticketId={}, "
                     + "agentUserId={}";
+
+    /**
+     * Log message for a drill that is not set to DONE because its outcome is not recorded.
+     */
+    public static final String TICKET_NOT_DONE_DRILL_OUTCOME_MISSING =
+            "Drill not moved to DONE, its outcome is not recorded: ticketId={}";
 
     /**
      * Log message for drill details sent with a type other than DRILL.

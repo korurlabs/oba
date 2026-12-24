@@ -201,7 +201,7 @@
     "typeField": "Type",
     "priorityField": "Priority",
     "assigneeField": "Assignee",
-    "agentRunsInKaya": "Agent runs in Kaya",
+    "agentRunsInKaya": "Runs in the Agents app",
     "statusField": "Status",
     "placementField": "Placement",
     "backlogStatusHint": "Tickets in the backlog are always To Do.",
@@ -221,7 +221,8 @@
     },
     "comments": {
       "empty": "No comments yet.",
-      "loadError": "The comments could not be loaded."
+      "loadError": "The comments could not be loaded.",
+      "jump": "{count, plural, one {Go to # comment} other {Go to # comments}}"
     },
     "delete": "Delete",
     "dangerZone": "Danger Zone",
@@ -548,10 +549,19 @@
         "RESPONSE_EXERCISE": "Response exercise",
         "CHAOS_EXPERIMENT": "Chaos experiment"
       },
-      "typeHints": {
-        "PROCEDURE_TEST": "Can we carry out this task correctly? Follows a runbook, such as a backup restore or a certificate rotation.",
-        "RESPONSE_EXERCISE": "Do we handle this situation end to end? Works a playbook, such as a ransomware or phishing response or a full-site recovery.",
-        "CHAOS_EXPERIMENT": "Does the system hold when this breaks? States the experiment, such as stopping a node or adding latency."
+      "outcome": "Outcome",
+      "outcomePlaceholder": "Not recorded",
+      "outcomeRequired": "Record the outcome before you set the drill to Done.",
+      "scenario": "Scenario",
+      "scenarioPlaceholder": "For example: an attacker deleted the production database server and every app fails at once.",
+      "successCriteria": "Success criteria",
+      "successCriteriaPlaceholder": "For example: all rows are back within 4 hours and the data loss is recorded.",
+      "scenarioTooLong": "The scenario holds at most 5000 characters.",
+      "successCriteriaTooLong": "The success criteria hold at most 5000 characters.",
+      "outcomes": {
+        "PASSED": "Passed",
+        "PARTIALLY_PASSED": "Partially passed",
+        "FAILED": "Failed"
       }
     }
   },
@@ -823,19 +833,19 @@
     "createBoard": "Create your first board",
     "apps": {
       "kagi": {
-        "name": "Kagi",
+        "name": "Vault",
         "description": "Passwords, secrets and certificates in one place"
       },
       "kaya": {
-        "name": "Kaya",
+        "name": "Agents",
         "description": "Our agentic platform, where all our agents run 24/7"
       },
       "kazan": {
-        "name": "Kazan",
+        "name": "Operate",
         "description": "Tickets, incident management, docs and messaging"
       },
       "kalkan": {
-        "name": "Kalkan",
+        "name": "Pages",
         "description": "ISO 27001 compliance, with more frameworks to come"
       },
       "otag": {
@@ -849,7 +859,7 @@
     },
     "links": {
       "label": "Links",
-      "kazan": "Kazan",
+      "kazan": "Operate",
       "apps": "Korur apps",
       "openIncidents": "Open incidents",
       "openSprintTickets": "Open sprint tickets",
@@ -983,13 +993,13 @@
     }
   },
   "noAppAccess": {
-    "title": "Kazan is not open to you in {organization}",
-    "description": "An owner or admin of the organization grants Kazan in Ulak.",
+    "title": "Operate is not open to you in {organization}",
+    "description": "An owner or admin of the organization grants access to Operate in the Admin app.",
     "openAccount": "Open account"
   },
   "noOrganization": {
     "title": "Choose an organization",
-    "description": "Boards, tickets and chats belong to an organization. Choose one to work in Kazan."
+    "description": "Boards, tickets and chats belong to an organization. Choose one to work in Operate."
   },
   "project": {
     "noProject": "No project",
@@ -1066,6 +1076,7 @@
         "milestoneCleared": "{count, plural, one {# ticket} other {# tickets}} lost the milestone, because it does not belong to the target board or a related board: {keys}",
         "backlogStatusNotAllowed": "A ticket in the backlog can only be To Do. Move it to a sprint first, then change its status.",
         "incidentCloseRequiresRca": "An incident can only be set to Done once its root cause analysis (RCA) and lessons learned are filled in.",
+        "drillOutcomeRequired": "A drill can only be set to Done once its outcome is recorded. Open the drill and choose one.",
         "versionOutdated": "Someone else changed this ticket meanwhile. It has been reloaded; apply your change again.",
         "controlNotFound": "The control is not a control of this organization. It may have been deleted; choose another control.",
         "vulnerabilityNotFound": "The vulnerability is not a vulnerability of this organization. It may have been deleted; choose another vulnerability.",
@@ -1154,14 +1165,16 @@
         "ticketReviewer": "An agent cannot review tickets yet. Pick a person as reviewer.",
         "ticketDone": "An agent may not set a ticket to Done. A person closes it.",
         "ticketDelete": "An agent may not delete a ticket.",
-        "targetRefused": "This change does not apply to an agent. Manage agents on the Agents page in Ulak.",
+        "targetRefused": "This change does not apply to an agent. Manage agents on the Agents page of the Admin app.",
         "actionRefused": "An agent may not do this."
       }
     },
     "memberAccess": {
-      "noAccess": "No Kazan access",
-      "noAccessHint": "No Kazan access. An owner or admin can grant Kazan in Ulak.",
-      "refused": "This member has no Kazan access. An owner or admin can grant Kazan in Ulak."
+      "noAccess": "No access to Operate",
+      "noChatAccess": "No Chat access",
+      "noAccessHint": "No access to Operate. An owner or admin can grant it in the Admin app.",
+      "noChatAccessHint": "No Chat access. An owner or admin can grant it in the Admin app.",
+      "refused": "This member has no access to Operate. An owner or admin can grant it in the Admin app."
     },
     "presence": {
       "online": "Online",
@@ -1408,7 +1421,7 @@
   },
   "cli": {
     "title": "Oba CLI",
-    "description": "Work with Kazan from your terminal with the oba CLI: tickets, comments, daily updates and the PR channel. Releases support macOS and Linux on amd64 and arm64.",
+    "description": "Work with Operate from your terminal with the oba CLI: tickets, comments, daily updates and the PR channel. Releases support macOS and Linux on amd64 and arm64.",
     "install": {
       "title": "Install",
       "homebrew": "With Homebrew, from the Korur tap:",
@@ -1712,7 +1725,7 @@
     },
     "noAccess": {
       "title": "Vulnerabilities are for organization members",
-      "description": "You are a guest in {organization}, and guests do not see its vulnerabilities. An owner or admin of the organization can make you a member in Ulak."
+      "description": "You are a guest in {organization}, and guests do not see its vulnerabilities. An owner or admin of the organization can make you a member in the Admin app."
     }
   },
   "drills": {
@@ -1724,7 +1737,7 @@
     "create": "Create Drill",
     "noAccess": {
       "title": "Drills are for organization members",
-      "description": "You are a guest in {organization}, and guests do not see its drills. An owner or admin of the organization can make you a member in Ulak."
+      "description": "You are a guest in {organization}, and guests do not see its drills. An owner or admin of the organization can make you a member in the Admin app."
     }
   },
   "runbooks": {
@@ -1831,7 +1844,7 @@
     },
     "noAccess": {
       "title": "Runbooks are for organization members",
-      "description": "You are a guest in {organization}, and guests do not see its runbooks. An owner or admin of the organization can make you a member in Ulak."
+      "description": "You are a guest in {organization}, and guests do not see its runbooks. An owner or admin of the organization can make you a member in the Admin app."
     }
   },
   "playbooks": {
@@ -1920,7 +1933,7 @@
     },
     "noAccess": {
       "title": "Playbooks are for organization members",
-      "description": "You are a guest in {organization}, and guests do not see its playbooks. An owner or admin of the organization can make you a member in Ulak."
+      "description": "You are a guest in {organization}, and guests do not see its playbooks. An owner or admin of the organization can make you a member in the Admin app."
     }
   },
   "backupRuns": {
@@ -1943,14 +1956,14 @@
       "FAILING": "Check failed"
     },
     "reasons": {
-      "NOT_CHECKED": "Kazan has not checked Azure yet",
+      "NOT_CHECKED": "Operate has not checked Azure yet",
       "RECENT_BACKUP": "Backed up in the last 26 hours",
       "NO_BACKUPS": "No backup has finished yet",
       "LAST_RUN_FAILED": "The last copy failed",
       "LAST_BACKUP_TOO_OLD": "Last successful backup is older than 26 hours",
       "PROTECTION_OFF": "A protection layer is off",
       "CONTAINER_NOT_COVERED": "A container is not in the vault copy",
-      "CHECK_FAILED": "Kazan could not check Azure"
+      "CHECK_FAILED": "Operate could not check Azure"
     },
     "types": {
       "AZURE_POSTGRESQL_FLEXIBLE": "PostgreSQL database",
@@ -1987,10 +2000,10 @@
       "sync": "Check Azure now",
       "delete": "Remove",
       "deleteTitle": "Remove backup source?",
-      "deleteConfirm": "\"{name}\" and the backup runs recorded for it will be removed from Kazan. The backups in Azure stay untouched.",
+      "deleteConfirm": "\"{name}\" and the backup runs recorded for it will be removed from Operate. The backups in Azure stay untouched.",
       "emptyTitle": "No backup sources yet",
       "emptyAdmin": "Add a PostgreSQL server or a backup vault to see whether its backups are recent.",
-      "emptyMember": "An owner or admin of your organization can add the servers and backup vaults whose backups Kazan follows."
+      "emptyMember": "An owner or admin of your organization can add the servers and backup vaults whose backups Operate follows."
     },
     "runs": {
       "title": "Recent runs",
@@ -2016,7 +2029,7 @@
       },
       "unknownSource": "Removed source",
       "emptyTitle": "No backup runs yet",
-      "emptyDescription": "Runs appear here after Kazan checked a source with Azure.",
+      "emptyDescription": "Runs appear here after Operate checked a source with Azure.",
       "emptyFiltered": "No backup runs match these filters",
       "emptySource": "Azure has reported no run of this source yet.",
       "clearFilters": "Clear filters",
@@ -2050,7 +2063,7 @@
           "description": "A full copy of {count, plural, one {its # container} other {all # containers}} is stored in {vault}, separate from the storage account.",
           "descriptionNoCount": "A full copy of the containers is stored in {vault}, separate from the storage account.",
           "schedule": "Made {period, select, P1D {every day} P1W {every week} P7D {every week} other {on a schedule}} at {time} UTC; each copy is kept {days, plural, one {# day} other {# days}}.",
-          "scheduleUnknown": "Kazan has not read the vault's schedule yet."
+          "scheduleUnknown": "Operate has not read the vault's schedule yet."
         },
         "builtIn": {
           "title": "2. Built-in recovery",
@@ -2124,9 +2137,9 @@
       "submit": "Add source",
       "submitVault": "Add vault",
       "submitting": "Adding…",
-      "noConnection": "There is no connected Azure connection yet. An owner or admin sets one up in Ulak first.",
+      "noConnection": "There is no connected Azure connection yet. An owner or admin sets one up in the Admin app first.",
       "openAzureConnections": "Open Azure connections",
-      "subscriptionNotListed": "\"{connection}\" did not list this subscription at its last check. Kazan may not be able to read the resource."
+      "subscriptionNotListed": "\"{connection}\" did not list this subscription at its last check. Operate may not be able to read the resource."
     },
     "errors": {
       "connectionRequired": "Choose an Azure connection.",
@@ -2136,7 +2149,7 @@
       "nameTooLong": "The name is too long.",
       "notAllowed": "Only an owner or admin of the organization can change backup sources.",
       "connectionNotFound": "This Azure connection no longer exists.",
-      "connectionNotConnected": "This Azure connection is not connected. Verify it in Ulak first.",
+      "connectionNotConnected": "This Azure connection is not connected. Verify it in the Admin app first.",
       "azureRefused": "Azure refused the connection's identity. Check that it has the Reader role on the subscription.",
       "tokenRefused": "Entra ID refused the connection's sign-in. Check its federated credential.",
       "azureUnreachable": "Azure could not be reached or gave an unreadable answer. Try again later.",
@@ -2145,7 +2158,7 @@
       "invalidResourceId": "Enter the resource ID of an Azure Database for PostgreSQL flexible server.",
       "notBackupVault": "This resource is not an Azure Backup vault. Enter the resource ID of a backup vault.",
       "sourceNotFound": "This backup source no longer exists.",
-      "subscriptionNotListed": "The Azure connection cannot read the subscription of this resource. Give its identity the Reader role there and verify the connection in Ulak.",
+      "subscriptionNotListed": "The Azure connection cannot read the subscription of this resource. Give its identity the Reader role there and verify the connection in the Admin app.",
       "nameDuplicate": "Another backup source already has this name.",
       "serverNotFound": "Azure has no such PostgreSQL server, or the connection cannot see it.",
       "vaultNotFound": "Azure has no such backup vault, or the connection cannot see it.",
@@ -2172,7 +2185,7 @@
     "loadError": "Could not load the compliance score.",
     "noAccess": {
       "title": "The compliance score is for organization members",
-      "description": "You are a guest in {organization}, and guests do not see the compliance score. An owner or admin of the organization can make you a member in Ulak."
+      "description": "You are a guest in {organization}, and guests do not see the compliance score. An owner or admin of the organization can make you a member in the Admin app."
     },
     "viewControls": "View all controls",
     "isoTile": {
@@ -2466,8 +2479,8 @@
         "supplier": "Supplier",
         "noSupplier": "No supplier",
         "supplierHint": "Link the supplier that provides this service.",
-        "noSuppliers": "No suppliers in Otak yet.",
-        "openOtak": "Add one in Otak",
+        "noSuppliers": "No suppliers in the Relations app yet.",
+        "openOtak": "Add one in the Relations app",
         "location": "Location",
         "confidentiality": "Confidentiality",
         "integrity": "Integrity",
@@ -2528,7 +2541,7 @@
         "notFound": "This asset no longer exists.",
         "retirementInconsistent": "A retired asset needs a reason; an active asset has none.",
         "ownerNotMember": "The owner must be a person who is an active member of this organization.",
-        "supplierNotSupplier": "The supplier must be a supplier relation of this organization in Otak.",
+        "supplierNotSupplier": "The supplier must be a supplier relation of this organization in the Relations app.",
         "hasRisks": "This asset can't be deleted while risks link to it: {keys}. Retire the asset instead.",
         "stale": "This asset was changed by someone else. The latest version is loaded; make your change again."
       },
@@ -2543,7 +2556,7 @@
         "MANUAL": "Manual",
         "AZURE": "Azure",
         "GITHUB": "GitHub",
-        "ULAK": "Ulak"
+        "ULAK": "Admin app"
       },
       "discoveryStatuses": {
         "NEW": "New",
@@ -2638,7 +2651,7 @@
         "newCount": "{count, plural, one {# new find} other {# new finds}}"
       },
       "emptyFinds": "No finds to review",
-      "emptyFindsDescription": "Discovery adds what it finds in Azure and GitHub, and the Macs Ulak manages, here after each sync.",
+      "emptyFindsDescription": "Discovery adds what it finds in Azure and GitHub, and the Macs the Admin app manages, here after each sync.",
       "resourceTypes": {
         "AZURE_SUBSCRIPTION": "Azure subscription",
         "AZURE_AKS_CLUSTER": "AKS cluster",
@@ -2993,7 +3006,7 @@
         "descriptionHint": "What this evidence proves.",
         "type": "Type",
         "pullRequest": "Pull request",
-        "pullRequestHint": "Paste the link or id of the pull request in Kazan.",
+        "pullRequestHint": "Paste the link or id of the pull request in Operate.",
         "ticket": "Ticket",
         "ticketPlaceholder": "Search by key or title",
         "drillTicket": "Drill ticket",
@@ -3018,11 +3031,11 @@
         "titleRequired": "Enter a title.",
         "collectedAtRequired": "Enter the collection date.",
         "validUntilBeforeCollected": "Valid until cannot be before the collection date.",
-        "pullRequestRequired": "Paste a Kazan pull request link or id.",
+        "pullRequestRequired": "Paste an Operate pull request link or id.",
         "ticketRequired": "Choose a ticket.",
         "drillTicketRequired": "Choose a drill ticket.",
         "backupRunRequired": "Choose a backup run.",
-        "systemType": "Kazan records this type itself; choose another type.",
+        "systemType": "Operate records this type itself; choose another type.",
         "fileRequired": "Add at least one file.",
         "tooManyControls": "Too many controls are linked.",
         "tooLong": "This text is too long.",
@@ -3182,7 +3195,7 @@
       "send": "Send",
       "save": "Save",
       "counter": "{count}/{max}",
-      "mentionWithoutKazanAccess": "You mentioned a member without Kazan access. Remove the mention, or ask an owner or admin to grant Kazan in Ulak."
+      "mentionNotMember": "You mentioned someone who cannot read this conversation. Remove the mention to send the message."
     },
     "mentions": {
       "title": "Members",
@@ -3512,8 +3525,11 @@
         "purposeDailyUpdates": "Daily updates",
         "purposePullRequests": "Pull requests",
         "autoPostPrivate": "This purpose needs a public channel. Make the channel public or choose General.",
-        "dailyUpdatesTaken": "{name} receives the daily updates. Set that channel to General first to choose Daily updates here.",
-        "pullRequestsTaken": "{name} is the pull requests channel. Set that channel to General first to choose Pull requests here.",
+        "autoPostPrivateChange": "This purpose needs a public channel. Make the channel public.",
+        "dailyUpdatesTaken": "{name} receives the daily updates.",
+        "pullRequestsTaken": "{name} is the pull requests channel.",
+        "dailyUpdatesTakenDelete": "Delete that channel first to choose Daily updates here.",
+        "pullRequestsTakenDelete": "Delete that channel first to choose Pull requests here.",
         "saving": "Saving…",
         "save": "Save",
         "create": "Create"
@@ -3556,11 +3572,11 @@
         "membersNotExpected": "Members can only be chosen when a channel becomes private.",
         "notPrivate": "Members are managed only in a private channel.",
         "purposePrivate": "Set this channel to General before making it private.",
-        "purposeTaken": "Another channel already has this purpose. Set that channel to General first.",
+        "purposeTaken": "Another channel already has this purpose. Delete that channel first.",
         "memberNotActive": "Everyone you add must be an active member of the organization.",
         "notFound": "This channel no longer exists, or you no longer have access to it.",
         "notAllowed": "Only an owner or admin of the organization can do this.",
-        "noKazanAccess": "Everyone you add must have Kazan access. An owner or admin can grant Kazan in Ulak."
+        "noChatAccess": "Everyone you add must have Chat access. An owner or admin can grant it in the Admin app."
       }
     },
     "forward": {
@@ -3659,6 +3675,7 @@
       "left": "You left the group",
       "deleted": "Group deleted",
       "start": "Start of the conversation",
+      "noChatAccess": "Everyone you message must have Chat access. An owner or admin can grant it in the Admin app.",
       "composerPlaceholderGroup": "Message {name}",
       "pin": "Pin to the top bar",
       "unpin": "Unpin from the top bar",
@@ -3759,7 +3776,7 @@
       "repositoriesError": "The repositories could not be loaded.",
       "loadError": "The pull requests could not be loaded.",
       "loadMoreError": "More pull requests could not be loaded.",
-      "notConnectedDescription": "An administrator sets up the Kazan GitHub App for one organization; until then pull requests cannot be shared here."
+      "notConnectedDescription": "An administrator sets up Operate's GitHub App for one organization; until then pull requests cannot be shared here."
     },
     "form": {
       "createTitle": "Share pull request",
@@ -3818,7 +3835,7 @@
       "shareNotFound": "This share no longer exists.",
       "rateLimited": "GitHub's rate limit is reached. Wait a minute, then retry.",
       "unreachable": "GitHub could not be reached. Retry in a moment.",
-      "credentialsRefused": "GitHub refused Kazan's credentials. An administrator has to check the GitHub App."
+      "credentialsRefused": "GitHub refused Operate's credentials. An administrator has to check the GitHub App."
     },
     "retry": "Retry",
     "card": {
@@ -3887,12 +3904,12 @@
       "title": "This pull request changes agent configuration. Read these files closely before you approve:",
       "changedFilesIncomplete": "GitHub listed only part of the changed files, so changes to agent configuration may be missing here. Read the full diff on GitHub."
     },
-    "approve": "Approve in Kazan",
+    "approve": "Approve in Operate",
     "cannotApprove": "You cannot approve this pull request.",
     "reasons": {
-      "NO_GITHUB_LOGIN": "Your membership has no GitHub login, so Kazan cannot check that you did not work on this pull request. An administrator of the organization has to add it.",
-      "COMMITS_INCOMPLETE": "GitHub lists only part of this pull request's commits, so not every author is known. It cannot be approved in Kazan.",
-      "COMMIT_WITHOUT_LOGIN": "A commit of this pull request has an author email that belongs to no GitHub account, so its author is unknown. It cannot be approved in Kazan.",
+      "NO_GITHUB_LOGIN": "Your membership has no GitHub login, so Operate cannot check that you did not work on this pull request. An administrator of the organization has to add it.",
+      "COMMITS_INCOMPLETE": "GitHub lists only part of this pull request's commits, so not every author is known. It cannot be approved in Operate.",
+      "COMMIT_WITHOUT_LOGIN": "A commit of this pull request has an author email that belongs to no GitHub account, so its author is unknown. It cannot be approved in Operate.",
       "PULL_REQUEST_AUTHOR": "You opened this pull request. Someone else has to approve it.",
       "PUSHER": "You opened or pushed to this pull request. Someone else has to approve it.",
       "COMMIT_AUTHOR": "You authored a commit of this pull request. Someone else has to approve it.",
@@ -3901,21 +3918,21 @@
     },
     "errors": {
       "approveFailed": "The pull request was not approved.",
-      "refused": "Kazan refused your approval of this pull request.",
+      "refused": "Operate refused your approval of this pull request.",
       "agentRefused": "An agent cannot approve pull requests. A person approves them.",
       "roleRefused": "You need the Member role or higher in this organization to approve pull requests.",
       "headMoved": "The pull request got a new head commit after you opened it. See who worked on the new head before you approve it.",
       "approvalInProgress": "Another approval of this head commit is being completed. Try again in a moment.",
       "alreadyApproved": "This head commit was approved already, possibly by someone else at the same moment.",
-      "commitWithoutLogin": "Commit {commitSha} has an author email that belongs to no GitHub account, so its author is unknown and the pull request cannot be approved in Kazan.",
-      "commitsIncomplete": "This pull request has more commits than GitHub lists ({limit}), so not every author is known and it cannot be approved in Kazan.",
-      "repositoryNotListed": "This repository is not on Kazan's list of repositories that need a human approval.",
+      "commitWithoutLogin": "Commit {commitSha} has an author email that belongs to no GitHub account, so its author is unknown and the pull request cannot be approved in Operate.",
+      "commitsIncomplete": "This pull request has more commits than GitHub lists ({limit}), so not every author is known and it cannot be approved in Operate.",
+      "repositoryNotListed": "This repository is not on Operate's list of repositories that need a human approval.",
       "notConnected": "GitHub is not connected for this organization.",
       "pullRequestNotFound": "GitHub has no such pull request.",
       "approvalsAppNotConfigured": "The Kazan approvals App is not set up, so no approval can be posted. An administrator has to configure it.",
       "unreachable": "GitHub could not be reached. Retry in a moment.",
       "unconfirmed": "GitHub could not be reached, or did not confirm the approval check. Approve again in a moment.",
-      "credentialsRefused": "GitHub refused Kazan's credentials. An administrator has to check the GitHub Apps.",
+      "credentialsRefused": "GitHub refused Operate's credentials. An administrator has to check the GitHub Apps.",
       "rateLimited": "GitHub's rate limit is reached. Wait a minute, then retry."
     },
     "messages": {

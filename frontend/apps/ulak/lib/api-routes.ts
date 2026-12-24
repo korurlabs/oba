@@ -52,12 +52,15 @@ export const API_ROUTES = {
     detail: (deviceId: string) => `/devices/${deviceId}`,
     commands: (deviceId: string) => `/devices/${deviceId}/commands`,
     profiles: (deviceId: string) => `/devices/${deviceId}/profiles`,
+    findings: "/devices/findings",
+    deviceFindings: (deviceId: string) => `/devices/${deviceId}/findings`,
     commandsRefresh: (deviceId: string) => `/devices/${deviceId}/commands/refresh`,
     owner: (deviceId: string) => `/devices/${deviceId}/owner`,
     lock: (deviceId: string) => `/devices/${deviceId}/lock`,
     erase: (deviceId: string) => `/devices/${deviceId}/erase`,
     retire: (deviceId: string) => `/devices/${deviceId}/retire`,
     fileVaultKeyReveal: (deviceId: string) => `/devices/${deviceId}/filevault-key/reveal`,
+    baseline: "/device-baseline",
   },
   invitations: {
     list: "/invitations",
@@ -76,6 +79,10 @@ export const API_ROUTES = {
     apnsRequest: (connectionId: string) => `/apple/connections/${connectionId}/apns-request`,
     apnsCertificate: (connectionId: string) =>
       `/apple/connections/${connectionId}/apns-certificate`,
+  },
+  cloudflareConnections: {
+    list: "/cloudflare/connections",
+    detail: (connectionId: string) => `/cloudflare/connections/${connectionId}`,
   },
   organizationKeySequences: {
     list: (orgId: string) => `/organizations/${orgId}/key-sequences`,

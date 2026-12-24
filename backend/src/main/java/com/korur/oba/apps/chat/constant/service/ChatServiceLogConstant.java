@@ -1,7 +1,19 @@
 package com.korur.oba.apps.chat.constant.service;
 
 /**
+ * Purpose:
  * Log message constants for chat service operations.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ *
+ * Bigger picture:
+ * The chat services log through LoggingService with these messages. A constant ending in ING
+ * marks the start of a step and its twin ending in ED the outcome, so the log of one request
+ * reads as its steps.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 public final class ChatServiceLogConstant {
 
@@ -43,20 +55,43 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_READ_STATE_SKIPPED_NOT_MEMBER = "Chat read state not stored, user is no member of the thread: user {}, organization {}, thread {}";
     public static final String CHAT_TYPING_PUBLISHED = "Chat typing signal published: user {}, organization {}, channel {}, thread {}";
 
-    public static final String CHAT_CHANNEL_CREATED = "Chat channel created: {} in organization {}. Type: {}, visibility: {}, purpose: {}, members: {}";
+    public static final String CHAT_CHANNEL_CREATING = "Chat channel creating: organization {}, type {}, purpose {}";
+    public static final String CHAT_CHANNEL_CREATED = "Chat channel created: {} in organization {}. Type: {}, visibility: {}, purpose: {}";
+    public static final String CHAT_CHANNEL_UPDATING = "Chat channel updating: {}, purpose {}";
     public static final String CHAT_CHANNEL_UPDATED = "Chat channel updated: {}. Visibility: {}, purpose: {}";
-    public static final String CHAT_CHANNEL_VISIBILITY_CHANGED = "Chat channel visibility changed: {} from {} to {}";
     public static final String CHAT_CHANNEL_DELETED = "Chat channel deleted: {} by {}";
-    public static final String CHAT_CHANNEL_MEMBERS_ADDED = "Chat channel {} gained members: {}";
-    public static final String CHAT_CHANNEL_MEMBER_REMOVED = "Chat channel {} lost member {}, removed by {}";
-    public static final String CHAT_CHANNEL_MEMBER_REMOVE_UNCHANGED = "Chat channel member not on the list, nothing removed: channel {}, user {}";
+    public static final String CHAT_CHANNELS_LISTING = "Chat channels listing for user {} in organization {}";
     public static final String CHAT_CHANNELS_LISTED = "Chat channels listed for user {} in organization {}: {}";
+    public static final String CHAT_CHANNEL_READERS_LISTING = "Chat channel readers requested: channel {}";
+    public static final String CHAT_CHANNEL_READERS_LISTED = "Chat channel readers listed: channel {}, readers: {}";
+    public static final String CHAT_CHANNEL_RESPONSES_BUILDING = "Chat channel responses building: channels={}";
+    public static final String CHAT_CHANNEL_RESPONSES_BUILT = "Chat channel responses built: responses={}";
+    public static final String CHAT_CHANNEL_RESPONSE_BUILDING = "Chat channel response building: channelId={}, spaceId={}";
+    public static final String CHAT_CHANNEL_RESPONSE_BUILT = "Chat channel response built: channelId={}, member={}, memberCount={}";
+    public static final String CHAT_SPACE_CHANNELS_SELECTING = "Chat space channels selecting: channels={}, ownerOrAdmin={}";
+    public static final String CHAT_SPACE_CHANNELS_SELECTED = "Chat space channels selected: channels={}, readable={}";
+    public static final String CHAT_READABLE_CHANNEL_FINDING = "Chat readable channel finding: channelId={}, userId={}";
+    public static final String CHAT_READABLE_CHANNEL_FOUND = "Chat readable channel found: channelId={}, userId={}, readable={}";
+    public static final String CHAT_CHANNEL_PLACE_READERS_FINDING = "Chat channel place readers finding: channelId={}";
+    public static final String CHAT_CHANNEL_PLACE_READERS_FOUND = "Chat channel place readers found: channelId={}, readers={}";
     public static final String CHAT_READABLE_CHANNELS_FINDING = "Chat readable channels finding: userId={}";
     public static final String CHAT_READABLE_CHANNELS_FOUND = "Chat readable channels found: userId={}, channels={}, kazan={}, chat={}";
     public static final String CHAT_READER_APP_FINDING = "Chat reader app finding: channelId={}";
     public static final String CHAT_READER_APP_FOUND = "Chat reader app found: channelId={}, app={}";
     public static final String CHAT_READER_APP_SELECTING = "Chat reader app selecting: purpose={}";
     public static final String CHAT_READER_APP_SELECTED = "Chat reader app selected: purpose={}, app={}";
+    public static final String CHAT_MEMBER_READER_APP_SELECTING = "Chat member list reader app selecting: channelId={}";
+    public static final String CHAT_MEMBER_READER_APP_SELECTED = "Chat member list reader app selected: channelId={}, app={}";
+    public static final String CHAT_MEMBERS_LISTING = "Chat members listing: userId={}, channelId={}, spaceId={}";
+    public static final String CHAT_MEMBERS_LISTED = "Chat members listed: userId={}, channelId={}, spaceId={}, members={}";
+    public static final String CHAT_MEMBERS_SELECTING = "Chat members selecting: narrowed={}, includeAgents={}";
+    public static final String CHAT_MEMBERS_SELECTED = "Chat members selected: members={}";
+    public static final String CHAT_MEMBER_RESPONSES_BUILDING = "Chat member responses building: members={}";
+    public static final String CHAT_MEMBER_RESPONSES_BUILT = "Chat member responses built: responses={}";
+    public static final String CHAT_CHANNEL_MEMBERS_SELECTING = "Chat channel member list selecting: channelId={}, authorsOnly={}";
+    public static final String CHAT_CHANNEL_MEMBERS_SELECTED = "Chat channel member list selected: channelId={}, narrowed={}";
+    public static final String CHAT_MEMBERS_SPACE_READERS_FINDING = "Chat member list space readers finding: spaceId={}, userId={}";
+    public static final String CHAT_MEMBERS_SPACE_READERS_FOUND = "Chat member list space readers found: spaceId={}, userId={}, narrowed={}";
     public static final String CHAT_CHANNEL_PURPOSE_FINDING = "Chat channel purpose finding: channelId={}";
     public static final String CHAT_CHANNEL_PURPOSE_FOUND = "Chat channel purpose found: channelId={}, purpose={}";
     public static final String CHAT_READER_APP_CHANNEL_MISSING = "Chat channel {} not found: its readers count as Chat readers";
@@ -68,6 +103,24 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_UNREAD_ROWS_SELECTED = "Chat unread rows of open apps selected: rowsRead={}, rowsKept={}";
     public static final String CHAT_INITIAL_CHANNELS_CREATED = "Chat initial channels created for organization {}: {}";
     public static final String CHAT_DAILY_UPDATE_CHANNEL_ABSENT = "Chat daily update card skipped: organization {} has no daily updates channel, daily update {}";
+
+    // ── Spaces ───────────────────────────────────────────────────────────────
+    public static final String CHAT_SPACE_READER_CHECKING = "Chat space reader check: space {}, user {}";
+    public static final String CHAT_SPACE_READER_CHECKED = "Chat space reader checked: space {}, user {}, reader: {}";
+    public static final String CHAT_SPACE_READERS_LISTING = "Chat space readers requested: space {}";
+    public static final String CHAT_SPACE_READERS_LISTED = "Chat space readers listed: space {}, readers: {}";
+    public static final String CHAT_SPACES_OF_USER_LISTING = "Chat spaces of user requested: organization {}, user {}";
+    public static final String CHAT_SPACES_OF_USER_LISTED = "Chat spaces of user listed: organization {}, user {}, spaces: {}";
+    public static final String CHAT_SPACES_OF_GROUP_LISTING = "Chat spaces of organization group requested: organization {}, group {}";
+    public static final String CHAT_SPACES_OF_GROUP_LISTED = "Chat spaces of organization group listed: organization {}, group {}, spaces: {}";
+    public static final String CHAT_DEFAULT_SPACE_FINDING = "Chat default space requested: organization {}";
+    public static final String CHAT_DEFAULT_SPACE_FOUND = "Chat default space found: organization {}, space {}";
+    public static final String CHAT_DEFAULT_SPACE_SELECTING = "Chat default space selecting: organization {}, live space found: {}";
+    public static final String CHAT_DEFAULT_SPACE_CREATED = "Chat default space created: organization {}, space {}, everyone group assigned: {}";
+    public static final String CHAT_CHANNEL_SPACE_SELECTING = "Chat channel space requested: organization {}, purpose {}, space {}";
+    public static final String CHAT_CHANNEL_POSITION_SELECTING = "Chat channel position requested: organization {}, space {}";
+    public static final String CHAT_CHANNEL_POSITION_SELECTED = "Chat channel position selected: organization {}, space {}, position {}";
+    public static final String CHAT_CHANNEL_SPACE_SELECTED = "Chat channel space selected: organization {}, purpose {}, space {}";
 
     // ── Direct messages ──────────────────────────────────────────────────────
     public static final String CHAT_DIRECT_OPENED = "Chat direct message opened: channelId={}, organizationId={}, created={}";
@@ -98,8 +151,6 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_VOICE_ROOM_CLEARED = "Chat voice room cleared: room={}, removed={}";
     public static final String CHAT_VOICE_CHANNEL_ENDING = "Chat voice channel ending: channelId={}";
     public static final String CHAT_VOICE_CHANNEL_ENDED = "Chat voice channel ended: channelId={}, removed={}";
-    public static final String CHAT_VOICE_ACCESS_CHECKING = "Chat voice participants access check: channelId={}";
-    public static final String CHAT_VOICE_ACCESS_CHECKED = "Chat voice participants who lost access removed: channelId={}, userIds={}";
     public static final String CHAT_VOICE_RECONCILING = "Chat voice channel reconciling: channelId={}";
     public static final String CHAT_VOICE_RECONCILED = "Chat voice channel reconciled: channelId={}, recorded={}, connected={}, removed={}, lostReaders={}";
     public static final String CHAT_VOICE_ROOMS_LISTING = "Chat voice open rooms listing";

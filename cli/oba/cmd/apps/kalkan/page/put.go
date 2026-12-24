@@ -40,7 +40,7 @@ func newPutCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&in.Lang, "lang", "en", "language of the title and body: tr or en")
-	cmd.Flags().StringVar(&in.Title, "title", "", "the page title in that language (required)")
+	cmd.Flags().StringVar(&in.Title, "title", "", "the page title in that language, max 50 (required)")
 	cmd.Flags().StringVar(&in.File, "file", "", "the Markdown file of the body, - for stdin (required)")
 	cmd.Flags().BoolVar(&compliance, "compliance", false,
 		"set the compliance mark; --compliance=false clears it; left out, the mark is kept")

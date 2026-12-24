@@ -30,7 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 
 // 4. Internal
-import com.korur.oba.connect.apple.dto.AppleMdmConnection;
+import com.korur.oba.connect.apple.dto.AppleDeviceConnection;
 import com.korur.oba.connect.apple.dto.UlakDevicePrincipal;
 import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.apple.validator.AppleMdmRequestValidator;
@@ -61,7 +61,7 @@ import com.korur.oba.dojo.security.helper.RequestPathHelper;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  */
 @RequiredArgsConstructor
 public class UlakMdmSignatureFilter extends OncePerRequestFilter {
@@ -83,7 +83,7 @@ public class UlakMdmSignatureFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain) throws ServletException, IOException {
         // The connection in the path decides the organization; an unknown one reads no body. The decoded path
         // within the application is the one the routing matched, so an encoded or prefixed URI names no other id.
-        Optional<AppleMdmConnection> connection =
+        Optional<AppleDeviceConnection> connection =
                 appleMdmRequestValidator.resolveConnection(RequestPathHelper.pathWithinApplication(request));
         if (connection.isEmpty()) {
             pass(request, response, filterChain, SecurityLogConstant.OUTCOME_CONNECTION_UNKNOWN);

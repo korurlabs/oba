@@ -46,7 +46,6 @@ import com.korur.oba.apps.kazan.ticket.mapper.TicketEmbeddedMapperImpl;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
 @ExtendWith(MockitoExtension.class)
@@ -56,8 +55,6 @@ class ChatReactionServiceImplUnitTest {
 
     @Mock
     private ChatReactionRepository chatReactionRepository;
-    @Mock
-    private AppAccessValidator appAccessValidator;
     @Mock
     private DailyUpdateQueryService dailyUpdateQueryService;
     @Mock
@@ -79,7 +76,7 @@ class ChatReactionServiceImplUnitTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
-                dailyUpdateQueryService, null, appAccessValidator, loggingService);
+                dailyUpdateQueryService, null, loggingService);
         service = new ChatReactionServiceImpl(chatReactionRepository, chatMessageRepository, validator,
                 new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl()), chatChannelQueryService,
                 applicationEventPublisher, loggingService);
