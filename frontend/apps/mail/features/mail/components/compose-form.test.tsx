@@ -2,10 +2,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { Handle, Screen } from "@oba/shared/testing/live-render";
 import {
   DraftsWithNewMail,
+  leavePage,
   mailRows,
+  nextUser,
   press,
   renderMail,
   restore,
+  signInAs,
+  tabHolds,
   toasts,
   TwoOrganizations,
   TwoPages,
@@ -239,5 +243,68 @@ describe("writing a mail", () => {
     await press(screen, "SLA appendix before go-live");
     await press(screen, "Forward");
     expect(field(screen, "to").value).toBe("mert@korur.example");
+  });
+});
+
+test("Undo brings a sent reply's text back, and a sent one leaves none behind", async () => {
+  const screen = await renderMail(<MailView view="inbox" />);
+  const reply = async () => {
+    await press(screen, "VPN drops every afternoon");
+    return screen.byTag("textarea")[0];
+  };
+  await (await reply())?.change("Thank you");
+  await submit(screen);
+  await undo(screen);
+  expect((await reply())?.value).toBe("Thank you");
+  await submit(screen);
+  await leavePage();
+  expect(tabHolds("Thank you")).toBe(false);
+});
+
+describe("a new load of the page", () => {
+  const load = () => renderMail(<MailView view="inbox" />, "?compose=new");
+  const write = async (text: string) => {
+    const screen = await load();
+    await field(screen, "text").change(text);
+    return screen;
+  };
+
+  test("gives the same user the unsent mail and reply back, and keeps no copy", async () => {
+    const inbox = await renderMail(<MailView view="inbox" />);
+    await inbox.byTag("textarea")[0]?.change("Half a reply");
+    await press(inbox, "Forward");
+    await field(inbox, "text").change("Half a mail");
+    await leavePage();
+    expect(tabHolds("Half a reply")).toBe(true);
+
+    const again = await renderMail(<MailView view="inbox" />);
+    expect(tabHolds("Half a")).toBe(false);
+    expect(again.byTag("textarea")[0]?.value).toBe("Half a reply");
+    await press(again, "Forward");
+    expect(field(again, "text").value).toBe("Half a mail");
+  });
+
+  test("keeps the text on screen while the session is lost", async () => {
+    const screen = await write("Half a mail");
+    await signInAs(screen, null);
+    expect(field(screen, "text").value).toBe("Half a mail");
+    await leavePage();
+    expect(tabHolds("Half a mail")).toBe(true);
+  });
+
+  test("gives another person nothing, and drops the text", async () => {
+    await write("Half a mail");
+    await leavePage();
+    nextUser("u-2");
+    expect(field(await load(), "text").value).toBe("");
+    expect(tabHolds("Half a mail")).toBe(false);
+  });
+
+  test("does not bring a sent mail back", async () => {
+    const screen = await write("A whole mail");
+    await field(screen, "to").change("mert@korur.example");
+    await submit(screen);
+    await leavePage();
+    expect(tabHolds("A whole mail")).toBe(false);
   });
 });

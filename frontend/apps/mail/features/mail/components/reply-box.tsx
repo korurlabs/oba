@@ -22,7 +22,7 @@ export type ReplyBoxProps = {
 export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
   const t = useTranslations("mail.response");
   const [{ version, text }, change] = useUnsentReply(mail.id);
-  const { mutate, isPending } = useReplyToMail();
+  const { mutate, isPending } = useReplyToMail(mail.id);
   const prepared = mail.preparedReply;
   const isPrepared = prepared !== null && text === undefined;
   const reply = text ?? prepared?.texts[version] ?? "";
@@ -33,59 +33,60 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
       aria-label={t("title")}
       onSubmit={(event) => {
         event.preventDefault();
-        if (canSend)
-          mutate({ mailId: mail.id, text: reply, attachments: [] }, { onSuccess: onSent });
+        if (canSend) mutate({ text: reply, attachments: [] }, { onSuccess: onSent });
       }}
       className="focus-within:border-ring mx-4 mb-4 shrink-0 overflow-hidden rounded-[18px] border"
     >
-      <div className="bg-secondary flex min-h-11 flex-wrap items-center gap-1 border-b py-1 pr-2 pl-4">
-        <p className="min-w-40 flex-1 text-[13.5px]">
-          <span className="font-medium">{t("replyTo", { name: mail.contact.name })}</span>
-          {isPrepared && <span className="text-muted-foreground">, {t("prepared")}</span>}
-        </p>
-        {prepared && (
-          <ToggleGroup
-            type="single"
-            spacing={1}
-            aria-label={t("versions.label")}
-            value={isPrepared ? version : ""}
-            // Pressing the chosen version again reports "", which keeps it.
-            onValueChange={(next) => {
-              const chosen = ReplyVersionSchema.safeParse(next);
-              if (!chosen.success) return;
-              change({ version: chosen.data, text: undefined });
-            }}
-          >
-            {ReplyVersionSchema.options.map((option) => (
-              <ToggleGroupItem
-                key={option}
-                value={option}
-                size="sm"
-                className="text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground rounded-[10px] text-[13px]"
-              >
-                {t(`versions.${option}`)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        )}
-      </div>
-      <Textarea
-        value={reply}
-        onChange={(event) => change({ text: event.target.value })}
-        aria-label={t("title")}
-        placeholder={t("placeholder")}
-        maxLength={LONGEST.text}
-        rows={prepared ? 4 : 2}
-        className="placeholder:text-muted-foreground block min-h-0 resize-none rounded-none border-0 bg-transparent px-4 pt-3 pb-0 text-[15.5px] leading-[1.55] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
-      />
-      <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5 pr-2.5 pb-2.5 pl-4">
-        <Button type="button" variant="ghost" size="lg" onClick={() => change({ text: "" })}>
-          {t("clear")}
-        </Button>
-        <Button type="submit" size="lg" disabled={!canSend} className="font-semibold">
-          {t("send")}
-        </Button>
-      </div>
+      <fieldset disabled={isPending} className="contents">
+        <div className="bg-secondary flex min-h-11 flex-wrap items-center gap-1 border-b py-1 pr-2 pl-4">
+          <p className="min-w-40 flex-1 text-[13.5px]">
+            <span className="font-medium">{t("replyTo", { name: mail.contact.name })}</span>
+            {isPrepared && <span className="text-muted-foreground">, {t("prepared")}</span>}
+          </p>
+          {prepared && (
+            <ToggleGroup
+              type="single"
+              spacing={1}
+              aria-label={t("versions.label")}
+              value={isPrepared ? version : ""}
+              // Pressing the chosen version again reports "", which keeps it.
+              onValueChange={(next) => {
+                const chosen = ReplyVersionSchema.safeParse(next);
+                if (!chosen.success) return;
+                change({ version: chosen.data, text: undefined });
+              }}
+            >
+              {ReplyVersionSchema.options.map((option) => (
+                <ToggleGroupItem
+                  key={option}
+                  value={option}
+                  size="sm"
+                  className="text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground rounded-[10px] text-[13px]"
+                >
+                  {t(`versions.${option}`)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          )}
+        </div>
+        <Textarea
+          value={reply}
+          onChange={(event) => change({ text: event.target.value })}
+          aria-label={t("title")}
+          placeholder={t("placeholder")}
+          maxLength={LONGEST.text}
+          rows={prepared ? 4 : 2}
+          className="placeholder:text-muted-foreground block min-h-0 resize-none rounded-none border-0 bg-transparent px-4 pt-3 pb-0 text-[15.5px] leading-[1.55] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+        />
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5 pr-2.5 pb-2.5 pl-4">
+          <Button type="button" variant="ghost" size="lg" onClick={() => change({ text: "" })}>
+            {t("clear")}
+          </Button>
+          <Button type="submit" size="lg" disabled={!canSend} className="font-semibold">
+            {t("send")}
+          </Button>
+        </div>
+      </fieldset>
     </form>
   );
 }

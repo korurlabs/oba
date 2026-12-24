@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useId } from "react";
 import {
   useMutation,
   useQueryClient,
@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
+import { isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
 import {
   answerInvitation,
@@ -26,22 +26,23 @@ import { changeErrorKey, isMailGone, isSendUnclear, refusedAddresses } from "../
 import { mailProblemOf } from "../lib/mail-problem";
 import type { Mail, MailChange, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
-import { useSendIds } from "./use-unsent";
+import { useMailOwner } from "./use-mail-owner";
+import { useOnItsWay, useSendIds, useTextOwner, useUnsentReply } from "./use-unsent";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
 function useReloadMail() {
   const queryClient = useQueryClient();
-  const organizationId = useOrganizationId();
-  return () => queryClient.invalidateQueries({ queryKey: MAIL_KEYS.all(organizationId ?? "") });
+  const owner = useMailOwner();
+  return () => queryClient.invalidateQueries({ queryKey: MAIL_KEYS.all(owner ?? "") });
 }
 
 /** Changes what the page holds of one mail, so the user need not wait for the lists to load again. */
 function useMailCache() {
   const queryClient = useQueryClient();
-  const organizationId = useOrganizationId() ?? "";
+  const owner = useMailOwner() ?? "";
   const changeLists = (change: (items: MailPage["items"]) => MailPage["items"]) =>
     queryClient.setQueriesData<InfiniteData<ApiResponse<MailPage>>>(
-      { queryKey: MAIL_KEYS.lists(organizationId) },
+      { queryKey: MAIL_KEYS.lists(owner) },
       (list) =>
         list && {
           ...list,
@@ -57,13 +58,13 @@ function useMailCache() {
       changeLists((items) => items.filter((mail) => mail.id !== mailId)),
     /** The mail is gone. Its old text must not come back with the browser's Back button. */
     forget: (mailId: string) =>
-      queryClient.removeQueries({ queryKey: MAIL_KEYS.detail(organizationId, mailId) }),
+      queryClient.removeQueries({ queryKey: MAIL_KEYS.detail(owner, mailId) }),
     markRead: (mailId: string) => {
       changeLists((items) =>
         items.map((mail) => (mail.id === mailId ? { ...mail, isUnread: false } : mail))
       );
       queryClient.setQueryData<ApiResponse<Mail>>(
-        MAIL_KEYS.detail(organizationId, mailId),
+        MAIL_KEYS.detail(owner, mailId),
         (mail) => mail && { ...mail, data: mail.data && { ...mail.data, isUnread: false } }
       );
     },
@@ -106,6 +107,8 @@ type ChangeOptions<Request> = {
   refresh?: (request: Request) => void | Promise<void>;
   afterUndo?: (request: Request) => void;
   onError?: (error: Error) => void;
+  /** The text this change is about. One change of a text at a time, whichever form started it. */
+  textKey?: string;
   /** Messages with the same id replace each other, and can be taken away by it. */
   messageId?: string;
 };
@@ -118,13 +121,14 @@ type ChangeOptions<Request> = {
 export function useUndoableChange<Request>(
   change: (request: Request) => Promise<ApiResponse<MailChange>>,
   done: (request: Request) => string,
-  { refresh, afterUndo, onError, messageId }: ChangeOptions<Request> = {}
+  { refresh, afterUndo, onError, textKey, messageId }: ChangeOptions<Request> = {}
 ) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
   const showError = useChangeError();
-  // Two presses can come before the page shows that the first one counted.
-  const isRunning = useRef(false);
+  const onItsWay = useOnItsWay();
+  const ownKey = useId();
+  const key = textKey ?? ownKey;
 
   const undo = useMutation({
     mutationFn: ({ undoToken }: { undoToken: string; request: Request }) =>
@@ -148,18 +152,14 @@ export function useUndoableChange<Request>(
       return refresh ? refresh(request) : reload();
     },
     onError: onError ?? showError,
-    onSettled: () => {
-      isRunning.current = false;
-    },
+    onSettled: (_, error) => onItsWay.end(key, !error),
   });
 
   type Options = MutateOptions<ApiResponse<MailChange>, Error, Request>;
   const mutate = (request: Request, options?: Options) => {
-    if (isRunning.current) return;
-    isRunning.current = true;
-    mutation.mutate(request, options);
+    if (onItsWay.start(key)) mutation.mutate(request, options);
   };
-  return { mutate, isPending: mutation.isPending };
+  return { mutate, isPending: onItsWay.keys.has(key) };
 }
 
 /** The folders a mail is moved to by hand. */
@@ -194,26 +194,31 @@ function useDropMail() {
   };
 }
 
-export function useDeleteMail() {
+export function useDeleteMail(textKey?: string) {
   const t = useTranslations("mail.changes");
-  return useUndoableChange(deleteMail, () => t("deleted"), { refresh: useDropMail() });
+  return useUndoableChange(deleteMail, () => t("deleted"), { refresh: useDropMail(), textKey });
 }
 
-export function useReplyToMail() {
+/** The text goes when the reply is sent, and comes back when that is undone. */
+export function useReplyToMail(mailId: string) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
   const sendIds = useSendIds();
-  type Reply = Omit<Parameters<typeof replyToMail>[0], "sendId">;
+  const textKey = `${useTextOwner()}/reply/${mailId}`;
+  const [, change, forget] = useUnsentReply(mailId);
   return useUndoableChange(
-    ({ mailId, ...reply }: Reply) =>
-      replyToMail({ mailId, ...reply, sendId: sendIds.of(`reply/${mailId}`, reply) }),
+    (reply: Omit<Parameters<typeof replyToMail>[0], "mailId" | "sendId">) =>
+      replyToMail({ mailId, ...reply, sendId: sendIds.of(textKey, reply) }),
     () => t("replySent"),
     {
-      refresh: ({ mailId }) => {
-        sendIds.forget(`reply/${mailId}`);
+      refresh: () => {
+        sendIds.forget(textKey);
+        forget();
         return reload();
       },
+      afterUndo: ({ text }) => change({ text }),
       onError: useSendError(),
+      textKey,
     }
   );
 }
@@ -224,22 +229,23 @@ export function useAnswerInvitation() {
 }
 
 /** `onSent` runs even when the form is gone by then, so a sent text never waits to be sent again. */
-export function useSendMail(unsentId: string, onSent: () => void) {
+export function useSendMail(textKey: string, onSent: () => void) {
   const t = useTranslations("mail.changes");
   const drop = useDropMail();
   const sendIds = useSendIds();
   return useUndoableChange(
     ({ draftId, ...mail }: WrittenMail) =>
       // Saving a draft on the way does not make it another mail.
-      sendMail({ ...mail, draftId, sendId: sendIds.of(`mail/${unsentId}`, mail) }),
+      sendMail({ ...mail, draftId, sendId: sendIds.of(textKey, mail) }),
     () => t("mailSent"),
     {
       refresh: ({ draftId }) => {
-        sendIds.forget(`mail/${unsentId}`);
+        sendIds.forget(textKey);
         onSent();
         drop(draftId);
       },
       onError: useSendError(),
+      textKey,
     }
   );
 }
@@ -257,7 +263,11 @@ async function saveDraftAnyway(written: WrittenMail) {
 }
 
 /** Undo takes the draft away again, so `putBack` then gives the written text back to the form. */
-export function useSaveDraft(onSaved: () => void, putBack: (written: WrittenMail) => void) {
+export function useSaveDraft(
+  textKey: string,
+  onSaved: () => void,
+  putBack: (written: WrittenMail) => void
+) {
   const t = useTranslations("mail.changes");
   const drop = useDropMail();
   return useUndoableChange(saveDraftAnyway, () => t("draftSaved"), {
@@ -266,6 +276,7 @@ export function useSaveDraft(onSaved: () => void, putBack: (written: WrittenMail
       drop(draftId);
     },
     afterUndo: putBack,
+    textKey,
     messageId: DRAFT_SAVED,
   });
 }
@@ -279,17 +290,25 @@ export function dropDraftUndo(): void {
 }
 
 /** Saves an attached file in Drive. Drive keeps it, so there is no undo. */
+/** The API refuses a user without the app; here that app is Drive, since the mail itself is open. */
+const NO_ACCESS = "APP_SEC_001";
+
 export function useSaveToDrive(mailId: string, fileId: string) {
   const t = useTranslations("mail.changes");
   const queryClient = useQueryClient();
-  const organizationId = useOrganizationId() ?? "";
+  const owner = useMailOwner() ?? "";
+  const onError = useChangeError();
   return useMutation({
     mutationFn: () => saveToDrive({ mailId, fileId }),
     onSuccess: () => {
-      queryClient.setQueryData(MAIL_KEYS.savedFile(organizationId, mailId, fileId), true);
+      queryClient.setQueryData(MAIL_KEYS.savedFile(owner, mailId, fileId), true);
       toast.success(t("attachmentSaved"));
     },
-    onError: useChangeError(),
+    onError: (error) => {
+      if (!isApiError(error, NO_ACCESS)) return onError(error);
+      console.error("[mail] save to Drive refused:", error);
+      toast.error(t("errors.noDrive"));
+    },
   });
 }
 
@@ -297,13 +316,13 @@ export function useSaveToDrive(mailId: string, fileId: string) {
 export function useMarkMailRead() {
   const cache = useMailCache();
   const queryClient = useQueryClient();
-  const organizationId = useOrganizationId() ?? "";
+  const owner = useMailOwner() ?? "";
   const onError = useChangeError();
   return useMutation({
     mutationFn: markMailRead,
     onSuccess: (_, mailId) => {
       cache.markRead(mailId);
-      return queryClient.invalidateQueries({ queryKey: MAIL_KEYS.counts(organizationId) });
+      return queryClient.invalidateQueries({ queryKey: MAIL_KEYS.counts(owner) });
     },
     onError,
   });

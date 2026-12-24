@@ -2,7 +2,6 @@
 
 import { ArrowLeft, FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { Button } from "@oba/ui/sky/button";
 import { TableLoading } from "@oba/ui/sky/page-states";
@@ -10,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { isMailGone } from "../lib/change-error";
 import { useSaveToDrive } from "../hooks/use-mail-changes";
 import { useIsSavedToDrive, useMail } from "../hooks/use-mails";
-import { usePutBackCount } from "../hooks/use-unsent";
+import { usePutBackCount, useTextOwner } from "../hooks/use-unsent";
 import { contactLabel } from "../lib/contact";
 import {
   LONGEST,
@@ -65,7 +64,7 @@ export function MailReader({
   className,
 }: MailReaderProps) {
   const t = useTranslations("mail");
-  const organizationId = useOrganizationId();
+  const textOwner = useTextOwner();
   const putBackCount = usePutBackCount();
   const { data, error, refetch } = useMail(mailId);
   // A mail that was moved or deleted elsewhere is not shown any longer, except a draft: its text
@@ -81,9 +80,9 @@ export function MailReader({
     const unsentId = source?.id ?? "new";
     return (
       <ComposeForm
-        // The form reads its text once, so another organization and a text that an Undo put
+        // The form reads its text once, so another owner and a text that an Undo put
         // back each need a form of their own.
-        key={`compose-${organizationId}-${unsentId}-${putBackCount}`}
+        key={`compose-${textOwner}-${unsentId}-${putBackCount}`}
         unsentId={unsentId}
         initial={initial}
         draftId={source?.folder === MailFolder.drafts ? source.id : null}

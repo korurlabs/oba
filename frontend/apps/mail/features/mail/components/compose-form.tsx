@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Paperclip } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -58,21 +58,29 @@ export function ComposeForm({
 }: ComposeFormProps) {
   const t = useTranslations("mail.compose");
   const formId = useId();
-  const { unsent, setUnsent, putBack } = useUnsentMail(unsentId);
+  const { textKey, doneCount, unsent, setUnsent, putBack } = useUnsentMail(unsentId);
   const form = useForm<ComposeValues>({
     resolver: zodResolver(composeFormSchema(t)),
     defaultValues: unsent ?? initial,
   });
   const forget = () => setUnsent(undefined);
-  const send = useSendMail(unsentId, forget);
-  const save = useSaveDraft(forget, ({ from, to, subject, text }) => {
+  const send = useSendMail(textKey, forget);
+  const save = useSaveDraft(textKey, forget, ({ from, to, subject, text }) => {
     putBack({ from, to, subject, text });
     onReopen();
   });
-  const remove = useDeleteMail();
+  const remove = useDeleteMail(textKey);
   // A mailbox the user left stays readable as the sender of an older draft.
   const senders = new Set([initial.from, "own" as const, ...useSharedMailboxes()]);
   const isBusy = send.isPending || save.isPending || remove.isPending;
+
+  // The form that started the change may be gone, so any open form with this text closes.
+  const doneBefore = useRef(doneCount);
+  useEffect(() => {
+    if (doneCount === doneBefore.current) return;
+    doneBefore.current = doneCount;
+    onClose();
+  }, [doneCount, onClose]);
 
   const { watch, getValues } = form;
   useEffect(() => {
@@ -83,8 +91,7 @@ export function ComposeForm({
     return () => subscription.unsubscribe();
   }, [watch, getValues, setUnsent]);
 
-  const saveAndClose = () =>
-    save.mutate({ ...getValues(), draftId, attachments }, { onSuccess: onClose });
+  const saveAndClose = () => save.mutate({ ...getValues(), draftId, attachments });
   const close = () => {
     const values = getValues();
     const names = ["from", "to", "subject", "text"] as const;
@@ -103,7 +110,7 @@ export function ComposeForm({
             disabled={isBusy}
             onClick={() => {
               dropDraftUndo();
-              remove.mutate(draftId, { onSuccess: onClose });
+              remove.mutate(draftId);
             }}
           >
             {t("delete")}
@@ -119,72 +126,75 @@ export function ComposeForm({
         noValidate
         onSubmit={form.handleSubmit((values) => {
           dropDraftUndo();
-          send.mutate({ ...values, draftId, attachments }, { onSuccess: onClose });
+          send.mutate({ ...values, draftId, attachments });
         })}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <div className="px-5 sm:px-7">
-          <ComposeRow name="from" label={t("from")}>
-            {(field) => (
-              <NativeSelect {...field} className={FIELD}>
-                {MailSenderSchema.options
-                  .filter((sender) => senders.has(sender))
-                  .map((sender) => (
-                    <option key={sender} value={sender} className="bg-popover">
-                      {sender === "own" ? t("ownAddress") : sender}
-                    </option>
-                  ))}
-              </NativeSelect>
-            )}
-          </ComposeRow>
-          <ComposeRow name="to" label={t("to")}>
-            {(field) => (
-              <Input
+        {/* What is typed while the mail is on its way would be lost with it. */}
+        <fieldset disabled={isBusy} className="contents">
+          <div className="px-5 sm:px-7">
+            <ComposeRow name="from" label={t("from")}>
+              {(field) => (
+                <NativeSelect {...field} className={FIELD}>
+                  {MailSenderSchema.options
+                    .filter((sender) => senders.has(sender))
+                    .map((sender) => (
+                      <option key={sender} value={sender} className="bg-popover">
+                        {sender === "own" ? t("ownAddress") : sender}
+                      </option>
+                    ))}
+                </NativeSelect>
+              )}
+            </ComposeRow>
+            <ComposeRow name="to" label={t("to")}>
+              {(field) => (
+                <Input
+                  {...field}
+                  type="email"
+                  maxLength={LONGEST.to}
+                  placeholder={t("toPlaceholder")}
+                  className={FIELD}
+                />
+              )}
+            </ComposeRow>
+            <ComposeRow name="subject" label={t("subject")}>
+              {(field) => (
+                <Input
+                  {...field}
+                  type="text"
+                  maxLength={LONGEST.subject}
+                  placeholder={t("subjectPlaceholder")}
+                  className={FIELD}
+                />
+              )}
+            </ComposeRow>
+          </div>
+          {/* The shared text area field is a bordered box of fixed height; this text fills the pane. */}
+          <FormField
+            control={form.control}
+            name="text"
+            render={({ field }) => (
+              <Textarea
                 {...field}
-                type="email"
-                maxLength={LONGEST.to}
-                placeholder={t("toPlaceholder")}
-                className={FIELD}
+                aria-label={t("text")}
+                placeholder={t("textPlaceholder")}
+                maxLength={LONGEST.text}
+                className="placeholder:text-muted-foreground focus-visible:border-ring mx-2 my-2 min-h-32 w-auto flex-1 resize-none rounded-[14px] border border-transparent bg-transparent px-3 py-2 text-base leading-[1.6] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:mx-4"
               />
             )}
-          </ComposeRow>
-          <ComposeRow name="subject" label={t("subject")}>
-            {(field) => (
-              <Input
-                {...field}
-                type="text"
-                maxLength={LONGEST.subject}
-                placeholder={t("subjectPlaceholder")}
-                className={FIELD}
-              />
-            )}
-          </ComposeRow>
-        </div>
-        {/* The shared text area field is a bordered box of fixed height; this text fills the pane. */}
-        <FormField
-          control={form.control}
-          name="text"
-          render={({ field }) => (
-            <Textarea
-              {...field}
-              aria-label={t("text")}
-              placeholder={t("textPlaceholder")}
-              maxLength={LONGEST.text}
-              className="placeholder:text-muted-foreground focus-visible:border-ring mx-2 my-2 min-h-32 w-auto flex-1 resize-none rounded-[14px] border border-transparent bg-transparent px-3 py-2 text-base leading-[1.6] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:mx-4"
-            />
+          />
+          {attachments.map((file) => (
+            <p key={file.id} className="mb-3 flex items-center gap-2 px-5 text-[13.5px] sm:px-7">
+              <Paperclip aria-hidden className="text-muted-foreground size-4 shrink-0" />
+              <span className="truncate">{file.name}</span>
+            </p>
+          ))}
+          {leftOut.length > 0 && (
+            <p className="text-muted-foreground mb-3 px-5 text-[13.5px] sm:px-7">
+              {t("leftOut", { files: leftOut.join(", ") })}
+            </p>
           )}
-        />
-        {attachments.map((file) => (
-          <p key={file.id} className="mb-3 flex items-center gap-2 px-5 text-[13.5px] sm:px-7">
-            <Paperclip aria-hidden className="text-muted-foreground size-4 shrink-0" />
-            <span className="truncate">{file.name}</span>
-          </p>
-        ))}
-        {leftOut.length > 0 && (
-          <p className="text-muted-foreground mb-3 px-5 text-[13.5px] sm:px-7">
-            {t("leftOut", { files: leftOut.join(", ") })}
-          </p>
-        )}
+        </fieldset>
       </form>
       <div className="flex shrink-0 justify-end gap-2 px-4 pb-4">
         <Button variant="secondary" size="lg" disabled={isBusy} onClick={saveAndClose}>

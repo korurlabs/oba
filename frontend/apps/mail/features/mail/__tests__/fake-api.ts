@@ -27,6 +27,17 @@ export function failRequests(line: string, failure: Refusal | "offline"): void {
   failures.set(line, failure);
 }
 
+/** Makes the answers to every request that starts with `line` wait until the test lets them go. */
+export function holdAnswers(line: string): () => void {
+  let letGo = () => {};
+  held.set(line, new Promise<void>((resolve) => (letGo = resolve)));
+  return () => {
+    held.delete(line);
+    letGo();
+  };
+}
+const held = new Map<string, Promise<void>>();
+
 export function allowRequests(): void {
   failures.clear();
 }
@@ -61,6 +72,7 @@ const adapter: AxiosAdapter = async (config) => {
     body: bodyOf(config),
     headers: { ...config.headers },
   });
+  await [...held].find(([start]) => line.startsWith(start))?.[1];
   const failure = findFailure(line);
   if (failure === "offline") throw new AxiosError("Network Error", "ERR_NETWORK", config);
   const data = failure ?? answerTo(line, config);
