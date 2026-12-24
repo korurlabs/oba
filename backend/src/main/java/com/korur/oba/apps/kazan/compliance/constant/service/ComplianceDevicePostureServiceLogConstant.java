@@ -11,7 +11,7 @@ package com.korur.oba.apps.kazan.compliance.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-21
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public final class ComplianceDevicePostureServiceLogConstant {
 
@@ -52,4 +52,10 @@ public final class ComplianceDevicePostureServiceLogConstant {
 
     // Logged when the evidence of one stored snapshot is put together.
     public static final String EVIDENCE_BUILT = "Built device posture evidence: snapshotId={}";
+
+    // Logged when a step of the posture check starts.
+    public static final String STEP_STARTING = "Starting a device posture step: step={}";
+
+    // Logged when a step of the posture check finishes.
+    public static final String STEP_FINISHED = "Finished a device posture step: step={}";
 }

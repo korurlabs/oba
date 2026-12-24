@@ -1,0 +1,159 @@
+import { mock } from "bun:test";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { NextIntlClientProvider } from "next-intl";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { createContext, useContext, useState, type ReactElement, type ReactNode } from "react";
+import shared from "@oba/shared/locales/en.json";
+import { RuntimeConfigProvider } from "@oba/shared/providers";
+import { makeQueryClient } from "@oba/shared/providers/query-client";
+import { cleanup, renderLive, type Handle, type Screen } from "@oba/shared/testing/live-render";
+import en from "@/locales/en.json";
+import type { MailView as View } from "../schemas";
+import { resetMails } from "../sample/mail-store";
+
+const actualOrganization = {
+  ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")),
+};
+const OrganizationContext = createContext("org-1");
+mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => ({
+  ...actualOrganization,
+  useOrganizationId: () => useContext(OrganizationContext),
+}));
+
+const APPS = ["kazan", "kaya", "kalkan", "otak", "drive", "mail", "ulak", "account"] as const;
+const origin = (app: string) => `https://${app}.example.test`;
+const CONFIG = {
+  apiBaseUrl: origin("api"),
+  baseUrl: origin("mail"),
+  appUrls: Object.fromEntries(APPS.map((app) => [app, origin(app)])) as Record<
+    (typeof APPS)[number],
+    string
+  >,
+};
+
+/** A message the user saw, with the action it offered. */
+type Toast = { id?: string; text: string; action?: { label: string; onClick: () => void } };
+export const toasts: Toast[] = [];
+
+const actualSonner = { ...(await import("sonner")) };
+const dismiss = (id: string) => {
+  const index = toasts.findIndex((toast) => toast.id === id);
+  if (index > -1) toasts.splice(index, 1);
+};
+const record = (text: string, options?: Omit<Toast, "text">) => {
+  if (options?.id) dismiss(options.id);
+  toasts.push({ id: options?.id, text, action: options?.action });
+};
+mock.module("sonner", () => ({
+  ...actualSonner,
+  toast: { success: record, error: record, dismiss },
+}));
+
+const { UnsentProvider } = await import("../hooks/use-unsent");
+const { MailView } = await import("../components/mail-view");
+const { useMailParams } = await import("../hooks/use-mail-params");
+
+/** Two pages of the app, of which one is open; "Go to" opens the other as a new page. */
+export function TwoPages({ views }: { views: readonly [View, View] }) {
+  const [index, setIndex] = useState(0);
+  const [view, other] = index === 0 ? views : [views[1], views[0]];
+  return (
+    <>
+      <button type="button" onClick={() => setIndex(1 - index)}>{`Go to ${other}`}</button>
+      <MailView key={view} view={view} />
+    </>
+  );
+}
+
+/** The drafts with the menu's "New mail" beside them. */
+export function DraftsWithNewMail() {
+  const [, setParams] = useMailParams();
+  return (
+    <>
+      <button type="button" onClick={() => void setParams({ mail: null, compose: "new" })}>
+        New mail
+      </button>
+      <MailView view="drafts" />
+    </>
+  );
+}
+
+/** One page that stays open while "Switch to" changes the organization, as the switcher does. */
+export function TwoOrganizations({ children }: { children: ReactNode }) {
+  const [organization, setOrganization] = useState("org-1");
+  const other = organization === "org-1" ? "org-2" : "org-1";
+  return (
+    <OrganizationContext value={organization}>
+      <button type="button" onClick={() => setOrganization(other)}>{`Switch to ${other}`}</button>
+      {children}
+    </OrganizationContext>
+  );
+}
+
+/** Takes back what a test left behind; every test file runs it after each test. */
+export async function restore(): Promise<void> {
+  await cleanup();
+  toasts.length = 0;
+  resetMails();
+}
+
+/**
+ * Renders a part of Mail on the sample mail, with the real hooks, texts and
+ * URL state; only the session's organization is a stand-in. A test that opens
+ * a second page passes the same client, as one browser tab has one.
+ */
+export async function renderMail(
+  element: ReactElement,
+  searchParams = "",
+  client = makeQueryClient()
+): Promise<Screen> {
+  const screen = await renderLive(
+    <RuntimeConfigProvider config={CONFIG}>
+      <NextIntlClientProvider
+        locale="en"
+        messages={{ ...shared, ...en }}
+        timeZone="Europe/Istanbul"
+      >
+        <NuqsTestingAdapter searchParams={searchParams} hasMemory>
+          <QueryClientProvider client={client}>
+            <UnsentProvider>{element}</UnsentProvider>
+          </QueryClientProvider>
+        </NuqsTestingAdapter>
+      </NextIntlClientProvider>
+    </RuntimeConfigProvider>
+  );
+  await screen.settle();
+  return screen;
+}
+
+/** The only button whose text or label contains the words. */
+export function button(screen: Screen, words: string): Handle {
+  const found = screen
+    .byTag("button")
+    .filter((handle) => handle.text.includes(words) || handle.attribute("aria-label") === words);
+  const [handle] = found;
+  if (!handle || found.length > 1) throw new Error(`Found ${found.length} buttons "${words}"`);
+  return handle;
+}
+
+/** The text of every row of the list, each of which is one button; the lists of the open mail hold none. */
+export function mailRows(screen: Screen): string[] {
+  const buttons = screen.byTag("button").map((handle) => handle.text);
+  return screen
+    .byTag("li")
+    .map((item) => item.text)
+    .filter((text) => buttons.includes(text));
+}
+
+/** Presses Undo in the newest message. */
+export async function undo(screen: Screen): Promise<void> {
+  const action = toasts[toasts.length - 1]?.action;
+  if (!action) throw new Error("The newest message offers no Undo");
+  await screen.act(action.onClick);
+  await screen.settle();
+}
+
+export async function press(screen: Screen, words: string): Promise<void> {
+  await button(screen, words).click();
+  await screen.settle();
+}

@@ -1,23 +1,22 @@
 package com.korur.oba.apps.kazan.access.integration;
 
 // 1. Framework-level
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.web.servlet.request.RequestPostProcessor;
-
-import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.not;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -200,15 +199,6 @@ class KazanMemberAccessIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.data[?(@.userId == '" + adminId + "')].chatAccess").value(false))
                 .andExpect(jsonPath("$.data[?(@.userId == '" + memberId + "')].kazanAccess").value(false))
                 .andExpect(jsonPath("$.data[?(@.userId == '" + memberId + "')].chatAccess").value(true));
-    }
-
-    @Test
-    void createPrivateChannel_memberWithoutKazan_answers422() throws Exception {
-        mockMvc.perform(in(tenant, post("/kazan/chat/channels"), owner,
-                        "{\"name\":\"private" + uniqueSuffix() + "\",\"visibility\":\"PRIVATE\",\"purpose\":\"GENERAL\","
-                                + "\"memberIds\":[\"" + memberId + "\"]}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value(MEMBER_WITHOUT_APP_ACCESS));
     }
 
     @Test

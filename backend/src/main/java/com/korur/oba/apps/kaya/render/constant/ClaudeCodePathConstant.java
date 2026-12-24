@@ -38,14 +38,14 @@ public final class ClaudeCodePathConstant {
     public static final String PROVIDER_NOTE_CLAUDE_RULES = "a rule with paths in its frontmatter loads when Claude Code reads a "
             + "matching file";
     public static final String PROVIDER_NOTE_SUBAGENT = "when Claude Code delegates a task to the subagent";
-    public static final String PROVIDER_NOTE_HOOK = "runs when a HOOK guardrail names it; Kaya registers it in .claude/settings.json";
+    public static final String PROVIDER_NOTE_HOOK = "runs when a HOOK guardrail names it; the Agents app registers it in .claude/settings.json";
 
     // --- Provider comparison: where Claude Code finds each source, and why it skips one ---
     public static final String COMPARE_PATH_SKILL = RenderConstant.CLAUDE_SKILLS_FOLDER + RenderConstant.PATTERN_NAME;
     public static final String COMPARE_PATH_SKILL_FILE = COMPARE_PATH_SKILL + RenderConstant.PATH_SEPARATOR
             + RenderConstant.SKILL_FILE;
-    public static final String COMPARE_NOTE_GUARDRAIL_PERMISSION = "Kaya writes each pattern into permissions.allow, ask or deny";
-    public static final String COMPARE_NOTE_GUARDRAIL_HOOK = "Kaya registers each HOOK under hooks.<Event>";
+    public static final String COMPARE_NOTE_GUARDRAIL_PERMISSION = "The Agents app writes each pattern into permissions.allow, ask or deny";
+    public static final String COMPARE_NOTE_GUARDRAIL_HOOK = "The Agents app registers each HOOK under hooks.<Event>";
 
     // --- PERMISSION guardrails: the spelling of a provider-neutral pattern per guard type ---
     public static final String PERMISSION_COMMAND = "Bash(%s)";
