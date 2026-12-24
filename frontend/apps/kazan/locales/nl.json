@@ -221,7 +221,8 @@
     },
     "comments": {
       "empty": "Nog geen reacties.",
-      "loadError": "De reacties konden niet worden geladen."
+      "loadError": "De reacties konden niet worden geladen.",
+      "jump": "{count, plural, one {Ga naar # reactie} other {Ga naar # reacties}}"
     },
     "status": {
       "TODO": "Te Doen",

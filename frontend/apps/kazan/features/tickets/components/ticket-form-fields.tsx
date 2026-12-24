@@ -57,6 +57,7 @@ import { isAgent } from "@/lib/agent-member";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { SubTicketList } from "./sub-ticket-list";
 import { TicketComments } from "./ticket-comments";
+import { TICKET_COMMENTS_SECTION_ID } from "./ticket-comments-jump";
 import { TicketFormSkeleton } from "./ticket-form-skeleton";
 import { MarkdownEditor } from "@oba/shared/components/markdown-editor-lazy";
 import type { MarkdownEditorComponents } from "@oba/shared/components/markdown-editor-components";
@@ -1383,6 +1384,21 @@ export function TicketFormFields({
             {descriptionField}
             {attachmentsSection}
             {subTicketsSection}
+            {commentsSection && (
+              <section
+                id={TICKET_COMMENTS_SECTION_ID}
+                aria-labelledby={`${TICKET_COMMENTS_SECTION_ID}-title`}
+                className="border-border scroll-mt-4 border-t pt-3"
+              >
+                <h3
+                  id={`${TICKET_COMMENTS_SECTION_ID}-title`}
+                  className="text-foreground mb-2 text-xs font-semibold"
+                >
+                  {t("ticket.tabs.comments")}
+                </h3>
+                {commentsSection}
+              </section>
+            )}
             {mentionedInSection}
             {dangerZone}
           </div>
