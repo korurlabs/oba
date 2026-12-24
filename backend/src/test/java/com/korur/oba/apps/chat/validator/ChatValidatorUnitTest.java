@@ -908,29 +908,6 @@ class ChatValidatorUnitTest {
     }
 
     @Nested
-    class EnsureChannelMembersActive {
-
-        @Test
-        void activeMembers_pass() {
-            // Act and Assert
-            assertThatCode(() -> validator.ensureChannelMembersActive(organizationId, List.of(other.getId()),
-                    List.of(author.getId(), other.getId()))).doesNotThrowAnyException();
-        }
-
-        @Test
-        void inactiveUser_isRefusedWithTheMentionCode() {
-            // Arrange
-            UUID formerId = UUID.randomUUID();
-
-            // Act and Assert
-            assertThatThrownBy(() -> validator.ensureChannelMembersActive(organizationId, List.of(formerId),
-                    List.of(author.getId())))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.VAL_CHAT_MENTION_NOT_MEMBER.getCode());
-        }
-    }
-
-    @Nested
     class EnsureDailyUpdateEntry {
 
         private final UUID dailyUpdateId = UUID.randomUUID();

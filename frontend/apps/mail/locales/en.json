@@ -32,11 +32,162 @@
     "shared": "Shared mailboxes",
     "planning": "Planning",
     "calendar": "Calendar",
-    "language": "Language"
+    "language": "Language",
+    "preview": "This is a preview with sample mail. Nothing is sent or saved in another app."
   },
   "organizationGate": {
     "title": "No organization yet",
     "description": "Mail shows the mailboxes of an organization. Create or join one in your account first.",
     "action": "Open your account"
+  },
+  "mail": {
+    "search": "Search mail",
+    "clearSearch": "Clear search",
+    "filter": {
+      "label": "Filter",
+      "all": "All",
+      "unread": "Unread"
+    },
+    "needsAnswer": "Needs an answer",
+    "otherMail": "Other mail",
+    "unread": "Unread",
+    "yesterday": "Yesterday",
+    "to": "To {name}",
+    "reader": "Open mail",
+    "chooseMail": "Choose a mail to read it here.",
+    "loading": "Loading mail",
+    "loadError": "The mail could not be loaded",
+    "loadErrorHint": "Check your connection and try again.",
+    "retry": "Try again",
+    "answers": {
+      "replied": "You replied",
+      "accepted": "You accepted this invitation",
+      "declined": "You declined this invitation"
+    },
+    "empty": {
+      "inbox": "Your inbox is empty.",
+      "later": "Mail you put aside with Later comes back to your inbox tomorrow morning.",
+      "drafts": "Mail you save as a draft appears here.",
+      "sent": "Mail you send appears here.",
+      "archive": "Mail you archive appears here.",
+      "blocked": "No dangerous mail has been blocked.",
+      "unread": "You have no unread mail.",
+      "search": "No mail matches your search."
+    },
+    "todayAt": "Today, {time}",
+    "summary": "Summary by AI",
+    "saveToAru": "Save to Aru",
+    "savedToAru": "Saved in Aru",
+    "openError": "This mail could not be opened",
+    "openErrorHint": "It may have been deleted. Try again, or pick another mail.",
+    "actions": {
+      "label": "Actions for this mail",
+      "back": "Back to the list",
+      "archive": "Archive",
+      "later": "Later",
+      "toInbox": "Move to inbox",
+      "createTicket": "Create ticket",
+      "forward": "Forward"
+    },
+    "changes": {
+      "undo": "Undo",
+      "error": "That did not work. Try again.",
+      "moved": {
+        "inbox": "Moved to inbox",
+        "later": "Back in your inbox tomorrow",
+        "archive": "Mail archived"
+      },
+      "ticketCreated": "Ticket created in Kazan",
+      "attachmentSaved": "Saved in Aru",
+      "replySent": "Reply sent",
+      "invitation": {
+        "accepted": "Invitation accepted",
+        "declined": "Invitation declined"
+      },
+      "deleted": "Mail deleted",
+      "mailSent": "Mail sent",
+      "draftSaved": "Draft saved"
+    },
+    "response": {
+      "title": "Your reply",
+      "replyTo": "Your reply to {name}",
+      "prepared": "drafted by AI",
+      "placeholder": "Write your reply",
+      "versions": {
+        "label": "Version of the draft",
+        "normal": "Normal",
+        "shorter": "Shorter",
+        "turkish": "Turkish"
+      },
+      "clear": "Clear",
+      "removeAttachment": "Remove {name}",
+      "send": "Send"
+    },
+    "invitation": {
+      "label": "Invitation",
+      "when": "{day}, {start} to {end}",
+      "free": "Your calendar is free at this time.",
+      "busy": "You already have something at this time.",
+      "accept": "Accept",
+      "decline": "Decline"
+    },
+    "blocked": {
+      "back": "Back to the list",
+      "notice": "Blocked before it reached your inbox",
+      "reasons": "Why it was blocked",
+      "deletedLater": "Blocked mail is deleted after 30 days.",
+      "release": "It is safe, move to inbox",
+      "delete": "Delete now"
+    },
+    "noRecipient": "No recipient",
+    "noSubject": "No subject",
+    "compose": {
+      "from": "From",
+      "new": "New mail",
+      "draft": "Draft",
+      "close": "Close",
+      "delete": "Delete draft",
+      "ownAddress": "My own address",
+      "to": "To",
+      "toPlaceholder": "Address",
+      "toRequired": "Add who the mail is for.",
+      "toInvalid": "This is not a full mail address.",
+      "subject": "Subject",
+      "subjectPlaceholder": "What is it about?",
+      "text": "Message",
+      "textPlaceholder": "Write your mail",
+      "ai": {
+        "label": "Tell AI what to write",
+        "write": "Write draft",
+        "writing": "Writing"
+      },
+      "save": "Save as draft",
+      "send": "Send",
+      "forwarded": "Forwarded mail from {name}:",
+      "forwardedTo": "Forwarded mail to {name}:"
+    }
+  },
+  "calendar": {
+    "week": "Week {number}",
+    "today": "Today",
+    "previous": "Previous week",
+    "next": "Next week",
+    "event": "Event",
+    "empty": "Nothing is planned this week.",
+    "loading": "Loading the calendar",
+    "loadError": "The calendar could not be loaded",
+    "loadErrorHint": "Check your connection and try again.",
+    "retry": "Try again",
+    "time": "{start} to {end}",
+    "notAnswered": "Not answered yet",
+    "people": "People",
+    "notes": "Notes",
+    "places": {
+      "chat": "Call in Chat",
+      "office": "Office",
+      "private": "Private"
+    },
+    "accept": "Accept",
+    "decline": "Decline"
   }
 }

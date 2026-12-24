@@ -10,7 +10,7 @@
     "collapse": "Pagina's van {name} verbergen",
     "addChild": "Pagina toevoegen onder {name}",
     "newChildName": "Naam van de nieuwe pagina",
-    "newChildNameMax": "De naam mag hoogstens 200 tekens lang zijn.",
+    "newChildNameMax": "De naam mag hoogstens 50 tekens lang zijn.",
     "spacesLoading": "De ruimtes worden geladen",
     "spacesLoadError": "De ruimtes konden niet worden geladen.",
     "spacesEmpty": "Nog geen ruimte om te tonen.",
@@ -43,7 +43,7 @@
   },
   "organizationGate": {
     "title": "Nog geen organisatie",
-    "description": "Kalkan bewaart de documenten van een organisatie. Maak er eerst een aan of word lid van een in je account.",
+    "description": "De Pages-app bewaart de documenten van een organisatie. Maak er eerst een aan of word lid van een in je account.",
     "action": "Open je account"
   },
   "sections": {
@@ -223,6 +223,7 @@
     "newChild": "Nieuwe subpagina",
     "history": "Geschiedenis",
     "permissions": "Toegang",
+    "moreActions": "Meer acties",
     "delete": "Verwijderen",
     "notFound": {
       "title": "Pagina niet gevonden",
@@ -299,7 +300,7 @@
       "reloading": "Bezig met laden..."
     },
     "errors": {
-      "titleMax": "De titel mag hoogstens 200 tekens hebben.",
+      "titleMax": "De titel mag hoogstens 50 tekens hebben.",
       "bodyMax": "De tekst mag hoogstens 500.000 tekens hebben.",
       "slugRequired": "Vul een adres in.",
       "slugInvalid": "Begin met een letter of cijfer en gebruik alleen letters, cijfers, punten, streepjes en underscores (hoogstens 100).",

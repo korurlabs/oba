@@ -27,12 +27,12 @@
   },
   "organizationGate": {
     "title": "Nog geen organisatie",
-    "description": "Aru bewaart de documenten van een organisatie. Maak er eerst een aan of word lid van een organisatie in je account.",
+    "description": "Drive bewaart de documenten van een organisatie. Maak er eerst een aan of word lid van een organisatie in je account.",
     "action": "Open je account"
   },
   "noAppAccess": {
-    "title": "Aru is niet voor je open in deze organisatie",
-    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Aru in Ulak.",
+    "title": "Drive is niet voor je open in deze organisatie",
+    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Drive in de Admin-app.",
     "openAccount": "Account openen"
   },
   "relations": {
@@ -45,7 +45,7 @@
       "notFound": "Deze relatie bestaat niet meer.",
       "forbidden": "Je hebt geen toestemming om dit te doen.",
       "loadHint": "Controleer je verbinding en probeer het opnieuw.",
-      "noOtakAccess": "Relaties komen uit Otak, dat in deze organisatie niet voor je open is."
+      "noOtakAccess": "Relaties komen uit de Relations-app, die in deze organisatie niet voor je open is."
     }
   },
   "documents": {
@@ -182,7 +182,7 @@
       "legalEntityNotFound": "Deze rechtspersoon bestaat niet meer.",
       "relationNotFound": "Deze relatie bestaat niet meer.",
       "uploadFailed": "De bestanden konden niet worden opgeslagen. Probeer het later opnieuw.",
-      "noAruAccess": "Je hebt geen toegang tot Aru.",
+      "noAruAccess": "Je hebt geen toegang tot Drive.",
       "forbidden": "Je hebt geen toestemming om dit te doen.",
       "validation": "Controleer de gemarkeerde velden.",
       "loadHint": "Controleer je verbinding en probeer het opnieuw.",

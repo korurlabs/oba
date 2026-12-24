@@ -8,7 +8,7 @@ import { TableLoading } from "@oba/ui/sky/page-states";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
 import { useDeviceFindings } from "../hooks/use-device-findings";
 import { kazanTicketUrl } from "../lib/kazan-ticket-url";
-import { DeviceStatus } from "../schemas";
+import { DeviceRuleKeySchema, DeviceStatus } from "../schemas";
 
 /**
  * The Mac's open Kazan findings, oldest first: one per device rule it fails,
@@ -38,6 +38,12 @@ export function DeviceFindings({
   } = useDeviceFindings(organizationId, deviceId);
   const findings = response?.data?.openFindings ?? [];
 
+  // A rule key newer than this app has no label yet, so it is shown verbatim.
+  const ruleLabel = (ruleKey: string) => {
+    const known = DeviceRuleKeySchema.safeParse(ruleKey);
+    return known.success ? t(`rules.${known.data}`) : ruleKey;
+  };
+
   const content = () => {
     if (isLoading) return <TableLoading label={t("loading")} />;
     if (isError && !response) return <OrganizationLoadError onRetry={() => void refetch()} />;
@@ -61,7 +67,7 @@ export function DeviceFindings({
             </a>
             <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               <span className="font-mono">{finding.ticketKey}</span>
-              <span>{t("rule", { rule: t(`rules.${finding.ruleKey}`) })}</span>
+              <span>{t("rule", { rule: ruleLabel(finding.ruleKey) })}</span>
               <span>{t("priority", { priority: finding.priority })}</span>
               <span className="font-mono">
                 {t("openedAt", { date: formatDateTime(finding.openedAt) })}

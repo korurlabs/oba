@@ -56,13 +56,13 @@ public final class AgentTokenExpiryAlertConstant {
     public static final String TITLE_ENDS_ON = " ends on ";
     public static final String DESCRIPTION_TOKEN_INTRO = "The token that the agent's session uses to call Oba "
             + "ends soon. From then on Oba refuses every call made with it, so the agent stops working.";
-    public static final String DESCRIPTION_CLOUD_KEY_INTRO = "The Kaya cloud key of the agent ends soon. From then on "
-            + "Kaya refuses it, so the agent can no longer take or report its runs and its sessions are no longer "
-            + "recorded.";
+    public static final String DESCRIPTION_CLOUD_KEY_INTRO = "The agent's cloud key for the Agents app ends soon. From "
+            + "then on the Agents app refuses it, so the agent can no longer take or report its runs and its "
+            + "sessions are no longer recorded.";
     public static final String DESCRIPTION_TOKEN_ACTION = "Issue a new token in the organization's agent settings "
             + "and put it where the agent's session reads its token. The new token replaces this one at once.";
-    public static final String DESCRIPTION_CLOUD_KEY_ACTION = "Issue a new cloud key for the agent in Kaya and put "
-            + "it where the agent's runs read their key. The new key replaces this one at once.";
+    public static final String DESCRIPTION_CLOUD_KEY_ACTION = "Issue a new cloud key for the agent in the Agents app and "
+            + "put it where the agent's runs read their key. The new key replaces this one at once.";
     public static final String LABEL_AGENT = "Agent: ";
     public static final String LABEL_OWNER = "Owner: ";
     public static final String LABEL_TOKEN = "Token: ";
