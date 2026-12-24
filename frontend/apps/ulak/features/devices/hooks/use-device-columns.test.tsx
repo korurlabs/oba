@@ -44,6 +44,7 @@ const device: DeviceListItem = {
   suggestedOwnerEmail: "ada@example.com",
   status: "ENROLLED",
   lastCheckInAt: "2026-12-20T09:15:00Z",
+  fileVaultKeyMissing: false,
 };
 
 type Columns = ColumnDef<DeviceListItem, unknown>[];
@@ -132,6 +133,16 @@ describe("useDeviceColumns", () => {
   test("the status reads as its label", () => {
     expect(cell("status", device)).toContain("statuses.ENROLLED");
     expect(cell("status", { ...device, status: "PENDING" })).toContain("statuses.PENDING");
+  });
+
+  test("a Mac with FileVault on and no recovery key in Ulak is marked beside its status", () => {
+    expect(cell("status", { ...device, fileVaultKeyMissing: true })).toContain(
+      "fileVaultKeyMissing.badge"
+    );
+    expect(cell("status", device)).not.toContain("fileVaultKeyMissing.badge");
+    expect(cell("status", { ...device, fileVaultKeyMissing: null })).not.toContain(
+      "fileVaultKeyMissing.badge"
+    );
   });
 
   test("the last check-in is formatted for the viewer, and a Mac that never checked in says so", () => {

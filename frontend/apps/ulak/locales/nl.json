@@ -932,6 +932,11 @@
     "unassigned": "Niet toegewezen",
     "suggestedOwner": "Voorgesteld: {email}",
     "neverCheckedIn": "Nooit",
+    "fileVaultKeyMissing": {
+      "badge": "Geen herstelsleutel",
+      "title": "Geen FileVault-herstelsleutel",
+      "description": "FileVault staat aan, maar Ulak heeft geen herstelsleutel van deze Mac, dus de sleutel kan niet worden getoond of vervangen. Zet FileVault uit en weer aan, of laat de gebruiker een nieuwe herstelsleutel maken."
+    },
     "pagination": {
       "label": "Pagina's met apparaten",
       "previous": "Vorige",

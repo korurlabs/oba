@@ -121,7 +121,9 @@ export type DeviceOwner = z.infer<typeof DeviceOwnerSchema>;
 /**
  * One row of the device list. Name, model and macOS version are null until
  * the Mac's first inventory; the suggested owner is the email the Mac
- * reports, never assigned on its own.
+ * reports, never assigned on its own. `fileVaultKeyMissing` is true when
+ * FileVault is on and Ulak holds no recovery key, false when it is off or the
+ * key is held, and null until the Mac reports FileVault.
  */
 export const DeviceListItemSchema = z.object({
   id: z.string(),
@@ -133,6 +135,7 @@ export const DeviceListItemSchema = z.object({
   suggestedOwnerEmail: z.string().nullable(),
   status: DeviceStatusSchema,
   lastCheckInAt: instantSchema.nullable(),
+  fileVaultKeyMissing: z.boolean().nullable(),
 });
 export type DeviceListItem = z.infer<typeof DeviceListItemSchema>;
 
@@ -145,7 +148,10 @@ export const DeviceEnrollmentSchema = z.object({
 });
 export type DeviceEnrollment = z.infer<typeof DeviceEnrollmentSchema>;
 
-/** One Mac as its page shows it; the inventory fields are null until its first report. */
+/**
+ * One Mac as its page shows it; the inventory fields are null until its first
+ * report. `fileVaultKeyMissing` reads like the list's.
+ */
 export const DeviceDetailSchema = z.object({
   id: z.string(),
   serialNumber: z.string(),
@@ -160,6 +166,7 @@ export const DeviceDetailSchema = z.object({
   lastCheckInAt: instantSchema.nullable(),
   createdAt: instantSchema,
   activeEnrollment: DeviceEnrollmentSchema.nullable(),
+  fileVaultKeyMissing: z.boolean().nullable(),
 });
 export type DeviceDetail = z.infer<typeof DeviceDetailSchema>;
 

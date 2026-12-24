@@ -69,6 +69,7 @@ const device: DeviceDetail = {
     certificateNotAfter: "2027-12-20T00:00:00Z",
     awaitingConfiguration: false,
   },
+  fileVaultKeyMissing: false,
 };
 
 const render = (shown: DeviceDetail) =>
