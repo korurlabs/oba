@@ -3,19 +3,22 @@ import { appOrigin } from "@oba/shared/libs/auth/app-origin";
 import { OBA_API_PATH } from "@/lib/routes";
 
 /**
- * The parts of the API Mail's browser code may reach, as the first path
- * segment. The API may be reached at an address inside the cluster, where
- * nothing else keeps a browser away from its internal endpoints.
+ * The requests Mail's browser code may send outside the mail endpoints, by
+ * exact path. Only what Mail uses is listed, so that an injected script could
+ * not, for example, disable the account with DELETE /users/me. The API may
+ * also be reached at an address inside the cluster, where nothing else keeps a
+ * browser away from its internal endpoints.
  */
-const API_AREAS = ["mail", "users"];
+const API_METHODS = new Map([["/users/me", ["GET", "PUT"]]]);
 
 /**
- * An allowed path below OBA_API_PATH. A segment is never empty, "." or "..",
- * and never holds an encoded dot, slash, backslash, percent sign, semicolon or
- * control character, which the API could read as another path than the one checked here.
+ * A path of the mail endpoints, which are open to every method. A segment is
+ * never empty, "." or "..", and never holds an encoded dot, slash, backslash,
+ * percent sign, semicolon or control character, which the API could read as
+ * another path than the one checked here.
  */
-const API_PATH = new RegExp(
-  `^/(?:${API_AREAS.join("|")})(?:/(?!\\.{1,2}(?:/|$))` +
+const MAIL_PATH = new RegExp(
+  "^/mail(?:/(?!\\.{1,2}(?:/|$))" +
     "(?:[\\w.~!$&'()*+,=:@-]|%(?!2e|2f|5c|25|3b|[01][0-9a-f]|7f)[0-9a-f]{2})+)*$",
   "i"
 );
@@ -68,16 +71,14 @@ export function isFromMail(request: NextRequest): boolean {
   );
 }
 
-/** The address in the API a request is for, or null when Mail may not reach it. */
-export function apiTarget(
-  url: { pathname: string; search: string },
-  apiBaseUrl: string
-): URL | null {
-  if (!url.pathname.startsWith(`${OBA_API_PATH}/`)) return null;
-  const path = url.pathname.slice(OBA_API_PATH.length);
-  if (!API_PATH.test(path)) return null;
+/** The address in the API a request is for, or null when Mail may not send it. */
+export function apiTarget(request: NextRequest, apiBaseUrl: string): URL | null {
+  const { pathname, search } = request.nextUrl;
+  if (!pathname.startsWith(`${OBA_API_PATH}/`)) return null;
+  const path = pathname.slice(OBA_API_PATH.length);
+  if (!MAIL_PATH.test(path) && !API_METHODS.get(path)?.includes(request.method)) return null;
   const base = new URL(apiBaseUrl);
-  return new URL(`${base.origin}${base.pathname.replace(/\/+$/, "")}${path}${url.search}`);
+  return new URL(`${base.origin}${base.pathname.replace(/\/+$/, "")}${path}${search}`);
 }
 
 export function apiRequestHeaders(request: NextRequest, accessToken: string): Headers {
