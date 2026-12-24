@@ -238,6 +238,7 @@ describe("ChatChannelDialog purpose choices", () => {
     expect(screen.byText(t.purposeGeneral)).not.toBeNull();
     expect(screen.byText(t.purposePullRequests)).not.toBeNull();
     expect(screen.text()).toContain(t.dailyUpdatesTaken.replace("{name}", "updates"));
+    expect(screen.text()).toContain(t.dailyUpdatesTakenDelete);
   });
 
   test("a GENERAL channel offers only GENERAL and no advice to delete the holder", async () => {
@@ -247,7 +248,8 @@ describe("ChatChannelDialog purpose choices", () => {
     expect(screen.byText(t.purposeGeneral)).not.toBeNull();
     expect(screen.byText(t.purposeDailyUpdates)).toBeNull();
     expect(screen.byText(t.purposePullRequests)).toBeNull();
-    expect(screen.text()).not.toContain("Delete that channel first");
+    expect(screen.text()).not.toContain(t.dailyUpdatesTakenDelete);
+    expect(screen.text()).not.toContain(t.pullRequestsTakenDelete);
   });
 
   test("a purpose channel offers only the purposes and names the holder of the other one", async () => {
@@ -257,6 +259,8 @@ describe("ChatChannelDialog purpose choices", () => {
     expect(screen.byText(t.purposeGeneral)).toBeNull();
     expect(screen.byText(t.purposeDailyUpdates)).not.toBeNull();
     expect(screen.text()).toContain(t.pullRequestsTaken.replace("{name}", "prs"));
+    expect(screen.text()).toContain(t.pullRequestsTakenDelete);
+    expect(screen.text()).not.toContain(t.dailyUpdatesTakenDelete);
     expect(screen.text()).not.toContain(t.dailyUpdatesTaken.replace("{name}", "updates"));
   });
 });

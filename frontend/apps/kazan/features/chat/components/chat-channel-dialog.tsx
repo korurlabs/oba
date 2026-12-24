@@ -336,8 +336,9 @@ function ChannelFormFields({
   // Each purpose other than GENERAL has one channel per organization; the
   // server refuses a second one, so its option stays closed while another
   // channel holds it. The holder itself keeps it selectable. Only an offered
-  // purpose names its holder: deleting the holder frees nothing the form
-  // cannot offer.
+  // purpose names its holder and advises deleting it: on a GENERAL channel
+  // deleting the holder would destroy its messages for everyone and still
+  // free nothing the form can offer.
   const { data: channels } = useChatChannels();
   const choices = chatChannelPurposeChoices(channel);
   const holderOf = (held: ChatChannelPurpose) =>
@@ -348,7 +349,9 @@ function ChannelFormFields({
   const pullRequestsHolder = holderOf(ChatChannelPurpose.PULL_REQUESTS);
   const purposeDescription = [
     dailyUpdatesHolder && t("dailyUpdatesTaken", { name: dailyUpdatesHolder.name }),
+    dailyUpdatesHolder && t("dailyUpdatesTakenDelete"),
     pullRequestsHolder && t("pullRequestsTaken", { name: pullRequestsHolder.name }),
+    pullRequestsHolder && t("pullRequestsTakenDelete"),
   ]
     .filter(Boolean)
     .join(" ");
