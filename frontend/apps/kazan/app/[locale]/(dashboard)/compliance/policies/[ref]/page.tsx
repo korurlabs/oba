@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
+import { prefetchMentionedIn } from "@oba/shared/features/mentions/api/prefetch-mentioned-in";
+import { auth } from "@oba/shared/libs/auth";
 import { getPolicy, listPolicies } from "@/features/compliance/api";
 import { POLICY_KEYS } from "@/features/compliance/hooks/query-keys";
 import { policyByKeyParams } from "@/features/compliance/lib/compliance-detail-params";
@@ -21,7 +23,8 @@ export async function generateMetadata({ params }: PolicyDetailPageProps): Promi
 /**
  * One policy's page, `/compliance/policies/<KEY>`, found by the exact key
  * filter of the policy list and then read by id for its text and controls.
- * Server-prefetches the "me" query, the lookup and the policy; an unknown
+ * Server-prefetches the "me" query, the lookup, the policy and the items that
+ * mention it; an unknown
  * key shows the view's not-found state, and a guest gets the gate's
  * no-access state instead.
  */
@@ -35,8 +38,15 @@ export default async function PolicyDetailPage({ params }: PolicyDetailPageProps
       queryClient.setQueryData(POLICY_KEYS.list(params), found);
       // The row has no text and no controls, so the view reads the policy by id next.
       const policyId = found.data?.[0]?.id;
-      if (policyId)
-        queryClient.setQueryData(POLICY_KEYS.detail(policyId), await getPolicy(policyId));
+      if (!policyId) return;
+      const organizationId = (await auth())?.user?.defaultOrganizationId;
+      const [policy] = await Promise.all([
+        getPolicy(policyId),
+        organizationId
+          ? prefetchMentionedIn(queryClient, organizationId, "COMPLIANCE_POLICY", policyId, "compliance-policy-page")
+          : undefined,
+      ]);
+      queryClient.setQueryData(POLICY_KEYS.detail(policyId), policy);
     }
   );
 

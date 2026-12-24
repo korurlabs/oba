@@ -969,6 +969,37 @@
       "ownerNotFound": "Deze persoon is geen actief lid van de organisatie",
       "ownerError": "De eigenaar kon niet worden toegewezen"
     },
+    "profiles": {
+      "title": "Profielen",
+      "loading": "Profielen laden",
+      "emptyTitle": "Nog geen profielen",
+      "emptyDescription": "De profielen die je organisatie naar haar Macs stuurt, verschijnen hier.",
+      "versionCurrent": "v{version}",
+      "versionInstalled": "v{installed} van v{version}",
+      "versionNotInstalled": "v{version}, niet geïnstalleerd",
+      "versionNotConfirmed": "v{version}, niet bevestigd",
+      "columns": {
+        "displayName": "Profiel",
+        "state": "Status",
+        "version": "Versie",
+        "installStatus": "Laatste actie",
+        "reportedAt": "Gemeld"
+      },
+      "states": {
+        "CURRENT": "Actueel",
+        "OUTDATED": "Verouderd",
+        "MISSING": "Ontbreekt",
+        "NOT_REPORTED": "Niet gemeld"
+      },
+      "installStatuses": {
+        "INSTALL_PENDING": "Installatie in wachtrij",
+        "INSTALLED": "Geïnstalleerd",
+        "INSTALL_FAILED": "Installatie mislukt",
+        "REMOVE_PENDING": "Verwijdering in wachtrij",
+        "REMOVED": "Verwijderd",
+        "REMOVE_FAILED": "Verwijdering mislukt"
+      }
+    },
     "commands": {
       "title": "Opdrachtgeschiedenis",
       "loading": "Opdrachten laden",
@@ -1042,6 +1073,8 @@
       "messageTooLong": "Gebruik maximaal 200 tekens",
       "noEnrollment": "Deze Mac heeft geen actieve aanmelding",
       "alreadyRetiring": "Deze Mac wordt al uit gebruik genomen",
+      "noRecoveryKey": "Deze Mac heeft geen herstelsleutel in bewaring gegeven",
+      "noAppleConnection": "De organisatie heeft geen Apple-koppeling",
       "budgetSpent": "Te veel acties dit uur. Probeer het later opnieuw.",
       "error": "De actie kon niet worden verstuurd",
       "lock": {
@@ -1064,6 +1097,25 @@
         "description": "Ulak verwijdert zijn profielen van de Mac {serial} en ontkoppelt de eigenaar. De Mac blijft toegewezen in Apple Business. Typ het serienummer ter bevestiging.",
         "confirm": "Mac uit gebruik nemen",
         "success": "Uit gebruik nemen in de wachtrij gezet"
+      },
+      "reveal": {
+        "button": "FileVault-sleutel tonen",
+        "title": "FileVault-herstelsleutel tonen",
+        "description": "De herstelsleutel van de Mac {serial} wordt eenmalig getoond. Het tonen wordt met je reden vastgelegd en elke eigenaar krijgt een e-mail.",
+        "confirm": "Sleutel tonen",
+        "recoveryKey": "Herstelsleutel",
+        "escrowedAt": "In bewaring gegeven op {date}",
+        "close": "Sluiten"
+      },
+      "sync": {
+        "button": "Nu synchroniseren",
+        "title": "Deze Mac synchroniseren",
+        "description": "De Mac {serial} wordt gevraagd om zijn apparaatgegevens, beveiligingsstatus, geïnstalleerde apps en profielen. In de geschiedenis zie je wanneer de Mac op elk verzoek heeft geantwoord.",
+        "confirm": "Nu synchroniseren",
+        "sending": "Synchroniseren...",
+        "success": "Inventaris opgevraagd bij de Mac",
+        "alreadyWaiting": "Er wacht al een inventarisverzoek op de Mac",
+        "needsEnrollment": "Synchroniseren vereist een actieve inschrijving."
       }
     }
   }

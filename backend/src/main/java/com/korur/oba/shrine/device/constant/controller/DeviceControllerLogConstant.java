@@ -24,4 +24,6 @@ public final class DeviceControllerLogConstant {
             "List the profile statuses of device {} request completed: count={}";
     public static final String OWNER_ASSIGN_REQUEST = "Received request to assign the owner of device {}";
     public static final String OWNER_ASSIGN_COMPLETED = "Assign the owner of device {} request completed";
+    public static final String REFRESH_REQUEST = "Received request to refresh the inventory of device {}";
+    public static final String REFRESH_COMPLETED = "Refresh the inventory of device {} request completed, queued={}";
 }
