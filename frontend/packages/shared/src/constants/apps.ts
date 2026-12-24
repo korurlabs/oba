@@ -12,7 +12,8 @@ import type { GrantedApp } from "../features/users/schema";
 import { getRuntimeConfig } from "../lib/runtime-config";
 
 /** Identifier of an Oba web app; also its key under `apps` in the shared locales. */
-export type ObaAppId = "kazan" | "kaya" | "kalkan" | "otak" | "drive" | "chat" | "mail" | "ulak" | "account";
+export type ObaAppId =
+  "kazan" | "kaya" | "kalkan" | "otak" | "drive" | "chat" | "mail" | "ulak" | "account";
 
 export interface ObaApp {
   id: ObaAppId;

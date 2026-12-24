@@ -174,7 +174,15 @@ describe("obaApps", () => {
 
     const apps = obaApps(appUrls);
 
-    expect(apps.map((app) => app.id)).toEqual(["kazan", "kaya", "kalkan", "otak", "drive", "chat", "ulak"]);
+    expect(apps.map((app) => app.id)).toEqual([
+      "kazan",
+      "kaya",
+      "kalkan",
+      "otak",
+      "drive",
+      "chat",
+      "ulak",
+    ]);
     expect(apps.map((app) => app.url)).toEqual([
       "https://k.test",
       "https://y.test",
