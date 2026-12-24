@@ -142,6 +142,11 @@ public class CloudflareAccessTokenValidator {
      * Purpose:
      * Finds the connection whose team domain is the token's issuer and whose AUD tag is one of its audiences.
      *
+     * Bigger picture:
+     * A token without an issue time is refused here, on the claims as sent, because the decoder of
+     * {@link #selectDecoder(CloudflarePosturePrincipal)} fills a missing issue time from the expiry before its
+     * validators run.
+     *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-24
@@ -152,8 +157,9 @@ public class CloudflareAccessTokenValidator {
     private CloudflarePosturePrincipal findConnectedApplication(JWTClaimsSet claims) {
         // Record the step
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.APPLICATION_FINDING);
-        // Without claims, an Access issuer, or with more audiences than Access ever names, the token names no application
-        if (claims == null || claims.getIssuer() == null
+        // Without claims, an Access issuer or an issue time as sent (the decoder would fill a missing one from the
+        // expiry), or with more audiences than Access ever names, the token names no application
+        if (claims == null || claims.getIssuer() == null || claims.getIssueTime() == null
                 || !claims.getIssuer().startsWith(CloudflareConnectionConstant.ISSUER_PREFIX)
                 || claims.getAudience().size() > CloudflareConnectionConstant.TOKEN_MAX_AUDIENCES) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, CloudflareAccessTokenValidatorLogConstant.APPLICATION_UNKNOWN);
@@ -242,10 +248,9 @@ public class CloudflareAccessTokenValidator {
         JwtTimestampValidator lifetimeValidator = new JwtTimestampValidator(CloudflareConnectionConstant.TOKEN_CLOCK_SKEW);
         lifetimeValidator.setAllowEmptyExpiryClaim(false);
         lifetimeValidator.setClock(clock);
-        // The token must have been issued, and not in the future beyond the same skew
+        // The token must not be issued in the future beyond the same skew; its presence was checked on the claims as sent
         JwtClaimValidator<Instant> issueTimeValidator = new JwtClaimValidator<>(JwtClaimNames.IAT,
-                issuedAt -> issuedAt != null
-                        && !issuedAt.isAfter(Instant.now(clock).plus(CloudflareConnectionConstant.TOKEN_CLOCK_SKEW)));
+                issuedAt -> !issuedAt.isAfter(Instant.now(clock).plus(CloudflareConnectionConstant.TOKEN_CLOCK_SKEW)));
         // Issuer and audience are pinned to the connection the token matched
         newDecoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(lifetimeValidator, issueTimeValidator,
                 new JwtIssuerValidator(CloudflareConnectionConstant.ISSUER_PREFIX + claimedCaller.teamDomain()),

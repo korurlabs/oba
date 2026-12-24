@@ -356,6 +356,22 @@ class CloudflareAccessTokenValidatorUnitTest {
         }
 
         @Test
+        @DisplayName("A token without an issue time is refused without any lookup, even with an expiry inside the skew")
+        void tokenWithoutIssueTime_isRefusedWithoutLookup() throws JOSEException {
+            // Arrange: no iat and an exp 20 s ahead, so an issue time filled from the expiry would lie in the past.
+            String token = signClaims(teamKey, currentClaims().issueTime(null)
+                    .expirationTime(Date.from(NOW.plusSeconds(20))).build());
+
+            // Act: authenticate it.
+            Optional<CloudflarePosturePrincipal> caller = validator.authenticate(token);
+
+            // Assert: refused before any connection lookup or key read.
+            assertThat(caller).isEmpty();
+            verify(cloudflareConnectionQueryService, never()).findAccessApplication(anyString(), anyString());
+            verifyNoInteractions(certsResourceRetriever);
+        }
+
+        @Test
         @DisplayName("A token with more audiences than Access names is refused without any lookup or key read")
         void tooManyAudiences_isRefusedWithoutLookup() throws JOSEException {
             // Arrange: six audiences, the connected AUD tag first.
