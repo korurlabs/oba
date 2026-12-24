@@ -40,6 +40,11 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 @RequiredArgsConstructor
 public class KazanAgentTicketReader implements AgentTicketReader {
 
+    // Head the parts of a drill in the text an agent works from.
+    private static final String SCENARIO_HEADING = "## Scenario\n\n";
+    private static final String SUCCESS_CRITERIA_HEADING = "## Success criteria\n\n";
+    private static final String PART_SEPARATOR = "\n\n";
+
     private final TicketRepository ticketRepository;
     private final TicketAssigneeRepository ticketAssigneeRepository;
 
@@ -123,8 +128,38 @@ public class KazanAgentTicketReader implements AgentTicketReader {
         return ticketsById;
     }
 
+    /**
+     * The text the agent works from: the description, followed by a drill's scenario and success criteria. They
+     * are part of what a person approves a plan against, so they travel with the description, whose digest tells
+     * that a ticket changed after its plan was written. A ticket without them keeps its description as it is.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private static String buildWorkText(AgentTicketProjection ticket) {
+        List<String> parts = new ArrayList<>();
+        if (ticket.getDescription() != null) {
+            parts.add(ticket.getDescription());
+        }
+        // What the drill rehearses.
+        if (ticket.getDrillScenario() != null) {
+            parts.add(SCENARIO_HEADING + ticket.getDrillScenario());
+        }
+        // What must be true for the drill to count as passed.
+        if (ticket.getDrillSuccessCriteria() != null) {
+            parts.add(SUCCESS_CRITERIA_HEADING + ticket.getDrillSuccessCriteria());
+        }
+        // A ticket without any text has no description, which is not the same as an empty one.
+        if (parts.isEmpty()) {
+            return null;
+        }
+        return String.join(PART_SEPARATOR, parts);
+    }
+
     private static AgentTicketView toView(AgentTicketProjection ticket) {
-        return new AgentTicketView(ticket.getId(), ticket.getKey(), ticket.getTitle(), ticket.getDescription(),
+        return new AgentTicketView(ticket.getId(), ticket.getKey(), ticket.getTitle(), buildWorkText(ticket),
                 AgentTicketStageMapper.toStage(TicketStatus.valueOf(ticket.getStatus())), ticket.getDeleted(),
                 ticket.getBoardId(), ticket.getOrganizationId(), isWithoutPullRequest(ticket));
     }

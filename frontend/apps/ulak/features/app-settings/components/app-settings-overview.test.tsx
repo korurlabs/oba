@@ -115,7 +115,7 @@ describe("AppSettingsOverview", () => {
   test("lists the five grantable apps in catalogue order", async () => {
     const screen = await show();
     const text = screen.text();
-    const positions = (["kazan", "kaya", "kalkan", "otak", "aru"] as const).map((app) =>
+    const positions = (["kazan", "kaya", "kalkan", "otak", "drive"] as const).map((app) =>
       text.indexOf(sharedEn.apps[app].name)
     );
     expect(positions.every((position) => position > -1)).toBe(true);
@@ -143,7 +143,7 @@ describe("AppSettingsOverview", () => {
     expect(screen.text()).toContain(overview.ownersOnly);
     const links = screen.byAttribute("href", "/access");
     expect(links.map((link) => link.text)).toContain(overview.grantAccess);
-    // Kaya, Kalkan, Otak and Aru are not granted: one link each.
+    // Kaya, Kalkan, Otak and Drive are not granted: one link each.
     expect(links.filter((link) => link.text === overview.grantAccess)).toHaveLength(4);
   });
 
@@ -166,7 +166,7 @@ describe("AppSettingsOverview", () => {
     expect(link?.text).toBe(overview.openSettings);
   });
 
-  test("Kaya, Kalkan, Otak and Aru show No settings yet.", async () => {
+  test("Kaya, Kalkan, Otak and Drive show No settings yet.", async () => {
     const screen = await show();
     expect(screen.text().match(/No settings yet\./g)).toHaveLength(4);
   });
