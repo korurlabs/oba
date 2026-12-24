@@ -39,6 +39,6 @@ describe("checksText", () => {
 
   /** checksText says only the viewer's own open change is checked when there is no list. */
   test("no list means the server did not check the draft", () => {
-    expect(checksText(t, null)).toBe("Kaya checks only your own open change.");
+    expect(checksText(t, null)).toBe("The Agents app checks only your own open change.");
   });
 });
