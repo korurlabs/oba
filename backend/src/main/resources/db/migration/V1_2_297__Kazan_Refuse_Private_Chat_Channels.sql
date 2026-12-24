@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan Refuse Private Chat Channels
--- V1_2_296__Kazan_Refuse_Private_Chat_Channels.sql
+-- V1_2_297__Kazan_Refuse_Private_Chat_Channels.sql
 --
 -- The application no longer writes PRIVATE, so a check now refuses it.
 -- PostgreSQL cannot drop an enum value, so kazan_chat_channel_visibility_enum
