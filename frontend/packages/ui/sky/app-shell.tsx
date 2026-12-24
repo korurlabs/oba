@@ -87,7 +87,7 @@ export type SkyNavEntryProps = {
 };
 
 /**
- * One menu link. Its look (the neon rail on the page in view, the hover glow)
+ * One menu link. Its look (the fill of the page in view, the hover glow)
  * lives in `styles.css` with the rest of the menu panel. An app that draws
  * its own menu content uses it for its plain links, so they match the
  * sections' links. A click closes the menu sheet on a narrow window.
