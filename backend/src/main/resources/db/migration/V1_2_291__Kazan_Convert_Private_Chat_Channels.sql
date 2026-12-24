@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan Convert Private Chat Channels
--- V1_2_280__Kazan_Convert_Private_Chat_Channels.sql
+-- V1_2_291__Kazan_Convert_Private_Chat_Channels.sql
 --
 -- Channels are no longer public or private: a channel is read by the readers of
 -- the place it is in, and a closed conversation is a group chat. PostgreSQL
