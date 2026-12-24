@@ -35,7 +35,7 @@ import com.korur.oba.support.AbstractTenantIT;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @DisplayName("The apps every managed Mac must have")
 class DevicePackageIT extends AbstractTenantIT {
@@ -68,13 +68,13 @@ class DevicePackageIT extends AbstractTenantIT {
     }
 
     @Nested
-    @DisplayName("PUT /device-packages")
+    @DisplayName("Registering a required app")
     class RegisterRequiredApp {
 
         @Test
         @DisplayName("An owner registers an app, replaces its package, and each change is audited")
         void owner_registersAndReplaces() throws Exception {
-            // Arrange
+            // Arrange: an organization and an app it has not registered yet.
             Tenant tenant = newTenant();
             String identifier = "com.example.app" + uniqueSuffix();
 
@@ -98,21 +98,22 @@ class DevicePackageIT extends AbstractTenantIT {
         @Test
         @DisplayName("An ADMIN gets 403 and nothing is stored")
         void admin_isForbidden() throws Exception {
-            // Arrange
+            // Arrange: an organization and an app it has not registered yet.
             Tenant tenant = newTenant();
             String identifier = "com.example.app" + uniqueSuffix();
 
-            // Act and Assert
+            // Act and Assert: the admin registers the app and is refused.
             mockMvc.perform(in(tenant, MockMvcRequestBuilders.put(PATH), jwtOf(tenant.admin().getUser()),
                             aBody(identifier, "1.0")))
                     .andExpect(status().isForbidden());
+            // Assert: no package is stored for the app.
             assertTrue(devicePackageRepository
                     .findByOrganizationIdAndIdentifier(tenant.organization().getId(), identifier).isEmpty());
         }
     }
 
     @Nested
-    @DisplayName("GET /device-packages")
+    @DisplayName("Listing the required apps")
     class ListRequiredApps {
 
         @Test
@@ -126,7 +127,7 @@ class DevicePackageIT extends AbstractTenantIT {
             devicePackageRepository.saveAndFlush(dropped);
             aRequiredPackage(newTenant());
 
-            // Act and Assert
+            // Act and Assert: the admin lists the apps and gets only the one the organization still requires.
             mockMvc.perform(in(tenant, MockMvcRequestBuilders.get(PATH), jwtOf(tenant.admin().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(1))
@@ -136,23 +137,23 @@ class DevicePackageIT extends AbstractTenantIT {
         @Test
         @DisplayName("A MEMBER gets 403")
         void member_isForbidden() throws Exception {
-            // Arrange
+            // Arrange: an organization.
             Tenant tenant = newTenant();
 
-            // Act and Assert
+            // Act and Assert: a member asks for the list and is refused.
             mockMvc.perform(in(tenant, MockMvcRequestBuilders.get(PATH), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isForbidden());
         }
     }
 
     @Nested
-    @DisplayName("DELETE /device-packages/{packageId}")
+    @DisplayName("Stopping to require an app")
     class StopRequiringApp {
 
         @Test
         @DisplayName("An owner stops requiring an app; the row stays, and a second call answers 404")
         void owner_stopsRequiring() throws Exception {
-            // Arrange
+            // Arrange: the organization requires an app.
             Tenant tenant = newTenant();
             DevicePackage required = aRequiredPackage(tenant);
 
@@ -173,29 +174,31 @@ class DevicePackageIT extends AbstractTenantIT {
         @Test
         @DisplayName("An app of another organization answers 404 and stays required there")
         void appOfAnotherOrganization_isNotFound() throws Exception {
-            // Arrange
+            // Arrange: an app that another organization requires.
             Tenant tenant = newTenant();
             DevicePackage other = aRequiredPackage(newTenant());
 
-            // Act and Assert
+            // Act and Assert: the owner tries to drop it and gets the answer for an unknown app.
             mockMvc.perform(in(tenant, MockMvcRequestBuilders.delete(PATH + "/" + other.getId()),
                             jwtOf(tenant.owner().getUser()), null))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("DEV_NOT_006"));
+            // Assert: the other organization still requires it.
             assertTrue(devicePackageRepository.findById(other.getId()).orElseThrow().isRequired());
         }
 
         @Test
         @DisplayName("An ADMIN gets 403 and the app stays required")
         void admin_isForbidden() throws Exception {
-            // Arrange
+            // Arrange: the organization requires an app.
             Tenant tenant = newTenant();
             DevicePackage required = aRequiredPackage(tenant);
 
-            // Act and Assert
+            // Act and Assert: the admin tries to drop it and is refused.
             mockMvc.perform(in(tenant, MockMvcRequestBuilders.delete(PATH + "/" + required.getId()),
                             jwtOf(tenant.admin().getUser()), null))
                     .andExpect(status().isForbidden());
+            // Assert: the app is still required.
             assertTrue(devicePackageRepository.findById(required.getId()).orElseThrow().isRequired());
         }
     }

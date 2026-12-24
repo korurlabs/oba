@@ -167,8 +167,8 @@ class DevicePackageRepositoryIT extends ObaIntegrationTest {
     }
 
     @Nested
-    @DisplayName("findByOrganizationIdAndRequiredTrueOrderByDisplayNameAscIdAsc")
-    class FindRequiredApps {
+    @DisplayName("Listing the apps an organization requires")
+    class ListAppsAnOrganizationRequires {
 
         @Test
         @DisplayName("The organization's required apps come by name, without dropped ones or another organization's")
@@ -191,8 +191,8 @@ class DevicePackageRepositoryIT extends ObaIntegrationTest {
     }
 
     @Nested
-    @DisplayName("findRequiredForUpdate")
-    class FindRequiredForUpdate {
+    @DisplayName("Locking a required app of the organization")
+    class LockRequiredApp {
 
         @Test
         @DisplayName("The lock finds the organization's own required app and not one of another organization")
