@@ -3514,8 +3514,8 @@
         "purposeDailyUpdates": "Dagelijkse updates",
         "purposePullRequests": "Pull requests",
         "autoPostPrivate": "Dit doel vraagt om een openbaar kanaal. Maak het kanaal openbaar of kies Algemeen.",
-        "dailyUpdatesTaken": "{name} ontvangt de dagelijkse updates. Verwijder dat kanaal eerst om hier Dagelijkse updates te kiezen.",
-        "pullRequestsTaken": "{name} is het kanaal voor pull requests. Verwijder dat kanaal eerst om hier Pull requests te kiezen.",
+        "dailyUpdatesTaken": "{name} ontvangt de dagelijkse updates.",
+        "pullRequestsTaken": "{name} is het kanaal voor pull requests.",
         "saving": "Opslaan…",
         "save": "Opslaan",
         "create": "Aanmaken"
