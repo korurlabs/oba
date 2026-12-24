@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.nvd.dto.projection.NvdApplicationCveProjection;
 import com.korur.oba.connect.nvd.entity.NvdCveAffectedVersion;
 
 /**
@@ -24,6 +25,28 @@ public interface NvdCveAffectedVersionRepository
         extends JpaRepository<NvdCveAffectedVersion, UUID>, JpaSpecificationExecutor<NvdCveAffectedVersion> {
 
     List<NvdCveAffectedVersion> findAllByNvdCveIdAndProductId(UUID nvdCveId, UUID productId);
+
+    /**
+     * Purpose:
+     * Finds every affected version of every application with the id of the CVE that affects it, in one query.
+     *
+     * Bigger picture:
+     * The device check judges every Mac of an organization against the whole feed, so the feed is read once per
+     * check and never per Mac. Only the CVE id is joined in, not the CVE row, so the descriptions stay unread.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @return one row per affected version, in no particular order
+     */
+    @Query("""
+            SELECT v.productId AS productId, c.cveId AS cveId, v.exactVersion AS exactVersion,
+                   v.versionStartIncluding AS versionStartIncluding, v.versionStartExcluding AS versionStartExcluding,
+                   v.versionEndIncluding AS versionEndIncluding, v.versionEndExcluding AS versionEndExcluding
+            FROM NvdCveAffectedVersion v JOIN NvdCve c ON c.id = v.nvdCveId
+            """)
+    List<NvdApplicationCveProjection> findAllApplicationCves();
 
     /**
      * Deletes the affected versions of one application for the given CVEs at once, before NVD's

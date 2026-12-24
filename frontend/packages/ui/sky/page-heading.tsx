@@ -22,6 +22,8 @@ const TITLE_CLASS: Record<PageHeadingTitleVariant, string> = {
 
 export type PageHeadingProps = {
   title: string;
+  /** Stands in place of the title, such as a field to edit it; it brings its own `h1`. */
+  titleField?: ReactNode;
   /** Defaults to `default`, the page title style. */
   titleVariant?: PageHeadingTitleVariant;
   /**
@@ -45,6 +47,7 @@ export type PageHeadingProps = {
  */
 export function PageHeading({
   title,
+  titleField,
   titleVariant = "default",
   description,
   actions,
@@ -58,7 +61,7 @@ export function PageHeading({
     // does the row wrap, and the actions then wrap among themselves too.
     <div data-slot="page-heading" className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-1">
-        <h1 className={TITLE_CLASS[titleVariant]}>{title}</h1>
+        {titleField ?? <h1 className={TITLE_CLASS[titleVariant]}>{title}</h1>}
         {typeof description === "string"
           ? description !== "" && <p className="text-muted-foreground">{description}</p>
           : description}
@@ -68,9 +71,10 @@ export function PageHeading({
   );
   if (!back) return heading;
   // The page's own column spaces its rows with gap-6, so the back link keeps that gap to the title.
+  // The button's own padding hangs into the margin, so its arrow lines up with the title.
   return (
     <div className="flex flex-col gap-6">
-      <Button asChild variant="ghost" size="sm" className="w-fit">
+      <Button asChild variant="ghost" size="sm" className="-ml-2.5 w-fit">
         <Link href={back.href}>
           <ArrowLeft aria-hidden />
           {back.label}

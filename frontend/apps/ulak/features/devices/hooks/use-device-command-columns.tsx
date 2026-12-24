@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Badge } from "@oba/ui/sky/badge";
+import { DeviceCommandErrors } from "../components/device-command-errors";
 import { DeviceSortHeader } from "../components/device-sort-header";
 import { ownerName } from "../lib/device-owner";
 import { COMMAND_STATUS_VARIANTS } from "../lib/device-status";
@@ -17,8 +18,9 @@ interface DeviceCommandColumnsOptions {
 }
 
 /**
- * The command history table. Every column but the requester sorts on the
- * server. A command Ulak queued on its own names Ulak as its requester, and a
+ * The command history table. Every column but the errors and the requester
+ * sorts on the server. The errors column shows Apple's domain and code of each
+ * error the Mac reported. A command Ulak queued on its own names Ulak as its requester, and a
  * time the command has not reached yet reads as a dash.
  */
 export function useDeviceCommandColumns({
@@ -74,6 +76,11 @@ export function useDeviceCommandColumns({
             )}
           </div>
         ),
+      },
+      {
+        id: "errorCodes",
+        header: t("commands.columns.errorCodes"),
+        cell: ({ row }) => <DeviceCommandErrors errors={row.original.errorCodes} />,
       },
       {
         id: "requestedBy",

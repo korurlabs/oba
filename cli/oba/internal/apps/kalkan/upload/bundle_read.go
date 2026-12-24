@@ -216,12 +216,25 @@ func (r *reader) checkPath(path, file string) error {
 	return nil
 }
 
+// maxTitleLength is the longest page title the server takes.
+const maxTitleLength = 50
+
+// titleFromSlug names a page whose files give no title. A slug may be longer
+// than a title, and the user did not write this one, so it is shortened instead
+// of refused.
+func titleFromSlug(slug string) string {
+	if len(slug) <= maxTitleLength {
+		return slug
+	}
+	return strings.TrimRight(slug[:maxTitleLength], "-._")
+}
+
 func (r *reader) build(src *source) (Page, error) {
 	page := Page{Path: src.path}
 	slug := src.path[strings.LastIndex(src.path, "/")+1:]
 	if len(src.files) == 0 {
 		page.DirOnly = true
-		page.Translations = []Translation{{Locale: r.defaultLocale, Title: slug, parts: []part{{text: "", asset: -1}}}}
+		page.Translations = []Translation{{Locale: r.defaultLocale, Title: titleFromSlug(slug), parts: []part{{text: "", asset: -1}}}}
 		return page, nil
 	}
 	locales := make([]string, 0, len(src.files))
@@ -257,7 +270,7 @@ func (r *reader) build(src *source) (Page, error) {
 			title, body = takeHeading(body)
 		}
 		if title == "" {
-			title = slug
+			title = titleFromSlug(slug)
 		}
 		parts := r.rewriteLinks(body, filepath.Dir(file), &page, assetIndex)
 		page.Translations = append(page.Translations, Translation{Locale: locale, Title: title, parts: parts})

@@ -43,13 +43,13 @@ describe("SidebarResizeHandle", () => {
     expect(storage.store.get(STORAGE_KEY)).toBe("220");
   });
 
-  test("ArrowRight widens by 16, up to 320", async () => {
+  test("ArrowRight widens by 16, up to 480", async () => {
     const { screen, separator } = await handle("240");
     await separator().keyDown("ArrowRight");
     expect(probe(screen).attribute("data-width")).toBe("256");
     await separator().keyDown("End");
     await separator().keyDown("ArrowRight");
-    expect(probe(screen).attribute("data-width")).toBe("320");
+    expect(probe(screen).attribute("data-width")).toBe("480");
   });
 
   test("Home and End jump to the narrowest and widest panel", async () => {
@@ -58,7 +58,7 @@ describe("SidebarResizeHandle", () => {
     expect(probe(screen).attribute("data-width")).toBe("206");
     expect(storage.store.get(STORAGE_KEY)).toBe("206");
     await separator().keyDown("End");
-    expect(probe(screen).attribute("data-width")).toBe("320");
+    expect(probe(screen).attribute("data-width")).toBe("480");
   });
 
   test("ArrowLeft at the narrowest width keeps the panel expanded at that width", async () => {

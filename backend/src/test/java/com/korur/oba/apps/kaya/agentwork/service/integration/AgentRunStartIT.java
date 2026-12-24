@@ -151,7 +151,7 @@ class AgentRunStartIT extends AbstractAgentRunIT {
         assertNull(stored.get("started_at"));
         assertEquals("TODO", ticketStatus(ticketId));
         assertEquals(1L, agentCommentsContaining(ticketId, agentId,
-                "the current release of its repository in Kaya does not deliver .agents/workflows/agent-run-plan.md"));
+                "the current release of its repository in the Agents app does not deliver .agents/workflows/agent-run-plan.md"));
     }
 
     /**

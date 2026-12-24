@@ -9,7 +9,6 @@ import { Button } from "@oba/ui/sky/button";
 import { Input } from "@/components/ui/input";
 import { UserAvatar, UserAvatarStack } from "@/components/ui/user-avatar";
 import { useDebounce } from "@oba/shared/hooks/use-debounce";
-import { hasKazanAccess } from "@/lib/kazan-member-access";
 import {
   useChatDirectConversations,
   useChatDirectSearch,
@@ -296,7 +295,7 @@ function InboxSearchResults({
           member.userId !== meId &&
           !inShown.has(member.userId) &&
           member.role !== "GUEST" &&
-          hasKazanAccess(member) &&
+          member.chatAccess === true &&
           (memberDisplayName(member).toLowerCase().includes(needle) ||
             (member.email ?? "").toLowerCase().includes(needle)),
       )
