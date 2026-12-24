@@ -501,3 +501,44 @@ describe("the mentions prop", () => {
     expect(markdownStorage(editor).getMarkdown()).toBe(mentions ? value : `a ${ESCAPED}`);
   });
 });
+
+describe("placeholders and code blocks in a stored text", () => {
+  const KEPT = "Use &lt;KEY&gt; and &lt;your-name&gt; later";
+
+  test.each([true, false])("a placeholder is shown and saved, mentions %p", (mentions) => {
+    const { html, markdown } = load("Use <KEY> and <your-name> later", mentions);
+    expect(html).toContain(KEPT);
+    expect(markdown).toBe(KEPT);
+    expect(roundTrip(markdown, mentions)).toBe(KEPT);
+  });
+
+  test("a placeholder that starts a line is kept", () => {
+    expect(roundTrip("<KEY>\n\nafter")).toBe("&lt;KEY&gt;\n\nafter");
+  });
+
+  test("a tag that is not HTML never becomes an element, whatever it holds", () => {
+    const { html } = load('a <foo onclick="x()" title="<img src=x>">b</foo>');
+    expect(html).not.toMatch(/<(foo|img)/);
+    expect(html).toContain("&lt;foo onclick");
+  });
+
+  test("HTML the editor knows still works, also with a placeholder in an attribute", () => {
+    expect(load("a <strong>b</strong>").inline).toEqual([["a "], ["b", "bold"]]);
+    const image = roundTrip('<img src="https://x.test/a.png" alt="<KEY>" width="5">');
+    expect(image).toContain("<img ");
+    expect(image).toContain('width="5"');
+  });
+
+  test("a code block without a language stays without one", () => {
+    for (const mentions of [true, false]) {
+      expect(roundTrip(`${FENCE}\nls -l\n${FENCE}`, mentions)).toBe(`${FENCE}\nls -l\n${FENCE}`);
+      expect(roundTrip(`${FENCE}bash\nls\n${FENCE}`, mentions)).toBe(`${FENCE}bash\nls\n${FENCE}`);
+    }
+  });
+
+  test("a new code block starts with the default language", () => {
+    const editor = openEditor("");
+    editor.commands.setCodeBlock();
+    expect(editor.getAttributes("codeBlock").language).toBe("json");
+  });
+});
