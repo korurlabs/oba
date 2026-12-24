@@ -1,14 +1,12 @@
-// Package drive builds the oba drive command: the documents of the organization, their folders
-// and the document templates they start from.
+// Package drive builds the oba drive command: the documents of the organization, and the folder
+// and template groups, each in its own package under cmd/apps/drive.
 package drive
 
 import (
-	"bufio"
-
 	"github.com/spf13/cobra"
 
-	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
-	"github.com/korurlabs/oba-cli/internal/dojo/terminal"
+	"github.com/korurlabs/oba-cli/cmd/apps/drive/folder"
+	"github.com/korurlabs/oba-cli/cmd/apps/drive/template"
 )
 
 const documentHelp = `Korur Drive keeps the documents of the organization. A document of kind HTML is an HTML file
@@ -22,9 +20,6 @@ is one stored file of any type, uploaded as it is or imported with a directory t
 The commands act in the current organization ('oba org use'), or the one --org names. They
 need the MEMBER role and access to Otak; attaching to a mail needs the ADMIN role.`
 
-// stdinIsTerminal is a variable so that tests can stand in for a terminal.
-var stdinIsTerminal = terminal.StdinIsTerminal
-
 // NewCmd builds oba drive with its list, get, create, download, upload, import, move and
 // attach-to-mail subcommands and the template and folder groups.
 func NewCmd() *cobra.Command {
@@ -33,19 +28,7 @@ func NewCmd() *cobra.Command {
 		Short: "Korur Drive: list, create, download, upload, import, move and attach the documents of the organization",
 		Long:  documentHelp,
 	}
-	cmd.AddCommand(newDocumentListCmd(), newDocumentGetCmd(), newDocumentCreateCmd(), newDocumentDownloadCmd(),
-		newDocumentUploadCmd(), newDocumentImportCmd(), newDocumentMoveCmd(), newDocumentAttachCmd(), newDocumentTemplateCmd(), newDocumentFolderCmd())
+	cmd.AddCommand(newListCmd(), newGetCmd(), newCreateCmd(), newDownloadCmd(),
+		newUploadCmd(), newImportCmd(), newMoveCmd(), newAttachCmd(), template.NewCmd(), folder.NewCmd())
 	return cmd
-}
-
-// interactive reports whether the command may ask a question: stdin is a terminal and the output
-// is not --json.
-func interactive() bool {
-	return stdinIsTerminal() && !jsonout.Enabled()
-}
-
-// confirm asks question on the terminal and reports whether the answer was yes.
-func confirm(cmd *cobra.Command, question string) (bool, error) {
-	src := cmd.InOrStdin()
-	return terminal.Confirm(bufio.NewReader(src), src, cmd.OutOrStdout(), question)
 }
