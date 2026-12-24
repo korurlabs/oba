@@ -41,18 +41,18 @@ public interface DevicePackageQueryService {
      * first.
      *
      * Bigger picture:
-     * A Mac misses an app when it was never sent the app's current file since it enrolled, or when a day
-     * passed since an install that failed or whose app the Mac does not list in the registered version. Only
-     * an app list collected more than an hour after the Mac acknowledged the install counts, as the Mac
-     * answers before the download and installation finish. A Mac whose command still waits is not listed
-     * again.
+     * The rule is {@link com.korur.oba.shrine.device.constant.DevicePackageQueryConstant#MISSING_REQUIRED_APPS}. A
+     * Mac whose app list, under its current enrollment or one it renews, already shows the app landed, in the
+     * registered version or a newer numeric one, is not sent the file. Otherwise it gets the current file, and
+     * again a day after an install that failed or did not land. The one-hour grace applies only to deciding an
+     * acknowledged install is missing. A Mac whose command still waits is not listed again.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-24
-     * @param retryBefore an install answered before this time is sent again when it failed or the registered
-     *                    version is not listed
+     * @param retryBefore an install answered before this time is sent again when it failed or the app has not
+     *                    landed in the registered version or a newer numeric one
      * @param limit       the most installs to return
      * @return the Macs with the package each still needs
      */

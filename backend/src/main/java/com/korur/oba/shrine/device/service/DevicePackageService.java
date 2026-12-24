@@ -101,8 +101,9 @@ public interface DevicePackageService {
 
     /**
      * Purpose:
-     * Registers an app every Mac of the organization must have: stores its package and audits the change. The
-     * rollout then queues it for every enrolled Mac.
+     * Registers an app every Mac of the organization must have: stores its package and audits the change.
+     * The rollout then sends the file to each enrolled Mac whose app list does not already show the app landed,
+     * in the registered version or a newer numeric one.
      *
      * Bigger picture:
      * The bundle identifier names the app, so a second registration replaces the file, and one after the app

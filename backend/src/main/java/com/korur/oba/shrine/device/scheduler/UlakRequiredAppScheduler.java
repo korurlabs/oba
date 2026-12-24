@@ -32,13 +32,13 @@ import com.korur.oba.shrine.device.service.DevicePackageService;
  * Installs every missing or outdated required app on every enrolled Mac.
  *
  * Bigger picture:
- * Every run queues InstallEnterpriseApplication for the Macs that miss a required app of their organization:
- * a newly enrolled Mac, a Mac enrolled again after a wipe, every Mac after a new file is registered, and,
- * a day later, a Mac whose install failed or which no longer lists the app. It only queues, at most one batch
- * per run; each install is queued in its own transaction and its failure is caught, so one broken Mac never
- * stops the rest. Each Mac is checked again under its device lock before it is queued, so two overlapping
- * runs, such as on two API pods during a deploy, queue one file once; this per-device lock replaces a lock
- * on the whole job, as in the other Ulak schedulers.
+ * Every run queues InstallEnterpriseApplication for the Macs that miss a required app of their organization, as
+ * {@link DevicePackageQueryService#listMacsMissingRequiredApps} decides: a Mac whose app list, under its current
+ * enrollment or one it renews, already shows the app landed, in the registered version or a newer numeric one, is
+ * not sent the file. It queues at most one batch per run, each install in its own transaction with its failure
+ * caught, so one broken Mac never stops the rest. Each Mac is checked again under its device lock before it is
+ * queued, so two overlapping runs, such as on two API pods during a deploy, queue one file once; this per-device
+ * lock replaces a lock on the whole job, as in the other Ulak schedulers.
  *
  * @docType STANDARD
  * @author Merthan Tukus
