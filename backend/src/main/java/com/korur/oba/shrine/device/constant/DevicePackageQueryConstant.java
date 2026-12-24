@@ -30,10 +30,17 @@ public final class DevicePackageQueryConstant {
     // renewal_chain pairs each ACTIVE enrollment with those enrollments.
     //
     // A command answered before :retryBefore no longer counts when it failed, or when the Mac acknowledged it
-    // and a later app list of the Mac leaves the app out or shows it in a version other than the registered
-    // one. A Mac acknowledges the command before the download and installation finish, so only a list
-    // collected more than :landingGraceSeconds after the answer counts as later. A Mac without a later list
+    // and a later app list of the Mac leaves the app out or shows it only in an older version than the
+    // registered one. A Mac acknowledges the command before the download and installation finish, so only a
+    // list collected more than :landingGraceSeconds after the answer counts as later. A Mac without a later list
     // keeps the benefit of the doubt, so an offline Mac is not sent the package again and again.
+    //
+    // Landed version rule: the listed version has landed when it equals the registered one, or when both are
+    // purely numeric dot-separated versions and the listed one is the same or newer, compared segment by
+    // segment as integers. Apps that update themselves (Cloudflare WARP does) run a newer version than the
+    // registered file, and sending the older file again would downgrade them every day. Any other version is
+    // free text and only counts when it is equal. The cast sits inside CASE because PostgreSQL does not promise
+    // to evaluate AND from left to right, and the cap of 9 digits per segment keeps every segment inside int.
     public static final String MISSING_REQUIRED_APPS = """
             WITH RECURSIVE renewal_chain AS (
                 SELECT a.id AS active_enrollment_id, a.id AS enrollment_id, a.renews_enrollment_id
@@ -76,7 +83,16 @@ public final class DevicePackageQueryConstant {
                                     WHERE app.device_id = i.device_id
                                       AND app.organization_id = i.organization_id
                                       AND lower(app.bundle_id) = lower(p.identifier)
-                                      AND app.version = p.bundle_version
+                                      AND (
+                                          app.version = p.bundle_version
+                                          OR CASE
+                                              WHEN app.version ~ '^[0-9]{1,9}([.][0-9]{1,9})*$'
+                                                  AND p.bundle_version ~ '^[0-9]{1,9}([.][0-9]{1,9})*$'
+                                              THEN CAST(string_to_array(app.version, '.') AS int[])
+                                                  >= CAST(string_to_array(p.bundle_version, '.') AS int[])
+                                              ELSE false
+                                          END
+                                      )
                                 )
                             )
                         )

@@ -54,14 +54,18 @@ public interface DevicePackageInstallRepository
      * first.
      *
      * Bigger picture:
-     * The rule is {@link DevicePackageQueryConstant#MISSING_REQUIRED_APPS}. The limit bounds one run.
+     * The rule is {@link DevicePackageQueryConstant#MISSING_REQUIRED_APPS}, with its landed version rule: a
+     * listed version counts when it equals the registered one, or when both are numeric dot-separated versions
+     * and the listed one is the same or newer, so an app that updates itself is not downgraded. The limit
+     * bounds one run.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-24
      * @param retryBefore         an install answered before this time is sent again when it failed or the
-     *                            registered version is not listed
+     *                            app is not listed in the registered version or a newer one, by the landed
+     *                            version rule
      * @param landingGraceSeconds an app list collected within this many seconds after the Mac acknowledged
      *                            the install is ignored, as the Mac answers before the install finishes
      * @param limit               the most installs to return
@@ -89,7 +93,8 @@ public interface DevicePackageInstallRepository
      * @param deviceId            the device ID
      * @param packageId           the device package ID
      * @param retryBefore         an install answered before this time is sent again when it failed or the
-     *                            registered version is not listed
+     *                            app is not listed in the registered version or a newer one, by the landed
+     *                            version rule
      * @param landingGraceSeconds an app list collected within this many seconds after the Mac acknowledged
      *                            the install is ignored, as the Mac answers before the install finishes
      * @return the Mac with the package; empty when the Mac needs nothing

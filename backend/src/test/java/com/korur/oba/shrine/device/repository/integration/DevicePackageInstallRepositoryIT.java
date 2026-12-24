@@ -397,14 +397,50 @@ class DevicePackageInstallRepositoryIT extends ObaIntegrationTest {
         }
 
         @Test
-        @DisplayName("A Mac that still lists an older version a day after the install is listed again")
+        @DisplayName("A Mac that still lists an older numeric version a day after the install is listed again")
         void olderVersionStillListed_isListed() {
-            // Arrange: the Mac acknowledged the install, and a day later still lists the app in an older version.
+            // Arrange: a day after the install the Mac lists 5.999.0, newer as text but older as numbers.
             Instant installedAt = Instant.parse("2027-01-01T08:00:00Z");
             sendAndAnswer(DeviceCommandStatus.ACKNOWLEDGED, installedAt);
-            listApp(devicePackage.getIdentifier(), "5.2408.0", installedAt.plusSeconds(86_400));
+            listApp(devicePackage.getIdentifier(), "5.999.0", installedAt.plusSeconds(86_400));
 
             // Act and Assert: the Mac is listed.
+            assertThat(findMacsMissing()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("A Mac that lists a newer numeric version, as an app that updates itself does, is not listed")
+        void newerNumericVersionListed_isNotListed() {
+            // Arrange: a day after the install the Mac lists 10.0, older as text but newer as numbers.
+            Instant installedAt = Instant.parse("2027-01-01T08:00:00Z");
+            sendAndAnswer(DeviceCommandStatus.ACKNOWLEDGED, installedAt);
+            listApp(devicePackage.getIdentifier(), "10.0", installedAt.plusSeconds(86_400));
+
+            // Act and Assert: the Mac is not listed, so the newer app is not downgraded.
+            assertThat(findMacsMissing()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A Mac that lists another version that is not purely numeric is listed again")
+        void nonNumericOtherVersionListed_isListed() {
+            // Arrange: a day after the install the Mac lists a version with letters in it.
+            Instant installedAt = Instant.parse("2027-01-01T08:00:00Z");
+            sendAndAnswer(DeviceCommandStatus.ACKNOWLEDGED, installedAt);
+            listApp(devicePackage.getIdentifier(), "5.2410.0-beta", installedAt.plusSeconds(86_400));
+
+            // Act and Assert: only an equal version counts, so the Mac is listed.
+            assertThat(findMacsMissing()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("A Mac that lists a version segment too long for an integer is listed again, without an error")
+        void versionSegmentTooLongListed_isListed() {
+            // Arrange: a day after the install the Mac lists a version with an 11-digit segment.
+            Instant installedAt = Instant.parse("2027-01-01T08:00:00Z");
+            sendAndAnswer(DeviceCommandStatus.ACKNOWLEDGED, installedAt);
+            listApp(devicePackage.getIdentifier(), "5.99999999999.0", installedAt.plusSeconds(86_400));
+
+            // Act and Assert: the version is compared as text, so the query runs and the Mac is listed.
             assertThat(findMacsMissing()).hasSize(1);
         }
 
