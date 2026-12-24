@@ -17,12 +17,13 @@ import java.util.regex.Pattern;
  * Bigger picture:
  * A macOS version is one to three numbers joined by dots, such as 15, 15.2 or 15.2.1. A value in any other shape
  * cannot be compared, so the version rules answer UNKNOWN for it instead of guessing. A Mac that has not checked in
- * for longer than the check-in age may have changed since, so its report no longer counts as current.
+ * for longer than the check-in age may have changed since, so its report no longer counts as current. An app
+ * version is read the same way with more numbers, and a note after a space is left out.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-24
  */
 public final class ComplianceDeviceRuleConstant {
 
@@ -49,6 +50,13 @@ public final class ComplianceDeviceRuleConstant {
 
     // The numbers a macOS version has at most: major, minor and patch.
     public static final int MACOS_VERSION_PARTS = 3;
+
+    // An app version: one to ten numbers of at most nine digits joined by dots, such as 120.0.6099.71, optionally
+    // followed by a space and a note the app adds, such as the build in "6.2.11 (43613)".
+    public static final Pattern APP_VERSION = Pattern.compile("^([0-9]{1,9}(\\.[0-9]{1,9}){0,9})( .*)?$");
+
+    // The group of APP_VERSION that holds the numbers.
+    public static final int APP_VERSION_NUMBERS_GROUP = 1;
 
     // How long ago a Mac may have last checked in and still count as reporting its current state.
     public static final Duration CHECK_IN_MAX_AGE = Duration.ofDays(7);
