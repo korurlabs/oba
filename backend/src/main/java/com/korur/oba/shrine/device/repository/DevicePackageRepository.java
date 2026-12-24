@@ -3,11 +3,16 @@ package com.korur.oba.shrine.device.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+// 2. Third-party
+import jakarta.persistence.LockModeType;
+
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -55,6 +60,41 @@ public interface DevicePackageRepository
      * @return the package; empty when the organization has none for the app
      */
     Optional<DevicePackage> findByOrganizationIdAndIdentifier(UUID organizationId, String identifier);
+
+    /**
+     * Purpose:
+     * Lists the packages of the apps the organization requires, by name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param organizationId the organization of the request
+     * @return the packages; empty when the organization requires no app
+     */
+    List<DevicePackage> findByOrganizationIdAndRequiredTrueOrderByDisplayNameAscIdAsc(UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the package of an app the organization requires and locks its row until the transaction ends.
+     *
+     * Bigger picture:
+     * A parallel registration of the same app waits for the lock or is waited for, so clearing the flag
+     * never writes back the file that registration replaced.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param id             the device package ID
+     * @param organizationId the organization of the request
+     * @return the locked package; empty when the organization requires no app with the id
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM DevicePackage p WHERE p.id = :id AND p.organizationId = :organizationId "
+            + "AND p.required = true")
+    Optional<DevicePackage> findRequiredForUpdate(@Param("id") UUID id,
+            @Param("organizationId") UUID organizationId);
 
     /**
      * Purpose:

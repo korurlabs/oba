@@ -141,7 +141,7 @@ describe("kalkan proxy matcher", () => {
   test("runs on root pages whose slug only starts like an excluded path", () => {
     expect(runsOn("/api-guide")).toBe(true);
     expect(runsOn("/assets-register")).toBe(true);
-    expect(runsOn("/icon.png-notes")).toBe(true);
+    expect(runsOn("/icon.svg-notes")).toBe(true);
   });
 
   test("runs on the Asset section, whose route shares its name with the static files' folder", () => {
@@ -154,7 +154,7 @@ describe("kalkan proxy matcher", () => {
     expect(runsOn("/_next/static/chunks/main.js")).toBe(false);
     expect(runsOn("/_vercel/insights/script.js")).toBe(false);
     expect(runsOn("/assets/korur-mark.png")).toBe(false);
-    expect(runsOn("/icon.png")).toBe(false);
+    expect(runsOn("/icon.svg")).toBe(false);
     expect(runsOn("/favicon.ico")).toBe(false);
   });
 });

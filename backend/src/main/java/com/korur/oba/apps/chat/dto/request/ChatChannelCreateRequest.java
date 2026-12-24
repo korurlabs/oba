@@ -9,7 +9,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
-import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -19,9 +18,17 @@ import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
 
 /**
- * Request payload used to create a text or voice channel. A private
- * channel's members are its creator plus memberIds; a public channel takes no
- * memberIds.
+ * Purpose:
+ * Request payload used to create a text or voice channel.
+ *
+ * Bigger picture:
+ * Every channel is public; visibility is still accepted, as null or PUBLIC,
+ * for clients that send it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Schema(description = "Chat channel create request")
 public record ChatChannelCreateRequest(
@@ -32,28 +39,29 @@ public record ChatChannelCreateRequest(
         @Size(max = ChatConstant.MAX_CHANNEL_NAME_LENGTH, message = "Name must be at most 80 characters")
         String name,
 
-        @Schema(description = "PUBLIC: every member of the organization reads it; PRIVATE: only its members",
-                requiredMode = Schema.RequiredMode.REQUIRED, example = "PUBLIC")
-        @NotNull(message = "Visibility is required")
+        // Every channel is public; DIRECT is refused, so only null or PUBLIC passes.
+        @Schema(description = "Optional; null or PUBLIC. Every channel is public",
+                nullable = true, example = "PUBLIC")
         ChatChannelVisibility visibility,
 
         @Schema(description = "GENERAL; DAILY_UPDATES to receive the daily update cards; PULL_REQUESTS for the "
-                + "pull request talk. Every purpose but GENERAL needs a public channel and is held by one live "
-                + "channel of the organization at most",
+                + "pull request talk. Every purpose but GENERAL is held by one live channel of the "
+                + "organization at most",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "GENERAL")
         @NotNull(message = "Purpose is required")
         ChatChannelPurpose purpose,
-
-        // Null or empty sets no members.
-        @Schema(description = "Members of a private channel besides the admin; ACTIVE members of the organization",
-                nullable = true, example = "[\"3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f\"]")
-        @Size(max = ChatConstant.MAX_CHANNEL_MEMBERS_PER_REQUEST, message = "At most 200 members per request")
-        List<UUID> memberIds,
 
         // Null creates a text channel, so a client that predates voice channels keeps creating text channels.
         @Schema(description = "TEXT for written messages; VOICE for a channel people talk in, which needs the GENERAL "
                 + "purpose and holds no messages. Fixed at creation; null creates a TEXT channel",
                 nullable = true, example = "TEXT")
-        ChatChannelType type
+        ChatChannelType type,
+
+        // Null puts a general channel into the organization's first space, so a client that predates spaces keeps working.
+        @Schema(description = "Optional; the live chat space of this organization a GENERAL channel goes into. Null "
+                + "puts a GENERAL channel into the organization's first space. A channel with another purpose "
+                + "takes no space",
+                nullable = true, example = "3f6c2a1e-8b4d-4c9a-9e2f-1a7b5c3d9e01")
+        UUID spaceId
 ) {
 }
