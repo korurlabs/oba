@@ -18,6 +18,11 @@ import java.util.UUID;
  * (chat_channels_space_ck), so a test that inserts one asks for the
  * organization's space first. The space is deleted with its organization.
  *
+ * A seeded space carries the organization's Everyone group, as every
+ * organization's space does after the migration, so every human member reads
+ * its channels. The link is dated at the epoch, so unread counting starts at
+ * each member's organization join, as it did before spaces.
+ *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
@@ -50,6 +55,17 @@ public final class ChatSpaceSeeds {
         UUID spaceId = UUID.randomUUID();
         jdbc.update("INSERT INTO kazan.chat_spaces (id, name, position, organization_id) VALUES (?, 'Team', 0, ?)",
                 spaceId, organizationId);
+        // The organization's Everyone group, stored when the test organization has none.
+        jdbc.update("INSERT INTO shrine.organization_groups (organization_id, name, type) "
+                + "SELECT ?, 'Everyone', 'EVERYONE'::shrine_organization_group_type_enum "
+                + "WHERE NOT EXISTS (SELECT 1 FROM shrine.organization_groups WHERE organization_id = ? "
+                + "AND type = 'EVERYONE'::shrine_organization_group_type_enum AND deleted = false)",
+                organizationId, organizationId);
+        jdbc.update("INSERT INTO kazan.chat_space_organization_groups (id, space_id, group_id, created_at, updated_at) "
+                + "SELECT gen_random_uuid(), ?, g.id, TIMESTAMPTZ '1970-01-01 00:00:00+00', "
+                + "TIMESTAMPTZ '1970-01-01 00:00:00+00' FROM shrine.organization_groups g "
+                + "WHERE g.organization_id = ? AND g.type = 'EVERYONE'::shrine_organization_group_type_enum "
+                + "AND g.deleted = false", spaceId, organizationId);
         return spaceId;
     }
 

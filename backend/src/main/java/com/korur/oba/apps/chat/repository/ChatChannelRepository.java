@@ -94,12 +94,20 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
     boolean existsByOrganizationIdAndSlugAndIdNot(UUID organizationId, String slug, UUID id);
 
     /**
-     * Finds the IDs of the live channels of an organization a user can read:
-     * the public ones and the private ones with the user on the member list,
-     * kept to the channels of the apps the user may open. Search across
-     * channels takes these IDs as its scope; direct messages and group chats
-     * are left out of it, since they are searched from inside.
+     * Finds the IDs of the live channels of an organization a user can read,
+     * kept to the channels of the apps the user may open. The user must be an
+     * ACTIVE member; a channel without a space (Updates, Pull Requests) is
+     * read by every such member, a channel of a space by owners and admins
+     * and by the readers of its live space: named on it, or reached by a live
+     * organization group of the space's organization assigned to it, groups
+     * resolving as in {@link com.korur.oba.shrine.access.repository.AppGrantRepository}.
+     * Search across channels takes these IDs as its scope; direct messages
+     * and group chats are left out of it, since they are searched from inside.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param userId         ID of the user
      * @param includePurpose whether the user may open Kazan, which the channels with a purpose belong to
@@ -108,13 +116,29 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
      */
     @Query(value = """
             SELECT c.id FROM kazan.chat_channels c
+            JOIN shrine.organization_members om
+              ON om.organization_id = c.organization_id AND om.user_id = :userId
+             AND om.deleted = false AND om.status = 'ACTIVE'
             WHERE c.organization_id = :organizationId
               AND c.deleted = false
               AND c.visibility <> 'DIRECT'
-              AND (c.visibility = 'PUBLIC'
-                   OR EXISTS (SELECT 1 FROM kazan.chat_channel_members cm
-                              WHERE cm.channel_id = c.id
-                                AND cm.user_id = :userId))
+              AND (c.space_id IS NULL
+                   OR om.role IN ('OWNER', 'ADMIN')
+                   OR EXISTS (SELECT 1 FROM kazan.chat_spaces s
+                              WHERE s.id = c.space_id AND s.deleted = false
+                                AND (EXISTS (SELECT 1 FROM kazan.chat_space_members sm
+                                             WHERE sm.space_id = s.id AND sm.user_id = om.user_id)
+                                     OR EXISTS (SELECT 1 FROM kazan.chat_space_organization_groups sog
+                                                JOIN shrine.organization_groups g ON g.id = sog.group_id
+                                                 AND g.organization_id = s.organization_id AND g.deleted = false
+                                                WHERE sog.space_id = s.id
+                                                  AND ((g.type = 'EVERYONE'
+                                                        AND NOT EXISTS (SELECT 1 FROM shrine.users u
+                                                                        WHERE u.id = om.user_id AND u.kind = 'AGENT'))
+                                                       OR (g.type = 'CUSTOM'
+                                                           AND EXISTS (SELECT 1 FROM shrine.organization_group_members gm
+                                                                       WHERE gm.group_id = g.id AND gm.user_id = om.user_id
+                                                                         AND gm.deleted = false)))))))
               AND ((c.purpose <> 'GENERAL' AND :includePurpose)
                    OR (c.purpose = 'GENERAL' AND :includeChat))
             """, nativeQuery = true)
@@ -145,12 +169,18 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
     /**
      * Tells in one statement whether a user can read a channel: the user is
      * an {@link com.korur.oba.shrine.organization.enums.OrganizationMemberStatus#ACTIVE}
-     * member of the organization, and the channel is live, of the
-     * organization, and {@link com.korur.oba.apps.chat.enums.ChatChannelVisibility#PUBLIC}
-     * or has the user on its member list, and the user may open its app.
+     * member of the organization, the channel is live and of the
+     * organization, the user may open its app, and the user reaches the
+     * channel's place: the member list of a direct conversation; for any
+     * other channel, no space, or an owner or admin role, or a reader of its
+     * live space as in {@link #findReadableChannelIds}.
      * Serves the realtime subscription check and its revalidation, which must
      * not throw.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      * @param organizationId ID of the organization
      * @param userId         ID of the user
      * @param channelId      ID of the channel
@@ -169,10 +199,32 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
                 WHERE c.id = :channelId
                   AND c.organization_id = :organizationId
                   AND c.deleted = false
-                  AND (c.visibility = 'PUBLIC'
-                       OR EXISTS (SELECT 1 FROM kazan.chat_channel_members cm
-                                  WHERE cm.channel_id = c.id
-                                    AND cm.user_id = :userId))
+                  AND ((c.visibility = 'DIRECT'
+                        AND EXISTS (SELECT 1 FROM kazan.chat_channel_members cm
+                                    WHERE cm.channel_id = c.id
+                                      AND cm.user_id = :userId))
+                       OR (c.visibility <> 'DIRECT'
+                           AND (c.space_id IS NULL
+                                OR om.role IN ('OWNER', 'ADMIN')
+                                OR EXISTS (SELECT 1 FROM kazan.chat_spaces s
+                                           WHERE s.id = c.space_id AND s.deleted = false
+                                             AND (EXISTS (SELECT 1 FROM kazan.chat_space_members sm
+                                                          WHERE sm.space_id = s.id AND sm.user_id = om.user_id)
+                                                  OR EXISTS (SELECT 1 FROM kazan.chat_space_organization_groups sog
+                                                             JOIN shrine.organization_groups g ON g.id = sog.group_id
+                                                              AND g.organization_id = s.organization_id
+                                                              AND g.deleted = false
+                                                             WHERE sog.space_id = s.id
+                                                               AND ((g.type = 'EVERYONE'
+                                                                     AND NOT EXISTS (SELECT 1 FROM shrine.users u
+                                                                                     WHERE u.id = om.user_id
+                                                                                       AND u.kind = 'AGENT'))
+                                                                    OR (g.type = 'CUSTOM'
+                                                                        AND EXISTS (SELECT 1
+                                                                                    FROM shrine.organization_group_members gm
+                                                                                    WHERE gm.group_id = g.id
+                                                                                      AND gm.user_id = om.user_id
+                                                                                      AND gm.deleted = false)))))))))
                   AND ((c.purpose <> 'GENERAL' AND :includePurpose)
                        OR (c.purpose = 'GENERAL' AND :includeChat)))
             """, nativeQuery = true)
