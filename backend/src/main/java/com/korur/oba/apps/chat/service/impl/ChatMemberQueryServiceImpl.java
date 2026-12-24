@@ -245,23 +245,27 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
                                                       boolean authorsOnly) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_MEMBERS_SELECTING,
                 channelId, authorsOnly);
-        Set<UUID> listed = null;
-        ChatChannel channel = null;
+        // No channel named: every active member stays in, and nothing is read from a channel.
+        if (channelId == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_MEMBERS_SELECTED,
+                    channelId, false);
+            return null;
+        }
         // A named channel is checked before anything is read from it.
-        if (channelId != null) {
-            channel = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), channelId);
-        }
+        ChatChannel channel = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), channelId);
         // Only authors asked for: the distinct authors of the channel's live messages.
-        if (channel != null && authorsOnly) {
-            listed = new HashSet<>(chatMessageRepository.findAuthorIdsByChannelId(channel.getId()));
+        if (authorsOnly) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_MEMBERS_SELECTED,
+                    channelId, true);
+            return new HashSet<>(chatMessageRepository.findAuthorIdsByChannelId(channel.getId()));
         }
+        Set<UUID> listed = null;
         // A direct message's readers are its member list.
-        if (channel != null && !authorsOnly && channel.getVisibility() == ChatChannelVisibility.DIRECT) {
+        if (channel.getVisibility() == ChatChannelVisibility.DIRECT) {
             listed = new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId()));
         }
         // A space channel's readers are the readers of its space, never the whole organization.
-        if (channel != null && !authorsOnly && channel.getVisibility() != ChatChannelVisibility.DIRECT
-                && channel.getSpaceId() != null) {
+        if (channel.getVisibility() != ChatChannelVisibility.DIRECT && channel.getSpaceId() != null) {
             listed = new HashSet<>(chatChannelQueryService.findReaderIds(channel));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_MEMBERS_SELECTED,
