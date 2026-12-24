@@ -9,9 +9,15 @@ interface MarkdownIt {
 
 const TAG = /<\/?([a-z][^\s/<>]*)(?:"[^"]*"|'[^']*'|[^"'<>])*>/gi;
 
-/** Whether HTML has an element of this name. A name with a hyphen is only ever a custom element. */
+/**
+ * Whether HTML has an element of this name. Some browsers throw when asked for
+ * an element with a name that is not valid, such as `john@x.com`, so only a
+ * name that HTML could have reaches the DOM.
+ */
 function isHtmlElement(name: string): boolean {
-  return !name.includes("-") && !(document.createElement(name) instanceof HTMLUnknownElement);
+  return (
+    /^[a-z][a-z0-9]*$/i.test(name) && !(document.createElement(name) instanceof HTMLUnknownElement)
+  );
 }
 
 /**

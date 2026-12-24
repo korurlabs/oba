@@ -522,6 +522,24 @@ describe("placeholders and code blocks in a stored text", () => {
     expect(roundTrip("<KEY>\n\nafter")).toBe("&lt;KEY&gt;\n\nafter");
   });
 
+  test("a name that no element can have is text, and is never asked of the browser", () => {
+    const original = document.createElement.bind(document);
+    document.createElement = ((name: string, options?: ElementCreationOptions) => {
+      if (!/^[a-z][a-z0-9-]*$/i.test(name)) throw new Error(`InvalidCharacterError: ${name}`);
+      return original(name, options);
+    }) as typeof document.createElement;
+    try {
+      expect(roundTrip("<div>\nContact <john@x.com>\n</div>")).toContain("&lt;john@x.com&gt;");
+      const lines = roundTrip("<KEY>\n<GET|POST> <key=value>");
+      for (const name of ["KEY", "GET|POST", "key=value"]) {
+        expect(lines).toContain(`&lt;${name}&gt;`);
+      }
+    } finally {
+      Reflect.deleteProperty(document, "createElement");
+    }
+    expect(document.createElement("p").tagName).toBe("P");
+  });
+
   test("a tag that is not HTML never becomes an element, whatever it holds", () => {
     const { html } = load('a <foo onclick="x()" title="<img src=x>">b</foo>');
     expect(html).not.toMatch(/<(foo|img)/);
