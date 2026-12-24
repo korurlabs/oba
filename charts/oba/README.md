@@ -110,7 +110,7 @@ The chart runs one [Stalwart](https://stalw.art) mail server (AGPL-3.0, `docker.
 
 1. **Names.** `stalwart.hostname`, such as `mx.example.com`, and `stalwart.domains`, such as `[example.com]`.
 2. **Sign-in.** `stalwart.oidc.issuer`, the issuer of the tokens the API forwards. A token opens the mailbox of its `email` claim when it names the audience `stalwart` and carries the scopes `urn:ietf:params:oauth:scope:mail`, `:contacts` and `:calendars`; add both to the client of the Mail app. Make sure that nobody can change their email address in the identity provider without proving that it is theirs. There are no mailbox passwords and no app passwords.
-3. **DNS and port 25.** Point the hostname at the Service `<fullname>-stalwart-smtp` and the MX record of each domain at the hostname. Publish SPF (`v=spf1 mx -all`, or what your relay asks for), DMARC and DKIM records. Stalwart makes the DKIM keys when it first runs: restart the Deployment once, and `kubectl logs deployment/<fullname>-stalwart -c setup` prints the records. Give the outgoing address a reverse DNS name equal to the hostname. Your firewall must let port 25 in, and out unless you use a relay: many clouds block it.
+3. **DNS and port 25.** Point the hostname at the Service `<fullname>-stalwart-smtp` and the MX record of each domain at the hostname. Publish SPF (`v=spf1 mx -all`, or what your relay asks for), DMARC (`v=DMARC1; p=reject`) and DKIM records. Without `p=reject`, forged mail from your own domain is accepted. Stalwart makes the DKIM keys when it first runs: restart the Deployment once, and `kubectl logs deployment/<fullname>-stalwart -c setup` prints the records. Give the outgoing address a reverse DNS name equal to the hostname. Your firewall must let port 25 in, and out unless you use a relay: many clouds block it.
 4. **A certificate** for the hostname, in a Secret of type `kubernetes.io/tls` named in `stalwart.tls.existingSecret`, for example from cert-manager. Without one, Stalwart offers a self-signed certificate: most servers still encrypt and deliver, but one that checks (MTA-STS or DANE) does not. Stalwart reads the files at start, so restart it after a renewal.
 
 The install succeeds without them, and the notes Helm prints say what is missing.
@@ -121,7 +121,7 @@ The install succeeds without them, and the notes Helm prints say what is missing
 | `stalwart.hostname`, `stalwart.domains` | empty | Public name, and the domains it receives mail for. The first domain is the default. |
 | `stalwart.oidc.issuer`, `audience`, `usernameClaim` | empty, `stalwart`, `email` | Who signs people in. |
 | `stalwart.tls.existingSecret` | empty | Certificate for port 25. |
-| `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587` | Server that takes all outgoing mail, with a Secret that holds `password`. Its certificate must be valid. Empty sends directly to each domain. |
+| `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587` | Server that takes all outgoing mail, with a Secret that holds `password`. Its certificate must be valid, or nothing is sent. Empty sends directly to each domain. |
 | `stalwart.smtp.service.type`, `externalTrafficPolicy`, `annotations` | `LoadBalancer`, `Local`, `{}` | Service for port 25. `Local` keeps the sender's address, which the spam checks need. |
 | `stalwart.persistence.size`, `storageClass`, `existingClaim` | `20Gi`, the cluster's default | Volume with all mail. |
 | `stalwart.serviceAccount.annotations` | `{}` | For the ServiceAccount `<fullname>-stalwart`. |
@@ -130,9 +130,11 @@ The install succeeds without them, and the notes Helm prints say what is missing
 
 - **Ports.** The server listens on 25 and 8080 only: no IMAP, POP3, ManageSieve or submission. Port 8080 has a `ClusterIP` Service for the API, answers only `/jmap` and the probes, and refuses passwords. Never give it an Ingress.
 - **No open relay.** Only a signed-in sender may write to other domains (`MtaStageRcpt.allowRelaying`), and port 25 offers no sign-in.
-- **Settings.** Stalwart keeps its settings with the mail. An init container writes the chart's values there at every start, so they win over a change made by hand. A domain you remove from the values stays in the server.
+- **Settings.** Stalwart keeps its settings with the mail. An init container writes the chart's values there at every start, so they win over a change made by hand. A domain you remove from the values stays in the server. An empty `oidc.issuer` turns sign-in off.
 - **Back up the volume**. Helm keeps the volume on uninstall and when you turn the server off.
-- **Restarts.** There is one pod. A release of Oba does not restart it; a change of its own values does, and mail then waits at the sending servers. If the issuer cannot be reached while Stalwart starts, sign-in fails until you restart it.
+- **Restarts.** There is one pod. A release of Oba does not restart it; a change of its own values does, and mail then waits at the sending servers. At start, `setup` waits up to five minutes for the issuer, says so in its log, then fails and starts again. While the issuer is down, a restarted pod receives no mail.
+- **Limits.** A message is at most 35 MiB, which is a 25 MiB attachment. Messages in transit share 256 MiB, and port 25 takes 256 connections at once, 5 new ones per second from one address, and 25 messages per hour from one domain to one person. Beyond these Stalwart refuses for the moment, and the sending server tries again. It cannot limit how many connections one address keeps open.
+- **Forged mail.** Stalwart refuses mail that fails DMARC when the domain in `From` asks for `p=reject`. Forwarded mail passes while its DKIM signature is intact. A mailing list that changes mail from such a domain and keeps its `From` is refused, as at other large providers. A service that sends in your name needs your SPF or DKIM record.
 - Port 25 inside the pod needs the sysctl `net.ipv4.ip_unprivileged_port_start`, which Kubernetes counts as safe. The pod meets the restricted Pod Security Standard.
 - At start and every day Stalwart downloads its spam rules and network lists from GitHub. It works without them, but filters less.
 

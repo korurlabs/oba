@@ -13,6 +13,20 @@
 #   replace  removes every object of a type and creates those of the value
 set -eu
 
+# Stalwart gives up on the issuer after half a minute and then refuses every
+# sign-in until it restarts. After a node restart both start together, so wait.
+issuer="$(sed -n 's/.*"issuerUrl":"\([^"]*\)".*/\1/p' "${CONFIG_PATH%/*}/plan")"
+waited=0
+while [ -n "$issuer" ] && ! curl -sSf -o /dev/null --max-time 10 "${issuer%/}/.well-known/openid-configuration"; do
+  if [ "$waited" -ge 300 ]; then
+    echo "Stopped: the issuer $issuer (stalwart.oidc.issuer) did not answer, so nobody could sign in." >&2
+    exit 1
+  fi
+  echo "Waiting for the issuer $issuer"
+  sleep 5
+  waited=$((waited + 5))
+done
+
 port=8081
 password="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 created=""

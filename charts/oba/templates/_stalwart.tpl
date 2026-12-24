@@ -67,10 +67,12 @@ resources:
 
 {{/*
 The settings of the server, one step per line, for files/stalwart-setup.sh.
+Stalwart merges a value into the stored one: an expression without rules needs an
+empty "match", or it keeps the rules Stalwart ships with.
 */}}
 {{- define "oba.stalwart.plan" -}}
 {{- $ports := dict
-  "smtp" (dict "name" "smtp" "protocol" "smtp" "bind" (dict "[::]:25" true))
+  "smtp" (dict "name" "smtp" "protocol" "smtp" "bind" (dict "[::]:25" true) "maxConnections" 256)
   "http" (dict "name" "http" "protocol" "http" "bind" (dict "[::]:8080" true) "useTls" false) }}
 {{- $manual := dict "@type" "Manual" }}
 {{- with .Values.stalwart }}
@@ -85,8 +87,12 @@ replace Application - - {{ dict "admin" (dict "description" "Stalwart Web Interf
 {{- /* Every request comes from the API, so failed sign-ins of one person must not ban its address. */}}
 set Security - - {"authBanRate":null}
 {{- /* Not an open relay: only a signed-in sender reaches other domains, and SMTP offers no sign-in. */}}
-set MtaStageRcpt - - {"allowRelaying":{"else":"!is_empty(authenticated_as)"}}
-set MtaStageAuth - - {"saslMechanisms":{"else":"false"}}
+set MtaStageRcpt - - {"allowRelaying":{"match":{},"else":"!is_empty(authenticated_as)"}}
+set MtaStageAuth - - {"saslMechanisms":{"match":{},"else":"false"}}
+{{- /* Refuse forged mail when its domain asks for that. Stalwart only takes note of it by default. */}}
+set SenderAuth - - {"dmarcVerify":{"match":{"0":{"if":"local_port == 25","then":"strict"}},"else":"disable"}}
+{{- /* Messages are held in memory while they arrive. */}}
+set MtaStageData - - {"maxMessageSize":{"match":{},"else":"36700160"}}
 replace Tracer - - {"console":{"@type":"Stdout","level":"info","ansi":false}}
 {{- /* The defaults add up to more than the memory limit. */}}
 set Cache - - {"messages":134217728,"messagesLarge":0,"groupwareLarge":0}
@@ -94,12 +100,14 @@ set Cache - - {"messages":134217728,"messagesLarge":0,"groupwareLarge":0}
 upsert Domain domain-{{ $i }} {{ dict "name" $domain | toJson }} {{ dict "name" $domain "certificateManagement" $manual "dnsManagement" $manual "dkimManagement" (dict "@type" "Automatic") | toJson }}
 {{- end }}
 {{- if and .hostname .domains }}
-set SystemSettings - - {{ dict "defaultHostname" .hostname "defaultDomainId" "#domain-0" | toJson }}
+set SystemSettings - - {{ dict "defaultHostname" .hostname "defaultDomainId" "#domain-0" "maxBufferedMemory" 268435456 | toJson }}
 {{- end }}
+{{- $directory := dict "directoryId" nil }}
 {{- if .oidc.issuer }}
+{{- $directory = dict "directoryId" "#sign-in" }}
 upsert Directory sign-in {} {{ dict "@type" "Oidc" "description" "Sign-in" "issuerUrl" .oidc.issuer "claimUsername" .oidc.usernameClaim "acceptedAudiences" (dict .oidc.audience true) "unscopedTokens" "reject" | toJson }}
-set Authentication - - {"directoryId":"#sign-in"}
 {{- end }}
+set Authentication - - {{ $directory | toJson }}
 {{- $certificate := dict "certificate" (dict "@type" "File" "filePath" "/tls/tls.crt") "privateKey" (dict "@type" "File" "filePath" "/tls/tls.key") }}
 replace Certificate - - {{ ternary (dict "smtp" $certificate) dict (ne .tls.existingSecret "") | toJson }}
 {{- /* A route name Stalwart does not know falls back to direct delivery, so it is written once. */}}
@@ -117,7 +125,9 @@ replace Certificate - - {{ ternary (dict "smtp" $certificate) dict (ne .tls.exis
 {{- $_ := set $routes $route (dict "@type" "Relay" "name" $route "host" .relay.host "port" (int .relay.port) "protocol" "smtp" "implicitTls" (eq (int .relay.port) 465) "auth" $auth) }}
 {{- /* The relay gets a password, so its certificate must be valid at every attempt. */}}
 {{- $_ := set $tls $route (dict "name" $route "startTls" "require" "dane" "disable" "mtaSts" "disable") }}
-{{- $strategy = dict "else" (squote $route) }}
+{{- $strategy = dict "match" dict "else" (squote $route) }}
+{{- else if or .relay.username .relay.existingSecret }}
+{{- fail "stalwart.relay.host is empty, but stalwart.relay.username or existingSecret is set" }}
 {{- end }}
 replace MtaRoute - - {{ $routes | toJson }}
 replace MtaTlsStrategy - - {{ $tls | toJson }}
