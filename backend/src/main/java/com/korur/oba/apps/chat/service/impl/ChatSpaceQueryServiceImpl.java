@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -18,6 +17,7 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.entity.ChatSpace;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
@@ -28,9 +28,6 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.organization.entity.OrganizationMember;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
@@ -40,7 +37,8 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * Each read is one native query that resolves named members and organization
  * groups together, so chat never reads the access domain's repositories and
  * the group rule is written only in the queries of the chat space
- * repositories.
+ * repositories. Who sees a space as an owner or admin is decided by
+ * {@link ChatSpaceAccessHelper}, the one rule every chat read shares.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -58,7 +56,7 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
     private final ChatSpaceMemberRepository chatSpaceMemberRepository;
     private final ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
     private final ChatValidator chatValidator;
-    private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final LoggingService loggingService;
 
     @Override
@@ -141,7 +139,7 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
         // The space must be a live space of the organization.
         ChatSpace space = getEntityById(organizationId, spaceId);
         // Owners and admins see every space; anyone else must read it.
-        boolean sees = readsEverySpace(organizationId, userId) || isMember(spaceId, userId);
+        boolean sees = chatSpaceAccessHelper.isAllowedToReadSpace(organizationId, spaceId, userId);
         chatValidator.ensureSpaceSeen(spaceId, userId, sees);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ACCESS_VERIFIED,
@@ -154,9 +152,8 @@ public class ChatSpaceQueryServiceImpl implements ChatSpaceQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_WIDE_READER_CHECKING,
                 organizationId, userId);
 
-        // Only an OWNER or ADMIN of the organization sees every space.
-        Optional<OrganizationMember> member = organizationMemberQueryService.findMember(organizationId, userId);
-        boolean ownerOrAdmin = member.isPresent() && member.get().getRole().isAtLeast(OrganizationMemberRole.ADMIN);
+        // Only an active OWNER or ADMIN of the organization sees every space.
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(userId);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_WIDE_READER_CHECKED,
                 organizationId, userId, ownerOrAdmin);
