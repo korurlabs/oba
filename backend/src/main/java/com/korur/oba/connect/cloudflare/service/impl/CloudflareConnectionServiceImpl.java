@@ -112,10 +112,13 @@ public class CloudflareConnectionServiceImpl implements CloudflareConnectionServ
     // Saves and flushes, so a unique value a concurrent write took first answers the same 409 as the
     // validator's check; any other constraint is a fault and is thrown on.
     private CloudflareConnection saveConnection(CloudflareConnection connection) {
+        // A new connection has no id until it is saved, so name the organization that owns it.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, CloudflareConnectionServiceLogConstant.CONNECTION_SAVING,
-                connection.getId());
+                connection.getOrganizationId());
         try {
+            // Write and flush now, so a unique value taken first fails here and not at commit.
             CloudflareConnection savedConnection = cloudflareConnectionRepository.saveAndFlush(connection);
+            // The saved row carries its id and version.
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, CloudflareConnectionServiceLogConstant.CONNECTION_SAVED,
                     savedConnection.getId(), savedConnection.getVersion());
             return savedConnection;
