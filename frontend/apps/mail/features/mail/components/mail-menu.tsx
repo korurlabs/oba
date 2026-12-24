@@ -20,11 +20,13 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
 } from "@oba/ui/sky/sidebar";
 import { CALENDAR_PATH, mailViewPath, newMailPath } from "@/lib/routes";
+import { useMailCounts } from "../hooks/use-mails";
 import { MailFolderSchema, SharedMailboxSchema, type MailFolder } from "../schemas";
 
 type Icon = ComponentType<{ className?: string }>;
@@ -46,15 +48,18 @@ export type MailMenuProps = {
 
 /**
  * Mail's menu: the button for a new mail, the user's folders, the mailboxes
- * the team shares and the calendar. A click closes the menu sheet of a
+ * the team shares and the calendar. A folder that holds something to look at
+ * carries its number. A click closes the menu sheet of a
  * narrow window, because the sheet covers the page it opens.
  */
 export function MailMenu({ pathname, link: Link }: MailMenuProps) {
   const t = useTranslations("menu");
   const { setOpenMobile } = useSidebar();
+  // While the counts load or fail the folders show without a number.
+  const counts: Partial<Record<string, number>> = useMailCounts().data?.data ?? {};
   const closeSheet = () => setOpenMobile(false);
 
-  const entry = (href: string, label: string, EntryIcon: Icon) => {
+  const entry = (href: string, label: string, EntryIcon: Icon, count = 0) => {
     const isActive = matchesPath(pathname, href);
     return (
       <SidebarMenuItem key={href}>
@@ -64,6 +69,11 @@ export function MailMenu({ pathname, link: Link }: MailMenuProps) {
             <span>{label}</span>
           </Link>
         </SidebarMenuButton>
+        {count > 0 && (
+          <SidebarMenuBadge className="right-2 peer-data-[size=default]/menu-button:top-2.5">
+            {count}
+          </SidebarMenuBadge>
+        )}
       </SidebarMenuItem>
     );
   };
@@ -82,7 +92,12 @@ export function MailMenu({ pathname, link: Link }: MailMenuProps) {
         <SidebarGroupContent>
           <SidebarMenu className="gap-0.5">
             {MailFolderSchema.options.map((folder) =>
-              entry(mailViewPath(folder), t(`folders.${folder}`), FOLDER_ICONS[folder])
+              entry(
+                mailViewPath(folder),
+                t(`folders.${folder}`),
+                FOLDER_ICONS[folder],
+                counts[folder]
+              )
             )}
           </SidebarMenu>
         </SidebarGroupContent>

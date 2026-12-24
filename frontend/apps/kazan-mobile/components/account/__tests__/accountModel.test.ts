@@ -43,12 +43,12 @@ describe("accountSubtitle", () => {
 
 describe("versionLabel", () => {
   test("shows name, version, build and organization", () => {
-    expect(versionLabel("Kazan", "1.0", "24", "Korur")).toBe("Kazan 1.0 (24) · Korur");
+    expect(versionLabel("Operate", "1.0", "24", "Korur")).toBe("Operate 1.0 (24) · Korur");
   });
 
   test("leaves out what the build does not report", () => {
-    expect(versionLabel("Kazan", "1.0", null, null)).toBe("Kazan 1.0");
-    expect(versionLabel("Kazan", null, null, "Korur")).toBe("Kazan · Korur");
+    expect(versionLabel("Operate", "1.0", null, null)).toBe("Operate 1.0");
+    expect(versionLabel("Operate", null, null, "Korur")).toBe("Operate · Korur");
   });
 });
 

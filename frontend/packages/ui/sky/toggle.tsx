@@ -13,6 +13,10 @@ const toggleVariants = cva(
         default: "bg-transparent",
         outline:
           "border border-input bg-transparent shadow-xs hover:bg-accent hover:text-accent-foreground",
+        // For a toggle that lies on the tinted page instead of a white panel, where
+        // the light fill of the outline variant hardly shows which one is on.
+        tinted:
+          "border border-primary/30 bg-card text-muted-foreground shadow-xs hover:bg-accent hover:text-accent-foreground data-[state=on]:bg-primary/20 data-[state=on]:font-semibold data-[state=on]:text-foreground",
       },
       size: {
         default: "h-9 min-w-9 px-2",
