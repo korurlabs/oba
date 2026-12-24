@@ -647,6 +647,7 @@
         "groups": "Kuruluş grupları",
         "groupsPlaceholder": "Grup ekle",
         "groupsEmpty": "Atanmış kuruluş grubu yok.",
+        "peopleLoadError": "Kişiler yüklenemedi.",
         "groupsLoadError": "Kuruluş grupları yüklenemedi.",
         "groupMembers": "{count, plural, one {# üye} other {# üye}}",
         "removeGroup": "{name} grubunu kaldır",

@@ -647,6 +647,7 @@
         "groups": "Organization groups",
         "groupsPlaceholder": "Add a group",
         "groupsEmpty": "No organization group is assigned.",
+        "peopleLoadError": "The people could not be loaded.",
         "groupsLoadError": "Organization groups could not be loaded.",
         "groupMembers": "{count, plural, one {# member} other {# members}}",
         "removeGroup": "Remove {name}",
