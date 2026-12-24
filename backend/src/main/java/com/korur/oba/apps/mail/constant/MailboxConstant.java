@@ -35,6 +35,8 @@ public final class MailboxConstant {
 
     public static final String TYPE_HTML = "text/html";
     public static final String TYPE_TEXT = "text/plain";
+    public static final String TYPE_UNKNOWN = "application/octet-stream";
+    public static final Pattern CONTENT_TYPE = Pattern.compile("[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+");
     public static final String FILE_WITHOUT_NAME = "attachment";
     public static final int FILE_NAME_MAX_LENGTH = 200;
     // The largest file that is passed on (25 MiB), which is also about the most other mail servers accept.
@@ -46,8 +48,16 @@ public final class MailboxConstant {
     public static final List<String> AUTOMATIC_SENDERS = List.of("noreply", "no-reply", "donotreply",
             "do-not-reply", "mailer-daemon");
 
+    // One bare address: no name, no list and no comment, which mail headers allow and a recipient here is not.
+    public static final Pattern ADDRESS = Pattern.compile(
+            "[^\\s\\p{Cntrl}@<>\"(),:;\\[\\]\\\\]{1,64}@[\\p{L}\\p{N}-]+(\\.[\\p{L}\\p{N}-]+)+");
+
+    // How long the mail server keeps a sent mail back, so that it can still be undone. The recipient waits as long.
+    public static final int SEND_HOLD_SECONDS = 20;
+
     // The JMAP marks every mail program knows.
     public static final String KEYWORD_SEEN = "$seen";
+    public static final String KEYWORD_DRAFT = "$draft";
     public static final String KEYWORD_ANSWERED = "$answered";
 
     // Oba's own marks: how the user answered an invitation. They live on the mail, so Oba stores nothing.

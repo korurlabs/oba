@@ -22,5 +22,11 @@ public final class MailboxExceptionLogConstant {
     public static final String UNDO_TOKEN_UNREADABLE = "An undo token could not be read: cause={}";
     public static final String CHANGE_NOT_FOUND = "A change of mail {} can no longer be undone";
     public static final String FOLDER_NOT_ALLOWED = "Mail cannot be moved to {}";
+    public static final String SENDER_NOT_ALLOWED = "The user may not send from {}";
+    public static final String RECIPIENT_INVALID = "A mail to send has no valid recipient";
+    public static final String MAIL_NOT_SENT = "The mail server did not take mail {} to send";
+    public static final String DRAFT_NOT_FOUND = "The user has no draft {}";
+    public static final String FOLLOW_UP_FAILED = "A mail was sent, but mail {} was not updated for it: cause={}";
+    public static final String SENDING_NOT_CANCELED = "Submission {} had already left";
     public static final String ATTACHMENT_TOO_LARGE = "A file of {} bytes is over the limit of {}";
 }

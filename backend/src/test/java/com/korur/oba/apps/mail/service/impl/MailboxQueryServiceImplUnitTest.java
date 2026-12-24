@@ -81,7 +81,8 @@ class MailboxQueryServiceImplUnitTest {
             assertThat(mail.html()).isEqualTo("<p>Hi<img></p>\n");
             assertThat(mail.hasBlockedImages()).isTrue();
             assertThat(mail.isAutomatic()).isTrue();
-            assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "offer.pdf", 12));
+            assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "offer.pdf",
+                    "application/pdf", 12));
             assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
         }
 

@@ -93,8 +93,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Its text, and its HTML without anything that could harm the reader
         MailContent content = mailContentReader.read(mail.email(), showRemoteImages);
-        MailboxMessageResponse response = mailboxMessageMapper.toMessageResponse(mail,
-                mailboxes.accounts().get(mail.location().mailbox()), content);
+        MailboxMessageResponse response = mailboxMessageMapper.toMessageResponse(mail, mailboxes, content);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAIL_READ, mailId,
                 response.attachments().size());
         return response;

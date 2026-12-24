@@ -1,5 +1,8 @@
 package com.korur.oba.apps.mail.dto.response;
 
+// 4. Internal
+import com.korur.oba.apps.mail.enums.MailboxKey;
+
 // 2. Third-party
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,6 +25,10 @@ public record MailboxMessageResponse(
 
         @JsonUnwrapped
         MailboxMessageSummaryResponse row,
+
+        @Schema(description = "The mailbox whose address it is from, which a draft goes on with; own when it is none "
+                + "of the user's", example = "own", requiredMode = Schema.RequiredMode.REQUIRED)
+        MailboxKey from,
 
         @Schema(description = "The text; an empty line parts two paragraphs", requiredMode = Schema.RequiredMode.REQUIRED)
         String text,

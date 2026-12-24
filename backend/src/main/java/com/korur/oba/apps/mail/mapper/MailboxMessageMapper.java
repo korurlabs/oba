@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 // 4. Internal
@@ -14,6 +15,7 @@ import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailContent;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
@@ -67,14 +69,16 @@ public class MailboxMessageMapper {
     /**
      * Maps a mail with what is inside it.
      *
-     * @param mail    the mail and where it is
-     * @param account the mail server's account of its mailbox
-     * @param content its text and HTML, already safe to show
+     * @param mail      the mail and where it is
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param content   its text and HTML, already safe to show
      * @return the whole mail
      */
-    public MailboxMessageResponse toMessageResponse(FoundMail mail, StalwartAccount account, MailContent content) {
+    public MailboxMessageResponse toMessageResponse(FoundMail mail, OpenMailboxes mailboxes, MailContent content) {
+        StalwartAccount account = mailboxes.accounts().get(mail.location().mailbox());
         return MailboxMessageResponse.builder()
                 .row(toSummaryResponse(mail.location().mailbox(), account, mail.folder(), mail.email()))
+                .from(findSender(mail.email(), mailboxes))
                 .text(content.text())
                 .html(content.html())
                 .hasBlockedImages(content.hasBlockedImages())
@@ -104,9 +108,27 @@ public class MailboxMessageMapper {
         List<MailboxAttachmentResponse> attachments = new ArrayList<>();
         for (StalwartEmailPart file : email.attachments()) {
             attachments.add(new MailboxAttachmentResponse(file.blobId(),
-                    MailFileNameHelper.clean(file.name()), file.size()));
+                    MailFileNameHelper.clean(file.name()), selectContentType(file), file.size()));
         }
         return attachments;
+    }
+
+    private String selectContentType(StalwartEmailPart file) {
+        if (file.type() != null && MailboxConstant.CONTENT_TYPE.matcher(file.type()).matches()) {
+            return file.type();
+        }
+        return MailboxConstant.TYPE_UNKNOWN;
+    }
+
+    private MailboxKey findSender(StalwartEmail email, OpenMailboxes mailboxes) {
+        for (StalwartEmailAddress sender : email.from()) {
+            for (Map.Entry<MailboxKey, StalwartAccount> mailbox : mailboxes.accounts().entrySet()) {
+                if (mailbox.getValue().name().equalsIgnoreCase(sender.email())) {
+                    return mailbox.getKey();
+                }
+            }
+        }
+        return MailboxKey.OWN;
     }
 
     private boolean isOutgoing(StalwartAccount account, MailboxFolder folder, StalwartEmail email) {

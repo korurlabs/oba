@@ -11,9 +11,10 @@ import java.util.List;
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-24
- * @param restores the mails to put back, in order
+ * @param submissionId the sending to cancel first, or null when nothing was sent
+ * @param restores     the mails to put back, in order
  */
-public record MailUndo(List<MailRestore> restores) {
+public record MailUndo(String submissionId, List<MailRestore> restores) {
 
     // A change touches a few mails at most.
     private static final int MAX_RESTORES = 4;

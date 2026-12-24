@@ -8,13 +8,18 @@ import org.springframework.stereotype.Component;
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
+// 3. Java SDK
+import java.util.List;
+
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -92,6 +97,37 @@ public class MailboxValidator {
         if (folder == MailboxFolder.DRAFTS || folder == MailboxFolder.SENT) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FOLDER_NOT_ALLOWED, folder);
             throw new ValidationException(ExceptionDomainMailError.VAL_FOLDER_NOT_ALLOWED);
+        }
+    }
+
+    /**
+     * Ensures a mail about to be sent goes to real addresses.
+     *
+     * @param recipients its recipients
+     * @throws ValidationException VAL_RECIPIENT_INVALID when there is none, or one is no address
+     */
+    public void ensureRecipients(List<StalwartEmailAddress> recipients) {
+        boolean isValid = !recipients.isEmpty();
+        for (StalwartEmailAddress recipient : recipients) {
+            isValid = isValid && recipient.email() != null
+                    && MailboxConstant.ADDRESS.matcher(recipient.email()).matches();
+        }
+        if (!isValid) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.RECIPIENT_INVALID);
+            throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENT_INVALID);
+        }
+    }
+
+    /**
+     * Ensures a mail that is continued or replaced is a draft of the user's own.
+     *
+     * @param mail the mail
+     * @throws NotFoundException NOT_MAIL_FOUND for any other mail
+     */
+    public void ensureOwnDraft(FoundMail mail) {
+        if (mail.folder() != MailboxFolder.DRAFTS || mail.location().mailbox() != MailboxKey.OWN) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.DRAFT_NOT_FOUND, mail);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_MAIL_FOUND);
         }
     }
 

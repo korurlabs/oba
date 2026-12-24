@@ -27,6 +27,7 @@ import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
+import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -52,6 +53,12 @@ public final class MailTestBench implements AutoCloseable {
               {"id":"f-junk","role":"junk","totalEmails":3,"unreadEmails":3},
               {"id":"f-trash","role":"trash","totalEmails":5,"unreadEmails":0}]}""";
 
+    /** The addresses Ayla may send from: her own and that of the group she is in. */
+    public static final String IDENTITIES = """
+            {"list":[
+              {"id":"i-own","name":"Ayla Demir","email":"ayla@example.test"},
+              {"id":"i-info","name":"Ayla Demir","email":"info@example.test"}]}""";
+
     public final StalwartServerStub stalwart;
     public final LoggingService loggingService = new LoggingService();
     public final StalwartProperties properties = new StalwartProperties();
@@ -64,6 +71,7 @@ public final class MailTestBench implements AutoCloseable {
     public final MailUndoTokenHelper undoTokenHelper;
     public final MailChangeHelper changeHelper;
     public final MailboxChangeServiceImpl changeService;
+    public final StalwartSubmissionClient submissionClient;
     public final MailboxQueryServiceImpl queryService;
 
     public MailTestBench() throws IOException {
@@ -72,6 +80,7 @@ public final class MailTestBench implements AutoCloseable {
                 Map.of(INFO_ACCOUNT, "info@example.test", "acc-foreign", "sales@other.test"));
         stalwart.allow(BERK, Map.entry("acc-berk", "berk@example.test"), Map.of());
         stalwart.answerMethod("Mailbox/get", FOLDERS);
+        stalwart.answerMethod("Identity/get", IDENTITIES);
         properties.setInternalUrl(stalwart.url());
         StalwartConfig config = new StalwartConfig(loggingService);
         jmapClient = config.stalwartJmapClient(RestClient.builder(), properties);
@@ -85,8 +94,9 @@ public final class MailTestBench implements AutoCloseable {
         undoTokenHelper = new MailUndoTokenHelper(JsonMapper.builder().build(), loggingService);
         changeHelper = new MailChangeHelper(mailClient, config.stalwartMailWriteClient(jmapClient), mailLocator,
                 loggingService);
+        submissionClient = config.stalwartSubmissionClient(jmapClient, JsonMapper.builder().build());
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
-                validator, loggingService);
+                submissionClient, validator, loggingService);
         signIn(AYLA);
     }
 
