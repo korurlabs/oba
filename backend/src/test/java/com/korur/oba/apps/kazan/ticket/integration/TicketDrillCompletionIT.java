@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -92,7 +93,8 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
 
     private String createDrillTicket(String ticketStatus, String assigneeId) throws Exception {
         return createTicketWithDrill(ticketStatus, assigneeId,
-                "{\"type\":\"PROCEDURE_TEST\",\"runbookId\":\"" + runbookId + "\",\"intervalMonths\":6}");
+                "{\"type\":\"PROCEDURE_TEST\",\"runbookId\":\"" + runbookId + "\",\"intervalMonths\":6,"
+                        + "\"scenario\":\"Backup lost\",\"successCriteria\":\"Rows match\",\"outcome\":\"PASSED\"}");
     }
 
     private String createTicketWithDrill(String ticketStatus, String assigneeId, String drill) throws Exception {
@@ -147,7 +149,9 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
         assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND status::text = 'TODO' "
                         + "AND type::text = 'DRILL' AND backlog_id IS NOT NULL AND sprint_id IS NULL "
                         + "AND description = ? AND drill_runbook_id = ?::uuid AND drill_interval_months = 6 "
-                        + "AND drill_type::text = 'PROCEDURE_TEST' AND control_id = ?::uuid",
+                        + "AND drill_type::text = 'PROCEDURE_TEST' AND control_id = ?::uuid "
+                        + "AND drill_scenario = 'Backup lost' AND drill_success_criteria = 'Rows match' "
+                        + "AND drill_outcome IS NULL",
                 nextTicketId, DESCRIPTION, runbookId, controlId)).isEqualTo(1L);
         // Assert: the agent's assignment queued a run on the first ticket, so its absence below means something.
         assertThat(count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid", ticketId))
@@ -184,6 +188,31 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
     }
 
     @Test
+    @DisplayName("A drill without an outcome is not set to DONE, by a person or by an agent's merged work, and opens "
+            + "no next ticket")
+    void drillWithoutOutcome_staysOpen() throws Exception {
+        // Arrange: a drill ticket in review that nobody judged yet.
+        String ticketId = createTicketWithDrill("IN_REVIEW", tenant.owner().getUser().getId().toString(),
+                "{\"type\":\"PROCEDURE_TEST\",\"runbookId\":\"" + runbookId + "\",\"intervalMonths\":6}");
+
+        // Act and Assert: the owner's close is refused with the reason.
+        mockMvc.perform(in(tenant, put("/kazan/boards/" + boardId + "/tickets/" + ticketId + "/status"),
+                        ownerJwt(tenant), "{\"status\":\"DONE\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_120"));
+
+        // Act: the agent's merged work asks for DONE.
+        boolean moved = ticketService.moveForAgentRun(UUID.fromString(ticketId), UUID.fromString(agentId),
+                Set.of(AgentTicketStage.IN_REVIEW), AgentTicketStage.DONE);
+
+        // Assert: the ticket is still in review and no next ticket opened.
+        assertThat(moved).isFalse();
+        assertThat(count("SELECT count(*) FROM kazan.tickets WHERE id = ?::uuid AND status::text = 'IN_REVIEW'",
+                ticketId)).isEqualTo(1L);
+        assertThat(liveSuccessors(ticketId)).isZero();
+    }
+
+    @Test
     @DisplayName("The database refuses a second live next ticket of the same drill ticket")
     void secondSuccessor_isRefusedByTheUniqueIndex() throws Exception {
         // Arrange: a closed drill ticket that already opened its next ticket.
@@ -206,7 +235,8 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
         String ticketId = createTicketWithDrill("TODO", tenant.owner().getUser().getId().toString(),
                 "{\"type\":\"CHAOS_EXPERIMENT\",\"intervalMonths\":3,\"hypothesis\":\"Checkout stays up\","
                         + "\"scope\":\"API pods in staging\",\"allowedFaults\":\"Kill one pod\","
-                        + "\"abortConditions\":\"Error rate above 5%\",\"rollback\":\"Scale back to three pods\"}");
+                        + "\"abortConditions\":\"Error rate above 5%\",\"rollback\":\"Scale back to three pods\","
+                        + "\"outcome\":\"FAILED\"}");
 
         // Act: the owner closes the experiment.
         moveAsOwner(ticketId, "DONE");
@@ -230,7 +260,8 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
                         "{\"title\":\"Ransomware\",\"controlIds\":[],\"runbookIds\":[\"" + runbookId + "\"]}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
         String ticketId = createTicketWithDrill("TODO", tenant.owner().getUser().getId().toString(),
-                "{\"type\":\"RESPONSE_EXERCISE\",\"playbookId\":\"" + playbookId + "\",\"intervalMonths\":12}");
+                "{\"type\":\"RESPONSE_EXERCISE\",\"playbookId\":\"" + playbookId + "\",\"intervalMonths\":12,"
+                        + "\"outcome\":\"PARTIALLY_PASSED\"}");
 
         // Act
         moveAsOwner(ticketId, "DONE");

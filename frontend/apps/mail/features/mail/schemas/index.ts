@@ -70,7 +70,7 @@ export const mailPageSchema = z.object({
 export type MailPage = z.infer<typeof mailPageSchema>;
 
 /** The Oba app a record named in a summary is kept in. */
-export const LinkedAppSchema = z.enum(["otak", "kazan", "aru"]);
+export const LinkedAppSchema = z.enum(["otak", "kazan", "drive"]);
 
 /** The lengths and language the prepared reply comes in. */
 export const ReplyVersionSchema = z.enum(["normal", "shorter", "turkish"]);

@@ -19,6 +19,8 @@ public final class DevicePostureQueryServiceLogConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
+    public static final String DEVICES_SCORING = "Scoring devices for Cloudflare: requested={}";
+    public static final String DEVICES_SCORED = "Scored devices for Cloudflare: requested={}, matched={}";
     public static final String POSTURE_SCORES_MAPPING = "Mapping posture scores for Cloudflare: devices={}";
     public static final String POSTURE_SCORES_MAPPED = "Mapped posture scores for Cloudflare: devices={}";
     public static final String STEP_STARTING = "Starting a device posture step: step={}";
