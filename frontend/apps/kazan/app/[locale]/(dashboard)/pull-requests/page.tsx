@@ -27,7 +27,7 @@ export function generateMetadata(): Promise<Metadata> {
  */
 export default async function PullRequestsPage({ params, searchParams }: PullRequestsPageProps) {
   const [{ locale }, query] = await Promise.all([params, searchParams]);
-  const channelId = await resolvePurposeChannel(ChatChannelPurpose.PULL_REQUESTS, locale, query);
+  const channelId = await resolvePurposeChannel(ChatChannelPurpose.PULL_REQUESTS, locale);
   const pullRequestStatuses = resolvePullRequestStatuses(query[PULL_REQUEST_STATUSES_PARAM]);
   // An empty `person` is no filter, as in the client view.
   const authorId = typeof query.person === "string" && query.person ? query.person : null;

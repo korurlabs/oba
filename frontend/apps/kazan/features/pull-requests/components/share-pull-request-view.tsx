@@ -9,7 +9,8 @@ import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
 import { Form } from "@/components/ui/form";
 import { InlineAlert } from "@/components/ui/inline-alert";
-import { memberDisplayName, useCanManageChatChannels } from "@/features/chat/components/chat-channel-dialog";
+import { useCanManageChatChannels } from "@/features/chat/hooks/use-chat-channels";
+import { memberDisplayName } from "@/features/chat/lib/chat-names";
 import { useChatMembers } from "@/features/chat/hooks/use-chat-messages";
 import { PULL_REQUESTS_PATH } from "@/features/chat/lib/chat-route";
 import { TicketPicker } from "@/features/updates/components/ticket-picker";
@@ -50,7 +51,7 @@ const RELATED_TICKET_PICKER_PREFERENCES_KEY = "pullRequests";
 /**
  * Where "Back to PR channel" leads: the pull requests channel, where the
  * share appears as a card. An organization without one is sent on to
- * `/chats` by that page.
+ * Kazan's home page by that page.
  */
 const PULL_REQUEST_CHANNEL_PATH = PULL_REQUESTS_PATH;
 

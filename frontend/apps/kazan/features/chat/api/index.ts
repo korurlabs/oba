@@ -3,11 +3,8 @@ import { API_ROUTES } from "@/lib/api-routes";
 import { filterEmptyValues } from "@/lib/filter-utils";
 import type { ApiResponse } from "@oba/shared/schema";
 import type {
-  ChatChannelCreateRequest,
-  ChatChannelMembersRequest,
   ChatChannelMessageQueryParams,
   ChatChannelResponse,
-  ChatChannelUpdateRequest,
   ChatDirectConversationResponse,
   ChatGroupCreateRequest,
   ChatMemberResponse,
@@ -48,34 +45,6 @@ export function requireChatData<T>(response: ApiResponse<T>): T {
 export async function listChatChannels() {
   const res = await api.get<ApiResponse<ChatChannelResponse[]>>(API_ROUTES.chat.channels);
   return res.data;
-}
-
-/** OWNER and ADMIN; 201 with the channel. */
-export async function createChatChannel(data: ChatChannelCreateRequest) {
-  const res = await api.post<ApiResponse<ChatChannelResponse>>(API_ROUTES.chat.channels, data);
-  return res.data;
-}
-
-/** OWNER and ADMIN; 422 `KAZ_VAL_051` or `KAZ_VAL_053` for a refused visibility or purpose change. */
-export async function updateChatChannel(channelId: string, data: ChatChannelUpdateRequest) {
-  const res = await api.put<ApiResponse<ChatChannelResponse>>(API_ROUTES.chat.channel(channelId), data);
-  return res.data;
-}
-
-/** OWNER and ADMIN; the channel and its content are hidden, not erased. */
-export async function deleteChatChannel(channelId: string): Promise<void> {
-  await api.delete(API_ROUTES.chat.channel(channelId));
-}
-
-/** OWNER and ADMIN; adds users to a private channel (422 `KAZ_VAL_052` for a public one). */
-export async function addChatChannelMembers(channelId: string, data: ChatChannelMembersRequest) {
-  const res = await api.put<ApiResponse<ChatChannelResponse>>(API_ROUTES.chat.channelMembers(channelId), data);
-  return res.data;
-}
-
-/** OWNER and ADMIN, or the user leaving; 422 `KAZ_VAL_052` for a public channel. */
-export async function removeChatChannelMember(channelId: string, userId: string): Promise<void> {
-  await api.delete(API_ROUTES.chat.channelMember(channelId, userId));
 }
 
 // ── Messages ────────────────────────────────────────────────────────

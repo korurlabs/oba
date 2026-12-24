@@ -170,10 +170,6 @@ export const API_ROUTES = {
   },
   chat: {
     channels: "/kazan/chat/channels",
-    channel: (channelId: string) => `/kazan/chat/channels/${channelId}`,
-    channelMembers: (channelId: string) => `/kazan/chat/channels/${channelId}/members`,
-    channelMember: (channelId: string, userId: string) =>
-      `/kazan/chat/channels/${channelId}/members/${userId}`,
     messages: "/kazan/chat/messages",
     message: (messageId: string) => `/kazan/chat/messages/${messageId}`,
     reactions: (messageId: string) => `/kazan/chat/messages/${messageId}/reactions`,

@@ -20,7 +20,7 @@ export function generateMetadata(): Promise<Metadata> {
  */
 export default async function DailyUpdatesPage({ params, searchParams }: DailyUpdatesPageProps) {
   const [{ locale }, query] = await Promise.all([params, searchParams]);
-  const channelId = await resolvePurposeChannel(ChatChannelPurpose.DAILY_UPDATES, locale, query);
+  const channelId = await resolvePurposeChannel(ChatChannelPurpose.DAILY_UPDATES, locale);
   const filter = {
     day: resolveUpdateDay(query.day),
     authorId: typeof query.person === "string" && query.person ? query.person : null,
