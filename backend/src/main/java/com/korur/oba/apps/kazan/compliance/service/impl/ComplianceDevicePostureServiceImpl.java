@@ -236,9 +236,9 @@ public class ComplianceDevicePostureServiceImpl implements ComplianceDevicePostu
         List<AppleSecurityReleaseFixedCvesEntry> releases =
                 appleSecurityReleaseQueryService.listFixedCvesOfMajorVersions(majorVersions);
         List<ComplianceDeviceFixedCvesInternal> fixedCves = new ArrayList<>();
-        // Keep the version, whether the CVEs are known and the CVEs, which is all the vulnerability rule reads.
+        // Keep the version, whether its notes were read and the CVEs, which is all the vulnerability rule reads.
         for (AppleSecurityReleaseFixedCvesEntry release : releases) {
-            fixedCves.add(new ComplianceDeviceFixedCvesInternal(release.productVersion(), release.cvesKnown(),
+            fixedCves.add(new ComplianceDeviceFixedCvesInternal(release.productVersion(), release.notesRead(),
                     release.cveIds()));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "findFixedCves");
