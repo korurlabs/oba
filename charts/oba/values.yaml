@@ -1,6 +1,6 @@
 # Default values for the oba chart.
 #
-# Every component (api and the seven web apps) has the same block of keys. The
+# Every component (api and the eight web apps) has the same block of keys. The
 # defaults run each component with one replica, no Ingress and no secret: set
 # the environment each one needs (charts/oba/README.md lists the keys) through
 # `env` or through `envFrom` with a Secret or ConfigMap you create.
@@ -791,6 +791,105 @@ account:
       mountPath: /tmp
     - name: next-cache
       mountPath: /app/.next/standalone/apps/account/.next/cache
+  podLabels: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  serviceAccount:
+    create: true
+    annotations: {}
+  service:
+    type: ClusterIP
+    port: 80
+    annotations: {}
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts: []
+    tls: []
+  pdb:
+    enabled: false
+    maxUnavailable: 1
+
+# Off by default: the app shows sample messages, not a mailbox. Turn it on only to
+# look at it, never where people expect their mail.
+mail:
+  enabled: false
+  replicas: 1
+  image:
+    repository: ghcr.io/korurlabs/oba-mail
+    # Defaults to the chart's appVersion.
+    tag: ""
+    pullPolicy: IfNotPresent
+  # The image's command, written out so that a pod-mutating webhook that wraps
+  # the command sees it.
+  command: ["node", ".next/standalone/apps/mail/server.js"]
+  args: []
+  containerPort: 8080
+  env:
+    # Next.js binds to HOSTNAME, which Kubernetes sets to the pod name.
+    - name: HOSTNAME
+      value: "0.0.0.0"
+  envFrom: []
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 512Mi
+  startupProbe:
+    tcpSocket:
+      port: http
+    failureThreshold: 96
+    periodSeconds: 10
+    timeoutSeconds: 5
+  livenessProbe: {}
+  readinessProbe:
+    tcpSocket:
+      port: http
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  # Every image runs as user and group 10001 (the USER of both Dockerfiles), with
+  # no capability, no privilege escalation and the runtime's default seccomp
+  # profile, which meets the restricted Pod Security Standard.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    allowPrivilegeEscalation: false
+    privileged: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+    seccompProfile:
+      type: RuntimeDefault
+  # The root filesystem is read-only, so /tmp and the Next.js cache (the image
+  # optimizer writes there) are per-pod emptyDirs.
+  volumes:
+    - name: tmp-volume
+      emptyDir: {}
+    - name: next-cache
+      emptyDir: {}
+  volumeMounts:
+    - name: tmp-volume
+      mountPath: /tmp
+    - name: next-cache
+      mountPath: /app/.next/standalone/apps/mail/.next/cache
   podLabels: {}
   podAnnotations: {}
   nodeSelector: {}
