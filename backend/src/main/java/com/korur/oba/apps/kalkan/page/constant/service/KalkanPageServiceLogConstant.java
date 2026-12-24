@@ -54,6 +54,11 @@ public final class KalkanPageServiceLogConstant {
     public static final String PAGE_DELETED = "Deleted page {} in organization {} by user {}: {} pages, {} translations";
     public static final String PAGE_RESTORED = "Restored page {} in organization {} by user {}: {} pages, {} translations";
     public static final String PAGE_UPSERTED = "Upserted path {} in organization {} by user {}: {}, dry run {}";
+    public static final String BODIES_COMPARING = "Comparing the bodies of {} sent translations with the stored ones";
+    public static final String BODIES_COMPARED = "Compared the bodies of {} sent translations: changed={}";
+    public static final String MENTIONS_KEPT = "Kept the stored mentions of page {}: no body changed";
+    public static final String MENTIONS_STORING = "Storing the mentions of page {}";
+    public static final String MENTIONS_STORED = "Stored the mentions of page {}: {} translations read";
 
     // --- Refusals ---
     public static final String VERSION_OUTDATED = "Refused a change of page {} in organization {}: version {} sent, {} stored";

@@ -31,8 +31,9 @@ import com.korur.oba.shrine.device.validator.DeviceValidator;
 /**
  * Purpose:
  * Stores the FileVault recovery keys the organization's Macs escrow; see
- * {@link DeviceFileVaultKeyService}. A changed key becomes the current one under the device-row lock and
- * the previous one is kept as history; a key that was superseded never becomes current again.
+ * {@link DeviceFileVaultKeyService}. A changed key, or the current key reported again after it stopped
+ * counting because the Mac enrolled anew, becomes the current one under the device-row lock and the previous
+ * row is kept as history; a key a rotation superseded never becomes current again.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -63,16 +64,20 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
         // The key the Mac escrowed before, if it has one.
         Optional<DeviceFileVaultKey> currentKey = deviceFileVaultKeyRepository
                 .findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId, organizationId);
-        // The Mac reports its key at every security check; only a different key is stored.
+        // The Mac reports its key at every security check; a different key is a candidate to store.
         boolean recoveryKeyChanged = isRecoveryKeyChanged(currentKey, recoveryKeyCms);
-        // A late report of a key the Mac had before a rotation must not replace the rotated key.
+        // An unchanged key is stored only when it no longer counts, after the Mac enrolled anew: stored again, it
+        // counts under the new enrollment, as the Mac still holds it and its disk was not encrypted again since.
+        boolean recoveryKeyToStore = isRecoveryKeyToStore(recoveryKeyChanged, organizationId, deviceId);
+        // A late report of a key the Mac had before a rotation must not replace the rotated key. Only a changed key
+        // can be one: the current key reported again may also sit in a superseded row after an earlier re-store.
         boolean supersededKeyReported = isSupersededKeyReported(recoveryKeyChanged, organizationId, deviceId,
                 recoveryKeyCms);
         // Only a key the organization's escrow pair opens can ever be revealed, so no other key replaces it.
-        boolean recoveryKeyOpens = isNewRecoveryKeyOpenable(recoveryKeyChanged, supersededKeyReported,
+        boolean recoveryKeyOpens = isNewRecoveryKeyOpenable(recoveryKeyToStore, supersededKeyReported,
                 organizationId, deviceId, recoveryKeyCms);
         // A new key that opens becomes the current one, and the previous key is kept as history.
-        storeChangedRecoveryKey(recoveryKeyChanged, supersededKeyReported, recoveryKeyOpens, currentKey,
+        storeChangedRecoveryKey(recoveryKeyToStore, supersededKeyReported, recoveryKeyOpens, currentKey,
                 organizationId, deviceId, recoveryKeyCms);
     }
 
@@ -107,11 +112,47 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
 
     /**
      * Purpose:
+     * Answers whether the reported key is to be stored: a changed key always is, and so is the current key
+     * reported again unchanged when it was escrowed before the Mac's latest enrollment chain began, since it
+     * does not count until it is stored again.
+     *
+     * Bigger picture:
+     * The device page, the device rules and the reveal judge a key by the same query, so a Mac enrolled anew
+     * that still reports its old key gets it back as soon as it reports it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-22
+     * @param recoveryKeyChanged whether the reported key differs from the current one
+     * @param organizationId     the organization that manages the Mac
+     * @param deviceId           the device ID
+     * @return true when the reported key changed, or is the current one and it does not count
+     */
+    private boolean isRecoveryKeyToStore(boolean recoveryKeyChanged, UUID organizationId, UUID deviceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceFileVaultKeyServiceLogConstant.CURRENT_KEY_STALE_CHECKING, deviceId);
+        boolean recoveryKeyToStore = true;
+        // A changed key is stored anyway, so only an unchanged one needs the check: it is stored again when it
+        // does not count under the Mac's latest enrollment chain.
+        if (!recoveryKeyChanged) {
+            recoveryKeyToStore = !deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId,
+                    List.of(deviceId)).contains(deviceId);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DeviceFileVaultKeyServiceLogConstant.CURRENT_KEY_STALE_CHECKED, deviceId, recoveryKeyToStore);
+        return recoveryKeyToStore;
+    }
+
+    /**
+     * Purpose:
      * Answers whether a changed key is one the device escrowed before and a newer key replaced.
      *
      * Bigger picture:
      * After a rotation the Mac may still send its pre-rotation key; taken as new, it would supersede
-     * the rotated key. Compared like the current key: storage wrapping removed, constant time.
+     * the rotated key. Compared like the current key: storage wrapping removed, constant time. The current key
+     * reported again is never checked: once stored again after a fresh enrollment, its earlier row is superseded
+     * with the same CMS, and a match there would ignore the key for good.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -155,14 +196,16 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
      * Bigger picture:
      * A Mac that escrowed its key to another server's certificate before it enrolled reports a key Ulak can
      * never open; storing it would replace a key that opens with one that does not. The opened key is
-     * dropped at once. A key already stored, current or superseded, was checked when it arrived, so it is
-     * not opened again at every security report.
+     * dropped at once. A superseded key is not stored, so it is not opened. The current key is opened again
+     * only when it is to be stored again after the Mac enrolled anew; at every other security report it was
+     * checked when it arrived and stays as it is.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-22
      * @updated 2026-12-22
-     * @param recoveryKeyChanged    whether the reported key differs from the current one
+     * @param recoveryKeyChanged    whether the reported key differs from the current one, or is the current
+     *                              key reported again after the Mac enrolled anew
      * @param supersededKeyReported whether the reported key is one a newer key already replaced
      * @param organizationId        the organization that manages the Mac
      * @param deviceId              the device ID
@@ -174,7 +217,7 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 DeviceFileVaultKeyServiceLogConstant.RECOVERY_KEY_OPENING_CHECKING, deviceId);
         boolean recoveryKeyOpens = false;
-        // A key that is not new, the current one or a superseded one, is not stored, so it needs no check.
+        // A key that is not to be stored, the counting current one or a superseded one, needs no check.
         if (recoveryKeyChanged && !supersededKeyReported) {
             recoveryKeyOpens = appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId,
                     recoveryKeyCms);
@@ -186,7 +229,7 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
 
     /**
      * Purpose:
-     * Stores a changed key as the device's current key and marks the previous key superseded.
+     * Stores the reported key as the device's current key and marks the previous key superseded.
      *
      * Bigger picture:
      * The previous key is written first, because one device may have only one current key at a time
@@ -198,7 +241,8 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
      * @author Merthan Tukus
      * @since 2026-12-20
      * @updated 2026-12-22
-     * @param recoveryKeyChanged    whether the reported key differs from the current one
+     * @param recoveryKeyChanged    whether the reported key differs from the current one, or is the current
+     *                              key reported again after the Mac enrolled anew
      * @param supersededKeyReported whether the reported key is one a newer key already replaced
      * @param recoveryKeyOpens      whether a new key opens with the organization's escrow pair
      * @param currentKey            the device's current key, if it has one
@@ -209,7 +253,9 @@ public class DeviceFileVaultKeyServiceImpl implements DeviceFileVaultKeyService 
     private void storeChangedRecoveryKey(boolean recoveryKeyChanged, boolean supersededKeyReported,
             boolean recoveryKeyOpens, Optional<DeviceFileVaultKey> currentKey, UUID organizationId, UUID deviceId,
             String recoveryKeyCms) {
-        // The same key reported again changes nothing.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceFileVaultKeyServiceLogConstant.RECOVERY_KEY_STORING,
+                deviceId, recoveryKeyChanged);
+        // The current key reported again while it still counts changes nothing.
         if (!recoveryKeyChanged) {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                     DeviceFileVaultKeyServiceLogConstant.RECOVERY_KEY_UNCHANGED, deviceId, currentKey.get().getId());

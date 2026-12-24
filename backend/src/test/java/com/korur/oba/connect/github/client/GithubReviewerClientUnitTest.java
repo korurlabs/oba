@@ -703,4 +703,234 @@ class GithubReviewerClientUnitTest {
             server.verify();
         }
     }
+
+    @Nested
+    @DisplayName("Telling whether auto-merge is on")
+    class IsAutoMergeOn {
+
+        // GitHub answers the read of the pull request with this body.
+        private void gitHubShowsThePullRequest(String body) {
+            server.expect(once(), requestTo(PULL_REQUEST_URL))
+                    .andExpect(method(HttpMethod.GET))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON).body(body));
+        }
+
+        // GitHub names the auto-merge only while it is on.
+        @Test
+        @DisplayName("An open pull request with an auto-merge has it on")
+        void autoMergeSet_isTrue() {
+            // Arrange: the pull request names its auto-merge.
+            gitHubShowsThePullRequest(
+                    "{\"number\":42,\"state\":\"open\",\"auto_merge\":{\"merge_method\":\"squash\"}}");
+
+            // Act and Assert: auto-merge is on.
+            assertThat(client.isAutoMergeOn(FULL_NAME, NUMBER)).isTrue();
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("An open pull request with a null auto-merge has it off")
+        void autoMergeNull_isFalse() {
+            // Arrange: the pull request names no auto-merge.
+            gitHubShowsThePullRequest("{\"number\":42,\"state\":\"open\",\"auto_merge\":null}");
+
+            // Act and Assert: auto-merge is off.
+            assertThat(client.isAutoMergeOn(FULL_NAME, NUMBER)).isFalse();
+            server.verify();
+        }
+
+        // An answer that is no pull request must not read as auto-merge being off.
+        @Test
+        @DisplayName("An empty object answers unreachable")
+        void emptyObject_throwsUnreachable() {
+            // Arrange: GitHub answers an empty object.
+            gitHubShowsThePullRequest("{}");
+
+            // Act: the auto-merge is read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.isAutoMergeOn(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names GitHub as unreachable.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        // No body says nothing about the auto-merge.
+        @Test
+        @DisplayName("An answer without a body answers unreachable")
+        void answerWithoutBody_throwsUnreachable() {
+            // Arrange: GitHub answers without a body.
+            server.expect(once(), requestTo(PULL_REQUEST_URL)).andRespond(withStatus(HttpStatus.OK));
+
+            // Act: the auto-merge is read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.isAutoMergeOn(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names the cause.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        // A read changes nothing on GitHub.
+        @Test
+        @DisplayName("A server error answers unreachable")
+        void serverError_throwsUnreachable() {
+            // Arrange: GitHub answers with a server error.
+            server.expect(once(), requestTo(PULL_REQUEST_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act: the auto-merge is read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.isAutoMergeOn(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names the cause.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("A token GitHub refuses answers refused credentials without the token in the refusal")
+        void unauthorized_throwsCredentialsRefusedWithoutTheToken() {
+            // Arrange: GitHub refuses the token.
+            server.expect(once(), requestTo(PULL_REQUEST_URL)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+            // Act: the auto-merge is read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.isAutoMergeOn(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names the cause, and no token.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_CREDENTIALS_REFUSED.getCode());
+            assertThat(String.valueOf(exception.getMessage())).doesNotContain(TOKEN);
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("A blank token answers not configured and sends nothing")
+        void blankToken_throwsNotConfiguredWithoutRequest() {
+            // Arrange: the token is blank.
+            properties.setToken("");
+
+            // Act: the auto-merge is read.
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.isAutoMergeOn(FULL_NAME, NUMBER));
+
+            // Assert: the refusal names the cause.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+            server.verify();
+        }
+
+        // A name without an owner and a repository cannot be turned into an address.
+        @Test
+        @DisplayName("A repository name without an owner is refused before anything is sent")
+        void nameWithoutOwner_throwsUnexpectedWithoutRequest() {
+            // Act: the auto-merge is read for a name with no "/".
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.isAutoMergeOn("sandbox", NUMBER));
+
+            // Assert: the refusal names the cause.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionInternalError.UNEXPECTED.getCode());
+            server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Turning off auto-merge")
+    class DisableAutoMerge {
+
+        // Auto-merge goes off whichever commit it was turned on for, so no head is sent.
+        @Test
+        @DisplayName("The mutation names only the pull request and is sent once with the reviewer token")
+        void validInput_sendsTheMutationWithoutAHead() {
+            // Arrange: GitHub takes the mutation.
+            server.expect(once(), requestTo(GRAPHQL_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json("{\"query\":\"mutation($pullRequestId: ID!) { "
+                            + "disablePullRequestAutoMerge(input: {pullRequestId: $pullRequestId}) "
+                            + "{ clientMutationId } }\",\"variables\":{\"pullRequestId\":\"" + NODE_ID + "\"}}",
+                            JsonCompareMode.STRICT))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"data\":{\"disablePullRequestAutoMerge\":{\"clientMutationId\":null}}}"));
+
+            // Act: auto-merge is turned off.
+            client.disableAutoMerge(FULL_NAME, NUMBER, NODE_ID);
+
+            // Assert: the one mutation was sent.
+            server.verify();
+        }
+
+        // A refused mutation must not pass as turned off.
+        @Test
+        @DisplayName("A 200 answer with GraphQL errors answers unreachable")
+        void answerWithErrors_throwsUnreachable() {
+            // Arrange: GitHub refuses the mutation with status 200.
+            server.expect(once(), requestTo(GRAPHQL_URL))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"errors\":[{\"message\":\"Resource not accessible\"}]}"));
+
+            // Act: auto-merge is turned off.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.disableAutoMerge(FULL_NAME, NUMBER, NODE_ID));
+
+            // Assert: the refusal names the cause.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        // Turning auto-merge off twice changes nothing, so no outcome is unknown.
+        @Test
+        @DisplayName("A server error answers unreachable")
+        void serverError_throwsUnreachable() {
+            // Arrange: GitHub answers with a server error.
+            server.expect(once(), requestTo(GRAPHQL_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act: auto-merge is turned off.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.disableAutoMerge(FULL_NAME, NUMBER, NODE_ID));
+
+            // Assert: the refusal names the cause.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("A token GitHub refuses answers refused credentials without the token in the refusal")
+        void unauthorized_throwsCredentialsRefusedWithoutTheToken() {
+            // Arrange: GitHub refuses the token.
+            server.expect(once(), requestTo(GRAPHQL_URL)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+            // Act: auto-merge is turned off.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.disableAutoMerge(FULL_NAME, NUMBER, NODE_ID));
+
+            // Assert: the refusal names the cause, and no token.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_CREDENTIALS_REFUSED.getCode());
+            assertThat(String.valueOf(exception.getMessage())).doesNotContain(TOKEN);
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("A blank token answers not configured and sends nothing")
+        void blankToken_throwsNotConfiguredWithoutRequest() {
+            // Arrange: the token is blank.
+            properties.setToken("");
+
+            // Act: auto-merge is turned off.
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.disableAutoMerge(FULL_NAME, NUMBER, NODE_ID));
+
+            // Assert: the refusal names the cause.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+            server.verify();
+        }
+    }
 }

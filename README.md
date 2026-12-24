@@ -15,7 +15,8 @@ Oba is one API and one web workspace. Its apps share the same sign-in, organizat
 | App | Question it answers | Available today | In progress or planned |
 |---|---|---|---|
 | Kazan | What is happening in production, and what are we doing about it? | Tickets of type bug, feature, improvement, tech debt, problem and incident; boards, sprints, backlog, milestones and a roadmap; incidents opened from Alertmanager through alert routes; a leaderboard of resolved work on the home page; the compliance score, a rating computed from the organization's weighted security controls, with a breakdown by category and a trend; daily updates, chats and a pull request channel | In progress: backup runs from Azure connections, then an assessment against the 3-2-1-1-0 rule. Planned: vulnerability records (KVE) with the organization's own impact score, linked to a CVE when one exists and also raised by its own scans, patched by an agent that opens a pull request; disaster recovery drills; chaos engineering; support tickets with SLA clocks |
-| Otak | Who do we work with, and can we trace every step from first contact to the end of the agreement? | Relations (leads, customers, suppliers) and their contacts; ideal customer profiles; outreach; campaigns on LinkedIn, X and newsletter; events; documents, mail templates and mail senders | Planned: contracts with their SLA terms, which Kazan's SLA clocks read |
+| Otak | Who do we work with, and can we trace every step from first contact to the end of the agreement? | Relations (leads, customers, suppliers) and their contacts; ideal customer profiles; outreach; campaigns on LinkedIn, X and newsletter; events; mail templates and mail senders | Planned: contracts with their SLA terms, which Kazan's SLA clocks read |
+| Aru | Where are our files, and who may open them? | Documents in folders, edited in the browser, and document templates | |
 | Kalkan | What should be true, and can we prove it? | Technical documentation: pages that people and agents read and write from the browser or the terminal, with per-section access and history | Planned: the compliance database (policies, controls, risks, evidence) and a compliance score computed from Kazan's records |
 | Kaya | How do our AI agents work, and what did they do? | The agents log: the rules, skills, conventions, guardrails and lessons delivered to AI coding agent sessions as signed releases, and the sessions recorded back. Kaya also runs agent work on tickets: the plans, the runs and their pull requests | |
 | Ulak | Who belongs to the organization, and what may they do? | Organization administration: people, agents, groups, access, invitations and legal entities | Planned: the organization's integrations |
@@ -34,7 +35,7 @@ The backend is Spring Boot 4.2 on Java 25 with Maven, PostgreSQL 16 with Flyway 
 ```
 backend/             the Oba API (package com.korur.oba): apps under apps.<app>; platform packages dojo, shrine, connect
 frontend/
-  apps/              kazan, otak, kalkan, kaya, ulak, account, kazan-mobile
+  apps/              kazan, otak, aru, kalkan, kaya, ulak, account, kazan-mobile
   packages/          ui, shared
   tooling/           eslint, prettier and typescript configs
 cli/oba/             the oba CLI
@@ -76,7 +77,7 @@ cd apps/kazan
 bun run dev
 ```
 
-Each web app has a fixed dev port: `kazan` 3002, `kaya` 3014, `ulak` 3016, `account` 3017, `otak` 3018, `kalkan` 3019. An app reads `API_BASE_URL` (`http://localhost:8080`), `AUTH_URL` and `BASE_URL` (its own URL), `AUTH_SECRET`, `AUTH_KEYCLOAK_ISSUER` (`http://localhost:8086/realms/sensey`), `AUTH_KEYCLOAK_ID` (`oba`) and `AUTH_KEYCLOAK_SECRET` (the secret of the `oba` client in the imported realm) at run time. Kazan, Ulak, Account, Otak and Kalkan share one session cookie, so they need the same `AUTH_SECRET`. The URLs of the other apps go in `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `ULAK_URL` and `ACCOUNT_URL`.
+Each web app has a fixed dev port: `kazan` 3002, `kaya` 3014, `ulak` 3016, `account` 3017, `otak` 3018, `kalkan` 3019, `aru` 3020. An app reads `API_BASE_URL` (`http://localhost:8080`), `AUTH_URL` and `BASE_URL` (its own URL), `AUTH_SECRET`, `AUTH_KEYCLOAK_ISSUER` (`http://localhost:8086/realms/sensey`), `AUTH_KEYCLOAK_ID` (`oba`) and `AUTH_KEYCLOAK_SECRET` (the secret of the `oba` client in the imported realm) at run time. Kazan, Ulak, Account, Otak, Kalkan and Aru share one session cookie, so they need the same `AUTH_SECRET`. The URLs of the other apps go in `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `ARU_URL`, `ULAK_URL` and `ACCOUNT_URL`.
 
 Build and test the CLI with `make build` and `make test` in `cli/oba`.
 

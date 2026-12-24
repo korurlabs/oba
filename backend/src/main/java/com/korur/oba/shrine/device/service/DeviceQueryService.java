@@ -24,7 +24,7 @@ import com.korur.oba.shrine.device.dto.response.DeviceListResponse;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-22
  * @see com.korur.oba.shrine.device.service.impl.DeviceQueryServiceImpl
  */
 public interface DeviceQueryService {
@@ -34,13 +34,14 @@ public interface DeviceQueryService {
      * Lists one page of the organization's live Macs that match the filters, in the requested order.
      *
      * Bigger picture:
-     * The owners of the page are read in one lookup, so a page costs the same number of queries however
-     * many owners it shows.
+     * The owners, the SecurityInfo answers and the escrowed keys of the page are each read in one lookup, so a
+     * page costs the same number of queries however many Macs it shows. Each row flags a Mac whose FileVault
+     * is on while Ulak holds no recovery key for it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-22
      * @param organizationId the organization of the request
      * @param request        the paging, filters and sort
      * @return the page of devices
@@ -49,7 +50,8 @@ public interface DeviceQueryService {
 
     /**
      * Purpose:
-     * Reads one live Mac of the organization with its owner and active enrollment.
+     * Reads one live Mac of the organization with its owner and active enrollment, flagged when its
+     * FileVault is on while Ulak holds no recovery key for it.
      *
      * @param organizationId the organization of the request
      * @param deviceId       the device ID
@@ -79,7 +81,8 @@ public interface DeviceQueryService {
     /**
      * Purpose:
      * Lists every enrolled Mac of the organization with what the device rules check: its macOS version, its last
-     * check-in and the protection state of its last SecurityInfo answer.
+     * check-in, the protection state of its last SecurityInfo answer and whether Ulak holds its current FileVault
+     * recovery key.
      *
      * Bigger picture:
      * The compliance domain checks each managed Mac after every discovery sync and never reads the device tables
@@ -88,7 +91,7 @@ public interface DeviceQueryService {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-21
-     * @updated 2026-12-21
+     * @updated 2026-12-22
      * @param organizationId the organization
      * @return the enrolled Macs, ordered by serial number
      */

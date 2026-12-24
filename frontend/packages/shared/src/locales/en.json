@@ -159,6 +159,9 @@
     "empty": "No mentions to show.",
     "loadError": "The mentions could not be loaded. Please try again.",
     "retry": "Try again",
+    "restricted": "Restricted item",
+    "loading": "Loading…",
+    "notLoaded": "Not loaded",
     "types": {
       "USER": "Member",
       "TICKET": "Ticket",
@@ -167,6 +170,12 @@
       "DOCUMENT": "Document",
       "KALKAN_PAGE": "Page",
       "OTHER": "Item"
+    },
+    "suggestions": {
+      "users": "Members",
+      "items": "Items",
+      "hint": "Type 2 to 100 characters to search.",
+      "error": "The results could not be loaded."
     }
   },
   "markdownEditor": {

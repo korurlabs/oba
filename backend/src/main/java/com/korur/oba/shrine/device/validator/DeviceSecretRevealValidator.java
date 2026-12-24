@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -61,20 +63,28 @@ public class DeviceSecretRevealValidator {
     }
 
     /**
-     * Returns the device's current escrowed FileVault key, or refuses with 404.
+     * Returns the device's current escrowed FileVault key, or refuses with 404. A key escrowed before the
+     * Mac's latest enrollment chain began counts as missing, whatever that enrollment's status now: the Mac
+     * enrolled anew, maybe after a wipe, so the key may no longer unlock its disk, and the device page flags it
+     * by the same rule. A Mac that checked out keeps the key escrowed under its last enrollment.
      *
      * @param organizationId the organization of the request
      * @param deviceId       the device ID
      * @return the current key, still encrypted
-     * @throws NotFoundException DEV_NOT_003 when the device has no escrowed key in the organization
+     * @throws NotFoundException DEV_NOT_003 when the device has no escrowed key that counts in the organization
      */
     public DeviceFileVaultKey ensureFileVaultKeyEscrowed(UUID organizationId, UUID deviceId) {
-        return deviceFileVaultKeyRepository.findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId,
-                organizationId).orElseThrow(() -> {
-                    loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
-                            DeviceSecretRevealValidatorLogConstant.FILEVAULT_KEY_NOT_ESCROWED, deviceId);
-                    return new NotFoundException(ExceptionDomainDeviceError.NOT_FILEVAULT_KEY_FOUND);
-                });
+        // The key the Mac escrowed last, if any.
+        Optional<DeviceFileVaultKey> currentKey = deviceFileVaultKeyRepository
+                .findByDeviceIdAndOrganizationIdAndSupersededAtIsNull(deviceId, organizationId);
+        // Only a key escrowed under the Mac's latest enrollment chain can be revealed.
+        boolean keyCounts = isCurrentKeyUsable(currentKey.isPresent(), organizationId, deviceId);
+        if (keyCounts) {
+            return currentKey.get();
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                DeviceSecretRevealValidatorLogConstant.FILEVAULT_KEY_NOT_ESCROWED, deviceId, currentKey.isPresent());
+        throw new NotFoundException(ExceptionDomainDeviceError.NOT_FILEVAULT_KEY_FOUND);
     }
 
     /**
@@ -93,5 +103,24 @@ public class DeviceSecretRevealValidator {
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                 DeviceSecretRevealValidatorLogConstant.RECOVERY_KEY_MALFORMED, deviceId, fileVaultKeyId);
         throw new InternalServerErrorException(ExceptionDomainAppleError.INT_APPLE_STORED_CREDENTIAL_UNREADABLE);
+    }
+
+    /**
+     * Answers whether the device's current key counts. Without a current key there is nothing to count, so the
+     * enrollment chain is read only for a device that has one.
+     */
+    private boolean isCurrentKeyUsable(boolean currentKeyEscrowed, UUID organizationId, UUID deviceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
+                DeviceSecretRevealValidatorLogConstant.CURRENT_KEY_USABLE_CHECKING, deviceId);
+        boolean currentKeyUsable = false;
+        // A device without a current key has none that counts; otherwise the key counts unless the Mac enrolled
+        // anew after it was escrowed.
+        if (currentKeyEscrowed) {
+            currentKeyUsable = deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId,
+                    List.of(deviceId)).contains(deviceId);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
+                DeviceSecretRevealValidatorLogConstant.CURRENT_KEY_USABLE_CHECKED, deviceId, currentKeyUsable);
+        return currentKeyUsable;
     }
 }

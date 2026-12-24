@@ -36,9 +36,13 @@ const postHelp = "Posts the review in --body-file, or on stdin with --body-file 
 	"the caller is the reviewer agent, the repository is one it reviews, the pull request is open and its " +
 	"head is still --head-sha, and the pull request's author is a member of the agent's organization, " +
 	"whatever the event. The flags are checked before anything is sent, and the post is never retried, " +
-	"since a second try could post the review twice. It prints the review's link and, when Kaya reports it, " +
+	"since a second try could post the review twice. After a timeout the review may still be posted, so " +
+	"check the pull request before you post again. It prints the review's link and, when Kaya reports it, " +
 	"whether Kaya turned on auto-merge of the pull request after an APPROVE (auto-merge: ENABLED, " +
-	"NOT_REQUESTED or FAILED); with --json the review as Kaya sent it.\n\n" +
+	"NOT_REQUESTED or FAILED); with --json the review as Kaya sent it. FAILED means that GitHub did not " +
+	"turn auto-merge on, that Kaya could not judge the head, or that an older auto-merge may still be on: " +
+	"the pull request may still merge, so a person checks it. NOT_REQUESTED says nothing about the merge " +
+	"queue: a pull request already in it stays there.\n\n" +
 	machineHelp +
 	"Exit codes: 0 posted; 4 the pull request moved on from --head-sha or closed (KAY_AGW_...), so review " +
 	"its new head or stop; 2 not found; 3 refused; 1 any other error.\n\n" +

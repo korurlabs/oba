@@ -17,4 +17,6 @@ public final class DeviceBaselineControllerLogConstant {
 
     public static final String GET_REQUEST = "Received request to get the device baseline";
     public static final String GET_COMPLETED = "Get device baseline request completed";
+    public static final String UPDATE_REQUEST = "Received request to update the device baseline";
+    public static final String UPDATE_COMPLETED = "Update device baseline request completed";
 }
