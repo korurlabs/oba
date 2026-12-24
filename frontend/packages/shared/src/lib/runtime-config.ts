@@ -82,7 +82,7 @@ export function getRuntimeConfig(): RuntimeConfig {
   }
   if (!browserConfig) {
     throw new Error(
-      "[runtime-config] read in the browser before RuntimeConfigProvider rendered; the root layout must wrap the app in it",
+      "[runtime-config] read in the browser before RuntimeConfigProvider rendered; the root layout must wrap the app in it"
     );
   }
   return browserConfig;
