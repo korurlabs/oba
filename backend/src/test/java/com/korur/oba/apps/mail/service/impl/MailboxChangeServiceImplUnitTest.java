@@ -193,6 +193,20 @@ class MailboxChangeServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A mail that is gone answers the same for every kind of change")
+        void goneMail_cannotBeUndone() {
+            // Arrange: the mail is marked as read, and then removed for good.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-inbox", ""), "{\"list\":[]}");
+            String undoToken = service.markRead("own.m1").undoToken();
+
+            // Act and Assert: too late, and only the mark reached the server. No text was ever fetched.
+            assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(NotFoundException.class)
+                    .hasMessageContaining("no longer be undone");
+            assertThat(bench.stalwart.callsOf("Email/set")).hasSize(1);
+            assertThat(bench.stalwart.callsOf("Email/get")).noneMatch(call -> call.has("fetchTextBodyValues"));
+        }
+
+        @Test
         @DisplayName("Another user's token opens nothing")
         void tokenOfAnotherUser_isRefused() {
             // Arrange: Ayla deletes a mail of info.
