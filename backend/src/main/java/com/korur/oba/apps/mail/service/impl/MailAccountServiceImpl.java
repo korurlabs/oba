@@ -20,6 +20,7 @@ import com.korur.oba.apps.mail.constant.service.MailAccountLogConstant;
 import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
 import com.korur.oba.apps.mail.entity.MailAccount;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.apps.mail.helper.MailAccountQueueHelper;
 import com.korur.oba.apps.mail.helper.MailAddressHelper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.repository.MailAccountRepository;
@@ -27,6 +28,7 @@ import com.korur.oba.apps.mail.service.MailAccountService;
 import com.korur.oba.connect.stalwart.client.StalwartManagementClient;
 import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
 import com.korur.oba.dojo.exception.external.InternalProcessException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -64,7 +66,22 @@ public class MailAccountServiceImpl implements MailAccountService {
     private final UserQueryService userQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final StalwartManagementClient stalwartManagementClient;
+    private final MailAccountQueueHelper mailAccountQueueHelper;
     private final LoggingService loggingService;
+
+    @Override
+    @Transactional
+    public int queueAccounts(UUID organizationId, User user) {
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.QUEUEING_ALL, user.getId(),
+                organizationId);
+        // Without a domain nobody would get anything, which must not look like a success
+        if (mailAccountProperties.findDomain(organizationId).isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.NO_DOMAIN, organizationId);
+            throw new ValidationException(ExceptionDomainMailError.VAL_NO_MAIL_DOMAIN);
+        }
+        // Every active member, in this transaction
+        return mailAccountQueueHelper.queue(null, organizationId);
+    }
 
     @Override
     @Transactional

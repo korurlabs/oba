@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 // 4. Internal
+import com.korur.oba.apps.mail.helper.MailAccountQueueHelper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.connect.outbox.entity.OutboxEvent;
 import com.korur.oba.connect.outbox.enums.OutboxEventType;
@@ -58,7 +59,7 @@ class MailAccountListenerWiringUnitTest {
         context.registerBean(OutboxEventRepository.class, () -> outboxEventRepository);
         context.registerBean(OrganizationMemberQueryService.class, () -> mock(OrganizationMemberQueryService.class));
         context.register(AsyncConfig.class, LoggingService.class, OutboxEventServiceImpl.class,
-                MailAccountListener.class);
+                MailAccountQueueHelper.class, MailAccountListener.class);
         context.refresh();
     }
 

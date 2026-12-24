@@ -20,11 +20,13 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.entity.MailAccount;
+import com.korur.oba.apps.mail.helper.MailAccountQueueHelper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.repository.MailAccountRepository;
 import com.korur.oba.connect.stalwart.client.StalwartManagementClient;
 import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
 import com.korur.oba.dojo.exception.external.InternalProcessException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
@@ -71,6 +73,9 @@ class MailAccountServiceImplUnitTest {
     @Mock
     private StalwartManagementClient managementClient;
 
+    @Mock
+    private MailAccountQueueHelper queueHelper;
+
     private MailAccountServiceImpl service;
 
     @BeforeEach
@@ -78,7 +83,7 @@ class MailAccountServiceImplUnitTest {
         properties.setDomains(List.of(organizationId + ":example.test:try.example.test",
                 sisterId + ":example.test:try.example.test"));
         service = new MailAccountServiceImpl(properties, repository, userQueryService, organizationMemberQueryService,
-                managementClient, new LoggingService());
+                managementClient, queueHelper, new LoggingService());
         haveUser("Ayla@example.test", UserKind.HUMAN, UserStatus.ACTIVE);
         when(managementClient.findDomainId("try.example.test")).thenReturn("d1");
     }
@@ -114,6 +119,24 @@ class MailAccountServiceImplUnitTest {
             when(managementClient.readAccount(account.id())).thenReturn(Optional.of(account));
         }
         when(repository.findAllByUserIdAndMailDomain(owner, "try.example.test")).thenReturn(stored);
+    }
+
+    @Nested
+    @DisplayName("Queueing everybody")
+    class QueueAccounts {
+
+        @Test
+        @DisplayName("Every active member is queued, and an organization without a mail domain is told so")
+        void members_areQueued() {
+            // Arrange: three members, and an administrator.
+            User admin = User.builder().id(UUID.randomUUID()).build();
+            when(queueHelper.queue(null, organizationId)).thenReturn(3);
+
+            // Act and Assert: queued; the other organization gets an error instead of nothing.
+            assertThat(service.queueAccounts(organizationId, admin)).isEqualTo(3);
+            assertThatThrownBy(() -> service.queueAccounts(UUID.randomUUID(), admin))
+                    .isInstanceOf(ValidationException.class);
+        }
     }
 
     @Nested

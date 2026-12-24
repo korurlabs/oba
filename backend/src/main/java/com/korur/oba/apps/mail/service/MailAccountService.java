@@ -3,6 +3,10 @@ package com.korur.oba.apps.mail.service;
 // 3. Java SDK
 import java.util.UUID;
 
+// 4. Internal
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.shrine.identity.entity.User;
+
 /**
  * Keeps the mail accounts of an organization's members in line with their memberships.
  *
@@ -12,6 +16,17 @@ import java.util.UUID;
  * @updated 2026-12-24
  */
 public interface MailAccountService {
+
+    /**
+     * Queues the mail accounts of everybody in an organization, for the members who joined before it had a mail
+     * domain. Asking again is safe: an account that is in line stays as it is.
+     *
+     * @param organizationId the organization
+     * @param user           the administrator who asked
+     * @return how many members were queued
+     * @throws ValidationException VAL_NO_MAIL_DOMAIN for an organization without a mail domain
+     */
+    int queueAccounts(UUID organizationId, User user);
 
     /**
      * Brings one member's mail account in line with their membership as it is now: an active member who is

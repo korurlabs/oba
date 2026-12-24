@@ -37,6 +37,8 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
             ExceptionCategory.VAL),
     VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
 
+    VAL_NO_MAIL_DOMAIN("MAIL_VAL_009", "Your organization has no mail domain yet.", ExceptionCategory.VAL),
+
     // An address that was somebody else's before; an administrator decides what happens to the mail in it.
     INT_ACCOUNT_TAKEN("MAIL_INT_001", "The mailbox of this address belongs to somebody else.", ExceptionCategory.INT),
 

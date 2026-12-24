@@ -15,6 +15,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.MailAccountSyncPayload;
+import com.korur.oba.apps.mail.helper.MailAccountQueueHelper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
 import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
@@ -54,8 +55,8 @@ class MailAccountListenerUnitTest {
     @BeforeEach
     void setUp() {
         properties.setDomains(List.of(organizationId + ":example.test"));
-        listener = new MailAccountListener(properties, organizationMemberQueryService, outboxEventService,
-                new LoggingService());
+        listener = new MailAccountListener(new MailAccountQueueHelper(properties, organizationMemberQueryService,
+                outboxEventService, new LoggingService()));
     }
 
     private OutboxCreateDTO sync(UUID memberId) {

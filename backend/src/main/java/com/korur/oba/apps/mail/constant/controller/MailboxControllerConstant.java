@@ -28,6 +28,7 @@ public final class MailboxControllerConstant {
     public static final String MAIL_SENT = "Mail sent successfully";
     public static final String FILE_SAVED = "File saved in Drive successfully";
     public static final String FILE_UPLOADED = "File uploaded successfully";
+    public static final String ACCOUNTS_QUEUED = "Mailboxes are being prepared";
     public static final String EVENTS_LISTED = "Events listed successfully";
     public static final String COUNTS_RETRIEVED = "Mail counts retrieved successfully";
 }
