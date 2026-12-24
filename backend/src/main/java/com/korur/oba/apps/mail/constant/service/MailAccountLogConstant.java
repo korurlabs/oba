@@ -1,0 +1,21 @@
+package com.korur.oba.apps.mail.constant.service;
+
+/**
+ * Log messages of keeping mail accounts in line with memberships. They name ids, never an address.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+public final class MailAccountLogConstant {
+
+    private MailAccountLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String SYNC_QUEUED = "Queued the mail accounts of organization {}: members={}";
+    public static final String SYNCING = "Bringing the mail account of user {} in organization {} in line";
+    public static final String SYNCED = "The mail account of user {} is in line: change={}";
+    public static final String SKIPPED = "User {} gets no mail account in organization {}";
+}
