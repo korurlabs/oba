@@ -9,7 +9,13 @@ import { Button } from "@oba/ui/sky/button";
 import { Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@oba/ui/components/form";
 import { cn } from "@/lib/utils";
-import { useDeleteMail, useSaveDraft, useSendMail, useWriteDraft } from "../hooks/use-mail-changes";
+import {
+  dropDraftUndo,
+  useDeleteMail,
+  useSaveDraft,
+  useSendMail,
+  useWriteDraft,
+} from "../hooks/use-mail-changes";
 import { useUnsentMail } from "../hooks/use-unsent";
 import { composeFormSchema, MailSenderSchema, type ComposeValues } from "../schemas";
 
@@ -58,9 +64,8 @@ export function ComposeForm({
   const forget = () => setUnsent(undefined);
   const send = useSendMail(forget);
   const save = useSaveDraft(forget, ({ from, to, subject, text }) => {
-    const isPutBack = putBack({ from, to, subject, text });
-    if (isPutBack) onReopen();
-    return isPutBack;
+    putBack({ from, to, subject, text });
+    onReopen();
   });
   const remove = useDeleteMail();
   const write = useWriteDraft();
@@ -68,7 +73,10 @@ export function ComposeForm({
 
   const { watch, getValues } = form;
   useEffect(() => {
-    const subscription = watch(() => setUnsent(getValues()));
+    const subscription = watch(() => {
+      setUnsent(getValues());
+      dropDraftUndo();
+    });
     return () => subscription.unsubscribe();
   }, [watch, getValues, setUnsent]);
 
@@ -101,7 +109,10 @@ export function ComposeForm({
           <Button
             variant="ghost"
             disabled={isBusy}
-            onClick={() => remove.mutate(draftId, { onSuccess: onClose })}
+            onClick={() => {
+              dropDraftUndo();
+              remove.mutate(draftId, { onSuccess: onClose });
+            }}
           >
             {t("delete")}
           </Button>
@@ -114,9 +125,10 @@ export function ComposeForm({
         id={formId}
         aria-label={t("new")}
         noValidate
-        onSubmit={form.handleSubmit((values) =>
-          send.mutate({ ...values, draftId, attachment }, { onSuccess: onClose })
-        )}
+        onSubmit={form.handleSubmit((values) => {
+          dropDraftUndo();
+          send.mutate({ ...values, draftId, attachment }, { onSuccess: onClose });
+        })}
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className="px-5 sm:px-7">
@@ -147,6 +159,7 @@ export function ComposeForm({
             )}
           </ComposeRow>
         </div>
+        {/* The shared text area field is a bordered box of fixed height; this text fills the pane. */}
         <FormField
           control={form.control}
           name="text"

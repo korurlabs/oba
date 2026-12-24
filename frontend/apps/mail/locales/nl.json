@@ -106,8 +106,7 @@
       },
       "deleted": "Mail verwijderd",
       "mailSent": "Mail verzonden",
-      "draftSaved": "Concept bewaard",
-      "draftKept": "Het concept blijft in Concepten, want je schrijft een andere mail"
+      "draftSaved": "Concept bewaard"
     },
     "response": {
       "title": "Je antwoord",
