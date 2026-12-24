@@ -617,6 +617,8 @@ describe("editing in place", () => {
         );
       click(chip);
       expect(opened).toEqual([]);
+      // The editor itself cancels a click on a link, and the link opens all the same.
+      link.addEventListener("click", (event) => event.preventDefault());
       click(link);
       expect(opened).toEqual(["https://x.test/a"]);
     } finally {
