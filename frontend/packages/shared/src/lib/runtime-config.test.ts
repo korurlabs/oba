@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { getRuntimeConfig, readRuntimeConfig, setBrowserRuntimeConfig, type RuntimeConfig } from "./runtime-config";
+import {
+  getRuntimeConfig,
+  readRuntimeConfig,
+  setBrowserRuntimeConfig,
+  type RuntimeConfig,
+} from "./runtime-config";
 
 const ENV_KEYS = ["NODE_ENV", "API_BASE_URL", "BASE_URL", "KAYA_URL"] as const;
 const saved: Record<string, string | undefined> = {};
