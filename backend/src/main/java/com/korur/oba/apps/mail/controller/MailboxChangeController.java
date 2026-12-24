@@ -62,8 +62,8 @@ public class MailboxChangeController {
     @PostMapping("/messages/{mailId}/move")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Move a mail",
-            description = "To inbox, later, archive or blocked. Moving to or from blocked also teaches the spam filter. "
-                    + "A blocked mail in the trash goes back to blocked, whichever folder is named")
+            description = "To inbox, later, archive or blocked. Moving to or from blocked also teaches the spam "
+                    + "filter. A blocked mail in the trash goes back to blocked, whichever folder is named")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),

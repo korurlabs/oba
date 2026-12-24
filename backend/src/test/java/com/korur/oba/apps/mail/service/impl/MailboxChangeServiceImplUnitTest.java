@@ -184,7 +184,7 @@ class MailboxChangeServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("Out of the bin it goes to Blocked, also when the inbox was asked for, and the undo marks it again")
+        @DisplayName("Out of the bin it goes to Blocked, whichever folder was asked for, and the undo marks it")
         void moveBack_goesToBlocked() {
             for (MailboxFolder folder : List.of(MailboxFolder.INBOX, MailboxFolder.LATER, MailboxFolder.ARCHIVE)) {
                 // Arrange: a blocked mail in the trash, then back in Blocked.
