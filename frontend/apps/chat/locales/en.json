@@ -640,6 +640,8 @@
         "peopleChangeHint": "People who read the space already are not listed.",
         "peoplePlaceholder": "Choose people",
         "peopleSearch": "Search people",
+        "named": "Named people",
+        "removePerson": "Remove {name}",
         "groups": "Organization groups",
         "groupsPlaceholder": "Add a group",
         "groupsEmpty": "No organization group is assigned.",

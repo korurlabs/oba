@@ -640,6 +640,8 @@
         "peopleChangeHint": "Mensen die de ruimte al lezen staan er niet bij.",
         "peoplePlaceholder": "Kies mensen",
         "peopleSearch": "Mensen zoeken",
+        "named": "Genoemde personen",
+        "removePerson": "{name} verwijderen",
         "groups": "Organisatiegroepen",
         "groupsPlaceholder": "Groep toevoegen",
         "groupsEmpty": "Er is geen organisatiegroep toegewezen.",

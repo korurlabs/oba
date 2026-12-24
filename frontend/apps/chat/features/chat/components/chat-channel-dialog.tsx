@@ -37,7 +37,7 @@ import {
 } from "../hooks/use-chat-channels";
 import { useChatOrganizationId } from "../hooks/use-chat-messages";
 import { useChatSpaces } from "../hooks/use-chat-spaces";
-import { CHAT_NO_SPACE_GROUP, chatChannelCanUngroup, chatChannelRequest } from "../lib/chat-space-form";
+import { CHAT_NO_SPACE_GROUP, chatChannelRequest } from "../lib/chat-space-form";
 import {
   CHAT_CHANNEL_NAME_MAX,
   CHAT_CHANNEL_TOPIC_MAX,
@@ -243,10 +243,10 @@ function ChannelFormFields({
   const { control, watch, setValue } = useFormContext<ChatChannelForm>();
   const spaceId = watch("spaceId");
   const groups = spaces.find((space) => space.id === spaceId)?.groups ?? [];
-  const groupOptions = groups.map((group) => ({ value: group.id, label: group.name }));
-  if (chatChannelCanUngroup(channel, spaceId)) {
-    groupOptions.unshift({ value: CHAT_NO_SPACE_GROUP, label: t("noGroup") });
-  }
+  const groupOptions = [
+    { value: CHAT_NO_SPACE_GROUP, label: t("noGroup") },
+    ...groups.map((group) => ({ value: group.id, label: group.name })),
+  ];
 
   return (
     <FormGrid className="py-6 md:grid-cols-1">

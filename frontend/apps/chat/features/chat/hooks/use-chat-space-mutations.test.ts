@@ -34,6 +34,7 @@ const space: ChatSpaceResponse = {
     { id: "og-1", name: "Everyone", type: "EVERYONE" },
     { id: "og-2", name: "Owners", type: "CUSTOM" },
   ],
+  memberIds: ["u-1"],
   createdAt: "2026-12-01T00:00:00Z",
 };
 

@@ -7,7 +7,6 @@ import {
 } from "../schemas";
 import {
   CHAT_NO_SPACE_GROUP,
-  chatChannelCanUngroup,
   chatChannelRequest,
   chatSpaceGroupChanges,
   chatSpaceHasChannels,
@@ -29,18 +28,6 @@ describe("chatSpaceHasChannels", () => {
   });
 });
 
-describe("chatChannelCanUngroup", () => {
-  test("offers no group on create, for an ungrouped channel and on a move to another space", () => {
-    expect(chatChannelCanUngroup(undefined, "s-1")).toBe(true);
-    expect(chatChannelCanUngroup({ ...channel, spaceGroupId: null }, "s-1")).toBe(true);
-    expect(chatChannelCanUngroup(channel, "s-2")).toBe(true);
-  });
-
-  test("does not offer it to a grouped channel in its own space, whose null group would be kept", () => {
-    expect(chatChannelCanUngroup(channel, "s-1")).toBe(false);
-  });
-});
-
 describe("chatChannelRequest", () => {
   test("trims, sends no group and an empty topic as null, and keeps the channel's purpose", () => {
     const values = { name: " a ", type: "TEXT" as const, spaceId: "s-2", spaceGroupId: CHAT_NO_SPACE_GROUP, topic: "  " };
@@ -50,7 +37,16 @@ describe("chatChannelRequest", () => {
       spaceId: "s-2",
       spaceGroupId: null,
       topic: null,
+      clearSpaceGroup: true,
     });
+  });
+
+  test("clears the group only when a grouped channel leaves it", () => {
+    const values = { name: "a", type: "TEXT" as const, spaceId: "s-1", spaceGroupId: CHAT_NO_SPACE_GROUP, topic: "" };
+    expect(chatChannelRequest(values, undefined).clearSpaceGroup).toBeUndefined();
+    expect(chatChannelRequest(values, { ...channel, spaceGroupId: null }).clearSpaceGroup).toBeUndefined();
+    expect(chatChannelRequest({ ...values, spaceGroupId: "g-2" }, channel).clearSpaceGroup).toBeUndefined();
+    expect(chatChannelRequest(values, channel).clearSpaceGroup).toBe(true);
   });
 });
 

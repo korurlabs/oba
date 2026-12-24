@@ -24,6 +24,7 @@ import {
   useChatOrganizationGroups,
   useCreateChatSpace,
   useDeleteChatSpace,
+  useRemoveChatSpaceMember,
   useSaveChatSpace,
 } from "../hooks/use-chat-space-mutations";
 import { useChatSpaceMembers } from "../hooks/use-chat-spaces";
@@ -43,7 +44,7 @@ interface ChatSpaceDialogProps {
 /**
  * Creates a space or changes one (OWNER and ADMIN). Its readers are the
  * people named on it and the members of its organization groups: people are
- * added here, groups are assigned and unassigned. A space is deleted only
+ * added and removed here, groups are assigned and unassigned. A space is deleted only
  * once it holds no channel, as the server requires.
  */
 export function ChatSpaceDialog({ open, onOpenChange, space, onCreated }: ChatSpaceDialogProps) {
@@ -156,6 +157,7 @@ function SpaceFormFields({
   const { data: members, isLoading: membersLoading } = useChatMembers({ enabled: open });
   const { data: readers = [] } = useChatSpaceMembers(space?.id, open);
   const { data: organizationGroups = [], isError: groupsLoadFailed } = useChatOrganizationGroups(open);
+  const removeMember = useRemoveChatSpaceMember();
   const groupIds = watch("groupIds");
 
   // People who read the space already, by name or through a group, are not offered again.
@@ -202,6 +204,33 @@ function SpaceFormFields({
         searchPlaceholder={t("peopleSearch")}
         disabled={isPending}
       />
+      {space && space.memberIds.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <span className="text-sm font-medium">{t("named")}</span>
+          <ul className="divide-border flex flex-col divide-y divide-dashed">
+            {space.memberIds.map((userId) => {
+              const member = members?.find((candidate) => candidate.userId === userId);
+              const name = member ? memberDisplayName(member) : tAll("chat.userCard.unknown");
+              return (
+                <li key={userId} className="flex h-9 items-center gap-2 text-sm">
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-7"
+                    aria-label={t("removePerson", { name })}
+                    disabled={isPending || removeMember.isPending}
+                    onClick={() => removeMember.mutate({ spaceId: space.id, userId })}
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       <section className="flex flex-col gap-2">
         <span className="text-sm font-medium">{t("groups")}</span>
         <Select value="" onValueChange={(id) => setGroups([...groupIds, id])} disabled={isPending || offered.length === 0}>

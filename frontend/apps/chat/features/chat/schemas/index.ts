@@ -375,10 +375,13 @@ export const chatChannelCreateRequestSchema = z.object({
 /**
  * A full update; the type cannot change. Another `spaceId` moves the channel
  * there; null `spaceGroupId` keeps its group, and null `topic` clears it.
- * `DAILY_UPDATES` moves the purpose here, and the previous holder becomes
- * `GENERAL`.
+ * `clearSpaceGroup` true puts it last among the ungrouped channels of its
+ * space, whatever `spaceGroupId` says. `DAILY_UPDATES` moves the purpose
+ * here, and the previous holder becomes `GENERAL`.
  */
-export const chatChannelUpdateRequestSchema = chatChannelCreateRequestSchema.omit({ type: true });
+export const chatChannelUpdateRequestSchema = chatChannelCreateRequestSchema
+  .omit({ type: true })
+  .extend({ clearSpaceGroup: z.boolean().optional() });
 
 const chatSpaceNameSchema = z.string().trim().min(1).max(CHAT_SPACE_NAME_MAX);
 
@@ -761,8 +764,9 @@ export const chatChannelResponseSchema = z.object({
 
 /**
  * A chat space (a Discord server). OWNER and ADMIN get every space, with
- * `member` false where they do not read it; `organizationGroups` is filled
- * for them only.
+ * `member` false where they do not read it; `organizationGroups` and
+ * `memberIds` (the people named on the space, not those a group reaches) are
+ * filled for them only.
  */
 export const chatSpaceResponseSchema = z.object({
   id: z.string(),
@@ -772,6 +776,7 @@ export const chatSpaceResponseSchema = z.object({
   memberCount: z.number(),
   groups: z.array(z.object({ id: z.string(), name: z.string(), position: z.number() })),
   organizationGroups: z.array(z.object({ id: z.string(), name: z.string(), type: z.string() })),
+  memberIds: z.array(z.string()),
   createdAt: z.string(),
 });
 

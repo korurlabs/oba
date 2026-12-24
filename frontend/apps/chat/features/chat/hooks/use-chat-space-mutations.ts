@@ -10,6 +10,7 @@ import {
   deleteChatSpace,
   deleteChatSpaceGroup,
   listChatOrganizationGroups,
+  removeChatSpaceMember,
   removeChatSpaceOrganizationGroup,
   renameChatSpace,
   renameChatSpaceGroup,
@@ -101,6 +102,16 @@ export function useDeleteChatSpace() {
   const invalidate = useInvalidateSpaces();
   return useMutation({
     mutationFn: async (spaceId: string) => deleteChatSpace(spaceId),
+    onSuccess: invalidate,
+    onError: toastError,
+  });
+}
+
+/** Removes a person named on a space; they keep reading it while a group of theirs is assigned. */
+export function useRemoveChatSpaceMember() {
+  const invalidate = useInvalidateSpaces();
+  return useMutation({
+    mutationFn: async ({ spaceId, userId }: { spaceId: string; userId: string }) => removeChatSpaceMember(spaceId, userId),
     onSuccess: invalidate,
     onError: toastError,
   });

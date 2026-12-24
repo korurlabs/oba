@@ -26,6 +26,7 @@ function space(id: string, name: string, groups: { id: string; name: string }[])
     memberCount: 2,
     groups: groups.map((group, position) => ({ ...group, position })),
     organizationGroups: [],
+    memberIds: [],
     createdAt: "2026-12-01T00:00:00Z",
   };
 }
@@ -187,9 +188,8 @@ const groupedChannel: ChatChannelResponse = {
 };
 
 describe("ChatChannelDialog change", () => {
-  test("a grouped channel keeps its group and cannot be ungrouped in its own space; a cleared topic is null", async () => {
+  test("a grouped channel keeps its group; a cleared topic is null", async () => {
     const screen = await openDialog({ channel: groupedChannel });
-    expect(screen.text()).not.toContain(t.noGroup);
     await screen.byAttribute("name", "topic")[0]?.change("");
     await submit(screen);
 
@@ -209,6 +209,15 @@ describe("ChatChannelDialog change", () => {
     await submit(screen);
 
     expect(updated[0]?.data).toMatchObject({ spaceId: "s-2", spaceGroupId: null });
+  });
+
+  test("no group takes a grouped channel to the top of its own space", async () => {
+    const screen = await openDialog({ channel: groupedChannel });
+    await screen.byText(t.noGroup)?.click();
+    await screen.settle();
+    await submit(screen);
+
+    expect(updated[0]?.data).toMatchObject({ spaceId: "s-1", spaceGroupId: null, clearSpaceGroup: true });
   });
 });
 
