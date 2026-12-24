@@ -23,6 +23,7 @@ import java.util.Optional;
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailFilter;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
@@ -91,7 +92,7 @@ class StalwartMailClientUnitTest {
                     + "\"receivedAt\":\"2026-12-24T09:00:00Z\",\"from\":[{\"name\":null,\"email\":\"a@b.test\"}]}]}");
 
             // Act: list the inbox.
-            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, "f1", " ", null, 50);
+            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", " ", false), null, 50);
 
             // Assert: newest first, with what the server said and nothing missing.
             assertThat(emails).extracting(StalwartEmail::id).containsExactly("m2", "m1");
@@ -108,7 +109,7 @@ class StalwartMailClientUnitTest {
             stalwart.answerMethod("Email/get", "{\"list\":[]}");
 
             // Act: search the folder.
-            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, "f1", " offer ", null, 50);
+            List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", " offer ", false), null, 50);
 
             // Assert: both conditions were asked, and no mail text was.
             JsonNode query = stalwart.callsOf("Email/query").getFirst();
@@ -121,6 +122,24 @@ class StalwartMailClientUnitTest {
         }
 
         @Test
+        @DisplayName("Unread mail is asked for by the mark that read mail has")
+        void unreadOnly_leavesReadMailOut() {
+            // Arrange: nothing matches.
+            stalwart.answerMethod("Email/query", "{\"ids\":[]}");
+            stalwart.answerMethod("Email/get", "{\"list\":[]}");
+
+            // Act: once all, once unread only.
+            client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, false), null, 50);
+            client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, true), null, 50);
+
+            // Assert: the condition is only in the second.
+            assertThat(stalwart.callsOf("Email/query").getFirst().path("filter").toString())
+                    .doesNotContain("notKeyword");
+            assertThat(stalwart.callsOf("Email/query").getLast().path("filter").toString())
+                    .contains("\"notKeyword\":\"$seen\"", "\"inMailbox\":\"f1\"");
+        }
+
+        @Test
         @DisplayName("The next page is counted from the last mail seen, and a mail that is gone is told apart")
         void nextPage_goesOnAfterTheLastMail() {
             // Arrange: nothing older.
@@ -128,7 +147,7 @@ class StalwartMailClientUnitTest {
             stalwart.answerMethod("Email/get", "{\"list\":[]}");
 
             // Act: go on after m1.
-            client.listEmails(TOKEN, ACCOUNT, "f1", null, "m1", 50);
+            client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, false), "m1", 50);
 
             // Assert: asked from that mail on, not by a number.
             JsonNode query = stalwart.callsOf("Email/query").getFirst();
@@ -137,7 +156,7 @@ class StalwartMailClientUnitTest {
 
             // Act and Assert: the mail was moved elsewhere meanwhile.
             stalwart.refuseMethod("Email/query", "anchorNotFound");
-            assertThatThrownBy(() -> client.listEmails(TOKEN, ACCOUNT, "f1", null, "m1", 50))
+            assertThatThrownBy(() -> client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, false), "m1", 50))
                     .isInstanceOf(NotFoundException.class)
                     .hasMessage(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND.getMessage());
         }

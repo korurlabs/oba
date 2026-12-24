@@ -17,6 +17,9 @@ public final class StalwartMailConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
+    // The mark a mail gets when it is read.
+    public static final String KEYWORD_SEEN = "$seen";
+
     public static final List<String> MAILBOX_PROPERTIES = List.of("id", "role", "totalEmails", "unreadEmails");
 
     public static final List<String> SUMMARY_PROPERTIES = List.of("id", "mailboxIds", "keywords", "from", "to",
