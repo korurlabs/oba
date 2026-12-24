@@ -58,7 +58,7 @@ export const mailPageSchema = z.object({
 export type MailPage = z.infer<typeof mailPageSchema>;
 
 /** The Oba app a record named in a summary is kept in. */
-export const LinkedAppSchema = z.enum(["otak", "kazan", "aru"]);
+export const LinkedAppSchema = z.enum(["otak", "kazan", "drive"]);
 
 /** The lengths and language the prepared reply comes in. */
 export const ReplyVersionSchema = z.enum(["normal", "shorter", "turkish"]);
@@ -89,7 +89,7 @@ export const mailSchema = mailSummarySchema.extend({
       links: z.array(z.object({ label: z.string(), app: LinkedAppSchema })),
     })
     .nullable(),
-  attachment: z.object({ name: z.string(), isSavedToAru: z.boolean() }).nullable(),
+  attachment: z.object({ name: z.string(), isSavedToDrive: z.boolean() }).nullable(),
   /** The reply AI prepared. */
   preparedReply: z.object({ texts: z.record(ReplyVersionSchema, z.string()) }).nullable(),
   invitation: eventTimeSchema.and(z.object({ isFree: z.boolean() })).nullable(),

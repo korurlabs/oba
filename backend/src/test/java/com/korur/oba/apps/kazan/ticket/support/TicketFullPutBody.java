@@ -22,7 +22,8 @@ public final class TicketFullPutBody {
             "missionRank", "percentage", "weight", "rca", "lessonsLearned", "dueDate", "version");
 
     private static final List<String> DRILL_FIELDS = List.of("type", "runbookId", "playbookId", "intervalMonths",
-            "hypothesis", "scope", "allowedFaults", "abortConditions", "rollback");
+            "hypothesis", "scope", "allowedFaults", "abortConditions", "rollback", "scenario",
+            "successCriteria", "outcome");
 
     private static final List<String> EXPIRATION_FIELDS = List.of("type", "expiresAt", "firstReminderDays",
             "renewalMonths", "assetId");
