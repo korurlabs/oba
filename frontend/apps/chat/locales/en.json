@@ -18,5 +18,20 @@
       "action": "Sign in again",
       "code": "Error code: {code}"
     }
+  },
+  "sidebar": {
+    "navigation": "Navigation",
+    "chats": "Chats",
+    "language": "Language"
+  },
+  "organizationGate": {
+    "title": "No organization yet",
+    "description": "Chat holds the spaces and channels of an organization. Create or join one in your account first.",
+    "action": "Open your account"
+  },
+  "noAppAccess": {
+    "title": "Chat is not open to you in this organization",
+    "description": "An owner or admin of the organization grants Chat in Ulak.",
+    "openAccount": "Open account"
   }
 }

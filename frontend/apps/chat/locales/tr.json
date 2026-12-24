@@ -18,5 +18,20 @@
       "action": "Tekrar giriş yap",
       "code": "Hata kodu: {code}"
     }
+  },
+  "sidebar": {
+    "navigation": "Gezinme",
+    "chats": "Sohbetler",
+    "language": "Dil"
+  },
+  "organizationGate": {
+    "title": "Henüz bir organizasyon yok",
+    "description": "Chat bir organizasyonun alanlarını ve kanallarını tutar. Önce hesabınızda bir organizasyon oluşturun veya birine katılın.",
+    "action": "Hesabınızı açın"
+  },
+  "noAppAccess": {
+    "title": "Chat bu kuruluşta size açık değil",
+    "description": "Chat erişimini kuruluşun sahibi veya yöneticisi Ulak'tan verir.",
+    "openAccount": "Hesabı aç"
   }
 }

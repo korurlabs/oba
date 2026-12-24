@@ -18,5 +18,20 @@
       "action": "Opnieuw inloggen",
       "code": "Foutcode: {code}"
     }
+  },
+  "sidebar": {
+    "navigation": "Navigatie",
+    "chats": "Chats",
+    "language": "Taal"
+  },
+  "organizationGate": {
+    "title": "Nog geen organisatie",
+    "description": "Chat bevat de ruimtes en kanalen van een organisatie. Maak er eerst een aan of word lid van een organisatie in je account.",
+    "action": "Open je account"
+  },
+  "noAppAccess": {
+    "title": "Chat is niet voor je open in deze organisatie",
+    "description": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Chat in Ulak.",
+    "openAccount": "Account openen"
   }
 }
