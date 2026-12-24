@@ -64,7 +64,7 @@ const DEVELOPMENT_APP_TRANSPORT_SECURITY = {
  */
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: "Kazan",
+  name: "Operate",
   // Must match the slug of the linked EAS project.
   slug: "kazan",
   // The Expo account or organization that owns the EAS project. Without it, EAS
@@ -140,8 +140,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-image-picker",
       {
-        photosPermission: "Kazan opens your photos so you can add them to chats and tickets.",
-        cameraPermission: "Kazan uses the camera so you can add photos to chats and tickets.",
+        photosPermission: "Operate opens your photos so you can add them to chats and tickets.",
+        cameraPermission: "Operate uses the camera so you can add photos to chats and tickets.",
         microphonePermission: false,
       },
     ],
@@ -150,8 +150,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-media-library",
       {
-        photosPermission: "Kazan opens your photos so you can add them to chats and tickets.",
-        savePhotosPermission: "Kazan saves images from chats and tickets to your photos.",
+        photosPermission: "Operate opens your photos so you can add them to chats and tickets.",
+        savePhotosPermission: "Operate saves images from chats and tickets to your photos.",
         granularPermissions: ["photo"],
       },
     ],
