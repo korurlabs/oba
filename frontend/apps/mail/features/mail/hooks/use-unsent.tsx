@@ -39,16 +39,43 @@ function useTexts<T>(): Texts<T> {
 const RepliesContext = createContext<Texts<UnsentReply> | null>(null);
 const MailsContext = createContext<Texts<ComposeValues> | null>(null);
 
+type SendIds = {
+  /** The id of this mail or reply as it is written now; a changed text is another mail. */
+  of: (key: string, content: unknown) => string;
+  /** The mail was sent, so writing the same again is a new one. */
+  forget: (key: string) => void;
+};
+
+function createSendIds(): SendIds {
+  const known = new Map<string, { content: string; sendId: string }>();
+  return {
+    of: (key, value) => {
+      const content = JSON.stringify(value);
+      const before = known.get(key);
+      if (before?.content === content) return before.sendId;
+      const sendId = crypto.randomUUID();
+      known.set(key, { content, sendId });
+      return sendId;
+    },
+    forget: (key) => void known.delete(key),
+  };
+}
+
+const SendIdsContext = createContext<SendIds | null>(null);
+
 /**
  * Keeps what the user wrote and did not send. It stands above the pages,
  * because every folder and the calendar is a page of its own: text kept in a
  * page is gone as soon as the user looks something up in another one.
  */
 export function UnsentProvider({ children }: { children: ReactNode }) {
+  const [sendIds] = useState(createSendIds);
   return (
-    <RepliesContext value={useTexts<UnsentReply>()}>
-      <MailsContext value={useTexts<ComposeValues>()}>{children}</MailsContext>
-    </RepliesContext>
+    <SendIdsContext value={sendIds}>
+      <RepliesContext value={useTexts<UnsentReply>()}>
+        <MailsContext value={useTexts<ComposeValues>()}>{children}</MailsContext>
+      </RepliesContext>
+    </SendIdsContext>
   );
 }
 
@@ -79,6 +106,20 @@ export function useUnsentMail(id: string) {
     unsent: mails.get(id),
     setUnsent: (values: ComposeValues | undefined) => mails.set(id, values),
     putBack: (values: ComposeValues) => mails.putBack(id, values),
+  };
+}
+
+/**
+ * The ids mail is sent under. They are kept beside the texts, so a mail that
+ * is sent again after a look at another page is still the same mail.
+ */
+export function useSendIds(): SendIds {
+  const organizationId = useOrganizationId();
+  const sendIds = useContext(SendIdsContext);
+  if (!sendIds) throw new Error("Sending mail needs the UnsentProvider");
+  return {
+    of: (key, content) => sendIds.of(`${organizationId}/${key}`, content),
+    forget: (key) => sendIds.forget(`${organizationId}/${key}`),
   };
 }
 

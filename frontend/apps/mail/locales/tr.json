@@ -32,8 +32,7 @@
     "shared": "Ortak posta kutuları",
     "planning": "Planlama",
     "calendar": "Takvim",
-    "language": "Dil",
-    "preview": "Bu, örnek postalarla hazırlanmış bir ön izlemedir. Hiçbir şey gönderilmez veya başka bir uygulamaya kaydedilmez."
+    "language": "Dil"
   },
   "organizationGate": {
     "title": "Henüz bir organizasyon yok",
@@ -63,7 +62,7 @@
     },
     "empty": {
       "inbox": "Gelen kutunuz boş.",
-      "later": "Sonra ile ertelediğiniz postalar yarın sabah gelen kutunuza döner.",
+      "later": "Sonra ile ayırdığınız postalar burada görünür.",
       "drafts": "Taslak olarak kaydettiğiniz postalar burada görünür.",
       "sent": "Gönderdiğiniz postalar burada görünür.",
       "archive": "Arşivlediğiniz postalar burada görünür.",
@@ -89,7 +88,7 @@
       "error": "Bu işlem yapılamadı. Tekrar deneyin.",
       "moved": {
         "inbox": "Gelen kutusuna taşındı",
-        "later": "Yarın gelen kutunuzda",
+        "later": "Sonra klasörüne taşındı",
         "archive": "Posta arşivlendi"
       },
       "attachmentSaved": "Drive'a kaydedildi",
@@ -161,10 +160,12 @@
       "save": "Taslak olarak kaydet",
       "send": "Gönder",
       "forwarded": "{name} tarafından gönderilen posta:",
-      "forwardedTo": "{name} alıcısına gönderilen posta:"
+      "forwardedTo": "{name} alıcısına gönderilen posta:",
+      "leftOut": "Paylaşılan posta kutusunda oldukları için eklenmedi: {files}"
     },
     "showOlder": "Eski postaları göster",
-    "olderError": "Eski postalar yüklenemedi."
+    "olderError": "Eski postalar yüklenemedi.",
+    "isCut": "Bu posta çok uzun. Yalnızca ilk bölümü gösteriliyor."
   },
   "calendar": {
     "week": "{number}. hafta",

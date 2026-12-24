@@ -10,8 +10,15 @@ import { Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@oba/ui/components/form";
 import { cn } from "@/lib/utils";
 import { dropDraftUndo, useDeleteMail, useSaveDraft, useSendMail } from "../hooks/use-mail-changes";
+import { useSharedMailboxes } from "../hooks/use-mails";
 import { useUnsentMail } from "../hooks/use-unsent";
-import { composeFormSchema, MailSenderSchema, type ComposeValues } from "../schemas";
+import {
+  composeFormSchema,
+  LONGEST,
+  MailSenderSchema,
+  type ComposeValues,
+  type MailFile,
+} from "../schemas";
 
 const FIELD =
   "placeholder:text-muted-foreground h-11 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0";
@@ -26,8 +33,10 @@ export type ComposeFormProps = {
   initial: ComposeValues;
   /** The draft being continued; null for a mail that is not saved yet. */
   draftId: string | null;
-  /** The file that goes with the mail. */
-  attachment: string | null;
+  /** The files that go with the mail. */
+  attachments: MailFile[];
+  /** Names of files the original mail has and this one cannot take along. */
+  leftOut: string[];
   /** The mail was sent, saved, deleted or left as it was, so the form can go. */
   onClose: () => void;
   onReopen: () => void;
@@ -42,7 +51,8 @@ export function ComposeForm({
   unsentId,
   initial,
   draftId,
-  attachment,
+  attachments,
+  leftOut,
   onClose,
   onReopen,
 }: ComposeFormProps) {
@@ -54,12 +64,14 @@ export function ComposeForm({
     defaultValues: unsent ?? initial,
   });
   const forget = () => setUnsent(undefined);
-  const send = useSendMail(forget);
+  const send = useSendMail(unsentId, forget);
   const save = useSaveDraft(forget, ({ from, to, subject, text }) => {
     putBack({ from, to, subject, text });
     onReopen();
   });
   const remove = useDeleteMail();
+  // A mailbox the user left stays readable as the sender of an older draft.
+  const senders = new Set([initial.from, "own" as const, ...useSharedMailboxes()]);
   const isBusy = send.isPending || save.isPending || remove.isPending;
 
   const { watch, getValues } = form;
@@ -72,7 +84,7 @@ export function ComposeForm({
   }, [watch, getValues, setUnsent]);
 
   const saveAndClose = () =>
-    save.mutate({ ...getValues(), draftId, attachment }, { onSuccess: onClose });
+    save.mutate({ ...getValues(), draftId, attachments }, { onSuccess: onClose });
   const close = () => {
     const values = getValues();
     const names = ["from", "to", "subject", "text"] as const;
@@ -107,7 +119,7 @@ export function ComposeForm({
         noValidate
         onSubmit={form.handleSubmit((values) => {
           dropDraftUndo();
-          send.mutate({ ...values, draftId, attachment }, { onSuccess: onClose });
+          send.mutate({ ...values, draftId, attachments }, { onSuccess: onClose });
         })}
         className="flex min-h-0 flex-1 flex-col"
       >
@@ -115,17 +127,25 @@ export function ComposeForm({
           <ComposeRow name="from" label={t("from")}>
             {(field) => (
               <NativeSelect {...field} className={FIELD}>
-                {MailSenderSchema.options.map((sender) => (
-                  <option key={sender} value={sender} className="bg-popover">
-                    {sender === "own" ? t("ownAddress") : sender}
-                  </option>
-                ))}
+                {MailSenderSchema.options
+                  .filter((sender) => senders.has(sender))
+                  .map((sender) => (
+                    <option key={sender} value={sender} className="bg-popover">
+                      {sender === "own" ? t("ownAddress") : sender}
+                    </option>
+                  ))}
               </NativeSelect>
             )}
           </ComposeRow>
           <ComposeRow name="to" label={t("to")}>
             {(field) => (
-              <Input {...field} type="email" placeholder={t("toPlaceholder")} className={FIELD} />
+              <Input
+                {...field}
+                type="email"
+                maxLength={LONGEST.to}
+                placeholder={t("toPlaceholder")}
+                className={FIELD}
+              />
             )}
           </ComposeRow>
           <ComposeRow name="subject" label={t("subject")}>
@@ -133,6 +153,7 @@ export function ComposeForm({
               <Input
                 {...field}
                 type="text"
+                maxLength={LONGEST.subject}
                 placeholder={t("subjectPlaceholder")}
                 className={FIELD}
               />
@@ -148,14 +169,20 @@ export function ComposeForm({
               {...field}
               aria-label={t("text")}
               placeholder={t("textPlaceholder")}
+              maxLength={LONGEST.text}
               className="placeholder:text-muted-foreground focus-visible:border-ring mx-2 my-2 min-h-32 w-auto flex-1 resize-none rounded-[14px] border border-transparent bg-transparent px-3 py-2 text-base leading-[1.6] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:mx-4"
             />
           )}
         />
-        {attachment && (
-          <p className="mb-3 flex items-center gap-2 px-5 text-[13.5px] sm:px-7">
+        {attachments.map((file) => (
+          <p key={file.id} className="mb-3 flex items-center gap-2 px-5 text-[13.5px] sm:px-7">
             <Paperclip aria-hidden className="text-muted-foreground size-4 shrink-0" />
-            <span className="truncate">{attachment}</span>
+            <span className="truncate">{file.name}</span>
+          </p>
+        ))}
+        {leftOut.length > 0 && (
+          <p className="text-muted-foreground mb-3 px-5 text-[13.5px] sm:px-7">
+            {t("leftOut", { files: leftOut.join(", ") })}
           </p>
         )}
       </form>

@@ -9,16 +9,17 @@ const PLAIN_MAIL = {
   needsAnswer: false,
   answer: null,
   isAutomatic: false,
+  isCut: false,
+  from: "own",
   summary: null,
-  attachment: null,
+  attachments: [],
   preparedReply: null,
   invitation: null,
   block: null,
 } satisfies Partial<Mail>;
 
 /**
- * The mail Mail shows until it is connected to a mail server. The people,
- * companies and addresses are invented; `.example` never reaches anyone.
+ * The mail of the tests. The people, companies and addresses are invented; `.example` never reaches anyone.
  */
 export const SAMPLE_MAILS: readonly Mail[] = [
   {
@@ -41,7 +42,9 @@ export const SAMPLE_MAILS: readonly Mail[] = [
         { label: "KAZ-212 Atlas go-live", app: "kazan" },
       ],
     },
-    attachment: { name: "Board approval.pdf", isSavedToAru: false },
+    attachments: [
+      { id: "file-1", name: "Board approval.pdf", contentType: "application/pdf", size: 84_000 },
+    ],
     preparedReply: {
       texts: {
         normal:
@@ -74,6 +77,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     ...PLAIN_MAIL,
     id: "marmara-vpn",
     mailbox: SharedMailbox.info,
+    from: SharedMailbox.info,
     contact: {
       name: "Burak Öztürk",
       organization: "Marmara Tekstil",
@@ -135,6 +139,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     ...PLAIN_MAIL,
     id: "contracts-ending",
     mailbox: SharedMailbox.sales,
+    from: SharedMailbox.sales,
     contact: { name: "Relations", organization: null, address: "noreply@korur.example" },
     date: "2026-12-22T08:00:00+03:00",
     subject: "Two contracts end in January",
@@ -146,6 +151,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     ...PLAIN_MAIL,
     id: "ege-call",
     mailbox: SharedMailbox.sales,
+    from: SharedMailbox.sales,
     contact: { name: "Mert Yıldız", organization: null, address: "mert@korur.example" },
     date: "2026-12-21T15:20:00+03:00",
     subject: "Call with Ege Medikal",

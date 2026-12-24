@@ -10,7 +10,7 @@ import { cleanup, renderLive, type Handle, type Screen } from "@oba/shared/testi
 import en from "@/locales/en.json";
 import type { MailView as View } from "../schemas";
 import { extraEvents } from "@/features/calendar/__tests__/sample-events";
-import { resetMails } from "../sample/mail-store";
+import { resetMails } from "./mail-store";
 import { connectFakeApi, resetFakeApi } from "./fake-api";
 
 const actualOrganization = {
@@ -22,11 +22,15 @@ mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () =
   useOrganizationId: () => useContext(OrganizationContext),
 }));
 
+const SESSION = { user: { defaultOrganizationId: "org-1" } };
 const actualSession = { ...(await import("@oba/shared/libs/auth/client-session")) };
 mock.module("@oba/shared/libs/auth/client-session", () => ({
   ...actualSession,
-  getClientSession: async () => ({ user: { defaultOrganizationId: "org-1" } }),
+  getClientSession: async () => SESSION,
 }));
+// A request without a page, as the server's prefetch, reads the session here.
+const actualAuth = { ...(await import("@oba/shared/libs/auth")) };
+mock.module("@oba/shared/libs/auth", () => ({ ...actualAuth, auth: async () => SESSION }));
 connectFakeApi();
 
 const APPS = ["kazan", "kaya", "kalkan", "otak", "aru", "mail", "ulak", "account"] as const;

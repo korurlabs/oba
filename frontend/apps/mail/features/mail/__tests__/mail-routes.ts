@@ -1,0 +1,204 @@
+import {
+  LONGEST,
+  MailAnswer,
+  MailFolder,
+  type Attachment,
+  type Mail,
+  type MailView,
+  type SentReply,
+  type WrittenMail,
+} from "../schemas";
+import { Refusal, type Route } from "./refusal";
+import { changeMails, findContact, findMail, findMails, newMailId, undoChange } from "./mail-store";
+
+/** How many mails a page of the list has here, when the request names no number. */
+const pageSize = { current: 50 };
+export function setPageSize(size: number): void {
+  pageSize.current = size;
+}
+
+/** The shared mailboxes the user of the test is not in. */
+export const closedMailboxes = new Set<string>();
+
+/** What was sent under an id, so a second request sends nothing. */
+const sent = new Map<string, { undoToken: string }>();
+
+export function resetMailRoutes(): void {
+  pageSize.current = 50;
+  closedMailboxes.clear();
+  sent.clear();
+}
+
+const GONE = new Refusal(404, "MAIL_NOT_001");
+
+/** Answers with one mail, or as the server does for one that is gone. */
+function withMail(mailId: string | undefined, answer: (mail: Mail) => unknown): unknown {
+  const mail = findMail(mailId ?? "");
+  return mail ? answer(mail) : GONE;
+}
+
+const changeMail = (mailId: string | undefined, change: Partial<Mail>) =>
+  withMail(mailId, (mail) => ({ undoToken: changeMails([{ ...mail, ...change }]) }));
+
+function answerList(params: Record<string, string>) {
+  const view = params.view as MailView;
+  if (closedMailboxes.has(view)) return new Refusal(404, "STW_NOT_001");
+  const all = findMails(view, params.search ?? "");
+  const last = params.before ? all.findIndex(({ id }) => id === params.before) : -1;
+  if (params.before && last < 0) return new Refusal(404, "STW_NOT_002");
+  const rest = all.slice(last + 1);
+  const limit = Number(params.limit ?? pageSize.current);
+  return { items: rest.slice(0, limit), hasOlder: rest.length > limit };
+}
+
+/** The first line that says something, so a greeting ("Hi Ayla,") is skipped. */
+function previewOf(text: string): string {
+  const [first = "", second] = text.split("\n").filter((line) => line.trim() !== "");
+  const isGreeting = first.trimEnd().endsWith(",");
+  return (isGreeting && second !== undefined ? second : first).slice(0, 80);
+}
+
+const toAttachments = (files: { id: string; name: string; contentType: string }[]): Attachment[] =>
+  files.map((file) => ({ ...file, size: 1000 }));
+
+function toDraft({ from, to, subject, text, attachments }: WrittenMail): Mail {
+  return {
+    id: newMailId(),
+    folder: MailFolder.drafts,
+    mailbox: null,
+    from,
+    contact: findContact(to) ?? { name: to, organization: null, address: to },
+    isOutgoing: true,
+    date: new Date().toISOString(),
+    subject,
+    preview: previewOf(text),
+    isUnread: false,
+    needsAnswer: false,
+    answer: null,
+    text,
+    isCut: false,
+    isAutomatic: false,
+    summary: null,
+    attachments: toAttachments(attachments),
+    preparedReply: null,
+    invitation: null,
+    block: null,
+  };
+}
+
+function answerDraft(written: WrittenMail) {
+  if (written.draftId && !findMail(written.draftId)) return GONE;
+  const draft = toDraft(written);
+  const undoToken = changeMails([draft], written.draftId ? [written.draftId] : []);
+  return { draftId: draft.id, undoToken };
+}
+
+/** Sends once per id, as the server does, and refuses what it refuses. */
+function sendOnce(
+  { sendId, text }: { sendId?: string | null; text: string },
+  send: () => string
+): unknown {
+  if (!sendId || text.length > LONGEST.text) return new Refusal(422, "GEN_VAL_001");
+  const answer = sent.get(sendId) ?? { undoToken: send() };
+  sent.set(sendId, answer);
+  return answer;
+}
+
+function answerSend(mail: WrittenMail & { sendId: string }) {
+  if (mail.to.endsWith("@outside.example"))
+    return new Refusal(422, "MAIL_VAL_006", { recipients: [mail.to] });
+  if (mail.to.startsWith("ghost@"))
+    return new Refusal(422, "MAIL_VAL_007", { recipients: [mail.to] });
+  return sendOnce(mail, () => {
+    const draft = toDraft(mail);
+    // The draft comes first, so the undo gives the text back.
+    changeMails([draft], mail.draftId ? [mail.draftId] : []);
+    return changeMails([{ ...draft, folder: MailFolder.sent }]);
+  });
+}
+
+function answerReply(mail: Mail, reply: SentReply) {
+  return sendOnce(reply, () =>
+    changeMails([
+      { ...mail, answer: MailAnswer.replied, needsAnswer: false },
+      {
+        ...mail,
+        id: newMailId(),
+        folder: MailFolder.sent,
+        mailbox: null,
+        isOutgoing: true,
+        isUnread: false,
+        needsAnswer: false,
+        date: new Date().toISOString(),
+        subject: mail.subject.startsWith("Re: ") ? mail.subject : `Re: ${mail.subject}`,
+        preview: previewOf(reply.text),
+        text: reply.text,
+        summary: null,
+        attachments: toAttachments(reply.attachments),
+        preparedReply: null,
+      },
+    ])
+  );
+}
+
+function answerCounts() {
+  const own = (folder: MailFolder) => findMails(folder, "");
+  return {
+    inbox: own("inbox").filter((mail) => mail.isUnread).length,
+    later: own("later").length,
+    drafts: own("drafts").length,
+    blocked: own("blocked").length,
+  };
+}
+
+/** Mail's part of the API, on the sample mail in memory. */
+export const MAIL_ROUTES: Route[] = [
+  ["get", /^\/mail\/counts$/, answerCounts],
+  ["get", /^\/mail\/messages$/, ({ params }) => answerList(params)],
+  ["get", /^\/mail\/messages\/([^/]+)$/, ({ ids }) => withMail(ids[0], (mail) => mail)],
+  [
+    "delete",
+    /^\/mail\/messages\/([^/]+)$/,
+    ({ ids }) => withMail(ids[0], ({ id }) => ({ undoToken: changeMails([], [id]) })),
+  ],
+  [
+    "post",
+    /^\/mail\/messages\/([^/]+)\/move$/,
+    ({ ids, body }) => changeMail(ids[0], body as { folder: MailFolder }),
+  ],
+  [
+    "post",
+    /^\/mail\/messages\/([^/]+)\/read$/,
+    ({ ids }) => changeMail(ids[0], { isUnread: false }),
+  ],
+  [
+    "post",
+    /^\/mail\/messages\/([^/]+)\/invitation-answer$/,
+    ({ ids, body }) =>
+      changeMail(ids[0], { ...(body as { answer: MailAnswer }), needsAnswer: false }),
+  ],
+  [
+    "post",
+    /^\/mail\/messages\/([^/]+)\/reply$/,
+    ({ ids, body }) => withMail(ids[0], (mail) => answerReply(mail, body as SentReply)),
+  ],
+  [
+    "post",
+    /^\/mail\/messages\/([^/]+)\/attachments\/([^/]+)\/drive$/,
+    ({ ids }) => withMail(ids[0], () => ({ documentId: "document-1" })),
+  ],
+  [
+    "post",
+    /^\/mail\/messages$/,
+    ({ body }) => answerSend(body as WrittenMail & { sendId: string }),
+  ],
+  ["post", /^\/mail\/drafts$/, ({ body }) => answerDraft(body as WrittenMail)],
+  [
+    "post",
+    /^\/mail\/undo$/,
+    ({ body }) =>
+      undoChange((body as { undoToken: string }).undoToken)
+        ? null
+        : new Refusal(404, "MAIL_NOT_002"),
+  ],
+];

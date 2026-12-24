@@ -17,8 +17,8 @@ import {
   markMailRead,
   moveMail,
   replyToMail,
-  saveAttachment,
   saveDraft,
+  saveToDrive,
   sendMail,
   undoMailChange,
 } from "../api";
@@ -26,6 +26,7 @@ import { changeErrorKey, isMailGone, isSendUnclear, refusedAddresses } from "../
 import { mailProblemOf } from "../lib/mail-problem";
 import type { Mail, MailChange, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
+import { useSendIds } from "./use-unsent";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
 function useReloadMail() {
@@ -184,9 +185,11 @@ export function useMoveMail() {
 function useDropMail() {
   const cache = useMailCache();
   const reload = useReloadMail();
-  return (mailId: string) => {
-    cache.leaveLists(mailId);
-    cache.forget(mailId);
+  return (mailId: string | null) => {
+    if (mailId) {
+      cache.leaveLists(mailId);
+      cache.forget(mailId);
+    }
     void reload();
   };
 }
@@ -198,12 +201,21 @@ export function useDeleteMail() {
 
 export function useReplyToMail() {
   const t = useTranslations("mail.changes");
-  return useUndoableChange(replyToMail, () => t("replySent"), { onError: useSendError() });
-}
-
-export function useSaveAttachment() {
-  const t = useTranslations("mail.changes");
-  return useUndoableChange(saveAttachment, () => t("attachmentSaved"));
+  const reload = useReloadMail();
+  const sendIds = useSendIds();
+  type Reply = Omit<Parameters<typeof replyToMail>[0], "sendId">;
+  return useUndoableChange(
+    ({ mailId, ...reply }: Reply) =>
+      replyToMail({ mailId, ...reply, sendId: sendIds.of(`reply/${mailId}`, reply) }),
+    () => t("replySent"),
+    {
+      refresh: ({ mailId }) => {
+        sendIds.forget(`reply/${mailId}`);
+        return reload();
+      },
+      onError: useSendError(),
+    }
+  );
 }
 
 export function useAnswerInvitation() {
@@ -212,28 +224,46 @@ export function useAnswerInvitation() {
 }
 
 /** `onSent` runs even when the form is gone by then, so a sent text never waits to be sent again. */
-export function useSendMail(onSent: () => void) {
+export function useSendMail(unsentId: string, onSent: () => void) {
   const t = useTranslations("mail.changes");
-  const reload = useReloadMail();
-  return useUndoableChange(sendMail, () => t("mailSent"), {
-    refresh: () => {
-      onSent();
-      return reload();
-    },
-    onError: useSendError(),
-  });
+  const drop = useDropMail();
+  const sendIds = useSendIds();
+  return useUndoableChange(
+    ({ draftId, ...mail }: WrittenMail) =>
+      // Saving a draft on the way does not make it another mail.
+      sendMail({ ...mail, draftId, sendId: sendIds.of(`mail/${unsentId}`, mail) }),
+    () => t("mailSent"),
+    {
+      refresh: ({ draftId }) => {
+        sendIds.forget(`mail/${unsentId}`);
+        onSent();
+        drop(draftId);
+      },
+      onError: useSendError(),
+    }
+  );
 }
 
 const DRAFT_SAVED = "draft-saved";
 
+/** Saves the text as a new draft when the one it continues was sent or deleted elsewhere. */
+async function saveDraftAnyway(written: WrittenMail) {
+  try {
+    return await saveDraft(written);
+  } catch (error) {
+    if (!written.draftId || !isMailGone(error)) throw error;
+    return saveDraft({ ...written, draftId: null });
+  }
+}
+
 /** Undo takes the draft away again, so `putBack` then gives the written text back to the form. */
 export function useSaveDraft(onSaved: () => void, putBack: (written: WrittenMail) => void) {
   const t = useTranslations("mail.changes");
-  const reload = useReloadMail();
-  return useUndoableChange(saveDraft, () => t("draftSaved"), {
-    refresh: () => {
+  const drop = useDropMail();
+  return useUndoableChange(saveDraftAnyway, () => t("draftSaved"), {
+    refresh: ({ draftId }) => {
       onSaved();
-      return reload();
+      drop(draftId);
     },
     afterUndo: putBack,
     messageId: DRAFT_SAVED,
@@ -246,6 +276,21 @@ export function useSaveDraft(onSaved: () => void, putBack: (written: WrittenMail
  */
 export function dropDraftUndo(): void {
   toast.dismiss(DRAFT_SAVED);
+}
+
+/** Saves an attached file in Drive. Drive keeps it, so there is no undo. */
+export function useSaveToDrive(mailId: string, fileId: string) {
+  const t = useTranslations("mail.changes");
+  const queryClient = useQueryClient();
+  const organizationId = useOrganizationId() ?? "";
+  return useMutation({
+    mutationFn: () => saveToDrive({ mailId, fileId }),
+    onSuccess: () => {
+      queryClient.setQueryData(MAIL_KEYS.savedFile(organizationId, mailId, fileId), true);
+      toast.success(t("attachmentSaved"));
+    },
+    onError: useChangeError(),
+  });
 }
 
 /** Marks a mail read without a message, since opening it is the whole action. */

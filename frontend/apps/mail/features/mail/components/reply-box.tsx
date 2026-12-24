@@ -6,7 +6,7 @@ import { Textarea } from "@oba/ui/sky/field";
 import { ToggleGroup, ToggleGroupItem } from "@oba/ui/sky/toggle-group";
 import { useReplyToMail } from "../hooks/use-mail-changes";
 import { useUnsentReply } from "../hooks/use-unsent";
-import { ReplyVersionSchema, type Mail } from "../schemas";
+import { LONGEST, ReplyVersionSchema, type Mail } from "../schemas";
 
 export type ReplyBoxProps = {
   mail: Mail;
@@ -33,7 +33,8 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
       aria-label={t("title")}
       onSubmit={(event) => {
         event.preventDefault();
-        if (canSend) mutate({ mailId: mail.id, text: reply }, { onSuccess: onSent });
+        if (canSend)
+          mutate({ mailId: mail.id, text: reply, attachments: [] }, { onSuccess: onSent });
       }}
       className="focus-within:border-ring mx-4 mb-4 shrink-0 overflow-hidden rounded-[18px] border"
     >
@@ -73,6 +74,7 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
         onChange={(event) => change({ text: event.target.value })}
         aria-label={t("title")}
         placeholder={t("placeholder")}
+        maxLength={LONGEST.text}
         rows={prepared ? 4 : 2}
         className="placeholder:text-muted-foreground block min-h-0 resize-none rounded-none border-0 bg-transparent px-4 pt-3 pb-0 text-[15.5px] leading-[1.55] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
       />

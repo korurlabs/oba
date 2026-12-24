@@ -1,5 +1,5 @@
 import { addDaysToDateOnly } from "@oba/shared/lib/date-only";
-import { findMail } from "@/features/mail/sample/mail-store";
+import { findMail } from "@/features/mail/__tests__/mail-store";
 import { EventPlace } from "../schemas";
 
 type SampleEvent = {

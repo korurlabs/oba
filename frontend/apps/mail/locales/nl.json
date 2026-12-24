@@ -32,8 +32,7 @@
     "shared": "Gedeelde postbussen",
     "planning": "Planning",
     "calendar": "Agenda",
-    "language": "Taal",
-    "preview": "Dit is een preview met voorbeeldmail. Er wordt niets verstuurd of in een andere app bewaard."
+    "language": "Taal"
   },
   "organizationGate": {
     "title": "Nog geen organisatie",
@@ -63,7 +62,7 @@
     },
     "empty": {
       "inbox": "Je Postvak IN is leeg.",
-      "later": "Mail die je met Later opzijzet, staat morgenochtend weer in je Postvak IN.",
+      "later": "Mail die je met Later opzijzet, verschijnt hier.",
       "drafts": "Mail die je als concept bewaart, verschijnt hier.",
       "sent": "Mail die je verstuurt, verschijnt hier.",
       "archive": "Mail die je archiveert, verschijnt hier.",
@@ -89,7 +88,7 @@
       "error": "Dat is niet gelukt. Probeer het opnieuw.",
       "moved": {
         "inbox": "Verplaatst naar Postvak IN",
-        "later": "Morgen weer in je Postvak IN",
+        "later": "Verplaatst naar Later",
         "archive": "Mail gearchiveerd"
       },
       "attachmentSaved": "Bewaard in Drive",
@@ -161,10 +160,12 @@
       "save": "Bewaren als concept",
       "send": "Versturen",
       "forwarded": "Doorgestuurde mail van {name}:",
-      "forwardedTo": "Doorgestuurde mail aan {name}:"
+      "forwardedTo": "Doorgestuurde mail aan {name}:",
+      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde mailbox staan: {files}"
     },
     "showOlder": "Oudere mail tonen",
-    "olderError": "Oudere mail kon niet worden geladen."
+    "olderError": "Oudere mail kon niet worden geladen.",
+    "isCut": "Deze mail is erg lang. Alleen het eerste deel wordt getoond."
   },
   "calendar": {
     "week": "Week {number}",

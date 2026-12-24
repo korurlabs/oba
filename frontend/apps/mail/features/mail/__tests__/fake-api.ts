@@ -1,24 +1,23 @@
 import { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from "axios";
 import { api } from "@/lib/api/client";
 import { answerEvents } from "@/features/calendar/__tests__/sample-events";
+import { MAIL_ROUTES, resetMailRoutes } from "./mail-routes";
+import { Refusal, type Route } from "./refusal";
 
-/** A refusal of the API: its status and error code. */
-export class Refusal {
-  constructor(
-    readonly status: number,
-    readonly code?: string
-  ) {}
-}
-
-type Call = { params: Record<string, string>; body: unknown; ids: string[] };
-type Route = [method: string, path: RegExp, answer: (call: Call) => unknown];
+export { Refusal };
 
 const ROUTES: Route[] = [
   ["get", /^\/mail\/calendar\/events$/, ({ params }) => answerEvents(params.week ?? "")],
+  ...MAIL_ROUTES,
 ];
 
 /** Every request of the test so far, as "method path". */
-export const requests: { line: string; body: unknown; headers: Record<string, unknown> }[] = [];
+export const requests: {
+  line: string;
+  params: Record<string, string>;
+  body: unknown;
+  headers: Record<string, unknown>;
+}[] = [];
 
 /** What a request gets instead of its answer; "offline" is no answer at all. */
 const failures = new Map<string, Refusal | "offline">();
@@ -36,14 +35,18 @@ function findFailure(line: string) {
   return [...failures].find(([start]) => line.startsWith(start))?.[1];
 }
 
+/** What a request carries, as the server reads it. */
+function bodyOf({ data }: InternalAxiosRequestConfig): unknown {
+  return typeof data === "string" ? JSON.parse(data) : data;
+}
+
 function answerTo(line: string, config: InternalAxiosRequestConfig): unknown {
   const [method, path] = line.split(" ") as [string, string];
-  const body: unknown = typeof config.data === "string" ? JSON.parse(config.data) : config.data;
   for (const [routeMethod, pattern, answer] of ROUTES) {
     const match = routeMethod === method ? pattern.exec(path) : null;
     if (match) {
       const ids = match.slice(1).map(decodeURIComponent);
-      return answer({ params: config.params ?? {}, body, ids });
+      return answer({ params: config.params ?? {}, body: bodyOf(config), ids });
     }
   }
   return new Refusal(404, "NOT_FOUND");
@@ -52,7 +55,12 @@ function answerTo(line: string, config: InternalAxiosRequestConfig): unknown {
 /** Answers Mail's requests from memory, in the envelope and with the refusals of the API. */
 const adapter: AxiosAdapter = async (config) => {
   const line = `${config.method} ${config.url}`;
-  requests.push({ line, body: config.data, headers: { ...config.headers } });
+  requests.push({
+    line,
+    params: config.params ?? {},
+    body: bodyOf(config),
+    headers: { ...config.headers },
+  });
   const failure = findFailure(line);
   if (failure === "offline") throw new AxiosError("Network Error", "ERR_NETWORK", config);
   const data = failure ?? answerTo(line, config);
@@ -65,8 +73,8 @@ const adapter: AxiosAdapter = async (config) => {
       data: { success: true, message: "", data: data ?? null },
     };
   }
-  const { status, code } = data;
-  const error = code && { code, message: "Refused", errorValues: {} };
+  const { status, code, errorValues } = data;
+  const error = code && { code, message: "Refused", errorValues };
   const response = {
     status,
     statusText: "",
@@ -85,5 +93,6 @@ export function connectFakeApi(): void {
 
 export function resetFakeApi(): void {
   requests.length = 0;
+  resetMailRoutes();
   allowRequests();
 }

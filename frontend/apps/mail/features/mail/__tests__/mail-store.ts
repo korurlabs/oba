@@ -7,17 +7,13 @@ import {
 } from "../schemas";
 import { SAMPLE_MAILS } from "./sample-mails";
 
-/**
- * The sample mail as this browser tab holds it. Only the browser changes it,
- * so a reload starts from the sample again and no visitor sees the changes of
- * another.
- */
+/** The mail the fake API holds during one test. */
 let mails: readonly Mail[] = SAMPLE_MAILS;
 
 /** What a changed mail was before; undefined for a mail the change added. */
 type Before = { id: string; mail: Mail | undefined };
 
-/** The changes of this tab that can still be undone, by the token their answer carried. */
+/** The changes that can still be undone, by the token their answer carried. */
 const undoable = new Map<string, Before[]>();
 let changeCount = 0;
 let newMailCount = 0;
@@ -66,7 +62,7 @@ export function findContact(address: string): MailContact | undefined {
   return mails.find((mail) => mail.contact.address === address)?.contact;
 }
 
-/** An id no other mail of this tab has. */
+/** An id no other mail has. */
 export function newMailId(): string {
   newMailCount += 1;
   return `new-mail-${newMailCount}`;

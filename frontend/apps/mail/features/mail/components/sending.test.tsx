@@ -1,0 +1,194 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from "bun:test";
+import type { Handle, Screen } from "@oba/shared/testing/live-render";
+import { changeMails, findMail } from "../__tests__/mail-store";
+import { allowRequests, failRequests, Refusal, requests } from "../__tests__/fake-api";
+import { press, renderMail, restore, toasts, TwoPages, undo } from "../__tests__/harness";
+
+const { MailView } = await import("./mail-view");
+const { useMoveMail, useReplyToMail, useSendMail } = await import("../hooks/use-mail-changes");
+
+let log: Mock<typeof console.error>;
+beforeEach(() => {
+  log = spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterEach(async () => {
+  log.mockRestore();
+  await restore();
+});
+
+const SEND = "post /mail/messages";
+const REPLY = "post /mail/messages/atlas-network/reply";
+const field = (screen: Screen, name: string): Handle => {
+  const [handle] = screen.byAttribute("name", name);
+  if (!handle) throw new Error(`The form has no field "${name}"`);
+  return handle;
+};
+const submit = async (screen: Screen) => {
+  await screen.byTag("form")[0]?.submit();
+  await screen.settle();
+};
+const sendIds = (line: string) =>
+  requests
+    .filter((request) => request.line === line)
+    .map(({ body }) => (body as { sendId: string }).sendId);
+
+/** A written mail that only has to be sent. */
+async function written(to = "mert@korur.example") {
+  const screen = await renderMail(<MailView view="sent" />, "?compose=new");
+  await field(screen, "to").change(to);
+  await field(screen, "text").change("See you on 4 January.");
+  return screen;
+}
+
+describe("sending once", () => {
+  test("two presses before the page can react make one mail, one reply and one move", async () => {
+    function TwoPresses() {
+      const send = useSendMail("new", () => undefined);
+      const reply = useReplyToMail();
+      const move = useMoveMail();
+      const mail = { from: "own", to: "mert@korur.example", subject: "", text: "Hi" } as const;
+      const press = () => {
+        send.mutate({ ...mail, draftId: null, attachments: [] });
+        reply.mutate({ mailId: "atlas-network", text: "Hi", attachments: [] });
+        move.mutate({ mailId: "atlas-sla", folder: "archive" });
+      };
+      return <button onClick={() => [press(), press()]}>Twice</button>;
+    }
+    const screen = await renderMail(<TwoPresses />);
+    await press(screen, "Twice");
+    const changes = requests.map(({ line }) => line).filter((line) => line.startsWith("post"));
+    expect(changes.sort()).toEqual([SEND, REPLY, "post /mail/messages/atlas-sla/move"]);
+  });
+
+  test("another try of the same mail has the same id, also after a look at another page", async () => {
+    const screen = await renderMail(<TwoPages views={["sent", "inbox"]} />, "?compose=new");
+    await field(screen, "to").change("mert@korur.example");
+    failRequests(SEND, "offline");
+    await submit(screen);
+    await press(screen, "Go to inbox");
+    await press(screen, "Go to sent");
+    allowRequests();
+    await submit(screen);
+    const [first, second, ...others] = sendIds(SEND);
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second).toBe(first);
+    expect(others).toEqual([]);
+  });
+
+  test("a changed mail is another one", async () => {
+    const screen = await written();
+    failRequests(SEND, new Refusal(502, "STW_UPS_001"));
+    await submit(screen);
+    await field(screen, "text").change("See you on 5 January.");
+    await submit(screen);
+    expect(new Set(sendIds(SEND)).size).toBe(2);
+  });
+
+  test("a mail that was taken back is sent under a new id", async () => {
+    const screen = await written();
+    await submit(screen);
+    await undo(screen);
+    await screen.unmount();
+    const drafts = await renderMail(<MailView view="drafts" />);
+    await submit(drafts);
+    expect(new Set(sendIds(SEND)).size).toBe(2);
+  });
+
+  test("a reply whose outcome is unclear keeps its text, and its id for another try", async () => {
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
+    await screen.byTag("textarea")[0]?.change("Thanks!");
+    failRequests(REPLY, new Refusal(502, "MAIL_UPS_002"));
+    await submit(screen);
+    expect(screen.byTag("textarea")[0]?.value).toBe("Thanks!");
+    allowRequests();
+    await submit(screen);
+    expect(sendIds(REPLY)).toHaveLength(2);
+    expect(new Set(sendIds(REPLY)).size).toBe(1);
+  });
+});
+
+describe("a send that fails", () => {
+  const UNCLEAR = "We could not confirm that this mail was sent. Check Sent before you try again.";
+
+  test.each([
+    ["the server does not know either", new Refusal(502, "MAIL_UPS_002"), UNCLEAR],
+    ["the connection broke", "offline", UNCLEAR],
+    ["something on the way gave up", new Refusal(504), UNCLEAR],
+    ["the mail server is down", new Refusal(502, "STW_UPS_001"), "The mail server does not answer"],
+    [
+      "the mailbox is not the user's",
+      new Refusal(422, "MAIL_VAL_003"),
+      "You cannot send from this address.",
+    ],
+  ] as const)(
+    "says so when %s, keeps the text and does not try by itself",
+    async (_, failure, text) => {
+      const screen = await written();
+      failRequests(SEND, failure);
+      await submit(screen);
+      expect(toasts.map((toast) => toast.text)).toEqual([text]);
+      expect(field(screen, "text").value).toBe("See you on 4 January.");
+      expect(sendIds(SEND)).toHaveLength(1);
+    }
+  );
+
+  test.each([
+    [
+      "someone@outside.example",
+      "This mail was not sent. Mail to addresses outside Korur cannot be sent yet: someone@outside.example",
+    ],
+    [
+      "ghost@korur.example",
+      "This mail was not sent to anybody. These addresses cannot receive mail: ghost@korur.example",
+    ],
+  ])("a refusal of %s names the address and keeps it in the form", async (address, text) => {
+    const screen = await written(address);
+    await submit(screen);
+    expect(toasts.map((toast) => toast.text)).toEqual([text]);
+    expect(field(screen, "to").value).toBe(address);
+  });
+});
+
+describe("files", () => {
+  test("of a shared mailbox stay behind, and the form names them", async () => {
+    const mail = findMail("atlas-sla");
+    if (!mail) throw new Error("The sample has no mail with a file");
+    changeMails([{ ...mail, mailbox: "info" }]);
+    const screen = await renderMail(<MailView view="info" />, "?mail=atlas-sla&compose=forward");
+    expect(screen.text()).toContain(
+      "Not sent along, because they are in a shared mailbox: Board approval.pdf"
+    );
+    await field(screen, "to").change("mert@korur.example");
+    await submit(screen);
+    expect(requests.find(({ line }) => line === SEND)?.body).toMatchObject({ attachments: [] });
+  });
+});
+
+describe("a draft", () => {
+  test("that was deleted elsewhere is saved as a new one", async () => {
+    const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
+    await field(screen, "text").change("First");
+    await press(screen, "Save as draft");
+    await field(screen, "text").change("Second");
+    failRequests("post /mail/drafts", new Refusal(404, "MAIL_NOT_001"));
+    // The first try fails; the draft is then saved without the one it continued.
+    await press(screen, "Save as draft");
+    const drafts = requests.filter(({ line }) => line === "post /mail/drafts");
+    expect(drafts.map(({ body }) => (body as { draftId: string | null }).draftId)).toEqual([
+      null,
+      expect.any(String),
+      null,
+    ]);
+    expect(field(screen, "text").value).toBe("Second");
+  });
+
+  test("of a forwarded mail takes the files along", async () => {
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla&compose=forward");
+    await field(screen, "to").change("mert@korur.example");
+    await submit(screen);
+    const body = requests.find(({ line }) => line === SEND)?.body;
+    expect(body).toMatchObject({
+      attachments: [{ id: "file-1", name: "Board approval.pdf", contentType: "application/pdf" }],
+    });
+  });
+});

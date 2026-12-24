@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { dehydrate, HydrationBoundary, type DehydratedState } from "@tanstack/react-query";
 import { SidebarProvider } from "@oba/ui/sky/sidebar";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import type { Screen } from "@oba/shared/testing/live-render";
 import { mailRows, press, renderMail, restore } from "../__tests__/harness";
+import { failRequests } from "../__tests__/fake-api";
 import type { MailView as View } from "../schemas";
 import { prefetchMailMenu, prefetchMails } from "./prefetch";
 
@@ -69,5 +70,14 @@ describe("the prefetched mail", () => {
     expect(state.queries.map((query) => query.state.status)).toEqual(
       Array.from({ length: 5 }, () => "success")
     );
+  });
+
+  test("fails without breaking the page, and logs no request", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    failRequests("get /mail", "offline");
+    expect((await serverState("inbox")).queries).toEqual([]);
+    for (const [, reason] of log.mock.calls) expect(typeof reason).toBe("string");
+    expect(log).toHaveBeenCalledTimes(4);
+    log.mockRestore();
   });
 });
