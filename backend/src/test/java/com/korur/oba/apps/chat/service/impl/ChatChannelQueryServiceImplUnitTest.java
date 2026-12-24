@@ -6,7 +6,6 @@ package com.korur.oba.apps.chat.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -28,7 +27,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.chat.dto.projection.ChatChannelMemberCountProjection;
 import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
@@ -45,8 +43,6 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.organization.entity.OrganizationMember;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 @ExtendWith(MockitoExtension.class)
@@ -94,22 +90,17 @@ class ChatChannelQueryServiceImplUnitTest {
         return channel;
     }
 
-    private void givenRole(OrganizationMemberRole role) {
-        when(organizationMemberQueryService.findMember(organizationId, user.getId()))
-                .thenReturn(Optional.of(OrganizationMember.builder().role(role).build()));
-    }
-
     @Nested
+    @DisplayName("Listing the channels a reader sees")
     class ListChannels {
 
         @Test
         @DisplayName("A member sees every public channel, oldest first, with everyone active in the organization as its head count")
         void member_seesPublicChannelsInCreationOrder() {
             // Arrange
-            // An ordinary member belongs to an organization with two public channels.
+            // The organization has two public channels.
             ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
             ChatChannel updates = channel("Updates", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES);
-            givenRole(OrganizationMemberRole.MEMBER);
             when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(general, updates));
             // Twelve people are active in the organization.
@@ -126,20 +117,36 @@ class ChatChannelQueryServiceImplUnitTest {
         }
 
         @Test
-        void onlyPublicChannels_readsNoMemberRows() {
-            // Arrange
+        @DisplayName("The list reads no member rows and no organization role, because every listed channel is public")
+        void publicChannels_readNoMemberRowsAndNoRole() {
+            // Arrange: the organization has one public channel and four active people.
             ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
-            givenRole(OrganizationMemberRole.GUEST);
             when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(general));
             when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(4L);
 
-            // Act
+            // Act: the reader opens the channel list.
             List<ChatChannelResponse> channels = service.listChannels(user, organizationId);
 
-            // Assert
+            // Assert: the channel counts four people; no member list and no role was looked up.
             assertThat(channels).extracting(ChatChannelResponse::memberCount).containsExactly(4);
             verifyNoInteractions(chatChannelMemberRepository);
+            verify(organizationMemberQueryService, never()).findMember(any(), any());
+        }
+
+        @Test
+        @DisplayName("An empty list does not count the organization's members")
+        void noChannels_countsNoMembers() {
+            // Arrange: the organization has no channel the reader may see.
+            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
+                    .thenReturn(List.of());
+
+            // Act: the reader opens the channel list.
+            List<ChatChannelResponse> channels = service.listChannels(user, organizationId);
+
+            // Assert: the list is empty and nobody was counted.
+            assertThat(channels).isEmpty();
+            verify(organizationMemberQueryService, never()).countActiveMembers(any());
         }
 
         @Test
@@ -149,7 +156,6 @@ class ChatChannelQueryServiceImplUnitTest {
             ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
             ChatChannel updates = channel("Updates", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES);
             givenApps(true, false);
-            givenRole(OrganizationMemberRole.MEMBER);
             when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(general, updates));
             when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(4L);
@@ -168,7 +174,6 @@ class ChatChannelQueryServiceImplUnitTest {
             ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
             ChatChannel pulls = channel("Pulls", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.PULL_REQUESTS);
             givenApps(false, true);
-            givenRole(OrganizationMemberRole.MEMBER);
             when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(general, pulls));
             when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(4L);
@@ -406,7 +411,6 @@ class ChatChannelQueryServiceImplUnitTest {
 
             // Act and Assert
             assertThat(service.findDailyUpdateChannelId(organizationId)).isEmpty();
-            verify(chatChannelMemberRepository, never()).findChannelIdsByUserIdAndChannelIds(any(), anyCollection());
         }
     }
 
@@ -490,8 +494,5 @@ class ChatChannelQueryServiceImplUnitTest {
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_MESSAGE_FOUND.getCode());
         }
-    }
-
-    private record MemberCount(UUID getChannelId, Integer getMemberCount) implements ChatChannelMemberCountProjection {
     }
 }

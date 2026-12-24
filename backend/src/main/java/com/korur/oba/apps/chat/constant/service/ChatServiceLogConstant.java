@@ -1,7 +1,19 @@
 package com.korur.oba.apps.chat.constant.service;
 
 /**
+ * Purpose:
  * Log message constants for chat service operations.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ *
+ * Bigger picture:
+ * The chat services log through LoggingService with these messages. A constant ending in ING
+ * marks the start of a step and its twin ending in ED the outcome, so the log of one request
+ * reads as its steps.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 public final class ChatServiceLogConstant {
 
@@ -48,7 +60,10 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_CHANNEL_UPDATING = "Chat channel updating: {}, purpose {}";
     public static final String CHAT_CHANNEL_UPDATED = "Chat channel updated: {}. Visibility: {}, purpose: {}";
     public static final String CHAT_CHANNEL_DELETED = "Chat channel deleted: {} by {}";
+    public static final String CHAT_CHANNELS_LISTING = "Chat channels listing for user {} in organization {}";
     public static final String CHAT_CHANNELS_LISTED = "Chat channels listed for user {} in organization {}: {}";
+    public static final String CHAT_PUBLIC_CHANNELS_MAPPING = "Chat public channels mapping: organizationId={}, channels={}";
+    public static final String CHAT_PUBLIC_CHANNELS_MAPPED = "Chat public channels mapped: organizationId={}, responses={}";
     public static final String CHAT_READABLE_CHANNELS_FINDING = "Chat readable channels finding: userId={}";
     public static final String CHAT_READABLE_CHANNELS_FOUND = "Chat readable channels found: userId={}, channels={}, kazan={}, chat={}";
     public static final String CHAT_READER_APP_FINDING = "Chat reader app finding: channelId={}";
@@ -108,8 +123,6 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_VOICE_ROOM_CLEARED = "Chat voice room cleared: room={}, removed={}";
     public static final String CHAT_VOICE_CHANNEL_ENDING = "Chat voice channel ending: channelId={}";
     public static final String CHAT_VOICE_CHANNEL_ENDED = "Chat voice channel ended: channelId={}, removed={}";
-    public static final String CHAT_VOICE_ACCESS_CHECKING = "Chat voice participants access check: channelId={}";
-    public static final String CHAT_VOICE_ACCESS_CHECKED = "Chat voice participants who lost access removed: channelId={}, userIds={}";
     public static final String CHAT_VOICE_RECONCILING = "Chat voice channel reconciling: channelId={}";
     public static final String CHAT_VOICE_RECONCILED = "Chat voice channel reconciled: channelId={}, recorded={}, connected={}, removed={}, lostReaders={}";
     public static final String CHAT_VOICE_ROOMS_LISTING = "Chat voice open rooms listing";

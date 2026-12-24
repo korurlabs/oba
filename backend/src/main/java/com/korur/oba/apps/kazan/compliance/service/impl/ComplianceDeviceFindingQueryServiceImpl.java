@@ -19,9 +19,13 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceDeviceFindingServiceLogConstant.*;
 
+import com.korur.oba.apps.kazan.compliance.dto.embedded.ComplianceDevicePostureRuleEntry;
 import com.korur.oba.apps.kazan.compliance.dto.internal.ComplianceDeviceFindingInternal;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceDevicePostureSnapshot;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleKey;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceDeviceRuleOutcome;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceDeviceFindingMapper;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceDevicePostureSnapshotRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceDeviceFindingQueryService;
 import com.korur.oba.apps.kazan.compliance.util.ComplianceDeviceFindingKeyUtil;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
@@ -32,7 +36,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Implements {@link ComplianceDeviceFindingQueryService}: the open finding tickets of a set of Macs.
+ * Implements {@link ComplianceDeviceFindingQueryService}: the open finding tickets of a set of Macs, and the rule
+ * outcomes of their latest check.
  *
  * Bigger picture:
  * The tickets are read through {@link TicketQueryService}, never the ticket repository, and each is read back as a
@@ -57,6 +62,9 @@ public class ComplianceDeviceFindingQueryServiceImpl implements ComplianceDevice
     // Reads each open ticket back as a finding.
     private final ComplianceDeviceFindingMapper deviceFindingMapper;
 
+    // Reads the latest posture snapshot of each Mac.
+    private final ComplianceDevicePostureSnapshotRepository snapshotRepository;
+
     // Records what was asked and found, by counts only, so no serial number reaches the log.
     private final LoggingService loggingService;
 
@@ -77,6 +85,22 @@ public class ComplianceDeviceFindingQueryServiceImpl implements ComplianceDevice
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, OPEN_FINDINGS_FOUND, organizationId,
                 serialNumbers.size(), openTickets.size());
         return findingsOfEachMac;
+    }
+
+    @Override
+    public Map<UUID, List<ComplianceDeviceRuleOutcome>> getLatestRuleOutcomesByDeviceId(UUID organizationId,
+                                                                                      Collection<UUID> deviceIds) {
+        // Record how many Macs are asked about, never which.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, LATEST_OUTCOMES_FINDING, deviceIds.size());
+        // Read the latest posture snapshot of every Mac of the organization, in one query.
+        List<ComplianceDevicePostureSnapshot> latestSnapshots = snapshotRepository.findLatestByDeviceIds(
+                organizationId, deviceIds);
+        // Hand each checked Mac the outcomes of its latest check.
+        Map<UUID, List<ComplianceDeviceRuleOutcome>> outcomesOfEachMac = buildOutcomesOfEachMac(latestSnapshots);
+        // Record how many of the Macs Kazan has checked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, LATEST_OUTCOMES_FOUND, deviceIds.size(),
+                outcomesOfEachMac.size());
+        return outcomesOfEachMac;
     }
 
     /**
@@ -169,5 +193,41 @@ public class ComplianceDeviceFindingQueryServiceImpl implements ComplianceDevice
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "buildFindingsOfEachMac");
         return findingsOfEachMac;
+    }
+
+    /**
+     * Purpose:
+     * Hands each checked Mac the rule outcomes of its latest snapshots.
+     *
+     * Bigger picture:
+     * Two latest snapshots of one Mac with the same check time add their outcomes together, so a FAIL or UNKNOWN in
+     * either still counts and the Mac never reads better than its worst latest result.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param latestSnapshots the latest posture snapshots of the Macs
+     * @return the outcomes of each checked Mac by its shrine device id
+     */
+    private Map<UUID, List<ComplianceDeviceRuleOutcome>> buildOutcomesOfEachMac(
+            List<ComplianceDevicePostureSnapshot> latestSnapshots) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "buildOutcomesOfEachMac");
+        Map<UUID, List<ComplianceDeviceRuleOutcome>> outcomesOfEachMac = new HashMap<>();
+        // Every latest snapshot adds its outcomes to its Mac.
+        for (ComplianceDevicePostureSnapshot snapshot : latestSnapshots) {
+            List<ComplianceDeviceRuleOutcome> outcomes = outcomesOfEachMac.get(snapshot.getDeviceId());
+            // The first snapshot of a Mac starts its list.
+            if (outcomes == null) {
+                outcomes = new ArrayList<>();
+                outcomesOfEachMac.put(snapshot.getDeviceId(), outcomes);
+            }
+            // Each rule's outcome counts, whatever its order.
+            for (ComplianceDevicePostureRuleEntry result : snapshot.getResults()) {
+                outcomes.add(result.outcome());
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "buildOutcomesOfEachMac");
+        return outcomesOfEachMac;
     }
 }
