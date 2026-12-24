@@ -63,7 +63,9 @@ public class MailAccountController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "202", description = "Queued"),
             @ApiResponse(responseCode = "403", description = "Not an administrator, or no access to Mail"),
-            @ApiResponse(responseCode = "422", description = "The organization has no mail domain (MAIL_VAL_009)")
+            @ApiResponse(responseCode = "422", description = "The organization has no mail domain (MAIL_VAL_009)"),
+            @ApiResponse(responseCode = "503", description = "Oba has no key to manage the mail server's accounts "
+                    + "(MAIL_UPS_001)")
     })
     public ResponseEntity<CustomResponse<MailAccountSyncResponse>> syncAccounts(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,

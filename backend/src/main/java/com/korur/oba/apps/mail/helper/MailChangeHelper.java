@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
@@ -170,8 +171,10 @@ public class MailChangeHelper {
     private void ensureStillThere(OpenMailboxes mailboxes, MailLocation location, MailRestore restore) {
         Optional<StalwartEmail> email = stalwartMailClient.findEmail(mailboxes.accessToken(), location.accountId(),
                 location.emailId());
+        // One that is back already is fine: the undo may be sent again when it got stuck halfway
         boolean isMovedOn = email.isPresent() && restore.movedTo() != null
-                && !email.get().mailboxIds().containsKey(restore.movedTo());
+                && !email.get().mailboxIds().containsKey(restore.movedTo())
+                && !email.get().mailboxIds().keySet().equals(Set.copyOf(restore.folderIds()));
         if (email.isEmpty() || isMovedOn) {
             loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.CHANGE_NOT_FOUND,
                     location.toMailId());

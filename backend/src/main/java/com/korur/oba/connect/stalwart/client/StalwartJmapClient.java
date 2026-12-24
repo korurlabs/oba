@@ -114,6 +114,7 @@ public class StalwartJmapClient {
         // Send it with the user's token
         JsonNode answer = send(StalwartConstant.API_PATH, accessToken, request);
         // A refused method ends the request, whatever the others answered
+        ensureNoneRefused(answer);
         Map<String, JsonNode> answers = selectAnswers(answer);
         // Every call must have its answer, so no caller works with a gap
         ensureAnswered(calls, answers);
@@ -229,8 +230,8 @@ public class StalwartJmapClient {
         return Map.of("using", capabilities, "methodCalls", methodCalls);
     }
 
-    private Map<String, JsonNode> selectAnswers(JsonNode answer) {
-        Map<String, JsonNode> answers = new HashMap<>();
+    private void ensureNoneRefused(JsonNode answer) {
+        boolean hasRefusedCreation = false;
         for (JsonNode methodResponse : answer.path("methodResponses")) {
             String callId = methodResponse.path(2).asString("");
             if (StalwartConstant.ANSWER_ERROR.equals(methodResponse.path(0).asString(""))) {
@@ -243,29 +244,27 @@ public class StalwartJmapClient {
                     loggingService.info(LOG_PREFIX, LogLayer.CLIENT, METHOD_OUT_OF_REACH, callId, error);
                     throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
                 }
-                if (StalwartConstant.REFERENCE_MISSING_ERROR.equals(error) && hasRefusedCreation(answers)) {
+                if (StalwartConstant.REFERENCE_MISSING_ERROR.equals(error) && hasRefusedCreation) {
                     // Nothing happened here; the refused creation before it tells the caller why
-                    answers.put(callId, methodResponse.path(1));
                     continue;
                 }
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, METHOD_FAILED, callId, error);
                 throw new StalwartOutcomeUnknownException();
             }
+            hasRefusedCreation = hasRefusedCreation || methodResponse.path(1).has(StalwartConstant.NOT_CREATED);
+        }
+    }
+
+    private Map<String, JsonNode> selectAnswers(JsonNode answer) {
+        Map<String, JsonNode> answers = new HashMap<>();
+        for (JsonNode methodResponse : answer.path("methodResponses")) {
+            String callId = methodResponse.path(2).asString("");
             // A method can add answers of its own under the same id; the first one is the method's
             if (!answers.containsKey(callId)) {
                 answers.put(callId, methodResponse.path(1));
             }
         }
         return answers;
-    }
-
-    private boolean hasRefusedCreation(Map<String, JsonNode> answers) {
-        for (JsonNode answer : answers.values()) {
-            if (answer.has(StalwartConstant.NOT_CREATED)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private void ensureAnswered(List<StalwartMethodCall> calls, Map<String, JsonNode> answers) {

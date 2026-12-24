@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -73,7 +74,7 @@ class MailboxQueryServiceImplUnitTest {
                     "attachments":[{"blobId":"b1","name":"../offer.pdf","size":12,"type":"application/pdf"}]""");
 
             // Act: read it.
-            MailboxMessageResponse mail = service.getMail("own.m1", false);
+            MailboxMessageResponse mail = service.getMail("own.m1", false, ZoneOffset.UTC);
 
             // Assert: what is inside, and that nothing on the server changed.
             assertThat(mail.row().id()).isEqualTo("own.m1");
@@ -100,7 +101,7 @@ class MailboxQueryServiceImplUnitTest {
             bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b1", new StoredBlob("image/jpeg", new byte[]{7}));
 
             // Act: read the mail, and open the photo.
-            MailboxMessageResponse mail = service.getMail("own.m1", false);
+            MailboxMessageResponse mail = service.getMail("own.m1", false, ZoneOffset.UTC);
 
             // Assert: listed once, its size does not keep the text away, and its bytes arrive.
             assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "photo.jpg",
@@ -124,7 +125,7 @@ class MailboxQueryServiceImplUnitTest {
             answerMail("\"mailboxIds\":{\"f-inbox\":true},\"preview\":\"Hello\",\"textBody\":" + parts);
 
             // Act: read it.
-            MailboxMessageResponse mail = service.getMail("own.m1", false);
+            MailboxMessageResponse mail = service.getMail("own.m1", false, ZoneOffset.UTC);
 
             // Assert: the server was never asked for the text.
             assertThat(mail.text()).isEqualTo("Hello");
@@ -139,7 +140,7 @@ class MailboxQueryServiceImplUnitTest {
             bench.signIn(MailTestBench.BERK);
 
             // Act and Assert: the same answer as for a mail that does not exist.
-            assertThatThrownBy(() -> service.getMail("info.m1", false)).isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> service.getMail("info.m1", false, ZoneOffset.UTC)).isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
         }
 
@@ -148,7 +149,7 @@ class MailboxQueryServiceImplUnitTest {
         void malformedIds_areNotFound() {
             // Act and Assert: each is refused before a request.
             for (String id : List.of("", "m1", "own.", "own.a/b", "own.a b", "acc-foreign.m1", "own.\u0000")) {
-                assertThatThrownBy(() -> service.getMail(id, false)).isInstanceOf(NotFoundException.class);
+                assertThatThrownBy(() -> service.getMail(id, false, ZoneOffset.UTC)).isInstanceOf(NotFoundException.class);
             }
             assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
         }
@@ -174,7 +175,7 @@ class MailboxQueryServiceImplUnitTest {
             answerMail("\"mailboxIds\":{\"f-trash\":true}");
 
             // Act and Assert: with the folder it is in.
-            assertThat(service.getMail("own.m1", false).row().folder()).isEqualTo(MailboxFolder.TRASH);
+            assertThat(service.getMail("own.m1", false, ZoneOffset.UTC).row().folder()).isEqualTo(MailboxFolder.TRASH);
         }
     }
 

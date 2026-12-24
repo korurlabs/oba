@@ -21,6 +21,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.entity.MailAccount;
 import com.korur.oba.apps.mail.helper.MailAccountQueueHelper;
+import com.korur.oba.apps.mail.helper.MailAccountRecorder;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.repository.MailAccountRepository;
 import com.korur.oba.connect.stalwart.client.StalwartManagementClient;
@@ -28,6 +29,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.external.InternalProcessException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
@@ -84,8 +86,11 @@ class MailAccountServiceImplUnitTest {
     void setUp() {
         properties.setDomains(List.of(organizationId + ":example.test:try.example.test",
                 sisterId + ":example.test:try.example.test"));
-        service = new MailAccountServiceImpl(stalwartProperties, properties, repository, userQueryService,
-                organizationMemberQueryService, managementClient, queueHelper, new LoggingService());
+        service = new MailAccountServiceImpl(stalwartProperties, properties, repository,
+                new MailAccountRecorder(repository), userQueryService, organizationMemberQueryService, managementClient,
+                queueHelper, new LoggingService());
+        stalwartProperties.setInternalUrl("http://stalwart");
+        stalwartProperties.setManagementApiKey("API_key");
         haveUser("Ayla@example.test", UserKind.HUMAN, UserStatus.ACTIVE);
         when(managementClient.findDomainId("try.example.test")).thenReturn("d1");
     }
@@ -144,14 +149,26 @@ class MailAccountServiceImplUnitTest {
         @DisplayName("At a start everybody is queued, but only with a key to manage the accounts")
         void start_queuesEverybody() {
             // Act: without a key, then with one.
+            stalwartProperties.setManagementApiKey("");
             service.queueAllAccounts();
             verifyNoInteractions(queueHelper);
-            stalwartProperties.setInternalUrl("http://stalwart");
             stalwartProperties.setManagementApiKey("API_key");
             service.queueAllAccounts();
 
             // Assert: every member of every organization, once.
             verify(queueHelper).queue(null, null);
+        }
+
+        @Test
+        @DisplayName("Without the key to manage accounts nobody is queued, and the administrator is told")
+        void withoutKey_isRefused() {
+            // Arrange: a mail server, and no key.
+            stalwartProperties.setManagementApiKey("");
+
+            // Act and Assert: an error, and no member waits for an account that never comes.
+            assertThatThrownBy(() -> service.queueAccounts(organizationId, User.builder().id(UUID.randomUUID()).build()))
+                    .isInstanceOf(ServiceUnavailableException.class);
+            verifyNoInteractions(queueHelper);
         }
     }
 

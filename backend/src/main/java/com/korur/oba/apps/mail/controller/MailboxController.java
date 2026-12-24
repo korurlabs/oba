@@ -27,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
 import java.util.UUID;
 
 // 4. Internal
@@ -121,9 +122,10 @@ public class MailboxController {
     public ResponseEntity<CustomResponse<MailboxMessageResponse>> getMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable String mailId,
-            @RequestParam(defaultValue = "false") boolean showRemoteImages) {
+            @RequestParam(defaultValue = "false") boolean showRemoteImages,
+            @RequestParam(defaultValue = "UTC") ZoneId timeZone) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "get");
-        MailboxMessageResponse response = mailboxQueryService.getMail(mailId, showRemoteImages);
+        MailboxMessageResponse response = mailboxQueryService.getMail(mailId, showRemoteImages, timeZone);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "get");
         return ResponseUtil.ok(MailboxControllerConstant.MAIL_RETRIEVED, response);
     }

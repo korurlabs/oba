@@ -7,6 +7,9 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -77,7 +80,7 @@ public class MailInvitationHelper {
                 mailboxes.ownAccountId(), file.get().blobId());
         // Only what this user can still answer; the answer of a participant to the organizer comes as a file too
         if (event.isEmpty() || !MailboxConstant.EVENT_REQUEST.equalsIgnoreCase(event.get().method())
-                || !isOpen(event.get())
+                || !isOpen(event.get()) || event.get().uid() == null || event.get().uid().isBlank()
                 || findParticipant(event.get(), mailboxes.ownAddress()).isEmpty()) {
             return Optional.empty();
         }
@@ -129,13 +132,19 @@ public class MailInvitationHelper {
      *
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param event     the event
+     * @param zone      the user's time zone, which says when their day begins
      * @return whether they are free
      */
-    public boolean isFree(OpenMailboxes mailboxes, StalwartCalendarEvent event) {
+    public boolean isFree(OpenMailboxes mailboxes, StalwartCalendarEvent event, ZoneId zone) {
+        Instant from = event.startsAt(zone);
+        Instant until = event.endsAt(zone);
+        // The server counts whole days in UTC, so it is asked for a day more on both sides
         for (StalwartCalendarEvent other : stalwartCalendarClient.listEvents(mailboxes.accessToken(),
-                mailboxes.ownAccountId(), event.utcStart(), event.utcEnd(), MailboxConstant.EVENT_LIMIT)) {
+                mailboxes.ownAccountId(), from.minus(1, ChronoUnit.DAYS), until.plus(1, ChronoUnit.DAYS),
+                MailboxConstant.EVENT_LIMIT)) {
             boolean isSame = Objects.equals(other.uid(), event.uid());
             if (!isSame && !MailboxConstant.EVENT_FREE.equals(other.freeBusyStatus()) && isOpen(other)
+                    && other.startsAt(zone).isBefore(until) && other.endsAt(zone).isAfter(from)
                     && !isDeclined(other, mailboxes.ownAddress())) {
                 return false;
             }
