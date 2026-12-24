@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { usersApi, type UserMeResponse } from "../api";
+import { getUserUpdateHeaders } from "../api/update-headers";
 import type { UserPreferences } from "../schema";
 import { USERS_KEYS } from "./use-get-me";
 import { getClientSession } from "../../../libs/auth/client-session";
@@ -36,6 +37,7 @@ export function writeUserPreferences(
   token: string | undefined,
   update: UserPreferencesUpdate,
   api: UsersApi = usersApi,
+  headers?: Readonly<Record<string, string>>,
 ): Promise<UserMeResponse> {
   return queueWrite(async () => {
     const fresh = await api.getMe(token);
@@ -46,7 +48,7 @@ export function writeUserPreferences(
     }
 
     const userPreferences = update({ ...(fresh.data.userPreferences ?? {}) });
-    const saved = await api.updateMe(token, { userPreferences });
+    const saved = await api.updateMe(token, { userPreferences }, headers);
     if (saved.success !== true) {
       throw new Error(saved.error?.message || saved.message || "PUT /users/me was rejected", {
         cause: saved.error,
@@ -86,6 +88,7 @@ export function useUpdateUserPreferences() {
 
   return useMutation({
     mutationFn: async (update: UserPreferencesUpdate): Promise<UserMeResponse> => {
+      const headers = getUserUpdateHeaders();
       // Read at request time, as `useUpdateMe` does: the `useSession` state
       // can hold an expired token.
       const current = await getClientSession();
@@ -93,6 +96,8 @@ export function useUpdateUserPreferences() {
         queryClient,
         current?.accessToken ?? session?.accessToken,
         update,
+        usersApi,
+        headers,
       );
     },
     onSuccess: () => {
