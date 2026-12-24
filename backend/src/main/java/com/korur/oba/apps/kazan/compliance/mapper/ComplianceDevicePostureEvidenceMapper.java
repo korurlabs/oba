@@ -148,7 +148,8 @@ public class ComplianceDevicePostureEvidenceMapper {
      *
      * Bigger picture:
      * A value the Mac did not report stays null, which is why its rule is UNKNOWN. The installed profiles are sorted,
-     * so the same profiles always read the same.
+     * so the same profiles always read the same. The app vulnerability rule keeps the number of CVEs its apps carry,
+     * since the versions it read would not fit a cell.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -170,6 +171,8 @@ public class ComplianceDevicePostureEvidenceMapper {
                 case FILEVAULT_KEY_ESCROW -> observed = Boolean.toString(observation.fileVaultKeyEscrowed());
                 case FIREWALL -> observed = Objects.toString(observation.firewallEnabled(), null);
                 case OS_UPDATE, OS_MINIMUM, MACOS_VULNERABILITIES -> observed = observation.osVersion();
+                // The app rule is judged on many app versions, so it keeps how many CVEs the apps carry.
+                case APP_VULNERABILITIES -> observed = Integer.toString(result.missingCveIds().size());
                 case SIP -> observed = Objects.toString(observation.systemIntegrityProtectionEnabled(), null);
                 case GATEKEEPER -> observed = Objects.toString(observation.gatekeeperEnabled(), null);
                 case CHECK_IN -> observed = Objects.toString(observation.lastCheckInAt(), null);
