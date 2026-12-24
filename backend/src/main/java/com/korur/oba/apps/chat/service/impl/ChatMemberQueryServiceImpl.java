@@ -27,7 +27,11 @@ import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatMemberQueryService;
+import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -53,14 +57,18 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * after the channel check: to the member list of a private channel, or to
  * the authors of the channel's live messages when only authors are asked for.
  * Whether each listed member may open the channel's app (Kazan for the daily
- * updates and pull requests channels, Chat for every other channel and for a
- * list without a channel) is read for the whole list with one query, so the
- * mention list can show a member it cannot mention.
+ * updates and pull requests channels, Chat for every other channel) is read
+ * for the whole list with one query, so the mention list can show a member it
+ * cannot mention. A list without a channel reports Kazan access, because the
+ * Kazan reviewer pickers and the mention list of the public Kazan channels
+ * ask without one and read the flag as Kazan access.
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatMemberQueryServiceImpl.class);
 
     /**
      * Online members first, then by name, then by email; the user ID settles
@@ -80,6 +88,7 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
     private final AppAccessQueryService appAccessQueryService;
     private final RealtimeSessionRegistry realtimeSessionRegistry;
     private final ChatMessageMapper chatMessageMapper;
+    private final LoggingService loggingService;
 
     @Override
     public List<ChatMemberResponse> listMembers(User user, UUID organizationId, String search, UUID channelId,
@@ -117,13 +126,19 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
 
     /**
      * The app a listed member must be allowed to open to be mentioned: the
-     * named channel's app, or Chat when no channel is named.
+     * named channel's app, or Kazan when no channel is named, which is what
+     * the Kazan clients that ask without a channel expect.
      */
     private App selectReaderApp(UUID channelId) {
-        if (channelId == null) {
-            return App.CHAT;
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBER_READER_APP_SELECTING,
+                channelId);
+        App readerApp = App.KAZAN;
+        if (channelId != null) {
+            readerApp = chatChannelQueryService.findReaderApp(channelId);
         }
-        return chatChannelQueryService.findReaderApp(channelId);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MEMBER_READER_APP_SELECTED,
+                channelId, readerApp);
+        return readerApp;
     }
 
     /**

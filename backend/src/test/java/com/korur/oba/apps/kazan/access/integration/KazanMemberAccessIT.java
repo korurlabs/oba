@@ -32,6 +32,8 @@ import com.korur.oba.support.AbstractTenantIT;
 class KazanMemberAccessIT extends AbstractTenantIT {
 
     private static final String MEMBER_WITHOUT_APP_ACCESS = "APP_VAL_002";
+    // A member who may not open a channel's app cannot read it, so a mention of them is refused like any non-reader.
+    private static final String MENTION_OF_NON_READER = "KAZ_VAL_044";
 
     private Tenant tenant;
     private Tenant other;
@@ -185,7 +187,7 @@ class KazanMemberAccessIT extends AbstractTenantIT {
     }
 
     @Test
-    void chatMessage_mentionOfMemberWithoutKazan_answers422() throws Exception {
+    void chatMessage_mentionInGeneralChannelOfMemberWithoutChat_answers422() throws Exception {
         // Arrange
         String channelId = read(mockMvc.perform(in(tenant, post("/kazan/chat/channels"), owner,
                         "{\"name\":\"general" + uniqueSuffix() + "\",\"visibility\":\"PUBLIC\",\"purpose\":\"GENERAL\"}"))
@@ -198,6 +200,6 @@ class KazanMemberAccessIT extends AbstractTenantIT {
         mockMvc.perform(multipart("/kazan/chat/messages").file(message)
                         .with(owner).header("X-Organization-ID", tenant.id()))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value(MEMBER_WITHOUT_APP_ACCESS));
+                .andExpect(jsonPath("$.error.code").value(MENTION_OF_NON_READER));
     }
 }

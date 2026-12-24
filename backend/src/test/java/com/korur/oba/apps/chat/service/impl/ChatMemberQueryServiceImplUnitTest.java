@@ -2,6 +2,7 @@ package com.korur.oba.apps.chat.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -30,6 +31,7 @@ import com.korur.oba.apps.chat.repository.ChatMessageRepository;
 import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.ticket.mapper.TicketEmbeddedMapperImpl;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
+import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -52,6 +54,8 @@ class ChatMemberQueryServiceImplUnitTest {
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
     private RealtimeSessionRegistry realtimeSessionRegistry;
+    @Mock
+    private LoggingService loggingService;
 
     private ChatMemberQueryServiceImpl service;
 
@@ -66,7 +70,8 @@ class ChatMemberQueryServiceImplUnitTest {
     void setUp() {
         service = new ChatMemberQueryServiceImpl(chatChannelMemberRepository, chatMessageRepository,
                 chatChannelQueryService, organizationMemberQueryService,
-                appAccessQueryService, realtimeSessionRegistry, new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl()));
+                appAccessQueryService, realtimeSessionRegistry, new ChatMessageMapperImpl(new TicketEmbeddedMapperImpl()),
+                loggingService);
     }
 
     @Test
@@ -75,7 +80,7 @@ class ChatMemberQueryServiceImplUnitTest {
         when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
                 .thenReturn(List.of(grace, ada, alan));
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(grace.getUserId()));
-        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT,
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
                 List.of(grace.getUserId(), ada.getUserId(), alan.getUserId())))
                 .thenReturn(Set.of(grace.getUserId(), ada.getUserId()));
 
@@ -183,6 +188,7 @@ class ChatMemberQueryServiceImplUnitTest {
     }
 
     @Test
+    @DisplayName("In a Kazan purpose channel only members who may open Kazan are marked as mentionable")
     void purposeChannel_marksWhoMayOpenKazan() {
         // Arrange: a Kazan purpose channel; only Ada may open Kazan.
         ChatChannel channel = channel(ChatChannelVisibility.PUBLIC);
@@ -202,6 +208,29 @@ class ChatMemberQueryServiceImplUnitTest {
         // Assert: Ada may be mentioned there, Grace may not.
         assertThat(members).extracting(ChatMemberResponse::userId, ChatMemberResponse::kazanAccess)
                 .containsExactly(tuple(ada.getUserId(), true), tuple(grace.getUserId(), false));
+    }
+
+    @Test
+    @DisplayName("In a general channel only members who may open Chat are marked as mentionable")
+    void generalChannel_marksWhoMayOpenChat() {
+        // Arrange: a general channel; only Grace may open Chat.
+        ChatChannel channel = channel(ChatChannelVisibility.PUBLIC);
+        when(chatChannelQueryService.verifyChannelAccess(organizationId, reader.getId(), channel.getId()))
+                .thenReturn(channel);
+        when(chatChannelQueryService.findReaderApp(channel.getId())).thenReturn(App.CHAT);
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(ada, grace));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT,
+                List.of(ada.getUserId(), grace.getUserId()))).thenReturn(Set.of(grace.getUserId()));
+
+        // Act
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, channel.getId(), false,
+                false);
+
+        // Assert: Grace may be mentioned there, Ada may not.
+        assertThat(members).extracting(ChatMemberResponse::userId, ChatMemberResponse::kazanAccess)
+                .containsExactly(tuple(ada.getUserId(), false), tuple(grace.getUserId(), true));
     }
 
     @Test
@@ -231,7 +260,7 @@ class ChatMemberQueryServiceImplUnitTest {
         when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
                 .thenReturn(List.of(agent, ada));
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(agent.getUserId()));
-        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT, List.of(ada.getUserId())))
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(ada.getUserId())))
                 .thenReturn(Set.of(ada.getUserId()));
 
         // Act
@@ -239,7 +268,7 @@ class ChatMemberQueryServiceImplUnitTest {
 
         // Assert
         assertThat(members).extracting(ChatMemberResponse::userId).containsExactly(ada.getUserId());
-        verify(appAccessQueryService).findUserIdsWithAppAccess(organizationId, App.CHAT, List.of(ada.getUserId()));
+        verify(appAccessQueryService).findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(ada.getUserId()));
     }
 
     /** The mention list offers an agent, with the Kazan access a mention of it is checked against. */
@@ -253,7 +282,7 @@ class ChatMemberQueryServiceImplUnitTest {
         when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
                 .thenReturn(List.of(scout, ada, keeper));
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
-        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.CHAT,
+        when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN,
                 List.of(scout.getUserId(), ada.getUserId(), keeper.getUserId())))
                 .thenReturn(Set.of(scout.getUserId(), ada.getUserId()));
 

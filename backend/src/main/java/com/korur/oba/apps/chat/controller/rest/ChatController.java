@@ -480,8 +480,8 @@ public class ChatController {
     @Operation(summary = "List chat members",
             description = "ACTIVE members with an ACTIVE account, online first, then by first name, last name and "
                     + "email; search matches the name or the email, case-insensitive. kazanAccess false marks a "
-                    + "member who may not open the channel's app (Kazan for a purpose channel, Chat otherwise and "
-                    + "without channelId) and cannot be mentioned (KAZ_VAL_044). Agents are listed only with "
+                    + "member who may not open the channel's app (Kazan for a purpose channel and without channelId, "
+                    + "Chat for any other channel) and cannot be mentioned there (KAZ_VAL_044). Agents are listed only with "
                     + "includeAgents")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
