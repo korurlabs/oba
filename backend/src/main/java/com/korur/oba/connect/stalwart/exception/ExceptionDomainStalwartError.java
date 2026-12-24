@@ -31,6 +31,8 @@ public enum ExceptionDomainStalwartError implements ExceptionDomainError {
     // Oba sends one file of a person at a time, so this takes another instance of it, or another mail program.
     API_UPLOAD_RUNNING("STW_API_002",
             "Another file is still being uploaded. Try again in a few seconds.", ExceptionCategory.API),
+    API_TOO_MANY_REQUESTS("STW_API_003",
+            "Your mailbox is busy. Try again in a few seconds.", ExceptionCategory.API),
 
     UPS_STALWART_UNAVAILABLE("STW_UPS_001",
             "The mail server could not be reached. Try again later.", ExceptionCategory.UPS);

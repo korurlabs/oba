@@ -26,6 +26,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
@@ -149,6 +150,47 @@ class StalwartJmapClientUnitTest {
             // Act and Assert: the caller may try again later.
             assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
                     .isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("A request the server turned away because of the user's other ones is sent again")
+        void tooManyAtOnce_sendsItAgain() {
+            // Arrange: the server is busy with other requests of Ayla twice, then free.
+            stalwart.answerMethod("Email/get", "{\"list\":[]}");
+            stalwart.failWith(400, "{\"type\":\"urn:ietf:params:jmap:error:limit\"}", 2);
+
+            // Act: Ayla's request arrives at the third attempt.
+            StalwartMethodAnswers answers = client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL));
+
+            // Assert: it was done once.
+            assertThat(answers).isNotNull();
+            assertThat(stalwart.callsOf("Email/get")).hasSize(1);
+            assertThat(stalwart.requests()).hasSize(3);
+        }
+
+        @Test
+        @DisplayName("A server that stays busy says when to come back")
+        void alwaysTooManyAtOnce_throwsTooManyRequests() {
+            // Arrange: every attempt is turned away.
+            stalwart.failWith(400, "{\"type\":\"urn:ietf:params:jmap:error:limit\"}");
+
+            // Act and Assert: the wait ends.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOfSatisfying(TooManyRequestsException.class,
+                            refusal -> assertThat(refusal.getRetryAfter()).isPositive());
+            assertThat(stalwart.requests()).hasSize(StalwartConstant.REQUEST_ATTEMPTS);
+        }
+
+        @Test
+        @DisplayName("Any other refused request is sent once")
+        void refusedForAnotherReason_isNotRepeated() {
+            // Arrange: the server finds the request wrong.
+            stalwart.failWith(400);
+
+            // Act and Assert: no second attempt.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(BadGatewayException.class);
+            assertThat(stalwart.requests()).hasSize(1);
         }
 
         @Test

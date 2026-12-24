@@ -31,6 +31,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -44,7 +45,8 @@ import static com.korur.oba.connect.stalwart.constant.client.StalwartJmapClientL
  * The token is the signed-in user's own, given with every call and kept nowhere, so Stalwart decides what each
  * user may open and Oba cannot open more than that. No call here has a credential of Oba's own.
  * An answer may hold mail, and an exception of the HTTP client quotes the answer, so a failure is logged with its
- * status or class only. Calls are not retried: a repeated send would be a second mail.
+ * status or class only. Calls are not retried, because a repeated send would be a second mail. The one exception is a
+ * request the server turned away unread, because it has too many of the same person at once.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -103,6 +105,7 @@ public class StalwartJmapClient {
      * @throws StalwartOutcomeUnknownException when the server may have done some of it, but its answer is missing,
      *                                         unreadable or a failure
      * @throws BadGatewayException when the server was not reached or refused the request
+     * @throws TooManyRequestsException when the server was still busy with the user's other requests after a wait
      */
     public StalwartMethodAnswers call(String accessToken, List<String> capabilities, List<StalwartMethodCall> calls) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, METHODS_CALLING, calls.size());
@@ -119,6 +122,29 @@ public class StalwartJmapClient {
     }
 
     private JsonNode send(String path, String accessToken, Map<String, Object> request) {
+        for (int attempt = 1; attempt < StalwartConstant.REQUEST_ATTEMPTS; attempt++) {
+            try {
+                return sendOnce(path, accessToken, request);
+            } catch (TooManyRequestsException exception) {
+                // Turned away unread, so sending it again cannot do anything twice
+                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, TURN_AWAITED, path, attempt);
+                waitForTurn(path, exception);
+            }
+        }
+        return sendOnce(path, accessToken, request);
+    }
+
+    private void waitForTurn(String path, TooManyRequestsException refusal) {
+        try {
+            Thread.sleep(StalwartConstant.REQUEST_WAIT);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TURN_WAIT_INTERRUPTED, path);
+            throw refusal;
+        }
+    }
+
+    private JsonNode sendOnce(String path, String accessToken, Map<String, Object> request) {
         try {
             JsonNode answer;
             if (request == null) {
@@ -152,6 +178,11 @@ public class StalwartJmapClient {
             if (status == HttpStatus.FORBIDDEN.value()) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, ACCESS_REFUSED, path);
                 throw new ForbiddenException(ExceptionDomainStalwartError.SEC_ACCESS_REFUSED);
+            }
+            if (status == HttpStatus.BAD_REQUEST.value()
+                    && exception.getResponseBodyAsString().contains(StalwartConstant.LIMIT_ERROR)) {
+                throw new TooManyRequestsException(ExceptionDomainStalwartError.API_TOO_MANY_REQUESTS,
+                        StalwartConstant.REQUEST_RETRY_AFTER);
             }
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, STATUS_REFUSED, path, status);
             if (exception.getStatusCode().is5xxServerError()) {
