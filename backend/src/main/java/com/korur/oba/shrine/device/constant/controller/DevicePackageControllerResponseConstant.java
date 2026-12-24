@@ -2,7 +2,7 @@ package com.korur.oba.shrine.device.constant.controller;
 
 /**
  * Purpose:
- * Response messages of the device package controller. They name versions and ids only.
+ * Response messages of the device package controller.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -15,5 +15,7 @@ public final class DevicePackageControllerResponseConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
-    public static final String RESPONSE_COMPANY_PORTAL_SAVED = "Company Portal package registered successfully";
+    public static final String RESPONSE_REQUIRED_APP_SAVED = "Required app registered successfully";
+    public static final String RESPONSE_REQUIRED_APPS_RETRIEVED = "Required apps retrieved successfully";
+    public static final String RESPONSE_REQUIRED_APP_STOPPED = "App is no longer required";
 }

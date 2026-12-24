@@ -80,4 +80,20 @@ describe("PageHeading", () => {
     );
     expect(html).toContain('href="/nl/relations"');
   });
+
+  test("puts a title field in place of the title, without a second h1", () => {
+    const html = renderToStaticMarkup(
+      <PageHeading
+        title="Acme"
+        titleField={
+          <h1>
+            <input aria-label="Title" />
+          </h1>
+        }
+      />
+    );
+    expect(html).toContain('<h1><input aria-label="Title"/></h1>');
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    expect(html).not.toContain("Acme");
+  });
 });

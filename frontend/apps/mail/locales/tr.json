@@ -32,11 +32,162 @@
     "shared": "Ortak posta kutuları",
     "planning": "Planlama",
     "calendar": "Takvim",
-    "language": "Dil"
+    "language": "Dil",
+    "preview": "Bu, örnek postalarla hazırlanmış bir ön izlemedir. Hiçbir şey gönderilmez veya başka bir uygulamaya kaydedilmez."
   },
   "organizationGate": {
     "title": "Henüz bir organizasyon yok",
     "description": "Mail bir organizasyonun posta kutularını gösterir. Önce hesabınızda bir organizasyon oluşturun veya birine katılın.",
     "action": "Hesabınızı açın"
+  },
+  "mail": {
+    "search": "Postalarda ara",
+    "clearSearch": "Aramayı temizle",
+    "filter": {
+      "label": "Filtre",
+      "all": "Tümü",
+      "unread": "Okunmamış"
+    },
+    "needsAnswer": "Yanıt bekliyor",
+    "otherMail": "Diğer postalar",
+    "unread": "Okunmamış",
+    "yesterday": "Dün",
+    "to": "Kime: {name}",
+    "reader": "Açık posta",
+    "chooseMail": "Burada okumak için bir posta seçin.",
+    "loading": "Postalar yükleniyor",
+    "loadError": "Postalar yüklenemedi",
+    "loadErrorHint": "Bağlantınızı kontrol edip tekrar deneyin.",
+    "retry": "Tekrar dene",
+    "answers": {
+      "replied": "Yanıtladınız",
+      "accepted": "Bu daveti kabul ettiniz",
+      "declined": "Bu daveti reddettiniz"
+    },
+    "empty": {
+      "inbox": "Gelen kutunuz boş.",
+      "later": "Sonra ile ertelediğiniz postalar yarın sabah gelen kutunuza döner.",
+      "drafts": "Taslak olarak kaydettiğiniz postalar burada görünür.",
+      "sent": "Gönderdiğiniz postalar burada görünür.",
+      "archive": "Arşivlediğiniz postalar burada görünür.",
+      "blocked": "Tehlikeli posta engellenmedi.",
+      "unread": "Okunmamış postanız yok.",
+      "search": "Aramanızla eşleşen posta yok."
+    },
+    "todayAt": "Bugün, {time}",
+    "summary": "Yapay zekâ özeti",
+    "saveToAru": "Drive'a kaydet",
+    "savedToAru": "Drive'a kaydedildi",
+    "openError": "Bu posta açılamadı",
+    "openErrorHint": "Silinmiş olabilir. Tekrar deneyin veya başka bir posta seçin.",
+    "actions": {
+      "label": "Bu postanın işlemleri",
+      "back": "Listeye dön",
+      "archive": "Arşivle",
+      "later": "Sonra",
+      "toInbox": "Gelen kutusuna taşı",
+      "createTicket": "Bilet oluştur",
+      "forward": "İlet"
+    },
+    "changes": {
+      "undo": "Geri al",
+      "error": "Bu işlem yapılamadı. Tekrar deneyin.",
+      "moved": {
+        "inbox": "Gelen kutusuna taşındı",
+        "later": "Yarın gelen kutunuzda",
+        "archive": "Posta arşivlendi"
+      },
+      "ticketCreated": "Operate'te bilet oluşturuldu",
+      "attachmentSaved": "Drive'a kaydedildi",
+      "replySent": "Yanıt gönderildi",
+      "invitation": {
+        "accepted": "Davet kabul edildi",
+        "declined": "Davet reddedildi"
+      },
+      "deleted": "Posta silindi",
+      "mailSent": "Posta gönderildi",
+      "draftSaved": "Taslak kaydedildi"
+    },
+    "response": {
+      "title": "Yanıtınız",
+      "replyTo": "Yanıtınız: {name}",
+      "prepared": "yapay zekâ taslağı",
+      "placeholder": "Yanıtınızı yazın",
+      "versions": {
+        "label": "Taslağın sürümü",
+        "normal": "Normal",
+        "shorter": "Daha kısa",
+        "turkish": "Türkçe"
+      },
+      "clear": "Temizle",
+      "removeAttachment": "{name} dosyasını kaldır",
+      "send": "Gönder"
+    },
+    "invitation": {
+      "label": "Davet",
+      "when": "{day}, {start} - {end}",
+      "free": "Takviminiz bu saatte boş.",
+      "busy": "Bu saatte başka bir işiniz var.",
+      "accept": "Kabul et",
+      "decline": "Reddet"
+    },
+    "blocked": {
+      "back": "Listeye dön",
+      "notice": "Gelen kutunuza ulaşmadan engellendi",
+      "reasons": "Neden engellendi",
+      "deletedLater": "Engellenen postalar 30 gün sonra silinir.",
+      "release": "Güvenli, gelen kutusuna taşı",
+      "delete": "Şimdi sil"
+    },
+    "noRecipient": "Alıcı yok",
+    "noSubject": "Konu yok",
+    "compose": {
+      "from": "Kimden",
+      "new": "Yeni posta",
+      "draft": "Taslak",
+      "close": "Kapat",
+      "delete": "Taslağı sil",
+      "ownAddress": "Kendi adresim",
+      "to": "Kime",
+      "toPlaceholder": "Adres",
+      "toRequired": "Postanın kime gideceğini yazın.",
+      "toInvalid": "Bu tam bir posta adresi değil.",
+      "subject": "Konu",
+      "subjectPlaceholder": "Ne hakkında?",
+      "text": "Mesaj",
+      "textPlaceholder": "Postanızı yazın",
+      "ai": {
+        "label": "Yapay zekâya ne yazacağını söyleyin",
+        "write": "Taslak yaz",
+        "writing": "Yazılıyor"
+      },
+      "save": "Taslak olarak kaydet",
+      "send": "Gönder",
+      "forwarded": "{name} tarafından gönderilen posta:",
+      "forwardedTo": "{name} alıcısına gönderilen posta:"
+    }
+  },
+  "calendar": {
+    "week": "{number}. hafta",
+    "today": "Bugün",
+    "previous": "Önceki hafta",
+    "next": "Sonraki hafta",
+    "event": "Etkinlik",
+    "empty": "Bu hafta için plan yok.",
+    "loading": "Takvim yükleniyor",
+    "loadError": "Takvim yüklenemedi",
+    "loadErrorHint": "Bağlantınızı kontrol edip tekrar deneyin.",
+    "retry": "Tekrar dene",
+    "time": "{start} - {end}",
+    "notAnswered": "Henüz yanıtlanmadı",
+    "people": "Kişiler",
+    "notes": "Notlar",
+    "places": {
+      "chat": "Chat'te görüşme",
+      "office": "Ofis",
+      "private": "Özel"
+    },
+    "accept": "Kabul et",
+    "decline": "Reddet"
   }
 }

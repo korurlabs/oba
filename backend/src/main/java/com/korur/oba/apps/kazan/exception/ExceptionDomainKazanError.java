@@ -88,7 +88,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_SPRINT_NEXT_SPRINT_UNAVAILABLE("KAZ_VAL_061", "Only a sprint of a repeating series with a board can move its unfinished tickets to the next sprint.", ExceptionCategory.VAL),
     VAL_TICKET_BACKLOG_STATUS("KAZ_VAL_062", "A ticket in the backlog can only be To Do. Move it to a sprint first, then change its status.", ExceptionCategory.VAL),
     VAL_INCIDENT_CLOSE_REQUIRES_RCA("KAZ_VAL_063", "An incident can only be set to Done once its root cause analysis (RCA) and lessons learned are filled in.", ExceptionCategory.VAL),
-    VAL_CHAT_DIRECT_INVALID("KAZ_VAL_064", "A direct message is with one other person; a group has 2 to 31 other people, all active members with Kazan access, and a name of at most 80 characters.", ExceptionCategory.VAL),
+    VAL_CHAT_DIRECT_INVALID("KAZ_VAL_064", "A direct message is with one other person; a group has 2 to 31 other people, all active members with access to Operate, and a name of at most 80 characters.", ExceptionCategory.VAL),
     VAL_CHAT_DIRECT_NOT_ALLOWED("KAZ_VAL_065", "This is not available in direct messages.", ExceptionCategory.VAL),
     VAL_CHAT_SYSTEM_MESSAGE_READ_ONLY("KAZ_VAL_066", "This message cannot be changed.", ExceptionCategory.VAL),
 
@@ -200,7 +200,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // ISO/IEC 27001 6.1.3 f: the risk owner approves the treatment plan and accepts the residual risk, so a review recorded by an admin cannot do it; errorValues outcome names the refused outcome.
     VAL_COMPLIANCE_RISK_REVIEW_OUTCOME_RESERVED_FOR_OWNER("KAZ_VAL_109", "Only the risk owner approves a risk or accepts its residual risk, with the approve action; a recorded review is CHANGED or NO_CHANGE.", ExceptionCategory.VAL),
     // ISO/IEC 27001 A.5.19 to A.5.22: an asset names the supplier that provides it, and Otak holds the suppliers, so the link names a SUPPLIER relation of the organization; errorValues supplierId names the refused relation.
-    VAL_COMPLIANCE_ASSET_SUPPLIER_NOT_SUPPLIER("KAZ_VAL_110", "The supplier must be a supplier relation of this organization in Otak.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_SUPPLIER_NOT_SUPPLIER("KAZ_VAL_110", "The supplier must be a supplier relation of this organization in the Relations app.", ExceptionCategory.VAL),
     // ISO/IEC 27001 5.2 and A.5.1: a policy is owned by someone accountable for it, so its owner is a person who is a member of the organization, never an agent; errorValues ownerId names the user.
     VAL_COMPLIANCE_POLICY_OWNER_NOT_MEMBER("KAZ_VAL_111", "The policy owner must be a person who is an active member of this organization.", ExceptionCategory.VAL),
     // A voice channel is a place to talk, so it never takes a purpose that posts messages into it, such as the daily update cards.
@@ -342,7 +342,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A full update of a ticket names the version it read; another stored version means someone changed it since.
     STA_TICKET_VERSION_OUTDATED("KAZ_STA_043", "The ticket was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // Device posture evidence records what Kazan saw when it checked a Mac; an edit could make it certify a check that never happened.
-    STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN("KAZ_STA_044", "Kazan recorded this evidence from a device check, so it cannot be edited.", ExceptionCategory.STA),
+    STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN("KAZ_STA_044", "Operate recorded this evidence from a device check, so it cannot be edited.", ExceptionCategory.STA),
     // Deleting a space would hide its channels from everyone but owners and admins.
     STA_CHAT_SPACE_NOT_EMPTY("KAZ_STA_045", "Space not empty: move or delete its channels first.", ExceptionCategory.STA),
 
