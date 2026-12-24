@@ -171,8 +171,15 @@ class KazanMemberAccessIT extends AbstractTenantIT {
     }
 
     @Test
-    void chatMembers_listEachMemberWithKazanAccess() throws Exception {
-        mockMvc.perform(in(tenant, get("/kazan/chat/members"), owner, null))
+    @DisplayName("The member list of the daily updates channel reports who may open Kazan")
+    void chatMembers_ofTheDailyUpdatesChannel_listEachMemberWithKazanAccess() throws Exception {
+        // Arrange: the daily updates channel belongs to Kazan, so its member list reports Kazan access.
+        String channelId = read(mockMvc.perform(in(tenant, post("/kazan/chat/channels"), owner,
+                        "{\"name\":\"updates" + uniqueSuffix() + "\",\"visibility\":\"PUBLIC\",\"purpose\":\"DAILY_UPDATES\"}"))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act and assert
+        mockMvc.perform(in(tenant, get("/kazan/chat/members").param("channelId", channelId), owner, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.userId == '" + adminId + "')].kazanAccess").value(true))
                 .andExpect(jsonPath("$.data[?(@.userId == '" + memberId + "')].kazanAccess").value(false));
