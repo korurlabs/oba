@@ -457,8 +457,8 @@ public class ChatRealtimeListener {
 
     /**
      * The online users who can read a channel: everyone online for a public
-     * channel, the online members of a private one, nobody for a channel that
-     * is gone.
+     * channel, the online members of a direct message or group chat, nobody
+     * for a channel that is gone.
      */
     private Set<UUID> onlineReaders(UUID organizationId, UUID channelId) {
         Optional<ChatChannel> channel = chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId);

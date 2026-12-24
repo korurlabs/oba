@@ -62,6 +62,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_CHANNEL_DELETED = "Chat channel deleted: {} by {}";
     public static final String CHAT_CHANNELS_LISTING = "Chat channels listing for user {} in organization {}";
     public static final String CHAT_CHANNELS_LISTED = "Chat channels listed for user {} in organization {}: {}";
+    public static final String CHAT_PUBLIC_CHANNELS_MAPPING = "Chat public channels mapping: organizationId={}, channels={}";
+    public static final String CHAT_PUBLIC_CHANNELS_MAPPED = "Chat public channels mapped: organizationId={}, responses={}";
     public static final String CHAT_READABLE_CHANNELS_FINDING = "Chat readable channels finding: userId={}";
     public static final String CHAT_READABLE_CHANNELS_FOUND = "Chat readable channels found: userId={}, channels={}, kazan={}, chat={}";
     public static final String CHAT_READER_APP_FINDING = "Chat reader app finding: channelId={}";
