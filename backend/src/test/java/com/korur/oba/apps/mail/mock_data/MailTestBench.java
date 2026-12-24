@@ -24,6 +24,7 @@ import com.korur.oba.apps.mail.helper.MailHtmlFilter;
 import com.korur.oba.apps.mail.helper.MailInvitationHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailSendHelper;
+import com.korur.oba.apps.mail.helper.MailTransferLimiter;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxEventMapper;
@@ -135,10 +136,11 @@ public final class MailTestBench implements AutoCloseable {
         submissionClient = config.stalwartSubmissionClient(jmapClient, JsonMapper.builder().build());
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
                 submissionClient, invitationHelper, validator, loggingService);
-        sendHelper = new MailSendHelper(changeHelper, validator, submissionClient, loggingService);
+        MailTransferLimiter transferLimiter = new MailTransferLimiter(loggingService);
+        sendHelper = new MailSendHelper(changeHelper, transferLimiter, validator, submissionClient, loggingService);
         writeService = new MailboxWriteServiceImpl(accessHelper, mailLocator, changeHelper,
-                new MailComposeHelper(submissionClient, loggingService), sendHelper, undoTokenHelper, validator,
-                mailClient, submissionClient, fileClient, loggingService);
+                new MailComposeHelper(submissionClient, loggingService), sendHelper, transferLimiter,
+                undoTokenHelper, validator, mailClient, submissionClient, fileClient, loggingService);
         accountProperties.setDomains(List.of(ORGANIZATION + ":example.test"));
         signIn(AYLA);
     }

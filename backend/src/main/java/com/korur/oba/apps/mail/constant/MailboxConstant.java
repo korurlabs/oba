@@ -1,6 +1,7 @@
 package com.korur.oba.apps.mail.constant;
 
 // 3. Java SDK
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,6 +49,16 @@ public final class MailboxConstant {
     public static final int FILE_NAME_MAX_LENGTH = 200;
     // The largest file that is passed on (25 MiB), which is also about the most other mail servers accept.
     public static final long FILE_MAX_BYTES = 25L * 1024 * 1024;
+
+    // The mail server holds a file about three times in its memory while it takes it in, and again when it builds a
+    // mail with it. Four at once leave room in its 1 GiB next to everything else it does. It counts for this instance:
+    // while a new version of Oba replaces the old one, two run and the mail server can get twice as many.
+    public static final int TRANSFERS_MAX = 4;
+    // Half of them, so that nobody keeps everybody else waiting.
+    public static final int TRANSFERS_PER_PERSON_MAX = 2;
+    // Long enough for a file or two before this one, and short enough that the page still waits for the answer.
+    public static final Duration TRANSFER_WAIT = Duration.ofSeconds(10);
+    public static final Duration TRANSFER_RETRY_AFTER = Duration.ofSeconds(5);
 
     // The value of the Auto-Submitted header that means a person wrote the mail.
     public static final String WRITTEN_BY_A_PERSON = "no";
