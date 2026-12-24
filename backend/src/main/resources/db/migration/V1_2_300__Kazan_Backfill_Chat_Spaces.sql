@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan Backfill Chat Spaces
--- V1_2_298__Kazan_Backfill_Chat_Spaces.sql
+-- V1_2_300__Kazan_Backfill_Chat_Spaces.sql
 --
 -- Data only. Gives every organization a chat space that holds its existing
 -- channels, so the members who read a public channel today still read it. No
