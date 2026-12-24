@@ -1,5 +1,13 @@
-import { describe, expect, test } from "bun:test";
-import { addMonthsToDateOnly, endOfLocalDayIso, toDateOnly } from "./date-only";
+import { describe, expect, spyOn, test } from "bun:test";
+import {
+  addMonthsToDateOnly,
+  endOfLocalDayIso,
+  formatDateOnlyRange,
+  formatDateOnlyWeekday,
+  isoWeekOfDateOnly,
+  mondayOfDateOnly,
+  toDateOnly,
+} from "./date-only";
 
 /**
  * The expected end of a `YYYY-MM-DD` day, built from local-time fields, so the
@@ -61,5 +69,71 @@ describe("endOfLocalDayIso", () => {
   test("a value that is not a day gives an empty string", () => {
     expect(endOfLocalDayIso("")).toBe("");
     expect(endOfLocalDayIso("2027-02-30")).toBe("");
+  });
+});
+
+describe("formatDateOnlyRange", () => {
+  test("names what both days share once, in the order of the language", () => {
+    expect(formatDateOnlyRange("2026-12-21", "2026-12-25", "en")).toBe("December 21 – 25, 2026");
+    expect(formatDateOnlyRange("2026-12-21", "2026-12-25", "nl")).toBe("21–25 december 2026");
+    expect(formatDateOnlyRange("2026-12-28", "2027-01-01", "tr")).toBe(
+      "28 Aralık 2026 – 1 Ocak 2027"
+    );
+  });
+
+  test("gives the same text on a runtime that puts thin spaces around the dash", () => {
+    const thin = spyOn(Intl.DateTimeFormat.prototype, "formatRange").mockReturnValue(
+      "December 21\u2009–\u200925, 2026"
+    );
+    const text: string = formatDateOnlyRange("2026-12-21", "2026-12-25", "en");
+    thin.mockRestore();
+    expect(text).toBe("December 21 – 25, 2026");
+  });
+
+  test("a value that is not a day stays visible", () => {
+    const warning = spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(formatDateOnlyRange("soon", "2026-12-25", "en")).toBe("soon - 2026-12-25");
+    expect(warning).toHaveBeenCalledTimes(1);
+    warning.mockRestore();
+  });
+});
+
+describe("mondayOfDateOnly", () => {
+  test("is the Monday of the same week, also for a Sunday and across the year", () => {
+    expect(mondayOfDateOnly("2026-12-21")).toBe("2026-12-21");
+    expect(mondayOfDateOnly("2026-12-27")).toBe("2026-12-21");
+    expect(mondayOfDateOnly("2027-01-01")).toBe("2026-12-28");
+  });
+
+  test("a value that is not a day gives an empty string", () => {
+    expect(mondayOfDateOnly("2026-02-30")).toBe("");
+  });
+});
+
+describe("isoWeekOfDateOnly", () => {
+  test("is the ISO number, which can belong to the other year", () => {
+    expect(isoWeekOfDateOnly("2026-12-21")).toBe(52);
+    expect(isoWeekOfDateOnly("2026-12-28")).toBe(53);
+    expect(isoWeekOfDateOnly("2027-01-03")).toBe(53);
+    expect(isoWeekOfDateOnly("2027-01-04")).toBe(1);
+    expect(isoWeekOfDateOnly("2024-12-30")).toBe(1);
+  });
+
+  test("a value that is not a day has no week", () => {
+    expect(isoWeekOfDateOnly("2026-13-01")).toBeNull();
+  });
+});
+
+describe("formatDateOnlyWeekday", () => {
+  test("shows the weekday and the day in the locale", () => {
+    expect(formatDateOnlyWeekday("2026-12-21", "en")).toBe("21 Mon");
+    expect(formatDateOnlyWeekday("2026-12-21", "nl")).toBe("ma 21");
+  });
+
+  test("returns a value that is not a day unchanged, with a warning", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    expect(formatDateOnlyWeekday("soon", "en")).toBe("soon");
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });

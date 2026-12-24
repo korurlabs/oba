@@ -166,5 +166,28 @@
       "forwarded": "{name} tarafından gönderilen posta:",
       "forwardedTo": "{name} alıcısına gönderilen posta:"
     }
+  },
+  "calendar": {
+    "week": "{number}. hafta",
+    "today": "Bugün",
+    "previous": "Önceki hafta",
+    "next": "Sonraki hafta",
+    "event": "Etkinlik",
+    "empty": "Bu hafta için plan yok.",
+    "loading": "Takvim yükleniyor",
+    "loadError": "Takvim yüklenemedi",
+    "loadErrorHint": "Bağlantınızı kontrol edip tekrar deneyin.",
+    "retry": "Tekrar dene",
+    "time": "{start} - {end}",
+    "notAnswered": "Henüz yanıtlanmadı",
+    "people": "Kişiler",
+    "notes": "Notlar",
+    "places": {
+      "chat": "Chat'te görüşme",
+      "office": "Ofis",
+      "private": "Özel"
+    },
+    "accept": "Kabul et",
+    "decline": "Reddet"
   }
 }

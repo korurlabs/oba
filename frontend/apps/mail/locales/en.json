@@ -166,5 +166,28 @@
       "forwarded": "Forwarded mail from {name}:",
       "forwardedTo": "Forwarded mail to {name}:"
     }
+  },
+  "calendar": {
+    "week": "Week {number}",
+    "today": "Today",
+    "previous": "Previous week",
+    "next": "Next week",
+    "event": "Event",
+    "empty": "Nothing is planned this week.",
+    "loading": "Loading the calendar",
+    "loadError": "The calendar could not be loaded",
+    "loadErrorHint": "Check your connection and try again.",
+    "retry": "Try again",
+    "time": "{start} to {end}",
+    "notAnswered": "Not answered yet",
+    "people": "People",
+    "notes": "Notes",
+    "places": {
+      "chat": "Call in Chat",
+      "office": "Office",
+      "private": "Private"
+    },
+    "accept": "Accept",
+    "decline": "Decline"
   }
 }

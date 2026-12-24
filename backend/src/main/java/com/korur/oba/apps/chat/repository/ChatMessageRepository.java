@@ -869,17 +869,15 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
      *
      * A channel is readable by a user when it is live and
      * {@link com.korur.oba.apps.chat.enums.ChatChannelVisibility#PUBLIC}, or
-     * {@link com.korur.oba.apps.chat.enums.ChatChannelVisibility#PRIVATE} with the user on its
-     * member list; a thread counts only while its
-     * channel is readable, so leaving a private channel also silences its
-     * threads. A message is unread when another user wrote it and its
+     * any other visibility with the user on its member list; a thread counts
+     * only while its channel is readable. A message is unread when another user wrote it and its
      * (created_at, id) comes after the user's read position (last_read_at,
      * last_read_message_id). Read states created when the chat was introduced
      * carry their creation time, ahead of their message, so the message's
      * created_at is compared with last_read_at first and the ID only breaks a
      * tie. Without a read state the position is the join time. For a channel
      * it is the later of the organization membership's created_at and the
-     * channel membership's created_at, so a user added to a private channel
+     * channel membership's created_at, so a user added to a group chat
      * does not see its older history as unread; a public channel has no
      * member rows and keeps the organization join time. For a thread it is
      * the thread member's created_at. The mention count uses the same

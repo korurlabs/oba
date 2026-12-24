@@ -189,16 +189,6 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_CHANNEL_NOT_FOUND = "Chat channel not found or not readable: channelId={}, organizationId={}, userId={}";
 
     /**
-     * Log message for when members are given outside a switch from public to private.
-     */
-    public static final String CHAT_CHANNEL_MEMBERS_NOT_EXPECTED = "Chat channel members given outside a switch to private: channelId={}, visibility={}";
-
-    /**
-     * Log message for when members are managed on a public channel.
-     */
-    public static final String CHAT_CHANNEL_NOT_PRIVATE = "Chat channel members managed on a public channel: channelId={}";
-
-    /**
      * Logged when a channel or thread operation names a direct message or
      * group chat, or a channel asks to become one.
      */
@@ -221,11 +211,6 @@ public final class ChatExceptionLogConstant {
      * Logged when a member who does not own a group tries to change it.
      */
     public static final String CHAT_GROUP_NOT_OWNER = "Chat group change refused, not the owner: channelId={}, userId={}";
-
-    /**
-     * Log message for when a purpose other than GENERAL meets a private channel.
-     */
-    public static final String CHAT_CHANNEL_PURPOSE_PRIVATE = "Chat channel with purpose {} cannot be private: channelId={}";
 
     /**
      * Log message for when a voice channel asks for a purpose other than GENERAL.
@@ -266,11 +251,6 @@ public final class ChatExceptionLogConstant {
      * Log message for when a user put on a channel's member list is no active member of the organization.
      */
     public static final String CHAT_CHANNEL_MEMBER_NOT_ACTIVE = "Chat channel member is no active member of the organization: userId={}, organizationId={}";
-
-    /**
-     * Log message for when a user below ADMIN removes another user from a channel's member list.
-     */
-    public static final String CHAT_CHANNEL_MEMBER_REMOVE_NOT_ALLOWED = "User may not remove another chat channel member: channelId={}, memberId={}, userId={}, role={}";
 
     /**
      * Log message for when a thread named with a channel belongs to another channel.
