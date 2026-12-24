@@ -29,8 +29,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Pins the read of Apple's security releases: every stored release of the asked major versions is answered, mapped
- * field by field, and an empty ask reads nothing; the CVEs of each release are answered sorted, with whether they
- * are known.
+ * field by field, and an empty ask reads nothing; the CVEs of each release are answered sorted, with whether its
+ * notes were read.
  */
 @DisplayName("Reading Apple's security releases")
 class AppleSecurityReleaseQueryServiceImplUnitTest {
@@ -83,9 +83,9 @@ class AppleSecurityReleaseQueryServiceImplUnitTest {
     class ListFixedCvesOfMajorVersions {
 
         @Test
-        @DisplayName("Each release answers its CVEs sorted, and a release without notes fixes no CVE it knows of")
+        @DisplayName("Each release answers its CVEs sorted, and a release without a notes link answers its notes unread")
         void readReleases_answerTheirSortedCves() {
-            // Arrange: 15.1 has read notes with two CVEs; 15.2 has no notes at all.
+            // Arrange: 15.1 has read notes with two CVEs; 15.2 has no notes link yet.
             AppleSecurityRelease read = AppleSecurityRelease.builder().productVersion("15.1").majorVersion(15)
                     .advisoryUrl("https://support.apple.com/a").cvesImportedAt(Instant.parse("2026-12-01T00:00:00Z"))
                     .build();
@@ -101,10 +101,10 @@ class AppleSecurityReleaseQueryServiceImplUnitTest {
             // Act
             List<AppleSecurityReleaseFixedCvesEntry> entries = service.listFixedCvesOfMajorVersions(Set.of(15));
 
-            // Assert: both releases, in the order read, each with known CVEs.
+            // Assert: both releases, in the order read; the release without a link does not claim to fix none.
             assertThat(entries).containsExactly(
                     new AppleSecurityReleaseFixedCvesEntry("15.1", true, List.of("CVE-2026-2001", "CVE-2026-2002")),
-                    new AppleSecurityReleaseFixedCvesEntry("15.2", true, List.of()));
+                    new AppleSecurityReleaseFixedCvesEntry("15.2", false, List.of()));
         }
 
         @Test
@@ -122,6 +122,31 @@ class AppleSecurityReleaseQueryServiceImplUnitTest {
 
             // Assert: the empty list does not claim the release fixes nothing.
             assertThat(entries).containsExactly(new AppleSecurityReleaseFixedCvesEntry("15.3", false, List.of()));
+        }
+
+        @Test
+        @DisplayName("No major version reads nothing and answers no release")
+        void noMajorVersion_readsNothing() {
+            // Act
+            List<AppleSecurityReleaseFixedCvesEntry> entries = service.listFixedCvesOfMajorVersions(Set.of());
+
+            // Assert
+            assertThat(entries).isEmpty();
+            verifyNoInteractions(releaseRepository, cveRepository);
+        }
+
+        @Test
+        @DisplayName("A major version without a stored release reads no CVEs and answers no release")
+        void noStoredRelease_readsNoCves() {
+            // Arrange: macOS 27 has no stored release yet.
+            when(releaseRepository.findAllByMajorVersionIn(Set.of(27))).thenReturn(List.of());
+
+            // Act
+            List<AppleSecurityReleaseFixedCvesEntry> entries = service.listFixedCvesOfMajorVersions(Set.of(27));
+
+            // Assert
+            assertThat(entries).isEmpty();
+            verifyNoInteractions(cveRepository);
         }
     }
 }

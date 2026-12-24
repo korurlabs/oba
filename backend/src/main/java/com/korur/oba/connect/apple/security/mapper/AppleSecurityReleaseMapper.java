@@ -32,7 +32,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  *
  * Bigger picture:
  * Only the version, its major version, the release day, the notes address and the CVEs a release fixes leave the
- * domain; the build stays inside it, and the state of the notes import leaves only as whether the CVEs are known.
+ * domain; the build stays inside it, and the state of the notes import leaves only as whether the notes were read.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -88,8 +88,8 @@ public class AppleSecurityReleaseMapper {
      * Builds one entry per stored release with the CVEs it fixes.
      *
      * Bigger picture:
-     * A release whose security notes are still to be read gives an unknown, empty list, so a Mac below it is not
-     * judged by CVEs nobody has read yet. A release without notes fixes no published CVE, so its empty list is known.
+     * A release whose security notes are not read yet, because Apple has not linked them or the import has not read
+     * them, gives an empty list marked unread, so a Mac below it is not judged by CVEs nobody has read yet.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -107,7 +107,7 @@ public class AppleSecurityReleaseMapper {
                 releases.size());
         // Put each CVE under the release that fixes it, sorted and without repeats.
         Map<UUID, Set<String>> cvesByRelease = groupCvesByRelease(cves);
-        // One entry per release, in the order given, with its CVEs and whether they are known.
+        // One entry per release, in the order given, with its CVEs and whether its notes were read.
         List<AppleSecurityReleaseFixedCvesEntry> entries = buildFixedCvesEntries(releases, cvesByRelease);
         // Record how many entries were built.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
@@ -154,7 +154,8 @@ public class AppleSecurityReleaseMapper {
      * Builds one fixed-CVEs entry per release, field by field, in the given order.
      *
      * Bigger picture:
-     * The CVEs are known once the notes were read, or when Apple published no notes for the release at all.
+     * The notes count as read once the import stored the release's CVEs, even when the notes list none; a release
+     * without a notes link is not read, since Apple links the notes some days after a release ships.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -171,13 +172,13 @@ public class AppleSecurityReleaseMapper {
         List<AppleSecurityReleaseFixedCvesEntry> entries = new ArrayList<>();
         // Every release gives one entry, with or without CVEs.
         for (AppleSecurityRelease release : releases) {
-            boolean cvesKnown = release.getAdvisoryUrl() == null || release.getCvesImportedAt() != null;
+            boolean notesRead = release.getCvesImportedAt() != null;
             List<String> cveIds = new ArrayList<>();
             // A release with stored CVEs lists them in their sorted order.
             if (cvesByRelease.containsKey(release.getId())) {
                 cveIds.addAll(cvesByRelease.get(release.getId()));
             }
-            entries.add(new AppleSecurityReleaseFixedCvesEntry(release.getProductVersion(), cvesKnown, cveIds));
+            entries.add(new AppleSecurityReleaseFixedCvesEntry(release.getProductVersion(), notesRead, cveIds));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AppleSecurityReleaseQueryServiceLogConstant.STEP_FINISHED,
                 "buildFixedCvesEntries");

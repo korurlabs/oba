@@ -72,10 +72,10 @@ public class AppleSecurityReleaseQueryServiceImpl implements AppleSecurityReleas
      * Lists every stored release of the major versions with the CVEs it fixes.
      *
      * Step 1 - Read the releases:
-     * Every stored release of the major versions, in one query.
+     * Every stored release of the major versions, in one query; no major version reads nothing.
      *
      * Step 2 - Read their CVEs:
-     * The CVEs of all those releases, in one more query.
+     * The CVEs of all those releases, in one more query; no release reads nothing.
      *
      * Step 3 - Map:
      * One entry per release, with its sorted CVEs and whether its notes were read.
@@ -84,7 +84,7 @@ public class AppleSecurityReleaseQueryServiceImpl implements AppleSecurityReleas
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
-     * @param majorVersions the major versions, such as 15 and 26; empty gives no release
+     * @param majorVersions the major versions, such as 15 and 26; empty gives no release and reads nothing
      * @return the releases of those major versions with their CVEs, in no particular order
      */
     @Override
@@ -92,17 +92,42 @@ public class AppleSecurityReleaseQueryServiceImpl implements AppleSecurityReleas
         // Record which major versions are asked for.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, FIXED_CVES_LISTING, majorVersions);
         // Read every stored release of those major versions in one query.
-        List<AppleSecurityRelease> releases = releaseRepository.findAllByMajorVersionIn(majorVersions);
+        List<AppleSecurityRelease> releases = readReleasesOfMajorVersions(majorVersions);
         // Name the releases whose CVEs are read.
         List<UUID> releaseIdentifiers = selectReleaseIdentifiers(releases);
         // Read the CVEs of all those releases in one query.
-        List<AppleSecurityReleaseCve> cves = cveRepository.findAllByReleaseIdIn(releaseIdentifiers);
+        List<AppleSecurityReleaseCve> cves = readCvesOfReleases(releaseIdentifiers);
         // One entry per release with the CVEs it fixes.
         List<AppleSecurityReleaseFixedCvesEntry> entries = releaseMapper.toFixedCvesEntries(releases, cves);
         // Record how many releases and CVEs were found.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, FIXED_CVES_LISTED, majorVersions, entries.size(),
                 cves.size());
         return entries;
+    }
+
+    /**
+     * Purpose:
+     * Reads every stored release of the major versions.
+     *
+     * Bigger picture:
+     * No major version asks for no release, so the database is not queried, as in listReleasesOfMajorVersions.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param majorVersions the major versions, possibly empty
+     * @return the stored releases of those major versions, in no particular order
+     */
+    private List<AppleSecurityRelease> readReleasesOfMajorVersions(Set<Integer> majorVersions) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "readReleasesOfMajorVersions");
+        List<AppleSecurityRelease> releases = List.of();
+        // Only a non-empty ask queries the releases.
+        if (!majorVersions.isEmpty()) {
+            releases = releaseRepository.findAllByMajorVersionIn(majorVersions);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "readReleasesOfMajorVersions");
+        return releases;
     }
 
     /**
@@ -120,13 +145,38 @@ public class AppleSecurityReleaseQueryServiceImpl implements AppleSecurityReleas
      * @return their identifiers, in the same order
      */
     private List<UUID> selectReleaseIdentifiers(List<AppleSecurityRelease> releases) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "selectReleaseIdentifiers");
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "selectReleaseIdentifiers");
         List<UUID> releaseIdentifiers = new ArrayList<>();
         // Every release adds its identifier.
         for (AppleSecurityRelease release : releases) {
             releaseIdentifiers.add(release.getId());
         }
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "selectReleaseIdentifiers");
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "selectReleaseIdentifiers");
         return releaseIdentifiers;
+    }
+
+    /**
+     * Purpose:
+     * Reads the stored CVEs of the releases in one query.
+     *
+     * Bigger picture:
+     * No release has no CVE, so the database is not queried with an empty list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param releaseIdentifiers the releases, possibly none
+     * @return their CVEs, in no particular order
+     */
+    private List<AppleSecurityReleaseCve> readCvesOfReleases(List<UUID> releaseIdentifiers) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_STARTING, "readCvesOfReleases");
+        List<AppleSecurityReleaseCve> cves = List.of();
+        // Only known releases query their CVEs.
+        if (!releaseIdentifiers.isEmpty()) {
+            cves = cveRepository.findAllByReleaseIdIn(releaseIdentifiers);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, STEP_FINISHED, "readCvesOfReleases");
+        return cves;
     }
 }

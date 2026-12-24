@@ -8,16 +8,18 @@ import java.util.List;
  * One macOS security release with the CVEs it fixes, as other domains read it.
  *
  * Bigger picture:
- * A Mac below the release still carries every CVE in the list. While the release's security notes are still to be
- * read, the list says nothing yet, so cvesKnown is false and a reader must not take the empty list as "fixes none".
+ * A Mac below the release, on the same major version, still carries every CVE in the list. The list counts only
+ * once the release's security notes were read: Apple links the notes some days after a release ships, so a release
+ * without a notes link, or with notes not read yet, has notesRead false, and a reader must not take its empty list
+ * as "fixes none".
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-24
  * @param productVersion the version a Mac reports once updated, such as 26.7.4
- * @param cvesKnown      true when the notes were read, or when Apple published no notes for the release
- * @param cveIds         the CVEs the release fixes, sorted; empty while unknown
+ * @param notesRead      true once the release's security notes were read; only then does cveIds list every CVE
+ * @param cveIds         the CVEs the release fixes, sorted; empty while the notes are not read
  */
-public record AppleSecurityReleaseFixedCvesEntry(String productVersion, boolean cvesKnown, List<String> cveIds) {
+public record AppleSecurityReleaseFixedCvesEntry(String productVersion, boolean notesRead, List<String> cveIds) {
 }

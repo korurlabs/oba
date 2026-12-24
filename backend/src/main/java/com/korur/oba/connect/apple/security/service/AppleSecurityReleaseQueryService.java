@@ -46,7 +46,8 @@ public interface AppleSecurityReleaseQueryService {
      *
      * Bigger picture:
      * A Mac below a release still carries the CVEs that release fixes, so the device rules list them on the Mac's
-     * finding. A release whose notes are still to be read says so, and the caller must not count it as fixing none.
+     * finding. A release whose notes are not read yet (no notes link, or notes not read by the import) has notesRead
+     * false and an empty list, and the caller must not count it as fixing none.
      *
      * @docType STANDARD
      * @author Merthan Tukus
