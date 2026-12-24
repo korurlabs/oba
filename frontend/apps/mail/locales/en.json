@@ -92,7 +92,8 @@
       "moved": {
         "inbox": "Moved to inbox",
         "later": "Moved to Later",
-        "archive": "Mail archived"
+        "archive": "Mail archived",
+        "blocked": "Moved to Blocked"
       },
       "attachmentSaved": "Saved in Drive",
       "replySent": "Reply sent",
@@ -145,7 +146,8 @@
       "notice": "Blocked before it reached your inbox",
       "reasons": "Why it was blocked",
       "release": "It is safe, move to inbox",
-      "delete": "Delete"
+      "delete": "Delete",
+      "toBlocked": "Move to Blocked"
     },
     "noRecipient": "No recipient",
     "noSubject": "No subject",
@@ -199,8 +201,7 @@
     },
     "html": {
       "title": "Text of the mail",
-      "picturesHidden": "Pictures in this mail are hidden, because loading them tells the sender that you opened it.",
-      "textInBin": "Mail in the bin is shown as plain text."
+      "picturesHidden": "Pictures in this mail are hidden, because loading them tells the sender that you opened it."
     }
   },
   "calendar": {

@@ -12,7 +12,14 @@ import { useDownloadFile, useSaveToDrive } from "../hooks/use-mail-changes";
 import { useIsSavedToDrive, useMail } from "../hooks/use-mails";
 import { usePutBackCount, useTextOwner } from "../hooks/use-unsent";
 import { contactLabel } from "../lib/contact";
-import { LONGEST, MailFolder, type Attachment, type ComposeValues, type Mail } from "../schemas";
+import {
+  isDangerous,
+  LONGEST,
+  MailFolder,
+  type Attachment,
+  type ComposeValues,
+  type Mail,
+} from "../schemas";
 import { BlockedMail } from "./blocked-mail";
 import { ComposeForm } from "./compose-form";
 import { MailAvatar } from "./mail-avatar";
@@ -95,8 +102,6 @@ export function MailReader({
         composeForm({ from: "own", to: "", subject: "", text: "", attachments: [] }, null)
       ) : !mailId ? (
         <p className="text-muted-foreground m-auto text-sm">{t("chooseMail")}</p>
-      ) : mail && mail.folder === MailFolder.blocked ? (
-        <BlockedMail key={mail.id} mail={mail} onClose={onClose} />
       ) : mail && isWrittenOn ? (
         composeForm(
           {
@@ -108,6 +113,8 @@ export function MailReader({
           },
           mail
         )
+      ) : mail && isDangerous(mail) ? (
+        <BlockedMail key={mail.id} mail={mail} onClose={onClose} />
       ) : mail && compose === "forward" ? (
         composeForm(
           {
@@ -150,15 +157,13 @@ function MailContent({ mail }: { mail: Mail }) {
   const t = useTranslations("mail");
   const { dayKey, relativeDay, formatDateTime, formatTime } = useDateFormat();
   const name = contactLabel(mail.contact);
-  // The server does not say whether a deleted mail was a blocked one, which is only shown as text.
-  const inBin = mail.folder === MailFolder.trash;
   const isToday = relativeDay(dayKey(mail.date)) === "today";
 
   return (
     <article
       className={cn(
         "min-h-0 flex-1 overflow-auto px-5 pt-[18px] pb-4 sm:px-7",
-        mail.html && !inBin && "flex flex-col"
+        mail.html && "flex flex-col"
       )}
     >
       <h2 className="text-[23px] leading-[1.3]">{mail.subject || t("noSubject")}</h2>
@@ -176,7 +181,7 @@ function MailContent({ mail }: { mail: Mail }) {
         </time>
       </div>
       {mail.summary && <MailSummary summary={mail.summary} />}
-      {mail.html && !inBin ? (
+      {mail.html ? (
         <MailHtml html={mail.html} />
       ) : (
         <div className="mt-[18px] flex max-w-[670px] flex-col gap-2.5 text-base leading-[1.6]">
@@ -187,10 +192,7 @@ function MailContent({ mail }: { mail: Mail }) {
           ))}
         </div>
       )}
-      {mail.html && inBin && (
-        <p className="text-muted-foreground mt-3 text-sm">{t("html.textInBin")}</p>
-      )}
-      {mail.hasBlockedImages && !inBin && (
+      {mail.hasBlockedImages && (
         <p className="text-muted-foreground mt-3 text-sm">{t("html.picturesHidden")}</p>
       )}
       {mail.isCut && <p className="text-muted-foreground mt-3 text-sm">{t("isCut")}</p>}

@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
 import { useDeleteMail, useMoveMail } from "../hooks/use-mail-changes";
-import type { Lookalike, Mail } from "../schemas";
+import { MailFolder, type Lookalike, type Mail } from "../schemas";
 
 export type BlockedMailProps = {
   mail: Mail;
@@ -16,7 +16,8 @@ export type BlockedMailProps = {
  * Why a dangerous mail was kept out of the inbox. It shows the evidence, or
  * without any the sender and the plain text, and never the mail as it was
  * made, so nothing in it can be opened by accident. Deleting is the main
- * action; letting it through is the exception.
+ * action; letting it through is the exception. From the bin it only goes back
+ * to the blocked mail, so it is never one press away from the inbox there.
  */
 export function BlockedMail({ mail, onClose }: BlockedMailProps) {
   const t = useTranslations("mail.blocked");
@@ -39,23 +40,36 @@ export function BlockedMail({ mail, onClose }: BlockedMailProps) {
         {block ? <Evidence block={block} /> : <PlainMail mail={mail} />}
       </article>
       <div className="bg-secondary mx-4 mb-4 flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-[18px] px-3.5 py-3.5">
-        <Button
-          variant="outline"
-          size="lg"
-          disabled={isBusy}
-          onClick={() => move.mutate({ mailId, folder: "inbox" }, { onSuccess: onClose })}
-          className="bg-card"
-        >
-          {t("release")}
-        </Button>
-        <Button
-          size="lg"
-          disabled={isBusy}
-          onClick={() => remove.mutate(mailId, { onSuccess: onClose })}
-          className="font-semibold"
-        >
-          {t("delete")}
-        </Button>
+        {mail.folder === MailFolder.trash ? (
+          <Button
+            size="lg"
+            disabled={isBusy}
+            onClick={() => move.mutate({ mailId, folder: "blocked" }, { onSuccess: onClose })}
+            className="font-semibold"
+          >
+            {t("toBlocked")}
+          </Button>
+        ) : (
+          <>
+            <Button
+              variant="outline"
+              size="lg"
+              disabled={isBusy}
+              onClick={() => move.mutate({ mailId, folder: "inbox" }, { onSuccess: onClose })}
+              className="bg-card"
+            >
+              {t("release")}
+            </Button>
+            <Button
+              size="lg"
+              disabled={isBusy}
+              onClick={() => remove.mutate(mailId, { onSuccess: onClose })}
+              className="font-semibold"
+            >
+              {t("delete")}
+            </Button>
+          </>
+        )}
       </div>
     </>
   );
