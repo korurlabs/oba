@@ -123,7 +123,7 @@ public class DeviceRetireServiceImpl implements DeviceRetireService {
         // The command is stored with who asked and the deadline that marks it as a retirement.
         DeviceCommand command = deviceCommandService.enqueueRequestedProfileCommand(organizationId, deviceId,
                 DeviceCommandRequestType.REMOVE_PROFILE, commandPlist, EnrollmentProfileConstant.PROFILE_IDENTIFIER,
-                actor.getId(), requestedAt.plus(DeviceActionConstant.ACTION_DEADLINE));
+                actor.getId(), requestedAt.plus(DeviceActionConstant.ACTION_DEADLINE), true);
         // Keep the owner as it was, for the audit row.
         Map<String, Object> oldValues = deviceActionMapper.toRetirementOldValues(device);
         // The person no longer uses the Mac, so the owner link ends now.

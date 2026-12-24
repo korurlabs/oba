@@ -243,7 +243,8 @@ function StartChangeDialog() {
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <GitPullRequest aria-hidden />
-          {t("start.trigger")}
+          {/* A phone has no room for the words beside the other controls of the bar. */}
+          <span className="sr-only sm:not-sr-only">{t("start.trigger")}</span>
         </Button>
       </DialogTrigger>
       <DialogContent>

@@ -192,7 +192,7 @@ describe("KazanAppShell top bar", () => {
   test("links the wordmark to /home with the app name", () => {
     const header = between(markup(), "<header", "</header>");
     expect(header).toContain('href="/home"');
-    expect(header).toContain('aria-label="Kazan"');
+    expect(header).toContain('aria-label="Operate"');
   });
 
   test("shows the menu toggle below 768px, where the menu is a sheet, not at Kazan's 744px md", () => {

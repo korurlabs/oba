@@ -2823,7 +2823,7 @@ class AgentRunServiceImplUnitTest {
             // Assert: the owner is told only that the build waits, with the link to this ticket's runs.
             verify(agentRunTicketReporter).notifyOwner(organizationId, agentId, ticketId,
                     AgentWorkPhase.BUILD_WAITING, "The build waits for another ticket's build on the same files: "
-                            + "see [the ticket's agent runs in Kaya](" + runsUrl + ").");
+                            + "see [the ticket's agent runs in the Agents app](" + runsUrl + ").");
         }
 
         /**
@@ -3197,7 +3197,7 @@ class AgentRunServiceImplUnitTest {
             // Assert
             // The deciders are told version 1 waits, with the plan's page link.
             verify(agentRunTicketReporter).notifyDeciders(organizationId, agentId, ticketId,
-                    "Plan v1 is waiting for approval: [review the plan in Kaya](https://kaya.example.com/plan)");
+                    "Plan v1 is waiting for approval: [review the plan in the Agents app](https://kaya.example.com/plan)");
             // The run's stored plans were read before the new plan was stored.
             InOrder planStoreOrder = inOrder(agentPlanVersionRepository);
             planStoreOrder.verify(agentPlanVersionRepository).existsByRunId(run.getId());
@@ -3225,7 +3225,7 @@ class AgentRunServiceImplUnitTest {
             // Assert
             // The ticket says, in the agent's name, that version 2 waits, with the plan's page link.
             verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId,
-                    "Plan v2 is waiting for approval: [review the plan in Kaya](https://kaya.example.com/plan)");
+                    "Plan v2 is waiting for approval: [review the plan in the Agents app](https://kaya.example.com/plan)");
             // No decider is sent a notice.
             verify(agentRunTicketReporter, never()).notifyDeciders(any(), any(), any(), any());
         }

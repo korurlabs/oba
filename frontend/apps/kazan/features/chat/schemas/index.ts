@@ -2,7 +2,6 @@ import { z } from "zod";
 import { attachmentResponseSchema } from "@oba/shared/features/attachments/schemas";
 import { organizationRoleSchema } from "@oba/shared/features/users/schema";
 import { parseMentions, type ParsedMentions } from "@oba/shared/lib/mention-tokens";
-import { MEMBER_WITHOUT_KAZAN_ACCESS_CODE } from "@/lib/kazan-member-access";
 import { updateAuthorResponseSchema, updateResponseSchema } from "@/features/updates/schemas";
 import { PullRequestShareStatusSchema, pullRequestShareResponseSchema } from "@/features/pull-requests/schemas";
 import { chatVoiceStateSignalSchema } from "@/features/voice/schemas";
@@ -54,8 +53,13 @@ export const CHAT_ERROR_CODES = {
   messageInvalid: "KAZ_VAL_043",
   /** A mentioned user cannot read the conversation: no active member, or not on a private channel's list (422). */
   mentionNotMember: "KAZ_VAL_044",
-  /** A private channel member or a mentioned user who has no Kazan access in the organization (422). */
-  memberWithoutKazanAccess: MEMBER_WITHOUT_KAZAN_ACCESS_CODE,
+  /**
+   * A private channel member, or a person a direct message or group chat is
+   * opened with or extended by, who cannot open Chat in the organization
+   * (422). Purpose channels carry no member list, so Kazan is never the app
+   * refused here.
+   */
+  memberWithoutChatAccess: "APP_VAL_002",
   /** `memberIds` sent in a channel update that does not make the channel private (422). */
   channelMembersNotExpected: "KAZ_VAL_051",
   /** Members added to or removed from a public channel (422). */
@@ -120,7 +124,7 @@ const CHAT_CHANNEL_DIALOG_ERROR_CODE_LIST = [
   CHAT_ERROR_CODES.mentionNotMember,
   CHAT_ERROR_CODES.channelNotFound,
   CHAT_ERROR_CODES.channelMemberRemoveRefused,
-  CHAT_ERROR_CODES.memberWithoutKazanAccess,
+  CHAT_ERROR_CODES.memberWithoutChatAccess,
   "ORG_SEC_003",
 ] as const;
 
@@ -727,6 +731,8 @@ export const chatMemberResponseSchema = z.object({
   online: z.boolean(),
   /** True when the member can open Kazan in the organization; a missing flag means no access. */
   kazanAccess: z.boolean().optional(),
+  /** True when the member holds the Chat app, so a channel or direct conversation may include them; a missing flag means no access. */
+  chatAccess: z.boolean().optional(),
 });
 
 // ── Realtime Signal Schemas ─────────────────────────────────────────

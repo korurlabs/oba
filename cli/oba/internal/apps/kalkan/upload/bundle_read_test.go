@@ -42,6 +42,29 @@ func TestLayoutPlainFilesAndIndexFiles(t *testing.T) {
 	}
 }
 
+// A slug may hold 100 characters and a title 50. A title the user did not write
+// must never be the reason the server refuses a page.
+func TestTitleFromALongSlugFitsTheLimit(t *testing.T) {
+	file := strings.Repeat("a", 49) + "-" + strings.Repeat("b", 30)
+	folder := strings.Repeat("c", 100)
+	fits := strings.Repeat("d", 50)
+	dir := tree(t, map[string]string{
+		file + ".md":         "no heading\n",
+		folder + "/child.md": "# Child\n",
+		fits + ".md":         "no heading\n",
+	})
+	b := mustRead(t, dir, "docs")
+	if got := titleOf(findPage(t, b, "docs/"+file), "EN"); got != strings.Repeat("a", 49) {
+		t.Errorf("file without a heading: title = %q", got)
+	}
+	if got := titleOf(findPage(t, b, "docs/"+folder), "EN"); got != strings.Repeat("c", 50) {
+		t.Errorf("directory without an index: title = %q", got)
+	}
+	if got := titleOf(findPage(t, b, "docs/"+fits), "EN"); got != fits {
+		t.Errorf("slug of 50 characters: title = %q", got)
+	}
+}
+
 func TestDefaultLocaleForUnsuffixedFiles(t *testing.T) {
 	dir := tree(t, map[string]string{"a.md": "# A\n"})
 	b, err := ReadBundle(dir, "root", "TR")

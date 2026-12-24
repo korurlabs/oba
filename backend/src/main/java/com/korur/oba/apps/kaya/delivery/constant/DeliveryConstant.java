@@ -26,7 +26,7 @@ public final class DeliveryConstant {
     // --- Validation messages ---
     public static final String REMOTE_URL_REQUIRED_MESSAGE = "Remote URL is required";
     public static final String REMOTE_URL_SIZE_MESSAGE = "Remote URL must not exceed 500 characters";
-    public static final String REMOTE_URL_INVALID_MESSAGE = "Remote URL is not a git remote Kaya accepts";
+    public static final String REMOTE_URL_INVALID_MESSAGE = "Remote URL is not a git remote the Agents app accepts";
     public static final String NUMBER_REQUIRED_MESSAGE = "Release number is required";
     public static final String NUMBER_MIN_MESSAGE = "Release number must be at least 1";
     public static final String SHA256_INVALID_MESSAGE = "must be 64 lower-case hex characters";

@@ -24,6 +24,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.settings.service.SettingsService;
 import com.korur.oba.apps.kaya.signing.helper.SigningKeyProvider;
+import com.korur.oba.connect.cloudflare.validator.CloudflareAccessTokenValidator;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
@@ -71,6 +72,8 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
  * - a {@link RealtimeSignalBus} spy, which delegates to the real bean until a test stubs it and is reset
  *   after every test, so a test can see which signals a change publishes without opening a socket. Other
  *   tests and background work publish through it too, so a test matches on its own user and organization ids;
+ * - a {@link CloudflareAccessTokenValidator} spy, which delegates to the real bean until a test stubs it and
+ *   is reset after every test, so the Cloudflare posture chain is tested without a Cloudflare team's keys;
  * - an approval list of one repository, {@link #APPROVAL_REPOSITORY}, for those tests.
  * - a Euro Office editor secret generated for the run, with its addresses, so the editor's download
  *   and save callback are tested end to end; the editor's file cache is {@link EuroOfficeFileServerStub}.
@@ -88,7 +91,7 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
 @AutoConfigureMockMvc
 @Import({TestJwtDecoderConfiguration.class, RequestStatementsConfiguration.class})
 @MockitoSpyBean(types = {SettingsService.class, GithubClient.class, GithubApprovalsClient.class,
-        GithubReviewerClient.class, RealtimeSignalBus.class})
+        GithubReviewerClient.class, RealtimeSignalBus.class, CloudflareAccessTokenValidator.class})
 public abstract class ObaIntegrationTest {
 
     protected static final String SIGNING_KEY_ID = "test-current";
