@@ -1064,6 +1064,9 @@ stalwart:
     storageClass: ""
     # A claim you manage. The chart then creates none.
     existingClaim: ""
+  # The one store that may start empty: volume, the name of existingClaim, or
+  # host/database of PostgreSQL. Stalwart does not start on any other empty store.
+  newStore: volume
   # A database instead of the volume. Set it before the first mail: none moves over.
   postgresql:
     host: ""

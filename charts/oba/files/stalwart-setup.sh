@@ -11,11 +11,28 @@
 #   upsert   changes the object the filter finds, or creates it; later steps can
 #            name it as "#reference"
 #   replace  removes every object of a type and creates those of the value
+#   guard    stops when the store named by the reference is a new one, unless the
+#            filter names it too
 set -eu
+
+# Stalwart gives up on the issuer after half a minute and then refuses every
+# sign-in until it restarts. After a node restart both start together, so wait.
+issuer="$(sed -n 's/.*"issuerUrl":"\([^"]*\)".*/\1/p' "${CONFIG_PATH%/*}/plan")"
+waited=0
+while [ -n "$issuer" ] && ! curl -sSf -o /dev/null --max-time 10 "${issuer%/}/.well-known/openid-configuration"; do
+  if [ "$waited" -ge 300 ]; then
+    echo "Stopped: the issuer $issuer (stalwart.oidc.issuer) did not answer, so nobody could sign in." >&2
+    exit 1
+  fi
+  echo "Waiting for the issuer $issuer"
+  sleep 5
+  waited=$((waited + 5))
+done
 
 port=8081
 password="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 created=""
+new=""
 
 STALWART_RECOVERY_MODE=1 STALWART_RECOVERY_MODE_BIND=127.0.0.1 \
   STALWART_RECOVERY_MODE_PORT="$port" STALWART_RECOVERY_ADMIN="setup:$password" \
@@ -44,6 +61,11 @@ EOF
   esac
 }
 
+refuse() {
+  echo "Stopped: $1 Undo the change of the values. If you want to start with a new store there, set stalwart.newStore to $reference." >&2
+  exit 1
+}
+
 while read -r verb object reference filter value; do
   echo "Setting $object"
   case "$verb" in
@@ -63,6 +85,23 @@ while read -r verb object reference filter value; do
       ;;
     replace)
       call "[\"x:$object/query\",{},\"0\"],[\"x:$object/set\",{\"#destroy\":{\"resultOf\":\"0\",\"name\":\"x:$object/query\",\"path\":\"/ids\"}},\"1\"],[\"x:$object/set\",{\"create\":$value},\"2\"]"
+      ;;
+    guard)
+      if [ "$object" = Domain ]; then
+        call '["x:Domain/query",{},"0"]'
+        case "$answer" in *'"ids":[]'*) new=1 ;; esac
+        if [ -n "$new" ] && [ "$reference" != "$filter" ]; then
+          refuse "the data store $reference is empty, so all mail and settings would seem gone."
+        fi
+      elif [ -z "$new" ] && [ "$reference" != "$filter" ]; then
+        call '["x:BlobStore/get",{"ids":["singleton"]},"0"]'
+        for part in $(printf '%s' "$value" | tr -d '{}' | tr ',' ' '); do
+          case "$answer" in
+            *"$part"*) ;;
+            *) refuse "the messages are not in the blob store $reference, so none of them would open." ;;
+          esac
+        done
+      fi
       ;;
     *)
       echo "Unknown step: $verb" >&2

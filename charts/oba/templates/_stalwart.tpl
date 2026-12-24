@@ -83,10 +83,12 @@ resources:
 
 {{/*
 The settings of the server, one step per line, for files/stalwart-setup.sh.
+Stalwart merges a value into the stored one: an expression without rules needs an
+empty "match", or it keeps the rules Stalwart ships with.
 */}}
 {{- define "oba.stalwart.plan" -}}
 {{- $ports := dict
-  "smtp" (dict "name" "smtp" "protocol" "smtp" "bind" (dict "[::]:25" true))
+  "smtp" (dict "name" "smtp" "protocol" "smtp" "bind" (dict "[::]:25" true) "maxConnections" 256)
   "http" (dict "name" "http" "protocol" "http" "bind" (dict "[::]:8080" true) "useTls" false) }}
 {{- $manual := dict "@type" "Manual" }}
 {{- with .Values.stalwart }}
@@ -101,24 +103,25 @@ replace Application - - {{ dict "admin" (dict "description" "Stalwart Web Interf
 {{- /* Every request comes from the API, so failed sign-ins of one person must not ban its address. */}}
 set Security - - {"authBanRate":null}
 {{- /* Not an open relay: only a signed-in sender reaches other domains, and SMTP offers no sign-in. */}}
-set MtaStageRcpt - - {"allowRelaying":{"else":"!is_empty(authenticated_as)"}}
-set MtaStageAuth - - {"saslMechanisms":{"else":"false"}}
+set MtaStageRcpt - - {"allowRelaying":{"match":{},"else":"!is_empty(authenticated_as)"}}
+set MtaStageAuth - - {"saslMechanisms":{"match":{},"else":"false"}}
+{{- /* Refuse forged mail when its domain asks for that. Stalwart only takes note of it by default. */}}
+set SenderAuth - - {"dmarcVerify":{"match":{"0":{"if":"local_port == 25","then":"strict"}},"else":"disable"}}
+{{- /* Messages are held in memory while they arrive. */}}
+set MtaStageData - - {"maxMessageSize":{"match":{},"else":"36700160"}}
 replace Tracer - - {"console":{"@type":"Stdout","level":"info","ansi":false}}
 {{- /* The defaults add up to more than the memory limit. */}}
 set Cache - - {"messages":134217728,"messagesLarge":0,"groupwareLarge":0}
-{{- range $i, $domain := .domains }}
-upsert Domain domain-{{ $i }} {{ dict "name" $domain | toJson }} {{ dict "name" $domain "certificateManagement" $manual "dnsManagement" $manual "dkimManagement" (dict "@type" "Automatic") | toJson }}
+{{- /* An empty store would look as if everyone's mail were gone, so a new one must be named. */}}
+{{- $store := default "volume" .persistence.existingClaim }}
+{{- if .postgresql.host }}
+{{- $store = printf "%s/%s" .postgresql.host .postgresql.database }}
+{{- else if .postgresql.existingSecret }}
+{{- fail "stalwart.postgresql.host is empty, but stalwart.postgresql.existingSecret is set" }}
 {{- end }}
-{{- if and .hostname .domains }}
-set SystemSettings - - {{ dict "defaultHostname" .hostname "defaultDomainId" "#domain-0" | toJson }}
-{{- end }}
-{{- if .oidc.issuer }}
-upsert Directory sign-in {} {{ dict "@type" "Oidc" "description" "Sign-in" "issuerUrl" .oidc.issuer "claimUsername" .oidc.usernameClaim "acceptedAudiences" (dict .oidc.audience true) "unscopedTokens" "reject" | toJson }}
-set Authentication - - {"directoryId":"#sign-in"}
-{{- end }}
-{{- $certificate := dict "certificate" (dict "@type" "File" "filePath" "/tls/tls.crt") "privateKey" (dict "@type" "File" "filePath" "/tls/tls.key") }}
-replace Certificate - - {{ ternary (dict "smtp" $certificate) dict (ne .tls.existingSecret "") | toJson }}
+guard Domain {{ $store }} {{ default "none" .newStore }} {}
 {{- $blob := dict "@type" "Default" }}
+{{- $place := list "data-store" $blob }}
 {{- if eq .blobStore.type "azure" }}
 {{- /* Without ids or a token file, Stalwart reads those the workload identity webhook sets. */}}
 {{- $auth := dict "@type" "WorkloadIdentity" }}
@@ -126,15 +129,32 @@ replace Certificate - - {{ ternary (dict "smtp" $certificate) dict (ne .tls.exis
 {{- $auth = dict "@type" "SharedKey" "accountKey" (dict "@type" "EnvironmentVariable" "variableName" "AZURE_ACCOUNT_KEY") }}
 {{- end }}
 {{- $blob = dict "@type" "Azure" "storageAccount" .blobStore.azure.storageAccount "container" .blobStore.azure.container "auth" $auth }}
+{{- $place = list (printf "%s/%s" .blobStore.azure.storageAccount .blobStore.azure.container) (omit $blob "auth") }}
 {{- else if eq .blobStore.type "s3" }}
 {{- $id := dict "@type" "EnvironmentVariable" "variableName" "S3_ACCESS_KEY_ID" }}
 {{- $key := dict "@type" "EnvironmentVariable" "variableName" "S3_SECRET_KEY" }}
 {{- $region := dict "@type" "Custom" "url" .blobStore.s3.url "region" .blobStore.s3.region }}
 {{- $blob = dict "@type" "S3" "bucket" .blobStore.s3.bucket "region" $region "accessKeyId" $id "secretKey" $key "sessionToken" (dict "@type" "None") }}
+{{- $place = list .blobStore.s3.bucket (dict "@type" "S3" "bucket" .blobStore.s3.bucket "url" .blobStore.s3.url) }}
 {{- else if .blobStore.type }}
 {{- fail "stalwart.blobStore.type is empty, azure or s3" }}
 {{- end }}
+guard BlobStore {{ index $place 0 }} {{ default "none" .newStore }} {{ index $place 1 | toJson }}
 set BlobStore - - {{ $blob | toJson }}
+{{- range $i, $domain := .domains }}
+upsert Domain domain-{{ $i }} {{ dict "name" $domain | toJson }} {{ dict "name" $domain "certificateManagement" $manual "dnsManagement" $manual "dkimManagement" (dict "@type" "Automatic") | toJson }}
+{{- end }}
+{{- if and .hostname .domains }}
+set SystemSettings - - {{ dict "defaultHostname" .hostname "defaultDomainId" "#domain-0" "maxBufferedMemory" 268435456 | toJson }}
+{{- end }}
+{{- $directory := dict "directoryId" nil }}
+{{- if .oidc.issuer }}
+{{- $directory = dict "directoryId" "#sign-in" }}
+upsert Directory sign-in {} {{ dict "@type" "Oidc" "description" "Sign-in" "issuerUrl" .oidc.issuer "claimUsername" .oidc.usernameClaim "acceptedAudiences" (dict .oidc.audience true) "unscopedTokens" "reject" | toJson }}
+{{- end }}
+set Authentication - - {{ $directory | toJson }}
+{{- $certificate := dict "certificate" (dict "@type" "File" "filePath" "/tls/tls.crt") "privateKey" (dict "@type" "File" "filePath" "/tls/tls.key") }}
+replace Certificate - - {{ ternary (dict "smtp" $certificate) dict (ne .tls.existingSecret "") | toJson }}
 {{- /* A route name Stalwart does not know falls back to direct delivery, so it is written once. */}}
 {{- $routes := dict "local" (dict "@type" "Local" "name" "local") "mx" (dict "@type" "Mx" "name" "mx") }}
 {{- $tls := dict "default" (dict "name" "default") "invalid" (dict "name" "invalid-tls" "allowInvalidCerts" true) }}
@@ -150,7 +170,9 @@ set BlobStore - - {{ $blob | toJson }}
 {{- $_ := set $routes $route (dict "@type" "Relay" "name" $route "host" .relay.host "port" (int .relay.port) "protocol" "smtp" "implicitTls" (eq (int .relay.port) 465) "auth" $auth) }}
 {{- /* The relay gets a password, so its certificate must be valid at every attempt. */}}
 {{- $_ := set $tls $route (dict "name" $route "startTls" "require" "dane" "disable" "mtaSts" "disable") }}
-{{- $strategy = dict "else" (squote $route) }}
+{{- $strategy = dict "match" dict "else" (squote $route) }}
+{{- else if or .relay.username .relay.existingSecret }}
+{{- fail "stalwart.relay.host is empty, but stalwart.relay.username or existingSecret is set" }}
 {{- end }}
 replace MtaRoute - - {{ $routes | toJson }}
 replace MtaTlsStrategy - - {{ $tls | toJson }}
