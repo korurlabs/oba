@@ -305,8 +305,8 @@ class DeviceFileVaultKeyServiceImplUnitTest {
 
         /**
          * Purpose:
-         * A Mac reports its key at every security check, so the same key stores nothing and needs no
-         * read of the device's superseded keys.
+         * A Mac reports its key at every security check, so the same key stores nothing while it still counts
+         * and needs no read of the device's superseded keys.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -314,11 +314,13 @@ class DeviceFileVaultKeyServiceImplUnitTest {
          * @updated 2026-12-22
          */
         @Test
-        @DisplayName("The same key reported again stores nothing and reads no superseded keys")
+        @DisplayName("The same key reported again while it counts stores nothing and reads no superseded keys")
         void sameKeyReportedAgain_storesNothing() {
-            // Arrange: the Mac escrowed this key before.
+            // Arrange: the Mac escrowed this key under its latest enrollment chain.
             DeviceFileVaultKey currentKey = aStoredKey(REPORTED_CMS);
             aMacWithCurrentKey(Optional.of(currentKey));
+            when(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId)))
+                    .thenReturn(List.of(deviceId));
 
             // Act: the Mac reports the same key.
             service.escrow(organizationId, deviceId, REPORTED_CMS);
@@ -330,6 +332,85 @@ class DeviceFileVaultKeyServiceImplUnitTest {
             verify(deviceFileVaultKeyRepository, never()).saveAndFlush(any(DeviceFileVaultKey.class));
             verify(deviceFileVaultKeyRepository, never())
                     .findByDeviceIdAndOrganizationIdAndSupersededAtIsNotNull(deviceId, organizationId);
+        }
+
+        /**
+         * Purpose:
+         * A Mac enrolled anew that still reports its old key gets it back: the key is stored again, so it
+         * counts under the new enrollment.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("The current key reported again after a fresh enrollment is stored again")
+        void staleKeyReportedAgain_isStoredAgain() {
+            // Arrange: the current key predates the Mac's latest enrollment chain, so it does not count.
+            DeviceFileVaultKey staleKey = aStoredKey(REPORTED_CMS);
+            aMacWithCurrentKey(Optional.of(staleKey));
+            when(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId)))
+                    .thenReturn(List.of());
+            when(deviceFileVaultKeyRepository.save(any(DeviceFileVaultKey.class)))
+                    .thenAnswer(AdditionalAnswers.returnsFirstArg());
+            when(appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId, REPORTED_CMS))
+                    .thenReturn(true);
+
+            // Act: the Mac reports the same key.
+            service.escrow(organizationId, deviceId, REPORTED_CMS);
+
+            // Assert: the old row is superseded and the same CMS is current again, escrowed now.
+            assertThat(staleKey.getSupersededAt()).isEqualTo(NOW);
+            DeviceFileVaultKey stored = storedNewKey();
+            assertThat(stored.getEscrowedAt()).isEqualTo(NOW);
+            assertThat(aesEncryptionService.decrypt(stored.getRecoveryKeyCmsEncrypted())).isEqualTo(REPORTED_CMS);
+        }
+
+        /**
+         * Purpose:
+         * A Mac enrolled anew twice that still reports the same key gets it back both times: the row superseded by
+         * the first re-store holds the same CMS, and that must not make the key read as a pre-rotation key.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-22
+         * @updated 2026-12-22
+         */
+        @Test
+        @DisplayName("The same key after a second fresh enrollment is stored again, though a superseded row holds it")
+        void staleKeyAfterSecondFreshEnrollment_isStoredAgain() {
+            // Arrange: the key was escrowed before the first fresh enrollment, so it does not count.
+            DeviceFileVaultKey firstRow = aStoredKey(REPORTED_CMS);
+            aMacWithCurrentKey(Optional.of(firstRow));
+            when(deviceFileVaultKeyRepository.findDevicesWithUsableKey(organizationId, List.of(deviceId)))
+                    .thenReturn(List.of());
+            when(deviceFileVaultKeyRepository.save(any(DeviceFileVaultKey.class)))
+                    .thenAnswer(AdditionalAnswers.returnsFirstArg());
+            when(appleConnectionQueryService.canOpenFileVaultRecoveryKey(organizationId, REPORTED_CMS))
+                    .thenReturn(true);
+            // The history holds the first row once it is superseded; lenient, because the fixed service never reads
+            // it for an unchanged key.
+            Mockito.lenient().when(deviceFileVaultKeyRepository
+                    .findByDeviceIdAndOrganizationIdAndSupersededAtIsNotNull(deviceId, organizationId))
+                    .thenReturn(List.of(firstRow));
+
+            // Act: the Mac reports the same key after the first fresh enrollment.
+            service.escrow(organizationId, deviceId, REPORTED_CMS);
+            DeviceFileVaultKey secondRow = storedNewKey();
+            // Arrange: the re-stored row is current, and a second fresh enrollment makes it stale too.
+            aMacWithCurrentKey(Optional.of(secondRow));
+            // Act: the Mac reports the same key after the second fresh enrollment.
+            service.escrow(organizationId, deviceId, REPORTED_CMS);
+
+            // Assert: both earlier rows are superseded and a third row holds the same CMS as the current key.
+            ArgumentCaptor<DeviceFileVaultKey> saved = ArgumentCaptor.forClass(DeviceFileVaultKey.class);
+            verify(deviceFileVaultKeyRepository, Mockito.times(2)).save(saved.capture());
+            DeviceFileVaultKey thirdRow = saved.getAllValues().get(1);
+            assertThat(firstRow.getSupersededAt()).isEqualTo(NOW);
+            assertThat(secondRow.getSupersededAt()).isEqualTo(NOW);
+            assertThat(thirdRow.getSupersededAt()).isNull();
+            assertThat(aesEncryptionService.decrypt(thirdRow.getRecoveryKeyCmsEncrypted())).isEqualTo(REPORTED_CMS);
         }
 
         /**
