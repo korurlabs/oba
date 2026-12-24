@@ -4,8 +4,6 @@ package com.korur.oba.apps.mail.integration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
 import org.springframework.security.core.context.SecurityContext;
@@ -17,6 +15,9 @@ import tools.jackson.databind.JsonNode;
 // 3. Java SDK
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.Socket;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -373,7 +374,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
     @Test
     @DisplayName("Files sent all at once are taken one after the other, where the server itself refuses the second")
     void uploadsAtOnce() throws Exception {
-        // Arrange: eight files, and two that go past the queue of Oba.
+        // Arrange: eight files.
         SecurityContext ayla = SecurityContextHolder.getContext();
         byte[] content = bytes(8 * 1000 * 1000);
         List<CompletableFuture<Void>> uploads = new ArrayList<>();
@@ -388,27 +389,28 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
             upload.get(60, TimeUnit.SECONDS);
         }
 
-        // Act and Assert: without the queue the server lets one through and refuses another for now.
+        // Arrange: a file of the same person that went past the queue and is only half there.
         String token = server.issuer.token(AYLA);
         String account = accountId(AYLA);
-        List<CompletableFuture<Boolean>> direct = new ArrayList<>();
-        for (int index = 0; index < 4; index++) {
-            direct.add(CompletableFuture.supplyAsync(() -> {
-                try {
-                    bench.fileClient.uploadFile(token, account, MediaType.APPLICATION_PDF,
-                            new ByteArrayResource(content));
-                    return true;
-                } catch (TooManyRequestsException exception) {
-                    return exception.getRetryAfter() == null;
-                }
-            }, POOL));
+        URI address = URI.create(server.url());
+        try (Socket slow = new Socket(address.getHost(), address.getPort())) {
+            slow.getOutputStream().write(("POST /jmap/upload/" + account + "/ HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer "
+                    + token + "\r\nContent-Type: application/pdf\r\nContent-Length: " + content.length
+                    + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            slow.getOutputStream().write(content, 0, content.length / 2);
+            slow.getOutputStream().flush();
+            Thread.sleep(500);
+
+            // Act and Assert: the server refuses the next one, and the answer says when to come back.
+            assertThatThrownBy(() -> upload("second.pdf", content)).isInstanceOfSatisfying(
+                    TooManyRequestsException.class, refusal -> assertThat(refusal.getRetryAfter()).isPositive());
         }
-        int refused = 0;
-        for (CompletableFuture<Boolean> upload : direct) {
-            if (!upload.get(60, TimeUnit.SECONDS)) {
-                refused++;
+        RealStalwartBench.waitFor("the server gives the turn back", () -> {
+            try {
+                return !upload("third.pdf", content).id().isEmpty();
+            } catch (TooManyRequestsException exception) {
+                return false;
             }
-        }
-        assertThat(refused).isBetween(1, 3);
+        });
     }
 }
