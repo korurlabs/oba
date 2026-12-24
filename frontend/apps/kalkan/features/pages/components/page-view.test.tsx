@@ -1,5 +1,5 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { act, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -7,7 +7,7 @@ import { ApiError } from "@oba/shared/api/axios";
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 import tr from "@/locales/tr.json";
-import type { PageDetail, PageListItem, PageTrashItem } from "../schemas";
+import { PAGE_LIMITS, type PageDetail, type PageListItem, type PageTrashItem } from "../schemas";
 
 // The page, the tree, the trash and the role are fixed values; the view, its
 // states and the messages are real. The editor body and the attachment list
@@ -26,6 +26,9 @@ const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation"))
 const actualBody = { ...(await import("./page-markdown-body")) };
 const actualAttachments = { ...(await import("./page-attachments-card")) };
 
+type Update = Parameters<ReturnType<typeof actualPages.useUpdatePage>["mutate"]>;
+let updates: Update[];
+
 const idleMutation = { mutate: () => undefined, isPending: false, error: null };
 
 mock.module("../hooks/use-pages", () => ({
@@ -39,6 +42,12 @@ mock.module("../hooks/use-pages", () => ({
   usePageTree: () => ({ data: { data: tree } }),
   useTrash: () => ({ data: { data: trash } }),
   useDeletePage: () => idleMutation,
+  useUpdatePage: () => ({
+    ...idleMutation,
+    mutate: (...update: Update) => {
+      updates.push(update);
+    },
+  }),
   useRestorePage: () => idleMutation,
 }));
 mock.module("@/hooks/use-is-organization-admin", () => ({
@@ -70,6 +79,19 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
 mock.module("./page-markdown-body", () => ({
   ...actualBody,
   PageMarkdownBody: ({ markdown }: { markdown: string }) => <div data-body="">{markdown}</div>,
+  EditablePageBody: ({
+    markdown,
+    onChange,
+  }: {
+    markdown: string;
+    onChange: (markdown: string) => void;
+  }) => (
+    <textarea
+      aria-label="Body"
+      value={markdown}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
 }));
 mock.module("./page-attachments-card", () => ({
   ...actualAttachments,
@@ -201,6 +223,7 @@ beforeEach(() => {
   trash = [];
   tree = [ROOT, PARENT, CHILD];
   isMember = true;
+  updates = [];
 });
 
 describe("page view states", () => {
@@ -285,13 +308,14 @@ describe("page content", () => {
     expect(heading).toContain('href="/pages/child/edit"');
     expect(heading).toContain('aria-label="Diğer işlemler"');
     expect(column).toContain('role="note"');
-    expect(column).toContain('<article><div data-body="">');
+    expect(column).toContain('<article class="mt-4"><textarea aria-label="Body">');
     expect(column).toContain('data-attachments="child"');
   });
 
-  test("says when the page has no body yet", () => {
+  test("tells a reader when the page has no body yet", () => {
     pageState = {
       data: detail({
+        level: "VIEW",
         translations: detail().translations.map((translation) => ({ ...translation, body: "" })),
       }),
     };
@@ -305,7 +329,7 @@ describe("page content", () => {
     expect(html.indexOf('href="/policies"')).toBeLessThan(html.indexOf('href="/pages/parent"'));
   });
 
-  test("gives an editor the edit, new subpage and delete actions", () => {
+  test("gives an editor the settings, new subpage and delete actions", () => {
     const html = render();
     expect(html).toContain('href="/pages/child/edit"');
     expect(html).toContain('href="/pages/new?parent=child"');
@@ -315,6 +339,8 @@ describe("page content", () => {
   test("keeps a reader's page read-only", () => {
     pageState = { data: detail({ level: "VIEW" }) };
     const html = render();
+    expect(html).not.toContain("<textarea");
+    expect(html).toContain('<div data-body=""># Quarterly review</div>');
     expect(html).not.toContain("/edit");
     expect(html).not.toContain("/pages/new");
     expect(html).not.toContain("Delete</button>");
@@ -358,11 +384,99 @@ describe("page content", () => {
     expect(menu).not.toContain("data-menu-item");
   });
 
+  test("offers an editor the language the page is missing", () => {
+    const english = detail().translations.filter((t) => t.locale === "EN");
+    expect(render()).not.toContain("Add Türkçe version");
+    pageState = { data: detail({ translations: english }) };
+    expect(render()).toContain("Add Türkçe version");
+    pageState = { data: detail({ translations: english, level: "VIEW" }) };
+    expect(render()).not.toContain("Add Türkçe version");
+  });
+
   test("asks before it deletes the page", async () => {
     const screen = await renderLive(view());
     expect(screen.byAttribute("data-confirm-delete", "")).toHaveLength(0);
     await screen.byAttribute("data-menu-item", "")[0]?.click();
     expect(screen.byAttribute("data-confirm-delete", "")).toHaveLength(1);
     await cleanup();
+  });
+});
+
+describe("editing the page in place", () => {
+  const open = async () => {
+    const screen = await renderLive(view());
+    const field = (label: string) => {
+      const [found] = screen.byAttribute("aria-label", label);
+      if (!found) throw new Error(`No field ${label}`);
+      return found;
+    };
+    const button = (text: string) =>
+      screen.byTag("button").find((candidate) => candidate.text === text);
+    return { screen, field, button };
+  };
+
+  afterEach(cleanup);
+
+  test("shows no save bar until something changes, nor after it is changed back", async () => {
+    const { field, button } = await open();
+    expect(button("Save page")).toBeUndefined();
+    await field("Body").change("# Yearly review");
+    expect(button("Save page")).toBeDefined();
+    await field("Body").change("# Quarterly review");
+    expect(button("Save page")).toBeUndefined();
+  });
+
+  test("saves only the language that changed, against the version it started from", async () => {
+    const { field, button } = await open();
+    await field("Page title").change(" Yearly\nreview ");
+    await field("Body").change("# Yearly");
+    await button("Save page")?.click();
+    expect(updates.map(([update]) => update)).toEqual([
+      {
+        pageId: "child",
+        data: {
+          version: 3,
+          translations: [{ locale: "EN", title: "Yearly review", body: "# Yearly" }],
+        },
+      },
+    ]);
+  });
+
+  test("puts the stored text back on discard", async () => {
+    const { field, button } = await open();
+    await field("Page title").change("Other");
+    await field("Body").change("Other text");
+    await button("Discard changes")?.click();
+    expect(button("Save page")).toBeUndefined();
+    expect(field("Body").value).toBe("# Quarterly review");
+    expect(field("Page title").value).toBe("Access review");
+    expect(updates).toEqual([]);
+  });
+
+  test.each([
+    ["an empty title", " ", en.pageForm.errors.titleKept],
+    ["a title over the limit", "x".repeat(PAGE_LIMITS.titleMax + 1), en.pageForm.errors.titleMax],
+  ])("warns for %s and does not save it", async (_name, title, warning) => {
+    const { screen, field, button } = await open();
+    expect(screen.text()).not.toContain(warning);
+    await field("Page title").change(title);
+    expect(screen.text()).toContain(warning);
+    await button("Save page")?.click();
+    expect(updates).toEqual([]);
+  });
+
+  test("keeps the text when someone else saved first", async () => {
+    const { screen, field, button } = await open();
+    await field("Body").change("Mine");
+    await button("Save page")?.click();
+    const refused = new ApiError("Conflict", { status: 409, code: "KLK_STA_002" });
+    const [update, options] = updates[0] ?? [];
+    if (!update || !options?.onError) throw new Error("Nothing was saved");
+    const { onError } = options as unknown as { onError: (error: unknown) => void };
+    await act(async () => onError(refused));
+    expect(screen.text()).toContain(en.pageForm.conflict.description);
+    expect(field("Body").value).toBe("Mine");
+    await button("Save page")?.click();
+    expect(updates).toHaveLength(1);
   });
 });

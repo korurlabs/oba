@@ -224,6 +224,12 @@
     "history": "Geçmiş",
     "permissions": "Erişim",
     "moreActions": "Diğer işlemler",
+    "settings": "Sayfa ayarları",
+    "addLanguage": "{language} sürümünü ekle",
+    "leaveQuestion": "Bu sayfadan ayrılmak istiyor musunuz? Kaydedilmemiş değişiklikleriniz kaybolacak.",
+    "switchQuestion": "Kaydedilmemiş değişiklikler silinip dil değiştirilsin mi?",
+    "titleLabel": "Sayfa başlığı",
+    "bodyPlaceholder": "Buraya yazın",
     "delete": "Sil",
     "notFound": {
       "title": "Sayfa bulunamadı",

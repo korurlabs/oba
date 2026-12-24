@@ -1,6 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
@@ -136,28 +135,5 @@ describe("page form title limit", () => {
     const input = screen.byAttribute("name", "translations.EN.title")[0];
     expect(input).toBeDefined();
     expect(input?.attribute("maxlength")).toBeNull();
-  });
-});
-
-describe("page form body editors", () => {
-  test("a new page can mention from its Turkish and its English body", () => {
-    renderToStaticMarkup(
-      <QueryClientProvider client={new QueryClient()}>
-        <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-          <PageForm
-            mode="create"
-            initialValues={emptyPageFormValues("")}
-            initialLocale="EN"
-            isPending={false}
-            onSubmit={() => undefined}
-          />
-        </NextIntlClientProvider>
-      </QueryClientProvider>
-    );
-
-    expect(editors.map(({ name, mentions }) => ({ name, mentions }))).toEqual([
-      { name: "translations.TR.body", mentions: true },
-      { name: "translations.EN.body", mentions: true },
-    ]);
   });
 });

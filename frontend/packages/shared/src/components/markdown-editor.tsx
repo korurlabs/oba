@@ -493,8 +493,7 @@ interface MarkdownEditorFormProps<
 }
 
 export type MarkdownEditorProps<TFieldValues extends FieldValues = FieldValues> =
-  | MarkdownEditorStandaloneProps
-  | MarkdownEditorFormProps<TFieldValues>;
+  MarkdownEditorStandaloneProps | MarkdownEditorFormProps<TFieldValues>;
 
 // ── URL title resolution ──────────────────────────────────────────
 
@@ -1154,8 +1153,7 @@ function MarkdownEditorInner({
     if (!editor) return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const imageStorage = (editor.storage as any).image as
-      | { onImageDelete?: (src: string) => void }
-      | undefined;
+      { onImageDelete?: (src: string) => void } | undefined;
     if (imageStorage) {
       imageStorage.onImageDelete = onImageDelete;
     }
