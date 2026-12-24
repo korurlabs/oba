@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Rename Aru To Drive
--- V1_2_299__Shrine_Rename_Aru_To_Drive.sql
+-- V1_2_300__Shrine_Rename_Aru_To_Drive.sql
 --
 -- The documents app is now called Drive, so the Java App constant ARU became DRIVE. The constant
 -- names are the values of shrine_app_grant_app_enum and shrine_inbox_notification_app_enum, the only
