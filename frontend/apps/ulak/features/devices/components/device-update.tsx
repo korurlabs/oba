@@ -5,7 +5,7 @@ import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { Badge } from "@oba/ui/sky/badge";
 import { summarizeUpdate, UPDATE_SUMMARY_VARIANTS } from "../lib/device-update";
-import type { DeviceUpdate as DeviceUpdateState } from "../schemas";
+import type { DeviceStatus, DeviceUpdate as DeviceUpdateState } from "../schemas";
 
 /** Apple's install states with a name of their own; any other is shown as Apple wrote it. */
 const NAMED_INSTALL_STATES: ReadonlySet<string> = new Set([
@@ -20,6 +20,8 @@ interface DeviceUpdateProps {
   update: DeviceUpdateState | null;
   /** The macOS version the Mac runs, to tell whether it already meets the target. */
   osVersion: string | null;
+  /** Only an enrolled Mac is held to the organization's update. */
+  status: DeviceStatus;
 }
 
 /**
@@ -27,10 +29,10 @@ interface DeviceUpdateProps {
  * and the device page so both read the same. The deadline is a calendar day
  * and is shown as that day for every viewer.
  */
-export function DeviceUpdateBadge({ update, osVersion }: DeviceUpdateProps) {
+export function DeviceUpdateBadge({ update, osVersion, status }: DeviceUpdateProps) {
   const t = useTranslations("devices.update.summary");
   const locale = useLocale();
-  const summary = summarizeUpdate(update, osVersion);
+  const summary = summarizeUpdate(update, osVersion, status);
 
   const label = (() => {
     switch (summary.kind) {
@@ -67,7 +69,7 @@ export function DeviceUpdateBadge({ update, osVersion }: DeviceUpdateProps) {
  * Before the Mac reports anything and while no update is enforced, the
  * section says so instead of showing empty values.
  */
-export function DeviceUpdate({ update, osVersion }: DeviceUpdateProps) {
+export function DeviceUpdate({ update, osVersion, status }: DeviceUpdateProps) {
   const t = useTranslations("devices.update");
   const locale = useLocale();
   const { formatDateTime } = useDateFormat();
@@ -84,7 +86,7 @@ export function DeviceUpdate({ update, osVersion }: DeviceUpdateProps) {
         <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm">
           <dt className="text-muted-foreground">{t("state")}</dt>
           <dd>
-            <DeviceUpdateBadge update={update} osVersion={osVersion} />
+            <DeviceUpdateBadge update={update} osVersion={osVersion} status={status} />
           </dd>
           <dt className="text-muted-foreground">{t("installState")}</dt>
           <dd>

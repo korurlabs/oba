@@ -998,7 +998,7 @@
       "installState": "Installatiestatus",
       "pendingVersion": "Wachtende versie",
       "targetVersion": "Vereiste versie",
-      "deadline": "Installeren vóór",
+      "deadline": "Uiterlijk installeren op",
       "collectedAt": "Gelezen",
       "none": "Geen",
       "notEnforced": "Geen update afgedwongen",
@@ -1012,6 +1012,8 @@
       },
       "summary": {
         "unknown": "Onbekend",
+        "enrollmentPending": "Aanmelding bezig",
+        "unenrolled": "Niet beheerd",
         "failed": "Update mislukt",
         "downloading": "{version} wordt gedownload",
         "downloadingNoVersion": "Wordt gedownload",

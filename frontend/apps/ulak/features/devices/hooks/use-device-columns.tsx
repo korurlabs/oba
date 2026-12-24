@@ -133,7 +133,11 @@ export function useDeviceColumns({ sortBy, sortDirection, onSort }: DeviceColumn
         id: "update",
         header: t("columns.update"),
         cell: ({ row }) => (
-          <DeviceUpdateBadge update={row.original.update} osVersion={row.original.osVersion} />
+          <DeviceUpdateBadge
+            update={row.original.update}
+            osVersion={row.original.osVersion}
+            status={row.original.status}
+          />
         ),
       },
       {

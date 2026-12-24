@@ -191,5 +191,12 @@ describe("useDeviceColumns", () => {
     expect(
       cell("update", { ...device, update: { ...enforced, deadlineDay: "2020-01-07" } })
     ).toContain(">overdue<");
+    const overdue = { ...enforced, deadlineDay: "2020-01-07" };
+    expect(cell("update", { ...device, status: "UNENROLLED", update: overdue })).toContain(
+      ">unenrolled<"
+    );
+    expect(cell("update", { ...device, status: "PENDING", update: overdue })).toContain(
+      ">enrollmentPending<"
+    );
   });
 });

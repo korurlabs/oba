@@ -1012,6 +1012,8 @@
       },
       "summary": {
         "unknown": "Bilinmiyor",
+        "enrollmentPending": "Kayıt tamamlanmadı",
+        "unenrolled": "Yönetilmiyor",
         "failed": "Güncelleme başarısız",
         "downloading": "{version} indiriliyor",
         "downloadingNoVersion": "İndiriliyor",

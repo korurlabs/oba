@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { DeviceUpdate as DeviceUpdateState } from "../schemas";
+import { DeviceStatus, type DeviceUpdate as DeviceUpdateState } from "../schemas";
 
 const actualIntl = { ...(await import("next-intl")) };
 const actualDateFormat = { ...(await import("@oba/shared/i18n/use-date-format")) };
@@ -31,8 +31,11 @@ const update: DeviceUpdateState = {
   collectedAt: "2026-12-24T09:01:05Z",
 };
 
-const render = (value: DeviceUpdateState | null, osVersion: string | null = "15.7") =>
-  renderToStaticMarkup(<DeviceUpdate update={value} osVersion={osVersion} />);
+const render = (
+  value: DeviceUpdateState | null,
+  osVersion: string | null = "15.7",
+  status: DeviceStatus = DeviceStatus.ENROLLED
+) => renderToStaticMarkup(<DeviceUpdate update={value} osVersion={osVersion} status={status} />);
 
 /** The markup of the description that follows one term. */
 function valueOf(html: string, term: string): string {
@@ -54,6 +57,13 @@ describe("DeviceUpdate", () => {
     const html = render({ ...update, installState: "installing" });
 
     expect(valueOf(html, "state")).toContain("installing:{&quot;version&quot;:&quot;26.2&quot;}");
+    expect(valueOf(html, "state")).not.toContain("downloading");
+  });
+
+  test("a Mac no longer managed reads as such instead of busy, due or overdue", () => {
+    const html = render(update, "15.7", DeviceStatus.UNENROLLED);
+
+    expect(valueOf(html, "state")).toContain(">unenrolled<");
     expect(valueOf(html, "state")).not.toContain("downloading");
   });
 

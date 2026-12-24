@@ -64,7 +64,7 @@ export function DeviceDetailView({
         }
       />
       <DeviceSecurity security={device.security} />
-      <DeviceUpdate update={device.update} osVersion={device.osVersion} />
+      <DeviceUpdate update={device.update} osVersion={device.osVersion} status={device.status} />
       <DeviceProfiles organizationId={organizationId} deviceId={deviceId} />
       <DeviceCommands
         organizationId={organizationId}

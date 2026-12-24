@@ -1012,6 +1012,8 @@
       },
       "summary": {
         "unknown": "Unknown",
+        "enrollmentPending": "Enrollment pending",
+        "unenrolled": "Not managed",
         "failed": "Update failed",
         "downloading": "Downloading {version}",
         "downloadingNoVersion": "Downloading",
