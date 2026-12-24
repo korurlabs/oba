@@ -36,7 +36,6 @@ public final class MailboxConstant {
     // What the mail server's ids are made of; anything else is not sent to it.
     public static final Pattern SERVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,255}");
 
-    public static final String ROLE_TRASH = "trash";
     // A new mailbox has no folder with these roles; each gets this name when Oba first needs it.
     public static final Map<String, String> NEW_FOLDER_NAMES = Map.of("archive", "Archive", "snoozed", "Later");
 

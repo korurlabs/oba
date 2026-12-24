@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Optional;
 
 // 4. Internal
-import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
@@ -40,19 +39,15 @@ public record MailFolders(List<StalwartMailbox> folders) {
      * Finds the folder the Mail app shows a mail in.
      *
      * @param email the mail
-     * @return the folder; the archive for a mail in a folder the user made elsewhere, and empty for a deleted mail
+     * @return the folder; the archive for a mail in a folder the user made elsewhere
      */
-    public Optional<MailboxFolder> findFolderOf(StalwartEmail email) {
+    public MailboxFolder findFolderOf(StalwartEmail email) {
         for (MailboxFolder folder : MailboxFolder.values()) {
             Optional<StalwartMailbox> mailbox = find(folder.getRole());
             if (mailbox.isPresent() && email.mailboxIds().containsKey(mailbox.get().id())) {
-                return Optional.of(folder);
+                return folder;
             }
         }
-        Optional<StalwartMailbox> trash = find(MailboxConstant.ROLE_TRASH);
-        if (trash.isPresent() && email.mailboxIds().containsKey(trash.get().id())) {
-            return Optional.empty();
-        }
-        return Optional.of(MailboxFolder.ARCHIVE);
+        return MailboxFolder.ARCHIVE;
     }
 }

@@ -21,6 +21,7 @@ import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailWriteClient;
@@ -117,7 +118,7 @@ public class MailChangeHelper {
      * @throws NotFoundException NOT_MAIL_FOUND when the mail is gone
      */
     public void discard(OpenMailboxes mailboxes, MailLocation location, MailFolders folders) {
-        String trashId = findOrCreateFolder(mailboxes, location.accountId(), folders, MailboxConstant.ROLE_TRASH);
+        String trashId = findOrCreateFolder(mailboxes, location.accountId(), folders, MailboxFolder.TRASH.getRole());
         update(mailboxes, location, Map.of(PATCH_FOLDERS, Map.of(trashId, true)));
     }
 

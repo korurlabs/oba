@@ -231,6 +231,9 @@ public class StalwartMailClient {
         if (filter.unreadOnly()) {
             conditions.add(Map.of("notKeyword", StalwartMailConstant.KEYWORD_SEEN));
         }
+        if (filter.withoutDrafts()) {
+            conditions.add(Map.of("notKeyword", StalwartMailConstant.KEYWORD_DRAFT));
+        }
         return Map.of("operator", "AND", "conditions", conditions);
     }
 

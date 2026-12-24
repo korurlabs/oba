@@ -154,13 +154,27 @@ class MailboxQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A deleted mail is not found")
-        void deletedMail_isNotFound() {
+        @DisplayName("The bin lists what the user deleted, without the drafts that saving left there")
+        void bin_leavesDraftsOut() {
+            // Act: list the bin and the drafts.
+            service.listMail(MailboxView.TRASH, null, false, null, 50);
+            service.listMail(MailboxView.DRAFTS, null, false, null, 50);
+
+            // Assert: only the bin is without drafts.
+            assertThat(bench.stalwart.callsOf("Email/query").getFirst().path("filter").toString())
+                    .contains("\"inMailbox\":\"f-trash\"", "\"notKeyword\":\"$draft\"");
+            assertThat(bench.stalwart.callsOf("Email/query").getLast().path("filter").toString())
+                    .doesNotContain("$draft");
+        }
+
+        @Test
+        @DisplayName("A deleted mail can be read in the bin")
+        void deletedMail_isInTheBin() {
             // Arrange: the mail is in the trash.
             answerMail("\"mailboxIds\":{\"f-trash\":true}");
 
-            // Act and Assert: gone for the web app.
-            assertThatThrownBy(() -> service.getMail("own.m1", false)).isInstanceOf(NotFoundException.class);
+            // Act and Assert: with the folder it is in.
+            assertThat(service.getMail("own.m1", false).row().folder()).isEqualTo(MailboxFolder.TRASH);
         }
     }
 

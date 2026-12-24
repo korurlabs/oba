@@ -16,6 +16,7 @@ public enum MailboxView {
     SENT(MailboxKey.OWN, MailboxFolder.SENT),
     ARCHIVE(MailboxKey.OWN, MailboxFolder.ARCHIVE),
     BLOCKED(MailboxKey.OWN, MailboxFolder.BLOCKED),
+    TRASH(MailboxKey.OWN, MailboxFolder.TRASH),
     INFO(MailboxKey.INFO, MailboxFolder.INBOX),
     SALES(MailboxKey.SALES, MailboxFolder.INBOX);
 

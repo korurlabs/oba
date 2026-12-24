@@ -19,6 +19,7 @@ public final class StalwartMailConstant {
 
     // The mark a mail gets when it is read.
     public static final String KEYWORD_SEEN = "$seen";
+    public static final String KEYWORD_DRAFT = "$draft";
 
     public static final List<String> MAILBOX_PROPERTIES = List.of("id", "role", "totalEmails", "unreadEmails");
 

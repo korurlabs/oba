@@ -94,9 +94,12 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         // The folder the view shows
         StalwartMailbox folder = findFolder(stalwartMailClient.listMailboxes(mailboxes.accessToken(), account.id()),
                 view.getFolder());
+        // Every saved draft puts the one before it in the bin, and those would hide what the user deleted
+        StalwartEmailFilter filter = new StalwartEmailFilter(folder.id(), search, unreadOnly,
+                view == MailboxView.TRASH);
         // One mail more than the page holds tells whether there are older ones
-        List<StalwartEmail> emails = listFolder(mailboxes, account,
-                new StalwartEmailFilter(folder.id(), search, unreadOnly), readPageStart(view, before), limit + 1);
+        List<StalwartEmail> emails = listFolder(mailboxes, account, filter, readPageStart(view, before),
+                limit + 1);
         MailboxMessagePageResponse page = toPage(emails, account, view, limit);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTED, view,
                 page.items().size());

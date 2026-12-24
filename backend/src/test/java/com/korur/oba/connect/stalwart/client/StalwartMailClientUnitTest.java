@@ -93,7 +93,7 @@ class StalwartMailClientUnitTest {
 
             // Act: list the inbox.
             List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT,
-                    new StalwartEmailFilter("f1", " ", false), null, 50);
+                    new StalwartEmailFilter("f1", " ", false, false), null, 50);
 
             // Assert: newest first, with what the server said and nothing missing.
             assertThat(emails).extracting(StalwartEmail::id).containsExactly("m2", "m1");
@@ -111,7 +111,7 @@ class StalwartMailClientUnitTest {
 
             // Act: search the folder.
             List<StalwartEmail> emails = client.listEmails(TOKEN, ACCOUNT,
-                    new StalwartEmailFilter("f1", " offer ", false), null, 50);
+                    new StalwartEmailFilter("f1", " offer ", false, false), null, 50);
 
             // Assert: both conditions were asked, and no mail text was.
             JsonNode query = stalwart.callsOf("Email/query").getFirst();
@@ -131,8 +131,8 @@ class StalwartMailClientUnitTest {
             stalwart.answerMethod("Email/get", "{\"list\":[]}");
 
             // Act: once all, once unread only.
-            client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, false), null, 50);
-            client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, true), null, 50);
+            client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, false, false), null, 50);
+            client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, true, false), null, 50);
 
             // Assert: the condition is only in the second.
             assertThat(stalwart.callsOf("Email/query").getFirst().path("filter").toString())
@@ -149,7 +149,7 @@ class StalwartMailClientUnitTest {
             stalwart.answerMethod("Email/get", "{\"list\":[]}");
 
             // Act: go on after m1.
-            client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, false), "m1", 50);
+            client.listEmails(TOKEN, ACCOUNT, new StalwartEmailFilter("f1", null, false, false), "m1", 50);
 
             // Assert: asked from that mail on, not by a number.
             JsonNode query = stalwart.callsOf("Email/query").getFirst();
@@ -159,7 +159,7 @@ class StalwartMailClientUnitTest {
             // Act and Assert: the mail was moved elsewhere meanwhile.
             stalwart.refuseMethod("Email/query", "anchorNotFound");
             assertThatThrownBy(() -> client.listEmails(TOKEN, ACCOUNT,
-                    new StalwartEmailFilter("f1", null, false), "m1", 50))
+                    new StalwartEmailFilter("f1", null, false, false), "m1", 50))
                     .isInstanceOf(NotFoundException.class)
                     .hasMessage(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND.getMessage());
         }

@@ -89,7 +89,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         // Save the new text first, so a failure never loses the old one
         StalwartIdentity sender = mailComposeHelper.findSender(mailboxes, request.from());
         String draftsId = findFolder(mailboxes, folders, MailboxFolder.DRAFTS.getRole());
-        String trashId = findFolder(mailboxes, folders, MailboxConstant.ROLE_TRASH);
+        String trashId = findFolder(mailboxes, folders, MailboxFolder.TRASH.getRole());
         String emailId = createDraft(mailboxes, mailComposeHelper.buildMail(request, null, sender, draftsId));
         String draftId = toOwnMailId(mailboxes, emailId);
         // The undo throws the new draft away and brings the old one back
@@ -132,7 +132,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         StalwartIdentity sender = mailComposeHelper.findSender(mailboxes, mail.location().mailbox());
         String draftsId = findFolder(mailboxes, folders, MailboxFolder.DRAFTS.getRole());
         String sentId = findFolder(mailboxes, folders, MailboxFolder.SENT.getRole());
-        String trashId = findFolder(mailboxes, folders, MailboxConstant.ROLE_TRASH);
+        String trashId = findFolder(mailboxes, folders, MailboxFolder.TRASH.getRole());
         // Hand it over to be sent
         SentMail sent = mailSendHelper.send(mailboxes, folders, mailComposeHelper.buildReply(request,
                 mail.email(), mail.folder() == MailboxFolder.SENT, sender, draftsId), sender, sentId);
@@ -194,7 +194,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
     private List<MailRestore> discard(OpenMailboxes mailboxes, List<FoundMail> mails) {
         List<MailRestore> restores = new ArrayList<>();
         for (FoundMail mail : mails) {
-            restores.add(mailChangeHelper.move(mailboxes, mail, MailboxConstant.ROLE_TRASH));
+            restores.add(mailChangeHelper.move(mailboxes, mail, MailboxFolder.TRASH.getRole()));
         }
         return restores;
     }

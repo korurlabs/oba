@@ -86,7 +86,7 @@ class MailboxControllerContractTest {
         @DisplayName("An unknown view is a bad request")
         void unknownView_answers400() throws Exception {
             // Act and Assert: 400, and no mail is asked for.
-            mockMvc.perform(read("/mail/messages").param("view", "trash")).andExpect(status().isBadRequest());
+            mockMvc.perform(read("/mail/messages").param("view", "outbox")).andExpect(status().isBadRequest());
         }
 
         @Test
