@@ -3,13 +3,18 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useQueryStates } from "nuqs";
-import { addDaysToDateOnly, formatDateOnlyRange } from "@oba/shared/lib/date-only";
+import {
+  addDaysToDateOnly,
+  formatDateOnlyRange,
+  isoWeekOfDateOnly,
+  mondayOfDateOnly,
+} from "@oba/shared/lib/date-only";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { Button } from "@oba/ui/sky/button";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { calendarParams } from "../hooks/calendar-params";
 import { useEvents } from "../hooks/use-events";
-import { daysOfWeek, mondayOf, weekNumberOf } from "../lib/week";
+import { daysOfWeek } from "../lib/week";
 import { EventPanel } from "./event-panel";
 import { WeekGrid } from "./week-grid";
 
@@ -22,7 +27,7 @@ export function CalendarView({ today }: { today: string }) {
   const locale = useLocale();
   const { dayKey } = useDateFormat();
   const [{ week, event: pickedId }, setParams] = useQueryStates(calendarParams);
-  const monday = week ?? mondayOf(today);
+  const monday = week ?? mondayOfDateOnly(today);
   const { data, isError, refetch } = useEvents(monday);
 
   const days = daysOfWeek(
@@ -47,7 +52,7 @@ export function CalendarView({ today }: { today: string }) {
             {formatDateOnlyRange(monday, days[days.length - 1] ?? monday, locale)}
           </h1>
           <span className="text-muted-foreground mr-2 text-[13.5px]">
-            {t("week", { number: weekNumberOf(monday) })}
+            {t("week", { number: isoWeekOfDateOnly(monday) ?? "" })}
           </span>
           <Button variant="ghost" onClick={() => showWeek(null)}>
             {t("today")}

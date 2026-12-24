@@ -1,6 +1,7 @@
 "use client";
 
-import { useFormatter, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { formatDateOnlyWeekday } from "@oba/shared/lib/date-only";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { cn } from "@/lib/utils";
 import type { CalendarEvent } from "../schemas";
@@ -21,7 +22,7 @@ export type WeekGridProps = {
  */
 export function WeekGrid({ days, today, events, pickedId, onPick }: WeekGridProps) {
   const t = useTranslations("calendar");
-  const format = useFormatter();
+  const locale = useLocale();
   const { dayKey, formatTime, hoursOfDay } = useDateFormat();
 
   const placed = events.map((event) => {
@@ -53,11 +54,7 @@ export function WeekGrid({ days, today, events, pickedId, onPick }: WeekGridProp
                 day === today ? "text-link" : "text-muted-foreground font-normal"
               )}
             >
-              {format.dateTime(new Date(day), {
-                weekday: "short",
-                day: "numeric",
-                timeZone: "UTC",
-              })}
+              {formatDateOnlyWeekday(day, locale)}
             </h2>
           ))}
         </div>

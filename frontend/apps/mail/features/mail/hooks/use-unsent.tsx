@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { ReplyVersion, type ComposeValues } from "../schemas";
 
@@ -23,11 +23,29 @@ const UNTOUCHED: UnsentReply = {
 type Texts<T> = {
   all: Record<string, T | undefined>;
   set: (key: string, value: T | undefined) => void;
+  /** Puts a text back where none stands; false when another text stands there. */
+  putBack: (key: string, value: T) => boolean;
+  /** How often a text was put back. A form reads its text once, so each time needs a new form. */
+  putBackCount: number;
 };
 
 function useTexts<T>(): Texts<T> {
   const [all, setAll] = useState<Texts<T>["all"]>({});
-  return { all, set: (key, value) => setAll((before) => ({ ...before, [key]: value })) };
+  const [putBackCount, setPutBackCount] = useState(0);
+  // An Undo is pressed in a message that outlives the form it came from, so it
+  // reads the newest texts here and not the ones of that form's last render.
+  const newest = useRef(all);
+  const set: Texts<T>["set"] = (key, value) => {
+    newest.current = { ...newest.current, [key]: value };
+    setAll(newest.current);
+  };
+  const putBack: Texts<T>["putBack"] = (key, value) => {
+    if (newest.current[key] !== undefined) return false;
+    set(key, value);
+    setPutBackCount((count) => count + 1);
+    return true;
+  };
+  return { all, set, putBack, putBackCount };
 }
 
 const RepliesContext = createContext<Texts<UnsentReply> | null>(null);
@@ -54,6 +72,8 @@ function useOwnTexts<T>(texts: Texts<T> | null) {
   return {
     get: (id: string) => texts.all[keyOf(id)],
     set: (id: string, value: T | undefined) => texts.set(keyOf(id), value),
+    putBack: (id: string, value: T) => texts.putBack(keyOf(id), value),
+    putBackCount: texts.putBackCount,
   };
 }
 
@@ -67,5 +87,14 @@ export function useUnsentReply(mailId: string) {
 /** A mail the user is writing, by the mail it is about or "new"; undefined until the first change. */
 export function useUnsentMail(id: string) {
   const mails = useOwnTexts(useContext(MailsContext));
-  return [mails.get(id), (values: ComposeValues | undefined) => mails.set(id, values)] as const;
+  return {
+    unsent: mails.get(id),
+    setUnsent: (values: ComposeValues | undefined) => mails.set(id, values),
+    putBack: (values: ComposeValues) => mails.putBack(id, values),
+  };
+}
+
+/** Changes when an Undo put a written mail back, so the open form can take it over. */
+export function usePutBackCount() {
+  return useOwnTexts(useContext(MailsContext)).putBackCount;
 }

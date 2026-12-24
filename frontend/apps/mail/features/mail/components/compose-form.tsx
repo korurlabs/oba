@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Paperclip, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { FormProvider, useForm, type FieldPath } from "react-hook-form";
+import { FormProvider, useForm, type ControllerRenderProps } from "react-hook-form";
 import { Button } from "@oba/ui/sky/button";
 import { Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@oba/ui/components/form";
@@ -50,7 +50,7 @@ export function ComposeForm({
   const t = useTranslations("mail.compose");
   const formId = useId();
   const [brief, setBrief] = useState("");
-  const [unsent, setUnsent] = useUnsentMail(unsentId);
+  const { unsent, setUnsent, putBack } = useUnsentMail(unsentId);
   const form = useForm<ComposeValues>({
     resolver: zodResolver(composeFormSchema(t)),
     defaultValues: unsent ?? initial,
@@ -58,8 +58,9 @@ export function ComposeForm({
   const forget = () => setUnsent(undefined);
   const send = useSendMail(forget);
   const save = useSaveDraft(forget, ({ from, to, subject, text }) => {
-    setUnsent({ from, to, subject, text });
-    onReopen();
+    const isPutBack = putBack({ from, to, subject, text });
+    if (isPutBack) onReopen();
+    return isPutBack;
   });
   const remove = useDeleteMail();
   const write = useWriteDraft();
@@ -86,7 +87,7 @@ export function ComposeForm({
       onSuccess: ({ data }) => {
         if (!data) return;
         const { to, subject, text } = form.getValues();
-        form.setValue("to", to || data.to);
+        form.setValue("to", to || data.to, { shouldValidate: form.getFieldState("to").invalid });
         form.setValue("subject", subject || data.subject);
         form.setValue("text", text.trim() ? `${data.text}\n\n${text.trimStart()}` : data.text);
       },
@@ -203,23 +204,15 @@ export function ComposeForm({
   );
 }
 
-type RowField = {
-  name: string;
-  value: string;
-  onChange: (event: { target: { value: string } }) => void;
-  onBlur: () => void;
-  ref: (element: HTMLElement | null) => void;
-};
-
-/** One line of the mail's head: the label, the field on the same line, and its error below. */
+/** The label beside its field, which the shared form fields cannot do: they put it above a box. */
 function ComposeRow({
   name,
   label,
   children,
 }: {
-  name: FieldPath<ComposeValues>;
+  name: keyof ComposeValues;
   label: string;
-  children: (field: RowField) => ReactNode;
+  children: (field: ControllerRenderProps<ComposeValues>) => ReactNode;
 }) {
   return (
     <FormField<ComposeValues>
