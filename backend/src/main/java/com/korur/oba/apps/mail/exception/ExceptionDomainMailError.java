@@ -18,6 +18,7 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
 
     // Also the answer for a mail in a mailbox the user may not open, so an id reveals nothing.
     NOT_MAIL_FOUND("MAIL_NOT_001", "Mail not found.", ExceptionCategory.NOT),
+    NOT_INVITATION_FOUND("MAIL_NOT_004", "There is no invitation to answer.", ExceptionCategory.NOT),
     NOT_CHANGE_FOUND("MAIL_NOT_002", "This can no longer be undone.", ExceptionCategory.NOT),
     NOT_ATTACHMENT_FOUND("MAIL_NOT_003", "The mail has no such file.", ExceptionCategory.NOT),
 

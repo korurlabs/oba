@@ -3,6 +3,7 @@ package com.korur.oba.apps.mail.service;
 // 4. Internal
 import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 
 /**
  * Changes the signed-in user's mail. Every change answers with a token that undoes it.
@@ -38,6 +39,15 @@ public interface MailboxChangeService {
      * @return the token that undoes it
      */
     MailboxChangeResponse markRead(String mailId);
+
+    /**
+     * Answers the invitation in a mail. The organizer is told, and told again when it is undone.
+     *
+     * @param mailId the mail
+     * @param answer the answer
+     * @return the token that undoes it
+     */
+    MailboxChangeResponse answerInvitation(String mailId, MailboxInvitationAnswer answer);
 
     /**
      * Undoes a change.

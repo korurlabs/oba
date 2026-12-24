@@ -1,6 +1,7 @@
 package com.korur.oba.connect.stalwart.client;
 
 // 2. Third-party
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -194,7 +195,7 @@ public class StalwartCalendarClient {
         List<StalwartCalendarEvent> events = new ArrayList<>();
         for (JsonNode event : jmapClient.call(accessToken, StalwartConstant.USING_CALENDARS, List.of(find, read))
                 .find(EVENTS).path("list")) {
-            events.add(objectMapper.treeToValue(event, StalwartCalendarEvent.class));
+            events.add(toEvent(event));
         }
         return events;
     }
@@ -216,7 +217,17 @@ public class StalwartCalendarClient {
         if (!event.isObject()) {
             return Optional.empty();
         }
-        return Optional.of(objectMapper.treeToValue(event, StalwartCalendarEvent.class));
+        return Optional.of(toEvent(event));
+    }
+
+    // A sender decides what an invitation holds, so one that cannot be read is an upstream failure, not a bug of Oba.
+    private StalwartCalendarEvent toEvent(JsonNode event) {
+        try {
+            return objectMapper.treeToValue(event, StalwartCalendarEvent.class);
+        } catch (JacksonException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, EVENT_UNREADABLE, event.path("id").asString(""));
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        }
     }
 
     private ObjectNode toNewEvent(JsonNode parsed) {

@@ -96,7 +96,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         restores.add(new MailRestore(draftId, List.of(trashId), draftsId, Map.of()));
         restores.addAll(discard(mailboxes, earlierDrafts));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.DRAFT_SAVED, draftId);
-        return new MailboxDraftResponse(draftId, mailUndoTokenHelper.write(new MailUndo(null, restores)));
+        return new MailboxDraftResponse(draftId, mailUndoTokenHelper.write(new MailUndo(null, null, restores)));
     }
 
     @Override
@@ -118,7 +118,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         MailRestore backToDrafts = new MailRestore(toOwnMailId(mailboxes, sent.emailId()), List.of(draftsId), sentId,
                 Map.of(MailboxConstant.KEYWORD_DRAFT, true));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.MAIL_SENT, sent.emailId());
-        return toResponse(new MailUndo(sent.submissionId(), List.of(backToDrafts)));
+        return toResponse(new MailUndo(sent.submissionId(), null, List.of(backToDrafts)));
     }
 
     @Override
@@ -142,7 +142,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
                 Map.of(MailboxConstant.KEYWORD_ANSWERED, true))));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.REPLY_SENT, sent.emailId(),
                 mailId);
-        return toResponse(new MailUndo(sent.submissionId(), restores));
+        return toResponse(new MailUndo(sent.submissionId(), null, restores));
     }
 
     @Override

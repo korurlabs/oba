@@ -55,6 +55,16 @@ public final class MailboxConstant {
     // How long the mail server keeps a sent mail back, so that it can still be undone. The recipient waits as long.
     public static final int SEND_HOLD_SECONDS = 20;
 
+    public static final String TYPE_CALENDAR = "text/calendar";
+    // More events than anybody has in a week.
+    public static final int EVENT_LIMIT = 500;
+    // The words JSCalendar uses.
+    public static final String EVENT_FREE = "free";
+    public static final String EVENT_CANCELLED = "cancelled";
+    public static final String EVENT_DECLINED = "declined";
+    public static final String EVENT_UNANSWERED = "needs-action";
+    public static final String EVENT_ORGANIZER = "owner";
+
     // The JMAP marks every mail program knows.
     public static final String KEYWORD_SEEN = "$seen";
     public static final String KEYWORD_DRAFT = "$draft";

@@ -49,6 +49,10 @@ public record MailboxMessageResponse(
         boolean isAutomatic,
 
         @Schema(description = "The files of the mail", requiredMode = Schema.RequiredMode.REQUIRED)
-        List<MailboxAttachmentResponse> attachments
+        List<MailboxAttachmentResponse> attachments,
+
+        @Schema(description = "The invitation in the mail; null when there is none the user can answer",
+                nullable = true)
+        MailboxInvitationResponse invitation
 ) {
 }

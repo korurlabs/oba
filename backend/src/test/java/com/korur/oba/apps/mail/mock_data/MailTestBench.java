@@ -18,6 +18,7 @@ import com.korur.oba.apps.mail.helper.MailChangeHelper;
 import com.korur.oba.apps.mail.helper.MailComposeHelper;
 import com.korur.oba.apps.mail.helper.MailContentReader;
 import com.korur.oba.apps.mail.helper.MailHtmlFilter;
+import com.korur.oba.apps.mail.helper.MailInvitationHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
@@ -26,6 +27,7 @@ import com.korur.oba.apps.mail.service.impl.MailboxChangeServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxQueryServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxWriteServiceImpl;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
+import com.korur.oba.connect.stalwart.client.StalwartCalendarClient;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
@@ -61,6 +63,11 @@ public final class MailTestBench implements AutoCloseable {
               {"id":"i-own","name":"Ayla Demir","email":"ayla@example.test"},
               {"id":"i-info","name":"Ayla Demir","email":"info@example.test"}]}""";
 
+    /** A mail in the inbox that brings an invitation. */
+    public static final String INVITING_MAIL = """
+            {"list":[{"id":"m1","mailboxIds":{"f-inbox":true},"subject":"Planning","attachments":[
+              {"partId":"2","blobId":"b-ics","type":"text/calendar","size":900}]}]}""";
+
     public final StalwartServerStub stalwart;
     public final LoggingService loggingService = new LoggingService();
     public final StalwartProperties properties = new StalwartProperties();
@@ -72,6 +79,8 @@ public final class MailTestBench implements AutoCloseable {
     public final MailLocator mailLocator;
     public final MailUndoTokenHelper undoTokenHelper;
     public final MailChangeHelper changeHelper;
+    public final StalwartCalendarClient calendarClient;
+    public final MailInvitationHelper invitationHelper;
     public final MailboxChangeServiceImpl changeService;
     public final StalwartSubmissionClient submissionClient;
     public final MailboxWriteServiceImpl writeService;
@@ -91,19 +100,36 @@ public final class MailTestBench implements AutoCloseable {
         accessHelper = new MailboxAccessHelper(properties, jmapClient, validator, loggingService);
         fileClient = config.stalwartFileClient(RestClient.builder(), properties);
         mailLocator = new MailLocator(mailClient, loggingService);
+        calendarClient = config.stalwartCalendarClient(jmapClient, JsonMapper.builder().build());
+        invitationHelper = new MailInvitationHelper(calendarClient, loggingService);
         queryService = new MailboxQueryServiceImpl(accessHelper, mailLocator,
-                new MailContentReader(new MailHtmlFilter()), validator, new MailboxMessageMapper(), mailClient,
-                fileClient, loggingService);
+                new MailContentReader(new MailHtmlFilter()), invitationHelper, validator, new MailboxMessageMapper(),
+                mailClient, fileClient, loggingService);
         undoTokenHelper = new MailUndoTokenHelper(JsonMapper.builder().build(), loggingService);
         changeHelper = new MailChangeHelper(mailClient, config.stalwartMailWriteClient(jmapClient), mailLocator,
                 loggingService);
         submissionClient = config.stalwartSubmissionClient(jmapClient, JsonMapper.builder().build());
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
-                submissionClient, validator, loggingService);
+                submissionClient, invitationHelper, validator, loggingService);
         writeService = new MailboxWriteServiceImpl(accessHelper, mailLocator, changeHelper,
                 new MailComposeHelper(submissionClient, loggingService), undoTokenHelper, validator, mailClient,
                 submissionClient, fileClient, loggingService);
         signIn(AYLA);
+    }
+
+    /** An event of Ayla and Berk on the morning of a day, as the mail server writes it. */
+    public static String event(String id, String day, String answer, String more) {
+        return """
+                {"id":"%s","uid":"uid-%s","title":"Planning","utcStart":"%sT08:00:00Z","utcEnd":"%sT09:00:00Z",
+                 "participants":{"p/1":{"name":"Berk","calendarAddress":"mailto:berk@example.test",
+                 "roles":{"owner":true}},
+                 "p/2":{"calendarAddress":"MAILTO:Ayla@example.test","participationStatus":"%s",
+                 "roles":{"attendee":true}}}%s}""".formatted(id, id, day, day, answer, more);
+    }
+
+    /** What the mail server answers for a list of events. */
+    public static String listed(String... events) {
+        return "{\"list\":[" + String.join(",", events) + "]}";
     }
 
     /** Signs a user in with the access token Keycloak gave them. */

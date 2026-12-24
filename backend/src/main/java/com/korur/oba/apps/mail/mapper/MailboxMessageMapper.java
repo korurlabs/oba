@@ -18,6 +18,7 @@ import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxInvitationResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
@@ -72,9 +73,11 @@ public class MailboxMessageMapper {
      * @param mail      the mail and where it is
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param content   its text and HTML, already safe to show
+     * @param invitation the invitation in it, or null
      * @return the whole mail
      */
-    public MailboxMessageResponse toMessageResponse(FoundMail mail, OpenMailboxes mailboxes, MailContent content) {
+    public MailboxMessageResponse toMessageResponse(FoundMail mail, OpenMailboxes mailboxes, MailContent content,
+                                                    MailboxInvitationResponse invitation) {
         StalwartAccount account = mailboxes.accounts().get(mail.location().mailbox());
         return MailboxMessageResponse.builder()
                 .row(toSummaryResponse(mail.location().mailbox(), account, mail.folder(), mail.email()))
@@ -85,6 +88,7 @@ public class MailboxMessageMapper {
                 .isCut(content.isCut())
                 .isAutomatic(isAutomatic(mail.email()))
                 .attachments(toAttachmentResponses(mail.email()))
+                .invitation(invitation)
                 .build();
     }
 

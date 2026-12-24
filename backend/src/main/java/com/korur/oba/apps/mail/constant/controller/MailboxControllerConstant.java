@@ -22,6 +22,7 @@ public final class MailboxControllerConstant {
     public static final String MAIL_MOVED = "Mail moved successfully";
     public static final String MAIL_DELETED = "Mail deleted successfully";
     public static final String MAIL_MARKED_READ = "Mail marked as read successfully";
+    public static final String INVITATION_ANSWERED = "Invitation answered successfully";
     public static final String CHANGE_UNDONE = "Change undone successfully";
     public static final String DRAFT_SAVED = "Draft saved successfully";
     public static final String MAIL_SENT = "Mail sent successfully";

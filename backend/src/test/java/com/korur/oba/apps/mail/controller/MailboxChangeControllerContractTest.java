@@ -91,6 +91,22 @@ class MailboxChangeControllerContractTest {
     }
 
     @Nested
+    @DisplayName("POST /mail/messages/{mailId}/invitation-answer")
+    class AnswerInvitation {
+
+        @Test
+        @DisplayName("Without an invitation 404 with its own code, an unknown answer 400")
+        void wrongRequests_areRefused() throws Exception {
+            // Act and Assert: each with its status.
+            mockMvc.perform(send(post("/mail/messages/own.m1/invitation-answer"), "{\"answer\":\"accepted\"}"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("MAIL_NOT_004"));
+            mockMvc.perform(send(post("/mail/messages/own.m1/invitation-answer"), "{\"answer\":\"maybe\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Nested
     @DisplayName("POST /mail/undo")
     class UndoChange {
 

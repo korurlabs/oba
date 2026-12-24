@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
@@ -19,8 +20,10 @@ import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailContent;
 import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
+import com.korur.oba.apps.mail.dto.internal.MailInvitation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxInvitationResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
@@ -28,6 +31,7 @@ import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.helper.MailContentReader;
 import com.korur.oba.apps.mail.helper.MailFileNameHelper;
+import com.korur.oba.apps.mail.helper.MailInvitationHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
@@ -36,10 +40,12 @@ import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
+import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -61,6 +67,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     private final MailboxAccessHelper mailboxAccessHelper;
     private final MailLocator mailLocator;
     private final MailContentReader mailContentReader;
+    private final MailInvitationHelper mailInvitationHelper;
     private final MailboxValidator mailboxValidator;
     private final MailboxMessageMapper mailboxMessageMapper;
     private final StalwartMailClient stalwartMailClient;
@@ -93,7 +100,8 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Its text, and its HTML without anything that could harm the reader
         MailContent content = mailContentReader.read(mail.email(), showRemoteImages);
-        MailboxMessageResponse response = mailboxMessageMapper.toMessageResponse(mail, mailboxes, content);
+        MailboxMessageResponse response = mailboxMessageMapper.toMessageResponse(mail, mailboxes, content,
+                readInvitation(mailboxes, mail));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAIL_READ, mailId,
                 response.attachments().size());
         return response;
@@ -132,6 +140,22 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
                 .build();
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.COUNTS_READ, folders.size());
         return counts;
+    }
+
+    private MailboxInvitationResponse readInvitation(OpenMailboxes mailboxes, FoundMail mail) {
+        try {
+            Optional<MailInvitation> invitation = mailInvitationHelper.find(mailboxes, mail);
+            if (invitation.isEmpty()) {
+                return null;
+            }
+            StalwartCalendarEvent event = invitation.get().event();
+            return new MailboxInvitationResponse(event.utcStart(), event.utcEnd(),
+                    mailInvitationHelper.isFree(mailboxes, event));
+        } catch (BadGatewayException exception) {
+            // rule-10-no-op -- reason: a broken invitation must not keep the user from reading the mail it came in
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE, mail);
+            return null;
+        }
     }
 
     private StalwartEmailPart findAttachment(FoundMail mail, String attachmentId) {
