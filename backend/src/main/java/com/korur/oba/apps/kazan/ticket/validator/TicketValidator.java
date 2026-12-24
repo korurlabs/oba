@@ -327,6 +327,34 @@ public class TicketValidator {
     }
 
     /**
+     * Purpose:
+     * Whether the board of a backlog incident oba found solved runs an ACTIVE sprint to close it in.
+     *
+     * Bigger picture:
+     * A backlog ticket may only be TODO, so without such a sprint the incident stays open. No person or agent asked
+     * for the close, so it is not refused with an exception, which would roll back the rest of the posture check;
+     * it is logged for a person to close the incident instead.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param startedFirst the board's ACTIVE sprint that started first; null when it runs none
+     * @param ticket       the backlog incident, named in the log
+     * @return true when the board runs an ACTIVE sprint; false otherwise, which is logged
+     */
+    public boolean isBoardRunningAnActiveSprintToCloseIn(Sprint startedFirst, Ticket ticket) {
+        // An ACTIVE sprint is there to count the closed incident in.
+        if (startedFirst != null) {
+            return true;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                TicketExceptionLogConstant.RESOLVED_INCIDENT_NOT_DONE_NO_ACTIVE_SPRINT, ticket.getId(),
+                ticket.getBoard().getId());
+        return false;
+    }
+
+    /**
      * Whether the update sends a type other than the stored one, and either of the two is DRILL, INCIDENT or
      * EXPIRATION.
      */

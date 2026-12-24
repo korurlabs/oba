@@ -35,8 +35,6 @@ public final class TicketServiceLogConstant {
     public static final String RESOLVED_INCIDENT_CLOSED = "Resolved incident handled: ticketId={}, closed={}";
     public static final String RESOLVED_INCIDENT_STEP_STARTING = "Starting a resolved incident step: step={}";
     public static final String RESOLVED_INCIDENT_STEP_FINISHED = "Finished a resolved incident step: step={}";
-    public static final String RESOLVED_INCIDENT_LEFT_IN_BACKLOG =
-            "Resolved incident left open in the backlog, its board has no ACTIVE sprint: ticketId={}, boardId={}";
     public static final String TICKETS_DELETED = "{} tickets deleted";
     public static final String TICKET_MOVED = "Ticket moved: {} -> {}";
     public static final String TICKET_ASSIGNEES_UPDATED = "Ticket assignees updated: {}";

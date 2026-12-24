@@ -71,8 +71,8 @@ import com.korur.oba.shrine.mention.service.MentionService;
 
 /**
  * Pins the close of an incident oba found solved: the review says why unless a person wrote it, a backlog ticket
- * closes in its board's ACTIVE sprint or stays open, and a ticket that is gone, of another organization or already
- * DONE is left alone.
+ * closes in its board's ACTIVE sprint or stays open, a backlog sub-ticket closes where it is, and a ticket that is
+ * gone, of another organization, already DONE or without an incident is left alone.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -94,6 +94,8 @@ class TicketServiceImplUnitResolvedIncidentTest {
     private TicketHelper ticketHelper;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
+    @Mock
+    private TicketValidator ticketValidator;
 
     private TicketServiceImpl ticketService;
 
@@ -109,7 +111,7 @@ class TicketServiceImplUnitResolvedIncidentTest {
                 mock(BoardRepository.class), mock(BoardAccessService.class), mock(BoardMemberQueryService.class),
                 mock(BoardQueryService.class), mock(BoardValidator.class), mock(AppAccessValidator.class),
                 mock(AgentValidator.class), mock(SprintService.class), sprintQueryService, mock(SprintValidator.class),
-                mock(BacklogValidator.class), mock(ProjectValidator.class), mock(TicketValidator.class),
+                mock(BacklogValidator.class), mock(ProjectValidator.class), ticketValidator,
                 mock(LabelValidator.class), mock(MilestoneValidator.class), mock(TicketLinkValidator.class),
                 mock(TicketMapper.class), mock(TicketQueryService.class), mock(TicketDrillValidator.class),
                 mock(TicketExpirationValidator.class), ticketHelper, mock(TicketCreationHelper.class),
@@ -190,6 +192,7 @@ class TicketServiceImplUnitResolvedIncidentTest {
             Sprint activeSprint = Sprint.builder().id(UUID.randomUUID()).build();
             when(sprintQueryService.getActiveSprintsByBoardIds(List.of(board.getId())))
                     .thenReturn(List.of(activeSprint));
+            when(ticketValidator.isBoardRunningAnActiveSprintToCloseIn(activeSprint, ticket)).thenReturn(true);
 
             // Act
             boolean closed = ticketService.closeResolvedIncident(organizationId, ticketId, RCA, LESSONS_LEARNED);
@@ -207,6 +210,7 @@ class TicketServiceImplUnitResolvedIncidentTest {
             // Arrange: an open incident in the backlog of a board running no sprint.
             Ticket ticket = anOpenIncident(null, TicketStatus.TODO);
             when(sprintQueryService.getActiveSprintsByBoardIds(List.of(board.getId()))).thenReturn(List.of());
+            when(ticketValidator.isBoardRunningAnActiveSprintToCloseIn(null, ticket)).thenReturn(false);
 
             // Act
             boolean closed = ticketService.closeResolvedIncident(organizationId, ticketId, RCA, LESSONS_LEARNED);
@@ -216,6 +220,42 @@ class TicketServiceImplUnitResolvedIncidentTest {
             assertThat(ticket.getStatus()).isEqualTo(TicketStatus.TODO);
             assertThat(ticket.getIncident().getRca()).isNull();
             verify(ticketRepository, never()).save(any(Ticket.class));
+        }
+
+        @Test
+        @DisplayName("A backlog sub-ticket closes where it is, without a sprint lookup or a move")
+        void backlogSubTicket_closesInPlace() {
+            // Arrange: an open incident in the backlog that is a sub-ticket of another ticket.
+            Ticket ticket = anOpenIncident(null, TicketStatus.TODO);
+            ticket.setParentTicket(Ticket.builder().key("B-0").board(board).build());
+
+            // Act
+            boolean closed = ticketService.closeResolvedIncident(organizationId, ticketId, RCA, LESSONS_LEARNED);
+
+            // Assert: DONE in the backlog, with no sprint looked up and no move.
+            assertThat(closed).isTrue();
+            assertThat(ticket.getStatus()).isEqualTo(TicketStatus.DONE);
+            assertThat(ticket.getSprint()).isNull();
+            verify(sprintQueryService, never()).getActiveSprintsByBoardIds(any());
+            verify(ticketHelper, never()).moveTickets(any(), any(), any(), any(), any(), any(), any(), any());
+            verify(ticketRepository).save(ticket);
+        }
+
+        @Test
+        @DisplayName("A ticket without an incident is left alone")
+        void ticketWithoutIncident_isLeftAlone() {
+            // Arrange: an open sprint ticket that carries no incident, so oba did not report it.
+            Ticket ticket = anOpenIncident(Sprint.builder().id(UUID.randomUUID()).build(), TicketStatus.TODO);
+            ticket.setIncident(null);
+
+            // Act
+            boolean closed = ticketService.closeResolvedIncident(organizationId, ticketId, RCA, LESSONS_LEARNED);
+
+            // Assert: still TODO, nothing saved or announced.
+            assertThat(closed).isFalse();
+            assertThat(ticket.getStatus()).isEqualTo(TicketStatus.TODO);
+            verify(ticketRepository, never()).save(any(Ticket.class));
+            verify(applicationEventPublisher, never()).publishEvent(any());
         }
 
         @Test

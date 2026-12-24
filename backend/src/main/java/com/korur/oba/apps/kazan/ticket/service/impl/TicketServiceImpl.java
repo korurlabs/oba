@@ -604,11 +604,16 @@ public class TicketServiceImpl implements TicketService {
         Optional<UUID> lockedTicketId = ticketRepository.lockByIdAndOrganizationId(ticketId, organizationId);
         // The ticket while it is still open; one that is gone or was closed meanwhile is left alone.
         Ticket openTicket = findOpenTicket(lockedTicketId);
+        // A top-level backlog ticket may only be TODO, so it is done only once it sits in a sprint; a sprint ticket or
+        // a sub-ticket is closed where it is.
+        boolean isTopLevelBacklogTicket = openTicket != null && openTicket.getSprint() == null
+                && openTicket.getParentTicket() == null;
         // A top-level backlog ticket is closed in an ACTIVE sprint of its board, the one that started first.
-        List<Sprint> activeSprints = findActiveSprintsForBacklogTicket(openTicket);
+        List<Sprint> activeSprints = findActiveSprintsForBacklogTicket(openTicket, isTopLevelBacklogTicket);
         Sprint sprintToCloseIn = selectSprintThatStartedFirst(activeSprints);
         // Close the ticket where the board's rules allow, with a review that says why it closed.
-        boolean closed = closeWithReview(organizationId, openTicket, sprintToCloseIn, rca, lessonsLearned);
+        boolean closed = closeWithReview(organizationId, openTicket, isTopLevelBacklogTicket, sprintToCloseIn, rca,
+                lessonsLearned);
         // Record whether the ticket closed, to explain a finding that stays open.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.RESOLVED_INCIDENT_CLOSED,
                 ticketId, closed);
@@ -660,15 +665,16 @@ public class TicketServiceImpl implements TicketService {
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
-     * @param openTicket the ticket to close, or null when there is none
+     * @param openTicket              the ticket to close, or null when there is none
+     * @param isTopLevelBacklogTicket whether the ticket sits in the backlog without a parent ticket
      * @return the ACTIVE sprints of its board, empty when the ticket needs none or the board runs none
      */
-    private List<Sprint> findActiveSprintsForBacklogTicket(Ticket openTicket) {
+    private List<Sprint> findActiveSprintsForBacklogTicket(Ticket openTicket, boolean isTopLevelBacklogTicket) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_STARTING, "findActiveSprintsForBacklogTicket");
         List<Sprint> activeSprints = List.of();
         // Only a top-level backlog ticket needs a sprint to be closed in.
-        if (openTicket != null && openTicket.getSprint() == null && openTicket.getParentTicket() == null) {
+        if (isTopLevelBacklogTicket) {
             activeSprints = sprintQueryService.getActiveSprintsByBoardIds(List.of(openTicket.getBoard().getId()));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
@@ -683,22 +689,23 @@ public class TicketServiceImpl implements TicketService {
      * Bigger picture:
      * An incident is DONE only with its RCA and lessons learned, so the texts of the resolution fill the ones still
      * blank and a person's own text stays. A top-level backlog ticket without an ACTIVE sprint to move into stays
-     * open and unchanged, which is logged at WARN for a person to close it. What follows a DONE ticket (an agent
-     * run's cancellation) runs as after a person's close, with no actor, since oba closed it.
+     * open and unchanged, which the validator logs at WARN for a person to close it. What follows a DONE ticket (an
+     * agent run's cancellation) runs as after a person's close, with no actor, since oba closed it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-24
      * @updated 2026-12-24
      * @param organizationId  the organization of the ticket's board
-     * @param openTicket      the ticket to close, or null when there is none
-     * @param sprintToCloseIn the ACTIVE sprint a top-level backlog ticket moves into, or null
-     * @param rca             the root cause analysis to write when the ticket has none
-     * @param lessonsLearned  the lessons learned to write when the ticket has none
+     * @param openTicket              the ticket to close, or null when there is none
+     * @param isTopLevelBacklogTicket whether the ticket sits in the backlog without a parent ticket
+     * @param sprintToCloseIn         the ACTIVE sprint a top-level backlog ticket moves into, or null
+     * @param rca                     the root cause analysis to write when the ticket has none
+     * @param lessonsLearned          the lessons learned to write when the ticket has none
      * @return true when the ticket moved to DONE
      */
-    private boolean closeWithReview(UUID organizationId, Ticket openTicket, Sprint sprintToCloseIn, String rca,
-                                    String lessonsLearned) {
+    private boolean closeWithReview(UUID organizationId, Ticket openTicket, boolean isTopLevelBacklogTicket,
+                                    Sprint sprintToCloseIn, String rca, String lessonsLearned) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_STARTING, "closeWithReview");
         // Without an open ticket there is nothing to close.
@@ -707,12 +714,9 @@ public class TicketServiceImpl implements TicketService {
                     TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_FINISHED, "closeWithReview");
             return false;
         }
-        boolean isTopLevelBacklogTicket = openTicket.getSprint() == null && openTicket.getParentTicket() == null;
-        UUID boardId = openTicket.getBoard().getId();
         // A backlog ticket without an ACTIVE sprint to move into stays open, for a person to close.
-        if (isTopLevelBacklogTicket && sprintToCloseIn == null) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
-                    TicketServiceLogConstant.RESOLVED_INCIDENT_LEFT_IN_BACKLOG, openTicket.getId(), boardId);
+        if (isTopLevelBacklogTicket && !ticketValidator.isBoardRunningAnActiveSprintToCloseIn(sprintToCloseIn,
+                openTicket)) {
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                     TicketServiceLogConstant.RESOLVED_INCIDENT_STEP_FINISHED, "closeWithReview");
             return false;
@@ -720,7 +724,7 @@ public class TicketServiceImpl implements TicketService {
         // A backlog ticket joins the sprint first, without its sub-tickets, as a person's move into a sprint does.
         if (isTopLevelBacklogTicket) {
             ticketHelper.moveTickets(List.of(openTicket), SubTicketMoveMode.NONE, null,
-                    TicketRelocationAction.MOVE_TO_SPRINT, null, sprintToCloseIn, null, boardId);
+                    TicketRelocationAction.MOVE_TO_SPRINT, null, sprintToCloseIn, null, openTicket.getBoard().getId());
         }
         TicketIncident incident = openTicket.getIncident();
         // The review says why the incident closed, unless a person already wrote it.
