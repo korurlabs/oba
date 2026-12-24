@@ -71,6 +71,7 @@
   --color-korur-blue-deep: var(--korur-blue-deep);
   --color-korur-blue-light: var(--korur-blue-light);
   --color-korur-blue-accent: var(--korur-blue-accent);
+  --color-app-mark: var(--app-mark);
 
   --font-sans:
     var(--font-alexandria), "Alexandria", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -94,6 +95,9 @@
   --korur-blue-deep: #2f4f6a;
   --korur-blue-light: #eaf5ff;
   --korur-blue-accent: #edf6ff;
+
+  /* Darker than the brand blue, so an app mark keeps at least 3:1 on a light surface */
+  --app-mark: #1f7fd9;
 
   --success: #22a84b;
   --success-light: #edfaf2;
@@ -641,6 +645,7 @@
   --korur-blue-deep: #beddff;
   --korur-blue-light: #16273a;
   --korur-blue-accent: #132a40;
+  --app-mark: #4aa3ff;
   --color-korur-blue-strong: #7abeff;
   --color-korur-blue-medium: #274158;
 

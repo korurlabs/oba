@@ -205,7 +205,7 @@
       },
       "cloudflare": {
         "name": "Cloudflare Zero Trust",
-        "description": "Cloudflare Access checks your devices against Ulak's posture before it lets them in.",
+        "description": "Cloudflare Access checks your devices against the Admin app's posture before it lets them in.",
         "connected": "Connected",
         "notSetUp": "Not set up",
         "open": "Manage"
@@ -424,11 +424,11 @@
     },
     "cloudflare": {
       "title": "Cloudflare connection",
-      "description": "The connection names the Cloudflare Access application in front of Ulak's device posture API, so Ulak answers only posture checks that Cloudflare signed for this organization. Each organization has one.",
+      "description": "The connection names the Cloudflare Access application in front of the Admin app's device posture API, so the Admin app answers only posture checks that Cloudflare signed for this organization. Each organization has one.",
       "loading": "Loading the Cloudflare connection",
       "loadError": "The Cloudflare connection could not be loaded",
       "setup": {
-        "application": "Under Access > Applications, add a self-hosted application for Ulak's device posture API path.",
+        "application": "Under Access > Applications, add a self-hosted application for the Admin app's device posture API path.",
         "policy": "Give it a Service Auth policy that allows a service token, and use that token in the custom device posture integration.",
         "values": "Copy your team domain and the application's AUD tag from its Overview tab, and paste them below."
       },
@@ -1096,7 +1096,8 @@
         "GATEKEEPER": "Gatekeeper on",
         "CHECK_IN": "Recent check-in",
         "BASELINE_PROFILES": "Baseline profiles installed",
-        "MACOS_VULNERABILITIES": "macOS security updates installed"
+        "MACOS_VULNERABILITIES": "macOS security updates installed",
+        "APP_VULNERABILITIES": "Installed apps free of known CVEs"
       }
     },
     "profiles": {
