@@ -84,7 +84,7 @@ class CloudflarePostureFilterUnitTest {
         @DisplayName("A trusted token authenticates the request as the connection's organization")
         void trustedToken_authenticatesWithConnectionOrganization() throws Exception {
             // Arrange: the validator trusts the token.
-            CloudflarePosturePrincipal principal = new CloudflarePosturePrincipal(UUID.randomUUID(),
+            CloudflarePosturePrincipal principal = new CloudflarePosturePrincipal(UUID.randomUUID(), UUID.randomUUID(),
                     "korur.cloudflareaccess.com", "a".repeat(64));
             request.addHeader(SecurityConstant.CLOUDFLARE_ACCESS_TOKEN_HEADER, TOKEN);
             when(cloudflareAccessTokenValidator.authenticate(TOKEN)).thenReturn(Optional.of(principal));
