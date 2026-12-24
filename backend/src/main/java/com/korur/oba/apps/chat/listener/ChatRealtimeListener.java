@@ -23,6 +23,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
+import com.korur.oba.apps.chat.constant.listener.ChatListenerLogConstant;
 import com.korur.oba.apps.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.apps.chat.dto.signal.ChatChannelSignal;
@@ -229,6 +230,10 @@ public class ChatRealtimeListener {
      * The open subscriptions the change may end are checked by
      * {@link #onChannelAccessChanged(ChatChannelChangedEvent)}.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      * @param event the committed change
      */
     @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
@@ -240,25 +245,16 @@ public class ChatRealtimeListener {
         try {
             // The channel as it was changed, a deleted one included, tells whose business the change is.
             channel = findChangedChannel(event);
-            if (isOrganizationWide(channel)) {
-                recipients = Set.of();
-            } else {
-                recipients = findChannelChangeRecipients(event, channel);
-            }
+            // The users told in their own queues; nobody for a channel every member reads.
+            recipients = findChannelChangeRecipients(event, channel);
         } catch (RuntimeException failure) {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER,
                     ChatExceptionLogConstant.CHAT_CHANNEL_SIGNAL_PUBLISH_FAILED,
                     failure, event.type(), event.organizationId(), event.channelId());
             return;
         }
-        // Every member reads a channel without a space, so the organization topic carries its change.
-        if (isOrganizationWide(channel)) {
-            publishToTopic(organizationChatTopic(event.organizationId()), event.organizationId(), signal,
-                    ChatConstant.SIGNAL_CHANNEL_CHANGED, event.channelId());
-            return;
-        }
-        // Anyone else's change goes to its readers' own queues.
-        publishToUsers(recipients, event.organizationId(), signal, ChatConstant.SIGNAL_CHANNEL_CHANGED,
+        // The organization topic for a channel every member reads, the recipients' own queues otherwise.
+        publishToReaders(event.organizationId(), channel, recipients, signal, ChatConstant.SIGNAL_CHANNEL_CHANGED,
                 event.channelId());
     }
 
@@ -297,7 +293,7 @@ public class ChatRealtimeListener {
     public void onVoiceChanged(ChatVoiceChangedEvent event) {
         Optional<ChatChannel> channel;
         ChatVoiceStateSignal signal;
-        Set<UUID> readers = Set.of();
+        Set<UUID> readers;
         try {
             channel = chatChannelRepository.findById(event.channelId());
             if (channel.isEmpty()) {
@@ -305,24 +301,16 @@ public class ChatRealtimeListener {
             }
             signal = ChatVoiceStateSignal.of(event.channelId(),
                     chatVoiceQueryService.listChannelParticipantIds(event.channelId()));
-            // Only the readers of a channel with a space may see who is in its call.
-            if (!isOrganizationWide(channel)) {
-                readers = chatChannelQueryService.findReaderIds(channel.get());
-            }
+            // Only the readers of a channel the organization does not read as a whole may see who is in its call.
+            readers = findQueueReaders(channel);
         } catch (RuntimeException failure) {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ChatExceptionLogConstant.CHAT_VOICE_SIGNAL_PUBLISH_FAILED,
                     failure, event.channelId());
             return;
         }
-        UUID organizationId = channel.get().getOrganizationId();
-        // Every member reads a channel without a space, so the organization topic carries its call.
-        if (isOrganizationWide(channel)) {
-            publishToTopic(organizationChatTopic(organizationId), organizationId, signal,
-                    ChatConstant.SIGNAL_VOICE_STATE, event.channelId());
-            return;
-        }
-        // A space channel's call goes to its readers' own queues.
-        publishToUsers(readers, organizationId, signal, ChatConstant.SIGNAL_VOICE_STATE, event.channelId());
+        // The organization topic for a channel every member reads, the readers' own queues otherwise.
+        publishToReaders(channel.get().getOrganizationId(), channel, readers, signal, ChatConstant.SIGNAL_VOICE_STATE,
+                event.channelId());
     }
 
     /**
@@ -471,18 +459,29 @@ public class ChatRealtimeListener {
      * The online users who can read a channel: everyone online for a channel
      * without a space, the online readers of a space channel, the online
      * members of a direct message or group chat, nobody for a channel that is gone.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      */
     private Set<UUID> onlineReaders(UUID organizationId, UUID channelId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_ONLINE_READERS_FINDING,
+                channelId);
         Optional<ChatChannel> channel = chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId);
-        if (channel.isEmpty()) {
-            return Set.of();
-        }
         Set<UUID> online = realtimeSessionRegistry.onlineUserIds(organizationId);
-        if (channel.get().getSpaceId() == null && channel.get().getVisibility() != ChatChannelVisibility.DIRECT) {
-            return online;
+        Set<UUID> readers = new LinkedHashSet<>();
+        // Everyone online reads a channel without a space.
+        if (isOrganizationWide(channel)) {
+            readers.addAll(online);
         }
-        Set<UUID> readers = new LinkedHashSet<>(chatChannelQueryService.findReaderIds(channel.get()));
-        readers.retainAll(online);
+        // Any other live channel keeps its own readers who are online.
+        if (channel.isPresent() && !isOrganizationWide(channel)) {
+            readers.addAll(chatChannelQueryService.findReaderIds(channel.get()));
+            readers.retainAll(online);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_ONLINE_READERS_FOUND,
+                channelId, readers.size());
         return readers;
     }
 
@@ -490,32 +489,78 @@ public class ChatRealtimeListener {
      * Finds the changed channel, a deleted one included, so a deletion still
      * reaches the readers of its space; a direct conversation is not read,
      * because its member rows name its audience.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     private Optional<ChatChannel> findChangedChannel(ChatChannelChangedEvent event) {
-        if (event.visibility() == ChatChannelVisibility.DIRECT) {
-            return Optional.empty();
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_CHANGED_CHANNEL_FINDING,
+                event.channelId(), event.visibility());
+        Optional<ChatChannel> channel = Optional.empty();
+        // Any channel but a direct conversation is read, its deleted row included.
+        if (event.visibility() != ChatChannelVisibility.DIRECT) {
+            channel = chatChannelRepository.findByIdWithDeleted(event.channelId());
         }
-        return chatChannelRepository.findByIdWithDeleted(event.channelId());
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_CHANGED_CHANNEL_FOUND,
+                event.channelId(), channel.isPresent());
+        return channel;
     }
 
     /**
-     * The users told of a change of a channel the organization does not read
-     * as a whole: the readers of a space channel, or the members of a direct
-     * message or group chat, plus the users the change added or removed. A
-     * channel that could not be found is told to nobody, so its change never
-     * reaches someone who does not read it.
+     * The users told of a channel change in their own queues: the members of
+     * a direct message or group chat, or the readers of a channel the
+     * organization does not read as a whole, each plus the users the change
+     * added or removed. A channel every member reads, whose change goes to
+     * the organization topic, and a channel that could not be found are told
+     * to nobody, so a change never reaches someone who does not read it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     private Set<UUID> findChannelChangeRecipients(ChatChannelChangedEvent event, Optional<ChatChannel> channel) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER,
+                ChatListenerLogConstant.CHAT_CHANNEL_CHANGE_RECIPIENTS_FINDING, event.channelId(), event.type());
         Set<UUID> recipients = new LinkedHashSet<>();
+        // A direct message or group chat: its member list.
         if (event.visibility() == ChatChannelVisibility.DIRECT) {
             recipients.addAll(chatChannelMemberRepository.findUserIdsByChannelId(event.channelId()));
-        } else if (channel.isPresent()) {
-            recipients.addAll(chatChannelQueryService.findReaderIds(channel.get()));
-        } else {
-            return recipients;
+            recipients.addAll(event.affectedUserIds());
         }
-        recipients.addAll(event.affectedUserIds());
+        // Any other channel the organization does not read as a whole: its readers.
+        if (channel.isPresent() && !isOrganizationWide(channel)) {
+            recipients.addAll(chatChannelQueryService.findReaderIds(channel.get()));
+            recipients.addAll(event.affectedUserIds());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER,
+                ChatListenerLogConstant.CHAT_CHANNEL_CHANGE_RECIPIENTS_FOUND, event.channelId(), recipients.size());
         return recipients;
+    }
+
+    /**
+     * The readers of a channel told in their own queues: those of a channel
+     * the organization does not read as a whole, nobody for a channel every
+     * member reads, which the organization topic reaches.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private Set<UUID> findQueueReaders(Optional<ChatChannel> channel) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_QUEUE_READERS_FINDING,
+                channel.isPresent());
+        Set<UUID> readers = Set.of();
+        // Only a channel with readers of its own has anyone to tell in a queue.
+        if (channel.isPresent() && !isOrganizationWide(channel)) {
+            readers = chatChannelQueryService.findReaderIds(channel.get());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_QUEUE_READERS_FOUND,
+                readers.size());
+        return readers;
     }
 
     /**
@@ -523,13 +568,43 @@ public class ChatRealtimeListener {
      * live or deleted channel without a space that is not a direct
      * conversation. An unknown channel is not organization-wide, so nothing
      * about it goes to the organization topic.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
      */
     private static boolean isOrganizationWide(Optional<ChatChannel> channel) {
-        if (channel.isEmpty()) {
-            return false;
-        }
-        return channel.get().getSpaceId() == null
+        return channel.isPresent() && channel.get().getSpaceId() == null
                 && channel.get().getVisibility() != ChatChannelVisibility.DIRECT;
+    }
+
+    /**
+     * Publishes a channel's signal to its readers: the organization topic for
+     * a channel every member reads, otherwise the own queue of each
+     * recipient, so no one else learns of the channel.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private void publishToReaders(UUID organizationId, Optional<ChatChannel> channel, Collection<UUID> recipients,
+                                  RealtimeSignal signal, String type, UUID sourceId) {
+        boolean organizationWide = isOrganizationWide(channel);
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_READERS_SIGNAL_PUBLISHING,
+                type, sourceId, organizationWide);
+        // Every member reads a channel without a space, so the organization topic carries the signal.
+        if (organizationWide) {
+            publishToTopic(organizationChatTopic(organizationId), organizationId, signal, type, sourceId);
+        } else {
+            // Any other channel's signal goes to each recipient's own queue.
+            for (UUID userId : recipients) {
+                publishToUser(userId, organizationId, signal, type, sourceId);
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, ChatListenerLogConstant.CHAT_READERS_SIGNAL_PUBLISHED,
+                type, sourceId, recipients.size());
     }
 
     /**
@@ -563,13 +638,6 @@ public class ChatRealtimeListener {
         for (UUID userId : event.userIds()) {
             publishToUser(userId, event.organizationId(), ChatThreadMembershipSignal.of(event.threadId(), member),
                     ChatConstant.SIGNAL_THREAD_MEMBERSHIP_CHANGED, event.threadId());
-        }
-    }
-
-    private void publishToUsers(Collection<UUID> userIds, UUID organizationId, RealtimeSignal signal, String type,
-                                UUID sourceId) {
-        for (UUID userId : userIds) {
-            publishToUser(userId, organizationId, signal, type, sourceId);
         }
     }
 

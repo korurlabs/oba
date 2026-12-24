@@ -371,14 +371,27 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      * channel without a space counts everyone active in the organization and has the admin as a
      * member; a space channel counts the space's readers and has the admin as a member when the
      * admin reads the space by name or through a group.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      */
     private ChatChannelResponse toResponse(ChatChannel channel, UUID userId, UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_RESPONSE_BUILDING,
+                channel.getId(), channel.getSpaceId());
+        boolean member = true;
+        int memberCount;
+        // A channel without a space: everyone active in the organization, the admin among them.
         if (channel.getSpaceId() == null) {
-            int organizationCount = (int) organizationMemberQueryService.countActiveMembers(organizationId);
-            return chatChannelMapper.toResponse(channel, true, organizationCount);
+            memberCount = (int) organizationMemberQueryService.countActiveMembers(organizationId);
+        } else {
+            // A space channel: the space's readers, the admin among them only when reading the space.
+            memberCount = chatSpaceQueryService.findMemberIds(channel.getSpaceId()).size();
+            member = chatSpaceQueryService.isMember(channel.getSpaceId(), userId);
         }
-        int readerCount = chatSpaceQueryService.findMemberIds(channel.getSpaceId()).size();
-        boolean member = chatSpaceQueryService.isMember(channel.getSpaceId(), userId);
-        return chatChannelMapper.toResponse(channel, member, readerCount);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_RESPONSE_BUILT,
+                channel.getId(), member, memberCount);
+        return chatChannelMapper.toResponse(channel, member, memberCount);
     }
 }

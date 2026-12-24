@@ -20,7 +20,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -42,7 +41,6 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSummaryProjection;
-import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
@@ -402,11 +400,11 @@ class ChatMemberQueryServiceImplUnitTest {
                 .thenReturn(List.of(grace, ada, alan));
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
 
-        // Act
+        // Act: list the members of the space channel.
         List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, channel.getId(), null,
                 false, false);
 
-        // Assert
+        // Assert: only the space's readers are listed, Alan is left out.
         assertThat(members).extracting(ChatMemberResponse::userId)
                 .containsExactly(ada.getUserId(), grace.getUserId());
     }
@@ -414,7 +412,7 @@ class ChatMemberQueryServiceImplUnitTest {
     @Test
     @DisplayName("A space the caller reads lists its readers by name and through groups")
     void spaceTheCallerReads_listsItsReaders() {
-        // Arrange
+        // Arrange: a member who reads the space; Ada and Alan read it, Grace does not.
         UUID spaceId = UUID.randomUUID();
         givenRole(OrganizationMemberRole.MEMBER);
         when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(true);
@@ -424,11 +422,11 @@ class ChatMemberQueryServiceImplUnitTest {
                 .thenReturn(List.of(grace, ada, alan));
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
 
-        // Act
+        // Act: list the members of the space, naming no channel.
         List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, spaceId, false,
                 false);
 
-        // Assert
+        // Assert: the space's readers are listed and Grace is not.
         assertThat(members).extracting(ChatMemberResponse::userId)
                 .containsExactly(ada.getUserId(), alan.getUserId());
     }
@@ -436,7 +434,7 @@ class ChatMemberQueryServiceImplUnitTest {
     @Test
     @DisplayName("An owner or admin lists the readers of any space of the organization")
     void adminOutsideTheSpace_listsItsReaders() {
-        // Arrange
+        // Arrange: an admin who does not read the space; only Grace reads it.
         UUID spaceId = UUID.randomUUID();
         givenRole(OrganizationMemberRole.ADMIN);
         when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(true);
@@ -445,18 +443,18 @@ class ChatMemberQueryServiceImplUnitTest {
                 .thenReturn(List.of(grace, ada, alan));
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
 
-        // Act
+        // Act: the admin lists the members of the space.
         List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, spaceId, false,
                 false);
 
-        // Assert
+        // Assert: the admin sees the space's reader.
         assertThat(members).extracting(ChatMemberResponse::userId).containsExactly(grace.getUserId());
     }
 
     @Test
     @DisplayName("A member who does not read the space lists nobody, so its readers stay hidden")
     void spaceTheCallerDoesNotRead_listsNobody() {
-        // Arrange
+        // Arrange: a plain member who does not read the live space.
         UUID spaceId = UUID.randomUUID();
         givenRole(OrganizationMemberRole.MEMBER);
         when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(true);
@@ -465,11 +463,11 @@ class ChatMemberQueryServiceImplUnitTest {
                 .thenReturn(List.of(grace, ada, alan));
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
 
-        // Act
+        // Act: the member lists the members of the space.
         List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, spaceId, false,
                 false);
 
-        // Assert
+        // Assert: nobody is listed and the space's readers are never read.
         assertThat(members).isEmpty();
         verify(chatSpaceQueryService, never()).findMemberIds(spaceId);
     }
@@ -477,26 +475,50 @@ class ChatMemberQueryServiceImplUnitTest {
     @Test
     @DisplayName("A space of another organization lists nobody")
     void spaceOfAnotherOrganization_listsNobody() {
-        // Arrange
+        // Arrange: the space is not a live space of the caller's organization.
         UUID spaceId = UUID.randomUUID();
         when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(false);
         when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
                 .thenReturn(List.of(grace, ada, alan));
         when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
 
-        // Act
+        // Act: list the members of that space.
         List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, null, spaceId, false,
                 false);
 
-        // Assert
+        // Assert: nobody is listed and neither the caller's reading nor the space's readers are asked for.
         assertThat(members).isEmpty();
         verifyNoInteractions(chatSpaceQueryService);
     }
 
+    @Test
+    @DisplayName("A named channel wins over a space: the space is not read")
+    void channelAndSpaceNamed_listsByTheChannel() {
+        // Arrange: a channel without a space, which every member reads, and a space ID beside it.
+        ChatChannel channel = channel(ChatChannelVisibility.PUBLIC);
+        UUID spaceId = UUID.randomUUID();
+        when(chatChannelQueryService.verifyChannelAccess(organizationId, reader.getId(), channel.getId()))
+                .thenReturn(channel);
+        when(organizationMemberQueryService.listActiveMemberKindSummaries(any(UUID.class), any(Instant.class)))
+                .thenReturn(List.of(grace, ada, alan));
+        when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of());
+
+        // Act: list the members with both the channel and the space named.
+        List<ChatMemberResponse> members = service.listMembers(reader, organizationId, null, channel.getId(),
+                spaceId, false, false);
+
+        // Assert: the whole organization is listed and the space is never looked up.
+        assertThat(members).hasSize(3);
+        verifyNoInteractions(chatSpaceRepository, chatSpaceQueryService);
+    }
+
     private void givenRole(OrganizationMemberRole role) {
-        OrganizationMember member = OrganizationMember.builder().role(role).build();
-        when(organizationMemberQueryService.findMember(organizationId, reader.getId()))
-                .thenReturn(Optional.of(member));
+        Set<UUID> ownersAndAdmins = Set.of();
+        if (role == OrganizationMemberRole.OWNER || role == OrganizationMemberRole.ADMIN) {
+            ownersAndAdmins = Set.of(reader.getId());
+        }
+        when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN))).thenReturn(ownersAndAdmins);
     }
 
     private ChatChannel channel(ChatChannelVisibility visibility) {

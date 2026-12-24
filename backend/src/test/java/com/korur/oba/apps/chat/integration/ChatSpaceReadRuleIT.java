@@ -253,7 +253,7 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
     @Test
     @DisplayName("The member list of a space shows its readers to a reader and nobody to a non-reader")
     void membersOfASpace_areListedOnlyToItsReaders() throws Exception {
-        // Arrange
+        // Arrange: the member reads the space neither by name nor through a group.
         User member = tenant.member().getUser();
 
         // Act and Assert: before the member reads the space, the list is empty.
@@ -268,6 +268,34 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, get("/chat/members").param("spaceId", spaceId.toString()), jwtOf(member), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].userId").value(hasItem(member.getId().toString())));
+    }
+
+    @Test
+    @DisplayName("The member list of a space channel shows the space's readers and leaves out everyone else")
+    void membersOfASpaceChannel_leaveOutNonReaders() throws Exception {
+        // Arrange: the admin reads every space; the member reads this one neither by name nor through a group.
+        User admin = tenant.admin().getUser();
+        User member = tenant.member().getUser();
+
+        // Act and Assert: the admin's list of the channel holds the admin and not the member.
+        mockMvc.perform(in(tenant, get("/chat/members").param("channelId", channelId), jwtOf(admin), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].userId").value(hasItem(admin.getId().toString())))
+                .andExpect(jsonPath("$.data[*].userId").value(not(hasItem(member.getId().toString()))));
+    }
+
+    @Test
+    @DisplayName("The unread counts of a space channel name its space")
+    void unreadCountsOfASpaceChannel_nameItsSpace() throws Exception {
+        // Arrange: the admin reads every space; the owner posts in the space channel.
+        User admin = tenant.admin().getUser();
+        postMessageAsOwner();
+
+        // Act and Assert: the admin's unread row of the channel carries the space's ID.
+        mockMvc.perform(in(tenant, get("/chat/unread"), jwtOf(admin), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.channels[?(@.channelId == '" + channelId + "')].spaceId")
+                        .value(hasItem(spaceId.toString())));
     }
 
     @Test

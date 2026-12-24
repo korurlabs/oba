@@ -483,7 +483,9 @@ public class ChatController {
                     + "member who may not open the channel's app (Kazan for a purpose channel and without channelId, "
                     + "Chat for any other channel) and cannot be mentioned there (KAZ_VAL_044). chatAccess false marks a "
                     + "member without the Chat app, whatever channelId is, who cannot join a channel or a direct "
-                    + "conversation. Agents are listed only with includeAgents")
+                    + "conversation. Agents are listed only with includeAgents. A space channel lists the readers of "
+                    + "its space; spaceId without channelId lists the space's readers, and nobody when the caller "
+                    + "neither reads the space nor is an owner or admin")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
@@ -496,10 +498,11 @@ public class ChatController {
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "Text matched against the first name, last name, full name and email")
             @RequestParam(required = false) String search,
-            @Parameter(description = "Channel whose readers are listed; none lists the organization")
+            @Parameter(description = "Channel whose readers are listed; none lists the organization, or the "
+                    + "space when spaceId is given")
             @RequestParam(required = false) UUID channelId,
             @Parameter(description = "Space whose readers are listed when no channelId is given; a space the caller "
-                    + "does not read lists nobody")
+                    + "neither reads nor administers lists nobody")
             @RequestParam(required = false) UUID spaceId,
             @Parameter(description = "True to list only the distinct authors of live messages in the channel")
             @RequestParam(defaultValue = "false") boolean authorsOnly,
