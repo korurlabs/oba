@@ -51,6 +51,13 @@ public final class TicketExceptionLogConstant {
                     + "boardId={}, agentUserId={}";
 
     /**
+     * Log message for when an incident oba found solved stays open in the backlog, because its board runs no ACTIVE
+     * sprint to close it in.
+     */
+    public static final String RESOLVED_INCIDENT_NOT_DONE_NO_ACTIVE_SPRINT =
+            "Resolved incident left open in the backlog, its board has no ACTIVE sprint: ticketId={}, boardId={}";
+
+    /**
      * Log message for when an agent run's move of an incident to DONE is skipped, because its RCA or lessons
      * learned is blank.
      */

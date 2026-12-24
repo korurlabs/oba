@@ -31,7 +31,7 @@ attachments of a mail needs the ADMIN role; a relation's or a content's, the MEM
   oba otak attachment list --content <contentId>`
 	attachmentAddHelp = `Adds local files as attachments: --file <path>, repeated for more files, sent in one upload of
 at most 12 MB together. The same content twice on one parent is refused (STG_VAL_005).
-A document's PDF goes onto a mail with 'oba document attach-to-mail'.
+A document's PDF goes onto a mail with 'oba drive attach-to-mail'.
 
   oba otak attachment add --outreach <outreachId> --file voorstel.pdf --file prijzen.xlsx`
 	attachmentDeleteHelp = `Deletes one attachment after asking for confirmation; without a terminal to ask on, pass
